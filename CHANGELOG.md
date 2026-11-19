@@ -2,6 +2,7 @@
 
 ## v2.5.1 - 2026-11-19
 
+
 - A second test device is wanted: contribute on
   Every contribution is voluntary and very welcome; support and new features
   stay open to everyone either way.

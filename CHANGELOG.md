@@ -1,6 +1,7 @@
 # Changelog
 
-## v2.6.0 - Unreleased
+## v2.6.0 - 2026-11-19
+
 
 - Separate initial state and availability updates from confirmed setting and
   collection changes in the agent. Keep HA entities synchronized without false

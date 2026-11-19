@@ -71,7 +71,8 @@ versions can only be checked against their firmware files. A second test unit
 would change that. A contribution towards it is welcome, as is a used or defective
 Classe 300X / C300X (`344642` or `344643`): please start a
 [discussion](https://github.com/memphi2/ha-bticino-c300x/discussions/new?category=general).
-A donation is voluntary and gives no claim to support or to a feature.
+Every contribution is voluntary and very welcome. Support and new features
+stay open to everyone either way.
 
 <p align="center">
 </p>

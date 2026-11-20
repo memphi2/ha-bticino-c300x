@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.7.0 - Unreleased
+## v2.7.0 - 2026-11-20
 
 
 2.6.0 was withdrawn; this section lists everything since 2.5.1.

@@ -1,6 +1,6 @@
 # Changelog
 
-## v2.8.0 - Unreleased
+## v2.8.0 - 2026-11-21
 
 
 Camera:

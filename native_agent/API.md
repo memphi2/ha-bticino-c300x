@@ -1006,9 +1006,11 @@ Side effects: POST changes one picture control of the active video source.
 A connected GUI advertising `picture=1` provides the legacy ring-only path.
 An eligible C300X (firmware 1.7.19; 2.0.2 with a bound ADV7180 video decoder,
 HW rev 2/3, or TVP5150, HW rev 1/4; 3.0.6 with its bound TVP5150, as the 3.0.6
-package requires HW rev 4) can also report
+package requires HW rev 4), or a C100X on firmware 1.5.8 with its bound
+TVP5150 (the HW rev 4 capture path), can also report
 `bridge.picture_controls_scope: "ring_and_on_demand"` with
-`bridge.picture_controls_supported: true`. Model and firmware alone do not
+`bridge.picture_controls_supported: true`. The model is the station's own
+(the agent detects it at runtime), not the configured one. Model and firmware alone do not
 enable it: an authenticated status or capability request during owned media
 checks the capture source on the bounded media worker. The read result is
 cached for that media session; no source is opened while idle.
@@ -1019,36 +1021,9 @@ Missing or unknown scope does not extend GUI support beyond ring calls.
 with a percentage `value` (0 through 100 in steps of 10). Direct success returns
 source readback; legacy success returns the GUI object's values. Neither
 measures the rendered picture.
-The source must be character device 81:0 bound to `mxc_v4l2_capture` with
-`VIDIOC_QUERYCAP` driver `mxc_v4l2` and video capture; any other device or
-driver is refused. The stock capture driver has no V4L2 control descriptors
-(`VIDIOC_QUERYCTRL` fails with `EINVAL`). The agent accepts that only by its
-exact signature (version `0x10b`, capabilities `0x05000005`, `device_caps` 0,
-empty card and bus) and uses the stock firmware's fixed raw ranges
-(brightness 30-180, contrast 59-209, saturation 64-244, eleven steps). Any
-other `mxc_v4l2` device must expose integer descriptors that cover these
-ranges; raw control reads alone do not make it supported.
-The decoder is told by its bound I2C driver
-(`/sys/bus/i2c/drivers/adv7180/<bus>-<address>` or `.../tvp5150/...`). The
-stock ADV7180 driver writes brightness XOR `0x80` but reads the register back
-raw, so the agent undoes that XOR on read. The TVP5150 reads back plain; its
-contrast is a driver cache that stays 0 until the first write after boot.
-Such a 0, like any read off the eleven steps, fails the whole read: all three
-controls are unavailable, and the agent refuses direct control for the rest
-of that media session (a Ring Call falls back to the GUI path). Once a
-TVP5150 contrast write ioctl succeeds, its read-back always matches, because
-it comes from that cache and the driver ignores I2C write errors; a failed
-I2C contrast write cannot be detected. Only brightness and saturation have a
-genuine read-back there. A contrast write is still answered as not applied
-and rolled back when the write ioctl fails, when a re-read (in practice of
-brightness or saturation) fails, or when the 750 ms deadline passes during
-verification.
-The TVP5150 driver queues its I2C write and returns at once, so when the
-read-back differs the agent reads again up to five times, 10 ms apart,
-before it reports the setting as not applied.
 Changes last for the current media session; the station applies its own
-values again when the next session starts. 3.0.6 and the 2.0.2 path are
-checked offline only; 1.7.19 is tested on a device.
+values again when the next session starts. 3.0.6, the 2.0.2 path and the
+C100X are checked offline only; 1.7.19 is tested on a device.
 Direct operations check media ownership and session identity during execution.
 A failed direct write returns an error; it is not retried through the GUI.
 When the write or its read-back fails, the agent writes the previous value

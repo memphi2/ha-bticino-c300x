@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
 
 #define UNITS "/outdoor-units/"
@@ -38,16 +39,44 @@ int c300x_scoped_ports(int *rtp, int *rtcp)
     return 0;
 }
 
-int c300x_scoped_answer(const char *response, const char *call_id)
+int c300x_scoped_invite_reply(const char *response, const char *call_id)
 {
     char id[160], seq[40];
     c300x_media_sip_header_value(response, "Call-ID:", id, sizeof(id));
     c300x_media_sip_header_value(response, "CSeq:", seq, sizeof(seq));
+    return !strcmp(id, call_id) && !strcmp(seq, "21 INVITE");
+}
+
+/* Only the single offered policy, with its 30-byte key and no session
+ * parameters. The key decoder separately validates the base64 bytes. */
+static int scoped_sdes_selected(const char *section)
+{
+    int found = 0;
+    const char *next;
+    for (const char *line = section + 2; *line; line = next + 2) {
+        if (line != section + 2 && !strncmp(line, "m=", 2)) break;
+        next = strstr(line, "\r\n");
+        if (!next) return 0;
+        if (!strncasecmp(line, "a=crypto:", 9)) {
+            if (found || (size_t)(next - line) != sizeof(C300X_SCOPED_SDES) - 1 + 40
+                || strncmp(line, C300X_SCOPED_SDES, sizeof(C300X_SCOPED_SDES) - 1)) return 0;
+            found = 1;
+        }
+    }
+    return found;
+}
+
+int c300x_scoped_answer(const char *response)
+{
+    const char *audio = strstr(response, "\r\nm=audio ");
     const char *video = strstr(response, "\r\nm=video ");
     const char *end = video ? strstr(video+2, "\r\nm=") : NULL;
     int port = 0, used = 0;
-    if (strcmp(id, call_id) || strcmp(seq, "21 INVITE") || !video
-        || sscanf(video, " m=video %d RTP/SAVP 98%n", &port, &used) != 1
+    if (!audio || !video || !scoped_sdes_selected(audio) || !scoped_sdes_selected(video)
+        || sscanf(audio, " m=audio %d RTP/SAVP%n", &port, &used) != 1
+        || !used || audio[used] != ' ' || port <= 0 || port > 65535) return 0;
+    used = 0;
+    if (sscanf(video, " m=video %d RTP/SAVP 98%n", &port, &used) != 1
         || !used || port <= 0 || port > 65535 || strncmp(video+used, "\r\n", 2)) return 0;
     const char *map = strstr(video, "\r\na=rtpmap:98 H264/90000\r\n");
     return map && (!end || map < end);

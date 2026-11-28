@@ -334,6 +334,7 @@ class BticinoC300XRuntimeData:
     memos_updated_at: datetime | None = None
     activations: dict[str, Any] = field(default_factory=dict)
     inventory_devices: set[tuple[str, str]] = field(default_factory=set)
+    card_offer_sync_pending: bool = False
     saved_inventory_bindings: set[tuple[str, str, str]] = field(default_factory=set)
     absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
     outdoor_firmware_classes: dict[str, str] = field(default_factory=dict)

@@ -1985,11 +1985,11 @@
           },
           "confirm": {
             "title": "Create or refresh the {model} Lovelace card",
-            "description": "Additional outdoor units detected so far: {additional_units}. To add or update the {model} station card for {entry_title}, select a storage-mode dashboard. Cards for additional entrances are included by default; older generated split-card layouts are replaced.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
+            "description": "Additional entrances: {additional_units}. Cameras with live video: {named_cameras}. Other devices: {equipment_count}. {target_names}\n\nSelect a storage-mode dashboard for the {model} station card for {entry_title}. Additional cards are included by default. Cameras and intercoms without a live source show device details, not a video player.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "View path",
-              "include_unit_cards": "Include cards for additional outdoor units"
+              "include_unit_cards": "Include additional entrances, cameras and devices"
             }
           }
         },

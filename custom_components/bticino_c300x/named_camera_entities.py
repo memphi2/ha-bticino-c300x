@@ -16,6 +16,7 @@ from .camera_media.ha_compat import CameraEntityFeature
 from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
+from .card_targets import schedule_card_offer_sync
 from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED
 from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
@@ -162,6 +163,7 @@ class _NamedCamera(ScopedSourceCamera):
         if self._added:
             self.async_write_ha_state()
             if membership_changed:
+                schedule_card_offer_sync(self.hass, self._catalog.entry)
                 self._catalog.entry.async_create_background_task(
                     self.hass, self._refresh_provider(), f"named_camera_provider_{self.unique_id}", eager_start=False,
                 )
@@ -175,6 +177,7 @@ class _NamedCamera(ScopedSourceCamera):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._added = True
+        schedule_card_offer_sync(self.hass, self._catalog.entry)
 
     async def async_will_remove_from_hass(self) -> None:
         self._added = False

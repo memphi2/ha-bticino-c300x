@@ -213,6 +213,12 @@ class FakeEntry:
     unique_id: str | None = None
 
 
+class _EnabledCardRegistry:
+    def async_get(self, entity_id: str):
+        assert entity_id
+        return types.SimpleNamespace(config_entry_id="entry-1", disabled_by=None, hidden_by=None)
+
+
 class FakeConfigEntries:
     def __init__(self, entry: Any) -> None:
         self._entry = entry
@@ -1027,6 +1033,9 @@ def test_frontend_card_repair_confirm_shows_form(monkeypatch) -> None:
     assert result["step_id"] == "confirm"
     assert result["description_placeholders"] == {
         "additional_units": "0",
+        "named_cameras": "0",
+        "equipment_count": "0",
+        "target_names": "",
         "dashboard_path": "/lovelace/c300x",
         "entry_title": "entry-1",
     }
@@ -1235,7 +1244,7 @@ def test_frontend_card_repair_initializes_missing_lovelace_config(monkeypatch) -
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -1297,7 +1306,7 @@ def test_frontend_card_repair_rejects_invalid_lovelace_configs(monkeypatch) -> N
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -1358,7 +1367,7 @@ def test_frontend_card_repair_reports_missing_camera_entity(monkeypatch) -> None
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             _domain: str,
@@ -2057,7 +2066,7 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2121,6 +2130,7 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     assert cards == [
         {
             "type": "custom:c300x-doorbell-call-card",
+            "card_type": "station",
             "entity": "camera.bticino_c300x_doorbell_camera",
             "mode": "auto",
             "grid_options": {"columns": 12},
@@ -2131,14 +2141,14 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     assert "doorbell_state_entity" not in str(cards)
 
 
-def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
+def test_frontend_card_repair_preserves_legacy_split_cards(monkeypatch) -> None:
     lovelace_package = types.ModuleType("homeassistant.components.lovelace")
     lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
     lovelace_const.LOVELACE_DATA = "lovelace"
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2219,20 +2229,20 @@ def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
         {
             "type": "custom:c300x-doorbell-call-card",
             "entity": "camera.bticino_c300x_doorbell_camera",
-            "mode": "auto",
-            "grid_options": {"columns": 12},
+            "mode": mode,
         }
+        for mode in ("doorbell_call", "home_call")
     ]
 
 
-def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
+def test_frontend_card_repair_keeps_overrides_and_other_views(monkeypatch) -> None:
     lovelace_package = types.ModuleType("homeassistant.components.lovelace")
     lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
     lovelace_const.LOVELACE_DATA = "lovelace"
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2328,10 +2338,10 @@ def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
 
     assert path == "/lovelace/c300x"
     dashboard_text = str(dashboard.config)
-    assert "doorbell_state_entity" not in dashboard_text
-    assert "home_call_entity" not in dashboard_text
-    assert "'mode': 'doorbell_call'" not in dashboard_text
-    assert "'mode': 'home_call'" not in dashboard_text
+    assert "'doorbell_state_entity': 'sensor.old'" in dashboard_text
+    assert "'home_call_entity': 'binary_sensor.old'" in dashboard_text
+    assert dashboard_text.count("'mode': 'doorbell_call'") == 1
+    assert dashboard_text.count("'mode': 'home_call'") == 1
     assert dashboard_text.count("'mode': 'auto'") == 1
 
 
@@ -2344,7 +2354,7 @@ def test_frontend_card_repair_adds_cards_to_selected_dashboard_and_view(
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,

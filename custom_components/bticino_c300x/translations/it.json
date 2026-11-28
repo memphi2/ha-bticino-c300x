@@ -1985,11 +1985,11 @@
           },
           "confirm": {
             "title": "Crea o aggiorna la card Lovelace {model}",
-            "description": "Altri posti esterni rilevati finora: {additional_units}. Seleziona una dashboard in modalità archiviazione per la scheda della stazione {model} di {entry_title}. Le schede degli altri ingressi sono incluse per impostazione predefinita. I vecchi layout generati con schede separate saranno sostituiti.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
+            "description": "Ingressi aggiuntivi: {additional_units}. Telecamere con video in diretta: {named_cameras}. Altri dispositivi: {equipment_count}. {target_names}\n\nSeleziona una dashboard in modalità archiviazione per la scheda della stazione {model} di {entry_title}. Le schede aggiuntive sono incluse per impostazione predefinita. Le telecamere e i citofoni senza video in diretta mostrano i dettagli del dispositivo, non un lettore video.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "Percorso vista",
-              "include_unit_cards": "Includi le card dei posti esterni aggiuntivi"
+              "include_unit_cards": "Includi le schede di ingressi aggiuntivi, telecamere e dispositivi"
             }
           }
         },

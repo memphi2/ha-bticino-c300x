@@ -25,14 +25,16 @@ def test_overview_prefers_visible_named_dashboard(monkeypatch, target):
     monkeypatch.setattr(flow, "_storage_lovelace_dashboards", lambda _: (dashboards, "storage"))
     monkeypatch.setattr(flow, "_resolve_doorbell_camera_entity_id", lambda *_: "camera.door")
     monkeypatch.setattr(flow, "_resolve_registry_entity_id", lambda *_: None)
-    entry = SimpleNamespace(data={"station_id": "c300x-123456abcdef"})
+    entry = SimpleNamespace(entry_id="entry", data={"station_id": "c300x-123456abcdef", "outdoor_units": {
+        "default_unit": "20", "units": [{"id": str(n), "where": str(n)} for n in (20, 21, 22)]}})
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda _: entry))
     if target == "/lovelace/doors":
         target, view = flow._normalize_lovelace_target("dashboard-bticino", target)
     else:
         view = "doors"
     for _ in range(2):
         path = asyncio.run(flow._async_setup_lovelace_cards(
-            SimpleNamespace(), entry, dashboard_path=target, view_path=view, units=("21", "22"),
+            hass, entry, dashboard_path=target, view_path=view, units=("21", "22"),
         ))
         assert path == "/lovelace/doors"
     legacy.async_load.assert_not_awaited()

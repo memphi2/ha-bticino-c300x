@@ -190,7 +190,13 @@ class _NamedCamera(ScopedSourceCamera):
 
     async def async_update(self) -> None:
         if (task := self._catalog.refresh()) is not None:
-            await asyncio.shield(task)
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                # A restart/disconnect retires the read, not an HA caller waiting for it.
+                caller = asyncio.current_task()
+                if not task.cancelled() or caller is None or caller.cancelling():
+                    raise
 
     def _source(self) -> str | None:
         if not self._attr_available or not self._catalog.online:

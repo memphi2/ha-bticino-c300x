@@ -255,7 +255,8 @@ def test_failed_catalog_and_ineligible_source_clear_previous_view(tmp_path):
     asyncio.run(run())
 
 
-def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp_path):
+@pytest.mark.parametrize("ignore_cancel", [True, False])
+def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp_path, ignore_cancel):
     from custom_components.bticino_c300x.const import SIGNAL_AGENT_INFO_CHANGED
 
     async def run():
@@ -269,7 +270,10 @@ def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp
         async def read(*_):
             if not old_started.is_set():
                 old_started.set()
-                with suppress(asyncio.CancelledError):
+                if ignore_cancel:
+                    with suppress(asyncio.CancelledError):
+                        await release.wait()
+                else:
                     await release.wait()
                 return {"ok": True, "items": [TVCC]}
             new_started.set()
@@ -287,9 +291,37 @@ def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp
         finally:
             release.set()
             await update
-            await entry.settle()
+            await entry.tasks[-1]
         assert not cameras[0].available and await cameras[0].stream_source() is None
         assert cameras[1].available and (await cameras[1].stream_source()).endswith("/cameras/vde_camera_24/video")
+
+    asyncio.run(run())
+
+
+def test_cancelled_entity_update_does_not_cancel_a_shared_read(tmp_path):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        entry = _Station()
+        cameras = []
+        await camera.async_setup_entry(hass, entry, cameras.extend)
+        await entry.settle()
+        started, release = asyncio.Event(), asyncio.Event()
+
+        async def read(*_):
+            started.set()
+            await release.wait()
+            return {"ok": True, "items": [VDE]}
+
+        entry.runtime_data.api._request_json.side_effect = read
+        update = asyncio.create_task(cameras[0].async_update())
+        await started.wait()
+        update.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await update
+        assert not entry.tasks[-1].done()
+        release.set()
+        await entry.settle()
+        assert not cameras[0].available and cameras[1].available
 
     asyncio.run(run())
 

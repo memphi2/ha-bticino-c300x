@@ -55,6 +55,16 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "entity/sensor/bus_address/name",
+    "selector/inventory_text/options/bus_address",
+    "selector/inventory_text/options/default_assumed",
+    "selector/inventory_text/options/default_reported",
+    "selector/inventory_text/options/discovery_hint",
+    "selector/inventory_text/options/missing",
+    "selector/inventory_text/options/unit_id",
+    "selector/inventory_text/options/video_supported",
+    "selector/inventory_text/options/video_unconfirmed",
+    "selector/inventory_text/options/video_unsupported",
     "config/step/manual_functions/data_description/device_activation_flow_action",
     "config/step/manual_functions/data_description/device_activation_flow_target",
     "config/step/stair_light_settings/data_description/device_activation_stair_light_n",

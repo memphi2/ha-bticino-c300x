@@ -190,6 +190,14 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
         self.content_type = "image/jpeg"
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        attributes = super().extra_state_attributes
+        registry = self._calls
+        if registry is not None and (unit := registry.unit(self.unit_id)) is not None:
+            attributes["bus_address"] = unit.where
+        return attributes
+
     def _source(self) -> str | None:
         if not source_runtime_online(self._entry, self._runtime):
             return None

@@ -7,6 +7,7 @@ import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.components import webhook
@@ -1095,8 +1096,8 @@ def test_call_events_feed_the_call_registry_and_name_the_unit(monkeypatch: pytes
         data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
         options={},
         runtime_data=SimpleNamespace(event_state=event_state, calls=registry),
+        async_create_background_task=Mock(side_effect=lambda _hass, coro, _name, *, eager_start: coro.close()),
     )
-    hass.async_create_background_task = lambda coro, name: coro.close()  # type: ignore[attr-defined]
     signals: list[tuple] = []
     monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: signals.append(args))
     monkeypatch.setattr(webhook_module, "resolve_doorbell_camera_entity_id", lambda _hass, _entry: None)
@@ -1121,6 +1122,7 @@ def test_call_events_feed_the_call_registry_and_name_the_unit(monkeypatch: pytes
     assert registry.unit_state("21") == ("ringing", "0badc0de-1")
     # A second unit rings: its own call, which becomes the current one.
     send("doorbell.pressed", {"call_id": "0badc0de-2", "unit": "20", "attribution": "caller_frame"})
+    assert entry.async_create_background_task.call_args.args[2] == "bticino_c300x_calls_entry-1"
     assert registry.current_call_id == "0badc0de-2"
     send("call.answered", {"call_id": "0badc0de-1", "unit": "21", "answered_by": "station"})
     assert registry.current_call_id == "0badc0de-1"
@@ -1193,13 +1195,13 @@ def test_events_reach_the_bus_while_the_entry_waits_for_its_station_id(monkeypat
     monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
     monkeypatch.setattr(webhook_module, "resolve_doorbell_camera_entity_id", lambda _hass, _entry: None)
     hass = _FakeHass()
-    hass.async_create_background_task = lambda coro, name: coro.close()  # type: ignore[attr-defined]
     fired: list[tuple[str, dict]] = []
     hass.bus.async_fire = lambda event_type, data: fired.append((event_type, data))  # type: ignore[method-assign]
     event_state = C300XEventState()
     entry = SimpleNamespace(
         entry_id="entry-1", title="C300X", data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"}, options={},
         runtime_data=SimpleNamespace(event_state=event_state, calls=C300XCallRegistry()),
+        async_create_background_task=Mock(side_effect=lambda _hass, coro, _name, *, eager_start: coro.close()),
     )
 
     def send(event: str, data: dict) -> dict:
@@ -1217,6 +1219,7 @@ def test_events_reach_the_bus_while_the_entry_waits_for_its_station_id(monkeypat
         return fired_data
 
     ring = send("doorbell.pressed", {"call_id": "0badc0de-1", "unit": "20", "attribution": "caller_frame"})
+    assert entry.async_create_background_task.call_args.args[2] == "bticino_c300x_units_entry-1"
     assert (ring["event_type"], ring["unit"], ring["device_id"]) == ("doorbell_pressed", "20", None)
     assert send("ringer.muted", {})["device_id"] is None
     assert send("door_unlock.started", {"address": "20", "unit": "20"})["device_id"] is None

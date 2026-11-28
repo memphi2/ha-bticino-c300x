@@ -128,7 +128,7 @@ Outdoor unit entities:
 | Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
 | Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
 | Doorbell camera | camera | Only on the default unit. Live picture and calls of every unit; the latest visitor image when idle. | In test |
-| Camera | camera | On every other unit. A still picture while this unit has the current call, else its latest visitor image. | In test |
+| Camera | camera | Fixed to this entrance. Offers on-demand video when the agent supports that address; previews only this entrance's saved visitor image. Also on the default unit when there is a second source. | In test |
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
@@ -139,6 +139,7 @@ Station entities:
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
+| Configured station camera | camera | Named VDE or TVCC camera that the agent can address. Video only, on demand; neither a call nor a lock. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |

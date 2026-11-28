@@ -1287,6 +1287,28 @@ snapshot and stop action are not bound to that ID. Do not use them as
 source-guarded operations. No cycle action is advertised: stock dialog
 camera sliding is not an unqualified request to start the next camera.
 
+### Source-specific RTSP video
+
+When `capabilities.unit_stream` is true the station RTSP listener also
+accepts these paths under its existing access policy:
+
+| Path | ID comes from | Required on the item |
+| --- | --- | --- |
+| `/outdoor-units/<id>/video` | `GET /api/v1/outdoor-units`, including bus-learned units | `unit_stream_supported: true` |
+| `/cameras/<id>/video` | `GET /api/v1/cameras`, including VDE and TVCC | `executable: true` |
+
+Pass the inventory ID, not a lock address or an inferred camera number.
+An outdoor unit's ID can be `20` while its actual media address is `20#2`.
+The general `on_demand_supported` field does **not** guarantee a fixed stream.
+Do not send these URLs to older agents that do not advertise `unit_stream`.
+
+DESCRIBE identifies one H.264 track; SETUP uses interleaved TCP.
+PLAY rechecks the target and starts a video-only view on an idle station.
+It does not join an unrelated view, answer a ring, or open a lock. The
+client receives only video authenticated for its own SIP session, not
+packets from the shared relay or a previous viewer's keyframe cache.
+The scoped client releases its own session on teardown or disconnect.
+
 ### `POST /api/v1/video/doorbell/actions/stop`
 
 Authentication: normal API token.

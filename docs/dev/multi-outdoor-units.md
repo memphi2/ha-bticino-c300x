@@ -456,6 +456,12 @@ per-camera playback, or use a generic stop to close a pinned view after
 a different session has taken over. Firmware inspection also cannot
 establish camera cycling order on a particular installation.
 
+The fixed HA camera entities use [source-specific RTSP](../../native_agent/API.md#source-specific-rtsp-video)
+instead. The agent resolves the inventory ID at playback and forwards H.264
+only from the addressed SIP dialog. The ordinary call-following camera
+continues to use the shared station path. A working SIP dialog cannot prove
+which physical camera an installer wired to that address.
+
 ### Card
 
 The card follows the active call: it shows the calling unit's name next to

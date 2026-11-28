@@ -608,7 +608,7 @@ def test_bundled_card_marks_external_doorstation_calls_not_controllable() -> Non
     assert 'action === "external_call"' in state_source
     assert 'action === "busy"' in state_source
     assert 'action === "unavailable"' in state_source
-    assert "this._actionButtonEl.disabled = view.actionDisabled;" in source
+    assert 'this._actionButtonEl.disabled = view.actionDisabled || this._renderedRingControl === "";' in source
     assert 'if (view.actionDisabled || action === "external_call") {' in actions_source
     assert 'stateMachineAction === "unavailable"' in state_source
     assert 'mediaState === "idle" || primaryAction === "start_stream"' in state_source
@@ -655,7 +655,7 @@ def test_bundled_card_does_not_drop_first_doorstation_click_on_stale_home_call_s
     actions_source = CARD_ACTIONS_SOURCE.read_text(encoding="utf-8")
     source = CARD_SOURCE.read_text(encoding="utf-8")
     handler = actions_source[
-        actions_source.index("async handlePrimaryAction()") : actions_source.index(
+        actions_source.index("async handlePrimaryAction(") : actions_source.index(
             "if (card._isConfiguredCallActive() || card._lifecycle.startingCall)"
         )
     ]
@@ -1052,16 +1052,10 @@ def test_doorstation_hangup_stops_backend_before_closing_local_webrtc() -> None:
     assert "this._withHangupGuard(" in hangup_body
     assert "if (hadDoorbellRingCallSession)" in hangup_body
     assert "card._closePeer(false);" not in hangup_body
-    assert "ok = await this.hangupDoorbellCall({ closePeer: false, target }) && ok;" in hangup_body
-    assert 'console.error("C300X ring-call hangup failed", err);' in hangup_body
     assert hangup_body.index(
-        "ok = await this.hangupDoorbellCall({ closePeer: false, target }) && ok;"
-    ) < hangup_body.index("await this.stopDoorbellVideo(target);")
-    assert hangup_body.index('console.error("C300X ring-call hangup failed", err);') < hangup_body.index(
-        "await this.stopDoorbellVideo(target);"
-    )
-    assert "await this.stopDoorbellVideo(target);" in hangup_body
-    assert hangup_body.index("await this.stopDoorbellVideo(target);") < hangup_body.rindex("return ok;")
+        "if (hadDoorbellRingCallSession) return this.hangupDoorbellCall({ closePeer: false });"
+    ) < hangup_body.index("if (!handoff) await this.stopDoorbellVideo();")
+    assert 'hass.callService("bticino_c300x", "hangup_call", this._ringData("hang_up"))' in actions_source
     assert "return card._lifecycle.doorbellAnswered || !!card._answeredRingHere?.();" in ring_session_body
     assert "this._lifecycle.ringPreviewActive" not in ring_session_body
     assert 'mediaState === "ring_active"' in state_source

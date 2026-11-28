@@ -1574,6 +1574,7 @@ function requestNextEvent() {
             try {
                 var data = JSON.parse(xhr.responseText)
                 if (data && data.revision !== undefined) {
+                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1
                     eventRevision = Number(data.revision)
                 }
                 if (data && data.changed === true && eventCallback) {

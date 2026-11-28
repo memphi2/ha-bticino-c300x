@@ -15,7 +15,7 @@ from .api_errors import C300XAgentApiError
 from .camera_media.ha_compat import CameraEntityFeature
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
-from .const import SIGNAL_CONNECTION_STATE_CHANGED
+from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED
 from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
 from .identity import station_device_identifier, station_id_known, station_unique_id
@@ -29,11 +29,11 @@ def track_named_cameras(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, add: AddEntitiesCallback,
 ) -> None:
     """Start independent catalog discovery without delaying platform setup."""
-    if (not station_id_known(entry) or not entry_video_enabled(entry)
-            or entry.runtime_data.capabilities.get("unit_stream") is not True):
+    if not station_id_known(entry) or not entry_video_enabled(entry):
         return
     catalog = _Catalog(hass, entry, add)
-    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONNECTION_STATE_CHANGED, catalog.connection_changed))
+    for signal in (SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED):
+        entry.async_on_unload(async_dispatcher_connect(hass, signal, catalog.connection_changed))
     entry.async_on_unload(catalog.close)
     catalog.refresh()
 
@@ -55,8 +55,8 @@ class _Catalog:
 
     @property
     def online(self) -> bool:
-        return (not self._closed and source_runtime_online(self.entry, self._runtime)
-                and self._runtime.capabilities.get("unit_stream") is True)
+        return (not self._closed and self._runtime.capabilities.get("unit_stream") is True
+                and source_runtime_online(self.entry, self._runtime))
 
     @callback
     def close(self) -> None:

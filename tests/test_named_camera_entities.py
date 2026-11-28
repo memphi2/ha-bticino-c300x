@@ -96,6 +96,43 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
     asyncio.run(run())
 
 
+def test_repaired_transport_discovers_existing_sources_without_reloading(tmp_path):
+    from custom_components.bticino_c300x.const import SIGNAL_AGENT_INFO_CHANGED
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        entry = _Station(flag=None)
+        added = []
+        await camera.async_setup_entry(hass, entry, added.extend)
+        read = entry.runtime_data.api._request_json
+
+        async def notify(signal, entry_id):
+            async_dispatcher_send(hass, signal, entry_id)
+            await hass.async_block_till_done()
+            await entry.settle()
+
+        entry.runtime_data.capabilities["unit_stream"] = 1
+        await notify(SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
+        entry.runtime_data.capabilities["unit_stream"] = True
+        await notify(SIGNAL_AGENT_INFO_CHANGED, "another-entry")
+        read.assert_not_awaited()
+
+        await notify(SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
+        await notify(SIGNAL_CONNECTION_STATE_CHANGED, entry.entry_id)
+        read.assert_awaited_once_with("GET", "/api/v1/cameras")
+        assert [entity.extra_state_attributes["source_id"] for entity in added] == [TVCC["id"], VDE["id"]]
+        entry.runtime_data.capabilities["unit_stream"] = False
+        await notify(SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
+        assert all(not entity.available for entity in added)
+        for cancel in entry.unloads:
+            cancel()
+        entry.runtime_data.capabilities["unit_stream"] = True
+        await notify(SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
+        assert read.await_count == 1
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize("flag", [None, False, 1, "true", {"supported": True}])
 def test_no_catalog_request_without_literal_transport(tmp_path, flag):
     async def run():

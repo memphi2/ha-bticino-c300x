@@ -618,8 +618,7 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
     int scoped = checked > 0 && strcmp(unit_id, "current") != 0;
     if (scoped && ((call != NULL && !call->view) || (routes->video != NULL && ring))
-        && (call == NULL || call->view || strcmp(call->attribution, "caller_frame") != 0
-            || strcmp(call->unit, unit_id) != 0)) {
+        && (call == NULL || !c300x_calls_confirmed_ring(&hub->calls, call->id, unit_id))) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"call_not_current\"}\n");
         return;
     }

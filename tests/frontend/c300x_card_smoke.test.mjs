@@ -595,6 +595,30 @@ test("an implicitly pinned fixed camera cannot become the station camera on regi
   } finally { card.disconnectedCallback(); }
 });
 
+test("a failed native HLS report finishes attaching before disconnect cleanup", async () => {
+  const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-failed-hls");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h} = pinFixture();
+  card.setConfig({entity: "camera.garten_camera"});
+  card.hass = h;
+  try {
+    await card._actionButtonEl.dispatch("click");
+    const player = card._mediaEl.lastChild;
+    let decoder;
+    const remove = player.remove.bind(player);
+    player.remove = () => { decoder = null; remove(); };
+    // HA reports the playlist tracks synchronously, then attaches its HLS decoder.
+    player.listeners.get("streams")({detail: {hasVideo: false}});
+    decoder = {};
+    await Promise.resolve();
+    assert.equal(decoder, null);
+    assert.equal(card._mediaEl.lastChild, null);
+    assert.equal(card._actionButtonEl.title, "Stream");
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

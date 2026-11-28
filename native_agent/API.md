@@ -1509,6 +1509,11 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   or a display view that comes meanwhile changes neither its unit nor its
   answer.
 
+The separate wired apartment bell publishes `floor_bell.pressed` with
+empty `data` on the press edge. Subscribe when the flat capability
+`floor_bell` is true. This signal has no call ID or outdoor unit. Key
+release and repeat do not publish events or change the station call state.
+
 Events: `doorbell.pressed` carries `call_id`, `unit` and `attribution`; new are
 `call.caller_identified`, `call.answered`, `call.view_started`, `call.ended`,
 `station.call_state` (`code`, `state` as above, on every change),

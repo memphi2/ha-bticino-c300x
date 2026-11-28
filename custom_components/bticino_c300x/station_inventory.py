@@ -29,6 +29,40 @@ KINDS = frozenset(
         "internal_intercom",
         "external_intercom",
         "ip_camera",
+        "light",
+        "light_group",
+        "dimmer",
+        "dimmer_100",
+        "automation",
+        "automation_group",
+        "contact",
+        "scenario",
+        "scenario_module",
+        "scheduled_scenario",
+        "alarm_zone",
+        "alarm_scenario",
+        "alarm_auxiliary",
+        "gateway",
+        "amplifier",
+        "amplifier_group",
+        "power_amplifier",
+        "radio_source",
+        "auxiliary_source",
+        "multimedia_source",
+        "energy_meter",
+        "load_control",
+        "load_monitor",
+        "circuit_breaker",
+        "thermostat",
+        "temperature_probe",
+        "hvac",
+        "hvac_command",
+        "hvac_scenario",
+        "media_link",
+        "pager",
+        "general_intercom",
+        "switchboard",
+        "connected_lock",
     }
 )
 _URI_IN_NAME = re.compile(r"(?:[a-z][a-z0-9+.-]*://|\\bsips?:)", re.IGNORECASE)
@@ -37,6 +71,7 @@ _INVENTORY_TIMEOUT = 4.0
 _FALLBACK = {
     "unnamed": "No name reported",
     "no_address": "No bus address reported",
+    "no_individual_address": "No individual bus address needed",
     "empty": "No configured records reported.",
     "not_seen": "No outdoor unit discovered on the bus yet.",
     "no_manual": "No manual functions configured.",
@@ -63,7 +98,7 @@ class StationInventory:
 
 def _row(kind: Any, name: Any, address: Any, *, manual: bool = False) -> Row | None:
     if not isinstance(kind, str) or (
-        kind not in KINDS and not (manual and kind in ("generic", "scenario"))
+        kind not in KINDS and not (manual and kind == "generic")
     ):
         return None
     if not isinstance(name, str) or not isinstance(address, str):
@@ -184,10 +219,15 @@ def inventory_placeholders(
             labels.get(key) or _FALLBACK.get(key) or key.replace("_", " ").capitalize()
         )
 
+    def address(row: Row) -> str:
+        if row.kind in ("pager", "general_intercom"):
+            return label("no_individual_address")
+        return row.address or label("no_address")
+
     def rows(items: Sequence[Row]) -> str:
         return "\n".join(
             f"- {label(row.kind)} · {_name(row.name) or label('unnamed')} · "
-            f"{row.address or label('no_address')}"
+            f"{address(row)}"
             for row in items
         )
 

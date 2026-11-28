@@ -1,9 +1,19 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=3b265c730e4d8733";
+} from "./c300x-entity-resolver.js?v=269c7785241c4b8b";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
+
+export function fixedPinIdentity(card) {
+  const hass = card._hass, config = card._config;
+  const id = config?.entity;
+  const e = hass?.entities?.[id];
+  if (e?.translation_key !== "unit_camera" || e.platform !== C300X_PLATFORM) return "";
+  const unit = card._entitySnapshot(id)?.attributes?.unit_id;
+  const entry = c300xEntryId(hass, config, id);
+  return entry && validUnit(unit) ? JSON.stringify([id, entry, c300xStationDeviceId(hass, id), e.device_id, unit]) : "";
+}
 
 // IDs come from HA attributes, never from names, device IDs or lock addresses.
 function stationCameras(hass, config) {

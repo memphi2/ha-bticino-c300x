@@ -96,39 +96,13 @@
         }
       },
       "user_device_activations": {
-        "title": "Zusätzliche Geräteaktivierungen",
-        "description": "Weitere Türschlösser und Aktoren der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für einen Toröffner. Ein Türschloss legst du hier für ein Schloss an, das zu keiner Außenstelle gehört; eines an der Schlossadresse einer Außenstelle ist deren Taste Tür öffnen und gibt ihr seinen Namen.\n\nKonfigurierte zusätzliche Aktivierungen: {device_activation_count}\n\n{device_activation_items}\n\nHinzufügen, Bearbeiten oder Entfernen ändert nur die ausstehende Home-Assistant-Konfiguration. Der Device-Agent wird erst nach dem Speichern synchronisiert und nur, wenn seine Aktivierungskonfiguration abweicht.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Geräteaktivierung",
-        "description": "Konfiguriert einen adressbasierten Aktivierungsbutton.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "user_dashboard": {
@@ -227,39 +201,13 @@
         }
       },
       "reconfigure_device_activations": {
-        "title": "Zusätzliche Geräteaktivierungen",
-        "description": "Weitere Türschlösser und Aktoren der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für einen Toröffner. Ein Türschloss legst du hier für ein Schloss an, das zu keiner Außenstelle gehört; eines an der Schlossadresse einer Außenstelle ist deren Taste Tür öffnen und gibt ihr seinen Namen.\n\nManuell: {device_activation_count}\n\n{device_activation_items}\n\nVon der Station (ihre eigenen Schlösser, Aktoren und das Treppenlicht): {station_activation_count}\n\n{station_activation_items}\n\nHinzufügen, Bearbeiten oder Entfernen ändert nur die ausstehende Home-Assistant-Konfiguration. Der Device-Agent wird erst nach dem Speichern synchronisiert und nur, wenn seine Aktivierungskonfiguration abweicht.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Geräteaktivierung",
-        "description": "Konfiguriert einen adressbasierten Aktivierungsbutton.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "reconfigure_dashboard": {
@@ -750,6 +698,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Den ganzen privaten Schlüssel einfügen (OpenSSH oder PEM). Schlüsseltyp: RSA oder ECDSA bei 1.7.x, 2.0.2 und C100X 1.5.8; ed25519 nur bei 3.0.6. Mit Schlüssel und ohne User wird root verwendet; ein zusätzlich eingegebenes Passwort wird versucht, wenn der Schlüssel abgelehnt wird."
         }
+      },
+      "manual_functions": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Hier kannst du nur eigene Funktionen hinzufügen, bearbeiten oder entfernen. Die Einträge der Station bleiben unverändert.",
+        "data": {
+          "device_activation_flow_action": "Aktion",
+          "device_activation_flow_target": "Funktion"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Wähle eine Aktion für deine manuellen Funktionen.",
+          "device_activation_flow_target": "Wähle die manuelle Funktion zum Bearbeiten oder Entfernen."
+        }
+      },
+      "manual_function": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Richte einen Home-Assistant-Button für eine bekannte Funktion deiner Türanlage ein.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Typ",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
+          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
+          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
+          "device_activation_item_address": "Busadresse aus den Installationsunterlagen. Nur Ziffern und #, höchstens 31 Zeichen."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Treppenlicht-Adresse",
+        "description": "Verwende die Adresse der Station oder trage die beiden Adressteile aus den Installationsunterlagen ein.",
+        "data": {
+          "device_activation_mode": "Treppenlicht-Adresse",
+          "device_activation_stair_light_p": "Erster Adressteil (P)",
+          "device_activation_stair_light_n": "Zweiter Adressteil (N)",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer"
+        },
+        "data_description": {
+          "device_activation_mode": "Wähle „Manuell“ und dann „Weiter“, um die beiden Adressteile (0–99) einzugeben. Die Einstellung gilt nur für das Treppenlicht.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
+          "device_activation_stair_light_p": "P-Wert aus den Installationsunterlagen (0–99).",
+          "device_activation_stair_light_n": "N-Wert aus den Installationsunterlagen (0–99)."
+        }
       }
     },
     "abort": {
@@ -906,39 +898,13 @@
         }
       },
       "device_activations": {
-        "title": "Aktivierungen: Schlösser, Aktoren, Treppenlicht",
-        "description": "Weitere Türschlösser und Aktoren der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für einen Toröffner. Ein Türschloss legst du hier für ein Schloss an, das zu keiner Außenstelle gehört; eines an der Schlossadresse einer Außenstelle ist deren Taste Tür öffnen und gibt ihr seinen Namen.\n\nManuell: {device_activation_count}\n\n{device_activation_items}\n\nVon der Station (ihre eigenen Schlösser, Aktoren und das Treppenlicht): {station_activation_count}\n\n{station_activation_items}\n\nWähle, was du tun möchtest, und sende ab. Änderungen werden hier zunächst gesammelt; mit **Fertig und speichern** werden sie gespeichert und das Gerät wird aktualisiert, und nur, wenn seine Aktivierungen abweichen.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "device_activation_item": {
-        "title": "Aktivierung",
-        "description": "Eine Aktivierung der Türanlage, in Home Assistant als Button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "dashboard": {
@@ -987,7 +953,7 @@
           "features": "Video und Audio",
           "visitor_snapshot": "Besucher-Snapshot",
           "camera_quality": "Kameraqualität",
-          "device_activations": "Aktivierungen: Schlösser, Aktoren, Treppenlicht",
+          "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
           "display": "Display",
           "done": "Fertig",
@@ -998,7 +964,7 @@
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "camera_quality": "Größe, Bitrate und Bildrate des Kamerastreams; eine Änderung startet das Gerät neu.",
-          "device_activations": "Zusätzliche Schlösser und Aktoren der Türanlage, die Home Assistant auslösen kann, und die Adresse des Treppenlichts.",
+          "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
           "display": "Display-Patch, Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
@@ -1013,7 +979,7 @@
           "features": "Video und Audio",
           "visitor_snapshot": "Besucher-Snapshot",
           "camera_quality": "Kameraqualität",
-          "device_activations": "Aktivierungen: Schlösser, Aktoren, Treppenlicht",
+          "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
           "display": "Display",
           "done": "Fertig",
@@ -1024,7 +990,7 @@
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "camera_quality": "Größe, Bitrate und Bildrate des Kamerastreams; eine Änderung startet das Gerät neu.",
-          "device_activations": "Zusätzliche Schlösser und Aktoren der Türanlage, die Home Assistant auslösen kann, und die Adresse des Treppenlichts.",
+          "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
           "display": "Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
@@ -1302,6 +1268,50 @@
               "tasks": "Bis zu 24 Aufgabenlisten; nur die Anzahl offener Aufgaben. Keine Änderungen."
             }
           }
+        }
+      },
+      "manual_functions": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Hier kannst du nur eigene Funktionen hinzufügen, bearbeiten oder entfernen. Die Einträge der Station bleiben unverändert.",
+        "data": {
+          "device_activation_flow_action": "Aktion",
+          "device_activation_flow_target": "Funktion"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Wähle eine Aktion für deine manuellen Funktionen.",
+          "device_activation_flow_target": "Wähle die manuelle Funktion zum Bearbeiten oder Entfernen."
+        }
+      },
+      "manual_function": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Richte einen Home-Assistant-Button für eine bekannte Funktion deiner Türanlage ein.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Typ",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
+          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
+          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
+          "device_activation_item_address": "Busadresse aus den Installationsunterlagen. Nur Ziffern und #, höchstens 31 Zeichen."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Treppenlicht-Adresse",
+        "description": "Verwende die Adresse der Station oder trage die beiden Adressteile aus den Installationsunterlagen ein.",
+        "data": {
+          "device_activation_mode": "Treppenlicht-Adresse",
+          "device_activation_stair_light_p": "Erster Adressteil (P)",
+          "device_activation_stair_light_n": "Zweiter Adressteil (N)",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer"
+        },
+        "data_description": {
+          "device_activation_mode": "Wähle „Manuell“ und dann „Weiter“, um die beiden Adressteile (0–99) einzugeben. Die Einstellung gilt nur für das Treppenlicht.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
+          "device_activation_stair_light_p": "P-Wert aus den Installationsunterlagen (0–99).",
+          "device_activation_stair_light_n": "N-Wert aus den Installationsunterlagen (0–99)."
         }
       }
     },
@@ -2068,10 +2078,10 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Fertig und speichern",
-        "add": "Aktivierung hinzufügen",
-        "edit": "Aktivierung bearbeiten",
-        "remove": "Aktivierung entfernen"
+        "done": "Zurück zur Übersicht",
+        "add": "Funktion hinzufügen",
+        "edit": "Funktion bearbeiten",
+        "remove": "Funktion entfernen"
       }
     },
     "device_activation_item_type": {
@@ -2084,7 +2094,7 @@
     "device_activation_mode": {
       "options": {
         "automatic": "Automatisch",
-        "manual": "Manuell (P und N)"
+        "manual": "Manuell"
       }
     },
     "webrtc_ice_policy": {
@@ -2115,6 +2125,37 @@
         "unavailable": "nicht abrufbar",
         "display_failed": "angewendet, aber das Display startete im Originalzustand",
         "display_unsupported": "für das Display dieser Station nicht verfügbar"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Weiter",
+        "manual": "Manuelle Funktionen bearbeiten",
+        "stair_light": "Treppenlicht-Adresse",
+        "refresh": "Bestand erneut lesen"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Außenstelle",
+        "lock": "Türschloss",
+        "actuator": "Aktor",
+        "stair_light": "Treppenlicht",
+        "vde_camera": "Türkommunikationskamera",
+        "tvcc": "TVCC-Kamera",
+        "internal_intercom": "Interne Sprechverbindung",
+        "external_intercom": "Externe Sprechverbindung",
+        "ip_camera": "IP-Kamera",
+        "unnamed": "Kein Name gemeldet",
+        "no_address": "Keine Busadresse gemeldet",
+        "empty": "Die Station meldet keine eingerichteten Einträge.",
+        "not_seen": "Noch keine Außenstelle am Bus erkannt.",
+        "no_manual": "Keine manuellen Funktionen eingerichtet.",
+        "unavailable": "Der vollständige Stationsbestand ist nicht verfügbar.",
+        "partial": "Es wird nur ein Teil des Stationsbestands angezeigt.",
+        "observed_unavailable": "Bus-Erkennung nicht verfügbar.",
+        "generic": "Allgemeine Funktion",
+        "scenario": "Szene"
       }
     }
   },

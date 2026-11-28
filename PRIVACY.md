@@ -10,6 +10,11 @@ The project maintainers do not operate a service that collects or receives
 device data. Optional speech features can send data to a service you select:
 see [Video and Audio](#video-and-audio).
 
+Opening or refreshing **Devices and functions** requests inventory from the
+local station. The agent returns function types, display names and addresses,
+not the raw configuration archive or camera credentials. Viewing this
+overview does not write to the station or start a background inventory scan.
+
 ## Data Stored by Home Assistant
 
 Home Assistant may store:

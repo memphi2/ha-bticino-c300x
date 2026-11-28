@@ -96,39 +96,13 @@
         }
       },
       "user_device_activations": {
-        "title": "Additional device activations",
-        "description": "Further door locks and actuators of the door system are added here, one activation each, for example a gate opener. Add a door lock here for a lock that belongs to no outdoor unit; one at the lock address of an outdoor unit is that unit's Door unlock button and gives it its name.\n\nConfigured additional activations: {device_activation_count}\n\n{device_activation_items}\n\nAdd, edit, or remove changes only the pending Home Assistant configuration. The device agent is synchronized after saving and only when its activation config differs.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "stair_light_on_time": "Stair light on time",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Device activation",
-        "description": "Configure one address-based activation button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "user_dashboard": {
@@ -227,39 +201,13 @@
         }
       },
       "reconfigure_device_activations": {
-        "title": "Additional device activations",
-        "description": "Further door locks and actuators of the door system are added here, one activation each, for example a gate opener. Add a door lock here for a lock that belongs to no outdoor unit; one at the lock address of an outdoor unit is that unit's Door unlock button and gives it its name.\n\nManual: {device_activation_count}\n\n{device_activation_items}\n\nFrom the station (its own locks, actuators and stair light): {station_activation_count}\n\n{station_activation_items}\n\nAdd, edit, or remove changes only the pending Home Assistant configuration. The device agent is synchronized after saving and only when its activation config differs.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "stair_light_on_time": "Stair light on time",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Device activation",
-        "description": "Configure one address-based activation button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "reconfigure_dashboard": {
@@ -750,6 +698,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
         }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
+        }
       }
     },
     "abort": {
@@ -906,39 +898,13 @@
         }
       },
       "device_activations": {
-        "title": "Activations: locks, actuators, stair light",
-        "description": "Further door locks and actuators of the door system are added here, one activation each, for example a gate opener. Add a door lock here for a lock that belongs to no outdoor unit; one at the lock address of an outdoor unit is that unit's Door unlock button and gives it its name.\n\nManual: {device_activation_count}\n\n{device_activation_items}\n\nFrom the station (its own locks, actuators and stair light): {station_activation_count}\n\n{station_activation_items}\n\nPick what to do and submit. Changes are collected here first; with **Finish and save** they are saved and the device is updated, and only if its activations differ.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "stair_light_on_time": "Stair light on time",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "device_activation_item": {
-        "title": "Activation",
-        "description": "One activation of the door system, shown in Home Assistant as a button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "dashboard": {
@@ -987,7 +953,7 @@
           "features": "Video and audio",
           "visitor_snapshot": "Visitor Snapshot",
           "camera_quality": "Camera quality",
-          "device_activations": "Activations: locks, actuators, stair light",
+          "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
           "done": "Done",
@@ -998,7 +964,7 @@
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "device_activations": "Additional locks and actuators of the door system that Home Assistant can trigger, and the stair-light address.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Display patch, pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
@@ -1013,7 +979,7 @@
           "features": "Video and audio",
           "visitor_snapshot": "Visitor Snapshot",
           "camera_quality": "Camera quality",
-          "device_activations": "Activations: locks, actuators, stair light",
+          "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
           "done": "Done",
@@ -1024,7 +990,7 @@
           "features": "Live picture, talking, volumes and the video and audio access on the C100X.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "device_activations": "Additional locks and actuators of the door system that Home Assistant can trigger, and the stair-light address.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
@@ -1302,6 +1268,50 @@
               "tasks": "Up to 24 to-do lists; pending-item counts only. No task changes."
             }
           }
+        }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
         }
       }
     },
@@ -2068,10 +2078,10 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Finish and save",
-        "add": "Add an activation",
-        "edit": "Edit an activation",
-        "remove": "Remove an activation"
+        "done": "Back to overview",
+        "add": "Add a function",
+        "edit": "Edit a function",
+        "remove": "Remove a function"
       }
     },
     "device_activation_item_type": {
@@ -2084,7 +2094,7 @@
     "device_activation_mode": {
       "options": {
         "automatic": "Automatic",
-        "manual": "Manual (P and N)"
+        "manual": "Manual"
       }
     },
     "webrtc_ice_policy": {
@@ -2115,6 +2125,37 @@
         "unavailable": "not available",
         "display_failed": "applied, but the display started as shipped",
         "display_unsupported": "not available for the display of this station"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continue",
+        "manual": "Edit manual functions",
+        "stair_light": "Stair light address",
+        "refresh": "Read inventory again"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Outdoor unit",
+        "lock": "Door lock",
+        "actuator": "Actuator",
+        "stair_light": "Stair light",
+        "vde_camera": "Video door entry camera",
+        "tvcc": "TVCC camera",
+        "internal_intercom": "Internal intercom",
+        "external_intercom": "External intercom",
+        "ip_camera": "IP camera",
+        "unnamed": "No name reported",
+        "no_address": "No bus address reported",
+        "empty": "No configured records in the station inventory.",
+        "not_seen": "No outdoor unit discovered on the bus yet.",
+        "no_manual": "No manual functions configured.",
+        "unavailable": "Full station inventory unavailable.",
+        "partial": "Only part of the station inventory is shown.",
+        "observed_unavailable": "Bus discovery unavailable.",
+        "generic": "Generic function",
+        "scenario": "Scene"
       }
     }
   },

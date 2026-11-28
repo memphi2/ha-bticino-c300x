@@ -117,6 +117,11 @@ class _ApiDeviceMixin(_C300XApiCore):
         )
         return _ok_response(data)
 
+    async def async_station_inventory(self) -> Any:
+        """Read the configured station records without invoking a device function."""
+
+        return await self._request_json("GET", "/api/v1/station/inventory")
+
     async def async_activations(self) -> dict[str, Any]:
         """Return configured C300X device activations."""
 

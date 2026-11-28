@@ -96,39 +96,13 @@
         }
       },
       "user_device_activations": {
-        "title": "Activaciones adicionales del dispositivo",
-        "description": "Aquí se añaden más cerraduras y actuadores de la instalación de videoportero, una activación por cada una, por ejemplo para un abrepuertas de cancela. Añade aquí una cerradura que no pertenezca a ninguna placa exterior; una en la dirección de la cerradura de una placa exterior es el botón Abrir puerta de esa placa y le da su nombre.\n\nActivaciones adicionales configuradas: {device_activation_count}\n\n{device_activation_items}\n\nAñadir, editar o eliminar solo cambia la configuración pendiente de Home Assistant. El agente del dispositivo se sincroniza después de guardar y solo cuando su configuración de activaciones difiere.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "stair_light_on_time": "Tiempo de encendido de la luz de escalera",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático: la luz de escalera está en la dirección propia de la estación, que la estación conoce por su configuración. Manual solo fija la dirección de la luz de escalera, con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Activación del dispositivo",
-        "description": "Configura un botón de activación basado en una dirección.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "user_dashboard": {
@@ -227,39 +201,13 @@
         }
       },
       "reconfigure_device_activations": {
-        "title": "Activaciones adicionales del dispositivo",
-        "description": "Aquí se añaden más cerraduras y actuadores de la instalación de videoportero, una activación por cada una, por ejemplo para un abrepuertas de cancela. Añade aquí una cerradura que no pertenezca a ninguna placa exterior; una en la dirección de la cerradura de una placa exterior es el botón Abrir puerta de esa placa y le da su nombre.\n\nManuales: {device_activation_count}\n\n{device_activation_items}\n\nDe la estación (sus propias cerraduras, actuadores y luz de escalera): {station_activation_count}\n\n{station_activation_items}\n\nAñadir, editar o eliminar solo cambia la configuración pendiente de Home Assistant. El agente del dispositivo se sincroniza después de guardar y solo cuando su configuración de activaciones difiere.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "stair_light_on_time": "Tiempo de encendido de la luz de escalera",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático: la luz de escalera está en la dirección propia de la estación, que la estación conoce por su configuración. Manual solo fija la dirección de la luz de escalera, con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Activación del dispositivo",
-        "description": "Configura un botón de activación basado en una dirección.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "reconfigure_dashboard": {
@@ -750,6 +698,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Pega la clave privada completa (OpenSSH o PEM). Tipo de clave: RSA o ECDSA en 1.7.x, 2.0.2 y C100X 1.5.8; ed25519 solo en 3.0.6. Con una clave y sin usuario se usa root; una contraseña introducida además se prueba si la clave es rechazada."
         }
+      },
+      "manual_functions": {
+        "title": "Editar funciones manuales",
+        "description": "Añade, edita o elimina solo tus funciones manuales. Aquí no se modifican los registros de la estación.",
+        "data": {
+          "device_activation_flow_action": "Acción",
+          "device_activation_flow_target": "Función"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Selecciona una acción para tus funciones manuales.",
+          "device_activation_flow_target": "Selecciona la función manual que quieras editar o eliminar."
+        }
+      },
+      "manual_function": {
+        "title": "Editar funciones manuales",
+        "description": "Configura un botón de Home Assistant para una función conocida de tu instalación.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nombre",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Dirección"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
+          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
+          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
+          "device_activation_item_address": "Dirección de bus que figura en la documentación de la instalación. Solo dígitos y #, hasta 31 caracteres."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Dirección de la luz de escalera",
+        "description": "Usa la dirección de la estación o introduce las dos partes de la dirección que figuran en la documentación de la instalación.",
+        "data": {
+          "device_activation_mode": "Dirección de la luz de escalera",
+          "device_activation_stair_light_p": "Primera parte de la dirección (P)",
+          "device_activation_stair_light_n": "Segunda parte de la dirección (N)",
+          "stair_light_on_time": "Tiempo de encendido de la luz de escalera"
+        },
+        "data_description": {
+          "device_activation_mode": "Selecciona Manual y continúa para introducir las dos partes (de 0 a 99). Este ajuste solo afecta a la luz de escalera.",
+          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
+          "device_activation_stair_light_p": "Introduce el valor P de la configuración de la instalación (de 0 a 99).",
+          "device_activation_stair_light_n": "Introduce el valor N de la configuración de la instalación (de 0 a 99)."
+        }
       }
     },
     "abort": {
@@ -906,39 +898,13 @@
         }
       },
       "device_activations": {
-        "title": "Activaciones: cerraduras, actuadores, luz de escalera",
-        "description": "Aquí se añaden más cerraduras y actuadores de la instalación de videoportero, una activación por cada una, por ejemplo para un abrepuertas de cancela. Añade aquí una cerradura que no pertenezca a ninguna placa exterior; una en la dirección de la cerradura de una placa exterior es el botón Abrir puerta de esa placa y le da su nombre.\n\nManuales: {device_activation_count}\n\n{device_activation_items}\n\nDe la estación (sus propias cerraduras, actuadores y luz de escalera): {station_activation_count}\n\n{station_activation_items}\n\nElige qué hacer y envía. Los cambios se recogen primero aquí; con **Terminar y guardar** se guardan y se actualiza el dispositivo, y solo si sus activaciones difieren.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "stair_light_on_time": "Tiempo de encendido de la luz de escalera",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático: la luz de escalera está en la dirección propia de la estación, que la estación conoce por su configuración. Manual solo fija la dirección de la luz de escalera, con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "device_activation_item": {
-        "title": "Activación",
-        "description": "Una activación de la instalación de videoportero, que se muestra en Home Assistant como un botón.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "dashboard": {
@@ -987,7 +953,7 @@
           "features": "Vídeo y audio",
           "visitor_snapshot": "Instantánea del visitante",
           "camera_quality": "Calidad de la cámara",
-          "device_activations": "Activaciones: cerraduras, actuadores, luz de escalera",
+          "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
           "done": "Listo",
@@ -998,7 +964,7 @@
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "device_activations": "Cerraduras y actuadores adicionales de la instalación de videoportero que Home Assistant puede accionar, y la dirección de la luz de escalera.",
+          "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Parche de pantalla, páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
@@ -1013,7 +979,7 @@
           "features": "Vídeo y audio",
           "visitor_snapshot": "Instantánea del visitante",
           "camera_quality": "Calidad de la cámara",
-          "device_activations": "Activaciones: cerraduras, actuadores, luz de escalera",
+          "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
           "done": "Listo",
@@ -1024,7 +990,7 @@
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "device_activations": "Cerraduras y actuadores adicionales de la instalación de videoportero que Home Assistant puede accionar, y la dirección de la luz de escalera.",
+          "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
@@ -1302,6 +1268,50 @@
               "tasks": "Hasta 24 listas de tareas; solo el número de elementos pendientes. No se cambia ninguna tarea."
             }
           }
+        }
+      },
+      "manual_functions": {
+        "title": "Editar funciones manuales",
+        "description": "Añade, edita o elimina solo tus funciones manuales. Aquí no se modifican los registros de la estación.",
+        "data": {
+          "device_activation_flow_action": "Acción",
+          "device_activation_flow_target": "Función"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Selecciona una acción para tus funciones manuales.",
+          "device_activation_flow_target": "Selecciona la función manual que quieras editar o eliminar."
+        }
+      },
+      "manual_function": {
+        "title": "Editar funciones manuales",
+        "description": "Configura un botón de Home Assistant para una función conocida de tu instalación.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nombre",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Dirección"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
+          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
+          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
+          "device_activation_item_address": "Dirección de bus que figura en la documentación de la instalación. Solo dígitos y #, hasta 31 caracteres."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Dirección de la luz de escalera",
+        "description": "Usa la dirección de la estación o introduce las dos partes de la dirección que figuran en la documentación de la instalación.",
+        "data": {
+          "device_activation_mode": "Dirección de la luz de escalera",
+          "device_activation_stair_light_p": "Primera parte de la dirección (P)",
+          "device_activation_stair_light_n": "Segunda parte de la dirección (N)",
+          "stair_light_on_time": "Tiempo de encendido de la luz de escalera"
+        },
+        "data_description": {
+          "device_activation_mode": "Selecciona Manual y continúa para introducir las dos partes (de 0 a 99). Este ajuste solo afecta a la luz de escalera.",
+          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
+          "device_activation_stair_light_p": "Introduce el valor P de la configuración de la instalación (de 0 a 99).",
+          "device_activation_stair_light_n": "Introduce el valor N de la configuración de la instalación (de 0 a 99)."
         }
       }
     },
@@ -2068,10 +2078,10 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Terminar y guardar",
-        "add": "Añadir una activación",
-        "edit": "Editar una activación",
-        "remove": "Eliminar una activación"
+        "done": "Volver a la lista",
+        "add": "Añadir una función",
+        "edit": "Editar una función",
+        "remove": "Eliminar una función"
       }
     },
     "device_activation_item_type": {
@@ -2084,7 +2094,7 @@
     "device_activation_mode": {
       "options": {
         "automatic": "Automático",
-        "manual": "Manual (P y N)"
+        "manual": "Manual"
       }
     },
     "webrtc_ice_policy": {
@@ -2115,6 +2125,37 @@
         "unavailable": "no disponible",
         "display_failed": "aplicado, pero la pantalla se ha iniciado como viene de fábrica",
         "display_unsupported": "no disponible para la pantalla de este videoportero"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continuar",
+        "manual": "Editar funciones manuales",
+        "stair_light": "Dirección de la luz de escalera",
+        "refresh": "Volver a leer la lista"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Placa de calle",
+        "lock": "Cerradura",
+        "actuator": "Actuador",
+        "stair_light": "Luz de escalera",
+        "vde_camera": "Cámara de videoportero",
+        "tvcc": "Cámara TVCC",
+        "internal_intercom": "Intercomunicador interno",
+        "external_intercom": "Intercomunicador externo",
+        "ip_camera": "Cámara IP",
+        "unnamed": "Nombre no indicado",
+        "no_address": "Dirección de bus no indicada",
+        "empty": "La estación no indica registros configurados.",
+        "not_seen": "Todavía no se ha detectado ninguna placa de calle en el bus.",
+        "no_manual": "No hay funciones manuales configuradas.",
+        "unavailable": "La lista completa de la estación no está disponible.",
+        "partial": "Solo se muestra una parte de la lista de la estación.",
+        "observed_unavailable": "Detección en el bus no disponible.",
+        "generic": "Función genérica",
+        "scenario": "Escena"
       }
     }
   },

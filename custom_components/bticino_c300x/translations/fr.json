@@ -96,39 +96,13 @@
         }
       },
       "user_device_activations": {
-        "title": "Activations appareil supplémentaires",
-        "description": "Les serrures et actionneurs supplémentaires de l'installation s'ajoutent ici, une activation chacune, par exemple pour un ouvre-portail. Ajoutez ici une serrure qui n'appartient à aucun poste extérieur ; une serrure à l'adresse de la serrure d'un poste extérieur est le bouton Ouvrir la porte de ce poste extérieur et lui donne son nom.\n\nActivations supplémentaires configurées : {device_activation_count}\n\n{device_activation_items}\n\nAjouter, modifier ou supprimer ne change que la configuration Home Assistant en attente. L'agent appareil est synchronisé après l'enregistrement, et seulement si sa configuration d'activations diffère.",
+        "title": "Appareils et fonctions",
+        "description": "Chaque fonction est affichée avec son nom et, si elle est connue, son adresse de bus. Cette liste ne commande aucun appareil.\n\n**Configuration de la station**\n\n{station_records}\n\n**Postes extérieurs détectés sur le bus**\n\n{observed_records}\n\n**Fonctions manuelles dans Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse de la lumière d'escalier",
-          "device_activation_stair_light_p": "Lumière d'escalier P",
-          "device_activation_stair_light_n": "Lumière d'escalier N",
-          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Étape suivante"
         },
         "data_description": {
-          "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
-          "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
-          "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
-          "device_activation_flow_target": "L'activation à modifier ou à supprimer."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Activation appareil",
-        "description": "Configurez un bouton d'activation base sur adresse.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nom",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettres, chiffres, _ et -, 32 caractères au plus. Chaque ID ne sert qu'une fois.",
-          "device_activation_item_name": "Nom du bouton dans Home Assistant, 63 caractères au plus.",
-          "device_activation_item_type": "Ce que l'adresse déclenche : une serrure de porte, un actionneur comme un ouvre-portail ou la lumière d'escalier.",
-          "device_activation_item_address": "Adresse dans l'installation à laquelle l'activation est envoyée (OpenWebNet « where »), 31 caractères au plus."
+          "inventory_action": "Continuez avec les réglages actuels ou choisissez ce que vous souhaitez modifier."
         }
       },
       "user_dashboard": {
@@ -227,39 +201,13 @@
         }
       },
       "reconfigure_device_activations": {
-        "title": "Activations appareil supplémentaires",
-        "description": "Les serrures et actionneurs supplémentaires de l'installation s'ajoutent ici, une activation chacune, par exemple pour un ouvre-portail. Ajoutez ici une serrure qui n'appartient à aucun poste extérieur ; une serrure à l'adresse de la serrure d'un poste extérieur est le bouton Ouvrir la porte de ce poste extérieur et lui donne son nom.\n\nManuelles : {device_activation_count}\n\n{device_activation_items}\n\nDe la station (ses propres serrures, actionneurs et lumière d'escalier) : {station_activation_count}\n\n{station_activation_items}\n\nAjouter, modifier ou supprimer ne change que la configuration Home Assistant en attente. L'agent appareil est synchronisé après l'enregistrement, et seulement si sa configuration d'activations diffère.",
+        "title": "Appareils et fonctions",
+        "description": "Chaque fonction est affichée avec son nom et, si elle est connue, son adresse de bus. Cette liste ne commande aucun appareil.\n\n**Configuration de la station**\n\n{station_records}\n\n**Postes extérieurs détectés sur le bus**\n\n{observed_records}\n\n**Fonctions manuelles dans Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse de la lumière d'escalier",
-          "device_activation_stair_light_p": "Lumière d'escalier P",
-          "device_activation_stair_light_n": "Lumière d'escalier N",
-          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Étape suivante"
         },
         "data_description": {
-          "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
-          "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
-          "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
-          "device_activation_flow_target": "L'activation à modifier ou à supprimer."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Activation appareil",
-        "description": "Configurez un bouton d'activation base sur adresse.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nom",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettres, chiffres, _ et -, 32 caractères au plus. Chaque ID ne sert qu'une fois.",
-          "device_activation_item_name": "Nom du bouton dans Home Assistant, 63 caractères au plus.",
-          "device_activation_item_type": "Ce que l'adresse déclenche : une serrure de porte, un actionneur comme un ouvre-portail ou la lumière d'escalier.",
-          "device_activation_item_address": "Adresse dans l'installation à laquelle l'activation est envoyée (OpenWebNet « where »), 31 caractères au plus."
+          "inventory_action": "Continuez avec les réglages actuels ou choisissez ce que vous souhaitez modifier."
         }
       },
       "reconfigure_dashboard": {
@@ -750,6 +698,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Collez la clé privée entière (OpenSSH ou PEM). Type de clé : RSA ou ECDSA sur 1.7.x, 2.0.2 et C100X 1.5.8 ; ed25519 seulement sur 3.0.6. Avec une clé et sans utilisateur, root est utilisé ; un mot de passe saisi en plus est essayé si la clé est refusée."
         }
+      },
+      "manual_functions": {
+        "title": "Modifier les fonctions manuelles",
+        "description": "Ajoutez, modifiez ou supprimez uniquement vos propres fonctions. Les entrées de la station ne sont pas modifiables ici.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Fonction"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choisissez une action pour vos fonctions manuelles.",
+          "device_activation_flow_target": "Choisissez la fonction manuelle à modifier ou à supprimer."
+        }
+      },
+      "manual_function": {
+        "title": "Modifier les fonctions manuelles",
+        "description": "Créez un bouton Home Assistant pour une fonction connue de votre installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nom",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettres, chiffres, _ et -, 32 caractères au plus. Chaque ID ne sert qu'une fois.",
+          "device_activation_item_name": "Nom du bouton dans Home Assistant, 63 caractères au plus.",
+          "device_activation_item_type": "Ce que l'adresse déclenche : une serrure de porte, un actionneur comme un ouvre-portail ou la lumière d'escalier.",
+          "device_activation_item_address": "Adresse de bus indiquée dans la documentation de l’installation. Chiffres et # uniquement, 31 caractères maximum."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Adresse de la lumière d’escalier",
+        "description": "Utilisez l’adresse de la station ou saisissez les deux parties de l’adresse indiquées dans la documentation de l’installation.",
+        "data": {
+          "device_activation_mode": "Adresse de la lumière d’escalier",
+          "device_activation_stair_light_p": "Première partie de l’adresse (P)",
+          "device_activation_stair_light_n": "Deuxième partie de l’adresse (N)",
+          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier"
+        },
+        "data_description": {
+          "device_activation_mode": "Sélectionnez le mode manuel et continuez pour saisir les deux parties (0 à 99). Ce réglage ne concerne que la lumière d’escalier.",
+          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
+          "device_activation_stair_light_p": "Saisissez la valeur P de l’installation (de 0 à 99).",
+          "device_activation_stair_light_n": "Saisissez la valeur N de l’installation (de 0 à 99)."
+        }
       }
     },
     "abort": {
@@ -906,39 +898,13 @@
         }
       },
       "device_activations": {
-        "title": "Activations : serrures, actionneurs, lumière d'escalier",
-        "description": "Les serrures et actionneurs supplémentaires de l'installation s'ajoutent ici, une activation chacune, par exemple pour un ouvre-portail. Ajoutez ici une serrure qui n'appartient à aucun poste extérieur ; une serrure à l'adresse de la serrure d'un poste extérieur est le bouton Ouvrir la porte de ce poste extérieur et lui donne son nom.\n\nManuelles : {device_activation_count}\n\n{device_activation_items}\n\nDe la station (ses propres serrures, actionneurs et lumière d'escalier) : {station_activation_count}\n\n{station_activation_items}\n\nChoisissez quoi faire et validez. Les changements sont d'abord rassemblés ici ; avec **Terminer et enregistrer** ils sont enregistrés et l'appareil est mis à jour, et seulement si ses activations diffèrent.",
+        "title": "Appareils et fonctions",
+        "description": "Chaque fonction est affichée avec son nom et, si elle est connue, son adresse de bus. Cette liste ne commande aucun appareil.\n\n**Configuration de la station**\n\n{station_records}\n\n**Postes extérieurs détectés sur le bus**\n\n{observed_records}\n\n**Fonctions manuelles dans Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse de la lumière d'escalier",
-          "device_activation_stair_light_p": "Lumière d'escalier P",
-          "device_activation_stair_light_n": "Lumière d'escalier N",
-          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Étape suivante"
         },
         "data_description": {
-          "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
-          "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
-          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
-          "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
-          "device_activation_flow_target": "L'activation à modifier ou à supprimer."
-        }
-      },
-      "device_activation_item": {
-        "title": "Activation",
-        "description": "Une activation de l'installation, affichée dans Home Assistant comme bouton.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nom",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettres, chiffres, _ et -, 32 caractères au plus. Chaque ID ne sert qu'une fois.",
-          "device_activation_item_name": "Nom du bouton dans Home Assistant, 63 caractères au plus.",
-          "device_activation_item_type": "Ce que l'adresse déclenche : une serrure de porte, un actionneur comme un ouvre-portail ou la lumière d'escalier.",
-          "device_activation_item_address": "Adresse dans l'installation à laquelle l'activation est envoyée (OpenWebNet « where »), 31 caractères au plus."
+          "inventory_action": "Continuez avec les réglages actuels ou choisissez ce que vous souhaitez modifier."
         }
       },
       "dashboard": {
@@ -987,7 +953,7 @@
           "features": "Vidéo et audio",
           "visitor_snapshot": "Instantané visiteur",
           "camera_quality": "Qualité de la caméra",
-          "device_activations": "Activations : serrures, actionneurs, lumière d'escalier",
+          "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
           "display": "Écran",
           "done": "Terminé",
@@ -998,7 +964,7 @@
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "camera_quality": "Taille, débit et fréquence d'images du flux caméra ; une modification redémarre l'appareil.",
-          "device_activations": "Serrures et actionneurs supplémentaires de l'installation que Home Assistant peut déclencher, et l'adresse de la lumière d'escalier.",
+          "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
           "display": "Patch display, pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
@@ -1013,7 +979,7 @@
           "features": "Vidéo et audio",
           "visitor_snapshot": "Instantané visiteur",
           "camera_quality": "Qualité de la caméra",
-          "device_activations": "Activations : serrures, actionneurs, lumière d'escalier",
+          "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
           "display": "Écran",
           "done": "Terminé",
@@ -1024,7 +990,7 @@
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C100X.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "camera_quality": "Taille, débit et fréquence d'images du flux caméra ; une modification redémarre l'appareil.",
-          "device_activations": "Serrures et actionneurs supplémentaires de l'installation que Home Assistant peut déclencher, et l'adresse de la lumière d'escalier.",
+          "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
           "display": "Pages, tuiles et Alarmo.",
           "done": "Fermer les réglages. Tout ce qui a été validé est déjà enregistré.",
@@ -1302,6 +1268,50 @@
               "tasks": "Jusqu'à 24 listes ; nombre de tâches en attente. Aucune modification."
             }
           }
+        }
+      },
+      "manual_functions": {
+        "title": "Modifier les fonctions manuelles",
+        "description": "Ajoutez, modifiez ou supprimez uniquement vos propres fonctions. Les entrées de la station ne sont pas modifiables ici.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Fonction"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choisissez une action pour vos fonctions manuelles.",
+          "device_activation_flow_target": "Choisissez la fonction manuelle à modifier ou à supprimer."
+        }
+      },
+      "manual_function": {
+        "title": "Modifier les fonctions manuelles",
+        "description": "Créez un bouton Home Assistant pour une fonction connue de votre installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nom",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettres, chiffres, _ et -, 32 caractères au plus. Chaque ID ne sert qu'une fois.",
+          "device_activation_item_name": "Nom du bouton dans Home Assistant, 63 caractères au plus.",
+          "device_activation_item_type": "Ce que l'adresse déclenche : une serrure de porte, un actionneur comme un ouvre-portail ou la lumière d'escalier.",
+          "device_activation_item_address": "Adresse de bus indiquée dans la documentation de l’installation. Chiffres et # uniquement, 31 caractères maximum."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Adresse de la lumière d’escalier",
+        "description": "Utilisez l’adresse de la station ou saisissez les deux parties de l’adresse indiquées dans la documentation de l’installation.",
+        "data": {
+          "device_activation_mode": "Adresse de la lumière d’escalier",
+          "device_activation_stair_light_p": "Première partie de l’adresse (P)",
+          "device_activation_stair_light_n": "Deuxième partie de l’adresse (N)",
+          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier"
+        },
+        "data_description": {
+          "device_activation_mode": "Sélectionnez le mode manuel et continuez pour saisir les deux parties (0 à 99). Ce réglage ne concerne que la lumière d’escalier.",
+          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
+          "device_activation_stair_light_p": "Saisissez la valeur P de l’installation (de 0 à 99).",
+          "device_activation_stair_light_n": "Saisissez la valeur N de l’installation (de 0 à 99)."
         }
       }
     },
@@ -2068,10 +2078,10 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Terminer et enregistrer",
-        "add": "Ajouter une activation",
-        "edit": "Modifier une activation",
-        "remove": "Supprimer une activation"
+        "done": "Retour à la liste",
+        "add": "Ajouter une fonction",
+        "edit": "Modifier une fonction",
+        "remove": "Supprimer une fonction"
       }
     },
     "device_activation_item_type": {
@@ -2084,7 +2094,7 @@
     "device_activation_mode": {
       "options": {
         "automatic": "Automatique",
-        "manual": "Manuel (P et N)"
+        "manual": "Manuel"
       }
     },
     "webrtc_ice_policy": {
@@ -2115,6 +2125,37 @@
         "unavailable": "indisponible",
         "display_failed": "appliqué, mais l'écran a démarré dans son état d'origine",
         "display_unsupported": "non disponible pour l'écran de cet appareil"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continuer",
+        "manual": "Modifier les fonctions manuelles",
+        "stair_light": "Adresse de la lumière d’escalier",
+        "refresh": "Relire la liste"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Poste extérieur",
+        "lock": "Serrure",
+        "actuator": "Actionneur",
+        "stair_light": "Lumière d’escalier",
+        "vde_camera": "Caméra de vidéophonie",
+        "tvcc": "Caméra TVCC",
+        "internal_intercom": "Interphone interne",
+        "external_intercom": "Interphone externe",
+        "ip_camera": "Caméra IP",
+        "unnamed": "Nom non indiqué",
+        "no_address": "Adresse de bus non indiquée",
+        "empty": "La station ne signale aucune entrée configurée.",
+        "not_seen": "Aucun poste extérieur détecté sur le bus pour le moment.",
+        "no_manual": "Aucune fonction manuelle configurée.",
+        "unavailable": "La liste complète de la station est indisponible.",
+        "partial": "Seule une partie de la liste de la station est affichée.",
+        "observed_unavailable": "Détection sur le bus indisponible.",
+        "generic": "Fonction générique",
+        "scenario": "Scénario"
       }
     }
   },

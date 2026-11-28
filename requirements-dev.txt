@@ -1,7 +1,7 @@
 # Direct validation dependencies, not a generated pip-compile lockfile.
 # CI combines this with requirements/ha-current/requirements.txt.
 # Home Assistant owns its transitive dependency pins.
-av==18.1.0
+av==18.1.1
 mypy==2.4.1
 numpy==2.5.4
 packaging==26.3

@@ -76,9 +76,12 @@ export function c300xResolveEntity(hass, config, domain, translationKey) {
   // explicit anchor that fails ownership is never an invitation to infer one.
   if (config?.entity && config.entry_id && !c300xEntryId(hass, config, config.entity)) return "";
   if (config?.card_type && config.card_type !== "station") return config.entity || "";
-  return config?.entity
+  if (config?.card_type === "station" && (config.unit_id != null || config.source_id != null)) return "";
+  const id = config?.entity
     || c300xFirstEntity(hass, domain, translationKey, config?.entry_id || "")
     || "";
+  if (config?.card_type === "station" && config.device_id != null && hass?.entities?.[id]?.device_id !== config.device_id) return "";
+  return id;
 }
 
 export function c300xCameraRole(hass, config) {

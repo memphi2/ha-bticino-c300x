@@ -1031,6 +1031,23 @@ for (const type of ["station","legacy","outdoor_unit","fallback_pin","camera","i
   });
 }
 
+test("an explicit station cannot silently ignore a saved source, unit or conflicting device pin", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?conflicting-station");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), {h,ws,calls} = pinFixture();
+  try {
+    for (const pin of [{source_id:"tvcc_21"},{unit_id:"21"},{device_id:"garten"}]) {
+      card.setConfig({card_type:"station",entity:stationCamera,entry_id:"entry-1",...pin}); card.hass=h;
+      assert.equal(card._sourceRole(),"missing");
+      assert.equal(card._resolvedCameraEntityId(),"");
+      assert.equal(card._cardMedia.controls.configuration.enabled,false);
+      assert.equal(card._actionButtonEl.disabled,true);
+      await card._actionButtonEl.dispatch("click");
+    }
+    assert.deepEqual([ws,calls],[[],[]]);
+  } finally {card.disconnectedCallback();}
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

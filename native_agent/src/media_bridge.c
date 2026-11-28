@@ -135,6 +135,7 @@ static media_bridge_t g_bridge = {
     .mutex = PTHREAD_MUTEX_INITIALIZER,
     .ready_cond = PTHREAD_COND_INITIALIZER,
     .listen_fd = -1,
+    .scoped_register_fd = -1,
     .client_fd = -1,
     .rtp_fd = -1,
     .audio_rtp_fd = -1,
@@ -387,20 +388,6 @@ static void shutdown_all_rtsp_clients_locked(media_bridge_t *bridge) {
         rtsp_client_slot_t *slot = &bridge->rtsp_clients[index];
         if (slot->active && slot->fd >= 0) {
             shutdown(slot->fd, SHUT_RDWR);
-        }
-    }
-}
-
-static void revoke_scoped_locked(media_bridge_t *bridge) {
-    if (bridge->scoped_owner) {
-        bridge->relay_stop = true;
-        bridge->source_id[0] = '\0';
-    }
-    for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
-        rtsp_client_slot_t *s = &bridge->rtsp_clients[i];
-        if (s->active && s->source_bound && s->fd >= 0) {
-            s->parked = true;
-            shutdown(s->fd, SHUT_RDWR);
         }
     }
 }
@@ -2568,8 +2555,11 @@ static void *sip_monitor_thread(void *arg) {
         if (strcmp(method, "BYE") == 0) {
             c300x_media_sip_send_ok(fd, message);
             pthread_mutex_lock(&bridge->mutex);
-            bridge->relay_stop = true;
-            shutdown_all_rtsp_clients_locked(bridge);
+            if (bridge->scoped_owner) revoke_scoped_locked(bridge);
+            else {
+                bridge->relay_stop = true;
+                shutdown_all_rtsp_clients_locked(bridge);
+            }
             pthread_mutex_unlock(&bridge->mutex);
             break;
         }
@@ -3543,7 +3533,8 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         transport,
         instance_uuid
     );
-    if (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0) {
+    if (scoped ? !scoped_register(bridge, generation, fd, request, response, sizeof(response))
+               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0)) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "register_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3685,7 +3676,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         strlen(sdp),
         sdp
     );
-    if (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0) {
+    if (scoped ? !scoped_invite(bridge, generation, fd, request) : c300x_media_sip_send_all(fd, request, strlen(request)) <= 0) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "invite_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -5599,7 +5590,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         }
         if (slot_index < 0 && !teardown_seen) {
             pthread_mutex_lock(&g_bridge.mutex);
-            bool accepted = g_bridge.running && !g_bridge.scoped_owner
+            bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);
+            bool accepted = g_bridge.running && (!g_bridge.scoped_owner || ring_view)
                 && (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0) && register_rtsp_client_locked(
                 &g_bridge,
                 fd,

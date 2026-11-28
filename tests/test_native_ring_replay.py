@@ -26,6 +26,7 @@ CASES = {
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1,
+    "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "named_camera": 1,

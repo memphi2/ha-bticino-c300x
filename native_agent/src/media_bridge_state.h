@@ -74,6 +74,7 @@ typedef struct {
     bool stop_in_progress;
     unsigned long media_generation;
     unsigned long scoped_owner;
+    int scoped_register_fd; /* Borrowed only while the setup thread awaits REGISTER. */
     char scoped_where[C300X_MEDIA_DEVADDR_LEN];
     bool scoped_call_busy;
     unsigned long picture_session;
@@ -166,4 +167,8 @@ typedef struct {
 
 void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len);
+void revoke_scoped_locked(media_bridge_t *bridge);
+bool scoped_register(media_bridge_t *bridge, unsigned long generation, int fd, const char *request,
+                     char *response, size_t response_len);
+bool scoped_invite(media_bridge_t *bridge, unsigned long generation, int fd, const char *request);
 #endif

@@ -623,8 +623,10 @@ static void two_units(void) {
     assert(strstr(data, "\"error\":\"call_not_current\"") && strstr(data, id));
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"id\":\"21\",\"where\":\"21\"") && strstr(data, "\"source\":\"seen\""));
-    /* During a ring the ring's video is shown, whatever unit is asked. */
-    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data, sizeof(data)) == 200);
+    /* The station can show the ring, but a pinned entrance must match its caller. */
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data, sizeof(data)) == 409);
+    assert(strstr(data, "\"error\":\"call_not_current\""));
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"22\"}", data, sizeof(data)) == 200);
     assert(strstr(data, "\"ring_active\":true"));
     snprintf(path, sizeof(path), "{\"call_id\":\"%s\"}", id);
     assert(calls_api("POST", "/api/v1/outdoor-units/21/actions/unlock", path, data, sizeof(data)) == 409);
@@ -1310,6 +1312,14 @@ static void pending_unit_video(void) {
                      sizeof(data)) == 409);
     bus("*8*9#1#4*21##");
     wait_event("call.caller_identified", 1, NULL, 0);
+    atomic_fetch_add(&clock_offset, 4000);
+    bus("*8*1#1#4#21*11##");
+    wait_event("doorbell.pressed", 2, NULL, 0);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
+                     sizeof(data)) == 409);
+    bus("*8*9#1#4*21##");
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
+                     sizeof(data)) == 200);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     int fd = rtsp_open();
     assert(rtsp_play(fd, "/doorbell") == 200);

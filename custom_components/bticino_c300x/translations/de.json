@@ -2160,7 +2160,7 @@
         "video_supported": "Kamera: Videoabruf unterstützt",
         "video_unsupported": "Videoabruf nicht unterstützt",
         "video_unconfirmed": "Kameraunterstützung nicht bestätigt",
-        "discovery_hint": "Klingele jetzt einmal an jeder weiteren Außenstelle. Warte kurz und wähle anschließend „Bestand erneut lesen“. Übermittelt die Außenstelle beim Anruf ihre Adresse, kann sie erkannt werden. Andere Geräte werden so nicht erkannt.",
+        "discovery_hint": "Benutze die weiteren Geräte deiner Anlage wie gewohnt. Klingele jetzt einmal an jeder weiteren Außenstelle. Warte kurz und wähle anschließend „Bestand erneut lesen“. Übermittelt die Außenstelle beim Anruf ihre Adresse, kann sie erkannt werden. Nicht jedes Gerät meldet eine Adresse.",
         "not_seen": "Noch keine Außenstelle am Bus erkannt.",
         "no_manual": "Keine manuellen Funktionen eingerichtet.",
         "unavailable": "Der vollständige Stationsbestand ist nicht verfügbar.",

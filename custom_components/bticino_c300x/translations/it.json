@@ -2160,7 +2160,7 @@
         "video_supported": "Telecamera: video su richiesta supportato",
         "video_unsupported": "Video su richiesta non supportato",
         "video_unconfirmed": "Supporto della telecamera non confermato",
-        "discovery_hint": "Suona ora a ogni altro posto esterno. Attendi un momento, poi seleziona «Rileggi l’elenco». Si può riconoscere un posto esterno se trasmette il proprio indirizzo durante la chiamata. Gli altri dispositivi non vengono rilevati in questo modo.",
+        "discovery_hint": "Usa normalmente gli altri dispositivi del tuo impianto. Suona ora a ogni altro posto esterno. Attendi un momento, poi seleziona «Rileggi l’elenco». Si può riconoscere un posto esterno se trasmette il proprio indirizzo durante la chiamata. Non tutti i dispositivi comunicano il proprio indirizzo.",
         "not_seen": "Nessun posto esterno ancora rilevato sul bus.",
         "no_manual": "Nessuna funzione manuale configurata.",
         "unavailable": "L’elenco completo della stazione non è disponibile.",

@@ -37,7 +37,7 @@ _FALLBACK = {
     "video_supported": "Camera: on-demand video supported",
     "video_unsupported": "On-demand video not supported",
     "video_unconfirmed": "Camera support not confirmed",
-    "discovery_hint": "Ring each additional outdoor unit now. Wait a moment, then select “Read inventory again”. A call that reports its address can identify an outdoor unit; this does not discover other devices.",
+    "discovery_hint": "Use your other devices as you normally would. Ring each additional outdoor unit now. Wait a moment, then select “Read inventory again”. A call that reports its address can identify an outdoor unit. Not every device reports an address.",
     "not_seen": "No outdoor unit discovered on the bus yet.",
     "no_manual": "No manual functions configured.",
     "unavailable": "Full station inventory unavailable.",

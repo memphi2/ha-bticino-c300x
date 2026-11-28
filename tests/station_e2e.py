@@ -169,7 +169,11 @@ class Station:
         model = station.profile["model"]
         user, password = factory_ssh_login(model)
         station.accounts[user] = Account(password)
-        station.write("/home/bticino/sp/dbfiles_ws.xml", f"<webserver_type>{model}</webserver_type>\n")
+        version = firmware.removeprefix("c100x-")
+        station.write(
+            "/home/bticino/sp/dbfiles_ws.xml",
+            f"<root>\n<webserver_type>{model}</webserver_type>\n<ver_webserver>{version}</ver_webserver>\n</root>\n",
+        )
         # The station's own network facts, which name it (station_identity.py).
         digits = device_id.removeprefix("c300x-")
         station.write("/sys/class/net/eth0/address", ":".join(digits[i:i + 2] for i in range(0, 12, 2)) + "\n")

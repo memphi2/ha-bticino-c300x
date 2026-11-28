@@ -46,7 +46,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Video and audio | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
 | Visitor Snapshot (video on) | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
 | Camera quality (video on) | Picture size; bit rate; frame rate; Use recommended snapshot size (800×480). | Yes; the station restarts. |
-| Activations: locks, actuators, stair light | Stair light address (Automatic: the station's own, or Manual with P and N); activations with ID, name, type (Door lock, Actuator, Stair light) and address. | Only when the list changed. |
+| Activations: locks, actuators, stair light | Stair light address (Automatic: the station's own, or Manual with P and N); **Stair light on time** (seconds, 0 disables); activations with ID, name, type (Door lock, Actuator, Stair light) and address. | Only when the list changed. |
 | Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
 | Display > Display pages, Display tiles | Pages, their entities, weather and tile sizes. | No; the display asks Home Assistant. |
@@ -134,7 +134,7 @@ Station entities:
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
 | Station ring | event | Fires `ring` at once with every ring, before the calling unit is known. | In test |
-| Stair light | event | Fires `activated` with every stair light message on the bus. | In test |
+| Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
 | Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `conversation`, `answering_machine`, `greeting`, `recording`; attribute `code`. | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
@@ -302,7 +302,16 @@ actions:
 | Station ring | `ring` at once with every ring. | `call_id`, `last_ring_at`, `camera_entity_id` |
 | Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `last_ring_at`, `camera_entity_id` |
 | Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
-| Stair light (station) | `activated` with every stair light message. | `address` |
+| Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
+
+Set **Stair light on time** under **Activations** to match your installation's
+light timer (1 to 3600 seconds; 0 is the default). Presses from the station,
+app or Home Assistant restart the estimate for that address only. The
+corresponding button exposes `stair_light_on` when its address is known.
+The doorbell card highlights the active button, and a station dashboard tile
+using the button's state secondary line shows On or Off. This is an estimate,
+not light feedback: it does not change the physical timer or send an off
+command. Reloading the integration clears active estimates.
 
 `attribution` is `caller_frame` when the station named the unit, or
 `default_fallback` when it did not within one second and the default unit

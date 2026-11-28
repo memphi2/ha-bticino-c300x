@@ -259,7 +259,7 @@ class _FakeBus:
 class _FakeEntry:
     entry_id: str = "entry-1"
     title: str = "C300X"
-    options: dict[str, str] = field(default_factory=dict)
+    options: dict[str, str | int] = field(default_factory=dict)
     data: dict[str, str] = field(
         default_factory=lambda: {
             "event_webhook_id": "event-hook",
@@ -945,6 +945,20 @@ def test_async_start_agent_event_registration_updates_event_set_mismatch() -> No
     assert api.delete_calls == []
     assert connection_state.connection_state == "connected"
     assert _active_scheduled_delays() == [events_module._SUBSCRIPTION_REFRESH_SECONDS]
+
+
+@pytest.mark.parametrize("seconds", [0, 30])
+def test_stair_light_retrigger_subscription_is_opt_in(seconds: int) -> None:
+    api = _FakeApi([{"subscription": {"id": "stair-events"}}], subscriptions=[])
+    entry = _FakeEntry()
+    entry.options = {"stair_light_on_time": seconds}
+    asyncio.run(async_start_agent_event_registration(
+        _FakeHass(), entry, api, {"stair_light": {"supported": True}}, _FakeConnectionState(),
+    ))
+
+    events = api.subscription_calls[0][2]
+    assert {"stair_light.activated", "stair_light.released"} <= set(events)
+    assert ("stair_light.retriggered" in events) is bool(seconds)
 
 
 def test_metric_subscription_is_skipped_until_metric_entity_is_enabled() -> None:

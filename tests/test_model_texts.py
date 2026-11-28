@@ -55,6 +55,15 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "config/error/invalid_stair_light_on_time",
+    "config/step/reconfigure_device_activations/data/stair_light_on_time",
+    "config/step/reconfigure_device_activations/data_description/stair_light_on_time",
+    "config/step/user_device_activations/data/stair_light_on_time",
+    "config/step/user_device_activations/data_description/stair_light_on_time",
+    "entity/event/stair_light/state_attributes/event_type/state/deactivated",
+    "options/error/invalid_stair_light_on_time",
+    "options/step/device_activations/data/stair_light_on_time",
+    "options/step/device_activations/data_description/stair_light_on_time",
     "config/abort/model_mismatch",
     "config/abort/reauth_another_station",
     "config/abort/reinstall_entry_updated",

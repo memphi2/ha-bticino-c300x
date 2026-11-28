@@ -802,6 +802,28 @@ def test_feature_input_rejects_audio_levels_outside_the_choices(door, fine) -> N
     assert data[CONF_AUDIO_FINE_GAIN_DB] == DEFAULT_AUDIO_FINE_GAIN_DB
 
 
+def test_stair_light_on_time_is_saved_and_preserved_across_settings_sections() -> None:
+    from custom_components.bticino_c300x.config_flow_activations import activation_settings_step
+
+    key = "stair_light_on_time"
+    entry = SimpleNamespace(data={}, options={key: 30})
+    defaults = _current_feature_options(entry)
+    assert defaults[key] == 30
+    data, errors = _feature_input(_feature_input_defaults({}, defaults))
+    assert not errors
+    assert data[key] == 30
+    schema = config_schemas.device_activation_manage_schema([], data)
+    assert schema({})[key] == 30
+
+    for value in (1.5, True, -1, 3601):
+        _, errors = activation_settings_step({key: value}, data)
+        assert errors == {key: "invalid_stair_light_on_time"}
+    for value in (1.0, 0):
+        updated, errors = activation_settings_step({key: value}, data)
+        assert not errors
+        assert updated[key] == int(value)
+
+
 def test_feature_input_collects_activation_and_dashboard_errors() -> None:
     data, errors = _feature_input(
         {

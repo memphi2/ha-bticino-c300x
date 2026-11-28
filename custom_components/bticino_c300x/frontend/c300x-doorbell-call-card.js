@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=512334210b48e785";
+} from "./c300x-translations.js?v=31957b08c6dd078c";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -18,18 +18,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=512334210b48e785";
+} from "./c300x-entity-resolver.js?v=31957b08c6dd078c";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=512334210b48e785";
-import { C300XCardActions } from "./c300x-card-actions.js?v=512334210b48e785";
+} from "./c300x-card-editor.js?v=31957b08c6dd078c";
+import { C300XCardActions } from "./c300x-card-actions.js?v=31957b08c6dd078c";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=512334210b48e785";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=512334210b48e785";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=512334210b48e785";
+} from "./c300x-card-lifecycle.js?v=31957b08c6dd078c";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=31957b08c6dd078c";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=31957b08c6dd078c";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -37,13 +37,13 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=512334210b48e785";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=512334210b48e785";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=512334210b48e785";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=512334210b48e785";
-import { C300XCardMedia } from "./c300x-card-media.js?v=512334210b48e785";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=512334210b48e785";
-import { mediaStamp } from "./c300x-media-translations.js?v=512334210b48e785";
+} from "./c300x-state-model.js?v=31957b08c6dd078c";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=31957b08c6dd078c";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=31957b08c6dd078c";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=31957b08c6dd078c";
+import { C300XCardMedia } from "./c300x-card-media.js?v=31957b08c6dd078c";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=31957b08c6dd078c";
+import { mediaStamp } from "./c300x-media-translations.js?v=31957b08c6dd078c";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 const C300X_RING_ANSWER_LAUNCH_PARAM = "c300x_ring_answer";
@@ -371,8 +371,10 @@ class C300XDoorbellCallCard extends HTMLElement {
       ringKey: c300xAnsweredRingKey(this._resolvedCameraEntityId(), entity),
       deviceActions: ["door_unlock", "stair_light"].map((key) => {
         const id = this._deviceActionEntity(key);
-        return [id, this._hass?.states?.[id]?.state, this._actions.deviceActionPending(key),
-          this._config?.[`show_${key}`] !== false];
+        const state = this._hass?.states?.[id];
+        return [id, state?.state, this._actions.deviceActionPending(key),
+          this._config?.[`show_${key}`] !== false,
+          key === "stair_light" && state?.attributes?.stair_light_on === true];
       }),
       language: this._hass?.language || this._hass?.locale?.language || "en",
       error: this._error || "",
@@ -1536,8 +1538,17 @@ class C300XDoorbellCallCard extends HTMLElement {
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-busy", String(pending));
       button.classList.toggle("hidden", !visible);
+      const state = this._hass?.states?.[entityId];
+      if (key === "stair_light") {
+        const active = state?.state !== "unavailable" && state?.attributes?.stair_light_on === true;
+        if (button.classList.contains("active") !== active) {
+          button.classList.toggle("active", active);
+          button.querySelector("ha-icon").setAttribute("icon",
+            active ? "mdi:lightbulb-on" : "mdi:lightbulb-on-outline");
+        }
+      }
       button.disabled = !visible || !entityId || !this._hass?.callService || pending
-        || this._hass.states[entityId].state === "unavailable";
+        || state?.state === "unavailable";
     }
   }
 

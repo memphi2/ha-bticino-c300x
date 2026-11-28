@@ -18,9 +18,14 @@ from native_build import NATIVE, default_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
+    CallbackServer,
+    callback_url,
     free_tcp_ports,
+    free_udp_port,
     managed_tcp_server,
     read_frame,
+    send_udp_event,
+    wait_for_callback_type,
     wait_for_health,
 )
 
@@ -101,13 +106,14 @@ def agent_config(bus_port: int, api: int, ui: int, items: list[dict[str, Any]],
 
 @contextmanager
 def running(binary: Path, tmp_path: Path, items: list[dict[str, Any]], stair_light: str,
-            discovery_roots: list[str] | None = None) -> Iterator[Lab]:
+            discovery_roots: list[str] | None = None, *, udp_port: int | None = None) -> Iterator[Lab]:
     with managed_tcp_server(Bus()) as bus:
         api, ui = free_tcp_ports(2)
         config_path = tmp_path / "config.json"
-        config_path.write_text(json.dumps(
-            agent_config(bus.server_address[1], api, ui, items, stair_light, discovery_roots)
-        ))
+        config = agent_config(bus.server_address[1], api, ui, items, stair_light, discovery_roots)
+        if udp_port is not None:
+            config["events"]["udp"] = {"enabled": True, "port": udp_port}
+        config_path.write_text(json.dumps(config))
         with (tmp_path / "agent.log").open("w") as log:
             process = subprocess.Popen([str(binary), "--config", str(config_path)],
                                        stdout=log, stderr=log, cwd=tmp_path)
@@ -135,6 +141,37 @@ def assert_released_after_display_delay(bus: Bus, where: str) -> None:
     assert bus.sent() == [f"*8*21*{where}##", f"*8*22*{where}##"]
     gap = bus.frames[1][0] - bus.frames[0][0]
     assert 0.09 <= gap < 1.0
+
+
+@pytest.mark.parametrize("timed", [False, True])
+def test_fast_stair_light_presses_are_delivered_when_subscribed(
+    binary: Path, tmp_path: Path, timed: bool,
+) -> None:
+    udp_port = free_udp_port()
+    activated, retriggered = "stair_light.activated", "stair_light.retriggered"
+    events = [activated, "stair_light.released"]
+    if timed:
+        events.append(retriggered)
+    with (
+        managed_tcp_server(CallbackServer()) as callback,
+        running(binary, tmp_path, ITEMS, "15", udp_port=udp_port) as lab,
+    ):
+        status, _ = lab.request("POST", "/api/v1/events/subscriptions", {
+            "callback_url": callback_url(callback), "token": TOKEN, "events": events,
+        })
+        assert status == 201
+        for frame in ("*8*21*15##", "*8*22*15##", "*8*21*15##", "*8*21*11##"):
+            send_udp_event(udp_port, frame)
+        first = wait_for_callback_type(callback, activated, 0)
+        assert first["body"]["data"]["address"] == "15"
+        if timed:
+            retrigger = wait_for_callback_type(callback, retriggered, 1)
+            assert retrigger["body"]["data"]["address"] == "15"
+        wait_for_callback_type(callback, activated, 1)
+        _, recent = lab.request("GET", "/api/v1/events/recent")
+        presses = [(event["type"], event["data"]["address"]) for event in recent["events"]
+                   if event["type"] in {activated, retriggered}]
+        assert presses == [(activated, "15"), *([(retriggered, "15")] if timed else []), (activated, "11")]
 
 
 def test_the_stair_light_route_releases_the_light_as_the_display_does(lab: Lab) -> None:

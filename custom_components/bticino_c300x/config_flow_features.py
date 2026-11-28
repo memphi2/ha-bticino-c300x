@@ -53,6 +53,7 @@ from .const import (
     CONF_ENERGY_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
+    CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
@@ -104,6 +105,7 @@ RECONFIGURED_OPTION_KEYS = frozenset(
         CONF_DEVICE_ACTIVATIONS,
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
+        CONF_STAIR_LIGHT_ON_TIME,
         CONF_DEVICE_UI_ENABLED,
         CONF_DOOR_AUDIO_LEVEL_DB,
         CONF_MAINTENANCE_TOKEN,
@@ -366,6 +368,7 @@ def current_feature_options(
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
             DEFAULT_STAIR_LIGHT_N,
         ),
+        CONF_STAIR_LIGHT_ON_TIME: _config_default(config_entry, CONF_STAIR_LIGHT_ON_TIME, 0),
         CONF_DEVICE_ACTIVATIONS: _config_default(
             config_entry,
             CONF_DEVICE_ACTIVATIONS,
@@ -442,6 +445,7 @@ def feature_input_defaults(
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
         defaults.get(CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, DEFAULT_STAIR_LIGHT_N),
     )
+    data.setdefault(CONF_STAIR_LIGHT_ON_TIME, defaults.get(CONF_STAIR_LIGHT_ON_TIME, 0))
     data.setdefault(
         CONF_DEVICE_ACTIVATIONS,
         defaults.get(CONF_DEVICE_ACTIVATIONS, []),

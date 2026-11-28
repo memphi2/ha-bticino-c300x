@@ -67,7 +67,7 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         assert caps["activations"] == {"supported": True, "count": 3}
         assert caps["announcements"] == {"supported": False}
         assert caps["ringer"] == {
-            "supported": True, "mute": False, "volume": True,
+            "supported": True, "mute": False, "volume": False,
             "min_volume": 0, "max_volume": 10, "step": 1,
         }
         assert caps["system_metrics"] == {

@@ -8,6 +8,7 @@ Item {
     property var vendor: null
     property var events: null
     property int muteState: -1
+    property int ringVolumeType: -1
     property int commissionedState: -1
     property int normalState: -1
     property int offState: -1
@@ -134,6 +135,12 @@ Item {
             else audio.enableState(muteState)
         }
         return audio.isStateEnabled(muteState)
+    }
+    function setRingVolume(value) {
+        if (ringVolumeType < 0 || stopped || blocked || !running) return -1
+        vendor.audioState.setVolume(ringVolumeType, value * 10)
+        var percent = vendor.audioState.getVolume(ringVolumeType)
+        return typeof percent === "number" ? percent / 10 : -1
     }
     function reconnectRinger() { if (!stopped && running && !blocked) ringerRetry.restart() }
     function sync() {

@@ -11,6 +11,9 @@ Item {
         property QtObject networkInfo: QtObject { property bool isSoftAp: false }
         property QtObject audioState: QtObject {
             property bool isRingtoneMute: false
+            property int ringtone: 70
+            function setVolume(type, percent) { if (type === 23) ringtone = percent }
+            function getVolume(type) { return type === 23 ? ringtone : -1 }
             function enableState(state) { isRingtoneMute = true }
             function disableState(state) { isRingtoneMute = false }
             function isStateEnabled(state) { return isRingtoneMute }
@@ -46,6 +49,8 @@ Item {
     function exercise() {
         if (!c100xHost || !c100xHost.running || !c100xHost.vendorReady || c100xHost.blocked)
             throw new Error("stock hook did not initialize bridge")
+        if (c100xHost.setRingVolume(4) !== 4 || global.audioState.ringtone !== 40 || global.audioState.isRingtoneMute)
+            throw new Error("bridge did not set the independent ringtone slot")
         var page = c100xPage.createObject(window)
         if (!page || !page.item || page.item.failed) throw new Error("stock hook did not load screen")
         mainStackView.currentItem = page

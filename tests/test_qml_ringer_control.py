@@ -67,7 +67,7 @@ vm.runInContext(handler, context);
 context.waitForCommand();
 context.waitForCommand();
 assert.equal(requests.length, 1); // One sleeping request, not duplicate polling.
-assert.equal(requests[0].url, 'http://127.0.0.1:18090/ui/ringer/next?picture=1');
+assert.equal(requests[0].url, 'http://127.0.0.1:18090/ui/ringer/next?picture=1&volume_sync=1');
 function command(muted, overrides = {}) {
     return Object.assign({ok: true, id: 'a'.repeat(32), muted, expires: Date.now() + 5000}, overrides);
 }

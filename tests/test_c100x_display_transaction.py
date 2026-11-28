@@ -126,6 +126,26 @@ def test_original_hook_recipe_can_be_upgraded_or_restored_after_chrome_fix(tree,
     assert_original(tree)
 
 
+def test_ringer_volume_hook_upgrades_from_mute_only_and_restores_stock(tree):
+    source = tree[0] / "source"
+    hook = source / "hooks/main.inc"
+    current = hook.read_bytes()
+    assignment = b"            item.ringVolumeType = AudioState.RingtoneVolume\n"
+    assert current.count(assignment) == 1
+    previous = current.replace(assignment, b"")
+    assert hashlib.sha256(previous).hexdigest() == "bc271c727a667c3672f5eabdf3d742575a0bd87c9fbaddf1aa60bee5162c794d"
+    hook.write_bytes(previous)
+    rehash_source(source)
+    run(tree, "apply")
+    assert assignment not in (tree[1] / "main.qml").read_bytes()
+    hook.write_bytes(current)
+    rehash_source(source)
+    run(tree, "apply")
+    assert assignment in (tree[1] / "main.qml").read_bytes()
+    run(tree, "restore")
+    assert_original(tree)
+
+
 @pytest.mark.parametrize("action", ["apply", "restore"])
 def test_sub_menu_hook_recipe_can_be_upgraded_or_restored(tree, action):
     source = tree[0] / "source"

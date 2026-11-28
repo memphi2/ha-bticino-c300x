@@ -108,7 +108,11 @@ int main(int argc, char **argv)
     struct agent_runtime *runtime = calloc(1, sizeof(*runtime));
     assert(runtime);
     runtime->config = &config;
-    runtime->ringer_control.client_fd = -1;
+    c300x_ringer_control_init(&runtime->ringer_control);
+    int gui[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, gui) == 0);
+    runtime->ringer_control.gui_fd = gui[0];
+    runtime->ringer_control.volume_supported = 1;
     runtime->ringer_muted_state = (struct c300x_setting_state){.known = 1, .available = 1, .last_valid = 1};
     runtime->ringer_volume_state = (struct c300x_setting_state){.known = 1, .available = 1, .last_valid = 0};
     c300x_ui_events_init(&runtime->ui_events);
@@ -118,8 +122,22 @@ int main(int argc, char **argv)
     assert(pthread_create(&server, NULL, openwebnet_server, NULL) == 0);
     int pair[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
-    assert(handle_ringer_post(pair[0], &config, runtime, request, include_muted) == 1);
-    close_agent_socket(pair[0]);
+    if (handle_ringer_post(pair[0], &config, runtime, request, 0)) {
+        close_agent_socket(pair[0]);
+    } else {
+        assert(runtime->ringer_control.client_fd == pair[0]);
+        int ack[2];
+        assert(socketpair(AF_UNIX, SOCK_STREAM, 0, ack) == 0);
+        char query[96];
+        snprintf(query, sizeof(query), "completed=%s%s%s", runtime->ringer_control.id,
+                 include_muted ? "&muted=0" : "", only_muted ? "" : "&volume=1");
+        if (include_muted) assert(c300x_ringer_control_confirm(&runtime->ringer_control, 0));
+        assert(!c300x_ringer_control_next(&runtime->ringer_control, ack[0], query,
+                                          apply_gui_ringer_command, runtime));
+        close(ack[1]);
+    }
+    close(gui[1]);
+    c300x_ringer_control_close(&runtime->ringer_control);
     char response[4096];
     size_t used = 0;
     ssize_t count;

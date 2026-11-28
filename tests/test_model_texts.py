@@ -55,6 +55,15 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "exceptions/invalid_call_door/message",
+    "issues/frontend_card_setup_hint/fix_flow/step/confirm/data/include_unit_cards",
+    "services/list_video_sources/description",
+    "services/list_video_sources/name",
+    "services/unlock_call/description",
+    "services/unlock_call/fields/call_id/name",
+    "services/unlock_call/fields/entity_id/name",
+    "services/unlock_call/fields/unit/name",
+    "services/unlock_call/name",
     "config/error/invalid_stair_light_on_time",
     "config/step/reconfigure_device_activations/data/stair_light_on_time",
     "config/step/reconfigure_device_activations/data_description/stair_light_on_time",
@@ -195,6 +204,8 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    "issues/frontend_card_setup_hint/fix_flow/step/init/description",
+    "issues/frontend_card_setup_hint/fix_flow/step/confirm/description",
     # The integration is called BTicino C300X/C100X since 3.0.0.
     "config/abort/already_configured",
     "config/step/user/title",
@@ -314,11 +325,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "667f6f4f824c522ece0596bf2235e40115b4d7ebf9151bb18ea07fa0b3df6797",
-    "en": "667f6f4f824c522ece0596bf2235e40115b4d7ebf9151bb18ea07fa0b3df6797",
-    "de": "f7563d892e3464b0d5a18ff56ae58d6189562a2217250cbfc02d1edb20302a22",
-    "it": "87931fbdfeb78484309424aa44f458b6850989745a06bd22ad5a142f19bc174e",
-    "fr": "cc61a5dff20ae63274c4b1f60fd9cae54914347c478462903a7e6d806e253060",
+    "base": "e5e27451ed3896f05c6648a5b089e8cb8319f92488d0bc48c81646d119d724de",
+    "en": "e5e27451ed3896f05c6648a5b089e8cb8319f92488d0bc48c81646d119d724de",
+    "de": "9d94328544ee9738613473eea8cc3fa2ba9dd507a39d63d5d9b085f8818f1e75",
+    "it": "d5e7ad5f9682c45968aa5d3f867477a36c091344781d9a9eaa359544c2cf0642",
+    "fr": "660eef993ee07f74046341b0d9499f9a55058e00c8c5b4ebccd5a4b1af07e5e8",
 }
 
 

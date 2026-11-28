@@ -33,6 +33,7 @@ struct c300x_call {
     char id[C300X_CALL_ID_LEN];
     enum c300x_call_state state;
     int view;
+    int latest_press_identified;     /* a caller frame since the last ring press */
     char unit[C300X_UNIT_WHERE_LEN]; /* unit id, empty while not known */
     const char *attribution;         /* pending, caller_frame, default_fallback */
     const char *answered_by;         /* NULL, ha, station */
@@ -114,6 +115,7 @@ const struct c300x_call *c300x_calls_current(const struct c300x_calls *calls);
 const struct c300x_call *c300x_calls_media_call(const struct c300x_calls *calls, int view);
 const struct c300x_call *c300x_calls_live_for_unit(const struct c300x_calls *calls, const char *unit);
 int c300x_calls_is_current(const struct c300x_calls *calls, const char *call_id);
+int c300x_calls_confirmed_ring(const struct c300x_calls *calls, const char *call_id, const char *unit);
 /* Unlock with a call id: that unit's call, live or ended within the keep time. */
 int c300x_calls_unlock_allowed(const struct c300x_calls *calls, const char *call_id,
                                const char *unit, long long now);

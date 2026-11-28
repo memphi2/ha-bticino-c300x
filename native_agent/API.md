@@ -1438,6 +1438,11 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   that is unknown, ended or not current gets `409 call_not_current` with
   `current_call_id`; nothing reaches the station. Success bodies are those of
   the 3.0 unscoped routes, which are gone.
+- `POST /api/v1/outdoor-units/{unit_id}/actions/unlock-call` requires an
+  explicit unit and `{"call_id":"<id>"}`. At bus dispatch the current ring
+  must still be ringing or answered, confirmed since its last press by a caller frame for that
+  unit, and not closing. Otherwise no unlock is sent. A queued request is
+  checked again. Never fall back to ordinary unlock on error.
 - `POST /api/v1/outdoor-units/{unit_id}/actions/unlock`, `{unit_id}` may be
   `current`; optional body `{"call_id": "..."}`, which must be a call of that
   unit, live or ended less than 60 s ago (else `409 call_not_current`).

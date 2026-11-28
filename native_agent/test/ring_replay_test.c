@@ -169,6 +169,8 @@ static atomic_int lose_ring_register;
 static atomic_int ondemand_invites;
 static atomic_int station_byes; /* BYEs the agent sent the station */
 static atomic_int station_busy = 1;
+static atomic_int hold_register;
+static atomic_int scoped_bye_ack;
 /* The call the station is busy with ends before its 486 answer, or right
  * after it while the agent still cleans up the failed start. */
 static atomic_int end_before_486, end_after_486;
@@ -259,6 +261,7 @@ static const char station_sdp[] =
 
 static atomic_int scoped_port;
 static atomic_int scoped_sip_fd;
+static char scoped_peer_bye[1536];
 static atomic_int station_key;
 static void send_video(int port, int pt, unsigned char value) {
     static atomic_uint seq;
@@ -299,6 +302,16 @@ static void *station_connection(void *arg) {
         if (strncmp(message, "\r\n", 2) == 0) continue;
         if (strncmp(message, "REGISTER ", 9) == 0) {
             bool ring_register = strstr(message, "Call-ID: ha-ring-register") != NULL;
+            int armed = 1;
+            if (!ring_register && atomic_compare_exchange_strong(&hold_register, &armed, 2)) {
+                long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+                while (atomic_load(&hold_register) == 2) {
+                    assert(__real_c300x_monotonic_ms() < deadline);
+                    usleep(1000);
+                }
+                char byte;
+                if (recv(fd, &byte, 1, MSG_DONTWAIT|MSG_PEEK) == 0) break;
+            }
             if (ring_register) atomic_fetch_add(&ring_registers, 1);
             if (ring_register && atomic_exchange(&lose_ring_register, 0)) continue;
             if (ring_register && !ring) {
@@ -321,6 +334,14 @@ static void *station_connection(void *arg) {
                 int port = c300x_media_sip_parse_sdp_media_port(message, "\r\nm=video ", 0);
                 assert(port > 0 && port != 28772);
                 atomic_store(&scoped_port, port);
+                char to[256], from[256], id[128];
+                header(message, "To:", to, sizeof(to));
+                header(message, "From:", from, sizeof(from));
+                header(message, "Call-ID:", id, sizeof(id));
+                snprintf(scoped_peer_bye, sizeof(scoped_peer_bye),
+                    "BYE sip:homeassistant@test.local SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1\r\n"
+                    "To: %s\r\nFrom: %s;tag=station\r\nCall-ID: %s\r\nCSeq: 22 BYE\r\nContent-Length: 0\r\n\r\n",
+                    from, to, id);
                 atomic_store(&scoped_sip_fd, fd);
                 char sdp[sizeof(station_sdp)];
                 strcpy(sdp, station_sdp);
@@ -335,6 +356,8 @@ static void *station_connection(void *arg) {
         } else if (strncmp(message, "BYE ", 4) == 0) {
             atomic_fetch_add(&station_byes, 1);
             reply(fd, message, 200, "Ok", NULL);
+        } else if (!ring && !strncmp(message, "SIP/2.0 200 ", 12) && strstr(message, "CSeq: 22 BYE")) {
+            atomic_store(&scoped_bye_ack, 1);
         } else if (strncmp(message, "SIP/2.0 ", 8) == 0 && ring) {
             pthread_mutex_lock(&codes_mutex);
             if (ring_code_count < 64) ring_codes[ring_code_count++] = c300x_media_sip_status_code(message);
@@ -1839,6 +1862,7 @@ static void scoped_unknown(void) {
         int fd = rtsp_open();
         assert(rtsp_request(fd, "DESCRIBE", paths[i], "") == 404);
         close(fd);
+        wait_clients(0); /* Test resolution, not concurrent scoped admission. */
     }
 }
 
@@ -1934,6 +1958,64 @@ static void scoped_ring_talkback(void) {
     assert(recv(scoped, &byte, 1, 0) == 0);
     station_send("BYE", 2, NULL);
     close(mic); close(scoped); close(preview);
+}
+
+/* Keep the old RTSP worker or SIP registrar paused across the ring. */
+static void scoped_ring_preemption(bool registered) {
+    const char *path = "/cameras/tvcc_21_2/video";
+    atomic_store(&station_busy, 0);
+    int scoped = scoped_open(path), preview = -1;
+    if (registered) {
+        atomic_store(&hold_play, 1);
+        assert(rtsp_request(scoped, "PLAY", path, "") == 200);
+    } else {
+        atomic_store(&hold_register, 1);
+        const char play[] = "PLAY /cameras/tvcc_21_2/video RTSP/1.0\r\nCSeq: 3\r\n\r\n";
+        assert(c300x_media_sip_send_all(scoped, play, sizeof(play)-1) > 0);
+        long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+        while (atomic_load(&hold_register) != 2) {
+            assert(__real_c300x_monotonic_ms() < deadline);
+            usleep(1000);
+        }
+    }
+    bus("*8*1#1#4#20*11##");
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    if (registered) {
+        assert(atomic_load(&hold_play) == 2);
+        preview = rtsp_open();
+        assert(rtsp_play(preview, "/doorbell-video") == 200);
+        send_video(atomic_load(&scoped_port), 98, 0x21);
+        int sip_fd = atomic_load(&scoped_sip_fd);
+        assert(c300x_media_sip_send_all(sip_fd, scoped_peer_bye, strlen(scoped_peer_bye)) > 0);
+        long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+        while (!atomic_load(&scoped_bye_ack)) {
+            assert(__real_c300x_monotonic_ms() < deadline);
+            usleep(1000);
+        }
+        atomic_store(&hold_play, 0);
+    } else {
+        atomic_store(&hold_register, 0);
+    }
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&disconnected)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(1000);
+    }
+    assert(atomic_load(&ondemand_invites) == (int)registered);
+    assert(atomic_load(&station_byes) == (int)registered);
+    char byte;
+    assert(recv(scoped, &byte, 1, 0) == 0);
+    if (!registered) {
+        preview = rtsp_open();
+        assert(rtsp_play(preview, "/doorbell-video") == 200);
+    }
+    assert(rtsp_request(preview, "OPTIONS", "/doorbell-video", "") == 200);
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    assert(c300x_media_ring_talkback_peer_ready(runtime->video, preview));
+    station_send("BYE", 2, NULL);
+    close(scoped); close(preview);
 }
 
 static void scoped_live(int named) {
@@ -2091,6 +2173,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_unknown") == 0) scoped_unknown();
     else if (strcmp(argv[1], "scoped_auth") == 0) scoped_auth();
     else if (strcmp(argv[1], "scoped_ring_talkback") == 0) scoped_ring_talkback();
+    else if (strcmp(argv[1], "scoped_ring_register") == 0) scoped_ring_preemption(false);
+    else if (strcmp(argv[1], "scoped_ring_admit") == 0) scoped_ring_preemption(true);
     else if (strcmp(argv[1], "scoped_disappears") == 0) scoped_disappears();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);

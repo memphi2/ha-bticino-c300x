@@ -100,7 +100,8 @@
 #define C300X_MAX_SUBSCRIPTION_EVENTS 32
 #define C300X_MAX_URL_LEN 512
 #define C300X_MAX_VOICEMAIL_WATCHES (C300X_MAX_VOICEMAIL_MESSAGES + 1)
-#define C300X_MESSAGE_WATCH_MASK (IN_CREATE | IN_DELETE | IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF)
+#define C300X_MESSAGE_STRUCTURE_MASK (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF)
+#define C300X_MESSAGE_WATCH_MASK (C300X_MESSAGE_STRUCTURE_MASK | IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB)
 #define C300X_MAX_VOICEMAIL_DATE_LEN 64
 #define C300X_MAX_VOICEMAIL_REASON_LEN 48
 #define C300X_MAX_MEMO_TEXT_JSON_LEN ((C300X_MAX_MEMO_TEXT_LEN * 6) + 1)
@@ -1593,32 +1594,36 @@ static void drain_inotify_events(int fd)
     }
 }
 
-static int read_inotify_change_events(int fd, int *structure_changed)
+static int read_inotify_change_events(const struct voicemail_runtime *store, int *structure_changed)
 {
     char buffer[4096];
     int changed = 0;
-
-    if (structure_changed != NULL) {
-        *structure_changed = 0;
+    const char *child = NULL;
+    size_t child_len = 0;
+    /* While the store is absent the only watch is its nearest existing
+     * ancestor. Only the next path component can bring the store back. */
+    if (store->watch_count == 1 && store->watches[0].is_root
+        && strcmp(store->watches[0].path, store->root) != 0) {
+        child = store->root + strlen(store->watches[0].path);
+        child += strspn(child, "/");
+        child_len = strcspn(child, "/");
     }
-    if (fd < 0) {
-        return 0;
-    }
+    *structure_changed = 0;
     for (;;) {
-        ssize_t read_size = read(fd, buffer, sizeof(buffer));
+        ssize_t read_size = read(store->inotify_fd, buffer, sizeof(buffer));
         size_t offset = 0;
 
         if (read_size > 0) {
-            changed = 1;
             while (offset + sizeof(struct inotify_event) <= (size_t)read_size) {
                 const struct inotify_event *event = (const struct inotify_event *)(const void *)(buffer + offset);
-                if (
-                    structure_changed != NULL
-                    && (event->mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF)) != 0
-                ) {
+                offset += sizeof(struct inotify_event) + event->len;
+                if (event->mask & IN_IGNORED) continue; /* Our own watch removal. */
+                if (child && event->len && (strlen(event->name) != child_len
+                    || memcmp(child, event->name, child_len) != 0)) continue;
+                changed = 1;
+                if (child || (event->mask & (C300X_MESSAGE_STRUCTURE_MASK | IN_Q_OVERFLOW))) {
                     *structure_changed = 1;
                 }
-                offset += sizeof(struct inotify_event) + event->len;
             }
             continue;
         }
@@ -1651,7 +1656,8 @@ static void voicemail_add_watch(struct voicemail_runtime *voicemail, const char 
     if (voicemail->inotify_fd < 0 || voicemail->watch_count >= C300X_MAX_VOICEMAIL_WATCHES) {
         return;
     }
-    mask = C300X_MESSAGE_WATCH_MASK;
+    mask = is_root && strcmp(path, voicemail->root) != 0
+        ? C300X_MESSAGE_STRUCTURE_MASK | IN_ATTRIB : C300X_MESSAGE_WATCH_MASK;
     wd = inotify_add_watch(voicemail->inotify_fd, path, mask);
     if (wd < 0) {
         return;
@@ -2037,7 +2043,7 @@ static void handle_memos_inotify(
     if (memos->inotify_fd < 0) {
         return;
     }
-    if (!read_inotify_change_events(memos->inotify_fd, &structure_changed)) {
+    if (!read_inotify_change_events(memos, &structure_changed)) {
         return;
     }
     if (structure_changed) {
@@ -2057,7 +2063,7 @@ static void handle_voicemail_inotify(
     if (runtime->voicemail.inotify_fd < 0) {
         return;
     }
-    if (!read_inotify_change_events(runtime->voicemail.inotify_fd, &structure_changed)) {
+    if (!read_inotify_change_events(&runtime->voicemail, &structure_changed)) {
         return;
     }
     if (structure_changed) {

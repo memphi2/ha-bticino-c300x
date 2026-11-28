@@ -362,6 +362,7 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
         samples: dict[str, dict[str, Any]] = {
             "list_video_sources": {"device_id": "station-device"},
             "camera_picture": {"control": "brightness", "value": 50},
+            "unlock_call": {"entity_id": "button.gate", "unit": "20", "call_id": "0badc0de-3"},
             "show_display_notification": {"notification_id": "reminder", "title": "Title", "message": "Text"},
             "dismiss_display_notification": {"notification_id": "reminder"},
             SERVICE_RUN_ACTION: {"device_id": "station-device", "action_id": "door_open"},
@@ -409,6 +410,17 @@ def test_all_registered_service_schemas_accept_documented_payload_shapes() -> No
 
         documented_services = set(_services_yaml().keys())
         assert set(samples) == documented_services
+        from custom_components.bticino_c300x.schema_compat import vol
+
+        strict_unlock = hass.services.schemas[(DOMAIN, "unlock_call")]
+        unlock_data = samples["unlock_call"]
+        for missing in unlock_data:
+            with pytest.raises(vol.Invalid):
+                strict_unlock({k: v for k, v in unlock_data.items() if k != missing})
+        for invalid in ({"unit": 20}, {"unit": "current"}, {"call_id": ""}, {"entity_id": ["button.gate"]},
+                        {"device_id": "another-device"}):
+            with pytest.raises(vol.Invalid):
+                strict_unlock({**unlock_data, **invalid})
         for service_name, payload in samples.items():
             schema = hass.services.schemas[(DOMAIN, service_name)]
             validated = schema(payload)

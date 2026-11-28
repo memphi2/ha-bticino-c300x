@@ -7,10 +7,12 @@ from unittest.mock import AsyncMock
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
-from homeassistant.exceptions import Unauthorized, UnknownUser
+from homeassistant.exceptions import ServiceValidationError, Unauthorized, UnknownUser
 from homeassistant.helpers.service import async_register_admin_service
 
 from custom_components.bticino_c300x import service_authorization
+from custom_components.bticino_c300x._api_calls import normalize_calls
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 from custom_components.bticino_c300x.const import DOMAIN
 from custom_components.bticino_c300x.services import (
     _C300XServiceHandlers,
@@ -166,6 +168,63 @@ def test_unknown_user_cannot_fall_back_to_trusted_automation(tmp_path, monkeypat
                     DOMAIN, "answer_call", {}, blocking=True, context=Context(user_id="removed")
                 )
             entry.runtime_data.api.async_answer_doorbell_call.assert_not_awaited()
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("case", [
+    "door", "answered", "reader", "camera_only", "other_door_only", "disabled", "wrong_button", "other_platform",
+    "wrong_unit", "wrong_call", "fallback", "pending", "ended", "view", "admin_wrong_button",
+])
+def test_unlock_call_requires_the_exact_door_and_confirmed_ring(tmp_path, monkeypatch, case):
+    async def run():
+        door = "button.renamed_gate"
+        allowed = {"reader": set(), "camera_only": {"camera.c300x-0123456789ab_doorbell_camera"},
+                   "other_door_only": {"button.other_gate"}}.get(case, {door})
+        hass, entry = setup_hass(tmp_path, monkeypatch, allowed=allowed, admin=case.startswith("admin"))
+        try:
+            entry.domain = DOMAIN
+            hass.config_entries.async_get_entry = lambda key: entry if key == entry.entry_id else None
+            entity = SimpleNamespace(
+                entity_id=door, domain="button", config_entry_id=entry.entry_id,
+                platform="another" if case == "other_platform" else DOMAIN,
+                disabled_by="user" if case == "disabled" else None,
+                unique_id="c300x-0123456789ab_unit_22_1_" + ("light" if "wrong_button" in case else "door"),
+            )
+            registry = service_authorization.er.async_get(hass)
+            registry.async_get = lambda key: entity if key == door else None
+            data = {"entity_id": door, "unit": "22_1", "call_id": "0badc0de-3"}
+            call = {"unit": data["unit"], "call_id": data["call_id"], "state": "ringing",
+                    "kind": "ring", "attribution": "caller_frame"}
+            if case == "wrong_unit":
+                data["unit"] = "21"
+            elif case == "wrong_call":
+                data["call_id"] = "0badc0de-4"
+            elif case in ("pending", "fallback"):
+                call["attribution"] = "pending" if case == "pending" else "default_fallback"
+            elif case == "view":
+                call.update(kind="view", state="viewing")
+            elif case in ("ended", "answered"):
+                call["state"] = case
+            entry.runtime_data.calls = C300XCallRegistry()
+            entry.runtime_data.calls.set_calls(normalize_calls({"calls": [call], "current_call_id": call["call_id"]}))
+            api = entry.runtime_data.api
+            api.async_unlock_call = AsyncMock(return_value={"ok": True})
+            api.async_unlock_outdoor_unit = AsyncMock()
+            run_service = hass.services.async_call(
+                DOMAIN, "unlock_call", data, blocking=True, context=Context(user_id="user"),
+            )
+            if case in ("door", "answered"):
+                await run_service
+                api.async_unlock_call.assert_awaited_once_with("22_1", "0badc0de-3")
+            else:
+                expected = Unauthorized if case in ("reader", "camera_only", "other_door_only") else ServiceValidationError
+                with pytest.raises(expected):
+                    await run_service
+                api.async_unlock_call.assert_not_awaited()
+            api.async_unlock_outdoor_unit.assert_not_awaited()
         finally:
             await hass.async_stop(force=True)
 

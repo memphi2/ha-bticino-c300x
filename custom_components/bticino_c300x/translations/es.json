@@ -1719,6 +1719,9 @@
     "target_ambiguous": {
       "message": "Selecciona un solo destino: una estación BTicino C300X/C100X o una de sus placas exteriores (dispositivo o entidad)."
     },
+    "invalid_call_door": {
+      "message": "Selecciona el botón de apertura de puerta de la unidad exterior que llama."
+    },
     "target_unsupported": {
       "message": "Selecciona como destino una estación o una placa exterior BTicino C300X/C100X (dispositivo o entidad); las áreas, plantas, etiquetas y \"all\" no son compatibles."
     },
@@ -2108,6 +2111,21 @@
     "list_video_sources": {
       "name": "Listar cámaras configuradas",
       "description": "Muestra las cámaras con nombre de la estación sin iniciar el vídeo."
+    },
+    "unlock_call": {
+      "name": "Abrir la puerta que llama",
+      "description": "Abre la puerta seleccionada solo mientras esta llamada entrante esté activa y la estación haya confirmado su origen.",
+      "fields": {
+        "entity_id": {
+          "name": "Botón de apertura de puerta"
+        },
+        "unit": {
+          "name": "ID de la unidad que llama"
+        },
+        "call_id": {
+          "name": "ID de llamada"
+        }
+      }
     },
     "camera_picture": {
       "name": "Ajustar la imagen de la cámara",

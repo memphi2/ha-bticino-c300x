@@ -1719,6 +1719,9 @@
     "target_ambiguous": {
       "message": "Select one target only: one BTicino C300X/C100X station or one of its outdoor units (device or entity)."
     },
+    "invalid_call_door": {
+      "message": "Select the door unlock button belonging to the calling outdoor unit."
+    },
     "target_unsupported": {
       "message": "Select a BTicino C300X/C100X station or outdoor unit (device or entity) as the target; areas, floors, labels and \"all\" are not supported."
     },
@@ -2108,6 +2111,21 @@
     "list_video_sources": {
       "name": "List configured cameras",
       "description": "List the station's named cameras without starting video."
+    },
+    "unlock_call": {
+      "name": "Unlock calling door",
+      "description": "Unlock the selected door only while this incoming call is active and the station has confirmed its caller.",
+      "fields": {
+        "entity_id": {
+          "name": "Door unlock button"
+        },
+        "unit": {
+          "name": "Calling unit ID"
+        },
+        "call_id": {
+          "name": "Call ID"
+        }
+      }
     },
     "camera_picture": {
       "name": "Adjust camera picture",

@@ -1719,6 +1719,9 @@
     "target_ambiguous": {
       "message": "Seleziona un solo obiettivo: una stazione BTicino C300X/C100X o uno dei suoi posti esterni (dispositivo o entità)."
     },
+    "invalid_call_door": {
+      "message": "Seleziona il pulsante apriporta del posto esterno chiamante."
+    },
     "target_unsupported": {
       "message": "Seleziona come obiettivo una stazione o un posto esterno BTicino C300X/C100X (dispositivo o entità); aree, piani, etichette e \"all\" non sono supportati."
     },
@@ -2108,6 +2111,21 @@
     "list_video_sources": {
       "name": "Elenca le telecamere configurate",
       "description": "Mostra le telecamere con nome della stazione senza avviare il video."
+    },
+    "unlock_call": {
+      "name": "Apri la porta chiamante",
+      "description": "Apre la porta selezionata solo mentre questa chiamata in arrivo è attiva e la stazione ne ha confermato la provenienza.",
+      "fields": {
+        "entity_id": {
+          "name": "Pulsante apriporta"
+        },
+        "unit": {
+          "name": "ID del posto esterno chiamante"
+        },
+        "call_id": {
+          "name": "ID chiamata"
+        }
+      }
     },
     "camera_picture": {
       "name": "Regola immagine",

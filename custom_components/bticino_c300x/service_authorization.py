@@ -60,6 +60,10 @@ def _control_entity(
 ) -> str | None:
     if name == "alarm_command":
         return configured_alarm_entity_id(resolve_entry(call))
+    if name == "unlock_call":
+        # The handler verifies this exact registered button owns the requested door.
+        door_entity_id: str = call.data["entity_id"]
+        return door_entity_id
     if name not in _CAMERA_SERVICES:
         # Maintenance, file analysis, notifications and stored-message operations
         # have no equivalent control entity with matching authority.

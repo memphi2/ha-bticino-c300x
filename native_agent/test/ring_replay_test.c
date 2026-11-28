@@ -1305,7 +1305,7 @@ static void pending_unit_video(void) {
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"current\"}", data,
                      sizeof(data)) == 409);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"20\"}", data,
-                     sizeof(data)) == 200);
+                     sizeof(data)) == 409);
     bus("*8*9#1#4*21##");
     wait_event("call.caller_identified", 1, NULL, 0);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
@@ -1549,8 +1549,12 @@ static void ondemand_units(void) {
     wait_event("call.ended", 1, data, sizeof(data));
     assert(strstr(data, "\"kind\":\"view\",\"reason\":\"media_closed\""));
 
-    /* Back to the default unit through the route, without a unit. */
+    /* Unqualified warmup keeps the selected address even before the bus
+     * identifies the view. Only an explicit selection changes the source. */
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+    usleep(300000);
+    expect_log("I20 B G I21 B G I20#2");
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"20\"}", data, sizeof(data)) == 200);
     wait_invites(4);
     expect_log("I20 B G I21 B G I20#2 B G I20");
     c300x_video_stop(runtime->video);
@@ -1571,6 +1575,7 @@ static void unviewable_unit_during_view(void) {
     assert(strstr(data, "\"error\":\"unit_video_unsupported\""));
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data,
                      sizeof(data)) == 200);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     int fd = rtsp_open();
     assert(rtsp_play(fd, "/doorbell") == 200);
     wait_invites(1);

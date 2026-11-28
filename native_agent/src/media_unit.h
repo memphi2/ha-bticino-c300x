@@ -19,6 +19,8 @@ void c300x_media_unit_request(const char *devaddr, const char *fallback, char *o
 /* A session starts: it shows the requested unit, else fallback's (else 20). */
 void c300x_media_unit_begin(const char *fallback, char *out, size_t out_len);
 void c300x_media_unit_end(void);
+int c300x_media_unit_selected(char *out, size_t out_len);
+void c300x_media_unit_forget(void);
 /* A session runs or starts for another unit than devaddr. */
 int c300x_media_unit_other(const char *devaddr);
 

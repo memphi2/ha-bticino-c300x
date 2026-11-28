@@ -15,6 +15,7 @@ struct c300x_capabilities_context {
     const char *bundle_hash;
     int maintenance_supported;
     int memo_led_present;
+    int floor_bell;
     int ipv6_firewall_hook;
     int picture_supported;
     int activations_count;

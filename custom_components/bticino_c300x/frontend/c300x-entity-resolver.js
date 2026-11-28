@@ -142,7 +142,9 @@ function actionMatches(hass, camera, id, key) {
 export function c300xActionChoices(hass, config, key) {
   const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
   const camera = hass?.entities?.[id];
-  if (!c300xRegistryEntityMatches(id, camera, "camera", C300X_CAMERA_KEY)
+  const stationCamera = c300xRegistryEntityMatches(id, camera, "camera", C300X_CAMERA_KEY);
+  const unitLight = key === "stair_light" && c300xRegistryEntityMatches(id, camera, "camera", "unit_camera");
+  if (!(stationCamera || unitLight)
     || (config?.entry_id && !c300xEntryId(hass, config, id))) return [];
   return Object.keys(hass.entities).filter(candidate => actionMatches(hass, camera, candidate, key)).sort();
 }

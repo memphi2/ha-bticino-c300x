@@ -199,6 +199,29 @@ function threeCameraHass() {
   return hass;
 }
 
+test("unit camera editor offers its named station light, not arbitrary or foreign buttons", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const {editor, form} = createEditor(module, {entity: "camera.side"});
+  const h = threeCameraHass();
+  h.devices.side = {via_device_id: "a", config_entry_id: "entry-a"};
+  h.entities["camera.side"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "side"};
+  h.states["camera.side"] = {state: "idle", attributes: {unit_id: "21"}};
+  delete h.entities["button.a_stair_light"];
+  h.entities["button.yard"] = {platform: "bticino_c300x", device_id: "a"};
+  h.states["button.yard"] = {attributes: {activation_type: "stair_light", activation_id: "light-2", friendly_name: "Courtyard"}};
+  editor.hass = h;
+  const options = () => form.schema.find(f => f.name === "stair_light_entity")?.selector.select.options;
+  assert.deepEqual(options(), [{value: "button.yard", label: "Courtyard"}]);
+  h.states["button.yard"].attributes.friendly_name = "Terrace";
+  editor.hass = h;
+  assert.equal(options()[0].label, "Terrace");
+  editor.setConfig({entity: "camera.side", stair_light_entity: "button.yard"});
+  delete h.states["button.yard"];
+  editor.hass = h;
+  assert.deepEqual(options(), []);
+});
+
 test("entrance picker binds the inferred station and only lists its own units", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();

@@ -6,11 +6,9 @@ The integration is designed for local Home Assistant use. Normal operation sends
 device events from the native C300X agent to Home Assistant webhooks and sends
 Home Assistant service requests back to the local agent.
 
-The project does not intentionally send device data to a cloud service. The
-project maintainers do not operate a service that collects or receives device
-data. In normal use, camera, audio, event, and diagnostic data is handled only
-by the user's local device and Home Assistant installation unless the user
-explicitly shares it.
+The project maintainers do not operate a service that collects or receives
+device data. Optional speech features can send data to a service you select:
+see [Video and Audio](#video-and-audio).
 
 ## Data Stored by Home Assistant
 
@@ -90,6 +88,13 @@ camera snapshots as sensitive local data.
 
 Stored video and voice-message playback uses a RAM-only cache in Home Assistant
 for up to 30 seconds. It is not written to the device or disk.
+
+If you enable Ring Capture and run Wyoming speech analysis, Home Assistant
+sends the recorded audio to the configured Wyoming host over unencrypted TCP.
+Use a host and network you trust. The recording stays on disk; Home Assistant
+also writes the transcript, the expected phrase (if supplied) and capture
+paths to an analysis JSON file (normally `analysis/result.json`). These files
+and any backups can reveal what was said at the door.
 
 Speech and other sounds for the device's speaker are made in Home Assistant.
 The text of a spoken notification goes to the text-to-speech engine selected

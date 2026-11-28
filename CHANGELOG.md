@@ -2,6 +2,8 @@
 
 ## v3.1.0b2 - 2026-11-28
 
+- Use the separate **Floor bell** event for the push button at the apartment
+  door on supported stations, independently of calls from outdoor entrances.
 - Keep one card for the station, and optionally add a card for each other
   entrance through Repairs. A pinned card shows its own entrance and offers
   the station call only when that entrance is the confirmed caller. Answer

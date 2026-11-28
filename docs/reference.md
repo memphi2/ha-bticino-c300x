@@ -139,7 +139,8 @@ Station entities:
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
-| Station ring | event | Fires `ring` at once with every ring, before the calling unit is known. | In test |
+| Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
+| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
 | Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `conversation`, `answering_machine`, `greeting`, `recording`; attribute `code`. | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
@@ -312,10 +313,15 @@ actions:
 
 | Event entity | Fires | Attributes |
 | --- | --- | --- |
-| Station ring | `ring` at once with every ring. | `call_id`, `last_ring_at`, `camera_entity_id` |
+| Station ring | `ring` when any outdoor entrance calls. | `call_id`, `last_ring_at`, `camera_entity_id` |
+| Floor bell | `ring` once per press of the wired floor bell, not on release. | No call or outdoor unit |
 | Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `last_ring_at`, `camera_entity_id` |
 | Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
 | Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
+
+For a notification at the apartment door, select the indoor station's
+**Floor bell** event, not an outdoor unit's **Doorbell ring event**.
+There is no call to answer or video to record for this input.
 
 Set **Stair light on time** under **Activations** to match your installation's
 light timer (1 to 3600 seconds; 0 is the default). Presses from the station,

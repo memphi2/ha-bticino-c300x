@@ -114,9 +114,12 @@ Each outdoor unit has:
   additional unit supplies stills. A camera entity does not mean that the
   entrance has a physical camera.
 
-The station has the **Station ring** event, which fires at once with every
-ring, the **Stair light** event and the **Station call state** sensor
-([all entities](../reference.md#entities)).
+Use **Station ring** on the indoor station to react immediately when a
+visitor rings at any outdoor entrance. Use **Floor bell** for the
+separately wired push button at the apartment door. It appears only when
+the agent can read that input. Pressing it does not start a camera or a
+call. Both events are separate from **Stair light** and the **Station call
+state** sensor ([all entities](../reference.md#entities)).
 
 ### Separate Cameras and TVCC
 

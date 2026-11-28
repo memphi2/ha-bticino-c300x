@@ -3176,12 +3176,7 @@ static void drain_ondemand_media_socket(
             : api->srtp_unprotect(session, packet, &packet_len) == 0;
         if (ok && !rtcp) {
             if (audio) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    true
-                );
+                if (!owner) (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true);
                 from_len = sizeof(from);
                 continue;
             }
@@ -3254,7 +3249,8 @@ static void *ondemand_media_thread(void *arg) {
 
     pthread_mutex_lock(&bridge->mutex);
     bridge->ondemand_last_talkback_ms = 0;
-    bridge->ondemand_srtp_state = &srtp;
+    /* A video-only dialog must never consume the ring's microphone queue. */
+    if (!owner) bridge->ondemand_srtp_state = &srtp;
     pthread_mutex_unlock(&bridge->mutex);
 
     while (true) {
@@ -3308,7 +3304,7 @@ static void *ondemand_media_thread(void *arg) {
         struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
         if (select(max_fd + 1, &readfds, NULL, NULL, &timeout) > 0) {
             if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, 0, 0);
+                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation);
             }
             if (audio_rtcp_fd >= 0 && FD_ISSET(audio_rtcp_fd, &readfds)) {
                 drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0);
@@ -5036,24 +5032,29 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
         }
         return;
     }
-    g_bridge.stop_in_progress = true;
+    /* Scoped rollback owns only the on-demand dialog. An incoming ring
+     * starts the shared talkback proxy without taking the lifecycle lock. */
+    bool scoped_only = !close_client && g_bridge.scoped_owner != 0;
+    g_bridge.stop_in_progress = !scoped_only;
     g_bridge.relay_stop = true;
     g_bridge.sip_stop = true;
     g_bridge.ondemand_media_stop = true;
-    g_bridge.talkback_stop = true;
     /* A start that fails or is cancelled during the takeover stops the
      * device media itself, or never had it. */
     send_media_stop = !g_bridge.scoped_owner && (g_bridge.media_active || (g_bridge.relay_started && !g_bridge.media_starting));
     relay_started = g_bridge.relay_started;
     sip_monitor_started = g_bridge.sip_monitor_joinable;
     ondemand_media_started = g_bridge.ondemand_media_joinable;
-    talkback_started = g_bridge.talkback_started;
-    g_bridge.talkback_joining = talkback_started;
+    if (!scoped_only) {
+        g_bridge.talkback_stop = true;
+        talkback_started = g_bridge.talkback_started;
+        g_bridge.talkback_joining = talkback_started;
+        g_bridge.talkback_started = false;
+    }
     sip_thread = g_bridge.sip_thread;
     ondemand_media_thread_id = g_bridge.ondemand_media_thread;
     talkback_thread = g_bridge.talkback_thread;
     g_bridge.relay_started = false;
-    g_bridge.talkback_started = false;
     sip_fd = g_bridge.sip_fd;
     snprintf(from_aor, sizeof(from_aor), "%s", g_bridge.from_aor);
     snprintf(to_aor, sizeof(to_aor), "%s", g_bridge.to_aor);
@@ -5110,7 +5111,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     g_bridge.media_starting = false;
     g_bridge.sip_stop = false;
     g_bridge.ondemand_media_stop = false;
-    g_bridge.talkback_stop = false;
+    if (!scoped_only) g_bridge.talkback_stop = false;
     g_bridge.sip_monitor_started = false;
     g_bridge.ondemand_media_started = false;
     if (sip_monitor_started && !pthread_equal(sip_thread, pthread_self())) g_bridge.sip_monitor_joinable = false;
@@ -5153,7 +5154,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     g_bridge.ondemand_target_video_port = 0;
     g_bridge.ondemand_last_talkback_ms = 0;
     g_bridge.ondemand_srtp_state = NULL;
-    reset_backchannel_talkback_locked(&g_bridge);
+    if (!scoped_only) reset_backchannel_talkback_locked(&g_bridge);
     secure_zero(g_bridge.ondemand_audio_srtp_key, sizeof(g_bridge.ondemand_audio_srtp_key));
     secure_zero(g_bridge.ondemand_video_srtp_key, sizeof(g_bridge.ondemand_video_srtp_key));
     secure_zero(g_bridge.ondemand_audio_srtp_in_key, sizeof(g_bridge.ondemand_audio_srtp_in_key));

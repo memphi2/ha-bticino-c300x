@@ -392,10 +392,11 @@ def _cards_for_view(view: dict[str, Any]) -> list[dict[str, Any]]:
 def _missing_cards(
     hass: HomeAssistant, entry: Any, config: dict[str, Any], camera: str, units: tuple[str, ...],
 ) -> list[dict[str, Any]]:
-    unit_cameras = {
-        entity: unit for unit in units
+    camera_by_unit = {
+        unit: entity for unit in units
         if (entity := _resolve_registry_entity_id(hass, "camera", unit_unique_id(entry, unit, "camera")))
     }
+    unit_cameras = {entity: unit for unit, entity in camera_by_unit.items()}
     covered: set[str | None] = set()
     for card in _iter_lovelace_cards(config):
         if card.get("type") != _DOORBELL_CALL_CARD_TYPE or card.get("source_id") is not None:
@@ -418,7 +419,7 @@ def _missing_cards(
             covered.add(unit_cameras[entity])
     base = _doorstation_card(camera)
     return ([] if None in covered else [base]) + [
-        {**base, "unit_id": unit} for unit in units if unit not in covered
+        {**base, "entity": camera_by_unit.get(unit, camera), "unit_id": unit} for unit in units if unit not in covered
     ]
 
 

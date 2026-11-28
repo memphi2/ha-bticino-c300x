@@ -165,6 +165,25 @@ def test_only_multi_station_form_offers_optional_unit_cards(dashboard, monkeypat
     assert multi({"include_unit_cards": False})["include_unit_cards"] is False
 
 
+def test_repair_offers_fixed_camera_template_and_preserves_old_pins(dashboard, monkeypatch):
+    entry = _multi_entry()
+    entry.data[CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION] = "card-consolidated-v4:1,2"
+    base = frontend._doorstation_card("camera.door")
+    old_pin = {**base, "unit_id": "2", "name": "Keep this name"}
+    cards = [base, deepcopy(old_pin)]
+    dashboard._store.async_load.return_value = {"config": {"views": [{"path": "home", "cards": cards}]}}
+    entities = {
+        "c300x-123456abcdef_unit_1_camera": "camera.garden",
+        "c300x-123456abcdef_unit_2_camera": "camera.garage",
+    }
+    monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *args: entities.get(args[-1]))
+    for _ in range(2):
+        asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, entry, view_path="home"))
+    assert cards == [base, old_pin, {**base, "entity": "camera.garden", "unit_id": "1"}]
+    dashboard._store.async_save.assert_awaited_once()
+    assert not card_setup_handled(entry)
+
+
 @pytest.mark.parametrize("existing", [False, True])
 def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, existing):
     entry = _multi_entry()
@@ -182,7 +201,7 @@ def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, exi
     assert cards[:len(original)] == original
     assert [(c["entity"], c.get("unit_id")) for c in cards[len(original):]] == (
         [("camera.door", None), ("camera.door", "2")] if existing else
-        [("camera.door", None), ("camera.door", "1"), ("camera.door", "2")]
+        [("camera.door", None), ("camera.side", "1"), ("camera.door", "2")]
     )
     dashboard._store.async_save.assert_awaited_once()
 

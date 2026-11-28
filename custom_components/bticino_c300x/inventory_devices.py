@@ -89,7 +89,8 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
                                         if unit_counts[row.address] == 1}
     candidates = [row for row in snapshot.configured if is_addressed_device(row)]
     counts = Counter((row.kind, row.address) for row in snapshot.configured)
-    current = {(row.kind, row.address) for row in candidates if counts[row.kind, row.address] == 1}
+    present = {(row.kind, row.address) for row in candidates}
+    current = {key for key in present if counts[key] == 1}
     if current:
         labels = await translation.async_get_translations(hass, hass.config.language, "selector", {DOMAIN})
         if entry.runtime_data is not runtime:
@@ -106,7 +107,7 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
                 via_device_id=station.id, name=row.name or f"{model} {row.address}",
                 model=f"{model} (Bus {row.address})", model_id=_model_id(row),
             )
-    for key in existing.keys() - counts.keys():
+    for key in existing.keys() - present:
         device = existing[key]
         runtime.absent_inventory_identifiers.add(accessory_identifier(entry, *key))
         members = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)

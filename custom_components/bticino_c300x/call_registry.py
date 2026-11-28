@@ -37,6 +37,8 @@ class RefreshRevision:
 
     request: int = 0
     event: int = 0
+    worker_active: bool = False
+    pending: bool = False
 
 
 @dataclass(slots=True)

@@ -72,6 +72,7 @@ async def _read_snapshot[T](
                 or getattr(getattr(runtime, "resources", None), "closed", False)):
             return None
         if event == revision.event:
+            revision.pending = False
             return payload
     return None
 
@@ -187,10 +188,11 @@ def async_apply_call_event(
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
         if registry.clear_door_states():
             async_dispatcher_send(hass, SIGNAL_DOORS_CHANGED, entry.entry_id)
-        _schedule(hass, entry, async_resync(hass, entry), "units_calls")
+        _schedule(hass, entry, registry.unit_revision, "units")
+        _schedule(hass, entry, registry.call_revision, "calls")
         return {}
     if event_type == "outdoor_units_changed":
-        _schedule(hass, entry, async_refresh_units(hass, entry), "units")
+        _schedule(hass, entry, registry.unit_revision, "units")
         return {}
     if event_type == "station_call_state":
         # The station's own call state; the agent ends and answers calls with it.
@@ -205,11 +207,11 @@ def async_apply_call_event(
         if event_type == "doorbell_pressed" and registry.has_other_live_call(call.call_id):
             # The agent does not resend a lost callback: a call it ended may
             # still look live here and would shadow this ring. Ask the agent.
-            _schedule(hass, entry, async_refresh_calls(hass, entry), "calls")
+            _schedule(hass, entry, registry.call_revision, "calls")
         ring_unit = registry.unit_ring(event_type, call)
         if event_type in _UNIT_BINDING_EVENTS and call.unit is not None and call.unit not in registry.units:
             # A unit the station had not listed; outdoor_units.changed may be lost.
-            _schedule(hass, entry, async_refresh_units(hass, entry), "units")
+            _schedule(hass, entry, registry.unit_revision, "units")
     call_id = call.call_id if call is not None else data.get("call_id")
     known = registry.call(call_id) if isinstance(call_id, str) else None
     # A door frame names its unit also outside a call.
@@ -239,8 +241,28 @@ def _apply_door_event(
     if unit is None or unit.door is None:
         # The unit's first door frame: the agent lists the contact now, and
         # its outdoor_units.changed may be lost.
-        _schedule(hass, entry, async_refresh_units(hass, entry), "units")
+        _schedule(hass, entry, registry.unit_revision, "units")
 
 
-def _schedule(hass: HomeAssistant, entry: BticinoC300XConfigEntry, work: Any, name: str) -> None:
-    hass.async_create_background_task(work, f"{DOMAIN}_{name}_{entry.entry_id}")
+def _schedule(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, revision: RefreshRevision, name: str,
+) -> None:
+    runtime = entry.runtime_data
+    revision.pending = True
+    revision.event += 1
+    if revision.worker_active:
+        return
+    revision.worker_active = True
+
+    async def run() -> None:
+        try:
+            while revision.pending and getattr(entry, "runtime_data", None) is runtime:
+                revision.pending = False
+                if name == "units":
+                    await async_refresh_units(hass, entry)
+                else:
+                    await async_refresh_calls(hass, entry)
+        finally:
+            revision.worker_active = False
+
+    entry.async_create_background_task(hass, run(), f"{DOMAIN}_{name}_{entry.entry_id}", eager_start=False)

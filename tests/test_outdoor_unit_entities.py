@@ -124,7 +124,8 @@ def _send(entities: list[Any], entry: _Entry, key: str, scheduled: list[str] | N
         if scheduled is not None:
             scheduled.append(name)
 
-    hass = SimpleNamespace(async_create_background_task=schedule)
+    entry.async_create_background_task = lambda _hass, work, name, **kw: schedule(work, name)
+    hass = SimpleNamespace()
     fields = call_sync.async_apply_call_event(hass, entry, key, {  # type: ignore[arg-type]
         "call_id": data.get("call_id"), "unit": data.get("unit_id"), "attribution": data.get("attribution"),
     })

@@ -41,7 +41,8 @@ def _entry() -> Any:
 
 
 def _apply(entry: Any, key: str, data: dict[str, Any]) -> None:
-    hass = SimpleNamespace(async_create_background_task=lambda work, _name: work.close())
+    entry.async_create_background_task = lambda _hass, work, _name, **kw: work.close()
+    hass = SimpleNamespace()
     call_sync.async_apply_call_event(hass, entry, key, data)
 
 

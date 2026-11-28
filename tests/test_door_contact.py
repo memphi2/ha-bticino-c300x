@@ -89,7 +89,8 @@ def _apply(entry: _Entry, key: str, data: dict[str, Any], scheduled: list[str] |
         if scheduled is not None:
             scheduled.append(name)
 
-    hass = SimpleNamespace(async_create_background_task=schedule)
+    entry.async_create_background_task = lambda _hass, work, name, **kw: schedule(work, name)
+    hass = SimpleNamespace()
     call_sync.async_apply_call_event(hass, entry, key, data)  # type: ignore[arg-type]
 
 
@@ -161,11 +162,11 @@ def test_a_door_frame_of_a_unit_without_a_known_contact_reads_the_units_again(si
     _apply(entry, "door_opened", {"unit": "21", "where": "21", "raw": "*8*66*21##"}, scheduled)
     _apply(entry, "door_opened", {"unit": "23", "where": "23", "raw": "*8*66*23##"}, scheduled)
 
-    assert scheduled == ["bticino_c300x_units_entry-1"] * 2
+    assert scheduled == ["bticino_c300x_units_entry-1"]
     assert entry.runtime_data.calls.unit("21").door is None
     # A repeated frame of a known contact changes nothing and reads nothing.
     _apply(entry, "door_closed", {"unit": "20", "where": "20", "raw": "*8*65*20##"}, scheduled)
-    assert scheduled == ["bticino_c300x_units_entry-1"] * 2
+    assert scheduled == ["bticino_c300x_units_entry-1"]
 
 
 def test_a_refresh_that_only_changes_a_door_state_updates_the_sensors_not_the_units(signals) -> None:

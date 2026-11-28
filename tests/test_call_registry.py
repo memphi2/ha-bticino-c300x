@@ -175,6 +175,7 @@ class _Entries:
 
 def _entry(api: Any) -> SimpleNamespace:
     return SimpleNamespace(
+        async_create_background_task=lambda hass, work, name, **kw: hass.async_create_background_task(work, name),
         entry_id="entry-1",
         data={},
         runtime_data=SimpleNamespace(
@@ -354,6 +355,61 @@ def test_an_agent_restart_reads_the_calls_again(monkeypatch: pytest.MonkeyPatch)
     entry = _entry(SimpleNamespace())
     call_sync.async_apply_call_event(hass, entry, "agent_restarted", {})  # type: ignore[arg-type]
     assert any("calls" in name for name in names), names
+
+
+def test_topology_burst_shares_entry_owned_work(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+
+    async def run() -> None:
+        reads = 0
+        started, released = asyncio.Event(), asyncio.Event()
+
+        async def units() -> Any:
+            nonlocal reads
+            reads += 1
+            started.set()
+            await released.wait()
+            return normalize_outdoor_units(UNITS)
+
+        entry = _entry(SimpleNamespace(async_outdoor_units=units))
+        owned: list[asyncio.Task[Any]] = []
+        global_jobs: list[asyncio.Task[Any]] = []
+
+        def spawn(work: Any, _name: str) -> asyncio.Task[Any]:
+            task = asyncio.create_task(work)
+            global_jobs.append(task)
+            return task
+
+        def entry_spawn(_hass: Any, work: Any, _name: str, **_kwargs: Any) -> asyncio.Task[Any]:
+            task = asyncio.create_task(work)
+            owned.append(task)
+            return task
+
+        entry.async_create_background_task = entry_spawn
+        hass = SimpleNamespace(config_entries=_Entries(), async_create_background_task=spawn)
+        for _ in range(20):
+            call_sync.async_apply_call_event(hass, entry, "outdoor_units_changed", {})  # type: ignore[arg-type]
+        await started.wait()
+        await asyncio.sleep(0)
+        assert reads == 1
+        assert len(owned) == 1 and not global_jobs
+        for _ in range(10):
+            call_sync.async_apply_call_event(hass, entry, "outdoor_units_changed", {})  # type: ignore[arg-type]
+        released.set()
+        await asyncio.gather(*owned)
+        assert 1 < reads <= 3
+        assert len(hass.config_entries.updates) == 1
+
+        released.clear()
+        started.clear()
+        call_sync.async_apply_call_event(hass, entry, "outdoor_units_changed", {})  # type: ignore[arg-type]
+        await started.wait()
+        owned[-1].cancel()  # HA cancels the entry's background tasks at unload.
+        with pytest.raises(asyncio.CancelledError):
+            await owned[-1]
+        assert len(hass.config_entries.updates) == 1
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize(("default", "during_setup", "reloads"), [

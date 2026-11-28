@@ -37,6 +37,7 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
 
         self.hass = hass
         self._entry_id = entry_id
+        self._offered_units: tuple[str, ...] | None = None
 
     async def async_step_init(
         self,
@@ -64,10 +65,15 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
             return self.async_abort(reason="entry_not_loaded")
         units = additional_units(entry)
         placeholders = {**_frontend_card_setup_placeholders(entry), "additional_units": str(len(units))}
-        if user_input is None:
+        if user_input is None or (self._offered_units is not None and self._offered_units != units):
+            self._offered_units = units
+            submitted = user_input or {}
             return self.async_show_form(
                 step_id="confirm",
-                data_schema=_frontend_card_setup_schema(self.hass, has_units=bool(units)),
+                data_schema=_frontend_card_setup_schema(
+                    self.hass, has_units=bool(units), dashboard_path=_submitted_dashboard_path(submitted),
+                    view_path=_submitted_view_path(submitted), include_units=submitted.get("include_unit_cards", True),
+                ),
                 description_placeholders=placeholders,
             )
         try:
@@ -100,6 +106,7 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
         if not card_setup_handled(entry):
             # HA clears the issue when the flow completes. Keep it open for the new units.
             current_units = additional_units(entry)
+            self._offered_units = current_units
             return self.async_show_form(
                 step_id="confirm",
                 data_schema=_frontend_card_setup_schema(

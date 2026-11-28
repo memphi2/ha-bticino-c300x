@@ -75,6 +75,30 @@ def test_repair_marks_only_units_offered_before_dashboard_save():
     assert card_setup_handled(entry)
 
 
+def test_an_entrance_first_seen_while_confirm_is_open_needs_confirmation(monkeypatch):
+    entry = _multi_entry()
+    units = entry.data["outdoor_units"]["units"]
+    units[:] = [unit for unit in units if unit["id"] == "0_2"]
+    hass = SimpleNamespace(config_entries=SimpleNamespace(async_get_entry=lambda _: entry))
+    flow = frontend.FrontendCardSetupRepairFlow(hass, entry.entry_id)
+    monkeypatch.setattr(flow, "async_show_form", lambda **kwargs: kwargs)
+    monkeypatch.setattr(flow, "async_create_entry", lambda **kwargs: kwargs)
+    save = AsyncMock(return_value="/lovelace/doors")
+    monkeypatch.setattr(frontend, "_async_setup_lovelace_cards", save)
+    monkeypatch.setattr(frontend, "async_setup_frontend", AsyncMock())
+    monkeypatch.setattr(frontend, "mark_card_setup_handled", Mock())
+    monkeypatch.setattr(frontend, "card_setup_handled", lambda _: True)
+    monkeypatch.setattr(frontend.ir, "async_delete_issue", Mock())
+    assert asyncio.run(flow.async_step_confirm())["description_placeholders"]["additional_units"] == "0"
+    units.append({"id": "21", "where": "21"})
+    updated = asyncio.run(flow.async_step_confirm({"view_path": "doors"}))
+    save.assert_not_awaited()
+    assert updated["description_placeholders"]["additional_units"] == "1"
+    assert updated["data_schema"]({})["view_path"] == "doors"
+    asyncio.run(flow.async_step_confirm({"view_path": "doors", "include_unit_cards": False}))
+    assert save.await_args.kwargs["units"] == ()
+
+
 def test_repair_keeps_hint_if_another_unit_arrives_during_save(monkeypatch):
     entry = _multi_entry()
 

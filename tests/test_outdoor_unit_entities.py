@@ -12,6 +12,7 @@ import pytest
 
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
+from homeassistant.components.camera import CameraEntityFeature
 from homeassistant.components.event import EventEntity
 from homeassistant.helpers.device_registry import DeviceInfo
 
@@ -23,7 +24,6 @@ from custom_components.bticino_c300x import (
 )
 from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
 from custom_components.bticino_c300x._api_normalize import normalize_activations
-from custom_components.bticino_c300x.api_errors import C300XAgentApiError
 from custom_components.bticino_c300x.button import C300XDeviceActivationButton
 from custom_components.bticino_c300x.button import async_setup_entry as button_setup
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
@@ -393,26 +393,43 @@ def test_door_button_opens_its_own_unit() -> None:
     assert button.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:22_1")})
 
 
-def test_a_unit_camera_shows_the_last_visitor_when_the_live_picture_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_unit_camera_poster_never_reads_the_shared_station_picture(monkeypatch: pytest.MonkeyPatch) -> None:
     async def last_visitor(_hass: Any, _entry: Any, unit_id: str) -> bytes:
         return f"last visitor {unit_id}".encode()
-
-    async def job(function: Any, *args: Any) -> Any:
-        return function(*args)
 
     monkeypatch.setattr(unit_platforms, "async_last_visitor_image", last_visitor)
     entry = _entry(THREE)
     entry.runtime_data.calls.apply_event("doorbell_pressed", {"call_id": "0badc0de-1", "unit": "21"})
     camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["21"])  # type: ignore[arg-type]
-    camera.hass = SimpleNamespace(async_add_executor_job=job)
-    for reply in ((b"no bitmap", "image/bmp"), (b"\xff\xd8", "image/jpeg"), C300XAgentApiError("busy")):
-        async def snapshot(_width: int, _height: int, reply: Any = reply) -> tuple[bytes, str]:
-            if isinstance(reply, Exception):
-                raise reply
-            return reply
+    camera.hass = SimpleNamespace()
+    assert asyncio.run(camera.async_camera_image()) == b"last visitor 21"
 
-        entry.runtime_data.api = SimpleNamespace(async_doorbell_snapshot=snapshot)
-        assert asyncio.run(camera.async_camera_image()) == b"last visitor 21", reply
+
+@pytest.mark.parametrize("unit_id,where", [("21", "21"), ("22_1", "22#1")])
+def test_outdoor_camera_offers_only_its_own_live_source(unit_id: str, where: str) -> None:
+    units = {"units": [ONE["units"][0], {"id": unit_id, "where": where, "on_demand_supported": True}]}
+    entry = _entry(units)
+    entry.options.update(agent_host="[fe80::1%25eth0]", video_port=6555, video_enabled=True)
+    entry.runtime_data.capabilities["unit_stream"] = True
+    camera = C300XUnitCamera(entry, entry.runtime_data.calls.units[unit_id])  # type: ignore[arg-type]
+    expected = f"rtsp://[fe80::1%25eth0]:6555/outdoor-units/{unit_id}/video"
+    assert camera.supported_features == CameraEntityFeature.STREAM
+    assert asyncio.run(camera.stream_source()) == expected
+    # HA probes a stream source while registering providers. No device API calls.
+    assert entry.runtime_data.api is None
+    entry.options["video_stream_path"] = "rtsp://viewer:test%40pw@[fe80::1%25eth0]:6555/custom"
+    assert asyncio.run(camera.stream_source()) == expected.replace("rtsp://", "rtsp://viewer:test%40pw@")
+    entry.options["video_stream_path"] = "rtsp://other.invalid:6555/custom"
+    assert asyncio.run(camera.stream_source()) is None
+    del entry.options["video_stream_path"]
+    for flag in [False, None, 1, "true"]:
+        entry.runtime_data.capabilities["unit_stream"] = flag
+        assert not camera.supported_features
+        assert asyncio.run(camera.stream_source()) is None
+    entry.runtime_data.capabilities["unit_stream"] = True
+    entry.runtime_data.calls.set_units(normalize_outdoor_units(ONE))
+    assert not camera.supported_features
+    assert asyncio.run(camera.stream_source()) is None
 
 
 def test_every_door_button_names_its_lock_the_same_way() -> None:

@@ -16,55 +16,10 @@ from .api import (
     C300XAgentApiConnectionError,
     C300XAgentApiError,
 )
+from .station_inventory_classes import CLASSES, function_key, public_class
 from .validation_patterns import DEVICE_ACTIVATION_ADDRESS_RE
 
-KINDS = frozenset(
-    {
-        "outdoor_unit",
-        "lock",
-        "actuator",
-        "stair_light",
-        "vde_camera",
-        "tvcc",
-        "internal_intercom",
-        "external_intercom",
-        "ip_camera",
-        "light",
-        "light_group",
-        "dimmer",
-        "dimmer_100",
-        "automation",
-        "automation_group",
-        "contact",
-        "scenario",
-        "scenario_module",
-        "scheduled_scenario",
-        "alarm_zone",
-        "alarm_scenario",
-        "alarm_auxiliary",
-        "gateway",
-        "amplifier",
-        "amplifier_group",
-        "power_amplifier",
-        "radio_source",
-        "auxiliary_source",
-        "multimedia_source",
-        "energy_meter",
-        "load_control",
-        "load_monitor",
-        "circuit_breaker",
-        "thermostat",
-        "temperature_probe",
-        "hvac",
-        "hvac_command",
-        "hvac_scenario",
-        "media_link",
-        "pager",
-        "general_intercom",
-        "switchboard",
-        "connected_lock",
-    }
-)
+KINDS = frozenset(CLASSES)
 _SIP_URI = re.compile(r"\bsips?:", re.IGNORECASE)
 _MAX_ROWS = 128
 _INVENTORY_TIMEOUT = 4.0
@@ -89,6 +44,8 @@ class Row:
     name: str
     address: str
     address_from_station: bool = False
+    class_id: int | None = None
+    variant_id: int | None = None
 
 
 @dataclass(slots=True)
@@ -139,7 +96,17 @@ def _archive(data: Any) -> StationInventory:
             if result.status == "ok":
                 result.status = "partial"
         else:
-            result.configured.append(row)
+            class_id, variant_id = public_class(
+                row.kind, record.get("class_id"), record.get("variant_id")
+            )
+            if result.status == "ok" and (
+                ("class_id" in record and class_id is None)
+                or ("variant_id" in record and variant_id is None)
+            ):
+                result.status = "partial"
+            result.configured.append(
+                replace(row, class_id=class_id, variant_id=variant_id)
+            )
     return result
 
 
@@ -257,11 +224,30 @@ def inventory_placeholders(
         return row.address or label("no_address")
 
     def rows(items: Sequence[Row]) -> str:
-        return "\n".join(
-            f"- {label(row.kind)} · {_name(row.name) or label('unnamed')} · "
-            f"{address(row)}"
+        lines = [
+            f"- {label(function_key(row.kind, row.class_id, row.variant_id))} · "
+            f"{_name(row.name) or label('unnamed')} · {address(row)}"
             for row in items
-        )
+        ]
+        identities: dict[str, set[tuple[int, int | None]]] = {}
+        for row, line in zip(items, lines, strict=True):
+            if row.class_id is not None:
+                identities.setdefault(line, set()).add((row.class_id, row.variant_id))
+        # Identifiers are useful only when all human-readable fields coincide.
+        for i, (row, line) in enumerate(zip(items, lines, strict=True)):
+            peers = identities.get(line, set())
+            if row.class_id is None or len(peers) < 2:
+                continue
+            parts = []
+            if any(cid != row.class_id for cid, _ in peers):
+                parts.append(f"{label('firmware_class')} {row.class_id}")
+            if row.variant_id is not None and any(
+                cid == row.class_id and vid != row.variant_id for cid, vid in peers
+            ):
+                parts.append(f"{label('firmware_variant')} {row.variant_id}")
+            if parts:
+                lines[i] += f" ({', '.join(parts)})"
+        return "\n".join(lines)
 
     configured = rows(snapshot.configured)
     if snapshot.status != "ok":

@@ -2191,7 +2191,23 @@
         "media_link": "Medienlink",
         "no_individual_address": "Keine eigene Busadresse nötig",
         "truncated": "Darstellungsgrenze erreicht. Weitere Stationseinträge werden nicht angezeigt.",
-        "station_address": "von der Station gemeldet"
+        "station_address": "von der Station gemeldet",
+        "air_conditioner": "Klimagerät",
+        "air_handling_unit": "Lüftungsgerät",
+        "underfloor_heating": "Fußboden-Klimaregelung",
+        "variable_air_volume": "Gerät mit variablem Luftvolumenstrom",
+        "up_down_automation": "Automatisierung: Auf/Ab",
+        "open_close_automation": "Automatisierung: Öffnen/Schließen",
+        "stop_and_go": "Schutzschalter Stop & Go",
+        "stop_and_go_plus": "Schutzschalter Stop & Go Plus",
+        "stop_and_go_btest": "Schutzschalter Stop & Go BTest",
+        "water_meter": "Wasserzähler",
+        "gas_meter": "Gaszähler",
+        "hot_water_meter": "Warmwasserzähler",
+        "heating_cooling_meter": "Wärme-/Kältezähler",
+        "custom_meter": "Benutzerdefinierter Zähler",
+        "firmware_class": "Typ",
+        "firmware_variant": "Variante"
       }
     }
   },

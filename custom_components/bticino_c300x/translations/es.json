@@ -2191,7 +2191,23 @@
         "media_link": "Enlace multimedia",
         "no_individual_address": "No necesita una dirección de bus individual",
         "truncated": "Se ha alcanzado el límite de visualización. Hay registros de la estación que no se muestran.",
-        "station_address": "indicada por la estación"
+        "station_address": "indicada por la estación",
+        "air_conditioner": "Acondicionador de aire",
+        "air_handling_unit": "Unidad de tratamiento de aire",
+        "underfloor_heating": "Climatización por suelo radiante",
+        "variable_air_volume": "Unidad de volumen de aire variable",
+        "up_down_automation": "Automatización de subida y bajada",
+        "open_close_automation": "Automatización de apertura y cierre",
+        "stop_and_go": "Interruptor automático Stop & Go",
+        "stop_and_go_plus": "Interruptor automático Stop & Go Plus",
+        "stop_and_go_btest": "Interruptor automático Stop & Go BTest",
+        "water_meter": "Contador de agua",
+        "gas_meter": "Contador de gas",
+        "hot_water_meter": "Contador de agua caliente sanitaria",
+        "heating_cooling_meter": "Contador de calefacción y refrigeración",
+        "custom_meter": "Contador personalizado",
+        "firmware_class": "Tipo",
+        "firmware_variant": "Variante"
       }
     }
   },

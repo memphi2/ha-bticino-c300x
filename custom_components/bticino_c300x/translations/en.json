@@ -2191,7 +2191,23 @@
         "media_link": "Media link",
         "no_individual_address": "No individual bus address needed",
         "truncated": "Display limit reached. Additional station records are not shown.",
-        "station_address": "reported by the station"
+        "station_address": "reported by the station",
+        "air_conditioner": "Air conditioner",
+        "air_handling_unit": "Air handling unit",
+        "underfloor_heating": "Underfloor climate control",
+        "variable_air_volume": "Variable air volume unit",
+        "up_down_automation": "Up/down automation",
+        "open_close_automation": "Open/close automation",
+        "stop_and_go": "Stop & Go circuit breaker",
+        "stop_and_go_plus": "Stop & Go Plus circuit breaker",
+        "stop_and_go_btest": "Stop & Go BTest circuit breaker",
+        "water_meter": "Water meter",
+        "gas_meter": "Gas meter",
+        "hot_water_meter": "Domestic hot water meter",
+        "heating_cooling_meter": "Heating/cooling meter",
+        "custom_meter": "Custom meter",
+        "firmware_class": "Type",
+        "firmware_variant": "Variant"
       }
     }
   },

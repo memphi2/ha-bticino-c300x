@@ -417,6 +417,40 @@ entrance even while another unit rings. With no call, `door_entity_id`
 names the main entrance's door. During a ring it is empty until a caller
 frame identifies the entrance, regardless of how many units HA knows about.
 
+### Camera selection is not call attribution
+
+An entrance, a picture source and a door actuator are independent. An audio
+entrance can supply video through a separate coaxial camera at the same P
+address. A shared camera may serve several entrances. A separate TVCC
+favorite is not evidence of either association. See the
+[347400 wiring examples, p. 2](https://dar.bticino.com/asset/Documents/ST_00000725_EN.pdf#page=2).
+Never infer the caller or lock from the selected picture.
+
+| Stock firmware (offline) | Incoming call UI | Camera key while connected | Addressed TVCC request |
+| --- | --- | --- | --- |
+| C300X 1.7.19 | Audio or video from call type | Next camera in the bus sequence | Supported by the station |
+| C300X 2.0.2 | Audio or video from call type | Next camera in the bus sequence | Supported by the station |
+| C300X 3.0.6 | Audio or video from call type | Next camera in the bus sequence | Supported by the station |
+| C100X 1.5.8 | Audio or video from call type | Next camera in the bus sequence | Supported by the station |
+
+To repeat the offline check, inspect the incoming-call and hardware-key
+handlers in each skin's `EventManager.qml` (the 3.0.6 skin is embedded).
+The connected key calls `nextCameraFromDefaultEp`; it does not take the
+name of a camera from the archive. In the stock media receiver, session
+attribute `TVCC=1` selects the addressed TVCC command (86) instead of
+the ordinary view command (4). These are distinct operations. The stock
+[Door Entry app manual](https://dar.bticino.it/asset/Documents/RA00138AG_U_EN.pdf#page=91)
+likewise describes the on-demand camera controls separately from incoming
+call controls.
+
+An accepted request identifies the **requested** source, not the frames
+subsequently delivered. The station's media relay shares its video input;
+an RTP packet arriving there does not identify a physical entrance.
+Do not treat an RTSP connection to the general station URL as proof of
+per-camera playback, or use a generic stop to close a pinned view after
+a different session has taken over. Firmware inspection also cannot
+establish camera cycling order on a particular installation.
+
 ### Card
 
 The card follows the active call: it shows the calling unit's name next to

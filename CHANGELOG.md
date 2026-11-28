@@ -4,15 +4,11 @@
 
 - Keep one card for the station, and optionally add a card for each other
   entrance through Repairs. A pinned card shows its own entrance and offers
-  the station call only when that entrance is the confirmed caller. Ring unlock
-  requires a confirmed door; it does not guess.
+  the station call only when that entrance is the confirmed caller. Answer
+  and hang up apply to the displayed call; opening the door requires a
+  confirmed entrance.
 - List configured station cameras separately from outdoor units. An independent
   Home Assistant camera opens its own viewer without station door controls.
-- Answering or ending a ring stays tied to that call if another visitor
-  rings immediately afterwards. Late status updates no longer bring back
-  an ended call or an old door-contact state.
-- Outdated display image links stop working when the tile changes; a visitor
-  snapshot is no longer served if camera access is withdrawn during loading.
 - Optionally show the stair light as on for a configured time after a bus
   command. This is a timer, not feedback from the lamp; it is off by default.
 - Ringtone volume changes from Home Assistant now require confirmation from

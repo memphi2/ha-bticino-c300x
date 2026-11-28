@@ -323,6 +323,30 @@ test("a newer subscription snapshot controls routing across stale hass updates a
   }
 });
 
+test("a camera removed from hass cannot press its cached idle door", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?missing-observation");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  const id = "camera.bticino_c300x_doorbell_camera";
+  h.states[id].attributes.door_entity_id = "button.front";
+  h.entities["button.front"] = {...h.entities[id], translation_key: "door"};
+  h.states["button.front"] = {state: "unknown", attributes: {}};
+  const calls = [];
+  h.callService = async (...args) => calls.push(args);
+  card.setConfig({entity: id});
+  card.hass = h;
+  try {
+    card._handleStateChanged({data: {entity_id: id, new_state: h.states[id]}});
+    assert.equal(card._doorButtonEl.disabled, false);
+    delete h.states[id];
+    card.hass = {...h};
+    await card._doorButtonEl.dispatch("click");
+    assert.deepEqual(calls, []);
+    assert.equal(card._doorButtonEl.disabled, true);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

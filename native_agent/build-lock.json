@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "agent_version": "3.1.0b2",
-  "inputs_sha256": "ca953faa60e2de0f3a4188ee337c8561795117d0b9a3c3c0bf2128527b532117",
-  "binary_sha256": "3790cbe836ecc336f6823ec04d0d37113a34856ff1776d06c4a342fee5fe350d",
+  "inputs_sha256": "1df89deb809c7f928ff003b14d494c564ff5fb0d330ce6f0d0a020f84dee1d3c",
+  "binary_sha256": "065009851915e79f31b2916111759ab452485d5058aef0fbbc93464478b5725f",
   "local_build_settings_sha256": "b343621c3d1f7dace79994a90bcdf484a46b9b92aebfd5b0e3421b1886509325"
 }

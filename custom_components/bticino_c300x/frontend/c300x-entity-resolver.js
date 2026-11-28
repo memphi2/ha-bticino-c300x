@@ -147,7 +147,7 @@ export function c300xActionChoices(hass, config, key) {
   return Object.keys(hass.entities).filter(candidate => actionMatches(hass, camera, candidate, key)).sort();
 }
 
-export function c300xDeviceActionEntity(hass, config, key) {
+export function c300xDeviceActionEntity(hass, config, key, snapshot) {
   if (!config || !["door_unlock", "stair_light"].includes(key)) {
     return "";
   }
@@ -160,7 +160,9 @@ export function c300xDeviceActionEntity(hass, config, key) {
     || (config.entry_id && !entryId)) {
     return "";
   }
-  const attrs = hass.states?.[camera]?.attributes;
+  const state = snapshot === undefined ? hass.states?.[camera] : snapshot;
+  if (!state || ["unknown", "unavailable"].includes(state.state)) return "";
+  const attrs = state.attributes;
   const explicit = config[`${key}_entity`];
   if (explicit) {
     // An explicitly named idle lock does not replace a different caller's lock.
@@ -170,7 +172,7 @@ export function c300xDeviceActionEntity(hass, config, key) {
   }
   if (key === "door_unlock") {
     // The camera names the door of the calling outdoor unit, else of the default one.
-    const door = hass?.states?.[camera]?.attributes?.door_entity_id;
+    const door = attrs?.door_entity_id;
     return hass.entities?.[door]?.translation_key === "door"
       && actionMatches(hass, cameraRegistry, door, key) ? door : "";
   }

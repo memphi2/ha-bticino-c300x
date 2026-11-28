@@ -275,6 +275,54 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
   } finally { card.disconnectedCallback(); }
 });
 
+test("a newer subscription snapshot controls routing across stale hass updates and handoff", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?event-door");
+  const media = "camera.bticino_c300x_doorbell_camera";
+  for (const selected of [media, "camera.side"]) {
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const h = fakeHass();
+    const foot = h.states[media];
+    Object.assign(foot.attributes, {default_unit: "20", door_entity_id: "button.front"});
+    foot.last_updated = "2026-11-28T10:00:00.000001+00:00";
+    for (const [d, unit] of [["front", "20"], ["side", "21"]]) {
+      h.devices[d] = {config_entry_id: "entry-1", via_device_id: "device-1"};
+      h.entities["button."+d] = {platform: "bticino_c300x", translation_key: "door", device_id: d};
+      h.states["button."+d] = {state: "unknown", attributes: {unit_id: unit}};
+    }
+    h.entities[media].device_id = "front";
+    h.entities["camera.side"] = {...h.entities["button.side"], translation_key: "unit_camera"};
+    h.states["camera.side"] = {state: "idle", attributes: {unit_id: "21"}};
+    const ring = {...foot, last_updated: "2026-11-28T10:00:00.000002+00:00",
+      attributes: {...foot.attributes, call_unit: "21", call_attribution: "caller_frame", call_kind: "ring",
+        call_id: "aabbccdd-1", call_state: "ringing", door_entity_id: "button.side", media_state: "ring_pending", media_primary_action: "answer_ring"}};
+    const calls = [];
+    h.services = {bticino_c300x: {unlock_call: {}}};
+    h.callService = async (...args) => calls.push(args);
+    card.setConfig({entity: selected});
+    card._ensureDoorbellPreview = () => {};
+    card.hass = h;
+    try {
+      card._handleStateChanged({data: {entity_id: media, new_state: ring}});
+      card.hass = {...h};
+      await card._doorButtonEl.dispatch("click");
+      assert.deepEqual(calls, [["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "21"}]]);
+      if (selected !== media) {
+        assert.equal(card._actionButtonEl.title, "Open station call");
+        await card._actionButtonEl.dispatch("click");
+        assert.equal(card._titleEl.textContent, "Station call");
+        assert.equal(card._actionButtonEl.title, "Answer");
+        card.hass = {...h};
+        assert.equal(card._actionButtonEl.title, "Answer");
+      }
+      card._handleStateChanged({time_fired: "2026-11-28T10:00:01Z", data: {entity_id: media, new_state: null}});
+      card.hass = {...h};
+      await card._doorButtonEl.dispatch("click");
+      assert.equal(calls.length, 1, "deleted camera must not revive its stale door");
+    } finally { card.disconnectedCallback(); }
+  }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

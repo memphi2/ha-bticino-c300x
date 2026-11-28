@@ -74,7 +74,7 @@ PATCH_OUTPUT_2_10_0 = {
 
 SIDE_BY_SIDE_2_10_0 = "5dc87a9ad493adcc11e4515f139a4545f1f103cbdd9f0526ceecb3c3b4a9cdb3"
 # Output files whose content was changed on purpose after 2.10.0: the display
-# texts in Spanish (3.0.0b2). Without them each file is the one of 2.10.0.
+# texts in Spanish (3.0.0b2) and the French stair light label (3.1.0).
 PATCH_OUTPUT_CHANGED: frozenset[str] = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
@@ -94,6 +94,28 @@ def without_spanish(data: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+def _without_reviewed_french_label(relative: str, data: bytes) -> bytes:
+    if relative != "js/c300x_i18n.js":
+        return data
+    before, start, rest = data.partition(b"\nvar FR = {\n")
+    french, end, after = rest.partition(b"\n}\n")
+    reviewed = '\n    "stair_light": "Lumière d\'escalier",\n'.encode()
+    historical = '\n    "stair_light": "Lumière escalier",\n'.encode()
+    assert start and end and french.count(reviewed) == 1
+    return before + start + french.replace(reviewed, historical, 1) + end + after
+
+
+def test_only_the_reviewed_french_label_is_normalized() -> None:
+    row = '    "stair_light": "Lumière d\'escalier",\n'
+    other = '    "other": "Lumière d\'escalier",\n'
+    french_other = '    "unrelated": "Autre libellé",\n'
+    source = f"\nvar EN = {{\n{other}{row}}}\n\nvar FR = {{\n{other}{row}{french_other}}}\n".encode()
+    old_row = row.replace("d'escalier", "escalier")
+    expected = f"\nvar EN = {{\n{other}{row}}}\n\nvar FR = {{\n{other}{old_row}{french_other}}}\n".encode()
+    assert _without_reviewed_french_label("js/c300x_i18n.js", source) == expected
+    assert _without_reviewed_french_label("js/other.js", source) == source
+
+
 def test_the_patch_writes_the_display_files_of_2_10_0() -> None:
     current = patch.PATCH_OUTPUT_SHA256
     assert set(current) - PATCH_OUTPUT_ADDED == set(PATCH_OUTPUT_2_10_0)
@@ -103,7 +125,7 @@ def test_the_patch_writes_the_display_files_of_2_10_0() -> None:
 
 
 @pytest.mark.parametrize("dynamic", ["1", "0"])
-def test_the_changed_display_files_differ_from_2_10_0_only_by_spanish(tmp_path: Path, dynamic: str) -> None:
+def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_texts(tmp_path: Path, dynamic: str) -> None:
     gui = tmp_path / "gui"
     gui.mkdir()
     patch._write_original_gui(gui)
@@ -114,7 +136,8 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_spanish(tmp_path: 
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        assert hashlib.sha256(without_spanish(data)).hexdigest() == expected, name
+        historical = _without_reviewed_french_label(name, without_spanish(data))
+        assert hashlib.sha256(historical).hexdigest() == expected, name
 
 
 # The forwarding label of the media user (media-user-label-apply), on the
@@ -183,7 +206,9 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
         shutil.copytree(skin, gui)
     for action in ("core-apply", "apply", "status"):
         answers.append(patch._run_qml_patch(top, gui, backups, action))
-    applied = _files(gui, _without_spanish)
+    applied = _files(gui, lambda path: _without_reviewed_french_label(
+        path.relative_to(gui).as_posix(), _without_spanish(path),
+    ))
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")
                      if path.is_file() and _without_spanish(path) != path.read_bytes())
     for action in ("restore", "core-restore", "restore-all", "status"):
@@ -193,7 +218,7 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
 
 
 @pytest.mark.parametrize("firmware", sorted(FIRMWARE_PATCH_2_10_0))
-def test_the_patch_on_the_real_skin_is_byte_identical_to_2_10_0(firmware: str, tmp_path: Path) -> None:
+def test_the_patch_on_the_real_skin_matches_2_10_0_except_reviewed_texts(firmware: str, tmp_path: Path) -> None:
     skin = _skin(firmware)
     if skin is None or not skin.is_dir():
         pytest.skip(f"firmware {firmware} skin not available (C300X_FIRMWARE_WORK, C300X_QT5_SKIN)")

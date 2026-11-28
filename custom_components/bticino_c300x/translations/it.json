@@ -1959,12 +1959,13 @@
       "description": "{entry_title} ha segnalato carico CPU sostenuto del dispositivo per almeno {duration_seconds} secondi ({cpu_percent}%). Home Assistant ha chiuso le sessioni media {model} attive per non mantenere il dispositivo sotto carico. Motivo: {reason}."
     },
     "frontend_card_setup_hint": {
+      "description": "Suona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.\n\nSe la stazione rileva un altro ingresso in seguito, Home Assistant propone di nuovo questa riparazione. Non viene aggiunta alcuna scheda automaticamente.",
       "title": "Aggiungi la card Lovelace {model}",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Configura la card Lovelace {model}",
-            "description": "Suona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.\n\nScegli una dashboard e una vista per la scheda della stazione {model} (suggerimento: {dashboard_path}). Puoi aggiungere una scheda per ogni altro ingresso. Le modifiche saranno applicate solo dopo la conferma.",
+            "description": "Suona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione. Se la stazione rileva un altro ingresso in seguito, Home Assistant propone di nuovo questa riparazione. Non viene aggiunta alcuna scheda automaticamente.\n\nScegli una dashboard e una vista per la scheda della stazione {model} (suggerimento: {dashboard_path}). Puoi aggiungere una scheda per ogni altro ingresso. Le modifiche saranno applicate solo dopo la conferma.",
             "menu_options": {
               "confirm": "Crea o aggiorna la card",
               "ignore": "Ignora questo suggerimento"

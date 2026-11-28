@@ -1959,12 +1959,13 @@
       "description": "{entry_title} a signalé une charge CPU soutenue de l'appareil pendant au moins {duration_seconds} secondes ({cpu_percent}%). Home Assistant a ferme ses sessions média {model} actives afin de ne pas maintenir l'appareil sous charge. Raison : {reason}."
     },
     "frontend_card_setup_hint": {
+      "description": "Sonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.\n\nSi la station détecte ensuite une autre entrée, Home Assistant propose à nouveau cette réparation. Aucune carte n’est ajoutée automatiquement.",
       "title": "Ajouter la carte Lovelace {model}",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Configurer la carte Lovelace {model}",
-            "description": "Sonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.\n\nChoisissez un tableau de bord et une vue pour la carte de la station {model} (suggestion : {dashboard_path}). Vous pouvez ajouter une carte par entrée supplémentaire. Rien ne change avant la confirmation.",
+            "description": "Sonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration. Si la station détecte ensuite une autre entrée, Home Assistant propose à nouveau cette réparation. Aucune carte n’est ajoutée automatiquement.\n\nChoisissez un tableau de bord et une vue pour la carte de la station {model} (suggestion : {dashboard_path}). Vous pouvez ajouter une carte par entrée supplémentaire. Rien ne change avant la confirmation.",
             "menu_options": {
               "confirm": "Créer ou actualiser la carte",
               "ignore": "Ignorer cette indication"

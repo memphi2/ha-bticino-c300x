@@ -55,6 +55,7 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "issues/frontend_card_setup_hint/description",
     "exceptions/invalid_call_door/message",
     "issues/frontend_card_setup_hint/fix_flow/step/confirm/data/include_unit_cards",
     "services/list_video_sources/description",

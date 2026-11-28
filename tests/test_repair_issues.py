@@ -14,6 +14,7 @@ from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
 from custom_components.bticino_c300x.agent_update import AgentUpdateState
 from custom_components.bticino_c300x.api import normalize_self_test
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+from custom_components.bticino_c300x.card_inventory import mark_card_setup_handled
 from custom_components.bticino_c300x.const import (
     CONF_ACTIONS,
     CONF_ALARM_ENTITY_ID,
@@ -381,7 +382,13 @@ def test_frontend_hint_reopens_when_a_running_station_learns_another_unit(monkey
 
     assert asyncio.run(call_sync.async_refresh_units(hass, entry))
 
-    assert issue_id in CREATED_ISSUES
+    assert CREATED_ISSUES[issue_id]["translation_key"] == FRONTEND_CARD_SETUP_HINT_ISSUE
+    mark_card_setup_handled(hass, entry, ("21",))
+    async_sync_entry_repair_issues(hass, entry)
+    assert issue_id not in CREATED_ISSUES
+    call_sync.async_apply_call_event(hass, entry, "doorbell_pressed", {"unit": "21", "call_id": "aaaaaaaa-1"})
+    assert asyncio.run(call_sync.async_refresh_units(hass, entry))
+    assert issue_id not in CREATED_ISSUES
 
 
 def test_frontend_card_setup_hint_created_when_cards_exist_without_fix_marker() -> None:

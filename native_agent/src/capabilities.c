@@ -74,7 +74,7 @@ int c300x_capabilities_json(
         "\"stair_light\":{\"supported\":true,\"default_address\":\"%s\"},"
         "\"locks\":{\"supported\":true,\"default_id\":\"%s\",\"locks\":[{\"id\":\"%s\",\"name\":\"%s\"}]},"
         "\"activations\":{\"supported\":%s,\"count\":%d},"
-        "\"outdoor_units\":true,\"calls\":true,"
+        "\"outdoor_units\":true,\"calls\":true,\"unit_stream\":%s,"
         "\"announcements\":{\"supported\":%s},"
         "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"
@@ -125,6 +125,7 @@ int c300x_capabilities_json(
         lock_name,
         (config->activations_enabled && activations_count > 0) ? "true" : "false",
         activations_count,
+        config->video_enabled ? "true" : "false",
         context->announcements_supported ? "true" : "false",
         context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",

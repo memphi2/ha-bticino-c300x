@@ -240,6 +240,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |
+| `GET` | `/api/v1/station/inventory` | API | Lists configured functions and their addresses; does not operate them. |
 | `GET` | `/api/v1/cameras` | API | Reads the station's named surveillance cameras; never creates outdoor units or locks. |
 | `POST` | `/api/v1/cameras/{id}/actions/activate` | API | Selects a catalog source for on-demand media; optional boolean `audio`. |
 | `POST` | `/api/v1/outdoor-units/{unit_id}/actions/unlock` | API | Sends the lock command of that outdoor unit. |
@@ -1423,6 +1424,27 @@ are active and the HTTP caller's peer has a live, unparked RTSP connection after
 PLAY. HA waits for this before sending an announcement. This field uses the same
 peer-admission check as UDP media; it does not reserve a connection or replace
 per-packet checks. Older agents omit it and retain their legacy readiness behavior.
+
+### Station inventory
+
+`GET /api/v1/station/inventory` requires the API bearer token, even if
+unauthenticated API access is otherwise enabled. It returns the installed
+station configuration as read-only metadata. The response contains `archive` (read status),
+`partial`, `truncated` and `items`. Each item describes one configured
+function by `type`, numeric `class_id`, display `name` and `address`.
+An identified variant can also have a numeric `variant_id`.
+A missing address is not replaced
+with that of a nearby outdoor unit. Configuration templates alone are not
+installed devices. No network credentials or video URLs are returned.
+
+Use this list to show users what is configured. Membership is **not**
+permission to open a lock, make a call or request video. For playable
+sources use the dedicated camera and outdoor-unit endpoints and their
+capability flags. Bus-learned entrances can appear in `/outdoor-units`
+even when absent from the archive. An unreadable archive is not evidence
+of an empty installation. The agent bounds each read to 128 KiB and each
+response to 128 records. An unrecognized structure is reported as partial;
+reaching the row limit also marks the response truncated.
 
 ### Outdoor units and calls
 

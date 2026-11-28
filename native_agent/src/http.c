@@ -25,6 +25,7 @@
 #include "firmware_version.h"
 #include "http_util.h"
 #include "http_auth.h"
+#include "station_inventory.h"
 #include "http_request.h"
 #include "http_response.h"
 #include "http_clients.h"
@@ -8311,6 +8312,12 @@ static void handle_api_request(
         return;
     }
     runtime->home_assistant_request_ms = c300x_monotonic_ms();
+
+    if (!strcmp(request->method, "GET") && !strcmp(request->path, "/api/v1/station/inventory")) {
+        if (!api_bearer_authorized(config, request)) send_auth_required(client_fd);
+        else c300x_station_inventory_get(client_fd);
+        return;
+    }
 
     if (strcmp(request->method, "POST") == 0
         && strncmp(request->path, "/api/v1/maintenance/", sizeof("/api/v1/maintenance/") - 1) == 0

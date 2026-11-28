@@ -68,6 +68,15 @@ export function c300xResolveEntity(hass, config, domain, translationKey) {
     || "";
 }
 
+export function c300xCameraRole(hass, config) {
+  const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
+  const entry = hass?.entities?.[id];
+  if (!id.startsWith("camera.") || !entry || (config?.entry_id && !c300xEntryId(hass, config, id))) return "missing";
+  if (entry.platform !== C300X_PLATFORM) return config?.entity === id ? "independent" : "missing";
+  if (entry.translation_key === C300X_CAMERA_KEY) return "media";
+  return entry.translation_key === "unit_camera" ? "unit" : "missing";
+}
+
 export function c300xRelatedEntity(hass, config, domain, translationKey, configKey) {
   const configured = config?.[configKey];
   if (configured) {

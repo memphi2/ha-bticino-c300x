@@ -1,6 +1,6 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=d7957e624bbb498b";
-import "./c300x-media-controls.js?v=d7957e624bbb498b";
-import "./c300x-picture-controls.js?v=d7957e624bbb498b";
+import { c300xMediaState } from "./c300x-state-model.js?v=87f6e3a54c9583ac";
+import "./c300x-media-controls.js?v=87f6e3a54c9583ac";
+import "./c300x-picture-controls.js?v=87f6e3a54c9583ac";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -81,7 +81,7 @@ export class C300XCardMedia {
   pictureSession(entity) {
     const card = this.card;
     const attrs = entity?.attributes;
-    if (!card._entryId() || card._isHomeCallMode() || attrs?.picture_controls_supported !== true
+    if ((card._sourceRole && card._sourceRole() !== "media") || !card._entryId() || card._isHomeCallMode() || attrs?.picture_controls_supported !== true
       || card._config.show_picture_controls === false) return null;
     const state = c300xMediaState(entity);
     if (/^(ring_pending|ring_preview_active|ring_answering|ring_active)$/.test(state)) return "ring";
@@ -109,7 +109,7 @@ export class C300XCardMedia {
       || /^(ring_|home_call_)/.test(state) || entity?.attributes?.external_media_active === true;
     this.controls?.configure?.({
       hass: card._hass, entryId: card._entryId(),
-      enabled: !card._isHomeCallMode() && card._config.show_media_history !== false,
+      enabled: (!card._sourceRole || card._sourceRole() === "media") && !card._isHomeCallMode() && card._config.show_media_history !== false,
       busy: !!busy, live: live && !!card._webrtc.remoteStream.getVideoTracks?.().length,
       hasAudio: !!card._webrtc?.remoteStream?.getAudioTracks?.().length,
       volume: card._playbackVolume ?? 1, muted: card._playbackMuted === true,

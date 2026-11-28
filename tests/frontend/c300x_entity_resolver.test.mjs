@@ -355,7 +355,7 @@ test("configured camera never falls back to another camera when missing", () => 
       "camera",
       C300X_CAMERA_KEY,
     ),
-    "camera.configured",
+    "",
   );
   assert.equal(
     c300xResolveEntity(
@@ -364,7 +364,7 @@ test("configured camera never falls back to another camera when missing", () => 
       "camera",
       C300X_CAMERA_KEY,
     ),
-    "camera.missing",
+    "",
   );
 });
 

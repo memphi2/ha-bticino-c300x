@@ -990,6 +990,47 @@ test("explicit outdoor device uses its own bus address, not its default unit or 
   } finally {card.disconnectedCallback();}
 });
 
+for (const type of ["station","legacy","outdoor_unit","fallback_pin","camera","intercom","actuator"]) {
+  test(type + " refuses a saved entity ID reused by another station, including its state and subscription", async () => {
+    const registry = installFakeDom();
+    await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?foreign-" + type);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const f = equipmentFixture(type === "intercom" ? "external_intercom" : type === "actuator" ? type : "tvcc");
+    const h = f.h, outdoor = type === "outdoor_unit", equip = ["camera","intercom","actuator"].includes(type);
+    const id = equip ? f.sensor : outdoor ? "camera.front_camera" : stationCamera;
+    const config = {entity:id,entry_id:f.entry};
+    if (type !== "legacy" && type !== "fallback_pin") config.card_type = type;
+    else config.mode = "doorbell_call";
+    if (type === "fallback_pin") config.unit_id = "20";
+    if (outdoor) {
+      h.devices.front.identifiers = [["bticino_c300x","c300x-001122334455:unit:20"]];
+      Object.assign(h.entities[id],{entity_id:id,config_entry_id:f.entry,unique_id:"c300x-001122334455_unit_20_camera"});
+    }
+    try {
+      card.setConfig(config); card.hass=h;
+      assert.equal(card._resolvedCameraEntityId(),id);
+      const old = h.entities[id], renamed = id.split(".")[0] + ".renamed_within_a";
+      h.entities[renamed] = {...old,entity_id:renamed}; h.states[renamed] = h.states[id];
+      h.devices.foreign = {config_entry_id:"entry-b",identifiers:[["bticino_c300x","station-b"]]};
+      h.entities[id] = {...old,device_id:"foreign",config_entry_id:"entry-b"};
+      h.states[id] = {state:"idle",attributes:{friendly_name:"Private station B",media_state:"idle"}};
+      card.hass=h;
+      assert.equal(card._resolvedCameraEntityId(),"", "never read reused B or silently choose renamed A");
+      assert.ok(card._cameraEntity() == null);
+      assert.ok(!card._stateSubscriptionEntityId);
+      assert.equal(card._cardMedia.controls.configuration.enabled,false);
+      assert.equal(card._doorButtonEl.disabled && card._actionButtonEl.disabled,true);
+      assert.equal(await card._startTalkback(),false);
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual([f.calls,f.ws],[[],[]]);
+      // The same refusal applies on first render, before an old observation exists.
+      const fresh = new (registry.get("c300x-doorbell-call-card"))();
+      try {fresh.setConfig(config); fresh.hass=h; assert.equal(fresh._resolvedCameraEntityId(),"");}
+      finally {fresh.disconnectedCallback();}
+    } finally {card.disconnectedCallback();}
+  });
+}
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

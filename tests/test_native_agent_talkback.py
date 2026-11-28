@@ -279,8 +279,12 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "active_clients > 0 && !rtsp_client_sharing_allowed_locked(bridge)" not in register_body
     assert "active_clients >= C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS" in register_body
     assert "evict_parked_rtsp_client_locked(bridge)" in register_body
-    assert "bool accepted = g_bridge.running && !g_bridge.scoped_owner" in client_body
-    assert "&& register_rtsp_client_locked(" in client_body
+    admission = " ".join(client_body.split())
+    assert "bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);" in admission
+    assert (
+        "bool accepted = g_bridge.running && (!g_bridge.scoped_owner || ring_view) "
+        "&& (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0) && register_rtsp_client_locked("
+    ) in admission
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("
     )

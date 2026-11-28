@@ -9047,7 +9047,6 @@ int c300x_run(struct c300x_config *config)
     c100x_display_init(&runtime->c100x_activation, config);
     c300x_display_alerts_init(&runtime->display_alerts);
     c300x_http_maintenance_init(&runtime->maintenance, maintenance_record_write, runtime);
-    c300x_qml_recovery_start(&runtime->maintenance, config);
     c300x_announce_init(&runtime->announce);
     (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
     (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
@@ -9127,6 +9126,8 @@ int c300x_run(struct c300x_config *config)
     c300x_memo_led_init(&runtime->memo_led, config->memos_text_root, config->memos_voice_root);
     memo_led_owner = 1;
     if (runtime->memo_led.claim_dir >= 0) memo_led_fd = c300x_memo_led_watch();
+    /* Only the serving agent may settle a previous GUI file transaction. */
+    c300x_qml_recovery_start(&runtime->maintenance, config);
     fprintf(stderr, "c300x native agent %s listening api=%s:%u ui=%s\n",
         C300X_NATIVE_AGENT_VERSION,
         config->listen_host,
@@ -9478,9 +9479,6 @@ cleanup:
         /* Before the API port is free: the next agent finds what this one leaves. */
         c300x_announce_close(&runtime->announce);
     }
-    for (nfds_t index = 0; index < listener_count; index++) {
-        close(listeners[index].fd);
-    }
     if (udp_fd >= 0) {
         close(udp_fd);
     }
@@ -9510,6 +9508,10 @@ cleanup:
         c300x_http_outputs_close();
     }
     c300x_video_destroy(video);
+    /* Retain ownership until pending device jobs, including rollback, are closed. */
+    for (nfds_t index = 0; index < listener_count; index++) {
+        close(listeners[index].fd);
+    }
     free(runtime);
     return result;
 }

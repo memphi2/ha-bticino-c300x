@@ -1082,6 +1082,37 @@ def test_stair_light_timing_follows_bus_presses_per_address(
     asyncio.run(run())
 
 
+def test_floor_bell_webhook_is_station_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = _FakeHass()
+    state = C300XEventState()
+    registry = C300XCallRegistry()
+    registry.apply_event("doorbell_pressed", {"call_id": "0badc0de-1", "unit": "21"})
+    entry = SimpleNamespace(entry_id="entry-1", data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
+                            runtime_data=SimpleNamespace(event_state=state, calls=registry, capabilities={"floor_bell": True}))
+    monkeypatch.setattr(webhook_module, "event_device_id", lambda _hass, _entry, unit: unit or "station")
+
+    def press() -> None:
+        response = asyncio.run(_async_handle_agent_event(
+            hass, entry, state, _FakeRequest("event-token", {
+                "type": "floor_bell.pressed", "data": {"call_id": "0badc0de-1", "unit": "21"},
+            }),
+        ))
+        assert response.status == 200
+
+    press()
+    name, data = hass.bus.events[-1]
+    assert name == EVENT_AGENT_EVENT_RECEIVED
+    assert data["data"] == {}
+    assert (data["event_type"], data["device_id"], data["unit"], data["call_id"]) == (
+        "floor_bell_pressed", "station", None, None)
+    assert registry.current_call_id == "0badc0de-1"
+    assert not state.video_available and not state.video_window_available and state.door_unlock_state is None
+    assert "camera_entity_id" not in data
+    entry.runtime_data.capabilities = {"floor_bell": 1}
+    press()
+    assert len(hass.bus.events) == 1
+
+
 def test_call_events_feed_the_call_registry_and_name_the_unit(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = _FakeHass()
     event_state = C300XEventState()

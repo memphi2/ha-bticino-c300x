@@ -62,6 +62,8 @@ async def async_setup_entry(
     entities: list[EventEntity] = []
     if rings:
         entities.append(C300XStationRingEventEntity(entry))
+    if supports_capability(entry, "floor_bell"):
+        entities.append(C300XFloorBellEventEntity(entry))
     if supports_capability(entry, "stair_light"):
         entities.append(C300XStairLightEventEntity(entry))
     if entities:
@@ -103,6 +105,21 @@ class _StationFrameEvent(EventEntity):
 
     def _frame_attributes(self, data: Mapping[str, Any]) -> dict[str, Any] | None:
         raise NotImplementedError
+
+
+class C300XFloorBellEventEntity(_StationFrameEvent, C300XEntity):
+    """The wired floor bell connected to this indoor station."""
+
+    _attr_device_class = EventDeviceClass.DOORBELL
+    _attr_event_types = [DoorbellEventType.RING]
+    _attr_translation_key = "floor_bell"
+    _agent_event_key = "floor_bell_pressed"
+
+    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
+        C300XEntity.__init__(self, entry, "floor_bell")
+
+    def _frame_attributes(self, data: Mapping[str, Any]) -> dict[str, Any]:
+        return {}
 
 
 class C300XUnitDoorEventEntity(_StationFrameEvent, C300XUnitEntity):

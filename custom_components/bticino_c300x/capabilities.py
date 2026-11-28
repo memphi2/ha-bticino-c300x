@@ -18,6 +18,7 @@ from .event_types import (
     DOOR_UNLOCK_EVENTS,
     DOORBELL_EVENTS,
     DOORBELL_VIDEO_EVENTS,
+    FLOOR_BELL_EVENTS,
     HA_EVENT_TYPES,
     HOME_CALL_EVENTS,
     MEMO_EVENTS,
@@ -37,6 +38,7 @@ EVENT_ENTITY_EXCLUDED_TYPES = {"agent_diagnostics_changed", "system_metrics_chan
 EVENT_LABELS: dict[str, dict[str, str]] = {
     "en": {
         "doorbell_pressed": "Doorbell pressed",
+        "floor_bell_pressed": "Floor bell pressed",
         "doorbell_view_requested": "Doorbell view requested",
         "doorbell_media_closed": "Doorbell camera stream ended",
         "door_unlock_started": "Door unlock started",
@@ -68,6 +70,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
     },
     "de": {
         "doorbell_pressed": "Türklingel gedrückt",
+        "floor_bell_pressed": "Etagenklingel gedrückt",
         "doorbell_view_requested": "Türkamera-Ansicht gestartet",
         "doorbell_media_closed": "Türkamera-Stream beendet",
         "door_unlock_started": "Türöffner gestartet",
@@ -99,6 +102,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
     },
     "it": {
         "doorbell_pressed": "Campanello premuto",
+        "floor_bell_pressed": "Campanello di piano premuto",
         "doorbell_view_requested": "Vista videocitofono avviata",
         "doorbell_media_closed": "Stream videocitofono terminato",
         "door_unlock_started": "Apertura porta avviata",
@@ -130,6 +134,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
     },
     "fr": {
         "doorbell_pressed": "Sonnette appuyée",
+        "floor_bell_pressed": "Sonnette de palier actionnée",
         "doorbell_view_requested": "Vue caméra de la sonnette demandée",
         "doorbell_media_closed": "Flux caméra de la sonnette terminé",
         "door_unlock_started": "Ouverture de la porte démarrée",
@@ -161,6 +166,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
     },
     "es": {
         "doorbell_pressed": "Timbre pulsado",
+        "floor_bell_pressed": "Timbre de planta pulsado",
         "doorbell_view_requested": "Vista del timbre solicitada",
         "doorbell_media_closed": "Transmisión de la cámara del timbre finalizada",
         "door_unlock_started": "Apertura de puerta iniciada",
@@ -193,6 +199,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
 }
 _CAPABILITY_EVENT_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("doorbell_events", DOORBELL_EVENTS),
+    ("floor_bell", FLOOR_BELL_EVENTS),
     ("doorbell_video", DOORBELL_VIDEO_EVENTS),
     ("locks", DOOR_UNLOCK_EVENTS),
     ("stair_light", STAIR_LIGHT_EVENTS),
@@ -236,6 +243,8 @@ def capability_is_supported(capabilities: Mapping[str, Any], capability: str) ->
     """Return true when the device agent reports support for a capability."""
 
     value = capabilities.get(capability) if isinstance(capabilities, Mapping) else None
+    if capability == "floor_bell":
+        return value is True
     if isinstance(value, dict):
         return bool(value.get("supported"))
     return bool(value)

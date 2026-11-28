@@ -175,7 +175,7 @@ test("a stale device-action error cannot overwrite a replacement card's feedback
   assert.deepEqual(calls, [["clear_notice"], ["update_state"]]);
 });
 
-test("action controller stops doorstation media before closing the local peer", async () => {
+test("an answered ring hangs up only its own call before closing the local peer", async () => {
   const { calls, card } = fakeCard({
     _doorstationView() {
       return { action: "hang_up" };
@@ -195,12 +195,11 @@ test("action controller stops doorstation media before closing the local peer", 
 
   assert.deepEqual(calls, [
     ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
-    ["service", "button", "press", { entity_id: "button.stop_video" }],
     ["close_peer", true],
   ]);
 });
 
-test("action controller keeps ring-call hangup failures visible after video stop", async () => {
+test("a rejected ring hangup keeps its error and never stops station media", async () => {
   const { calls, card } = fakeCard({
     _doorstationView() {
       return { action: "hang_up" };
@@ -228,7 +227,6 @@ test("action controller keeps ring-call hangup failures visible after video stop
 
   assert.deepEqual(calls, [
     ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
-    ["service", "button", "press", { entity_id: "button.stop_video" }],
     ["close_peer", false],
   ]);
   assert.equal(card._error, "ring hangup failed");
@@ -310,7 +308,7 @@ test("missing or unavailable device buttons do not execute commands", async () =
   assert.deepEqual(calls, []);
 });
 
-test("hanging up a call that already ended is not an error", async () => {
+test("hanging up an ended call leaves replacement media alone without an error", async () => {
   const { calls, card } = fakeCard({
     _doorstationView: () => ({ action: "hang_up" }),
     _hass: {
@@ -333,7 +331,6 @@ test("hanging up a call that already ended is not an error", async () => {
   await new C300XCardActions(card).handlePrimaryAction();
   assert.deepEqual(calls, [
     ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
-    ["service", "button", "press", { entity_id: "button.stop_video" }],
     ["close_peer", true],
   ]);
   assert.equal(card._error, "");

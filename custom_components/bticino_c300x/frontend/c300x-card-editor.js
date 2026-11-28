@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=b8ec3b155fa95be8";
+} from "./c300x-translations.js?v=990b34e7df222b1d";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,9 +10,9 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=b8ec3b155fa95be8";
+} from "./c300x-entity-resolver.js?v=990b34e7df222b1d";
 
-import { stationUnits } from "./c300x-unit-route.js?v=b8ec3b155fa95be8";
+import { stationUnits } from "./c300x-unit-route.js?v=990b34e7df222b1d";
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 

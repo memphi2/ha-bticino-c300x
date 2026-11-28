@@ -3,6 +3,8 @@
 This page lists what each model offers, every option, entity, action and
 event. How to use them: [Classe 300X](classe-300x/2-use.md),
 [Classe 100X](classe-100x/2-use.md).
+Updating from 3.0.x? See the [3.1 migration guide](migrate-to-3.1.md) for
+replacements for older events, actions and entities.
 
 [Models](#models-and-features) · [Options](#options) · [Entities](#entities) ·
 [Actions](#actions) · [Notify](#notify-fields) · [Recordings](#recording-clips) ·

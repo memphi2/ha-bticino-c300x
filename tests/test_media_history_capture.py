@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from aiohttp import web
+from homeassistant.config_entries import ConfigEntryState
 from test_media_history import clip, fixture, listed
 from test_on_demand_capture import _entry, _idle
 from test_visitor_journal import event
@@ -25,9 +26,10 @@ def test_capture_service_publishes_only_successful_default_completions(tmp_path,
         if mode == "ring":
             status.update(window_available=True, video_owner="ring")
             status["bridge"].update(media_owner="ring", ring_call_active=True, ring_media_active=True)
-        entry = _entry(status)
-        entry.entry_id = "one"
-        manager.entry = manager.journal.entry = entry
+        entry = manager.entry
+        capture = _entry(status)
+        entry.data.update(capture.data)
+        entry.runtime_data = capture.runtime_data
         manager.hass.bus.async_listen = lambda *args: lambda: None
         before = time.time()
 
@@ -59,6 +61,9 @@ def test_capture_service_publishes_only_successful_default_completions(tmp_path,
         if items:
             assert items[0]["at"] == metadata["captured_at"]
             assert (await view.get(request, "one", items[0]["id"])).body == b"completed capture"
+            entry.state = ConfigEntryState.UNLOAD_IN_PROGRESS
+            with pytest.raises(web.HTTPNotFound):
+                await view.get(request, "one", items[0]["id"])
         assert manager.journal.items() == []
 
     asyncio.run(run())

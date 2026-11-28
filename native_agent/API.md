@@ -972,7 +972,7 @@ the command deadline, device readback and response delivery.
 The core QML hook must be updated and loaded; the optional display bridge
 pages are not required. A missing GUI returns `503 ringer_gui_unavailable`,
 a concurrent command `409 ringer_gui_busy`, and a missing acknowledgment
-`504 ringer_gui_timeout` after five seconds. Failed/mismatching GUI
+`504 ringer_gui_timeout` five seconds after GUI command dispatch. Failed/mismatching GUI
 acknowledgments never fall back to an unsynchronized device write.
 
 `volume` accepts the C300X UI
@@ -2594,8 +2594,10 @@ authorized API ringer request delivers `ok`, `id`, `expires` and the requested
 `expires` is a Unix-millisecond deadline. The GUI applies unexpired commands
 and reconnects with `completed=<id>` and the corresponding readbacks:
 `muted=0|1` for mute, `volume=0..10` for volume, or both for a combined command. Stale,
-incorrect and missing confirmations cannot complete another command. The API
-request has a monotonic five-second deadline. Diagnostics expose
+incorrect and missing confirmations cannot complete another command. The
+five-second monotonic deadline starts when the agent dispatches the GUI command.
+For volume-only requests, the bus write and readback happen before that timer
+starts, so five seconds is not an end-to-end HTTP timeout. Diagnostics expose
 `ringer_gui_ready` and `ringer_command_pending`, but never command identifiers.
 
 ## Compatibility

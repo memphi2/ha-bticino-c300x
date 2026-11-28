@@ -42,6 +42,10 @@ def _fake_tool(path: Path, name: str) -> None:
         "if name == 'sshpass' and 'test -d /home/bticino' in sys.argv[-1]:\n"
         "    print(os.environ.get('STATION_ANSWER', 'station'))\n"
         "    sys.exit(int(os.environ.get('STATION_EXIT', '0')))\n"
+        "if name == 'sshpass' and 'uname -m' in sys.argv[-1] and 'C3X2' in sys.argv[-1]:\n"
+        "    if os.environ['STATION_MACHINE'] == 'aarch64' or os.environ['STATION_MODEL'] == 'C3X2':\n"
+        "        print('c3x2')\n"
+        "    elif os.environ['STATION_MODEL'] == 'C100X': print('c100x')\n"
         "if name == 'sshpass' and os.environ.get('FAIL_STARTUP') == '1' "
         "and sys.argv[-1].startswith('sh -s -- '):\n"
         "    sys.exit(1)\n"
@@ -55,6 +59,7 @@ def _run_install(
     qml_result: str = "", qml_exit: int = 0, upload_agent: bool = True,
     fail_manifest: bool = False, fail_cleanup: bool = False, qml_status: list | None = None,
     station: tuple[str, int] = ("station", 0),
+    station_machine: str = "armv7l", station_model: str = "",
 ):
     tree = tmp_path / "checkout"
     scripts = tree / "scripts"
@@ -96,6 +101,8 @@ def _run_install(
             "C300X_AGENT_DIR": remote_dir,
             "STATION_ANSWER": station[0],
             "STATION_EXIT": str(station[1]),
+            "STATION_MACHINE": station_machine,
+            "STATION_MODEL": station_model,
         },
         capture_output=True, text=True, check=False, timeout=10,
     )
@@ -392,6 +399,15 @@ def test_a_host_that_is_no_station_gets_nothing(tmp_path, answer):
     remote = [call for call in calls if call[0] == "sshpass"]
     assert len(remote) == 1 and "test -d /home/bticino" in remote[0][-1]
     assert "Installed" not in result.stdout
+
+
+@pytest.mark.parametrize(("machine", "model"), [("aarch64", ""), ("armv7l", "C3X2")])
+def test_a_c3x2_gets_no_remote_writes(tmp_path, machine, model):
+    result, calls = _run_install(tmp_path, station_machine=machine, station_model=model, upload_agent=False)
+    assert result.returncode != 0
+    assert "Classe 300X2" in result.stderr
+    remote = [call for call in calls if call[0] == "sshpass"]
+    assert len(remote) == 2 and all("scp" not in call and "mkdir" not in call[-1] for call in remote)
 
 
 def test_a_station_is_checked_before_any_remote_write(tmp_path):

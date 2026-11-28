@@ -255,23 +255,26 @@ class C300XTileImageView(HomeAssistantView):
             height = int(request.query.get("h", ""))
         except ValueError:
             raise web.HTTPNotFound() from None
+        if (entry is None or entry.domain != DOMAIN or width not in _ALLOWED_WIDTHS
+                or height not in _ALLOWED_HEIGHTS or entity_id.split(".", 1)[0] not in IMAGE_TILE_DOMAINS):
+            raise web.HTTPNotFound()
         supplied = str(request.query.get("sig", ""))
-        # One answer for every refusal: the address either works or does not exist.
-        if (
-            entry is None
-            or entry.domain != DOMAIN
-            or entry.state is not ConfigEntryState.LOADED
-            or not entry_device_ui_enabled_or_patch_active(entry)
-            or width not in _ALLOWED_WIDTHS
-            or height not in _ALLOWED_HEIGHTS
-            or entity_id.split(".", 1)[0] not in IMAGE_TILE_DOMAINS
-            or entity_id not in configured_dashboard_entities(entry)
-        ):
-            raise web.HTTPNotFound()
         revision = str(request.query.get("rev", ""))
-        expected = _signature(entry, entity_id, width, height, revision) if revision.isascii() else ""
-        if not expected or not hmac.compare_digest(expected.encode(), supplied.encode()):
-            raise web.HTTPNotFound()
+
+        def require_current_tile() -> None:
+            state = hass.states.get(entity_id)
+            if (hass.config_entries.async_get_entry(entry_id) is not entry
+                    or entry.state is not ConfigEntryState.LOADED
+                    or not entry_device_ui_enabled_or_patch_active(entry)
+                    or entity_id not in configured_dashboard_entities(entry)
+                    or state is None or state.state == "unavailable"
+                    or revision != image_tile_revision(entity_id, state)):
+                raise web.HTTPNotFound()
+            expected = _signature(entry, entity_id, width, height, revision)
+            if not expected or not hmac.compare_digest(expected.encode(), supplied.encode()):
+                raise web.HTTPNotFound()
+
+        require_current_tile()
         store = hass.data.setdefault(_CACHE_KEY, {"pictures": {}, "locks": {}})
         cache, locks = store["pictures"], store["locks"]
         key = (entry_id, entity_id, width, height, revision)
@@ -280,6 +283,7 @@ class C300XTileImageView(HomeAssistantView):
         lock = locks.setdefault(key, asyncio.Lock())
         try:
             async with lock:
+                require_current_tile()
                 cached = cache.get(key)
                 if cached is not None and time.monotonic() - cached[0] < _CACHE_SECONDS:
                     body = cached[1]
@@ -290,6 +294,7 @@ class C300XTileImageView(HomeAssistantView):
                         body = await self._async_picture(hass, entity_id, width, height)
                     except web.HTTPServiceUnavailable:
                         body = None
+                    require_current_tile()
                     now = time.monotonic()
                     for old in [k for k, value in cache.items() if now - value[0] >= _CACHE_SECONDS]:
                         del cache[old]

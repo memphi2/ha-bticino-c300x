@@ -17,7 +17,9 @@ from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
 from .const import DOMAIN
+from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
+from .snapshot_identity import describe_snapshot
 from .snapshot_store import SnapshotStore, StoredSnapshot
 from .visitor_journal import VisitorJournal
 
@@ -38,6 +40,10 @@ class StreamSnapshots:
         self.hass = hass
         self.entry = entry
         self.store = SnapshotStore(hass, entry.entry_id)
+        self.scoped_index = ScopedMediaIndex(hass, entry.entry_id)
+        from .scoped_stream_capture import ScopedStreamCapture
+
+        self.scoped_capture = ScopedStreamCapture(self)
         self.lock = asyncio.Lock()
         self.enabled = True
         self.settings = Store[dict[str, bool]](
@@ -104,6 +110,7 @@ class StreamSnapshots:
         if not isinstance(enabled, bool):
             raise ValueError("Snapshot enabled state must be a boolean")
         if not enabled:
+            self.scoped_capture.cancel()
             self.capture.blocked = True
             self.capture.cancel()
         try:
@@ -146,7 +153,7 @@ class StreamSnapshots:
                 )
                 if self.closed:
                     return
-                latest = items[0] if items else None
+                latest = next((item for item in items if item.station_preview), None)
                 if latest != self.latest:
                     self.image = (
                         await self.disk_job(
@@ -165,7 +172,7 @@ class StreamSnapshots:
 
     async def save(
         self, content: bytes, session: str, *, is_current: Callable[[], bool] | None = None,
-        writing: Callable[[], None] | None = None,
+        writing: Callable[[], None] | None = None, origin: MediaOrigin | None = None,
     ) -> StoredSnapshot:
         """Store one image per capture identity without device I/O.
 
@@ -187,9 +194,14 @@ class StreamSnapshots:
                     raise ValueError("Snapshot capture is no longer current")
                 previous = (
                     {item.name for item in self.store.items(options.retention_days)}
-                    if is_current is not None else set()
+                    if is_current is not None or origin is not None else set()
                 )
-                item = self.store.save(content, session, options.retention_days)
+                item = (
+                    self.store.save(content, session, options.retention_days, scoped=True)
+                    if origin is not None else self.store.save(content, session, options.retention_days)
+                )
+                if origin is not None and item.name in previous:
+                    raise ValueError("Cannot assign a source to an existing snapshot")
                 if is_current is not None and not is_current():
                     # A worker already writing cannot be cancelled. Roll back
                     # only its new artifact, never a deduplicated older image.
@@ -200,6 +212,16 @@ class StreamSnapshots:
 
             item = cast(StoredSnapshot, await self.disk_job(store_current))
             if not self.closed:
+                if origin is not None:
+                    identity = await self.disk_job(
+                        describe_snapshot, self.hass, self.entry.entry_id,
+                        item.name, content, options.retention_days,
+                    )
+                    if not identity or self.closed or (is_current is not None and not is_current()):
+                        raise ValueError("Scoped snapshot no longer matches acquisition")
+                    await self._finish_job(self.scoped_index.add("image", item.captured_at, origin, identity))
+                    self.notify()
+                    return item
                 image = await self.disk_job(
                     self.store.read, item.name, options.retention_days
                 )
@@ -217,6 +239,7 @@ class StreamSnapshots:
 
     def close(self) -> None:
         self.closed = True
+        self.scoped_capture.cancel()
         if self.journal is not None:
             self.journal.close()
         self.capture.close()
@@ -232,7 +255,7 @@ class StreamSnapshots:
         self.close()
 
         async def drain() -> None:
-            jobs = list(self._jobs)
+            jobs = [*self._jobs, *self.scoped_capture.tasks]
             if self.capture.task is not None:
                 jobs.append(self.capture.task)
             if jobs:
@@ -260,6 +283,10 @@ async def async_setup_snapshots(hass: Any, entry: Any) -> None:
     await async_shutdown_snapshots(hass, entry.entry_id)
     manager = StreamSnapshots(hass, entry)
     await manager.async_load_settings()
+    try:
+        await manager.scoped_index.load()
+    except (HomeAssistantError, OSError, ValueError):
+        _LOGGER.warning("Could not load C300X scoped media index", exc_info=True)
     manager.journal = VisitorJournal(hass, entry)
     try:
         await manager.journal.load()

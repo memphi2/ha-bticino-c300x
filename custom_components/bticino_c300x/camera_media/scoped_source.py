@@ -47,4 +47,12 @@ class ScopedSourceCamera(ManagedStreamCamera):
             if self.stream is stream:
                 await self._stop_stream()
             return None
+        if stream is not None and (entry := getattr(self.platform, "config_entry", None)) is not None:
+            from ..snapshots import get_snapshots
+
+            owner = get_snapshots(self.hass, entry.entry_id)
+            if owner is not None and owner.entry is entry:
+                owner.scoped_capture.watch(
+                    stream, source, lambda: self.stream is stream and self._live_source() == source,
+                )
         return stream

@@ -28,6 +28,7 @@ def manager_for(tmp_path, monkeypatch, entry_id="one"):
     ))
     manager = snapshots.StreamSnapshots(hass, entry)
     manager.settings = SimpleNamespace(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
+    manager.scoped_index.store = SimpleNamespace(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
     return manager
 
 

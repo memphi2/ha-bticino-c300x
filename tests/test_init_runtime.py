@@ -485,6 +485,8 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
 
     remove_name = AsyncMock()
     monkeypatch.setattr(notify_names, "async_remove_name", remove_name)
+    remove_index = AsyncMock()
+    monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", remove_index)
     cleared: list[str] = []
     cancelled: list[str] = []
     callbacks: list[str] = []
@@ -523,6 +525,7 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
 
     asyncio.run(integration.async_remove_entry(hass, entry))
     remove_journal.assert_awaited_once_with(hass, entry.entry_id)
+    remove_index.assert_awaited_once_with(hass, entry.entry_id)
 
     remove_name.assert_awaited_once_with(hass, entry.entry_id)
     assert cleared == [entry.entry_id]

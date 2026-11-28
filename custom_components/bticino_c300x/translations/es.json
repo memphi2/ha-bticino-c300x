@@ -1954,7 +1954,7 @@
         "step": {
           "init": {
             "title": "Configurar la tarjeta Lovelace del {model}",
-            "description": "Esta actualización requiere renovar las tarjetas Lovelace generadas del {model}. Ejecuta esta reparación una vez para actualizar la vista del panel del {model} en {dashboard_path} y sustituir los antiguos diseños generados de tarjetas separadas. Ignórala solo si ya has actualizado manualmente todas las tarjetas del {model}.",
+            "description": "Esta reparación actualiza las tarjetas generadas del {model} y sustituye los diseños antiguos de tarjetas separadas. La vista sugerida es {dashboard_path}. Elige un panel y confirma la tarjeta de la estación. Si hay unidades exteriores adicionales, puedes incluir una tarjeta para cada una. El panel no cambiará hasta que confirmes.",
             "menu_options": {
               "confirm": "Crear o renovar la tarjeta",
               "ignore": "Ignorar este aviso"
@@ -1962,10 +1962,11 @@
           },
           "confirm": {
             "title": "Crear o renovar la tarjeta Lovelace del {model}",
-            "description": "Home Assistant añadirá o actualizará una vista del {model} en un panel Lovelace en modo de almacenamiento. La vista contiene la tarjeta unificada Doorstation/Home Call de {entry_title}. Los antiguos diseños generados de tarjetas separadas del panel seleccionado se sustituyen.",
+            "description": "Confirma que Home Assistant añada o actualice la tarjeta de la estación {model} para {entry_title} en el panel seleccionado en modo de almacenamiento. Unidades exteriores adicionales: {additional_units}. Si las hay, puedes incluir una tarjeta para cada una. Esta opción está activada de forma predeterminada. Se sustituirán los diseños antiguos de tarjetas separadas de ese panel.",
             "data": {
               "dashboard_path": "Panel",
-              "view_path": "Ruta de la vista"
+              "view_path": "Ruta de la vista",
+              "include_unit_cards": "Incluir tarjetas para las unidades exteriores adicionales"
             }
           }
         },

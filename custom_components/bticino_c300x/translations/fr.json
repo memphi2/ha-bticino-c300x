@@ -1954,7 +1954,7 @@
         "step": {
           "init": {
             "title": "Configurer la carte Lovelace {model}",
-            "description": "Cette mise à jour exige d'actualiser les cartes Lovelace {model} générées. Exécutez cette réparation une seule fois pour actualiser la vue de dashboard {model} dans {dashboard_path} et remplacer les anciens layouts générés avec cartes séparées. Ignorez-la uniquement si vous avez déjà actualisé toutes les cartes {model} manuellement.",
+            "description": "Cette réparation actualise les cartes {model} générées et remplace les anciennes dispositions à cartes séparées. La vue proposée est {dashboard_path}. Choisissez un tableau de bord et confirmez la carte de la station. S'il existe des postes extérieurs supplémentaires, vous pouvez inclure une carte pour chacun. Le tableau de bord ne sera modifié qu'après votre confirmation.",
             "menu_options": {
               "confirm": "Créer ou actualiser la carte",
               "ignore": "Ignorer cette indication"
@@ -1962,10 +1962,11 @@
           },
           "confirm": {
             "title": "Créer ou actualiser la carte Lovelace {model}",
-            "description": "Home Assistant ajoutera ou actualisera une vue {model} dans un dashboard Lovelace en mode storage. La vue contient la carte Doorstation/Home Call consolidée pour {entry_title}. Les anciens layouts générés avec cartes séparées dans le dashboard sélectionné sont remplacés.",
+            "description": "Confirmez l'ajout ou la mise à jour de la carte de la station {model} pour {entry_title} dans le tableau de bord sélectionné en mode stockage. Postes extérieurs supplémentaires : {additional_units}. S'il y en a, vous pouvez inclure une carte pour chacun. Cette option est activée par défaut. Les anciennes dispositions générées à cartes séparées y seront remplacées.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "Chemin de la vue"
+              "view_path": "Chemin de la vue",
+              "include_unit_cards": "Inclure les cartes des postes extérieurs supplémentaires"
             }
           }
         },

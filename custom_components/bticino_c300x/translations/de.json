@@ -1954,7 +1954,7 @@
         "step": {
           "init": {
             "title": "{model} Lovelace-Card einrichten",
-            "description": "Dieses Update erfordert eine Aktualisierung der generierten {model}-Lovelace-Cards. Führe diesen Repair einmal aus, um die {model}-Dashboard-View unter {dashboard_path} zu aktualisieren und alte generierte Split-Card-Layouts zu ersetzen. Ignoriere ihn nur, wenn du alle {model}-Cards bereits manuell aktualisiert hast.",
+            "description": "Mit dieser Reparatur aktualisierst du die generierten {model}-Cards und ersetzt ältere Layouts mit getrennten Cards. Die vorgeschlagene Dashboard-Ansicht ist {dashboard_path}. Wähle ein Dashboard und bestätige die Stations-Card. Sind weitere Außenstationen vorhanden, kannst du für jede eine Card hinzufügen. Erst nach deiner Bestätigung wird das Dashboard geändert.",
             "menu_options": {
               "confirm": "Card erstellen oder aktualisieren",
               "ignore": "Diesen Hinweis ignorieren"
@@ -1962,10 +1962,11 @@
           },
           "confirm": {
             "title": "{model} Lovelace-Card erstellen oder aktualisieren",
-            "description": "Home Assistant fügt einem Lovelace-Dashboard im Storage-Modus eine {model}-View hinzu oder aktualisiert sie. Die View enthält die zusammengeführte Doorstation/Home-Call-Card für {entry_title}. Alte generierte Split-Card-Layouts im ausgewählten Dashboard werden ersetzt.",
+            "description": "Bestätige, dass Home Assistant die {model}-Stations-Card für {entry_title} im ausgewählten Dashboard im Storage-Modus hinzufügt oder aktualisiert. Weitere Außenstationen: {additional_units}. Sind weitere Außenstationen vorhanden, kannst du für jede eine Card hinzufügen. Diese Option ist standardmäßig aktiviert. Ältere generierte Layouts mit getrennten Cards werden dort ersetzt.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "View-Pfad"
+              "view_path": "View-Pfad",
+              "include_unit_cards": "Cards für weitere Außenstationen hinzufügen"
             }
           }
         },

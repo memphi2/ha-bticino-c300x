@@ -1954,7 +1954,7 @@
         "step": {
           "init": {
             "title": "Set up the {model} Lovelace card",
-            "description": "This update requires the generated {model} Lovelace cards to be refreshed. Run this repair once to update the {model} dashboard view at {dashboard_path} and replace old generated split-card layouts. Ignore it only if you already updated every {model} card manually.",
+            "description": "This repair refreshes the generated {model} cards and replaces older split-card layouts. The suggested dashboard view is {dashboard_path}. Choose a dashboard and confirm the station card. If there are additional outdoor units, you can also include a card for each one. Nothing is changed until you confirm.",
             "menu_options": {
               "confirm": "Create or refresh card",
               "ignore": "Ignore this hint"
@@ -1962,10 +1962,11 @@
           },
           "confirm": {
             "title": "Create or refresh the {model} Lovelace card",
-            "description": "Home Assistant will add or update a {model} view in a storage-mode Lovelace dashboard. The view contains the consolidated Doorstation/Home Call card for {entry_title}. Older generated split-card layouts in the selected dashboard are replaced.",
+            "description": "Confirm to add or update the {model} station card for {entry_title} in the selected storage-mode dashboard. Additional outdoor units: {additional_units}. If any are available, you can include a card for each one; this option is on by default. Older generated split-card layouts in that dashboard are replaced.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "View path"
+              "view_path": "View path",
+              "include_unit_cards": "Include cards for additional outdoor units"
             }
           }
         },

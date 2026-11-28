@@ -391,8 +391,9 @@ def test_frontend_card_setup_hint_created_when_cards_exist_without_fix_marker() 
     assert issue["is_fixable"] is True
 
 
-def test_frontend_card_setup_hint_cleared_without_video_or_home_call() -> None:
-    entry = FakeEntry(runtime_data=FakeRuntimeData(capabilities={"doorbell_events": True}))
+@pytest.mark.parametrize("capabilities", [{"doorbell_events": True}, {"home_call": {"supported": True}}])
+def test_frontend_card_setup_hint_cleared_without_camera_capability(capabilities) -> None:
+    entry = FakeEntry(runtime_data=FakeRuntimeData(capabilities=capabilities))
 
     async_sync_entry_repair_issues(FakeHass(), entry)
 
@@ -1560,8 +1561,6 @@ def test_media_watchdog_creates_error_repair_issue() -> None:
 
 
 def test_repair_issue_defensive_helpers_cover_edge_paths(monkeypatch) -> None:
-    entry = FakeEntry()
-
     assert repair_issues._callback_problem(  # noqa: SLF001 - targeted helper coverage
         types.SimpleNamespace(runtime_data=None)
     ) is None
@@ -1609,11 +1608,6 @@ def test_repair_issue_defensive_helpers_cover_edge_paths(monkeypatch) -> None:
 
     monkeypatch.setattr(repair_issues, "er", None)
     assert repair_issues._entity_exists(FakeHass(), "sensor.anything") is False  # noqa: SLF001
-    repair_issues._mark_frontend_card_setup_dismissed(  # noqa: SLF001
-        types.SimpleNamespace(),
-        entry,
-    )
-    assert entry.data == {}
 
 
 class _RealisticEntry:

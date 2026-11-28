@@ -269,6 +269,7 @@ enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KE
 static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
 static atomic_bool refuse_register, provisional_only, withhold_video;
+static atomic_bool default_address_test;
 static void check_scoped_offer(const char *request) {
     const char *audio = strstr(request, "\r\nm=audio ");
     const char *video = strstr(request, "\r\nm=video ");
@@ -358,6 +359,8 @@ static void *station_connection(void *arg) {
                 break;
             }
             if (atomic_load(&station_busy)) reply(fd, message, 486, "Busy here", NULL);
+            else if (atomic_load(&default_address_test) && !strcmp(devaddr, "20#2"))
+                reply(fd, message, 481, "No dialog", NULL);
             else if (strstr(message, " RTP/SAVP 98\r\n")) {
                 int port = c300x_media_sip_parse_sdp_media_port(message, "\r\nm=video ", 0);
                 assert(port > 0 && port != 28772);
@@ -2227,6 +2230,47 @@ static void scoped_live(int named) {
     }
 }
 
+static void scoped_default_route(const char *test) {
+    const bool other = !strcmp(test, "scoped_other_qualified");
+    const char *path = other ? "/outdoor-units/21_3/video" : "/outdoor-units/20/video";
+    atomic_store(&default_address_test, true);
+    atomic_store(&station_busy, 0);
+    char data[4096];
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *item = strstr(data, "\"id\":\"20\",\"where\":\"20#2\"");
+    assert(item);
+    const char *flag = strstr(item, "\"unit_stream_supported\":");
+    assert(flag && flag < strchr(item, '}'));
+    if (strstr(test, "_deny_")) {
+        assert(!strncmp(strchr(flag, ':') + 1, "false", 5));
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", path, "") == 404);
+        close(fd);
+        return;
+    }
+    assert(!strncmp(strchr(flag, ':') + 1, "true", 4));
+    int fd = scoped_open(path);
+    if (!strcmp(test, "scoped_default_changed")) {
+        assert(!rename("changed.xml", "doors.xml"));
+        assert(rtsp_request(fd, "PLAY", path, "") == 404);
+    } else {
+        assert(rtsp_request(fd, "PLAY", path, "") == 200);
+        assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+        expect_log(other ? "I21#3" : "I20");
+        bus(other ? "*8*1#5#4#21#3*11##" : "*8*1#5#4#20*11##");
+        wait_event("call.view_started", 1, NULL, 0);
+        int port = atomic_load(&scoped_port);
+        send_video(port, 98, 0xee); /* Must still reject the wrong key on this dialog. */
+        send_video(port, 98, 0x20);
+        expect_video(fd, 0x20);
+        bus("*8*1#5#4#20#4*11##");
+        wait_byes(1);
+        char byte;
+        assert(recv(fd, &byte, 1, 0) == 0);
+    }
+    close(fd);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
@@ -2235,6 +2279,7 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     static struct c300x_config config;
     c300x_default_config(&config);
+    if (!strcmp(argv[1], "scoped_default_deny_override")) strcpy(config.video_sip_devaddr, "22");
     config.video_enabled = 1;
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
@@ -2332,6 +2377,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (!strncmp(argv[1], "scoped_default_", 15) || !strcmp(argv[1], "scoped_other_qualified"))
+        scoped_default_route(argv[1]);
     else if (strcmp(argv[1], "scoped_video_timeout") == 0 || strcmp(argv[1], "scoped_generation_revoked") == 0
         || strcmp(argv[1], "scoped_sip_register_403") == 0 || strcmp(argv[1], "scoped_sip_answer_486") == 0
         || strcmp(argv[1], "scoped_sip_answer_timeout") == 0 || strcmp(argv[1], "scoped_busy") == 0)

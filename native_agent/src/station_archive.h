@@ -3,7 +3,9 @@
 
 #include <stddef.h>
 
+#ifndef C300X_ARCHIVE_XML_PATH
 #define C300X_ARCHIVE_XML_PATH "/home/bticino/cfg/extra/0/archive.xml"
+#endif
 #ifndef C300X_CONF_XML_PATH
 #define C300X_CONF_XML_PATH "/var/tmp/conf.xml"
 #endif

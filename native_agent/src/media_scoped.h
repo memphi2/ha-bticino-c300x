@@ -8,7 +8,7 @@
 
 struct c300x_scoped_view {
     unsigned long owner, generation;
-    char path[80], target[C300X_MEDIA_TARGET_LEN];
+    char path[80], target[C300X_MEDIA_TARGET_LEN], unit_dial[C300X_MEDIA_DEVADDR_LEN];
     int setup, playing, channel;
 };
 

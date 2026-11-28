@@ -58,6 +58,6 @@ const struct c300x_outdoor_unit *c300x_outdoor_units_default(const struct c300x_
 #define C300X_OUTDOOR_UNITS_JSON_SIZE (C300X_MAX_OUTDOOR_UNITS * 640 + 128)
 /* doors may be NULL: no unit has a door contact. */
 int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const struct c300x_door_contacts *doors,
-                             long long now, int video_enabled, char *out, size_t out_len);
+                             long long now, int video_enabled, int default_stream_allowed, char *out, size_t out_len);
 
 #endif

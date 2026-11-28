@@ -326,7 +326,7 @@ int c300x_outdoor_unit_stream_supported(const struct c300x_outdoor_units *units,
 }
 
 int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const struct c300x_door_contacts *doors,
-                             long long now, int video_enabled, char *out, size_t out_len)
+                             long long now, int video_enabled, int default_stream_allowed, char *out, size_t out_len)
 {
     size_t used = 0;
     char name[C300X_JSON_QUOTED_LEN(C300X_UNIT_NAME_LEN)];
@@ -345,7 +345,8 @@ int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const stru
                 "\"name\":%s,\"source\":\"%s\",\"unit_stream_supported\":%s,\"on_demand_supported\":%s,\"default\":%s,\"door\":%s}",
                 index > 0 ? "," : "", unit->id, unit->where, unit->action_where, unit->lock_where,
                 c300x_json_string(unit->name, name, sizeof(name)), unit->source,
-                c300x_outdoor_unit_stream_supported(units, index, video_enabled) ? "true" : "false",
+                (index != units->default_index || default_stream_allowed)
+                    && c300x_outdoor_unit_stream_supported(units, index, video_enabled) ? "true" : "false",
                 video_enabled && c300x_outdoor_unit_viewable(units, index) ? "true" : "false",
                 index == units->default_index ? "true" : "false", door)) {
             return 0;

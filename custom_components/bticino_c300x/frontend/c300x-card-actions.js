@@ -8,6 +8,23 @@ export class C300XCardActions {
     return this._pendingDeviceActions.has(key);
   }
 
+  deviceCommand(key, entityId) {
+    if (!entityId) return null;
+    const card = this._card;
+    const attrs = card._actionCameraAttributes?.() || card._cameraEntity?.()?.attributes || {};
+    const ring = attrs.call_kind === "ring" || ["ringing", "answered"].includes(attrs.call_state)
+      || attrs.media_state?.startsWith("ring_");
+    if (key === "door_unlock" && ring) {
+      if (attrs.call_kind !== "ring" || attrs.call_attribution !== "caller_frame"
+        || !["ringing", "answered"].includes(attrs.call_state)
+        || !attrs.call_id || !attrs.call_unit || attrs.door_entity_id !== entityId
+        || attrs.call_unit !== card._hass.states[entityId]?.attributes?.unit_id
+        || !card._hass.services?.bticino_c300x?.unlock_call) return null;
+      return ["bticino_c300x", "unlock_call", {entity_id: entityId, call_id: attrs.call_id, unit: attrs.call_unit}];
+    }
+    return ["button", "press", { entity_id: entityId }];
+  }
+
   _currentAction(includeMedia = false) {
     const card = this._card;
     const generation = card._resourceGeneration;
@@ -24,6 +41,9 @@ export class C300XCardActions {
       return;
     }
     const entityId = card._deviceActionEntity(key);
+    const command = this.deviceCommand(key, entityId);
+    if (!command || (card._renderedDeviceCommands &&
+      card._renderedDeviceCommands[key] !== JSON.stringify(command))) return;
     if (!entityId || !card._hass?.callService || this.deviceActionPending(key)
       || card._hass.states?.[entityId]?.state === "unavailable") {
       return;
@@ -34,7 +54,7 @@ export class C300XCardActions {
     card._clearNotice();
     card._updateState();
     try {
-      await card._hass.callService("button", "press", { entity_id: entityId });
+      await card._hass.callService(...command);
     } catch (err) {
       if (isCurrent()) card._error = err?.message || `${err}`;
     } finally {

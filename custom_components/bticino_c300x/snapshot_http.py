@@ -62,6 +62,10 @@ class C300XSnapshotView(HomeAssistantView):
                     )
                 except (OSError, ValueError) as err:
                     raise web.HTTPNotFound() from err
+            # A disk read can outlive its camera permission or its entry.
+            current_entry, current_manager, _ = self._authorize(request, entry_id, POLICY_READ)
+            if current_entry is not entry or current_manager is not manager:
+                raise web.HTTPNotFound()
         if content is None:
             raise web.HTTPNotFound()
         return web.Response(body=content, content_type="image/jpeg", headers={

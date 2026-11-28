@@ -82,6 +82,26 @@ def test_disabled_preview_keeps_history_accessible(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("change", ["revoke", "replace"])
+def test_archive_read_rechecks_authorization_after_disk_work(tmp_path, monkeypatch, change):
+    async def run():
+        manager, _, view = setup(tmp_path, monkeypatch)
+        request = Request(manager)
+
+        async def disk_read(*_args):
+            if change == "revoke":
+                request["hass_user"].permissions.check_entity.return_value = False
+            else:
+                manager.hass.data[DOMAIN]["stream_snapshots"]["one"] = SimpleNamespace(closed=False)
+            return jpeg()
+
+        monkeypatch.setattr(manager, "disk_job", disk_read)
+        with pytest.raises(web.HTTPForbidden if change == "revoke" else web.HTTPNotFound):
+            await view.get(request, "one", "archived.jpg")
+
+    asyncio.run(run())
+
+
 def test_history_contention_does_not_queue_disk_work(tmp_path, monkeypatch):
     async def run():
         manager, _, view = setup(tmp_path, monkeypatch)

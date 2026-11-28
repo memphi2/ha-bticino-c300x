@@ -236,6 +236,7 @@ test("a rendered named physical action cannot move to a sibling station behind t
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?router-sibling");
   const h = fakeHass(), calls = [];
   h.devices["device-1"].via_device_id = "router";
+  h.devices["device-1"].identifiers = [["bticino_c300x", "front"]];
   h.devices.sibling = {...h.devices["device-1"]};
   h.entities["camera.sibling"] = {...h.entities[stationCamera], device_id: "sibling"};
   h.callService = async (...args) => calls.push(args);
@@ -251,6 +252,17 @@ test("a rendered named physical action cannot move to a sibling station behind t
       assert.equal(button.disabled, false);
       await button.dispatch("click");
       assert.deepEqual(calls.splice(0), [["button", "press", {entity_id: id}]]);
+      h.devices.accessory = {config_entry_id: "entry-1", via_device_id: "device-1",
+        identifiers: [["bticino_c300x", `front:accessory:${type}:21#2`]]};
+      h.entities[id].device_id = "accessory";
+      Object.assign(h.states[id].attributes, {source: "station", address: "21#2", unit: null});
+      card.hass = h;
+      assert.equal(button.disabled, false);
+      await button.dispatch("click");
+      assert.deepEqual(calls.splice(0), [["button", "press", {entity_id: id}]]);
+      h.devices.accessory.via_device_id = "sibling";
+      await button.dispatch("click");
+      assert.deepEqual(calls, [], "recheck the rendered accessory's station on click");
       h.entities[id].device_id = "sibling";
       await button.dispatch("click");
       assert.deepEqual(calls, []);

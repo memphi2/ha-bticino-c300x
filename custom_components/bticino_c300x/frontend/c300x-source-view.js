@@ -1,7 +1,7 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=655dda0bb3f485f8";
-import { mediaLocalize } from "./c300x-media-translations.js?v=655dda0bb3f485f8";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=655dda0bb3f485f8";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=655dda0bb3f485f8";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=d833514a37233969";
+import { mediaLocalize } from "./c300x-media-translations.js?v=d833514a37233969";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=d833514a37233969";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=d833514a37233969";
 
 function unitAction(card, route) {
   if (route?.action) {

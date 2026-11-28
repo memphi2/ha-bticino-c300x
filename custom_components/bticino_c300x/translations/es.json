@@ -2189,7 +2189,9 @@
         "hvac_command": "Orden de calefacción y climatización",
         "hvac_scenario": "Escena de calefacción y climatización",
         "media_link": "Enlace multimedia",
-        "no_individual_address": "No necesita una dirección de bus individual"
+        "no_individual_address": "No necesita una dirección de bus individual",
+        "truncated": "Se ha alcanzado el límite de visualización. Hay registros de la estación que no se muestran.",
+        "station_address": "indicada por la estación"
       }
     }
   },

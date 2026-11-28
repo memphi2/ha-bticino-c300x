@@ -128,6 +128,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "selector/inventory_text/options/lock",
     "selector/inventory_text/options/no_address",
     "selector/inventory_text/options/no_manual",
+    "selector/inventory_text/options/truncated",
+    "selector/inventory_text/options/station_address",
     "selector/inventory_text/options/light",
     "selector/inventory_text/options/light_group",
     "selector/inventory_text/options/dimmer",

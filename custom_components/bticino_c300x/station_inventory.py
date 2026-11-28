@@ -7,7 +7,7 @@ import re
 import string
 import unicodedata
 from collections.abc import Awaitable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from .api import (
@@ -78,6 +78,8 @@ _FALLBACK = {
     "unavailable": "Full station inventory unavailable.",
     "observed_unavailable": "Bus discovery unavailable.",
     "partial": "Only part of the station inventory is shown.",
+    "truncated": "Display limit reached. Additional station records are not shown.",
+    "station_address": "reported by the station",
 }
 
 
@@ -86,6 +88,7 @@ class Row:
     kind: str
     name: str
     address: str
+    address_from_station: bool = False
 
 
 @dataclass(slots=True)
@@ -120,13 +123,12 @@ def _archive(data: Any) -> StationInventory:
     ):
         return result
     items = data["items"]
-    result.status = (
-        "partial"
-        if data["truncated"]
-        or data.get("partial", False) is not False
-        or len(items) > _MAX_ROWS
-        else "ok"
-    )
+    if data["truncated"] or len(items) > _MAX_ROWS:
+        result.status = "truncated"
+    elif data.get("partial", False) is not False:
+        result.status = "partial"
+    else:
+        result.status = "ok"
     for record in items[:_MAX_ROWS]:
         row = (
             _row(record.get("type"), record.get("name"), record.get("address"))
@@ -134,7 +136,8 @@ def _archive(data: Any) -> StationInventory:
             else None
         )
         if row is None:
-            result.status = "partial"
+            if result.status == "ok":
+                result.status = "partial"
         else:
             result.configured.append(row)
     return result
@@ -151,6 +154,31 @@ async def _optional[T](read: Awaitable[T]) -> T | None:
     except C300XAgentApiError:
         pass
     return None
+
+
+async def _resolve_stair_light(api: C300XAgentApi, result: StationInventory) -> None:
+    # The singleton archive object has no address of its own. Only the
+    # station's matching activation can supply its actual configured address.
+    stairs = [i for i, row in enumerate(result.configured) if row.kind == "stair_light"]
+    if len(stairs) != 1 or result.configured[stairs[0]].address:
+        return
+    actions = await _optional(api.async_activations())
+    if actions is None:
+        return
+    addresses = [
+        item.get("address")
+        for item in actions["items"]
+        if (item.get("source"), item.get("id"), item.get("type"))
+        == ("station", "station_stair_light", "stair_light")
+    ]
+    if (
+        len(addresses) == 1
+        and isinstance(address := addresses[0], str)
+        and DEVICE_ACTIVATION_ADDRESS_RE.fullmatch(address)
+    ):
+        result.configured[stairs[0]] = replace(
+            result.configured[stairs[0]], address=address, address_from_station=True
+        )
 
 
 async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
@@ -171,6 +199,8 @@ async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
                 result.observed.append(row)
             elif fallback and item.get("source") == "archive":
                 result.configured.append(row)
+    if result.status == "ok":
+        await _resolve_stair_light(api, result)
     if fallback:
         # These endpoints can supply positive records, never completeness (in
         # particular, an empty camera response says nothing about intercoms).
@@ -222,6 +252,8 @@ def inventory_placeholders(
     def address(row: Row) -> str:
         if row.kind in ("pager", "general_intercom"):
             return label("no_individual_address")
+        if row.address_from_station:
+            return f"{row.address} ({label('station_address')})"
         return row.address or label("no_address")
 
     def rows(items: Sequence[Row]) -> str:

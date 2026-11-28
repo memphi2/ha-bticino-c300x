@@ -2189,7 +2189,9 @@
         "hvac_command": "Commande de chauffage et de climatisation",
         "hvac_scenario": "Scénario de chauffage et de climatisation",
         "media_link": "Lien multimédia",
-        "no_individual_address": "Aucune adresse de bus individuelle nécessaire"
+        "no_individual_address": "Aucune adresse de bus individuelle nécessaire",
+        "truncated": "Limite d’affichage atteinte. Certaines entrées de la station ne sont pas affichées.",
+        "station_address": "indiquée par la station"
       }
     }
   },

@@ -7,8 +7,7 @@ import logging
 from collections.abc import Callable
 from typing import Any
 
-from homeassistant.components.camera import Camera
-from homeassistant.components.stream import CONF_RTSP_TRANSPORT, Stream
+from homeassistant.components.stream import CONF_RTSP_TRANSPORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -16,6 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api_errors import C300XAgentApiError
 from .camera_media.ha_compat import CameraEntityFeature
 from .camera_media.rtsp_url import station_source_url
+from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .const import SIGNAL_CONNECTION_STATE_CHANGED
 from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
@@ -59,8 +59,7 @@ class _Catalog:
 
     @property
     def online(self) -> bool:
-        return (not self._closed and getattr(self.entry, "runtime_data", None) is self._runtime
-                and self._runtime.connection_state.available
+        return (not self._closed and source_runtime_online(self.entry, self._runtime)
                 and self._runtime.capabilities.get("unit_stream") is True)
 
     @callback
@@ -117,7 +116,7 @@ class _Catalog:
             self._mark_multiple = None
 
 
-class _NamedCamera(Camera):
+class _NamedCamera(ScopedSourceCamera):
     """A single named source on the station device, never an outdoor unit."""
 
     _attr_has_entity_name = True
@@ -169,14 +168,11 @@ class _NamedCamera(Camera):
 
     async def async_will_remove_from_hass(self) -> None:
         self._added = False
-        if self.stream is not None:
-            stream, self.stream = self.stream, None
-            await stream.stop()
         await super().async_will_remove_from_hass()
 
     @property
     def available(self) -> bool:
-        return self._source_url() is not None and super().available
+        return self._live_source() is not None and super().available
 
     @property
     def entity_picture(self) -> None:  # type: ignore[override]
@@ -186,26 +182,10 @@ class _NamedCamera(Camera):
         if (task := self._catalog.refresh()) is not None:
             await asyncio.shield(task)
 
-    async def stream_source(self) -> str | None:
-        """Provider discovery calls this at startup: no catalog, RTSP or media I/O."""
-        return self._source_url()
-
-    def _source_url(self) -> str | None:
+    def _source(self) -> str | None:
         if not self._attr_available or not self._catalog.online:
             return None
         return station_source_url(self._catalog.entry, f"/cameras/{self._source_id}/video")
-
-    async def async_create_stream(self) -> Stream | None:
-        # HA can reuse a cached Stream without consulting stream_source again.
-        if not (source := self._source_url()):
-            return None
-        stream = await super().async_create_stream()
-        if stream is not None and self._source_url() != source:
-            if self.stream is stream:
-                self.stream = None
-                await stream.stop()
-            return None
-        return stream
 
     async def async_camera_image(self, width: int | None = None, height: int | None = None) -> None:
         """The station has no named-source still endpoint."""

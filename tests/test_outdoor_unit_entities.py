@@ -7,13 +7,15 @@ import asyncio
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
-from homeassistant.components.camera import CameraEntityFeature
+from homeassistant.components.camera import Camera
 from homeassistant.components.event import EventEntity
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x import (
@@ -27,6 +29,7 @@ from custom_components.bticino_c300x._api_normalize import normalize_activations
 from custom_components.bticino_c300x.button import C300XDeviceActivationButton
 from custom_components.bticino_c300x.button import async_setup_entry as button_setup
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+from custom_components.bticino_c300x.camera_media.ha_compat import CameraEntityFeature
 from custom_components.bticino_c300x.const import (
     CONF_OUTDOOR_UNITS,
     CONF_STATION_ID,
@@ -407,7 +410,7 @@ def test_a_unit_camera_poster_never_reads_the_shared_station_picture(monkeypatch
 
 @pytest.mark.parametrize("unit_id,where", [("21", "21"), ("22_1", "22#1")])
 def test_outdoor_camera_offers_only_its_own_live_source(unit_id: str, where: str) -> None:
-    units = {"units": [ONE["units"][0], {"id": unit_id, "where": where, "on_demand_supported": True}]}
+    units = {"units": [ONE["units"][0], {"id": unit_id, "where": where, "unit_stream_supported": True}]}
     entry = _entry(units)
     entry.options.update(agent_host="[fe80::1%25eth0]", video_port=6555, video_enabled=True)
     entry.runtime_data.capabilities["unit_stream"] = True
@@ -430,6 +433,74 @@ def test_outdoor_camera_offers_only_its_own_live_source(unit_id: str, where: str
     entry.runtime_data.calls.set_units(normalize_outdoor_units(ONE))
     assert not camera.supported_features
     assert asyncio.run(camera.stream_source()) is None
+
+
+@pytest.mark.parametrize("flag", [{}, {"unit_stream_supported": False}, {"unit_stream_supported": 1},
+                                  {"unit_stream_supported": "true"}, {"unit_stream_supported": {"supported": True}}])
+def test_legacy_implicit_default_does_not_grant_an_exact_stream(flag) -> None:
+    entry = _entry({"units": [{**ONE["units"][0], "on_demand_supported": True, **flag}]})
+    entry.options.update(agent_host="front", video_enabled=True)
+    entry.runtime_data.capabilities["unit_stream"] = True
+    unit = entry.runtime_data.calls.units["20"]
+    camera = C300XUnitCamera(entry, unit)
+    assert unit.on_demand_supported
+    assert asyncio.run(camera.stream_source()) is None
+    assert not camera.supported_features
+    assert not unit.unit_stream_supported
+
+
+@pytest.mark.parametrize("loss", ["unit", "station", "offline", "unloading", "unload", "replacement"])
+@pytest.mark.parametrize("creating", [False, True], ids=["cached", "in-flight"])
+def test_unit_camera_does_not_return_revoked_ha_stream(monkeypatch, loss, creating) -> None:
+    async def run():
+        units = {"units": [{**ONE["units"][0], "on_demand_supported": True, "unit_stream_supported": True}]}
+        entry = _entry(units)
+        entry.runtime_data.capabilities["unit_stream"] = True
+        entry.options.update(agent_host="front", video_enabled=True)
+        camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["20"])
+        stream = SimpleNamespace(stop=AsyncMock())
+        assert await camera.stream_source() is not None
+        entered, resume = asyncio.Event(), asyncio.Event()
+
+        async def pending(self):
+            entered.set()
+            await resume.wait()
+            self.stream = stream
+            return stream
+
+        if creating:
+            monkeypatch.setattr(Camera, "async_create_stream", pending)
+            request = asyncio.create_task(camera.async_create_stream())
+            await asyncio.wait_for(entered.wait(), 1)
+        else:
+            camera.stream = stream
+            assert await camera.async_create_stream() is stream
+        if loss == "unit":
+            entry.runtime_data.calls.set_units(normalize_outdoor_units({"units": [
+                {**units["units"][0], "unit_stream_supported": False},
+            ]}))
+        elif loss == "station":
+            entry.runtime_data.capabilities["unit_stream"] = False
+        elif loss == "offline":
+            entry.runtime_data.connection_state.available = False
+        elif loss == "unload":
+            await camera.async_will_remove_from_hass()
+        elif loss == "unloading":
+            entry.state = ConfigEntryState.UNLOAD_IN_PROGRESS
+        else:
+            entry.runtime_data = _entry(units).runtime_data
+            entry.runtime_data.capabilities["unit_stream"] = True
+        if creating:
+            resume.set()
+            assert await request is None
+        else:
+            assert await camera.async_create_stream() is None
+        assert await camera.stream_source() is None
+        assert not camera.supported_features
+        assert camera.stream is None
+        stream.stop.assert_awaited_once()
+
+    asyncio.run(run())
 
 
 def test_every_door_button_names_its_lock_the_same_way() -> None:

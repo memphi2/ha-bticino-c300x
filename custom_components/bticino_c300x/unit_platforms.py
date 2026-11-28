@@ -9,7 +9,6 @@ from typing import Any
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.components.button import ButtonEntity
-from homeassistant.components.camera import Camera, CameraEntityFeature
 from homeassistant.components.image import ImageEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import HomeAssistant, callback
@@ -18,7 +17,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .agent_contracts import OutdoorUnit
 from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
+from .camera_media.ha_compat import CameraEntityFeature
 from .camera_media.rtsp_url import station_source_url
+from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
 from .config_snapshots import snapshot_options
 from .entry_types import BticinoC300XConfigEntry
@@ -173,30 +174,30 @@ class C300XUnitDoorButton(_UnitCardControl, ButtonEntity):
         )
 
 
-class C300XUnitCamera(_UnitCardControl, Camera):
+class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     """Live video of exactly this entrance, with its own last visitor as poster."""
 
     _attr_should_poll = False
     _attr_translation_key = "unit_camera"
 
     def __init__(self, entry: BticinoC300XConfigEntry, unit: OutdoorUnit) -> None:
-        Camera.__init__(self)
+        ScopedSourceCamera.__init__(self)
         C300XUnitEntity.__init__(self, entry, unit, "camera")
+        self._runtime = entry.runtime_data
         self.content_type = "image/jpeg"
 
     def _source(self) -> str | None:
+        if not source_runtime_online(self._entry, self._runtime):
+            return None
         registry = self._calls
         unit = registry.unit(self.unit_id) if registry is not None else None
-        if unit is None or not unit.on_demand_supported:
+        if unit is None or unit.unit_stream_supported is not True:
             return None
         return station_source_url(self._entry, f"/outdoor-units/{unit.id}/video")
 
     @property
     def supported_features(self) -> CameraEntityFeature:
-        return CameraEntityFeature.STREAM if self._source() else CameraEntityFeature(0)
-
-    async def stream_source(self) -> str | None:
-        return self._source()
+        return CameraEntityFeature.STREAM if self._live_source() else CameraEntityFeature(0)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

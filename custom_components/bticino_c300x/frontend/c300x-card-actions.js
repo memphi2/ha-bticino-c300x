@@ -1,3 +1,5 @@
+import { handleUnitAction } from "./c300x-source-view.js?v=9ffab08adcf9283e";
+
 export class C300XCardActions {
   constructor(card) {
     this._card = card;
@@ -88,9 +90,7 @@ export class C300XCardActions {
     }
     if (card._sourceRole && card._sourceRole() !== "media") {
       if (card._sourceRole() === "unit") {
-        const action = card._unitRoute()?.action;
-        if (action && card._renderedSourceAction === JSON.stringify(action)) card._openStationCall(action);
-        return;
+        return handleUnitAction(card);
       }
       if (card._sourceRole() === "independent" && !card._actionButtonEl.disabled) {
         card.dispatchEvent(new CustomEvent("hass-more-info", {
@@ -99,6 +99,7 @@ export class C300XCardActions {
       }
       return;
     }
+    if (card._renderedSourceAction != null) return;
     if (!card._isHomeCallMode()) {
       if (card._lifecycle.activeHomeCallSession) {
         return;

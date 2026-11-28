@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=8d99cd2a170b38f7";
+} from "./c300x-entity-resolver.js?v=9ffab08adcf9283e";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -41,8 +41,11 @@ export function unitRoute(card) {
   const anchor = units.find(u => u.id === card._resolvedCameraEntityId());
   if (mains.length !== 1 || !anchor || (!anchor.main && config.unit_id != null && config.unit_id !== anchor.unit)) return null;
   const matches = units.filter(u => u.unit === (config.unit_id ?? anchor.unit));
-  if (matches.length !== 1 || units.filter(u => u.device === matches[0].device).length !== 1) return null;
-  const u = matches[0];
+  // A default entrance may have both a station-following and a fixed camera.
+  const fixed = matches.filter(u => !u.main);
+  const u = fixed[0] || matches[0];
+  if (!u || fixed.length > 1 || matches.some(m => m.device !== u.device)
+    || units.some(m => m.device === u.device && m.unit !== u.unit)) return null;
   const mediaId = mains[0].id;
   const media = card._entitySnapshot(mediaId);
   const attrs = media?.attributes || {};
@@ -73,7 +76,15 @@ export function unitRoute(card) {
   } : null;
   // The default media camera follows any caller; it is not a unit-specific still.
   const image = !u.main && (ring || view) ? state : h.states[related("image", "last_visitor")];
-  return {attrs, mediaId, door, action, title: u.name, image: image?.attributes?.entity_picture || "",
-    imageState: image?.last_updated, status: image?.attributes?.entity_picture
-      ? (!u.main && (ring || view) ? "camera_still" : "last_image") : idle ? "idle" : "unavailable"};
+  const features = state?.attributes?.supported_features;
+  const onDemand = ready && attrs.video_owner === "agent"
+    && ["on_demand_starting", "on_demand_active"].includes(attrs.media_state)
+    && (exact && attrs.call_kind === "view" && attrs.call_state === "viewing"
+      || (!attrs.call_id && !attrs.call_kind && !attrs.call_state));
+  const stream = !u.main && (idle || onDemand) && h.connected !== false
+    && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
+    ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
+      entry: c300xEntryId(h, config, mediaId)} : null;
+  return {attrs, mediaId, fixedId: !u.main && u.id, door, action, stream, title: u.name, image: image?.attributes?.entity_picture || "",
+    imageState: image?.last_updated, status: idle ? "idle" : ready ? "busy" : "unavailable"};
 }

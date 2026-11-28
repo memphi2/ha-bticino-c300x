@@ -38,6 +38,7 @@ FRONTEND_MODULES = (
     "c300x-state-model.js",
     "c300x-stream-snapshots.js",
     "c300x-translations.js",
+    "c300x-unit-player.js",
     "c300x-unit-route.js",
     "c300x-webrtc-client.js",
     "c300x-webrtc-debug.js",

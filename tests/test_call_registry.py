@@ -231,6 +231,50 @@ def _ring(call_id: str, state: str) -> dict[str, Any]:
     return {"call_id": call_id, "kind": "ring", "state": state, "unit": "20_2", "attribution": "caller_frame"}
 
 
+@pytest.mark.parametrize("target", ["calls", "units"])
+def test_webhook_during_refresh_is_not_rolled_back(target: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The agent took its snapshot before the callback reached HA."""
+
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    hass = SimpleNamespace(config_entries=_Entries())
+    entry = _entry(SimpleNamespace())
+    registry = entry.runtime_data.calls
+    call_id = "aaaaaaaa-1"
+
+    def doors(state: str) -> Any:
+        return normalize_outdoor_units({**UNITS, "units": [
+            {**unit, "door": {"state": state}} for unit in UNITS["units"]
+        ]})
+
+    async def run() -> None:
+        first = True
+
+        async def read() -> Any:
+            nonlocal first
+            before = first
+            first = False
+            if before:
+                event, data = (("call_ended", {"call_id": call_id}) if target == "calls"
+                               else ("door_closed", {"unit": "21"}))
+                call_sync.async_apply_call_event(hass, entry, event, data)  # type: ignore[arg-type]
+            if target == "calls":
+                return _calls(_ring(call_id, "ringing" if before else "ended"), current=call_id if before else None)
+            return doors("open" if before else "closed")
+
+        registry.set_units(doors("open"))
+        registry.set_calls(_calls(_ring(call_id, "ringing"), current=call_id))
+        if target == "calls":
+            entry.runtime_data.api.async_calls = read
+            await call_sync.async_refresh_calls(hass, entry)  # type: ignore[arg-type]
+            assert registry.current_call_id is None
+        else:
+            entry.runtime_data.api.async_outdoor_units = read
+            await call_sync.async_refresh_units(hass, entry)  # type: ignore[arg-type]
+            assert registry.door_states()["21"] == "closed"
+
+    asyncio.run(run())
+
+
 def test_a_new_ring_resyncs_a_stale_answered_call(monkeypatch: pytest.MonkeyPatch) -> None:
     # The agent does not retry a callback: a lost call_ended left aaaaaaaa-1
     # "answered" in the mirror, which would shadow every later ring.

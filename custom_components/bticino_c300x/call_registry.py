@@ -32,6 +32,14 @@ _LIVE = frozenset({"ringing", "answered", "viewing"})
 
 
 @dataclass(slots=True)
+class RefreshRevision:
+    """Order reads and incoming events for one snapshot endpoint."""
+
+    request: int = 0
+    event: int = 0
+
+
+@dataclass(slots=True)
 class C300XCallRegistry:
     """Units and calls of one station."""
 
@@ -48,6 +56,8 @@ class C300XCallRegistry:
     rung: dict[str, set[str]] = field(default_factory=dict)
     # The station's own call state; None until the agent reports one.
     station_state: StationCallState | None = None
+    call_revision: RefreshRevision = field(default_factory=RefreshRevision)
+    unit_revision: RefreshRevision = field(default_factory=RefreshRevision)
 
     # --- units ---------------------------------------------------------------
 

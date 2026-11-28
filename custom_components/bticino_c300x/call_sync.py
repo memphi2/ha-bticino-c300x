@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -15,6 +16,7 @@ from .call_registry import (
     SIGNAL_DOORS_CHANGED,
     SIGNAL_OUTDOOR_UNITS_CHANGED,
     C300XCallRegistry,
+    RefreshRevision,
     units_from_stored,
     units_to_stored,
 )
@@ -53,6 +55,27 @@ def load_stored_units(entry: BticinoC300XConfigEntry, registry: C300XCallRegistr
         registry.set_units(payload)
 
 
+async def _read_snapshot[T](
+    entry: BticinoC300XConfigEntry, revision: RefreshRevision, read: Callable[[], Awaitable[T]],
+) -> T | None:
+    runtime = entry.runtime_data
+    revision.request += 1
+    request = revision.request
+    # A webhook during the read may be newer than the response. Reconcile
+    # once; never spin on a busy station or supersede a later refresh.
+    for _ in range(2):
+        if getattr(getattr(runtime, "resources", None), "closed", False):
+            return None
+        event = revision.event
+        payload = await read()
+        if (getattr(entry, "runtime_data", None) is not runtime or request != revision.request
+                or getattr(getattr(runtime, "resources", None), "closed", False)):
+            return None
+        if event == revision.event:
+            return payload
+    return None
+
+
 async def async_refresh_units(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, *, during_setup: bool = False,
 ) -> bool:
@@ -69,11 +92,11 @@ async def async_refresh_units(
     if runtime is None or registry is None:
         return False
     try:
-        payload = await runtime.api.async_outdoor_units()
+        payload = await _read_snapshot(entry, registry.unit_revision, runtime.api.async_outdoor_units)
     except C300XAgentApiError as err:
         _LOGGER.debug("C300X outdoor units could not be read: %s", compact_error_text(err))
         return False
-    if getattr(entry, "runtime_data", None) is not runtime:
+    if payload is None:
         return False
     doors = registry.door_states()
     default = registry.default_unit
@@ -123,11 +146,11 @@ async def async_refresh_calls(hass: HomeAssistant, entry: BticinoC300XConfigEntr
     if runtime is None or registry is None:
         return
     try:
-        payload = await runtime.api.async_calls()
+        payload = await _read_snapshot(entry, registry.call_revision, runtime.api.async_calls)
     except C300XAgentApiError as err:
         _LOGGER.debug("C300X calls could not be read: %s", compact_error_text(err))
         return
-    if getattr(entry, "runtime_data", None) is runtime:
+    if payload is not None:
         registry.set_calls(payload)
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
 
@@ -155,6 +178,10 @@ def async_apply_call_event(
     registry = entry_call_registry(entry)
     if registry is None:
         return {}
+    if event_type in CALL_EVENT_TYPES or event_type in {"agent_restarted", "station_call_state"}:
+        registry.call_revision.event += 1
+    if event_type in DOOR_EVENT_STATES or event_type in {"agent_restarted", "outdoor_units_changed"}:
+        registry.unit_revision.event += 1
     if event_type == "agent_restarted":
         registry.clear_calls()
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)

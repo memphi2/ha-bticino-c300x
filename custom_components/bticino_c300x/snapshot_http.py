@@ -48,8 +48,11 @@ class C300XSnapshotView(HomeAssistantView):
 
     async def get(self, request: web.Request, entry_id: str, image_id: str) -> web.Response:
         entry, manager, _state = self._authorize(request, entry_id, POLICY_READ)
+        headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
         if image_id == "latest":
             content = manager.preview
+            if manager.latest is not None:
+                headers["X-Bticino-Snapshot-Id"] = manager.latest.name
         elif manager.latest is not None and image_id == manager.latest.name and manager.image is not None:
             # Named archives remain readable with saving disabled. Share the
             # retained cache across cards without contending with disk work.
@@ -72,6 +75,4 @@ class C300XSnapshotView(HomeAssistantView):
                 raise web.HTTPNotFound()
         if content is None:
             raise web.HTTPNotFound()
-        return web.Response(body=content, content_type="image/jpeg", headers={
-            "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
-        })
+        return web.Response(body=content, content_type="image/jpeg", headers=headers)

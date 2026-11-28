@@ -96,7 +96,9 @@ test("idle station uses the authenticated station snapshot without exposing it t
   const urls = [], previews = [];
   const hass = {fetchWithAuth(url) {
     urls.push(url);
-    return url.includes("/snapshots/") ? new Response("jpeg", {headers: {"Content-Type": "image/jpeg"}}) : list(named);
+    return url.includes("/snapshots/") ? new Response("jpeg", {
+      headers: {"Content-Type": "image/jpeg", "X-Bticino-Snapshot-Id": "station-latest"},
+    }) : list(named);
   }};
   const still = new C300XStreamSnapshots({getHass: () => hass, showPreview: url => previews.push(url)});
   t.after(() => still.dispose());
@@ -113,4 +115,26 @@ test("idle station uses the authenticated station snapshot without exposing it t
     "/api/bticino_c300x/snapshots/station/latest",
     "/api/bticino_c300x/media-history/station?unit_id=21_2",
   ]);
+});
+
+test("station preview waits for the state of a newly saved photo before displaying it", async t => {
+  const previews = [];
+  const hass = {fetchWithAuth() {
+    return new Response("new jpeg", {
+      headers: {"Content-Type": "image/jpeg", "X-Bticino-Snapshot-Id": "second"},
+    });
+  }};
+  const still = new C300XStreamSnapshots({getHass: () => hass, showPreview: (url, at) => previews.push([url, at])});
+  t.after(() => still.dispose());
+  const now = Date.now() / 1000;
+  const options = {entryId: "station", stationPreview: true, attributes: {
+    stream_snapshots: true, snapshot_latest: "first", snapshot_captured_at: now - 10,
+  }};
+  still.update(options);
+  await tick();
+  assert.ok(!previews.some(([url]) => url));
+  still.update({...options, attributes: {...options.attributes, snapshot_latest: "second", snapshot_captured_at: now}});
+  await tick();
+  assert.match(previews.at(-1)[0], /^blob:/);
+  assert.equal(previews.at(-1)[1], now);
 });

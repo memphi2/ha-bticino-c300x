@@ -52,6 +52,8 @@ def test_authorization_policies_and_disabled_entity(tmp_path, monkeypatch):
             assert response.content_type == "image/jpeg"
             assert response.headers["Cache-Control"] == "no-store"
             assert response.headers["X-Content-Type-Options"] == "nosniff"
+            if image_id == "latest":
+                assert response.headers["X-Bticino-Snapshot-Id"] == item.name
         request["hass_user"].permissions.check_entity.assert_called_with("camera.door", http.POLICY_READ)
         request["hass_user"].permissions.check_entity.return_value = False
         with pytest.raises(web.HTTPForbidden):

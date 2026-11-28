@@ -1959,7 +1959,6 @@
       "description": "{entry_title} meldete für mindestens {duration_seconds} Sekunden dauerhaft hohe Geräte-CPU-Last ({cpu_percent}%). Home Assistant hat seine aktiven {model}-Media-Sessions geschlossen, damit das Gerät nicht weiter unter Last gehalten wird. Grund: {reason}."
     },
     "frontend_card_setup_hint": {
-      "description": "Klingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Innenstation nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.\n\nErkennt die Innenstation später einen weiteren Eingang, bietet Home Assistant diese Reparatur erneut an. Karten werden nicht automatisch hinzugefügt.",
       "title": "{model} Lovelace-Card hinzufügen",
       "fix_flow": {
         "step": {

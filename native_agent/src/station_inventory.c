@@ -148,14 +148,18 @@ typedef struct stat file_stat;
 static int fd_stat(int fd, file_stat *st) { return fstat(fd, st); }
 #endif
 
-static const char *read_archive(int fd, struct inventory *s)
+char *c300x_station_verified_text(const char *path, size_t limit, size_t *length, const char **state)
 {
     file_stat st, after;
-    if (fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) return "unreadable";
-    if (st.st_size > XML_LIMIT) return "too_large";
+    char *xml = NULL;
+    *state = "unreadable";
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd < 0) { if (errno == ENOENT) *state = "missing"; return NULL; }
+    if (fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto done;
+    if ((unsigned long long)st.st_size > limit) { *state = "too_large"; goto done; }
     size_t size = (size_t)st.st_size, used = 0;
-    char *xml = malloc(size + 1);
-    if (!xml) return "unreadable";
+    xml = malloc(size + 1);
+    if (!xml) goto done;
     while (used < size) {
         ssize_t n = read(fd, xml + used, size - used);
         if (n < 0 && errno == EINTR) continue;
@@ -163,18 +167,56 @@ static const char *read_archive(int fd, struct inventory *s)
         used += (size_t)n;
     }
     xml[used] = 0;
-    const char *state = "unreadable";
     if (used == size && !fd_stat(fd, &after) && st.st_size == after.st_size &&
             st.st_ctim.tv_sec == after.st_ctim.tv_sec && st.st_ctim.tv_nsec == after.st_ctim.tv_nsec) {
-        if (strspn(xml, " \t\r\n") == size) {
-            state = "empty";
-        } else {
-            int ok = c300x_archive_xml(xml, (int)size, s, start, end);
-            state = ok < 0 ? "unreadable" : ok && s->archive ? "ok" : "invalid";
-        }
+        *length = size;
+        *state = "ok";
+    } else {
+        free(xml);
+        xml = NULL;
+    }
+done:
+    close(fd);
+    return xml;
+}
+
+static const char *read_inventory(struct inventory *s)
+{
+    const char *state;
+    size_t size;
+    char *xml = c300x_station_verified_text(C300X_INVENTORY_ARCHIVE, XML_LIMIT, &size, &state);
+    if (!xml) return state;
+    if (strspn(xml, " \t\r\n") == size) state = "empty";
+    else {
+        int ok = c300x_archive_xml(xml, (int)size, s, start, end);
+        state = ok < 0 ? "unreadable" : ok && s->archive ? "ok" : "invalid";
     }
     free(xml);
     return state;
+}
+
+/* Count instances, not the legacy table's deduplicated/truncated addresses.
+ * Locks and unrelated bus functions do not identify video sources. */
+int c300x_inventory_unique_video(const char *where, const char *dial)
+{
+    struct inventory *s = calloc(1, sizeof(*s));
+    if (!s) return 0;
+    int ok = !strcmp(read_inventory(s), "ok") && !s->partial && !s->truncated;
+    unsigned matches = 0;
+    size_t n = strlen(dial);
+    for (size_t i = 0; ok && i < s->count; i++) {
+        struct row *r = &s->rows[i];
+        if (strcmp(r->type, "outdoor_unit") && strcmp(r->type, "vde_camera") && strcmp(r->type, "tvcc")
+            && strcmp(r->type, "external_intercom") && strcmp(r->type, "internal_intercom")
+            && strcmp(r->type, "switchboard")) continue;
+        if (!*r->address) ok = 0;
+        else if (!strncmp(r->address, dial, n) && (!r->address[n] || r->address[n] == '#')) {
+            matches++;
+            ok = !strcmp(r->type, "outdoor_unit") && !strcmp(r->address, where);
+        }
+    }
+    free(s);
+    return ok && matches == 1;
 }
 
 void c300x_station_inventory_get(int client_fd)
@@ -182,9 +224,7 @@ void c300x_station_inventory_get(int client_fd)
     struct inventory *s = calloc(1, sizeof(*s));
     char *body = NULL;
     if (s) {
-        int fd = open(C300X_INVENTORY_ARCHIVE, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
-        const char *state = fd < 0 ? (errno == ENOENT ? "missing" : "unreadable") : read_archive(fd, s);
-        if (fd >= 0) close(fd);
+        const char *state = read_inventory(s);
         if (strcmp(state, "ok")) { s->count = 0; s->truncated = 0; s->partial = 0; }
         size_t cap = 128 + s->count * (C300X_JSON_QUOTED_LEN(C300X_UNIT_NAME_LEN) + C300X_UNIT_WHERE_LEN + 128);
         size_t used = 0;

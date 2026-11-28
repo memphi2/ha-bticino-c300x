@@ -23,6 +23,10 @@ WRAPPED = (
 )
 CASES = {
     "scoped_unknown": 0,
+    "scoped_default_alias": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
+    **{f"scoped_default_deny_{why}": 0 for why in (
+        "sibling", "duplicate", "camera", "override", "seen", "conf", "missing", "partial", "overflow",
+    )},
     "scoped_video_timeout": 1, "scoped_generation_revoked": 0, "scoped_busy": 0,
     "scoped_sip_register_403": 0, "scoped_sip_answer_486": 1, "scoped_sip_answer_timeout": 1,
     "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
@@ -85,6 +89,7 @@ def replay_binary(request, tmp_path_factory):
         [
             "cc", "-std=c11", "-O1", "-g",
             '-DC300X_CAMERA_ARCHIVE_PATH="cameras.xml"', f'-DC300X_DEVICE_INFO_XML="{identity}"',
+            '-DC300X_ARCHIVE_XML_PATH="doors.xml"', '-DC300X_CONF_XML_PATH="station.xml"',
             f'-DC300X_FIRMWARE_INFO_XML="{identity}"',
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
@@ -105,6 +110,32 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     if case.startswith("scoped_"):
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
+    if case == "scoped_gate":
+        (cwd / "doors.xml").write_text("<archive/>")
+        (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
+                                       "<address>0</address></p_default></communication></vdes></setup></configuratore>")
+    if case.startswith("scoped_default_") or case == "scoped_other_qualified":
+        default = "<p_default><dev>2</dev><address>0</address></p_default>"
+        conf = f"<configuratore><setup><vdes><communication>{default}</communication></vdes></setup></configuratore>"
+        if case.endswith("_conf"):
+            conf = conf.replace(default, f"<!--{default}--><wrapper>{default}</wrapper>")
+        if not case.endswith("_missing"):
+            (cwd / "station.xml").write_text(conf)
+        rows = '<ist where="0#2"/><ist where="0" cid="10060"/><ist where="1#3"/>'
+        if case.endswith("_sibling"):
+            rows += '<ist where="0#3"/>'
+        if case.endswith("_duplicate"):
+            rows += '<ist where="0#2"/>'
+        if case.endswith("_overflow"):
+            rows += '<ist where="7"/>' * 130
+        extra = '<obj id="10061" cid="10061" dev="2"><ist where="0" descr="Other"/></obj>' if case.endswith("_camera") else ""
+        if case.endswith("_partial"):
+            extra = '<obj id="99999"><ist where="0"/></obj>'
+        archive = f'<archive><obj id="10050" cid="10050" dev="2">{rows}</obj>{extra}</archive>'
+        (cwd / "doors.xml").write_text(archive)
+        (cwd / "changed.xml").write_text(archive.replace('where="0#2"', 'where="0#3"'))
+        if case.endswith("_seen"):
+            (cwd / "outdoor-units-seen").write_text("20 20#4\n")
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout

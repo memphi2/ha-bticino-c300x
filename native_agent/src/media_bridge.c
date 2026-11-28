@@ -356,7 +356,8 @@ static void shutdown_all_rtsp_clients_locked(media_bridge_t *bridge) {
 
 void c300x_media_scoped_view_seen(const char *where) {
     pthread_mutex_lock(&g_bridge.mutex);
-    if (g_bridge.scoped_owner && strcmp(where, g_bridge.scoped_where))
+    if (g_bridge.scoped_owner && strcmp(where, g_bridge.scoped_where)
+        && (!g_bridge.scoped_unit_dial[0] || strcmp(where, g_bridge.scoped_unit_dial)))
         revoke_scoped_locked(&g_bridge);
     pthread_mutex_unlock(&g_bridge.mutex);
 }
@@ -5403,6 +5404,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     if (ok) {
         b->scoped_owner = v->owner;
         snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);
+        snprintf(b->scoped_unit_dial, sizeof(b->scoped_unit_dial), "%s", v->unit_dial);
         b->media_starting = true;
         b->relay_stop = false;
         b->ondemand_video_seen = false;
@@ -5414,7 +5416,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     if (ok) {
         c300x_video_bridge_media_starting(b->video);
         ondemand_video_wait_t wait = {b, v->generation};
-        bool sip = send_sip_setup(b, v->generation, where, tvcc);
+        bool sip = send_sip_setup(b, v->generation, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         ok = sip && wait_for_ondemand_video(&wait, 3000) == 1;
         pthread_mutex_lock(&b->mutex);
         ok = ok && !b->relay_stop && !b->ring_call_active && b->media_generation == v->generation;

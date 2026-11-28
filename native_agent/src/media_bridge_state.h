@@ -76,6 +76,7 @@ typedef struct {
     unsigned long scoped_owner;
     int scoped_register_fd; /* Borrowed only while the setup thread awaits REGISTER. */
     char scoped_where[C300X_MEDIA_DEVADDR_LEN];
+    char scoped_unit_dial[C300X_MEDIA_DEVADDR_LEN];
     bool scoped_call_busy;
     unsigned long picture_session;
     unsigned long rtsp_video_serial;

@@ -496,7 +496,7 @@ static void timeouts_and_json(void)
     expect(nth("call.ended", 1), "\"reason\":\"timeout\"");
     tick(C300X_CALL_RINGING_TIMEOUT_MS + C300X_CALL_ENDED_KEEP_MS);
     assert(c300x_calls_timeout_ms(&calls, 200000) == -1);
-    assert(c300x_outdoor_units_json(&units, NULL, 0, 0, json, sizeof(json)));
+    assert(c300x_outdoor_units_json(&units, NULL, 0, 0, 0, json, sizeof(json)));
     expect(json, "\"default_unit\":\"20\",\"archive\":\"missing\",\"units\":[{\"id\":\"20\",\"where\":\"20\",\"action_where\":\"20\",\"lock_where\":\"20\",\"name\":\"\",\"source\":\"default\",\"unit_stream_supported\":false,\"on_demand_supported\":false,\"default\":true,\"door\":null}]");
     for (int index = 0; index < 20; index++) {
         ring_with_caller(200000 + index * 5000, "*8*9#1#4*20##");
@@ -731,14 +731,14 @@ static void default_unit_keeps_its_id(void)
     assert(units.count == 3 && units.default_index == 0);
     assert(strcmp(units.items[0].id, "20") == 0 && strcmp(units.items[0].where, "20#2") == 0);
     assert(strcmp(units.items[0].source, "archive") == 0 && strcmp(units.items[0].action_where, "20") == 0);
-    assert(c300x_outdoor_units_json(&units, NULL, 0, 1, json, sizeof(json)));
+    assert(c300x_outdoor_units_json(&units, NULL, 0, 1, 1, json, sizeof(json)));
     expect(json, "\"default_unit\":\"20\",\"archive\":\"ok\",\"units\":[{\"id\":\"20\",\"where\":\"20#2\","
                  "\"action_where\":\"20\",\"lock_where\":\"20\",\"name\":\"Haust\xc3\xbcr\",\"source\":\"archive\",\"unit_stream_supported\":true,\"on_demand_supported\":true,\"default\":true,\"door\":null},"
                  "{\"id\":\"21\"");
     assert(strstr(json, "20_2") == NULL);
     struct c300x_outdoor_units invalid = units;
     strcpy(invalid.items[invalid.default_index].where, "0#2");
-    assert(c300x_outdoor_units_json(&invalid, NULL, 0, 1, json, sizeof(json)));
+    assert(c300x_outdoor_units_json(&invalid, NULL, 0, 1, 1, json, sizeof(json)));
     expect(json, "\"unit_stream_supported\":false,\"on_demand_supported\":true,\"default\":true");
     /* Caller and view frames of the door name that unit, never a second one. */
     assert(c300x_outdoor_units_note_caller(&units, "20#2", &changed) == 0 && !changed);
@@ -1042,7 +1042,7 @@ static void door_contacts(void)
     assert(c300x_door_contacts_note(&loaded, "20", 1, 2000) == 1);
 
     reset(ARCHIVE_SAMPLE);
-    assert(c300x_outdoor_units_json(&units, &doors, 1500, 1, json, sizeof(json)));
+    assert(c300x_outdoor_units_json(&units, &doors, 1500, 1, 1, json, sizeof(json)));
     expect(json, "\"default\":true,\"door\":{\"state\":\"closed\",\"age_ms\":300}},{\"id\":\"21\"");
     expect(json, "\"id\":\"21\",\"where\":\"21\"");
     assert(strstr(strstr(json, "\"id\":\"21\""), "\"door\":null") != NULL);

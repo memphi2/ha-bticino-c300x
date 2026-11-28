@@ -1299,7 +1299,14 @@ accepts these paths under its existing access policy:
 | `/cameras/<id>/video` | `GET /api/v1/cameras`, including VDE and TVCC | `executable: true` |
 
 Pass the inventory ID, not a lock address or an inferred camera number.
-An outdoor unit's ID can be `20` while its actual media address is `20#2`.
+An outdoor unit's ID can be `20` while its archive address is `20#2`.
+For an archive default behind an apartment interface, the full address
+identifies the entrance but the SIP dial address can be the configured
+station default (`20`). A scoped view uses that mapping only when the
+station's explicit default, complete archive and learned addresses agree
+unambiguously. Otherwise no such default view is offered. The agent checks
+both identity and destination again at PLAY. Other entrances, including a
+bus-learned `21`, keep their full address; there is no fallback to `20`.
 The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 

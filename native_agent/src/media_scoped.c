@@ -1,6 +1,7 @@
 #include "media_scoped.h"
 
 #include "camera_catalog.h"
+#include "media_default_route.h"
 #include "media_sip.h"
 #include "outdoor_units.h"
 #include <arpa/inet.h>
@@ -90,8 +91,9 @@ const char *c300x_scoped_path(const char *uri)
         || !strcmp(path, "/outdoor-units") || !strcmp(path, "/cameras") ? path : NULL;
 }
 
-static int resolve(const struct c300x_config *config, const char *path, char *target)
+static int resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial)
 {
+    unit_dial[0] = 0;
     int camera = !strncmp(path, CAMERAS, sizeof(CAMERAS)-1);
     if (!config || !config->video_enabled || (!camera && strncmp(path, UNITS, sizeof(UNITS)-1))) return 0;
     const char *id = path + (camera ? sizeof(CAMERAS)-1 : sizeof(UNITS)-1);
@@ -117,7 +119,9 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(&units, seen);
     int i = c300x_outdoor_units_find_id(&units, key);
-    if (!c300x_outdoor_unit_stream_supported(&units, i, config->video_enabled)) return 0;
+    const char *dial = c300x_unit_stream_dial(config, &units, i);
+    if (!dial) return 0;
+    strcpy(unit_dial, dial);
     strcpy(target, units.items[i].where);
     return 1;
 }
@@ -130,10 +134,10 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     const struct c300x_config *config = bridge->config;
     char reason[C300X_SCOPED_REASON_LEN] = "scoped_invalid_play";
     const char *path = c300x_scoped_path(uri);
-    char headers[768] = "", target[C300X_MEDIA_TARGET_LEN];
+    char headers[768] = "", target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN];
     const char *sdp = NULL;
     int code = 404, done = 0;
-    if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target)) {
+    if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial)) {
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
         sdp = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=Outdoor video\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n"
@@ -155,7 +159,7 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
         } else if (aggregate && v->setup) {
             snprintf(headers, sizeof(headers), "Session: u%lu\r\n", v->owner);
             if (!strcmp(method, "PLAY") && !v->playing) {
-                if (resolve(config, v->path, target) && !strcmp(target, v->target))
+                if (resolve(config, v->path, target, dial) && !strcmp(target, v->target) && !strcmp(dial, v->unit_dial))
                     code = play(v, fd, reason) ? 200 : 503;
                 else strcpy(reason, "scoped_source_unavailable");
             } else if (!strcmp(method, "GET_PARAMETER")) code = 200;

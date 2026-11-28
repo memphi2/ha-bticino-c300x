@@ -75,7 +75,10 @@ PATCH_OUTPUT_2_10_0 = {
 SIDE_BY_SIDE_2_10_0 = "5dc87a9ad493adcc11e4515f139a4545f1f103cbdd9f0526ceecb3c3b4a9cdb3"
 # Output files whose content was changed on purpose after 2.10.0: the display
 # texts in Spanish (3.0.0b2) and the French stair light label (3.1.0).
-PATCH_OUTPUT_CHANGED: frozenset[str] = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
+PATCH_TEXT_CHANGED = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
+# These files also synchronize the stored OEM ringtone volume in 3.1.
+RINGER_CHANGED = frozenset({"C300XRingerControl.qml", "js/c300x_ringer.js"})
+PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
     (re.compile(r'\(trsl\.language === "es" \? "[^"]*" : ("[^"]*")\)'), r"\1"),
@@ -132,7 +135,7 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_texts(tmp
     status = patch._run_qml_patch(tmp_path, gui, tmp_path / "backups", "apply",
                                   env_overrides={"C300X_QML_DYNAMIC_HOME_PAGE": dynamic})
     assert status["state"] == "patched"
-    for name in sorted(PATCH_OUTPUT_CHANGED):
+    for name in sorted(PATCH_TEXT_CHANGED):
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
@@ -218,13 +221,16 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
 
 
 @pytest.mark.parametrize("firmware", sorted(FIRMWARE_PATCH_2_10_0))
-def test_the_patch_on_the_real_skin_matches_2_10_0_except_reviewed_texts(firmware: str, tmp_path: Path) -> None:
+def test_the_patch_on_the_real_skin_matches_2_10_0_except_reviewed_changes(firmware: str, tmp_path: Path) -> None:
     skin = _skin(firmware)
     if skin is None or not skin.is_dir():
         pytest.skip(f"firmware {firmware} skin not available (C300X_FIRMWARE_WORK, C300X_QT5_SKIN)")
     record, spanish = firmware_patch_record(skin, tmp_path, qt5=firmware == "3.0.6")
     assert [answer.get("state") for answer in record["answers"]][-6:-4] == ["patched", "patched"]
     assert spanish == FIRMWARE_SPANISH, "the files that differ from 2.10.0 by their Spanish texts"
+    for name in RINGER_CHANGED:
+        assert record["applied"][name] == patch.PATCH_OUTPUT_SHA256[name]
+        record["applied"][name] = PATCH_OUTPUT_2_10_0[name]
     assert _digest(record) == FIRMWARE_PATCH_2_10_0[firmware]
 
 

@@ -71,6 +71,10 @@ class VendorEnums(QObject):
         return 17
 
     @pyqtProperty(int, constant=True)
+    def RingtoneVolume(self):
+        return 23
+
+    @pyqtProperty(int, constant=True)
     def Commissioned(self):
         return 3
 

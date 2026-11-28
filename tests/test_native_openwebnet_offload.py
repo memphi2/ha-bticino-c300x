@@ -83,6 +83,7 @@ class Lab:
     bus: Bus
     api_port: int
     process: subprocess.Popen[bytes]
+    ui_port: int
     connections: list[HTTPConnection] = field(default_factory=list)
 
     def start(self, path: str, *, post: bool = False, body: dict | None = None,
@@ -136,7 +137,7 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
         with (tmp_path / "agent.log").open("w") as log:
             process = subprocess.Popen([str(binary), "--config", str(config_path)],
                                        stdout=log, stderr=log, cwd=tmp_path)
-            lab = Lab(bus, api, process)
+            lab = Lab(bus, api, process, ui)
             try:
                 wait_for_health(api)
                 bus.gate.set()
@@ -372,6 +373,10 @@ def test_more_departed_callers_than_places_leave_the_agent_idle_and_its_slots_fr
 
 def test_a_request_with_its_command_out_is_answered_for_that_command(lab: Lab) -> None:
     write = "*#8**#41*40##"
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(gui)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
     assert finish(lab.start("/api/v1/ringer"))["volume"] == 3
     lab.bus.hold(write)
     volume = lab.start("/api/v1/ringer", body={"volume": 4})

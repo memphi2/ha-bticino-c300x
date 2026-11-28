@@ -1147,15 +1147,13 @@ def run_smoke(
             assert_json_field(api_get(api_port, "/api/v1/ringer"), "volume", 2)
             ringer_before = len(openwebnet.frames)
             assert_json_field(
-                api_post(api_port, "/api/v1/ringer", {"volume": 4}),
-                "volume",
-                4,
+                api_post(api_port, "/api/v1/ringer", {"volume": 4}, expected_status=503),
+                "error",
+                "ringer_gui_unavailable",
             )
             ringer_frames = openwebnet.frames[ringer_before:]
-            if "*#8**#41*40##" not in ringer_frames:
-                raise AssertionError("ringer volume 4 must send OpenWebNet code 40")
-            if "*#8**41##" not in ringer_frames:
-                raise AssertionError("ringer volume write must be confirmed by readback")
+            if "*#8**#41*40##" in ringer_frames:
+                raise AssertionError("headless volume request performed a partial write")
             assert_json_field(
                 api_get(api_port, "/api/v1/smartphone-forwarding"),
                 "mode",

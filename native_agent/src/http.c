@@ -5948,7 +5948,7 @@ static int handle_ringer_post(
     char volume_reply_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
     char volume_readback_reply_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
     char command[64];
-    int muted;
+    int muted = -1;
     int enabled;
     int has_muted;
     int volume = 0;
@@ -5988,9 +5988,15 @@ static int handle_ringer_post(
         return 1;
     }
 
-    /* A first explicit write needs a confirmed before-value, not a guessed change. */
-    if ((has_muted && !runtime->ringer_muted_state.known)
-        || (has_volume && !runtime->ringer_volume_state.known)) {
+    if (has_volume && !gui_confirmed && !c300x_openwebnet_async_owns(&runtime->openwebnet)
+        && (!c300x_device_display_features() || runtime->ringer_control.gui_fd < 0
+            || !runtime->ringer_control.volume_supported)) {
+        send_json(client_fd, 503, "Unavailable", "{\"ok\":false,\"error\":\"ringer_gui_unavailable\"}\n");
+        return 1;
+    }
+    /* Read the before-value once, never in response to a volume-only GUI ack. */
+    if (!gui_confirmed && ((has_muted && !runtime->ringer_muted_state.known)
+        || (has_volume && !runtime->ringer_volume_state.known))) {
         int baseline_muted, baseline_volume;
         if (!c300x_ringer_read_json(config, body, sizeof(body), &baseline_muted, &baseline_volume, error, sizeof(error))) {
             send_device_error(client_fd, error);
@@ -6028,7 +6034,7 @@ static int handle_ringer_post(
         c300x_json_string(muted_reply, muted_reply_json, sizeof(muted_reply_json));
     }
 
-    if (has_volume) {
+    if (has_volume && (has_muted || !gui_confirmed)) {
         snprintf(command, sizeof(command), "*#8**#41*%d##", c300x_ringer_volume_to_openwebnet_code(volume));
         if (!c300x_openwebnet_write_readback(
             config,
@@ -6042,7 +6048,7 @@ static int handle_ringer_post(
             error,
             sizeof(error)
         )) {
-            /* A volume write without a mute change runs for the API request itself. */
+            /* A volume-only exchange belongs to the original API worker. */
             if (c300x_openwebnet_deferred()) return 1;
             remember_ringer_volume(runtime, -1, NULL);
             send_device_error(client_fd, error);
@@ -6080,7 +6086,20 @@ static int handle_ringer_post(
         }
     }
 
-    if (has_muted && !has_volume) {
+    if (!gui_confirmed) {
+        struct c300x_ringer_command pending = {-1, 1, volume};
+        c300x_ringer_control_request(&runtime->ringer_control, client_fd, &pending);
+        if (runtime->ringer_control.client_fd == client_fd) {
+            snprintf(runtime->ringer_control.volume_reply, sizeof(runtime->ringer_control.volume_reply), "%s", volume_reply);
+            snprintf(runtime->ringer_control.volume_readback, sizeof(runtime->ringer_control.volume_readback), "%s", volume_readback_reply);
+        }
+        return 0;
+    }
+    if (has_volume && !has_muted) {
+        c300x_json_string(runtime->ringer_control.volume_reply, volume_reply_json, sizeof(volume_reply_json));
+        c300x_json_string(runtime->ringer_control.volume_readback, volume_readback_reply_json, sizeof(volume_readback_reply_json));
+    }
+    if (!has_volume) {
         written = snprintf(
             body,
             sizeof(body),
@@ -6088,22 +6107,16 @@ static int handle_ringer_post(
             muted_readback ? "true" : "false",
             muted_reply_json
         );
-    } else if (has_volume && !has_muted) {
-        written = snprintf(
-            body,
-            sizeof(body),
-            "{\"ok\":true,\"volume\":%d,\"raw\":%s,\"volume_raw\":%s}\n",
-            volume_readback,
-            volume_reply_json,
-            volume_readback_reply_json
-        );
+    } else if (!has_muted) {
+        written = snprintf(body, sizeof(body), "{\"ok\":true,\"volume\":%d,\"raw\":%s,\"volume_raw\":%s}\n",
+                           volume, volume_reply_json, volume_readback_reply_json);
     } else {
         written = snprintf(
             body,
             sizeof(body),
             "{\"ok\":true,\"muted\":%s,\"volume\":%d,\"raw\":%s,\"muted_raw\":%s,\"volume_raw\":%s}\n",
             muted_readback ? "true" : "false",
-            volume_readback,
+            volume,
             volume_reply_json,
             muted_reply_json,
             volume_readback_reply_json
@@ -6122,7 +6135,9 @@ static int apply_gui_ringer_command(int client_fd, const struct c300x_ringer_com
 {
     struct agent_runtime *runtime = ctx;
     char body[96];
-    if (command->has_volume) {
+    if (command->muted < 0) {
+        snprintf(body, sizeof(body), "{\"volume\":%d}", command->volume);
+    } else if (command->has_volume) {
         snprintf(body, sizeof(body), "{\"muted\":%s,\"volume\":%d}",
                  command->muted ? "true" : "false", command->volume);
     } else {

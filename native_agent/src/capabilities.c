@@ -76,7 +76,7 @@ int c300x_capabilities_json(
         "\"activations\":{\"supported\":%s,\"count\":%d},"
         "\"outdoor_units\":true,\"calls\":true,"
         "\"announcements\":{\"supported\":%s},"
-        "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":true,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
+        "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"
         "%s"
         "\"system_metrics\":{\"supported\":%s,\"cpu\":true,\"load\":true,\"memory\":true,\"temperature\":true,\"watch\":%s,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"change_percent\":%d},"
@@ -125,6 +125,7 @@ int c300x_capabilities_json(
         (config->activations_enabled && activations_count > 0) ? "true" : "false",
         activations_count,
         context->announcements_supported ? "true" : "false",
+        context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",
         context->ringer_min_volume,
         context->ringer_max_volume,

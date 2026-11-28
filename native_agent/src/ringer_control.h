@@ -2,12 +2,14 @@
 #define C300X_RINGER_CONTROL_H
 
 #include <poll.h>
+#include "c300x_agent.h"
 #include "picture_control.h"
 
 #define C300X_RINGER_CONTROL_POLL_FDS 2
 #define C300X_RINGER_CONTROL_TIMEOUT_MS 5000
 
 struct c300x_ringer_command {
+    /* -1 for a volume-only command. */
     int muted;
     int has_volume;
     int volume;
@@ -29,6 +31,9 @@ struct c300x_ringer_control {
     struct c300x_ringer_command command;
     struct picture_command picture;
     int picture_supported;
+    int volume_supported;
+    char volume_reply[C300X_MAX_FRAME_LEN];
+    char volume_readback[C300X_MAX_FRAME_LEN];
     /* The GUI's own mute flag as last seen: -1 unknown. */
     int gui_muted;
     int sync_wanted;

@@ -777,6 +777,14 @@ def test_the_readme_lists_the_five_steps_of_each_model():
             assert f"](docs/{model}/{name})" in start, (model, name)
 
 
+def test_readme_offers_the_same_install_button_as_both_setup_guides():
+    readme = (ROOT / "README.md").read_text()
+    for page in SETUP_PAGES:
+        setup = (DOCS / page).read_text()
+        button = next(line for line in setup.splitlines() if "marketplace_repository.svg" in line)
+        assert button in readme
+
+
 USER_PAGES = ("README.md", "docs/reference.md", *(f"docs/{model}/{name}"
               for model in ("classe-300x", "classe-100x") for name in GUIDE_STEPS))
 

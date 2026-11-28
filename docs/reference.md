@@ -4,6 +4,10 @@ This page lists what each model offers, every option, entity, action and
 event. How to use them: [Classe 300X](classe-300x/2-use.md),
 [Classe 100X](classe-100x/2-use.md).
 
+[Models](#models-and-features) · [Options](#options) · [Entities](#entities) ·
+[Actions](#actions) · [Notify](#notify-fields) · [Recordings](#recording-clips) ·
+[Events and automation example](#events)
+
 ## Models and Features
 
 **Yes**: offered. **In test**: offered on the Classe 100X but not yet
@@ -177,7 +181,7 @@ default unit. Areas, floors, labels and `all` are refused.
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. | `audio` |
 | `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the BTicino app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
-| `camera_picture` | Reads or sets brightness, contrast, saturation during live video. | `control`, `value` (0-100, steps of 10) |
+| `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
 | `run_action` | Runs one allowed action. | `action_id` |
 | `show_display_notification` | Quiet notice on the display. | `notification_id`, `title`, `message`, `icon` (`info`, `warning`, `calendar`), `priority` (`normal`, `important`, `urgent`), `expires_in` (1-604800 s), `actions` (up to two allowed actions) |
@@ -193,10 +197,14 @@ message or memo, reboot and display reload are buttons: press them with
 `button.press`. Also: the Notify action (`notify.bticino_c300x`) and
 `tts.speak` on the **Speaker**.
 
-**Permissions:** a user who is not an admin needs control of the matching
-entity (the doorbell camera for video and calls, the alarm panel for
-`alarm_command`). `run_action` is open to every user.
-Everything else is for admins only.
+**Permissions for these actions:** non-admin users need control of the
+station's doorbell camera for video, camera listing and calls. `unlock_call`
+requires control of the specific door button; camera access is not enough.
+`alarm_command` requires control of the configured alarm panel. A user can
+request an allowlisted `run_action`; the target Home Assistant service still
+applies its own permission checks. The remaining integration actions in the
+table require an admin when called by a user. See also
+[stored media access](../SECURITY.md#stored-media-access).
 
 ## Notify Fields
 

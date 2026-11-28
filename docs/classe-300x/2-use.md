@@ -274,9 +274,11 @@ use a negative fine adjustment.
 
 ## Visitor Images
 
-The **Save images** switch (on by default) saves one image on every ring and
-every stream, even with no dashboard open. Find them in the card (arrows on
-the picture) and under **Media > BTicino C300X/C100X Media**.
+With **Save images** on (the default), a ring or live view schedules a
+snapshot. No dashboard has to be open. The station must still have a picture
+when the delay expires: a short call or an audio-only entrance may leave no
+image. The JPEG is saved in Home Assistant, not on the station. Browse it
+with the arrows on the card or under **Media > BTicino C300X/C100X Media**.
 
 **Configure > Visitor Snapshot**:
 
@@ -305,7 +307,8 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
    sound. Turn it off for video only.
 
 MP4 files go to `/media/c300x/` and show up in the card's history. For a
-recording without a ring, and all fields, see
+clip, the image retention setting does not delete the file; manage recordings
+in Home Assistant. For recording without a ring and all action fields, see
 [Recording](../reference.md#recording-clips).
 
 ## Speaker and Announcements

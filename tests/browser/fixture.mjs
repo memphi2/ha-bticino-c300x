@@ -25,7 +25,8 @@ let nextSession = 0;
 const key = (translation_key) => ({ device_id: "device-one", platform: "bticino_c300x", translation_key });
 const hass = {
   language: "de",
-  devices: { "device-one": { config_entry_id: "entry-one" },
+  devices: { "device-one": { config_entry_id: "entry-one", via_device_id: "router" },
+    router: {config_entry_id: "network"},
     "front-unit": {config_entry_id: "entry-one", via_device_id: "device-one"} },
   entities: {
     [camera]: key("doorbell_camera"),

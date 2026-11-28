@@ -231,6 +231,35 @@ test("ring unlock uses only the rendered confirmed caller and never retries a ph
   } finally { card.disconnectedCallback(); }
 });
 
+test("a rendered named physical action cannot move to a sibling station behind the same router", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?router-sibling");
+  const h = fakeHass(), calls = [];
+  h.devices["device-1"].via_device_id = "router";
+  h.devices.sibling = {...h.devices["device-1"]};
+  h.entities["camera.sibling"] = {...h.entities[stationCamera], device_id: "sibling"};
+  h.callService = async (...args) => calls.push(args);
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  try {
+    for (const [key, type] of [["door_unlock", "lock"], ["stair_light", "stair_light"]]) {
+      const id = "button.named_" + key;
+      h.entities[id] = {platform: "bticino_c300x", device_id: "device-1"};
+      h.states[id] = {state: "unknown", attributes: {activation_id: "42", activation_type: type}};
+      card.setConfig({entity: stationCamera, [key + "_entity"]: id});
+      card.hass = h;
+      const button = key === "door_unlock" ? card._doorButtonEl : card._lightButtonEl;
+      assert.equal(button.disabled, false);
+      await button.dispatch("click");
+      assert.deepEqual(calls.splice(0), [["button", "press", {entity_id: id}]]);
+      h.entities[id].device_id = "sibling";
+      await button.dispatch("click");
+      assert.deepEqual(calls, []);
+      card.hass = h;
+      assert.equal(button.disabled, true);
+    }
+  } finally { card.disconnectedCallback(); }
+});
+
 test("pinned entrance guards idle activation, ring handoff and stop against the exact source", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?pin");
@@ -244,6 +273,7 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
   h.states["camera.side"] = {state: "idle", attributes: {friendly_name: "Side", unit_id: "22", entity_picture: "/api/camera_proxy/camera.side"}};
   h.states["button.side"] = {state: "unknown", attributes: {unit_id: "22", lock_name: "Gate"}};
   const attrs = h.states[media].attributes;
+  h.devices["device-1"].via_device_id = "router";
   attrs.default_unit = "20";
   h.services = {bticino_c300x: {activate_doorbell_video: {}, answer_call: {}, hangup_call: {}, unlock_call: {}}};
   const calls = [];
@@ -271,6 +301,10 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
     assert.equal(card._actionButtonEl.hidden, true);
     attrs.call_attribution = "caller_frame";
     card.hass = h;
+    h.entities["button.side"].config_entry_id = "foreign-entry";
+    await card._doorButtonEl.dispatch("click");
+    assert.deepEqual(calls, [], "even the exact child cannot authorize a foreign entity owner");
+    delete h.entities["button.side"].config_entry_id;
     await card._doorButtonEl.dispatch("click");
     assert.deepEqual(calls.pop(), ["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "22"}]);
     assert.equal(card._actionButtonEl.title, "Answer");
@@ -385,6 +419,7 @@ test("a camera removed from hass cannot press its cached idle door", async () =>
 const stationCamera = "camera.bticino_c300x_doorbell_camera";
 function pinFixture() {
   const h = fakeHass();
+  h.devices["device-1"].via_device_id = "router";
   const attrs = h.states[stationCamera].attributes;
   attrs.default_unit = "20";
   const calls = [], ws = [];
@@ -1154,7 +1189,7 @@ test("call services use the camera device owner and reject missing or ambiguous 
   card.hass = hass;
   await assert.rejects(card._actions.answerDoorbellCall(), /Unavailable/);
   assert.deepEqual(calls, []);
-  hass.devices = { "device-1": { config_entries: ["entry-1"] } };
+  hass.devices = { "device-1": { config_entries: ["entry-1"], via_device_id: "router" } };
   assert.deepEqual(card._serviceData(), { device_id: "device-1" });
   // The card answers the call it shows.
   hass.states["camera.bticino_c300x_doorbell_camera"].attributes.call_id = "0badc0de-7";

@@ -50,7 +50,23 @@ void c300x_media_unit_begin(const char *fallback, char *out, size_t out_len)
 void c300x_media_unit_end(void)
 {
     pthread_mutex_lock(&unit_mutex);
+    if (strcmp(session, requested) == 0) requested[0] = '\0';
     session[0] = '\0';
+    pthread_mutex_unlock(&unit_mutex);
+}
+
+int c300x_media_unit_selected(char *out, size_t out_len)
+{
+    pthread_mutex_lock(&unit_mutex);
+    snprintf(out, out_len, "%s", requested);
+    pthread_mutex_unlock(&unit_mutex);
+    return out[0] != '\0';
+}
+
+void c300x_media_unit_forget(void)
+{
+    pthread_mutex_lock(&unit_mutex);
+    requested[0] = '\0';
     pthread_mutex_unlock(&unit_mutex);
 }
 

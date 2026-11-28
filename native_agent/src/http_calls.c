@@ -612,6 +612,20 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
         c300x_http_send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"unknown_unit\"}\n");
         return;
     }
+    const struct c300x_call *call = c300x_calls_current(&hub->calls);
+    int scoped = checked > 0 && strcmp(unit_id, "current") != 0;
+    if (scoped && ((call != NULL && !call->view) || (routes->video != NULL && ring))
+        && (call == NULL || call->view || strcmp(call->attribution, "caller_frame") != 0
+            || strcmp(call->unit, unit_id) != 0)) {
+        c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"call_not_current\"}\n");
+        return;
+    }
+    char selected[C300X_MEDIA_DEVADDR_LEN];
+    if (checked == 0 && (call == NULL || call->view) && !ring
+        && c300x_media_unit_selected(selected, sizeof(selected))) {
+        c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request, selected);
+        return;
+    }
     /* The ring's media shows its caller whatever unit is asked; a view does
      * not. On demand the default unit is the configured DEVADDR, as before;
      * another unit's DEVADDR is its full address, which the station takes

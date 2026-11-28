@@ -345,6 +345,7 @@ void c300x_video_stop(struct c300x_video *video)
     if (video == NULL) {
         return;
     }
+    c300x_media_unit_forget();
     c300x_media_session_stop(video);
 }
 

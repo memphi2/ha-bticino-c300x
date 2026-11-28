@@ -254,6 +254,47 @@ def test_failed_catalog_and_ineligible_source_clear_previous_view(tmp_path):
     asyncio.run(run())
 
 
+def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp_path):
+    from custom_components.bticino_c300x.const import SIGNAL_AGENT_INFO_CHANGED
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        entry = _Station()
+        cameras = []
+        await camera.async_setup_entry(hass, entry, cameras.extend)
+        await entry.settle()
+        old_started, new_started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+        async def read(*_):
+            if not old_started.is_set():
+                old_started.set()
+                try:
+                    await release.wait()
+                except asyncio.CancelledError:
+                    pass
+                return {"ok": True, "items": [TVCC]}
+            new_started.set()
+            await release.wait()
+            return {"ok": True, "items": [VDE]}
+
+        entry.runtime_data.api._request_json.side_effect = read
+        update = asyncio.create_task(cameras[0].async_update())
+        await old_started.wait()
+        try:
+            async_dispatcher_send(hass, SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
+            await hass.async_block_till_done()
+            assert new_started.is_set()
+            assert all(not entity.available for entity in cameras)
+        finally:
+            release.set()
+            await update
+            await entry.settle()
+        assert not cameras[0].available and await cameras[0].stream_source() is None
+        assert cameras[1].available and (await cameras[1].stream_source()).endswith("/cameras/vde_camera_24/video")
+
+    asyncio.run(run())
+
+
 def test_catalog_finishing_after_unload_cannot_add_entities(tmp_path):
     async def run():
         entry = _Station()

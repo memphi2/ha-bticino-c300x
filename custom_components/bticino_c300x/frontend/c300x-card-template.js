@@ -102,9 +102,9 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           object-fit: contain;
           pointer-events: none;
         }
-        /* A snapshot does not resize the card: the frame keeps the camera's known shape, else the snapshot's. */
+        /* Ring video can have a different shape from the saved picture. */
         ha-card:not(:fullscreen) .media:has(> .snapshot-preview:not([hidden])) {
-          aspect-ratio: var(--c300x-picture-ratio, var(--snapshot-ratio, 5 / 3));
+          aspect-ratio: var(--snapshot-ratio, var(--c300x-picture-ratio, 5 / 3));
         }
         dialog.window[open] ha-card:not(:fullscreen) .media:has(> .snapshot-preview:not([hidden])) {
           aspect-ratio: var(--dialog-ratio);

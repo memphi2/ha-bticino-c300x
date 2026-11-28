@@ -82,19 +82,31 @@ export async function checkPictureShapeStart(page) {
       const label = `${size.join("x")} stream, ${snapshot ? `${snapshot.join("x")} snapshot` : "no snapshot"}`;
       const text = `${label}: ${JSON.stringify(result)}`;
       const ratio = size[0] / size[1];
+      const stillRatio = snapshot ? snapshot[0] / snapshot[1] : null;
       for (const run of [result.first, result.next]) {
         assert.ok(run.played, `no picture: ${text}`);
         assert.ok(Math.abs(run.video - ratio) < 0.01, `the stream has another shape: ${text}`);
         assert.deepEqual(run.snapshot, [!!snapshot, false, !!snapshot], text);
         assert.equal(run.fit, "contain", text);
-        // The playing picture fills its frame: no bars, and it stays so afterwards.
-        assert.ok(Math.abs(run.heights.at(-1) - run.width / ratio) < 1.5, `wrong frame for the stream: ${text}`);
+        const liveHeight = run.width / ratio;
+        assert.ok(run.heights.some((height) => Math.abs(height - liveHeight) < 1.5),
+          `wrong frame for the stream: ${text}`);
+        assert.ok(Math.abs(run.heights.at(-1) - (stillRatio ? run.width / stillRatio : liveHeight)) < 1.5,
+          `wrong frame after stopping: ${text}`);
       }
-      // Nothing is known before the first stream: the display's 5:3, then the stream's shape, once.
-      assert.ok(Math.abs(result.first.heights[0] - result.first.width / (5 / 3)) < 1.5, `wrong first frame: ${text}`);
-      assert.ok(result.first.heights.length <= (ratio === 5 / 3 ? 1 : 2), `the frame changed more than once: ${text}`);
-      assert.equal(result.next.heights.length, 1, `the frame changed although the shape was known: ${text}`);
-      assert.ok(result.next.card.max - result.next.card.min < 1, `the card changed its height: ${text}`);
+      if (stillRatio && stillRatio !== ratio) {
+        for (const run of [result.first, result.next]) {
+          const expected = [run.width / stillRatio, run.width / ratio, run.width / stillRatio];
+          assert.equal(run.heights.length, expected.length, text);
+          assert.ok(run.heights.every((height, i) => Math.abs(height - expected[i]) < 1.5), text);
+        }
+      } else {
+        const initialRatio = stillRatio ?? 5 / 3;
+        assert.ok(Math.abs(result.first.heights[0] - result.first.width / initialRatio) < 1.5, text);
+        assert.ok(result.first.heights.length <= (ratio === initialRatio ? 1 : 2), text);
+        assert.equal(result.next.heights.length, 1, text);
+        assert.ok(result.next.card.max - result.next.card.min < 1, text);
+      }
       results.push(`${label}: ${result.first.heights.map((height) => height.toFixed(1)).join(" -> ")} px, `
         + `then ${result.next.heights[0].toFixed(1)} px`);
     }

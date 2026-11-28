@@ -333,6 +333,9 @@ class BticinoC300XRuntimeData:
     memos: dict[str, Any] = field(default_factory=dict)
     memos_updated_at: datetime | None = None
     activations: dict[str, Any] = field(default_factory=dict)
+    inventory_devices: set[tuple[str, str]] = field(default_factory=set)
+    absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
+    outdoor_firmware_classes: dict[str, str] = field(default_factory=dict)
     qml_patch_status: dict[str, Any] = field(default_factory=dict)
     qml_patch_status_updated_at: datetime | None = None
     qml_status_watch: QmlStatusWatch = field(default_factory=QmlStatusWatch)

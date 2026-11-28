@@ -75,6 +75,13 @@ def unit_device_identifier(entry: Any, unit_id: str) -> tuple[str, str]:
     return (DOMAIN, f"{station_id(entry)}:unit:{unit_id}")
 
 
+ACCESSORY_MARK = ":accessory:"
+
+
+def accessory_identifier(entry: Any, kind: str, address: str) -> tuple[str, str]:
+    return (DOMAIN, f"{station_id(entry)}{ACCESSORY_MARK}{kind}:{address}")
+
+
 def default_unit_id(entry: Any) -> str | None:
     """The default outdoor unit the entry last learned from the station."""
 

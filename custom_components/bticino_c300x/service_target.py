@@ -26,6 +26,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN
 from .exceptions import service_validation_error
+from .identity import ACCESSORY_MARK
 from .schema_compat import vol
 
 _UNIT_MARK = ":unit:"
@@ -91,6 +92,9 @@ def resolve_service_target(hass: HomeAssistant, call: ServiceCall) -> ServiceTar
     device = dr.async_get(hass).async_get(device_ids[0])
     if device is None:
         raise service_validation_error("unknown_entry")
+    if any(domain == DOMAIN and ACCESSORY_MARK in value for domain, value in device.identifiers):
+        # These are not a station or door. Never implicitly operate the default unit.
+        raise service_validation_error("target_unsupported")
     unit_id = next(
         (value.split(_UNIT_MARK, 1)[1] for domain, value in device.identifiers
          if domain == DOMAIN and _UNIT_MARK in value),

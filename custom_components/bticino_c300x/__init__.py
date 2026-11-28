@@ -161,7 +161,10 @@ async def async_remove_config_entry_device(
 
     from .unit_entity import unit_device_removable
 
-    return unit_device_removable(entry, device_entry.identifiers)
+    runtime = getattr(entry, "runtime_data", None)
+    return bool(device_entry.identifiers & getattr(runtime, "absent_inventory_identifiers", set())) or (
+        unit_device_removable(entry, device_entry.identifiers)
+    )
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:

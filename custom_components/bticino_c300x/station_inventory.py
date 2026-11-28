@@ -69,7 +69,7 @@ def _row(kind: Any, name: Any, address: Any, *, manual: bool = False) -> Row | N
     return Row(kind, safe_name, safe_address)
 
 
-def _archive(data: Any) -> StationInventory:
+def archive_inventory(data: Any) -> StationInventory:
     result = StationInventory()
     if not (
         isinstance(data, dict)
@@ -149,7 +149,7 @@ async def _resolve_stair_light(api: C300XAgentApi, result: StationInventory) -> 
 
 
 async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
-    archive = _archive(await _optional(api.async_station_inventory()))
+    archive = archive_inventory(await _optional(api.async_station_inventory()))
     result.status, result.configured = archive.status, archive.configured
     fallback = result.status == "unavailable"
     if (units := await _optional(api.async_outdoor_units())) is not None:

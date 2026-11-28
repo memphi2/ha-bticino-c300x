@@ -202,12 +202,14 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
     import custom_components.bticino_c300x.agent_update as agent_update
     import custom_components.bticino_c300x.capabilities as capabilities
     import custom_components.bticino_c300x.events as events
+    import custom_components.bticino_c300x.inventory_devices as inventory_devices
     import custom_components.bticino_c300x.media as media
     import custom_components.bticino_c300x.repair_issues as repair_issues
     import custom_components.bticino_c300x.services as services
     import custom_components.bticino_c300x.webhook as webhook
 
     monkeypatch.setattr(agent_update, "async_load_packaged_bundle_metadata", _async_empty)
+    monkeypatch.setattr(inventory_devices, "async_register_inventory_devices", _async_empty)
     monkeypatch.setattr(
         agent_update,
         "compare_agent_bundle",

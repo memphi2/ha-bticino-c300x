@@ -1548,9 +1548,7 @@ test("a pending ring hangup cannot stop or close a reconfigured camera", async (
   hangup();
   await hangingUp;
 
-  assert.deepEqual(calls, [
-    ["hangup_call", "device-1"], ["press", "button.bticino_c300x_stop_doorbell_video"],
-  ]);
+  assert.deepEqual(calls, [["hangup_call", "device-1"]]);
   assert.equal(closes, 0);
   card.disconnectedCallback();
 });
@@ -2313,9 +2311,7 @@ test("primary hangup remains available while ring answer waits for microphone pe
     assert.equal(stops, 1);
     finishHangup();
     await hangingUp;
-    assert.deepEqual(calls, [
-      "answer_call", "hangup_call", "press",
-    ]);
+    assert.deepEqual(calls, ["answer_call", "hangup_call"]);
     assert.equal(card._lifecycle.answeringDoorbell, false);
   } finally {
     card.disconnectedCallback();

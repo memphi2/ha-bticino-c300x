@@ -228,40 +228,17 @@ export class C300XCardActions {
     // Asked to hang up: no new connection for this call, even if this fails.
     if (hadDoorbellRingCallSession) card._lifecycle.answeredRingHangup = true;
     await this._withHangupGuard(async (isCurrent) => {
-      let ok = true;
+      // The call-scoped service owns ring teardown, including HA media.
+      // A station-wide stop afterwards could close a replacement session.
+      if (hadDoorbellRingCallSession) return this.hangupDoorbellCall({ closePeer: false });
       try {
-        // Finish this hangup on its original device even if the editor replaces
-        // the card configuration while the ring-call service is pending.
-        const target = card._hass
-          ? { hass: card._hass, data: card._callData(), stop: this._stopTarget() } : null;
-        if (hadDoorbellRingCallSession) {
-          try {
-            ok = await this.hangupDoorbellCall({ closePeer: false, target }) && ok;
-          } catch (err) {
-            console.error("C300X ring-call hangup failed", err);
-            if (isCurrent()) card._error = err?.message || `${err}`;
-            ok = false;
-          }
-        }
-        if (!isCurrent()) {
-          // A replacement session on this device must not inherit the old
-          // session's stop command. Only continue cleanup when the card now
-          // belongs to a different device and the old target is still distinct.
-          let currentTarget;
-          try {
-            currentTarget = card._serviceData();
-          } catch (_error) {
-            return ok;
-          }
-          if (currentTarget.device_id === target?.data.device_id) return ok;
-        }
-        if (!handoff) await this.stopDoorbellVideo(target);
+        if (!handoff) await this.stopDoorbellVideo();
+        return true;
       } catch (err) {
         console.error("C300X doorbell video stop failed", err);
         if (isCurrent()) card._error = err?.message || `${err}`;
-        ok = false;
+        return false;
       }
-      return ok;
     });
   }
 
@@ -301,20 +278,20 @@ export class C300XCardActions {
     }
   }
 
-  async stopDoorbellVideo(target) {
+  async stopDoorbellVideo() {
     const card = this._card;
-    const hass = target === undefined ? card._hass : target?.hass;
+    const hass = card._hass;
     if (!hass) {
       return;
     }
-    const stop = target === undefined ? this._stopTarget() : target?.stop;
+    const stop = this._stopTarget();
     if (stop) {
       await hass.callService("button", "press", stop);
       return;
     }
     // Without the button an on-demand view, a call of its own, ends by its call.
     // A ring is never hung up here: closing its preview leaves it ringing.
-    const data = target === undefined ? card._callData() : target?.data;
+    const data = card._callData();
     if (!data?.call_id || card._cameraEntity?.()?.attributes?.call_state !== "viewing") {
       return;
     }
@@ -333,16 +310,16 @@ export class C300XCardActions {
     await card._hass.callService("bticino_c300x", "answer_call", card._callData());
   }
 
-  async hangupDoorbellCall({ closePeer = true, target } = {}) {
+  async hangupDoorbellCall({ closePeer = true } = {}) {
     const card = this._card;
     const isCurrent = this._currentAction(true);
-    const hass = target === undefined ? card._hass : target?.hass;
+    const hass = card._hass;
     if (!hass) {
       return false;
     }
     let ok = true;
     try {
-      await hass.callService("bticino_c300x", "hangup_call", target?.data || card._callData());
+      await hass.callService("bticino_c300x", "hangup_call", card._callData());
     } catch (err) {
       // The station target leaves the check to the call id: the call ended.
       if (err?.translation_key === "call_not_current") return ok;

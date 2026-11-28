@@ -1,6 +1,6 @@
-import { C300XMediaHistory } from "./c300x-media-history.js?v=b8ec3b155fa95be8";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=b8ec3b155fa95be8";
-import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=b8ec3b155fa95be8";
+import { C300XMediaHistory } from "./c300x-media-history.js?v=990b34e7df222b1d";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=990b34e7df222b1d";
+import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=990b34e7df222b1d";
 
 const boundedVolume = (value) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 const time = (value) => {

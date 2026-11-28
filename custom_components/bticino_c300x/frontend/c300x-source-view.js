@@ -1,4 +1,4 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=b8ec3b155fa95be8";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=990b34e7df222b1d";
 
 // A camera with no station media contract never enters the station call lifecycle.
 export function sourceView(card) {

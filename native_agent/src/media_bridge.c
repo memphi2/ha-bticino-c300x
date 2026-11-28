@@ -3590,10 +3590,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
         "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n"
         "a=rtcp-fb:* trr-int 1000\r\n"
-        "a=rtcp-fb:* ccm tmmbr\r\n"
-        "m=video %d RTP/SAVP %s\r\n"
-        "%s"
-        "a=recvonly\r\n",
+        "a=rtcp-fb:* ccm tmmbr\r\n",
         from_user,
         local_ip,
         local_ip,
@@ -3605,17 +3602,24 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         audio_crypto_aead128,
         audio_key,
         audio_crypto_aead256,
-        audio_crypto_aes256,
-        video_port, scoped ? "98" : "96 97 98 99",
-        scoped ? "a=rtpmap:98 H264/90000\r\na=fmtp:98 profile-level-id=42801F;packetization-mode=1\r\n"
-               : "a=rtpmap:96 AV1/90000\r\na=rtpmap:97 VP8/90000\r\na=rtpmap:98 H264/90000\r\n"
-                 "a=fmtp:98 profile-level-id=42801F\r\na=rtpmap:99 H265/90000\r\n"
+        audio_crypto_aes256
     );
     size_t sdp_used = strlen(sdp);
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+        scoped ? "m=video %d RTP/SAVP 98\r\n"
+                 "a=rtpmap:98 H264/90000\r\n"
+                 "a=fmtp:98 profile-level-id=42801F;packetization-mode=1\r\n"
+               : "m=video %d RTP/SAVP 96 97 98 99\r\n"
+                 "a=rtpmap:96 AV1/90000\r\n"
+                 "a=rtpmap:97 VP8/90000\r\n"
+                 "a=rtpmap:98 H264/90000\r\n"
+                 "a=fmtp:98 profile-level-id=42801F\r\n"
+                 "a=rtpmap:99 H265/90000\r\n", video_port);
     (void)c300x_appendf(
         sdp,
         sizeof(sdp),
         &sdp_used,
+        "a=recvonly\r\n"
         "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
         "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
         "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"

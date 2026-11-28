@@ -365,8 +365,8 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert ': "96 97 98 0 8 101 99 100"' in setup_body
     assert '"a=rtpmap:0 PCMU/8000\\r\\n"' in setup_body
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
-    assert '"m=video %d RTP/SAVP %s\\r\\n"' in setup_body
-    assert 'scoped ? "98" : "96 97 98 99"' in setup_body
+    assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
+    assert 'scoped ? "m=video %d RTP/SAVP 98\\r\\n"' in setup_body
     assert '"a=nortpproxy:yes\\r\\n"' in setup_body
     assert '"User-Agent: " C300X_MEDIA_SIP_USER_AGENT "\\r\\n"' in setup_body
     assert '"Contact: <sip:%s;transport=%s>' in setup_body

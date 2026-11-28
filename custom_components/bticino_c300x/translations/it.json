@@ -96,39 +96,13 @@
         }
       },
       "user_device_activations": {
-        "title": "Attivazioni dispositivo aggiuntive",
-        "description": "Serrature e attuatori aggiuntivi dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per un apricancello. Aggiungi qui una serratura che non appartiene a nessun posto esterno; una all'indirizzo della serratura di un posto esterno è il pulsante Apri porta di quel posto esterno e gli dà il suo nome.\n\nAttivazioni aggiuntive configurate: {device_activation_count}\n\n{device_activation_items}\n\nAggiungere, modificare o rimuovere cambia solo la configurazione Home Assistant in sospeso. Il device agent viene sincronizzato dopo il salvataggio e solo se la sua configurazione attivazioni è diversa.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "stair_light_on_time": "Durata di accensione della luce scale",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico: la luce scale è all'indirizzo proprio della stazione, che la stazione conosce dalla sua configurazione. Manuale imposta solo l'indirizzo della luce scale, dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Attivazione dispositivo",
-        "description": "Configura un pulsante di attivazione basato su indirizzo.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "user_dashboard": {
@@ -227,39 +201,13 @@
         }
       },
       "reconfigure_device_activations": {
-        "title": "Attivazioni dispositivo aggiuntive",
-        "description": "Serrature e attuatori aggiuntivi dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per un apricancello. Aggiungi qui una serratura che non appartiene a nessun posto esterno; una all'indirizzo della serratura di un posto esterno è il pulsante Apri porta di quel posto esterno e gli dà il suo nome.\n\nManuali: {device_activation_count}\n\n{device_activation_items}\n\nDalla stazione (le sue serrature, i suoi attuatori e la luce scale): {station_activation_count}\n\n{station_activation_items}\n\nAggiungere, modificare o rimuovere cambia solo la configurazione Home Assistant in sospeso. Il device agent viene sincronizzato dopo il salvataggio e solo se la sua configurazione attivazioni è diversa.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "stair_light_on_time": "Durata di accensione della luce scale",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico: la luce scale è all'indirizzo proprio della stazione, che la stazione conosce dalla sua configurazione. Manuale imposta solo l'indirizzo della luce scale, dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Attivazione dispositivo",
-        "description": "Configura un pulsante di attivazione basato su indirizzo.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "reconfigure_dashboard": {
@@ -750,6 +698,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Incolla l'intera chiave privata (OpenSSH o PEM). Tipo di chiave: RSA o ECDSA su 1.7.x, 2.0.2 e C100X 1.5.8; ed25519 solo su 3.0.6. Con una chiave e senza utente viene usato root; una password inserita in aggiunta viene provata se la chiave è rifiutata."
         }
+      },
+      "manual_functions": {
+        "title": "Modifica funzioni manuali",
+        "description": "Aggiungi, modifica o rimuovi solo le tue funzioni manuali. Qui non si modificano le voci della stazione.",
+        "data": {
+          "device_activation_flow_action": "Azione",
+          "device_activation_flow_target": "Funzione"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Scegli un’azione per le tue funzioni manuali.",
+          "device_activation_flow_target": "Scegli la funzione manuale da modificare o rimuovere."
+        }
+      },
+      "manual_function": {
+        "title": "Modifica funzioni manuali",
+        "description": "Configura un pulsante di Home Assistant per una funzione nota del tuo impianto.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nome",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Indirizzo"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
+          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
+          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
+          "device_activation_item_address": "Indirizzo bus indicato nella documentazione dell’impianto. Solo cifre e #, fino a 31 caratteri."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Indirizzo luce scale",
+        "description": "Usa l’indirizzo della stazione o inserisci le due parti dell’indirizzo indicate nella documentazione dell’impianto.",
+        "data": {
+          "device_activation_mode": "Indirizzo luce scale",
+          "device_activation_stair_light_p": "Prima parte dell’indirizzo (P)",
+          "device_activation_stair_light_n": "Seconda parte dell’indirizzo (N)",
+          "stair_light_on_time": "Durata di accensione della luce scale"
+        },
+        "data_description": {
+          "device_activation_mode": "Seleziona Manuale e prosegui per inserire le due parti (da 0 a 99). L’impostazione riguarda solo la luce scale.",
+          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
+          "device_activation_stair_light_p": "Inserisci il valore P della configurazione dell’impianto (da 0 a 99).",
+          "device_activation_stair_light_n": "Inserisci il valore N della configurazione dell’impianto (da 0 a 99)."
+        }
       }
     },
     "abort": {
@@ -906,39 +898,13 @@
         }
       },
       "device_activations": {
-        "title": "Attivazioni: serrature, attuatori, luce scale",
-        "description": "Serrature e attuatori aggiuntivi dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per un apricancello. Aggiungi qui una serratura che non appartiene a nessun posto esterno; una all'indirizzo della serratura di un posto esterno è il pulsante Apri porta di quel posto esterno e gli dà il suo nome.\n\nManuali: {device_activation_count}\n\n{device_activation_items}\n\nDalla stazione (le sue serrature, i suoi attuatori e la luce scale): {station_activation_count}\n\n{station_activation_items}\n\nScegli cosa fare e invia. Le modifiche vengono prima raccolte qui; con **Termina e salva** vengono salvate e il dispositivo viene aggiornato, e solo se le sue attivazioni sono diverse.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "stair_light_on_time": "Durata di accensione della luce scale",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico: la luce scale è all'indirizzo proprio della stazione, che la stazione conosce dalla sua configurazione. Manuale imposta solo l'indirizzo della luce scale, dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "device_activation_item": {
-        "title": "Attivazione",
-        "description": "Un'attivazione dell'impianto, mostrata in Home Assistant come pulsante.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "dashboard": {
@@ -987,7 +953,7 @@
           "features": "Video e audio",
           "visitor_snapshot": "Istantanea visitatore",
           "camera_quality": "Qualità della telecamera",
-          "device_activations": "Attivazioni: serrature, attuatori, luce scale",
+          "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
           "display": "Display",
           "done": "Fatto",
@@ -998,7 +964,7 @@
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
           "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
           "camera_quality": "Dimensione, bit rate e frequenza dei fotogrammi del flusso; una modifica riavvia il dispositivo.",
-          "device_activations": "Serrature e attuatori aggiuntivi dell'impianto che Home Assistant può attivare, e l'indirizzo della luce scale.",
+          "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
           "display": "Patch display, pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
@@ -1013,7 +979,7 @@
           "features": "Video e audio",
           "visitor_snapshot": "Istantanea visitatore",
           "camera_quality": "Qualità della telecamera",
-          "device_activations": "Attivazioni: serrature, attuatori, luce scale",
+          "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
           "display": "Display",
           "done": "Fatto",
@@ -1024,7 +990,7 @@
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C100X.",
           "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
           "camera_quality": "Dimensione, bit rate e frequenza dei fotogrammi del flusso; una modifica riavvia il dispositivo.",
-          "device_activations": "Serrature e attuatori aggiuntivi dell'impianto che Home Assistant può attivare, e l'indirizzo della luce scale.",
+          "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
           "display": "Pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
@@ -1302,6 +1268,50 @@
               "tasks": "Fino a 24 elenchi; numero di attività da completare. Nessuna modifica."
             }
           }
+        }
+      },
+      "manual_functions": {
+        "title": "Modifica funzioni manuali",
+        "description": "Aggiungi, modifica o rimuovi solo le tue funzioni manuali. Qui non si modificano le voci della stazione.",
+        "data": {
+          "device_activation_flow_action": "Azione",
+          "device_activation_flow_target": "Funzione"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Scegli un’azione per le tue funzioni manuali.",
+          "device_activation_flow_target": "Scegli la funzione manuale da modificare o rimuovere."
+        }
+      },
+      "manual_function": {
+        "title": "Modifica funzioni manuali",
+        "description": "Configura un pulsante di Home Assistant per una funzione nota del tuo impianto.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nome",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Indirizzo"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
+          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
+          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
+          "device_activation_item_address": "Indirizzo bus indicato nella documentazione dell’impianto. Solo cifre e #, fino a 31 caratteri."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Indirizzo luce scale",
+        "description": "Usa l’indirizzo della stazione o inserisci le due parti dell’indirizzo indicate nella documentazione dell’impianto.",
+        "data": {
+          "device_activation_mode": "Indirizzo luce scale",
+          "device_activation_stair_light_p": "Prima parte dell’indirizzo (P)",
+          "device_activation_stair_light_n": "Seconda parte dell’indirizzo (N)",
+          "stair_light_on_time": "Durata di accensione della luce scale"
+        },
+        "data_description": {
+          "device_activation_mode": "Seleziona Manuale e prosegui per inserire le due parti (da 0 a 99). L’impostazione riguarda solo la luce scale.",
+          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
+          "device_activation_stair_light_p": "Inserisci il valore P della configurazione dell’impianto (da 0 a 99).",
+          "device_activation_stair_light_n": "Inserisci il valore N della configurazione dell’impianto (da 0 a 99)."
         }
       }
     },
@@ -2068,10 +2078,10 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Termina e salva",
-        "add": "Aggiungi un'attivazione",
-        "edit": "Modifica un'attivazione",
-        "remove": "Rimuovi un'attivazione"
+        "done": "Torna alla panoramica",
+        "add": "Aggiungi una funzione",
+        "edit": "Modifica una funzione",
+        "remove": "Rimuovi una funzione"
       }
     },
     "device_activation_item_type": {
@@ -2084,7 +2094,7 @@
     "device_activation_mode": {
       "options": {
         "automatic": "Automatico",
-        "manual": "Manuale (P e N)"
+        "manual": "Manuale"
       }
     },
     "webrtc_ice_policy": {
@@ -2115,6 +2125,37 @@
         "unavailable": "non disponibile",
         "display_failed": "applicato, ma il display è partito nello stato originale",
         "display_unsupported": "non disponibile per il display di questo dispositivo"
+      }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continua",
+        "manual": "Modifica funzioni manuali",
+        "stair_light": "Indirizzo luce scale",
+        "refresh": "Rileggi l’elenco"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Posto esterno",
+        "lock": "Serratura",
+        "actuator": "Attuatore",
+        "stair_light": "Luce scale",
+        "vde_camera": "Telecamera videocitofonica",
+        "tvcc": "Telecamera TVCC",
+        "internal_intercom": "Intercom interno",
+        "external_intercom": "Intercom esterno",
+        "ip_camera": "Telecamera IP",
+        "unnamed": "Nome non indicato",
+        "no_address": "Indirizzo bus non indicato",
+        "empty": "La stazione non segnala voci configurate.",
+        "not_seen": "Nessun posto esterno ancora rilevato sul bus.",
+        "no_manual": "Nessuna funzione manuale configurata.",
+        "unavailable": "L’elenco completo della stazione non è disponibile.",
+        "partial": "È mostrata solo una parte dell’elenco della stazione.",
+        "observed_unavailable": "Rilevamento sul bus non disponibile.",
+        "generic": "Funzione generica",
+        "scenario": "Scenario"
       }
     }
   },

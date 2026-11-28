@@ -79,7 +79,7 @@ The Classe 100X needs `3.0.0` or newer.
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Additional device activations** | Leave empty. |
+| **Devices and functions** | Review the names, functions and addresses from the station. You do not need to add detected devices manually. |
 | **Alarmo** | Leave empty. |
 
 The display pages come later, with one reboot:

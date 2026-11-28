@@ -169,7 +169,7 @@ viewer, without the station's answer, lock or light controls.
   **Door unlock**.
 - **Stair light** is a momentary button. To show how long the light is
   likely to stay on, set **Stair light on time** under **Configure >
-  Activations: locks, actuators, stair light** to match the installed timer
+  Devices and functions > Stair light address** to match the installed timer
   (1 to 3600 seconds; the default, 0, disables tracking). Each observed
   press restarts the estimate for that light's address. The card
   highlights the selected light until its timer expires. Expiry sends no
@@ -185,16 +185,20 @@ outdoor unit's lock, from the station or added by you, is that unit's
 door system (for example a gate opener) can be added as buttons of their
 own:
 
-1. Open **Configure > Activations: locks, actuators, stair light**.
-2. Choose **Add an activation**. Enter an **ID**, a **Name**, the **Type**
+1. Open **Configure > Devices and functions**. The overview shows names,
+   functions and addresses reported by the station. Looking at the list
+   does not start a camera, call an intercom or operate a lock.
+2. Choose **Edit manual functions**, then **Add an activation**. Enter an **ID**, a **Name**, the **Type**
    (**Door lock**, **Actuator** or **Stair light**) and the **Address**
    (OpenWebNet `where` value). An actuator is what the station's display
    calls "Generic"; it is pressed and released like a door lock.
-3. Choose **Finish and save**.
+3. Finish editing, then choose **Continue** on the overview.
 
-The settings list the station's own activations under **From the station**
-and yours under **Manual**. A manual activation of the same type at the same
-address replaces the station's.
+A manual activation of the same type at the same address replaces the
+station's activation. It does not replace a different function at that
+address. An entry in the overview describes the station configuration;
+it does not guarantee a playable stream or a callable intercom in HA.
+Use **Read inventory again** after changing the station configuration.
 
 **Stair light address:** **Automatic** switches the stair light at the
 station's own address, as its display does. **Manual (P and N)** sets only

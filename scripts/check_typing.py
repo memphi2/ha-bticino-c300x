@@ -49,6 +49,8 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/camera_media/ha_compat.py",
     "custom_components/bticino_c300x/camera_media/home_call_ws.py",
     "custom_components/bticino_c300x/config_schemas.py",
+    "custom_components/bticino_c300x/config_flow_inventory.py",
+    "custom_components/bticino_c300x/station_inventory.py",
     "custom_components/bticino_c300x/config_snapshots.py",
     "custom_components/bticino_c300x/config_audio.py",
     "custom_components/bticino_c300x/config_flow.py",

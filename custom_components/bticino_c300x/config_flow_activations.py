@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from .activation_address import normalize_stair_light_part
 from .config_schemas import (
     device_activation_item_schema,
-    device_activation_manage_schema,
 )
 from .const import (
     CONF_DEVICE_ACTIVATION_FLOW_ACTION,
@@ -21,7 +20,6 @@ from .const import (
     CONF_DEVICE_ACTIVATION_MODE,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
-    CONF_DEVICE_ACTIVATIONS,
     CONF_STAIR_LIGHT_ON_TIME,
     DEFAULT_STAIR_LIGHT_N,
     DEFAULT_STAIR_LIGHT_P,
@@ -32,13 +30,11 @@ from .const import (
     DEVICE_ACTIVATION_MODE_AUTO,
     DEVICE_ACTIVATION_MODE_MANUAL,
     DEVICE_ACTIVATION_MODES,
-    DOMAIN,
 )
 from .device_activations import (
     MAX_DEVICE_ACTIVATIONS,
     DeviceActivationConfigError,
     normalize_device_activations,
-    unnamed_activation_key,
 )
 from .schema_compat import vol
 from .stair_light import stair_light_seconds
@@ -61,14 +57,6 @@ class ActivationStepResult:
     items: list[dict[str, Any]]
     edit_id: str | None
     errors: dict[str, str]
-
-
-def activation_items_from_feature_data(
-    feature_data: dict[str, Any],
-) -> list[dict[str, Any]]:
-    """Return copied activation items from collected feature data."""
-
-    return list(feature_data.get(CONF_DEVICE_ACTIVATIONS, []) or [])
 
 
 def activation_settings_step(
@@ -247,30 +235,6 @@ def activation_item_limit(feature_data: dict[str, Any]) -> int:
     return MAX_DEVICE_ACTIVATIONS
 
 
-def activation_manage_form(
-    show_form: Callable[..., FlowResult],
-    *,
-    step_id: str,
-    items: list[dict[str, Any]],
-    feature_data: dict[str, Any],
-    errors: dict[str, str],
-    entry: Any = None,
-) -> FlowResult:
-    """Return the Home Assistant manage form result.
-
-    With the entry, the form also lists the station's own activations.
-    """
-
-    return show_form(
-        step_id=step_id,
-        data_schema=device_activation_manage_schema(items, feature_data),
-        errors=errors,
-        description_placeholders=activation_placeholders(
-            items, station_activation_items(entry)
-        ),
-    )
-
-
 def activation_item_form(
     show_form: Callable[..., FlowResult],
     *,
@@ -286,34 +250,6 @@ def activation_item_form(
         data_schema=device_activation_item_schema(activation_by_id(items, edit_id)),
         errors=errors,
     )
-
-
-def activation_placeholders(
-    items: list[dict[str, Any]],
-    station_items: Sequence[Mapping[str, Any]] = (),
-) -> dict[str, str]:
-    """Return display placeholders for the activation management step.
-
-    ``items`` are the ones set up here (manual), ``station_items`` the ones the
-    station knows from its own configuration.
-    """
-
-    return {
-        "device_activation_count": str(len(items)),
-        "device_activation_items": _activation_summary(items),
-        "station_activation_count": str(len(station_items)),
-        "station_activation_items": _activation_summary(station_items),
-    }
-
-
-def station_activation_items(entry: Any) -> list[Mapping[str, Any]]:
-    """The station's own activations as the loaded entry read them from the agent."""
-
-    activations = getattr(getattr(entry, "runtime_data", None), "activations", None)
-    items = activations.get("items") if isinstance(activations, Mapping) else None
-    if not isinstance(items, list):
-        return []
-    return [item for item in items if isinstance(item, Mapping) and item.get("source") == "station"]
 
 
 def activation_by_id(
@@ -350,40 +286,6 @@ def activation_remove(
     """Return items without one activation id."""
 
     return [item for item in items if item.get("id") != activation_id]
-
-
-def _activation_summary(items: Sequence[Mapping[str, Any]]) -> str:
-    # Names, ids, types and bus addresses only: the form's own text names the list.
-    if not items:
-        return "–"
-    return "\n".join(
-        "- {name} (`{id}`): {type} {address}".format(
-            id=item.get("id") or "",
-            name=_activation_name(item),
-            type=item.get("type") or "",
-            address=item.get("address") or "",
-        ).rstrip()
-        for item in items
-    )
-
-
-def _activation_name(item: Mapping[str, Any]) -> str:
-    """The item's name; one the station names nowhere as its button reads it.
-
-    That is in the language of Home Assistant, from the translations it
-    loaded for the entry; without them the item's id.
-    """
-
-    key = unnamed_activation_key(item)
-    if key is None:
-        return str(item.get("name") or "")
-    from homeassistant.core import async_get_hass_or_none
-    from homeassistant.helpers.translation import async_get_cached_translations
-
-    hass = async_get_hass_or_none()
-    texts = async_get_cached_translations(hass, hass.config.language, "entity", DOMAIN) if hass else {}
-    text = texts.get(f"component.{DOMAIN}.entity.button.{key}.name", "")
-    return text.replace("{address}", str(item["address"])) if text else str(item.get("id") or "")
 
 
 def _activation_reserved_ids(

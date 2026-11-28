@@ -92,8 +92,6 @@ class OptionsMenuSteps:
         self._connection_validated = False
         flow._connection_options = {}
         flow._feature_options = {}
-        flow._device_activations = []
-        flow._activation_edit_id = None
         flow._dashboard_options = {}
         flow._tile_form = None
         # An area opened from a submenu returns to that submenu.

@@ -19,29 +19,23 @@ def test_localized_translation_files_match_english_keys() -> None:
         assert _leaf_paths(localized) == _leaf_paths(english)
 
 
-ACTIVATIONS_HINT = {
-    "strings": ("Further door locks and actuators", "are added here"),
-    "en": ("Further door locks and actuators", "are added here"),
-    "de": ("Weitere Türschlösser und Aktoren", "legst du hier an"),
-    "fr": ("Les serrures et actionneurs supplémentaires", "s'ajoutent ici"),
-    "it": ("Serrature e attuatori aggiuntivi", "si aggiungono qui"),
-    "es": ("más cerraduras y actuadores", "Aquí se añaden"),
-}
-
-
-def test_the_activations_form_says_that_further_locks_and_actuators_are_added_there() -> None:
-    """Users looked elsewhere for a second door or a gate; the form says it is the place."""
-
+def test_devices_and_functions_has_one_name_and_the_same_groups_in_every_flow() -> None:
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
         data = _load_json(path)
-        hint = ACTIVATIONS_HINT[path.stem]
-        for area, step in (
-            ("config", "user_device_activations"), ("config", "reconfigure_device_activations"),
-            ("options", "device_activations"),
-        ):
-            description = data[area]["step"][step]["description"]
-            first = description.split("\n\n", 1)[0]
-            assert all(part in first for part in hint), (path.name, step)
+        options = data["options"]["step"]
+        overview = options["device_activations"]
+        for model in ("init", "init_c100x"):
+            assert options[model]["menu_options"]["device_activations"] == overview["title"]
+        for prefix in ("user_", "reconfigure_"):
+            assert data["config"]["step"][prefix + "device_activations"] == overview
+        for group in ("station_records", "observed_records", "manual_records"):
+            assert "{" + group + "}" in overview["description"]
+        for area in ("config", "options"):
+            stair = data[area]["step"]["stair_light_settings"]
+            assert stair["data"]["device_activation_mode"] == stair["title"]
+        if path.stem in ("en", "strings", "de"):
+            assert overview["title"] == ("Geräte und Funktionen" if path.stem == "de" else "Devices and functions")
+            assert stair["title"] == ("Treppenlicht-Adresse" if path.stem == "de" else "Stair light address")
 
 
 # Each language has one word for the station ("station", "stazione"); the

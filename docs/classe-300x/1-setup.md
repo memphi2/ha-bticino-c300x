@@ -96,7 +96,7 @@ Setup now walks through the settings. Later you find them under
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. Talking in the card does not need it. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Additional device activations** | Leave empty for now ([activations](2-use.md#door-stair-light-and-activations)). |
+| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual action](2-use.md#door-stair-light-and-activations) if needed. |
 | **Home Assistant pages on the display** | On (the default); the next step picks the pages ([station display](3-display.md)). |
 | **Alarm (Alarmo)** | Leave empty. |
 

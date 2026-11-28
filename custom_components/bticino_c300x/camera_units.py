@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -12,12 +13,16 @@ from homeassistant.helpers.entity import Entity
 
 from .call_registry import SIGNAL_CALLS_CHANGED, SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
+from .camera_media.background_tasks import CameraBackgroundTasks
+from .camera_media.ha_stream import ManagedStreamCamera
 from .const import DOMAIN
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .identity import default_unit_id, station_id_known, unit_unique_id
 from .unit_entity import async_track_outdoor_units
 from .unit_platforms import C300XUnitCamera
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @callback
@@ -65,11 +70,20 @@ def current_call_attributes(hass: HomeAssistant | None, entry: BticinoC300XConfi
     }
 
 
-class StationCallCamera(C300XEntity):
+class StationCallCamera(C300XEntity, ManagedStreamCamera):
     """Publish call changes on the indoor station's camera."""
 
     def _call_attributes(self) -> dict[str, Any]:
         return current_call_attributes(getattr(self, "hass", None), self._entry)
+
+    async def _close_ha_workers(self, tasks: CameraBackgroundTasks) -> None:
+        self._source_removed = True
+        await tasks.close()
+        try:
+            await super().async_will_remove_from_hass()
+        except Exception as err:
+            # Still release the agent and its WebRTC sessions after a failed join.
+            _LOGGER.warning("HA camera stream cleanup failed (%s)", type(err).__name__)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

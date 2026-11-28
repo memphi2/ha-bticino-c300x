@@ -19,6 +19,7 @@ from .agent_contracts import OutdoorUnit
 from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
 from .camera_media.ha_compat import CameraEntityFeature
+from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
@@ -215,7 +216,9 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         self._last_source = source
         if self.stream is not None:
             stream, self.stream = self.stream, None
-            self._entry.async_create_background_task(self.hass, stream.stop(), f"stop_unit_stream_{self.unit_id}")
+            self._entry.async_create_background_task(
+                self.hass, async_stop_retired_stream(stream), f"stop_unit_stream_{self.unit_id}",
+            )
         return True
 
     @callback

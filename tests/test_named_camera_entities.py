@@ -1,6 +1,7 @@
 """Standalone cameras come only from this station's executable named catalog."""
 
 import asyncio
+from contextlib import suppress
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -268,10 +269,8 @@ def test_online_agent_restart_invalidates_catalog_and_supersedes_an_old_read(tmp
         async def read(*_):
             if not old_started.is_set():
                 old_started.set()
-                try:
+                with suppress(asyncio.CancelledError):
                     await release.wait()
-                except asyncio.CancelledError:
-                    pass
                 return {"ok": True, "items": [TVCC]}
             new_started.set()
             await release.wait()

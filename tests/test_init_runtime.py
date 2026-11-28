@@ -186,9 +186,10 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
     snapshot_runtime_boundary,
 ) -> None:
     calls: list[str] = []
-    from homeassistant.helpers import aiohttp_client, dispatcher
+    from homeassistant.helpers import aiohttp_client, dispatcher, entity_registry
 
     monkeypatch.setattr(aiohttp_client, "async_get_clientsession", lambda _hass: "session")
+    monkeypatch.setattr(entity_registry, "async_get", lambda _hass: SimpleNamespace(async_get_entity_id=lambda *_: None))
     signals = []
     monkeypatch.setattr(
         dispatcher, "async_dispatcher_send", lambda *args: signals.append(args)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from typing import Any
 
 from homeassistant.components.stream import CONF_RTSP_TRANSPORT
@@ -28,13 +27,12 @@ _LOGGER = logging.getLogger(__name__)
 @callback
 def track_named_cameras(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, add: AddEntitiesCallback,
-    mark_multiple_sources: Callable[[], None] | None,
 ) -> None:
     """Start independent catalog discovery without delaying platform setup."""
     if (not station_id_known(entry) or not entry_video_enabled(entry)
             or entry.runtime_data.capabilities.get("unit_stream") is not True):
         return
-    catalog = _Catalog(hass, entry, add, mark_multiple_sources)
+    catalog = _Catalog(hass, entry, add)
     entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONNECTION_STATE_CHANGED, catalog.connection_changed))
     entry.async_on_unload(catalog.close)
     catalog.refresh()
@@ -45,13 +43,11 @@ class _Catalog:
 
     def __init__(
         self, hass: HomeAssistant, entry: BticinoC300XConfigEntry, add: AddEntitiesCallback,
-        mark_multiple_sources: Callable[[], None] | None,
     ) -> None:
         self.hass = hass
         self.entry = entry
         self._runtime = entry.runtime_data
         self._add = add
-        self._mark_multiple = mark_multiple_sources
         self._entities: dict[str, _NamedCamera] = {}
         self._task: asyncio.Task[None] | None = None
         self._closed = False
@@ -111,9 +107,6 @@ class _Catalog:
         if new:
             self._entities.update(new)
             self._add(new.values())
-        if sources and self._mark_multiple is not None:
-            self._mark_multiple()
-            self._mark_multiple = None
 
 
 class _NamedCamera(ScopedSourceCamera):

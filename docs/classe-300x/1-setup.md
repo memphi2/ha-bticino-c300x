@@ -148,11 +148,11 @@ The repair writes only to storage-mode dashboards. For manual setup:
 
 1. Open a dashboard, switch it to edit mode and choose **Add card**.
 2. Choose **BTicino Doorbell Call Card**.
-3. Select the **Doorbell camera**; it is on the device of the default outdoor
-   unit. Keep the mode **Doorstation + Home Call** and leave **Pinned
+3. Select the **Doorbell camera** on the indoor station. Keep the mode
+   **Doorstation + Home Call** and leave **Pinned
    entrance** unset for the station card. For a second card dedicated to
    one entrance, select its name under **Pinned entrance** or choose the
-   additional unit's own **Camera** entity. For a YAML dashboard, use
+   outdoor unit's own **Camera** entity. For a YAML dashboard, use
    `type: custom:c300x-doorbell-call-card` and set `entity` to the actual
    camera entity ID from your device page.
 

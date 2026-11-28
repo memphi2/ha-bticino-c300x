@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=5f8031cfc75f1fe6";
+} from "./c300x-entity-resolver.js?v=201b3be554205c1a";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -20,42 +20,48 @@ function stationCameras(hass, config) {
   const anchor = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
   const station = c300xStationDeviceId(hass, anchor);
   const entryId = c300xEntryId(hass, config, anchor);
-  if (!station || !entryId || !(config?.entity || config?.entry_id)) return [];
-  return Object.entries(hass.entities).flatMap(([id, e]) => {
-    if (!id.startsWith("camera.") || e.platform !== C300X_PLATFORM
-      || ![C300X_CAMERA_KEY, "unit_camera"].includes(e.translation_key)
-      || hass.devices?.[e.device_id]?.via_device_id !== station
-      || c300xEntryId(hass, config, id) !== entryId) return [];
-    return [{id, device: e.device_id, main: e.translation_key === C300X_CAMERA_KEY}];
-  });
+  if (!station || !entryId || !(config?.entity || config?.entry_id)) return null;
+  const mains = [], fixed = [];
+  for (const [id, e] of Object.entries(hass.entities)) {
+    if (!id.startsWith("camera.") || e.platform !== C300X_PLATFORM || c300xEntryId(hass, config, id) !== entryId) continue;
+    if (e.translation_key === C300X_CAMERA_KEY && e.device_id === station) mains.push(id);
+    if (e.translation_key === "unit_camera" && e.device_id !== station && hass.devices?.[e.device_id]?.via_device_id === station) {
+      fixed.push({id, device: e.device_id});
+    }
+  }
+  if (mains.length !== 1 || (anchor !== mains[0] && !fixed.some(c => c.id === anchor))) return null;
+  return {mediaId: mains[0], fixed, anchor};
 }
 
 export function stationMediaId(hass, config) {
-  const mains = stationCameras(hass, config).filter(u => u.main);
-  return mains.length === 1 ? mains[0].id : "";
+  return stationCameras(hass, config)?.mediaId || "";
 }
 
-export function stationUnits(hass, config, read = id => hass.states?.[id]) {
-  return stationCameras(hass, config).flatMap(camera => {
+function fixedUnits(cameras, read) {
+  const unitCounts = new Map(), deviceCounts = new Map();
+  const units = cameras.flatMap(camera => {
+    deviceCounts.set(camera.device, (deviceCounts.get(camera.device) || 0) + 1);
     const attrs = read(camera.id)?.attributes;
-    const unit = camera.main ? attrs?.default_unit : attrs?.unit_id;
-    return validUnit(unit) ? [{...camera, unit, name: attrs.friendly_name || camera.id}] : [];
+    const unit = attrs?.unit_id;
+    if (!validUnit(unit)) return [];
+    unitCounts.set(unit, (unitCounts.get(unit) || 0) + 1);
+    return [{...camera, unit, name: attrs.friendly_name || camera.id}];
   });
+  return units.filter(u => unitCounts.get(u.unit) === 1 && deviceCounts.get(u.device) === 1);
+}
+
+export function stationUnits(hass, config) {
+  return fixedUnits(stationCameras(hass, config)?.fixed || [], id => hass.states?.[id]);
 }
 
 export function unitRoute(card, config = card._config) {
   const h = card._hass;
-  const units = stationUnits(h, config, id => card._entitySnapshot(id));
-  const mains = units.filter(u => u.main);
-  const anchor = units.find(u => u.id === c300xResolveEntity(h, config, "camera", C300X_CAMERA_KEY));
-  if (mains.length !== 1 || !anchor || (!anchor.main && config.unit_id != null && config.unit_id !== anchor.unit)) return null;
-  const matches = units.filter(u => u.unit === (config.unit_id ?? anchor.unit));
-  // A default entrance may have both a station-following and a fixed camera.
-  const fixed = matches.filter(u => !u.main);
-  const u = fixed[0] || matches[0];
-  if (!u || fixed.length > 1 || matches.some(m => m.device !== u.device)
-    || units.some(m => m.device === u.device && m.unit !== u.unit)) return null;
-  const mediaId = mains[0].id;
+  const cameras = stationCameras(h, config);
+  if (!cameras) return null;
+  const {mediaId, fixed, anchor} = cameras;
+  const units = fixedUnits(fixed, id => card._entitySnapshot(id));
+  const u = units.find(unit => anchor === mediaId ? unit.unit === config.unit_id : unit.id === anchor);
+  if (!u || (config.unit_id != null && u.unit !== config.unit_id)) return null;
   const media = card._entitySnapshot(mediaId);
   const attrs = media?.attributes || {};
   const state = card._entitySnapshot(u.id);
@@ -83,17 +89,16 @@ export function unitRoute(card, config = card._config) {
     mediaId, cameraId: u.id, deviceId: u.device, unit: u.unit, callId: attrs.call_id, station: c300xStationDeviceId(h, mediaId),
     entryId: c300xEntryId(h, config, mediaId),
   } : null;
-  // The default media camera follows any caller; it is not a unit-specific still.
-  const image = !u.main && (ring || view) ? state : h.states[related("image", "last_visitor")];
+  const image = ring || view ? state : h.states[related("image", "last_visitor")];
   const features = state?.attributes?.supported_features;
   const onDemand = ready && attrs.video_owner === "agent"
     && ["on_demand_starting", "on_demand_active"].includes(attrs.media_state)
     && (exact && attrs.call_kind === "view" && attrs.call_state === "viewing"
       || (!attrs.call_id && !attrs.call_kind && !attrs.call_state));
-  const stream = !u.main && (idle || onDemand) && h.connected !== false
+  const stream = (idle || onDemand) && h.connected !== false
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: c300xEntryId(h, config, mediaId)} : null;
-  return {attrs, mediaId, fixedId: !u.main && u.id, door, action, stream, title: u.name, image: image?.attributes?.entity_picture || "",
+  return {attrs, mediaId, fixedId: u.id, door, action, stream, title: u.name, image: image?.attributes?.entity_picture || "",
     imageState: image?.last_updated, status: idle ? "idle" : ready ? "busy" : "unavailable"};
 }

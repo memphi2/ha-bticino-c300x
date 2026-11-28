@@ -40,7 +40,7 @@ class _Station:
         self.data = {"station_id": station_id, "agent_host": station_id, "video_enabled": True, "video_port": 8554}
         self.options = {}
         self.runtime_data = SimpleNamespace(
-            api=_Api(), capabilities={"unit_stream": flag, "doorbell_video": True},
+            api=_Api(), capabilities={"unit_stream": flag, "doorbell_video": False},
             connection_state=SimpleNamespace(available=True),
         )
         self.tasks = []
@@ -58,14 +58,7 @@ class _Station:
         await asyncio.gather(*self.tasks)
 
 
-@pytest.fixture
-def multiple(monkeypatch):
-    mark = Mock()
-    monkeypatch.setattr(camera, "async_add_unit_cameras", lambda *args: mark)
-    return mark
-
-
-def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(tmp_path, multiple):
+def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(tmp_path):
     async def run():
         hass = HomeAssistant(str(tmp_path))
         entry = _Station()
@@ -83,11 +76,9 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
         entities = []
         await asyncio.wait_for(camera.async_setup_entry(hass, entry, entities.extend), 1)
         assert not entities
-        multiple.assert_not_called()
         release.set()
         await entry.settle()
         assert len(entities) == 2
-        multiple.assert_called_once_with()
         for entity, item in zip(entities, [TVCC, VDE], strict=True):
             assert entity.available
             assert entity.name == item["name"]
@@ -106,21 +97,20 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
 
 
 @pytest.mark.parametrize("flag", [None, False, 1, "true", {"supported": True}])
-def test_no_catalog_request_without_literal_transport(tmp_path, multiple, flag):
+def test_no_catalog_request_without_literal_transport(tmp_path, flag):
     async def run():
         entry = _Station(flag=flag)
         added = []
         await camera.async_setup_entry(HomeAssistant(str(tmp_path)), entry, added.extend)
         await entry.settle()
         assert not added
-        multiple.assert_not_called()
         entry.runtime_data.api._request_json.assert_not_awaited()
 
     asyncio.run(run())
 
 
 @pytest.mark.parametrize("error", [C300XAgentApiUnsupportedError, C300XAgentApiResponseError])
-def test_missing_catalog_does_not_invent_a_source_or_change_unit_setup(tmp_path, multiple, error):
+def test_missing_catalog_does_not_invent_a_source_or_change_unit_setup(tmp_path, error):
     async def run():
         entry = _Station()
         read = entry.runtime_data.api._request_json
@@ -130,12 +120,11 @@ def test_missing_catalog_does_not_invent_a_source_or_change_unit_setup(tmp_path,
         await entry.settle()
         read.assert_awaited_once_with("GET", "/api/v1/cameras")
         assert not added
-        multiple.assert_not_called()
 
     asyncio.run(run())
 
 
-def test_two_stations_one_removed_source_and_reconnect(tmp_path, multiple):
+def test_two_stations_one_removed_source_and_reconnect(tmp_path):
     async def run():
         hass = HomeAssistant(str(tmp_path))
         front, back = _Station(), _Station("back")
@@ -170,7 +159,6 @@ def test_two_stations_one_removed_source_and_reconnect(tmp_path, multiple):
         assert len(a) == 2
         assert a[0].available and not a[1].available
         assert read.await_count == 3
-        assert multiple.call_count == 2
         back.runtime_data.capabilities["unit_stream"] = 1
         assert await b[0].stream_source() is None
         back.runtime_data.api._request_json.assert_awaited_once()
@@ -178,7 +166,7 @@ def test_two_stations_one_removed_source_and_reconnect(tmp_path, multiple):
     asyncio.run(run())
 
 
-def test_failed_catalog_and_ineligible_source_clear_previous_view(tmp_path, multiple):
+def test_failed_catalog_and_ineligible_source_clear_previous_view(tmp_path):
     async def run():
         entry = _Station()
         entities = []
@@ -193,12 +181,11 @@ def test_failed_catalog_and_ineligible_source_clear_previous_view(tmp_path, mult
         await entities[1].async_update()
         assert all(not entity.available for entity in entities)
         assert await entities[1].stream_source() is None
-        multiple.assert_called_once_with()
 
     asyncio.run(run())
 
 
-def test_catalog_finishing_after_unload_cannot_add_entities(tmp_path, multiple):
+def test_catalog_finishing_after_unload_cannot_add_entities(tmp_path):
     async def run():
         entry = _Station()
         started = asyncio.Event()
@@ -219,12 +206,11 @@ def test_catalog_finishing_after_unload_cannot_add_entities(tmp_path, multiple):
             cancel()
         await entry.settle()
         assert not entities
-        multiple.assert_not_called()
 
     asyncio.run(run())
 
 
-def test_first_named_source_adds_one_fixed_default_camera(tmp_path, monkeypatch):
+def test_named_sources_do_not_duplicate_the_fixed_default_camera(tmp_path, monkeypatch):
     from custom_components.bticino_c300x import unit_entity
     from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
     from custom_components.bticino_c300x.call_registry import C300XCallRegistry
@@ -236,12 +222,14 @@ def test_first_named_source_adds_one_fixed_default_camera(tmp_path, monkeypatch)
         hass = HomeAssistant(str(tmp_path))
         entry = _Station()
         entry.runtime_data.calls = registry = C300XCallRegistry()
+        entry.runtime_data.capabilities["doorbell_video"] = True
         registry.set_units(normalize_outdoor_units({
             "default_unit": "20", "units": [{"id": "20", "where": "20", "default": True}],
         }))
         entities = []
         await camera.async_setup_entry(hass, entry, entities.extend)
-        assert len(entities) == 1 and isinstance(entities[0], camera.C300XDoorbellCamera)
+        assert len(entities) == 2 and isinstance(entities[0], camera.C300XDoorbellCamera)
+        assert entities[1].unit_id == "20"
         await entry.settle()
         named = [e for e in entities if e.unique_id.startswith("front_camera_")]
         assert len(named) == 2
@@ -252,7 +240,7 @@ def test_first_named_source_adds_one_fixed_default_camera(tmp_path, monkeypatch)
     asyncio.run(run())
 
 
-def test_catalog_removal_unregisters_only_that_cameras_provider(tmp_path, multiple, monkeypatch):
+def test_catalog_removal_unregisters_only_that_cameras_provider(tmp_path, monkeypatch):
     from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 
     async def run():

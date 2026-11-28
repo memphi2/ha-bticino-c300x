@@ -285,6 +285,8 @@ def test_camera_setup_entry_adds_entity_only_when_capability_is_supported(monkey
         CONF_OUTDOOR_UNITS,
         CONF_STATION_ID,
     )
+    from custom_components.bticino_c300x.entity import station_device_fields
+    from custom_components.bticino_c300x.unit_entity import DeviceInfo
 
     units = {"default_unit": "20", "units": [
         {"id": "20", "where": "20", "default": True}, {"id": "21", "where": "21"},
@@ -308,19 +310,20 @@ def test_camera_setup_entry_adds_entity_only_when_capability_is_supported(monkey
             entries[supported] = added
 
         assert entries[False] == []
-        # The media camera comes with the default unit, a plain camera with every other.
-        media, other = entries[True]
+        media, front, other = entries[True]
         assert isinstance(media, C300XDoorbellCamera)
-        assert not isinstance(other, C300XDoorbellCamera)
+        assert [front.unit_id, other.unit_id] == ["20", "21"]
+        assert media.device_info == DeviceInfo(**station_device_fields(entry))
+        assert front.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:20")})
         assert media.unique_id == "c300x-0123456789ab_doorbell_camera"
 
-        # Before the station named its units there is no media camera.
+        # The indoor station does not need an outdoor inventory to exist.
         empty = _FakeEntry(data={CONF_STATION_ID: "c300x-0123456789ab"})
         empty.runtime_data.capabilities = {"doorbell_video": {"supported": True}}
         empty.runtime_data.calls = C300XCallRegistry()
         added = []
         await async_setup_entry(SimpleNamespace(data={}), empty, added.extend)  # type: ignore[arg-type]
-        assert added == []
+        assert [entity.unique_id for entity in added] == [media.unique_id]
 
     asyncio.run(_run())
 

@@ -30,7 +30,8 @@ export async function checkRingEndStart(page) {
             };
             const audio = new AudioContext();
             const stream = audio.createMediaStreamDestination().stream;
-            const state = media_state => ({ state: "idle", attributes: {
+            const state = (media_state, call_id = "abcd1234-1") => ({ state: "idle", attributes: {
+              call_id: media_state === "idle" ? null : call_id,
               media_state, media_primary_action: media_state === "idle" ? "start_stream" : "answer_ring",
             } });
             lab.hass.states[lab.camera] = state(mode.startsWith("notification") ? "ring_active" : "ring_pending");
@@ -52,7 +53,7 @@ export async function checkRingEndStart(page) {
             };
             deliver(state("idle"));
             const invalidatedAtEnd = card._mediaGeneration > generation;
-            if (nextRing) deliver(state("ring_pending"));
+            if (nextRing) deliver(state("ring_pending", "abcd1234-2"));
             if (mode === "answer_http") {
               if (reject) failAnswer(new Error("late answer failure"));
               else answer();
@@ -96,6 +97,7 @@ export async function checkRingEndStart(page) {
       if (mode === "answer_http") lab.hass.callService = () => new Promise(resolve => { answer = resolve; });
       const setState = media_state => {
         lab.hass.states[lab.camera] = { state: "idle", attributes: {
+          call_id: media_state === "idle" ? null : "abcd1234-1",
           media_state, media_primary_action: media_state === "idle" ? "start_stream" : "answer_ring",
         } };
         card.hass = { ...lab.hass };

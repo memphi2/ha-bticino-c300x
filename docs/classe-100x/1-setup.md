@@ -101,9 +101,9 @@ uncheck it to add only the station card. One station card can handle calls
 from all entrances.
 
 For manual setup, add the **BTicino Doorbell Call Card** and select the
-**Doorbell camera** on the default outdoor unit. Leave **Pinned entrance**
+**Doorbell camera** on the indoor station. Leave **Pinned entrance**
 unset for calls; choose an entrance on a separate card for its own door
-and still image. The repair does not edit YAML dashboards.
+and fixed view. The repair does not edit YAML dashboards.
 See [manual setup](../classe-300x/1-setup.md#add-the-card) and
 [what a pinned card shows](../classe-300x/2-use.md#pinned-entrances).
 

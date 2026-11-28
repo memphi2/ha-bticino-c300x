@@ -10,11 +10,14 @@
   call controls only when that entrance is the confirmed caller. Answer
   and hang up apply to the displayed call; opening the door requires a
   confirmed entrance.
-- Open a specific entrance or configured VDE/TVCC camera in its own Home
-  Assistant camera view, without switching to another entrance's picture.
-  The station camera still follows calls. Ring once at each unlisted
-  entrance before setting up cards; Repairs offers card setup again if
-  another entrance is discovered later.
+- Find **Doorbell camera** on the indoor station instead of the default
+  outdoor unit. It keeps its entity ID, follows the entrance that rings,
+  and shows the default entrance when you start video without a ring.
+  For a fixed view, open **Camera** on the outdoor unit. Stations that
+  support entrance-specific video offer this choice even with one entrance.
+  Configured VDE/TVCC cameras can also have their own views.
+- Ring once at each unlisted entrance before setting up cards; Repairs
+  offers card setup again if another entrance is discovered later.
 - Optionally show the stair light as on for a configured time after a bus
   command. This is a timer, not feedback from the lamp; it is off by default.
 - Ringtone volume changes from Home Assistant now require confirmation from

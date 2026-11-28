@@ -2012,8 +2012,8 @@
       }
     },
     "outdoor_units_breaking_change": {
-      "title": "Doorbell and door button now under the outdoor unit",
-      "description": "The doorbell camera, ring event and door button for {entry_title} are now on the default outdoor unit’s device page. These three entities keep their IDs and history.\n\n1. Open the default outdoor unit under your station in Home Assistant.\n2. Check affected automations and blueprints. Reselect the unit’s ring event where needed, and use the [3.1 migration guide](https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md) to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+      "title": "Ring event and door button on the default outdoor unit",
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open the default outdoor unit in Home Assistant.\n2. Check your automations and blueprints. Reselect the unit’s ring event where needed. Use the [3.1 migration guide](https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md) to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {

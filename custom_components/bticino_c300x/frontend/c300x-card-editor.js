@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=5f8031cfc75f1fe6";
+} from "./c300x-translations.js?v=201b3be554205c1a";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,9 +10,9 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=5f8031cfc75f1fe6";
+} from "./c300x-entity-resolver.js?v=201b3be554205c1a";
 
-import { stationUnits } from "./c300x-unit-route.js?v=5f8031cfc75f1fe6";
+import { stationUnits } from "./c300x-unit-route.js?v=201b3be554205c1a";
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 
@@ -126,7 +126,7 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         selector: { entity_name: {} },
         context: { entity: "entity" },
       },
-      ...(units.length > 1 || this._config.unit_id != null ? [{
+      ...(units.length > 0 || this._config.unit_id != null ? [{
         name: "unit_id", selector: {select: {mode: "dropdown", options: units}},
       }] : []),
       {
@@ -251,8 +251,7 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
     const entity = c300xResolveEntity(this._hass, this._config, "camera", C300X_CAMERA_KEY);
     if (this._hass?.entities?.[entity]?.translation_key !== C300X_CAMERA_KEY) return [];
     const units = stationUnits(this._hass, {...this._config, entity});
-    return units.filter(u => units.filter(other => u.unit === other.unit).length === 1)
-      .map(u => ({value: u.unit, label: u.name}));
+    return units.map(u => ({value: u.unit, label: u.name}));
   }
 }
 

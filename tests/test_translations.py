@@ -965,13 +965,23 @@ _MIGRATION_PRESERVES = {
     "fr": "Ces trois entités conservent leurs identifiants et leur historique.",
     "it": "Queste tre entità mantengono i propri ID e la cronologia.",
 }
+_MIGRATION_CAMERA_LOCATION = {
+    "strings": "on the indoor station", "en": "on the indoor station", "de": "bei der Station",
+    "es": "en la estación", "fr": "sur la station", "it": "nella stazione",
+}
 
 
 def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() -> None:
     for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
-        issue = _load_json(path)["issues"]["outdoor_units_breaking_change"]
+        data = _load_json(path)
+        issue = data["issues"]["outdoor_units_breaking_change"]
         text = issue["description"]
         intro, steps = text.split("\n\n", 1)
+        camera = data["entity"]["camera"]["doorbell_camera"]["name"].casefold()
+        outdoor, _, rest = intro.partition(". ")
+        assert camera not in outdoor.casefold(), path.name
+        assert any(camera in sentence.casefold() and _MIGRATION_CAMERA_LOCATION[path.stem] in sentence
+                   for sentence in rest.split(". ")), path.name
         assert set(re.findall(r"\{(\w+)\}", text)) == {"entry_title"}, path.name
         assert _MIGRATION_PRESERVES[path.stem] in intro, path.name
         assert re.findall(r"(?m)^(\d+)\. ", steps) == ["1", "2", "3"], path.name
@@ -979,7 +989,7 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
         assert re.findall(r"\[[^\]]+\]\((https://[^)]+)\)", text) == [_MIGRATION_GUIDE_URL], path.name
         assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
     german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
-    assert german["title"] == "Klingel und Türöffner jetzt bei der Außenstelle"
+    assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"
 
 
 def test_the_migration_guide_preserves_concrete_replacements() -> None:
@@ -1010,6 +1020,7 @@ def test_the_migration_guide_preserves_concrete_replacements() -> None:
     ):
         assert any(old in before and new in after for before, after in mappings), (old, new)
     assert "These three entities keep their IDs and history." in normalized.replace("**", "")
+    assert "**Doorbell camera** on the indoor station" in normalized
     assert "will no longer fire" in normalized
     assert "`event_key: doorbell_pressed` with `event_type: doorbell_pressed`" in normalized
     assert "event_data:\n      event_type: doorbell_pressed" in text

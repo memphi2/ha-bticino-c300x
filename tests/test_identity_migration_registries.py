@@ -67,14 +67,14 @@ def test_a_2x_entry_moves_to_the_station_and_its_default_unit(tmp_path: Path) ->
             unit = devices.async_get_device_by_identifier((DOMAIN, f"{OLD}:unit:20"), entry.entry_id)
             assert unit is not None and unit.via_device_id == station.id
             assert station.id == devices.async_get_device_by_identifier((DOMAIN, OLD), entry.entry_id).id
-            # The media camera stays the station's camera, on the default unit's device.
+            # The station camera keeps its registry entry on the indoor station.
             assert (entities.async_get(camera).unique_id, entities.async_get(camera).device_id) == (
-                f"{OLD}_doorbell_camera", unit.id)
+                f"{OLD}_doorbell_camera", station.id)
             assert entities.async_get(door).unique_id == f"{OLD}_unit_20_door"
             assert (entities.async_get(mute).unique_id, entities.async_get(mute).device_id) == (
                 f"{OLD}_ringer_mute", station.id)
             assert entities.async_get(state) is None
-            assert result == {"moved": [camera, door], "removed": [state]}
+            assert result == {"moved": [door], "removed": [state]}
             assert (entry.version, entry.data[CONF_STATION_ID]) == (identity_migration.ENTRY_VERSION, OLD)
         finally:
             await hass.async_stop(force=True)
@@ -98,7 +98,7 @@ def test_a_new_station_id_takes_the_unit_devices_and_entities_along(tmp_path: Pa
                 )
                 for unit_id in ("20", "21")
             }
-            camera = _register(entities, entry, units["20"], "camera", f"{OLD}_doorbell_camera")
+            camera = _register(entities, entry, station, "camera", f"{OLD}_doorbell_camera")
             side = _register(entities, entry, units["21"], "button", f"{OLD}_unit_21_door")
             mute = _register(entities, entry, station, "switch", f"{OLD}_ringer_mute")
             assert identity_migration.identity_migration_needed(entry, NEW)
@@ -109,7 +109,7 @@ def test_a_new_station_id_takes_the_unit_devices_and_entities_along(tmp_path: Pa
                     assert devices.async_get(device.id).identifiers == {(DOMAIN, f"{NEW}:unit:{unit_id}")}
                 assert devices.async_get(station.id).identifiers == {(DOMAIN, NEW)}
                 assert entities.async_get(camera).unique_id == f"{NEW}_doorbell_camera"
-                assert entities.async_get(camera).device_id == units["20"].id
+                assert entities.async_get(camera).device_id == station.id
                 assert entities.async_get(side).unique_id == f"{NEW}_unit_21_door"
                 assert entities.async_get(mute).unique_id == f"{NEW}_ringer_mute"
                 assert len(dr.async_entries_for_config_entry(devices, entry.entry_id)) == 3
@@ -190,6 +190,7 @@ def test_only_an_entry_from_before_3_1_gets_the_breaking_change_repair(tmp_path:
                 station = dr.async_get(hass).async_get_or_create(
                     config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)})
                 camera = _register(er.async_get(hass), entry, station, "camera", f"{entry.entry_id}_doorbell_camera")
+                _register(er.async_get(hass), entry, station, "button", f"{entry.entry_id}_door_unlock")
                 entry.runtime_data = SimpleNamespace(calls=C300XCallRegistry(), api=Api(), capabilities=capabilities)
                 manager = SimpleNamespace(
                     hass=hass, entry=entry, capabilities=capabilities,
@@ -285,6 +286,7 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
                 config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{OLD}:unit:20_2")}, via_device_id=station.id,
             )
             door = _register(entities, entry, orphan, "button", f"{OLD}_unit_20_2_door")
+            media = _register(entities, entry, orphan, "camera", f"{OLD}_doorbell_camera")
             capabilities = {"calls": True, "outdoor_units": True}
             entry.runtime_data = SimpleNamespace(calls=C300XCallRegistry(), api=Api(), capabilities=capabilities)
             manager = SimpleNamespace(
@@ -296,6 +298,7 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
 
             assert devices.async_get(orphan.id) is None
             assert entities.async_get(door) is None
+            assert entities.async_get(media).device_id == station.id
         finally:
             await hass.async_stop(force=True)
 
@@ -304,7 +307,7 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
 
 @pytest.mark.parametrize("online", [True, False])
 def test_setup_keeps_the_new_default_units_fixed_camera(tmp_path: Path, online: bool) -> None:
-    # Changing the default moves the call-following camera, not the camera pinned to 21.
+    # Upgrade a previously registered, user-disabled call camera even offline.
     from types import SimpleNamespace
 
     from custom_components.bticino_c300x._api_calls import normalize_calls
@@ -344,6 +347,7 @@ def test_setup_keeps_the_new_default_units_fixed_camera(tmp_path: Path, online: 
                 for unit_id in ("20", "21")
             }
             media = _register(entities, entry, units["20"], "camera", f"{OLD}_doorbell_camera")
+            entities.async_update_entity(media, disabled_by=er.RegistryEntryDisabler.USER, name="My call")
             old_still = _register(entities, entry, units["21"], "camera", f"{OLD}_unit_21_camera")
             capabilities = {"calls": True, "outdoor_units": True}
             entry.runtime_data = SimpleNamespace(calls=C300XCallRegistry(), api=Api(), capabilities=capabilities)
@@ -355,8 +359,10 @@ def test_setup_keeps_the_new_default_units_fixed_camera(tmp_path: Path, online: 
             await C300XRuntimeManager.async_sync_calls(manager)  # type: ignore[arg-type]
 
             assert entry.runtime_data.calls.default_unit == "21"
-            assert entities.async_get(old_still) is not None
-            assert entities.async_get(media) is not None
+            assert entities.async_get(old_still).device_id == units["21"].id
+            migrated = entities.async_get(media)
+            assert migrated.device_id == station.id and migrated.unique_id == f"{OLD}_doorbell_camera"
+            assert migrated.name == "My call" and migrated.disabled_by is er.RegistryEntryDisabler.USER
         finally:
             await hass.async_stop(force=True)
 

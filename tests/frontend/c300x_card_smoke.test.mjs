@@ -239,7 +239,6 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
   const media = "camera.bticino_c300x_doorbell_camera";
   h.devices.front = {config_entry_id: "entry-1", via_device_id: "device-1"};
   h.devices.side = {...h.devices.front};
-  h.entities[media].device_id = "front";
   h.entities["camera.side"] = {platform: "bticino_c300x", device_id: "side", translation_key: "unit_camera"};
   h.entities["button.side"] = {...h.entities["camera.side"], translation_key: "door"};
   h.states["camera.side"] = {state: "idle", attributes: {friendly_name: "Side", unit_id: "22", entity_picture: "/api/camera_proxy/camera.side"}};
@@ -282,6 +281,16 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
     assert.equal(card._sourceRole(), "media");
     Object.assign(attrs, {call_state: "answered", media_state: "ring_active", media_primary_action: "hangup"});
     card.hass = h;
+    for (const wrongDevice of [h.entities[media].device_id, "front"]) {
+      h.entities["button.side"].device_id = wrongDevice;
+      await card._doorButtonEl.dispatch("click");
+      card.hass = h;
+      assert.equal(card._doorButtonEl.disabled, true, "handoff cannot adopt a door moved off the caller's device");
+      assert.deepEqual(calls, []);
+    }
+    h.entities["button.side"].device_id = "side";
+    card.hass = h;
+    assert.equal(card._doorButtonEl.disabled, false);
     assert.equal(card._actionButtonEl.title, "Hang Up");
     await card._actionButtonEl.dispatch("click");
     assert.deepEqual(calls.splice(0), [["bticino_c300x", "hangup_call", {device_id: "side", call_id: "aabbccdd-1"}]]);
@@ -314,7 +323,6 @@ test("a newer subscription snapshot controls routing across stale hass updates a
       h.entities["button."+d] = {platform: "bticino_c300x", translation_key: "door", device_id: d};
       h.states["button."+d] = {state: "unknown", attributes: {unit_id: unit}};
     }
-    h.entities[media].device_id = "front";
     h.entities["camera.side"] = {...h.entities["button.side"], translation_key: "unit_camera"};
     h.states["camera.side"] = {state: "idle", attributes: {unit_id: "21"}};
     const ring = {...foot, last_updated: "2026-11-28T10:00:00.000002+00:00",
@@ -356,7 +364,8 @@ test("a camera removed from hass cannot press its cached idle door", async () =>
   const h = fakeHass();
   const id = "camera.bticino_c300x_doorbell_camera";
   h.states[id].attributes.door_entity_id = "button.front";
-  h.entities["button.front"] = {...h.entities[id], translation_key: "door"};
+  h.devices.front = {config_entry_id: "entry-1", via_device_id: "device-1"};
+  h.entities["button.front"] = {...h.entities[id], translation_key: "door", device_id: "front"};
   h.states["button.front"] = {state: "unknown", attributes: {}};
   const calls = [];
   h.callService = async (...args) => calls.push(args);
@@ -378,7 +387,6 @@ function pinFixture() {
   const h = fakeHass();
   const attrs = h.states[stationCamera].attributes;
   attrs.default_unit = "20";
-  h.entities[stationCamera].device_id = "front";
   const calls = [], ws = [];
   for (const [unit, name] of [["20", "front"], ["21", "garten"], ["22", "garage"]]) {
     h.devices[name] = {config_entry_id: "entry-1", via_device_id: "device-1"};
@@ -402,8 +410,10 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, calls, ws} = pinFixture();
   try {
-    for (const [entity, unit] of [["camera.garten_camera", "21"], [stationCamera, "22"], ["camera.front_camera", "20"]]) {
-      const id = unit === "22" ? "camera.garage_camera" : entity;
+    for (const [entity, unit, id] of [
+      ["camera.garten_camera", "21", "camera.garten_camera"], [stationCamera, "22", "camera.garage_camera"],
+      ["camera.front_camera", "20", "camera.front_camera"], [stationCamera, "20", "camera.front_camera"],
+    ]) {
       card.setConfig({entity, unit_id: unit});
       card.hass = h;
       assert.equal(card._secondaryEl.textContent, "Idle", "poster is not activity");
@@ -428,6 +438,44 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.equal(card._actionButtonEl.title, "Stream");
     }
     assert.deepEqual(calls, []);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("default pin never substitutes the indoor station for a missing outdoor camera", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?single-pin");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  const attrs = h.states[stationCamera].attributes;
+  Object.assign(attrs, {default_unit: "20", supported_features: 2, door_entity_id: "button.front"});
+  h.devices.front = {config_entry_id: "entry-1", via_device_id: "device-1"};
+  h.entities["button.front"] = {platform: "bticino_c300x", translation_key: "door", device_id: "front"};
+  h.states["button.front"] = {state: "unknown", attributes: {unit_id: "20"}};
+  const calls = [];
+  h.callWS = async msg => calls.push(msg);
+  h.callService = async (...args) => calls.push(args);
+  h.services = {bticino_c300x: {unlock_call: {}}};
+  card.setConfig({entity: stationCamera, unit_id: "20"});
+  try {
+    for (const ring of [false, true]) {
+      if (ring) Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring",
+        call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "20", call_id: "abcdef00-1"});
+      card.hass = h;
+      assert.equal(card._actionButtonEl.hidden, true);
+      assert.equal(card._doorButtonEl.disabled, true);
+      await card._doorButtonEl.dispatch("click");
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual(calls, []);
+    }
+    h.entities["camera.front"] = {...h.entities["button.front"], translation_key: "unit_camera"};
+    h.states["camera.front"] = {state: "idle", attributes: {unit_id: "20"}};
+    delete attrs.default_unit;
+    card.hass = h;
+    assert.equal(card._actionButtonEl.title, "Answer");
+    await card._doorButtonEl.dispatch("click");
+    assert.deepEqual(calls, [["bticino_c300x", "unlock_call",
+      {entity_id: "button.front", unit: "20", call_id: "abcdef00-1"}]]);
+    assert.equal(card._unitRoute().action.deviceId, "front");
   } finally { card.disconnectedCallback(); }
 });
 
@@ -672,7 +720,7 @@ test("the card is suggested for the doorbell camera's registry role, never for a
     language: "en",
     states: { "camera.front": {}, "camera.bticino_c300x_doorbell_camera": {}, "camera.gate": {} },
     entities: {
-      "camera.front": { platform: "bticino_c300x", device_id: "unit20", translation_key: "doorbell_camera" },
+      "camera.front": { platform: "bticino_c300x", device_id: "station", translation_key: "doorbell_camera" },
       "camera.gate": { platform: "bticino_c300x", device_id: "unit21", translation_key: "unit_camera" },
     },
   };
@@ -1054,9 +1102,10 @@ test("footer device buttons follow HA state, localize and dispatch existing acti
     device_id: "device-1", platform: "bticino_c300x", translation_key: "doorbell_camera",
   };
   hass.callService = async (...args) => calls.push(args);
+  hass.devices.front = {config_entry_id: "entry-1", via_device_id: "device-1"};
   for (const [key, translationKey] of [["door_unlock", "door"], ["stair_light", "stair_light"]]) {
     hass.entities[`button.${key}`] = {
-      device_id: "device-1", platform: "bticino_c300x", translation_key: translationKey,
+      device_id: translationKey === "door" ? "front" : "device-1", platform: "bticino_c300x", translation_key: translationKey,
     };
     hass.states[`button.${key}`] = { state: "unknown", attributes: {} };
   }
@@ -1133,7 +1182,6 @@ test("a call of another outdoor unit is answered, hung up and opened through the
   const camera = "camera.bticino_c300x_doorbell_camera";
   card.setConfig({ entity: camera });
   const hass = fakeHass();
-  // The media camera sits on the default unit's device (20), below the station.
   hass.devices = {
     station: { config_entry_id: "entry-1" },
     "unit-20": { config_entry_id: "entry-1", via_device_id: "station" },
@@ -1144,7 +1192,7 @@ test("a call of another outdoor unit is answered, hung up and opened through the
     hass.entities[entityId] = { device_id: deviceId, platform: "bticino_c300x", translation_key: translationKey };
     hass.states[entityId] ||= { state: "unknown", attributes: {} };
   };
-  place(camera, "unit-20", "doorbell_camera");
+  place(camera, "station", "doorbell_camera");
   place("sensor.bticino_c300x_media_readiness", "station", "media_readiness");
   place("button.bticino_c300x_stop_doorbell_video", "station", "stop_doorbell_video");
   place("button.front_door", "unit-20", "door");
@@ -1196,7 +1244,7 @@ test("while the ringing unit is not known the door button is disabled and presse
     "unit-21": { config_entry_id: "entry-1", via_device_id: "station" },
   };
   for (const [entityId, deviceId, translationKey] of [
-    [camera, "unit-20", "doorbell_camera"],
+    [camera, "station", "doorbell_camera"],
     ["button.front_door", "unit-20", "door"],
     ["button.gate_door", "unit-21", "door"],
   ]) {
@@ -2873,11 +2921,7 @@ test("the default card names keep the C300X words and name a C100X by its own mo
         const card = new Card();
         card.setConfig({ type: "custom:c300x-doorbell-call-card", entity: "camera.bticino_c300x_doorbell_camera", mode });
         const hass = { ...fakeHass(), language };
-        // The camera is on the default outdoor unit's device, below the station.
-        hass.devices = {
-          station: { config_entry_id: "entry-1", ...(model ? { model } : {}) },
-          "device-1": { config_entry_id: "entry-1", model: "Outdoor unit", via_device_id: "station" },
-        };
+        hass.devices["device-1"] = { config_entry_id: "entry-1", ...(model ? { model } : {}) };
         card.hass = hass;
         seen.push(card._defaultName());
       }

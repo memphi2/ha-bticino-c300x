@@ -564,9 +564,10 @@ def test_a_unit_target_names_the_unit_and_a_station_target_does_not(monkeypatch)
 
 
 def test_the_cards_station_target_leaves_a_call_of_any_unit_to_its_call_id(monkeypatch) -> None:  # noqa: ANN001
-    # The media camera sits on a unit's device: targeting it names that unit,
-    # so the card targets the station device instead (any unit's call).
-    _targets(monkeypatch, {"camera.media": types.SimpleNamespace(platform=DOMAIN, device_id="unit-one-21")})
+    _targets(monkeypatch, {
+        "camera.media": types.SimpleNamespace(platform=DOMAIN, device_id="station-one"),
+        "camera.side": types.SimpleNamespace(platform=DOMAIN, device_id="unit-one-21"),
+    })
     sent: list[tuple[str, str | None, str | None]] = []
 
     class _Api(_FakeApi):
@@ -589,7 +590,8 @@ def test_the_cards_station_target_leaves_a_call_of_any_unit_to_its_call_id(monke
             handler = hass.services.handlers[(DOMAIN, service)]
             await handler(types.SimpleNamespace(data={"device_id": "station-one", "call_id": "0badc0de-2"}))
             await handler(types.SimpleNamespace(data={"entity_id": "camera.media", "call_id": "0badc0de-2"}))
-            assert sent[-2:] == [(action, "0badc0de-2", None), (action, "0badc0de-2", "21")]
+            await handler(types.SimpleNamespace(data={"entity_id": "camera.side", "call_id": "0badc0de-2"}))
+            assert sent[-3:] == [(action, "0badc0de-2", unit) for unit in (None, None, "21")]
 
     asyncio.run(_run())
 

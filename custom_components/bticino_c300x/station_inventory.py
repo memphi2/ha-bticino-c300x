@@ -69,7 +69,7 @@ class StationInventory:
 
     @property
     def no_archive_records(self) -> bool:
-        return self.status in ("ok", "missing") and not self.configured
+        return self.status in ("ok", "empty", "missing") and not self.configured
 
 
 @dataclass(frozen=True, slots=True)
@@ -102,14 +102,15 @@ def archive_inventory(data: Any) -> StationInventory:
     ):
         return result
     items = data["items"]
-    if data.get("archive") != "ok":
+    state = data.get("archive")
+    if state != "ok":
         if (
-            data.get("archive") == "missing"
+            state in ("empty", "missing")
             and not items
             and not data["truncated"]
             and data.get("partial", False) is False
         ):
-            result.status = "missing"
+            result.status = state
         return result
     if data["truncated"] or len(items) > _MAX_ROWS:
         result.status = "truncated"
@@ -205,16 +206,9 @@ async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
                 continue
             if item.get("source") == "seen":
                 result.observed.append(row)
-            elif (
-                result.no_archive_records
-                and (unit_id := valid_unit_id(item.get("id"))) is not None
-                and (
-                    (
-                        unit_id == units.default_unit
-                        and item.get("source") in ("archive", "default")
-                    )
-                    or (units.default_unit is None and item.get("source") == "default")
-                )
+            if (unit_id := valid_unit_id(item.get("id"))) is not None and (
+                unit_id == units.default_unit
+                or (units.default_unit is None and item.get("source") == "default")
             ):
                 video = item.get("on_demand_supported")
                 if item.get("unit_stream_supported") is True:
@@ -334,7 +328,11 @@ def inventory_placeholders(
                 )
             )
         )
-    elif snapshot.no_archive_records and not (configured or snapshot.observed):
+    elif (
+        snapshot.no_archive_records
+        and not snapshot.observed
+        and not any(row.kind == "outdoor_unit" for row in snapshot.supplemental)
+    ):
         parts.append(label("default_assumed"))
     observed = rows(snapshot.observed) or label(
         "not_seen" if snapshot.observed_available else "observed_unavailable"

@@ -124,7 +124,9 @@ def test_inventory_is_the_first_read_only_view_for_every_flow(monkeypatch, area)
     ):
         assert value in text
     assert "&#91;Bild&#93;" in text and "&#60;script&#62;" in text
-    for value in ("[Bild](", "<script>", "private", "Not discovered", "Schloss"):
+    assert "Not discovered" in form["description_placeholders"]["station_records"]
+    assert "Not discovered" not in form["description_placeholders"]["observed_records"]
+    for value in ("[Bild](", "<script>", "private", "Schloss"):
         assert value not in text
 
 
@@ -194,7 +196,7 @@ def _empty_archive(state="ok", **overrides):
 
 
 @pytest.mark.parametrize("area", ["user", "options", "reconfigure"])
-@pytest.mark.parametrize("state", ["ok", "missing"])
+@pytest.mark.parametrize("state", ["ok", "empty", "missing"])
 def test_empty_archive_shows_reported_default_and_refreshes_bus_discovery(
     monkeypatch, area, state
 ):
@@ -238,15 +240,17 @@ def test_empty_archive_shows_reported_default_and_refreshes_bus_discovery(
     assert calls == reads * 2
 
 
-@pytest.mark.parametrize("state", ["ok", "missing"])
-def test_empty_archive_prefers_direct_positive_reports_to_an_assumption(
-    monkeypatch, state
+@pytest.mark.parametrize("state", ["ok", "empty", "missing"])
+@pytest.mark.parametrize("entrance_source", ["archive", "seen", None])
+def test_empty_archive_shows_assumed_entrance_only_without_an_entrance_report(
+    monkeypatch, state, entrance_source
 ):
+    units = [{"id": "30", "where": "30", "source": entrance_source, "name": "Tor"}]
     _, form, _ = exercise(
         monkeypatch,
         "options",
         _empty_archive(state),
-        {"units": [{"id": "30", "where": "30", "source": "archive", "name": "Tor"}]},
+        {"units": units if entrance_source else []},
         extra={
             "cameras": {
                 "ok": True,
@@ -273,12 +277,18 @@ def test_empty_archive_prefers_direct_positive_reports_to_an_assumption(
             },
         },
     )
-    rows = form["description_placeholders"]["station_records"]
-    assert all(text in rows for text in ("Tor · 30", "Nord · 22", "Flur · 11"))
-    assert "Angenommen" not in rows
+    sections = form["description_placeholders"]
+    rows = sections["station_records"]
+    assert "Nord · 22" in rows and "Flur · 11" in rows
+    assert ("Angenommen: Standard-Außenstelle mit Kamera" in rows) == (
+        entrance_source is None
+    )
+    assert ("Tor · 30" in rows) == (entrance_source == "archive")
+    assert ("Tor · 30" in sections["observed_records"]) == (entrance_source == "seen")
+    assert sections["observed_records"].count("Klingele jetzt") == 1
 
 
-@pytest.mark.parametrize("state", ["ok", "missing"])
+@pytest.mark.parametrize("state", ["ok", "empty", "missing"])
 def test_empty_archive_with_no_report_has_only_an_assumed_default(monkeypatch, state):
     _, form, _ = exercise(monkeypatch, "user", _empty_archive(state), {"units": []})
     sections = form["description_placeholders"]
@@ -286,6 +296,58 @@ def test_empty_archive_with_no_report_has_only_an_assumed_default(monkeypatch, s
     assert "ID:" not in str(sections) and "Busadresse:" not in str(sections)
     assert "Kamera" not in sections["observed_records"] and "Türschloss" not in str(
         sections
+    )
+
+
+def test_native_blank_archive_has_a_distinct_non_authoritative_status(monkeypatch):
+    flow, _, _ = exercise(
+        monkeypatch, "options", _empty_archive("empty"), {"units": []}
+    )
+    assert flow._devices_snapshot.status == "empty"
+    assert not flow._devices_snapshot.configured and not flow._devices_snapshot.observed
+
+
+@pytest.mark.parametrize(
+    ("archive", "status"),
+    [
+        (_empty_archive("invalid"), "unavailable"),
+        (_empty_archive("unreadable"), "unavailable"),
+        (C300XAgentApiUnsupportedError(), "unavailable"),
+        (_empty_archive(partial=True), "partial"),
+        (_empty_archive(truncated=True), "truncated"),
+    ],
+)
+def test_independent_default_is_visible_without_claiming_an_empty_archive(
+    monkeypatch, archive, status
+):
+    flow, form, _ = exercise(
+        monkeypatch,
+        "options",
+        archive,
+        {
+            "default_unit": "23",
+            "units": [
+                {
+                    "id": "23",
+                    "where": "23#2",
+                    "source": "default",
+                    "on_demand_supported": False,
+                    "lock_where": "88",
+                },
+            ],
+        },
+    )
+    assert flow._devices_snapshot.status == status
+    sections = form["description_placeholders"]
+    rows = sections["station_records"]
+    assert "ID: 23" in rows and "Busadresse: 23#2" in rows
+    assert "Videoabruf nicht unterstützt" in rows
+    if status == "unavailable":
+        assert "nicht verfügbar" in rows
+    assert "Angenommen" not in rows and "88" not in rows
+    assert (
+        "Klingele jetzt" not in str(sections)
+        and "23" not in sections["observed_records"]
     )
 
 
@@ -329,6 +391,11 @@ def test_reported_default_does_not_promise_unsupported_video(
         _empty_archive("missing", partial=True),
         _empty_archive("missing", truncated=True),
         _empty_archive("missing", ok=False),
+        _empty_archive("empty", partial=True),
+        _empty_archive("empty", truncated=True),
+        _empty_archive(
+            "empty", items=[{"type": "outdoor_unit", "name": "", "address": "20"}]
+        ),
         _empty_archive("invalid"),
         _empty_archive("unreadable"),
         C300XAgentApiAuthError(),

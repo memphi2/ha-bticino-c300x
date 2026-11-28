@@ -42,6 +42,7 @@ void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *arc
                               const char *default_lock);
 int c300x_outdoor_units_find_id(const struct c300x_outdoor_units *units, const char *id);
 int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const char *address);
+int c300x_outdoor_unit_viewable(const struct c300x_outdoor_units *units, int index);
 /* The unit a caller or view frame names, by its full or its plain address;
  * a new one is added as seen. *changed is set when the units changed.
  * -1 for an invalid where or a full table. */
@@ -54,6 +55,6 @@ const struct c300x_outdoor_unit *c300x_outdoor_units_default(const struct c300x_
 #define C300X_OUTDOOR_UNITS_JSON_SIZE (C300X_MAX_OUTDOOR_UNITS * 640 + 128)
 /* doors may be NULL: no unit has a door contact. */
 int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const struct c300x_door_contacts *doors,
-                             long long now, char *out, size_t out_len);
+                             long long now, int video_enabled, char *out, size_t out_len);
 
 #endif

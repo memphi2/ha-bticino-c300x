@@ -634,7 +634,7 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
      * another unit's DEVADDR is its full address, which the station takes
      * verbatim. */
     const char *where = hub->units.items[index].where;
-    if (index != hub->units.default_index && !ring && !c300x_media_devaddr_valid(where)) {
+    if (!ring && !c300x_outdoor_unit_viewable(&hub->units, index)) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"unit_video_unsupported\"}\n");
         return;
     }
@@ -662,7 +662,8 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         char *units = malloc(C300X_OUTDOOR_UNITS_JSON_SIZE);
         load_units(hub);
         /* Sized for the worst case: a unit list that does not fit is a bug. */
-        if (units == NULL || !c300x_outdoor_units_json(&hub->units, &hub->doors, c300x_monotonic_ms(), units,
+        int video_enabled = hub->config && hub->config->video_enabled && routes->video != NULL;
+        if (units == NULL || !c300x_outdoor_units_json(&hub->units, &hub->doors, c300x_monotonic_ms(), video_enabled, units,
                                                        C300X_OUTDOOR_UNITS_JSON_SIZE)) {
             c300x_http_send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"out_of_memory\"}\n");
         } else {

@@ -1606,6 +1606,12 @@ static void unviewable_unit_during_view(void) {
     bus("*8*66*21##");
     bus("*8*66*31##");
     wait_event("door.opened", 2, NULL, 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    char *valid = strstr(data, "\"id\":\"21\""), *unsupported = strstr(data, "\"id\":\"31\"");
+    assert(valid && unsupported && valid < unsupported);
+    assert(strstr(unsupported, "\"on_demand_supported\":false"));
+    *unsupported = 0;
+    assert(strstr(valid, "\"on_demand_supported\":true"));
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"31\"}", data,
                      sizeof(data)) == 409);
     assert(strstr(data, "\"error\":\"unit_video_unsupported\""));

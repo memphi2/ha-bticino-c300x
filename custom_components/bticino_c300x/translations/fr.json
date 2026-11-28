@@ -1404,6 +1404,16 @@
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Sonnette de palier",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Sonnerie"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Événement de sonnette",
         "state_attributes": {

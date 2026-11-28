@@ -1404,6 +1404,16 @@
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Etagenklingel",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Klingeln"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Klingelereignis",
         "state_attributes": {

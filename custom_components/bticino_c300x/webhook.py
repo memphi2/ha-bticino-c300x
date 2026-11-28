@@ -28,6 +28,7 @@ from .api import (
     normalize_system_metrics,
 )
 from .call_sync import async_apply_call_event
+from .capabilities import capability_is_supported
 from .const import (
     CONF_EVENT_WEBHOOK_ID,
     CONF_EVENT_WEBHOOK_TOKEN,
@@ -369,8 +370,13 @@ async def _async_handle_agent_event(
         event_type = "stair_light_activated"
     if not event_type:
         return _json_error("unsupported_event", status=400)
+    if event_type == "floor_bell_pressed" and not capability_is_supported(
+        getattr(runtime_data, "capabilities", {}), "floor_bell",
+    ):
+        return web.json_response({"ok": True})
 
-    data = optional_mapping(payload.get("data"))
+    # A wired button press carries no call, unit or media payload.
+    data = {} if event_type == "floor_bell_pressed" else optional_mapping(payload.get("data"))
     snapshot = _is_snapshot_payload(payload)
     if event_type == "system_metrics_changed":
         if not _apply_system_metrics_event(hass, entry, data):
@@ -416,7 +422,8 @@ async def _async_handle_agent_event(
             timer.pulse(address)
         # The call fields come from the registry: a caller frame may already
         # have named the unit of a call whose event arrives now.
-        event_data.update(async_apply_call_event(hass, entry, event_type, data))
+        if event_type != "floor_bell_pressed":
+            event_data.update(async_apply_call_event(hass, entry, event_type, data))
         event_data["device_id"] = event_device_id(hass, entry, event_data["unit"])
         event_state.last_event = event_type
         event_state.last_event_time = event_at

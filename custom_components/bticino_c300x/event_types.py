@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Any
 
 DOORBELL_EVENTS = ("doorbell.pressed", "doorbell.view_requested")
+FLOOR_BELL_EVENTS = ("floor_bell.pressed",)
 DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed",)
 DOOR_UNLOCK_EVENTS = ("door_unlock.started", "door_unlock.ended")
 STAIR_LIGHT_EVENTS = ("stair_light.activated", "stair_light.released")
@@ -31,6 +32,7 @@ ALWAYS_REGISTERED_EVENTS = ("agent.restarted",)
 
 HA_EVENT_TYPES: dict[str, str] = {
     "doorbell.pressed": "doorbell_pressed",
+    "floor_bell.pressed": "floor_bell_pressed",
     "doorbell.view_requested": "doorbell_view_requested",
     "doorbell.media.closed": "doorbell_media_closed",
     "door_unlock.started": "door_unlock_started",

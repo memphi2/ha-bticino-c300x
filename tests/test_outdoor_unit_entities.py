@@ -142,6 +142,31 @@ def _fired(entities: list[Any]) -> dict[str, list[Any]]:
     }
 
 
+@pytest.mark.parametrize("flag", [True, False, None, 1, "true", {"supported": True}])
+def test_floor_bell_is_a_separate_station_event(flag: Any) -> None:
+    from custom_components.bticino_c300x.capabilities import events_for_capabilities
+
+    entry = _entry(THREE)
+    caps = entry.runtime_data.capabilities
+    if flag is not None:
+        caps["floor_bell"] = flag
+    entities = _setup(entry, rings_only=False)
+    bells = [e for e in entities if e.translation_key == "floor_bell"]
+    assert len(bells) == int(flag is True)
+    assert ("floor_bell.pressed" in events_for_capabilities(caps)) is (flag is True)
+    if not bells:
+        return
+    bell, = bells
+    assert bell.unique_id == station_unique_id(entry, "floor_bell")
+    assert bell.device_info == next(e.device_info for e in entities if isinstance(e, C300XStationRingEventEntity))
+    _send(entities, entry, "floor_bell_pressed")
+    assert bell.fired == [("ring", {})]
+    assert not any(e.fired for e in entities if e is not bell)
+    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", unit_id="20", attribution="caller_frame")
+    bell._agent_event(SimpleNamespace(data={"entry_id": "other", "event_type": "floor_bell_pressed"}))
+    assert bell.fired == [("ring", {})]
+
+
 def test_identity_is_the_station_not_the_entry() -> None:
     entry = _Entry()
     assert station_unique_id(entry, "ringer_mute") == "c300x-0123456789ab_ringer_mute"

@@ -1404,6 +1404,16 @@
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Floor bell",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Doorbell ring event",
         "state_attributes": {

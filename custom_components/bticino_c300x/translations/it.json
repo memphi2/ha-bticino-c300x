@@ -1404,6 +1404,16 @@
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Campanello di piano",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Suono"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Evento campanello",
         "state_attributes": {

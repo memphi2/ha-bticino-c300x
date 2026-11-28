@@ -1404,6 +1404,16 @@
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Timbre de planta",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Llamada"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Evento de llamada del timbre",
         "state_attributes": {

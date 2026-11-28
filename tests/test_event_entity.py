@@ -5,10 +5,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import Mock
 
 import pytest
 
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
+
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x.agent_contracts import CapabilityPayload  # noqa: E402
 from custom_components.bticino_c300x.device_profile import setup_profile, station_model_data  # noqa: E402
@@ -64,13 +67,20 @@ class _FakeHass:
         self.config = SimpleNamespace(language=language)
 
 
+def _expected_info(model: str = "Classe 300X", **reported: str) -> DeviceInfo:
+    return DeviceInfo(
+        identifiers={("bticino_c300x", "c300x-0123456789ab")}, connections={("mac", "01:23:45:67:89:ab")},
+        manufacturer="BTicino", model=model, name="C300X", **reported,
+    )
+
+
 def test_device_info_uses_c300x_firmware_as_software_version() -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(agent_info={"firmware": "1.7.19"}),
     )
     entity = C300XEntity(entry, "test")  # type: ignore[arg-type]
 
-    assert entity.device_info["sw_version"] == "1.7.19"
+    assert entity.device_info == _expected_info(sw_version="1.7.19")
 
 
 def test_device_info_uses_typed_setup_firmware_as_software_version() -> None:
@@ -91,7 +101,7 @@ def test_device_info_uses_typed_setup_firmware_as_software_version() -> None:
     )
     entity = C300XEntity(entry, "test")  # type: ignore[arg-type]
 
-    assert entity.device_info["sw_version"] == "1.7.19"
+    assert entity.device_info == _expected_info(sw_version="1.7.19")
 
 
 def test_device_info_names_the_model_the_agent_detected() -> None:
@@ -99,9 +109,9 @@ def test_device_info_names_the_model_the_agent_detected() -> None:
     c300x = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={"model": "C300X"}))
     offline = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={"model": None}))
 
-    assert C300XEntity(c100x, "test").device_info["model"] == "Classe 100X"  # type: ignore[arg-type]
-    assert C300XEntity(c300x, "test").device_info["model"] == "Classe 300X"  # type: ignore[arg-type]
-    assert C300XEntity(offline, "test").device_info["model"] == "Classe 300X"  # type: ignore[arg-type]
+    assert C300XEntity(c100x, "test").device_info == _expected_info("Classe 100X")  # type: ignore[arg-type]
+    assert C300XEntity(c300x, "test").device_info == _expected_info()  # type: ignore[arg-type]
+    assert C300XEntity(offline, "test").device_info == _expected_info()  # type: ignore[arg-type]
 
 
 def test_device_info_shows_the_board_and_the_article_number_the_station_reports() -> None:
@@ -110,28 +120,21 @@ def test_device_info_shows_the_board_and_the_article_number_the_station_reports(
         "board": "BTicino ZIA board HW Rev 3", "article": "344642",
     }))
     info = C300XEntity(owner, "test").device_info  # type: ignore[arg-type]
-    assert (info["model"], info["sw_version"]) == ("Classe 300X", "1.7.19")
-    # The full board name, and the article number as the model id.
-    assert (info["hw_version"], info["model_id"]) == ("BTicino ZIA board HW Rev 3", "344642")
+    assert info == _expected_info(sw_version="1.7.19", hw_version="BTicino ZIA board HW Rev 3", model_id="344642")
 
     c100x = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={
         "model": "C100X", "board": "BTicino SHARK board (Dig-D/Car-C)", "article": "",
     }))
     info = C300XEntity(c100x, "test").device_info  # type: ignore[arg-type]
-    assert info["hw_version"] == "BTicino SHARK board (Dig-D/Car-C)"
-    assert "model_id" not in info and "sw_version" not in info
+    assert info == _expected_info("Classe 100X", hw_version="BTicino SHARK board (Dig-D/Car-C)")
 
     # An agent that reports neither leaves the device as release 2.10.0 showed it.
     plain = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={"model": "C300X", "firmware": "2.0.2"}))
-    assert dict(C300XEntity(plain, "test").device_info) == {  # type: ignore[arg-type]
-        "identifiers": {("bticino_c300x", "c300x-0123456789ab")}, "manufacturer": "BTicino",
-        "connections": {("mac", "01:23:45:67:89:ab")},
-        "model": "Classe 300X", "name": plain.title, "sw_version": "2.0.2",
-    }
+    assert C300XEntity(plain, "test").device_info == _expected_info(sw_version="2.0.2")  # type: ignore[arg-type]
     for empty in (None, "", "  "):
         blank = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={"board": empty, "article": empty}))
         info = C300XEntity(blank, "test").device_info  # type: ignore[arg-type]
-        assert "hw_version" not in info and "model_id" not in info
+        assert info == _expected_info()
 
 
 @pytest.mark.parametrize(("model", "display", "label"), [
@@ -141,35 +144,28 @@ def test_device_info_shows_the_board_and_the_article_number_the_station_reports(
 def test_device_info_shows_xml_model_even_when_display_disagrees(model, display, label) -> None:
     setup = {"model": model, "display_kind": display, "model_check": "mismatch"}
     entry = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info=setup))
-    assert C300XEntity(entry, "test").device_info["model"] == label  # type: ignore[arg-type]
+    assert C300XEntity(entry, "test").device_info == _expected_info(label)  # type: ignore[arg-type]
     profile = setup_profile(setup)
     assert profile.display == display
     assert not profile.has_display_patch and not profile.installs_pcmu
     assert station_model_data(setup) == {"station_model": "C100X" if display == "qt5_ondisk" else "C300X"}
 
 
-class _DataclassDeviceInfo(dict):
-    """A device info as of Home Assistant 2026.11, where setting a field afterwards is deprecated."""
-
-    def __setitem__(self, key: str, value: Any) -> None:
-        raise AssertionError(f"DeviceInfo[{key!r}] set after it was built")
-
-
 def test_device_info_is_built_in_one_call(monkeypatch: pytest.MonkeyPatch) -> None:
     from custom_components.bticino_c300x import entity as entity_module
 
-    monkeypatch.setattr(entity_module, "DeviceInfo", _DataclassDeviceInfo)
+    build = Mock(wraps=DeviceInfo)
+    monkeypatch.setattr(entity_module, "DeviceInfo", build)
     owner = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={
         "model": "C300X", "firmware": "1.7.19",
         "board": "BTicino ZIA board HW Rev 3", "article": "344642",
     }))
-    info = entity_module._device_info(owner)  # type: ignore[arg-type]
-    assert isinstance(info, _DataclassDeviceInfo)
-    assert dict(info) == {
-        "identifiers": {("bticino_c300x", "c300x-0123456789ab")}, "manufacturer": "BTicino",
-        "connections": {("mac", "01:23:45:67:89:ab")}, "model": "Classe 300X", "name": owner.title,
-        "sw_version": "1.7.19", "hw_version": "BTicino ZIA board HW Rev 3", "model_id": "344642",
-    }
+    entity_module._device_info(owner)  # type: ignore[arg-type]
+    build.assert_called_once_with(
+        identifiers={("bticino_c300x", "c300x-0123456789ab")}, manufacturer="BTicino",
+        connections={("mac", "01:23:45:67:89:ab")}, model="Classe 300X", name=owner.title,
+        sw_version="1.7.19", hw_version="BTicino ZIA board HW Rev 3", model_id="344642",
+    )
 
 
 def test_device_info_omits_empty_firmware_version() -> None:
@@ -178,7 +174,7 @@ def test_device_info_omits_empty_firmware_version() -> None:
     )
     entity = C300XEntity(entry, "test")  # type: ignore[arg-type]
 
-    assert "sw_version" not in entity.device_info
+    assert entity.device_info == _expected_info()
 
 
 def test_base_entity_deduplicates_unchanged_connection_state_writes() -> None:

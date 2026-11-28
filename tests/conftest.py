@@ -150,6 +150,18 @@ def no_home_assistant_of_an_earlier_test():
 
 
 @pytest.fixture(autouse=True)
+def no_deprecated_device_info_mapping(caplog):
+    """HA reports dict-style DeviceInfo access through its log, not warnings.warn."""
+    yield
+    for phase in ("setup", "call", "teardown"):
+        for record in caplog.get_records(phase):
+            if record.name in ("homeassistant.helpers.device_registry", "homeassistant.helpers.frame"):
+                message = record.getMessage()
+                if "deprecated as device infos are dataclasses" in message:
+                    pytest.fail(message)
+
+
+@pytest.fixture(autouse=True)
 def stable_home_assistant_exceptions():
     """Legacy entity stubs must not replace shared exception classes."""
     _check_exception_types()

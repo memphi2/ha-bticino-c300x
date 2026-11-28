@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=9ffab08adcf9283e";
+} from "./c300x-entity-resolver.js?v=dec2d95cbaf70b70";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -33,12 +33,11 @@ export function stationUnits(hass, config, read = id => hass.states?.[id]) {
   });
 }
 
-export function unitRoute(card) {
+export function unitRoute(card, config = card._config) {
   const h = card._hass;
-  const config = card._config;
   const units = stationUnits(h, config, id => card._entitySnapshot(id));
   const mains = units.filter(u => u.main);
-  const anchor = units.find(u => u.id === card._resolvedCameraEntityId());
+  const anchor = units.find(u => u.id === c300xResolveEntity(h, config, "camera", C300X_CAMERA_KEY));
   if (mains.length !== 1 || !anchor || (!anchor.main && config.unit_id != null && config.unit_id !== anchor.unit)) return null;
   const matches = units.filter(u => u.unit === (config.unit_id ?? anchor.unit));
   // A default entrance may have both a station-following and a fixed camera.
@@ -50,7 +49,7 @@ export function unitRoute(card) {
   const media = card._entitySnapshot(mediaId);
   const attrs = media?.attributes || {};
   const state = card._entitySnapshot(u.id);
-  const ready = available(media) && available(state) && !attrs.external_media_active;
+  const ready = h.connected !== false && available(media) && available(state) && !attrs.external_media_active;
   const idle = ready && attrs.media_state === "idle" && attrs.media_primary_action === "start_stream"
     && !attrs.call_id && !attrs.call_kind && !attrs.call_state;
   const exact = ready && typeof attrs.call_id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(attrs.call_id)
@@ -71,7 +70,7 @@ export function unitRoute(card) {
     && (!config.door_unlock_entity || config.door_unlock_entity === ownDoor) ? ownDoor : "";
   // Native activation eligibility says nothing about source-bound reception.
   const action = ring && /^ring_/.test(attrs.media_state) ? {
-    mediaId, unit: u.unit, callId: attrs.call_id, station: c300xStationDeviceId(h, mediaId),
+    mediaId, cameraId: u.id, deviceId: u.device, unit: u.unit, callId: attrs.call_id, station: c300xStationDeviceId(h, mediaId),
     entryId: c300xEntryId(h, config, mediaId),
   } : null;
   // The default media camera follows any caller; it is not a unit-specific still.

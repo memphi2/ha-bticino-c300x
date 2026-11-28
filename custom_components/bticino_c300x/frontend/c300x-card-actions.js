@@ -1,4 +1,4 @@
-import { handleUnitAction } from "./c300x-source-view.js?v=9ffab08adcf9283e";
+import { handleUnitAction } from "./c300x-source-view.js?v=dec2d95cbaf70b70";
 
 export class C300XCardActions {
   constructor(card) {
@@ -106,6 +106,7 @@ export class C300XCardActions {
       }
       const view = card._doorstationView();
       const action = view.action;
+      if (card._handoff && (!card._currentHandoff() || !["answer", "hang_up"].includes(action))) return;
       if (renderedRingControl !== undefined &&
         (renderedRingControl === "" || this.ringControl(action) !== renderedRingControl)) return;
       if (view.actionDisabled || action === "external_call") {

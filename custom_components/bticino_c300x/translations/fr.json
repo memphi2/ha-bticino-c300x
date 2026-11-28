@@ -981,7 +981,7 @@
       },
       "init": {
         "title": "Réglages C300X",
-        "description": "Choisissez ce que vous voulez modifier. Chaque rubrique s'enregistre séparément à la validation et vous ramène au menu d'où elle a été ouverte ; les autres rubriques conservent leurs réglages. Pour quitter une rubrique sans modification, validez-la telle quelle.",
+        "description": "Choisissez ce que vous voulez modifier. Chaque rubrique s'enregistre séparément à la validation et vous ramène au menu d'où elle a été ouverte ; les autres rubriques conservent leurs réglages. Pour quitter une rubrique sans modification, validez-la telle quelle.\n\nSonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.",
         "menu_options": {
           "connection": "Connexion au C300X",
           "features": "Vidéo et audio",
@@ -1007,7 +1007,7 @@
       },
       "init_c100x": {
         "title": "Réglages C100X",
-        "description": "Choisissez ce que vous voulez modifier. Chaque rubrique s'enregistre séparément à la validation et vous ramène au menu d'où elle a été ouverte ; les autres rubriques conservent leurs réglages. Pour quitter une rubrique sans modification, validez-la telle quelle.",
+        "description": "Choisissez ce que vous voulez modifier. Chaque rubrique s'enregistre séparément à la validation et vous ramène au menu d'où elle a été ouverte ; les autres rubriques conservent leurs réglages. Pour quitter une rubrique sans modification, validez-la telle quelle.\n\nSonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.",
         "menu_options": {
           "connection": "Connexion au C100X",
           "features": "Vidéo et audio",
@@ -1964,7 +1964,7 @@
         "step": {
           "init": {
             "title": "Configurer la carte Lovelace {model}",
-            "description": "Cette réparation actualise les cartes {model} générées et remplace les anciennes dispositions à cartes séparées. La vue proposée est {dashboard_path}. Choisissez un tableau de bord et confirmez la carte de la station. S'il existe des postes extérieurs supplémentaires, vous pouvez inclure une carte pour chacun. Le tableau de bord ne sera modifié qu'après votre confirmation.",
+            "description": "Sonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.\n\nChoisissez un tableau de bord et une vue pour la carte de la station {model} (suggestion : {dashboard_path}). Vous pouvez ajouter une carte par entrée supplémentaire. Rien ne change avant la confirmation.",
             "menu_options": {
               "confirm": "Créer ou actualiser la carte",
               "ignore": "Ignorer cette indication"
@@ -1972,7 +1972,7 @@
           },
           "confirm": {
             "title": "Créer ou actualiser la carte Lovelace {model}",
-            "description": "Confirmez l'ajout ou la mise à jour de la carte de la station {model} pour {entry_title} dans le tableau de bord sélectionné en mode stockage. Postes extérieurs supplémentaires : {additional_units}. S'il y en a, vous pouvez inclure une carte pour chacun. Cette option est activée par défaut. Les anciennes dispositions générées à cartes séparées y seront remplacées.",
+            "description": "Postes extérieurs supplémentaires détectés à ce jour : {additional_units}. Sélectionnez un tableau de bord en mode stockage pour la carte de la station {model} de {entry_title}. Les cartes des entrées supplémentaires sont incluses par défaut. Les anciennes dispositions générées avec des cartes séparées seront remplacées.\n\nSonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "Chemin de la vue",

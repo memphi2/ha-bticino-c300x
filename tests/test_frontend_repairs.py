@@ -1,7 +1,9 @@
 """Frontend repair preserves stored dashboards and their view layouts."""
 
 import asyncio
+import json
 from copy import deepcopy
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -19,6 +21,28 @@ from custom_components.bticino_c300x.const import (
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
+
+
+@pytest.mark.parametrize(("language", "ring", "cards"), [
+    ("en", "ring once at each entrance", "cards"),
+    ("de", "einmal an jedem eingang", "karten"),
+    ("es", "llama una vez desde cada entrada", "tarjetas"),
+    ("fr", "sonnez une fois à chaque entrée", "cartes"),
+    ("it", "suona una volta a ogni ingresso", "schede"),
+])
+def test_check_entrances_before_card_setup(language, ring, cards):
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
+    paths = [root / "translations" / f"{language}.json"]
+    if language == "en":
+        paths.append(root / "strings.json")
+    for path in paths:
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        options = texts["options"]["step"]
+        repair = texts["issues"]["frontend_card_setup_hint"]["fix_flow"]["step"]
+        for step in (options["init"], options["init_c100x"], repair["init"], repair["confirm"]):
+            description = step["description"].casefold()
+            assert ring in description and cards in description, (path, step["title"])
+        assert "{additional_units}" in repair["confirm"]["description"]
 
 
 def _multi_entry():

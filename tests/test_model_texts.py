@@ -206,6 +206,7 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    "options/step/init/description",
     "issues/frontend_card_setup_hint/fix_flow/step/init/description",
     "issues/frontend_card_setup_hint/fix_flow/step/confirm/description",
     # The integration is called BTicino C300X/C100X since 3.0.0.
@@ -327,11 +328,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "e5e27451ed3896f05c6648a5b089e8cb8319f92488d0bc48c81646d119d724de",
-    "en": "e5e27451ed3896f05c6648a5b089e8cb8319f92488d0bc48c81646d119d724de",
-    "de": "9d94328544ee9738613473eea8cc3fa2ba9dd507a39d63d5d9b085f8818f1e75",
-    "it": "d5e7ad5f9682c45968aa5d3f867477a36c091344781d9a9eaa359544c2cf0642",
-    "fr": "660eef993ee07f74046341b0d9499f9a55058e00c8c5b4ebccd5a4b1af07e5e8",
+    "base": "0531852929e970820e1e7aa37ebb387b7b14cce5b3492e0e6b2565d54f747a1b",
+    "en": "0531852929e970820e1e7aa37ebb387b7b14cce5b3492e0e6b2565d54f747a1b",
+    "de": "d0694f612f67445367d96290c8243be2c3a4540d6fa7ed9dc171a9d8370828b5",
+    "it": "243cbf3ec74815aafff3905b6108f76d04f4cedc2666c7d32de556a1c4dac21f",
+    "fr": "a5277daeb205bf176d25ad2dd5fec592e74889718f805f756de4bb502c1c8c1f",
 }
 
 

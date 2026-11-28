@@ -15,6 +15,10 @@ you have not completed.
    attribute.
 3. Test the automations you changed, including which entrance the door action
    opens. Then ignore the migration notice in **Repairs**.
+4. Before setting up dashboard cards, ring once at each outdoor entrance.
+   A unit missing from the station's configuration may appear only after
+   its first ring. Check the integration's device list, then use the card
+   setup Repair to add the station card and any additional entrance cards.
 
 ## Triggers and blueprints
 

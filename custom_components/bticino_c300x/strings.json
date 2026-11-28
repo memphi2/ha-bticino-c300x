@@ -981,7 +981,7 @@
       },
       "init": {
         "title": "C300X settings",
-        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C300X",
           "features": "Video and audio",
@@ -1007,7 +1007,7 @@
       },
       "init_c100x": {
         "title": "C100X settings",
-        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C100X",
           "features": "Video and audio",
@@ -1964,7 +1964,7 @@
         "step": {
           "init": {
             "title": "Set up the {model} Lovelace card",
-            "description": "This repair refreshes the generated {model} cards and replaces older split-card layouts. The suggested dashboard view is {dashboard_path}. Choose a dashboard and confirm the station card. If there are additional outdoor units, you can also include a card for each one. Nothing is changed until you confirm.",
+            "description": "Ring once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.\n\nChoose a dashboard and view for the {model} station card (suggested: {dashboard_path}). You can include a card for each additional entrance. Nothing changes until you confirm.",
             "menu_options": {
               "confirm": "Create or refresh card",
               "ignore": "Ignore this hint"
@@ -1972,7 +1972,7 @@
           },
           "confirm": {
             "title": "Create or refresh the {model} Lovelace card",
-            "description": "Confirm to add or update the {model} station card for {entry_title} in the selected storage-mode dashboard. Additional outdoor units: {additional_units}. If any are available, you can include a card for each one; this option is on by default. Older generated split-card layouts in that dashboard are replaced.",
+            "description": "Additional outdoor units detected so far: {additional_units}. To add or update the {model} station card for {entry_title}, select a storage-mode dashboard. Cards for additional entrances are included by default; older generated split-card layouts are replaced.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "View path",

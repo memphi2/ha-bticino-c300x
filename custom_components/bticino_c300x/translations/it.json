@@ -981,7 +981,7 @@
       },
       "init": {
         "title": "Impostazioni C300X",
-        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.",
+        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
         "menu_options": {
           "connection": "Connessione al C300X",
           "features": "Video e audio",
@@ -1007,7 +1007,7 @@
       },
       "init_c100x": {
         "title": "Impostazioni C100X",
-        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.",
+        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
         "menu_options": {
           "connection": "Connessione al C100X",
           "features": "Video e audio",
@@ -1964,7 +1964,7 @@
         "step": {
           "init": {
             "title": "Configura la card Lovelace {model}",
-            "description": "Questa riparazione aggiorna le card {model} generate e sostituisce i vecchi layout con card separate. La vista suggerita è {dashboard_path}. Scegli una dashboard e conferma la card della stazione. Se ci sono posti esterni aggiuntivi, puoi includere una card per ciascuno. La dashboard non verrà modificata fino alla conferma.",
+            "description": "Suona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.\n\nScegli una dashboard e una vista per la scheda della stazione {model} (suggerimento: {dashboard_path}). Puoi aggiungere una scheda per ogni altro ingresso. Le modifiche saranno applicate solo dopo la conferma.",
             "menu_options": {
               "confirm": "Crea o aggiorna la card",
               "ignore": "Ignora questo suggerimento"
@@ -1972,7 +1972,7 @@
           },
           "confirm": {
             "title": "Crea o aggiorna la card Lovelace {model}",
-            "description": "Conferma l'aggiunta o l'aggiornamento della card della stazione {model} per {entry_title} nella dashboard selezionata in modalità storage. Posti esterni aggiuntivi: {additional_units}. Se ce ne sono, puoi includere una card per ciascuno. Questa opzione è attiva per impostazione predefinita. I vecchi layout generati con card separate in quella dashboard verranno sostituiti.",
+            "description": "Altri posti esterni rilevati finora: {additional_units}. Seleziona una dashboard in modalità archiviazione per la scheda della stazione {model} di {entry_title}. Le schede degli altri ingressi sono incluse per impostazione predefinita. I vecchi layout generati con schede separate saranno sostituiti.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "Percorso vista",

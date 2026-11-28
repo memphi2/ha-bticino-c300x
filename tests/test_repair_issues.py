@@ -9,30 +9,12 @@ from typing import Any
 
 import pytest
 
-CREATED_ISSUES: dict[str, dict[str, Any]] = {}
-DELETED_ISSUES: list[str] = []
-
-
-def _create_issue(**kwargs: Any) -> None:
-    CREATED_ISSUES[kwargs["issue_id"]] = kwargs
-
-
-def _delete_issue(**kwargs: Any) -> None:
-    issue_id = kwargs["issue_id"]
-    DELETED_ISSUES.append(issue_id)
-    CREATED_ISSUES.pop(issue_id, None)
-
-
-def _async_get_entity_registry(hass: Any) -> Any:
-    return hass.entity_registry
-
-
-from custom_components.bticino_c300x import call_sync, repair_issues  # noqa: E402
-from custom_components.bticino_c300x._api_calls import normalize_outdoor_units  # noqa: E402
-from custom_components.bticino_c300x.agent_update import AgentUpdateState  # noqa: E402
-from custom_components.bticino_c300x.api import normalize_self_test  # noqa: E402
-from custom_components.bticino_c300x.call_registry import C300XCallRegistry  # noqa: E402
-from custom_components.bticino_c300x.const import (  # noqa: E402
+from custom_components.bticino_c300x import call_sync, repair_issues
+from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
+from custom_components.bticino_c300x.agent_update import AgentUpdateState
+from custom_components.bticino_c300x.api import normalize_self_test
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+from custom_components.bticino_c300x.const import (
     CONF_ACTIONS,
     CONF_ALARM_ENTITY_ID,
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
@@ -41,19 +23,19 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_VIDEO_ENABLED,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
-from custom_components.bticino_c300x.data import (  # noqa: E402
+from custom_components.bticino_c300x.data import (
     C300XCallbackDiagnostics,
     C300XConnectionState,
     C300XRuntimeDiagnostics,
 )
-from custom_components.bticino_c300x.media_setup import (  # noqa: E402
+from custom_components.bticino_c300x.media_setup import (
     media_setup_fixable_checks,
     media_setup_has_non_device_user_failure,
     media_setup_has_only_device_user_failures,
     self_test_failure_is_optional_ipv6_only,
     self_test_repair_action,
 )
-from custom_components.bticino_c300x.repair_issues import (  # noqa: E402
+from custom_components.bticino_c300x.repair_issues import (
     AGENT_CAPABILITY_MISMATCH_ISSUE,
     ALL_REPAIR_ISSUES,
     DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
@@ -77,6 +59,23 @@ from custom_components.bticino_c300x.repair_issues import (  # noqa: E402
     async_sync_entry_repair_issues,
     repair_issue_id,
 )
+
+CREATED_ISSUES: dict[str, dict[str, Any]] = {}
+DELETED_ISSUES: list[str] = []
+
+
+def _create_issue(**kwargs: Any) -> None:
+    CREATED_ISSUES[kwargs["issue_id"]] = kwargs
+
+
+def _delete_issue(**kwargs: Any) -> None:
+    issue_id = kwargs["issue_id"]
+    DELETED_ISSUES.append(issue_id)
+    CREATED_ISSUES.pop(issue_id, None)
+
+
+def _async_get_entity_registry(hass: Any) -> Any:
+    return hass.entity_registry
 
 
 @pytest.fixture(autouse=True)

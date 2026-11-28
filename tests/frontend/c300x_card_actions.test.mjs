@@ -159,6 +159,7 @@ test("a stale device-action error cannot overwrite a replacement card's feedback
   let fail;
   const { calls, card } = fakeCard({
     _deviceActionEntity: () => "button.door_unlock",
+    _cameraEntity: () => ({state: "idle"}),
     _hass: { callService() {
       return new Promise((resolve, reject) => { fail = reject; });
     } },
@@ -265,7 +266,7 @@ for (const key of ["door_unlock", "stair_light"]) {
   });
 
   test(`${key} uses one HA button press without changing media`, async () => {
-    const { calls, card } = fakeCard({ _deviceActionEntity: () => `button.${key}` });
+    const { calls, card } = fakeCard({ _deviceActionEntity: () => `button.${key}`, _cameraEntity: () => ({state: "idle"}) });
     const actions = new C300XCardActions(card);
     await actions.handleDeviceAction(key);
     assert.deepEqual(calls, [
@@ -281,6 +282,7 @@ test("physical actions prevent duplicate requests and retain errors", async () =
   let reject;
   let presses = 0;
   const { card } = fakeCard({
+    _cameraEntity: () => ({state: "idle"}),
     _deviceActionEntity: () => "button.door",
     _hass: { callService() {
       presses++;

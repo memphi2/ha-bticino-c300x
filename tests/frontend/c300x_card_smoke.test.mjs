@@ -181,6 +181,37 @@ test("an explicitly selected independent camera uses its own HA viewer, never st
   } finally { card.disconnectedCallback(); }
 });
 
+test("ring unlock uses only the rendered confirmed caller and never retries a physical press", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?ring-unlock");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  const camera = "camera.bticino_c300x_doorbell_camera";
+  const a = h.states[camera].attributes;
+  Object.assign(a, {call_kind: "ring", call_id: "aabbccdd-1", call_state: "ringing", call_attribution: "caller_frame",
+    call_unit: "22_1", door_entity_id: "button.side"});
+  h.entities["button.side"] = {platform: "bticino_c300x", translation_key: "door", device_id: "unit22"};
+  h.devices.unit22 = {via_device_id: "device-1", config_entry_id: "entry-1"};
+  h.states["button.side"] = {state: "unknown", attributes: {unit_id: "22_1"}};
+  const calls = [];
+  h.services = {bticino_c300x: {unlock_call: {}}};
+  h.callService = async (...args) => { calls.push(args); throw new Error("call ended"); };
+  card.setConfig({entity: camera});
+  card.hass = h;
+  try {
+    await card._doorButtonEl.dispatch("click");
+    assert.deepEqual(calls, [["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "22_1"}]]);
+    a.call_id = "aabbccdd-2";
+    await card._doorButtonEl.dispatch("click");
+    assert.equal(calls.length, 1, "unrendered replacement caller");
+    a.call_attribution = "default_fallback";
+    card.hass = h;
+    assert.equal(card._doorButtonEl.disabled, true);
+    await card._doorButtonEl.dispatch("click");
+    assert.equal(calls.length, 1);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,
@@ -774,14 +805,17 @@ test("while the ringing unit is not known the door button is disabled and presse
     assert.deepEqual(calls, []);
     assert.equal(card._error, "");
     // The caller frame names unit 21: the button opens its door.
+    hass.states["button.gate_door"].attributes.unit_id = "21";
+    hass.services = {bticino_c300x: {unlock_call: {}}};
     hass.states[camera] = {
       ...hass.states[camera],
-      attributes: { ...hass.states[camera].attributes, call_unit: "21", door_entity_id: "button.gate_door" },
+      attributes: { ...hass.states[camera].attributes, call_kind: "ring", call_attribution: "caller_frame",
+        call_unit: "21", door_entity_id: "button.gate_door" },
     };
     card.hass = { ...hass };
     assert.equal(door.disabled, false);
     await door.dispatch("click");
-    assert.deepEqual(calls, [["button", "press", { entity_id: "button.gate_door" }]]);
+    assert.deepEqual(calls, [["bticino_c300x", "unlock_call", {entity_id: "button.gate_door", unit: "21", call_id: "0badc0de-3"}]]);
   } finally { card.disconnectedCallback(); }
 });
 

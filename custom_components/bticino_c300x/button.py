@@ -31,13 +31,14 @@ from .const import (
     EVENT_AGENT_EVENT_RECEIVED,
     SIGNAL_QML_PATCH_CHANGED,
 )
-from .device_activations import unnamed_activation_key
+from .device_activations import ADDRESSED_ACTIVATION_TYPES, unnamed_activation_key
 from .display_activation import gui_reload_kwargs
 from .display_support import entry_is_c100x
 from .entity import C300XEntity, entry_video_enabled, supports_capability
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .executor import async_trigger_stair_light, user_stair_light_address
+from .inventory_devices import registered_device_info
 from .memos import latest_memo_id
 from .message_refresh import async_answering_machine_messages
 from .qml_patch import async_refresh_qml_patch_status
@@ -47,7 +48,7 @@ from .stair_light import (
     entry_stair_light_timer,
 )
 from .stored_items import MEMO_ITEMS, VIDEO_MESSAGE_ITEMS, StoredItemsSpec
-from .unit_entity import async_track_outdoor_units
+from .unit_entity import DeviceInfo, async_track_outdoor_units
 from .unit_platforms import C300XUnitDoorButton, door_lock_unit
 from .use_cases.doorbell_video import DoorbellVideoUseCase
 from .video_messages import (
@@ -171,12 +172,28 @@ class C300XDeviceActivationButton(_StairLightStateButton):
         super().__init__(entry, f"device_activation_{activation_id}")
         self._activation = activation
         self._activation_id = activation_id
+        self._accessory_info: DeviceInfo | None = None
+        kind, address = activation.get("type"), activation.get("address")
+        if (
+            activation.get("source") == "station"
+            and activation.get("unit") is None
+            and kind in ADDRESSED_ACTIVATION_TYPES
+            and isinstance(address, str)
+            and address
+            and not (kind == "stair_light" and address == user_stair_light_address(entry))
+        ):
+            self._accessory_info = registered_device_info(entry, kind, address)
         if (key := unnamed_activation_key(activation)) is not None:
             self._attr_translation_key = key
             self._attr_translation_placeholders = {"address": str(activation["address"])}
         else:
             self._attr_name = str(activation.get("name") or activation_id)
         self._attr_icon = _activation_icon(str(activation.get("type") or "unknown"))
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Keep the verified accessory, or the usual station for an unassigned action."""
+        return self._accessory_info or super().device_info
 
     @property
     def available(self) -> bool:

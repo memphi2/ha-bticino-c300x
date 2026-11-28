@@ -411,10 +411,11 @@ that was switched; a door and the stair light fire the Door and Stair light
 event entities, whatever opened the door.
 
 The media camera's attributes tell the card about the current call:
-`call_id`, `call_state`, `call_unit`, `call_unit_name` and `door_entity_id`
-(the door button of the call's unit, else of the default unit; none while
-the ring call's unit is not known yet, so the card's door button is disabled
-until the caller frame or the default fallback names it).
+`call_id`, `call_kind`, `call_state`, `call_unit`, `call_unit_name` and
+`call_attribution`. The independent `default_unit` identifies the main
+entrance even while another unit rings. With no call, `door_entity_id`
+names the main entrance's door. During a ring it is empty until the caller
+is identified; a timeout may supply the door only for a single known unit.
 
 ### Card
 

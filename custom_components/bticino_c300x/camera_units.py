@@ -59,15 +59,21 @@ def current_call_attributes(hass: HomeAssistant | None, entry: BticinoC300XConfi
 
     registry = entry_call_registry(entry)
     call = registry.current_call if registry is not None else None
-    if call is not None and call.kind == "ring" and call.unit is None and call.attribution == "pending":
-        unit_id = None
-    else:
-        unit_id = (call.unit if call is not None else None) or default_unit_id(entry)
+    default = registry.default_unit if registry is not None and registry.loaded else default_unit_id(entry)
+    unit_id = call.unit if call is not None else default
+    if call is not None and call.kind == "ring":
+        single_default = (registry is not None and len(registry.units) == 1
+                          and unit_id is not None and unit_id == default and unit_id in registry.units)
+        if call.attribution != "caller_frame" and not (single_default and call.attribution == "default_fallback"):
+            unit_id = None
     door = None
     if hass is not None and unit_id is not None:
         door = er.async_get(hass).async_get_entity_id("button", DOMAIN, unit_unique_id(entry, unit_id, "door"))
     return {
+        "default_unit": default,
         "call_id": call.call_id if call is not None else None,
+        "call_kind": call.kind if call is not None else None,
+        "call_attribution": call.attribution if call is not None else None,
         "call_state": call.state if call is not None else None,
         "call_unit": call.unit if call is not None else None,
         "call_unit_name": (registry.unit_name(call.unit) if call is not None and call.unit else None)

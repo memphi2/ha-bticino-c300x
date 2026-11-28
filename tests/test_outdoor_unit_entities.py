@@ -467,6 +467,40 @@ def test_unit_camera_exposes_its_unit_id() -> None:
     assert camera.extra_state_attributes["unit_id"] == "22_1"
 
 
+@pytest.mark.parametrize("second", ["unit", "named"])
+def test_default_gets_one_fixed_camera_when_a_second_source_appears(monkeypatch: pytest.MonkeyPatch, second: str) -> None:
+    from custom_components.bticino_c300x.camera_units import async_add_unit_cameras
+
+    entry = _entry(ONE)
+    entry.runtime_data.capabilities["unit_stream"] = True
+    listeners = []
+    monkeypatch.setattr(unit_entity, "async_dispatcher_connect",
+                        lambda _hass, _signal, cb: listeners.append(cb) or (lambda: None))
+    entities: list[Any] = []
+    station = object()
+    found_named = async_add_unit_cameras(SimpleNamespace(), entry, entities.extend, lambda: station)
+    assert entities == [station]
+    if second == "unit":
+        entry.runtime_data.calls.set_units(normalize_outdoor_units(THREE))
+        for cb in listeners:
+            cb(entry.entry_id)
+    else:
+        found_named()
+    found_named()
+    fixed = [e.unit_id for e in entities if e is not station]
+    assert sorted(fixed) == (["20", "21", "22_1"] if second == "unit" else ["20"])
+    # A new default may be discovered just before the scheduled platform reload.
+    entry.runtime_data.calls.set_units(normalize_outdoor_units({
+        "default_unit": "23", "units": [{"id": n, "where": n} for n in ("20", "21", "23")],
+    }))
+    for cb in listeners:
+        cb(entry.entry_id)
+    found_named()
+    assert entities.count(station) == 1
+    fixed = [e.unit_id for e in entities if e is not station]
+    assert sorted(fixed) == (["20", "21", "22_1", "23"] if second == "unit" else ["20", "21", "23"])
+
+
 def test_live_inventory_controls_on_demand_metadata() -> None:
     entry = _entry(THREE)
     unit = entry.runtime_data.calls.units["22_1"]

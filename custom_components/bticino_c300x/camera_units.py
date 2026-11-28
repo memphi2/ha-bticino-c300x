@@ -33,19 +33,50 @@ def async_add_unit_cameras(
     entry: BticinoC300XConfigEntry,
     add_entities: Callable[[Iterable[Entity]], None],
     media_camera: Callable[[], Entity],
-) -> None:
-    """The media camera for the default outdoor unit, a camera for every other unit.
+) -> Callable[[], None]:
+    """Keep the call camera; add fixed cameras when there is a choice of sources."""
 
-    Each comes with its unit: before the station named its units there is none.
-    """
+    named_source = False
+    fixed_ids: set[str] = set()
+    station_added = False
+
+    def fixed(unit: OutdoorUnit) -> list[Entity]:
+        if unit.id in fixed_ids:
+            return []
+        fixed_ids.add(unit.id)
+        return [C300XUnitCamera(entry, unit)]
+
+    def default_camera() -> list[Entity]:
+        registry = entry_call_registry(entry)
+        if (entry.runtime_data.capabilities.get("unit_stream") is not True or registry is None
+                or not registry.default_unit
+                or (not named_source and len(registry.units) < 2)):
+            return []
+        unit = registry.unit(registry.default_unit)
+        return fixed(unit) if unit is not None else []
+
+    @callback
+    def mark_multiple_sources() -> None:
+        nonlocal named_source
+        named_source = True
+        if cameras := default_camera():
+            add_entities(cameras)
 
     def build(unit: OutdoorUnit) -> list[Entity]:
+        nonlocal station_added
         registry = entry_call_registry(entry)
         if registry is None:
             return []
-        return [media_camera() if unit.id == registry.default_unit else C300XUnitCamera(entry, unit)]
+        if unit.id != registry.default_unit:
+            return [*fixed(unit), *default_camera()]
+        entities = default_camera()
+        if not station_added:
+            station_added = True
+            entities.insert(0, media_camera())
+        return entities
 
     async_track_outdoor_units(hass, entry, add_entities, build)
+    return mark_multiple_sources
 
 
 def current_call_attributes(hass: HomeAssistant | None, entry: BticinoC300XConfigEntry) -> dict[str, Any]:

@@ -2105,6 +2105,10 @@
     }
   },
   "services": {
+    "list_video_sources": {
+      "name": "Listar cámaras configuradas",
+      "description": "Muestra las cámaras con nombre de la estación sin iniciar el vídeo."
+    },
     "camera_picture": {
       "name": "Ajustar la imagen de la cámara",
       "description": "Lee los tres ajustes de la imagen en directo, o indica un control y un valor (de 0 a 100 % en pasos de 10) para cambiar uno. Requiere el agente del dispositivo actualizado y un vídeo de llamada de timbre activo o un vídeo a petición con valores de origen y rangos verificados. Los archivos multimedia guardados no cambian.",

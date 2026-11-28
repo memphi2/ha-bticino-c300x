@@ -64,6 +64,13 @@ async def _when_unit_known[T](request: Callable[[], Awaitable[T]]) -> T:
 class _ApiMediaMixin(_C300XApiCore):
     """Doorbell video, ring/home calls and audio-codec endpoints."""
 
+    async def async_video_sources(self) -> dict[str, list[dict[str, Any]]]:
+        """Discover named cameras without starting or renewing video."""
+
+        from .video_sources import normalize_video_sources
+
+        return normalize_video_sources(await self._request_json("GET", "/api/v1/cameras"))
+
     async def async_doorbell_snapshot(self, width: int, height: int) -> tuple[bytes, str]:
         """Read a bounded in-memory video frame without starting or answering media.
 

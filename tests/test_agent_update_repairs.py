@@ -1216,14 +1216,14 @@ def test_frontend_card_helpers_normalize_dashboard_targets(monkeypatch) -> None:
         "door",
     )
     assert _normalize_lovelace_target("wall", "/lovelace/door") == (
-        None,
+        "__default__",
         "door",
     )
     assert (
         _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "/wall/"})
         == "wall"
     )
-    assert _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "__default__"}) is None
+    assert _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "__default__"}) == "__default__"
     assert _submitted_view_path({_LOVELACE_VIEW_FIELD: ""}) == "c300x"
     assert _submitted_view_path({_LOVELACE_VIEW_FIELD: "/door/"}) == "door"
 
@@ -3003,7 +3003,7 @@ def test_lovelace_repair_helpers_normalize_paths_and_fallback_options() -> None:
         {"value": "__default__", "label": "Lovelace (/lovelace)"}
     ]
     assert _normalize_lovelace_target("__default__", "/lovelace/front-door") == (
-        None,
+        "__default__",
         "front-door",
     )
     assert _normalize_lovelace_target("panel", "/panel/c300x") == ("panel", "c300x")

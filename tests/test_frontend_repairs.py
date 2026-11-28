@@ -154,6 +154,30 @@ def dashboard(monkeypatch):
     return dashboard
 
 
+@pytest.mark.parametrize("view_input", ["doors", "/lovelace/doors"])
+@pytest.mark.parametrize("builtin", [None, SimpleNamespace(mode="yaml")])
+def test_an_explicit_default_dashboard_never_falls_back_to_another_dashboard(monkeypatch, view_input, builtin):
+    other = SimpleNamespace(
+        mode="storage", async_load=AsyncMock(return_value={"views": []}), async_save=AsyncMock(),
+    )
+    dashboards = {"wall": other}
+    if builtin is not None:
+        dashboards[None] = builtin
+    monkeypatch.setattr(frontend, "_storage_lovelace_dashboards", lambda _: (dashboards, "storage"))
+    monkeypatch.setattr(frontend, "_resolve_doorbell_camera_entity_id", lambda *_: "camera.door")
+    hass = SimpleNamespace()
+    target, view = frontend._normalize_lovelace_target("__default__", view_input)
+
+    with pytest.raises(frontend._LovelaceCardSetupError, match="lovelace_storage_unavailable"):
+        asyncio.run(frontend._async_setup_lovelace_cards(
+            hass, _multi_entry(), dashboard_path=target, view_path=view, units=(),
+        ))
+
+    other.async_load.assert_not_awaited()
+    other.async_save.assert_not_awaited()
+    assert frontend._storage_lovelace_dashboard(hass) == ("wall", other)
+
+
 @pytest.mark.parametrize("error", [
     OSError("transient read failure"),
     RuntimeError("unexpected read failure"),

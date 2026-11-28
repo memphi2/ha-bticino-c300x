@@ -666,6 +666,7 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
         archive.writestr("manifest.json", "{}")
         archive.writestr("device_installer.py", '_REQUIRED_ASYNCSSH_VERSION = "9.8.7"\nimport asyncssh\n')
         archive.writestr("media.py", "import aiohttp\nimport av\nfrom homeassistant.core import HomeAssistant\n")
+        archive.writestr("announcements.py", "")
         archive.writestr("device_agent/bundle.json", '{"agent_version":"1.9.11"}')
         archive.writestr("device_agent/armhf/c300x-agent-native", b"synthetic-test-agent")
     writer.write_release_assets(
@@ -679,10 +680,22 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
     assert packages["asyncssh"]["versionInfo"] == "9.8.7"
     assert packages["asyncssh"]["externalRefs"][0]["referenceLocator"] == "pkg:pypi/asyncssh@9.8.7"
     assert packages["c300x-agent-native"]["versionInfo"] == "1.9.11"
-    for name in ("av", "aiohttp", "homeassistant", "glibc", "libsrtp", "speex", "curl"):
+    for name in ("av", "aiohttp", "homeassistant", "glibc", "libsrtp", "speex", "curl", "expat", "zlib", "ffmpeg"):
         assert "versionInfo" not in packages[name]
         assert packages[name]["filesAnalyzed"] is False
         assert packages[name]["licenseDeclared"] == "NOASSERTION"
+    for name, soname in (("expat", "libexpat.so.1"), ("zlib", "libz.so.1")):
+        assert soname in packages[name]["comment"]
+        assert {
+            "spdxElementId": packages[name]["SPDXID"],
+            "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+            "relatedSpdxElement": packages["c300x-agent-native"]["SPDXID"],
+        } in sbom["relationships"]
+    assert {
+        "spdxElementId": packages["ffmpeg"]["SPDXID"],
+        "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+        "relatedSpdxElement": sbom["packages"][0]["SPDXID"],
+    } in sbom["relationships"]
     assert {
         "spdxElementId": packages["asyncssh"]["SPDXID"],
         "relationshipType": "OPTIONAL_DEPENDENCY_OF",

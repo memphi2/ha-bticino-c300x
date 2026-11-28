@@ -23,6 +23,7 @@ WRAPPED = (
 )
 CASES = {
     "named_camera": 1,
+    "camera_archive_reappears": 0,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
@@ -89,7 +90,7 @@ def replay_binary(request, tmp_path_factory):
 
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
 def test_ring_replay(replay_binary, case, invites):
-    cwd = replay_binary.parent / "camera-station" if case == "named_camera" else replay_binary.parent
+    cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout

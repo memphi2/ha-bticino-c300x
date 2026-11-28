@@ -28,10 +28,8 @@ int c300x_camera_view_frame(void *ctx, const char *where)
 {
     struct c300x_call_hub *hub = ctx;
     char key[C300X_MEDIA_TARGET_LEN], target[C300X_MEDIA_DEVADDR_LEN];
-    if (!hub->cameras_loaded) {
-        c300x_camera_catalog_load(&hub->camera_catalog);
-        hub->cameras_loaded = 1;
-    }
+    /* A view can arrive independently of HTTP, including during an archive rewrite. */
+    (void)c300x_camera_catalog_refresh(&hub->camera_catalog, 0);
     hub->camera_view = c300x_media_unit_selected(key, sizeof(key)) && strchr(key, '_')
         && c300x_media_target_decode(key, target, sizeof(target)) >= 0 && same_view_address(target, where);
     for (unsigned i = 0; i < hub->camera_catalog.count; i++) {
@@ -93,9 +91,9 @@ int c300x_http_cameras(int fd, const struct c300x_call_routes *routes, const str
             return 1;
         }
     }
-    struct c300x_camera_catalog *catalog = &routes->hub->camera_catalog;
-    c300x_camera_catalog_load(catalog);
-    routes->hub->cameras_loaded = 1;
+    static const struct c300x_camera_catalog empty;
+    const struct c300x_camera_catalog *catalog = c300x_camera_catalog_refresh(&routes->hub->camera_catalog, 1)
+        ? &routes->hub->camera_catalog : &empty;
     int enabled = routes->hub->config && routes->hub->config->video_enabled && routes->video
         && routes->control && c300x_camera_firmware_supported();
     if (get) {

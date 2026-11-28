@@ -1523,6 +1523,18 @@ static void expect_log(const char *expected) {
  * a=DEVADDR, verbatim; a view of another unit ends the running one first
  * (BYE, its cached frames dropped), then the parked client gets the new
  * unit's view. The view frame names the unit of the view call. */
+static void camera_archive_reappears(void) {
+    char data[4096];
+    assert(rename("cameras.xml", "cameras.next") == 0);
+    bus("*8*1#5#4#20*11##");
+    wait_event("call.view_started", 1, NULL, 0);
+    assert(rename("cameras.next", "cameras.xml") == 0);
+    bus("*8*1#5#4#21#2*11##");
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"21_2\""));
+    assert(count_events("call.view_started") == 1);
+}
+
 static void named_camera(void) {
     char data[4096];
     atomic_store(&station_busy, 0);
@@ -1556,14 +1568,29 @@ static void named_camera(void) {
     wait_byes(1);
     close(fd);
     /* Multicast may trail the SIP teardown, with or without a qualifier. */
+    assert(rename("cameras.xml", "cameras.next") == 0);
+    assert(calls_api("GET", "/api/v1/cameras", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "tvcc_21_2"));
+    assert(calls_api("POST", "/api/v1/cameras/tvcc_21_2/actions/activate", "{}", data, sizeof(data)) == 404);
     bus("*8*1#5#4#21#2*11##");
     bus("*8*1#5#4#21*11##");
+    assert(rename("cameras.next", "cameras.xml") == 0);
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(!strstr(data, "\"id\":\"21_2\"") && !strstr(data, "\"id\":\"21\""));
     assert(calls_api("POST", "/api/v1/outdoor-units/current/actions/unlock", "{}", data, sizeof(data)) == 409);
     bus("*8*1#5#4#22*11##");
     wait_event("call.view_started", 1, data, sizeof(data));
     assert(strstr(data, "\"unit\":\"22\""));
+    /* A station-side inventory edit need not be followed by an HA list request. */
+    assert(rename("cameras.xml", "cameras.next") == 0);
+    FILE *edited = fopen("cameras.xml", "w");
+    assert(edited);
+    fputs("<archive><obj id='10061' cid='10061' dev='2'><ist uii='1' where='5' descr='New'/></obj></archive>", edited);
+    assert(fclose(edited) == 0);
+    bus("*8*1#5#4#25*11##");
+    assert(rename("cameras.next", "cameras.xml") == 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"25\""));
 }
 
 static void ondemand_units(void) {
@@ -1808,6 +1835,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "view_is_current") == 0) view_is_current();
     else if (strcmp(argv[1], "call_id_lengths") == 0) call_id_lengths();
     else if (strcmp(argv[1], "named_camera") == 0) named_camera();
+    else if (strcmp(argv[1], "camera_archive_reappears") == 0) camera_archive_reappears();
     else if (strcmp(argv[1], "pending_unit_video") == 0) pending_unit_video();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();
     else if (strcmp(argv[1], "agent_answer_is_ha") == 0) agent_answer_is_ha();

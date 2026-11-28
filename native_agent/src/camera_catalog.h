@@ -1,6 +1,9 @@
 #ifndef C300X_CAMERA_CATALOG_H
 #define C300X_CAMERA_CATALOG_H
 
+#include <stdint.h>
+#include <time.h>
+
 #include "media_unit.h"
 #include "station_archive.h"
 
@@ -9,11 +12,19 @@ struct c300x_camera_item {
     const char *type;
 };
 
+struct c300x_camera_archive_file {
+    uint64_t device, inode;
+    size_t size;
+    struct timespec modified, changed;
+};
+
 struct c300x_camera_catalog {
     struct c300x_camera_item items[C300X_ARCHIVE_MAX_ENTRIES];
     unsigned count;
+    struct c300x_camera_archive_file archive;
 };
 
-int c300x_camera_catalog_load(struct c300x_camera_catalog *catalog);
+/* Failed reads leave the last known addresses for view classification only. */
+int c300x_camera_catalog_refresh(struct c300x_camera_catalog *catalog, int force);
 int c300x_camera_firmware_supported(void);
 #endif

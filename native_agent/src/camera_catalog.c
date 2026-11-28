@@ -1,10 +1,16 @@
+#define _LARGEFILE64_SOURCE 1
 #include "camera_catalog.h"
 
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#ifdef __arm__
+#include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 #include "device_detect.h"
@@ -108,23 +114,59 @@ static int parse(struct c300x_camera_catalog *catalog, const char *xml, int len)
     return ok;
 }
 
-int c300x_camera_catalog_load(struct c300x_camera_catalog *catalog)
+static int archive_file(int fd, struct c300x_camera_archive_file *file)
 {
-    catalog->count = 0;
-    int fd = open(C300X_CAMERA_ARCHIVE_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
-    if (fd < 0) return 0;
-    char *xml = malloc(XML_LIMIT + 1);
+#ifdef __arm__
+    struct stat64 st;
+    if (syscall(SYS_fstat64, fd, &st) != 0) return 0;
+#else
+    struct stat st;
+    if (fstat(fd, &st) != 0) return 0;
+#endif
+    if (!S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > XML_LIMIT) return 0;
+    *file = (struct c300x_camera_archive_file){st.st_dev, st.st_ino, (size_t)st.st_size, st.st_mtim, st.st_ctim};
+    return 1;
+}
+
+static int unchanged(const struct c300x_camera_archive_file *a, const struct c300x_camera_archive_file *b)
+{
+    return a->device == b->device && a->inode == b->inode && a->size == b->size
+        && a->modified.tv_sec == b->modified.tv_sec && a->modified.tv_nsec == b->modified.tv_nsec
+        && a->changed.tv_sec == b->changed.tv_sec && a->changed.tv_nsec == b->changed.tv_nsec;
+}
+
+static int read_catalog(int fd, const struct c300x_camera_archive_file *file, struct c300x_camera_catalog *catalog)
+{
+    struct c300x_camera_catalog next = {.archive = *file};
+    struct c300x_camera_archive_file after;
+    char *xml = malloc(file->size + 1);
     size_t used = 0;
-    ssize_t n = -1;
-    while (xml && used < XML_LIMIT && (n = read(fd, xml + used, XML_LIMIT - used)) > 0) used += (size_t)n;
-    close(fd);
     int ok = 0;
-    if (xml && n == 0 && used && !memchr(xml, 0, used)) {
-        xml[used] = 0;
-        if (!strstr(xml, "<!DOCTYPE")) ok = parse(catalog, xml, (int)used);
+    if (!xml) return 0;
+    while (used < file->size) {
+        ssize_t n = read(fd, xml + used, file->size - used);
+        if (n < 0 && errno == EINTR) continue;
+        if (n <= 0) break;
+        used += (size_t)n;
+    }
+    xml[used] = 0;
+    if (used == file->size && archive_file(fd, &after) && unchanged(file, &after)
+        && !memchr(xml, 0, used) && !strstr(xml, "<!DOCTYPE") && parse(&next, xml, (int)used)) {
+        *catalog = next;
+        ok = 1;
     }
     free(xml);
-    if (!ok) catalog->count = 0;
+    return ok;
+}
+
+int c300x_camera_catalog_refresh(struct c300x_camera_catalog *catalog, int force)
+{
+    int fd = open(C300X_CAMERA_ARCHIVE_PATH, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return 0;
+    struct c300x_camera_archive_file file;
+    int ok = archive_file(fd, &file)
+        && ((!force && unchanged(&catalog->archive, &file)) || read_catalog(fd, &file, catalog));
+    close(fd);
     return ok;
 }
 

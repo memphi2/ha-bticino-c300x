@@ -10,6 +10,7 @@ from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from ._api_calls import valid_unit_id
 from .api import (
     C300XAgentApi,
     C300XAgentApiAuthError,
@@ -27,7 +28,16 @@ _FALLBACK = {
     "unnamed": "No name reported",
     "no_address": "No bus address reported",
     "no_individual_address": "No individual bus address needed",
-    "empty": "No configured records reported.",
+    "empty": "The station archive lists no configured devices.",
+    "missing": "The station has no configuration archive yet.",
+    "default_reported": "Default outdoor unit reported by the station",
+    "default_assumed": "Assumed starting point: default outdoor unit with camera. No unit or video support has been confirmed.",
+    "unit_id": "ID",
+    "bus_address": "Bus address",
+    "video_supported": "Camera: on-demand video supported",
+    "video_unsupported": "On-demand video not supported",
+    "video_unconfirmed": "Camera support not confirmed",
+    "discovery_hint": "Ring each additional outdoor unit now. Wait a moment, then select “Read inventory again”. A call that reports its address can identify an outdoor unit; this does not discover other devices.",
     "not_seen": "No outdoor unit discovered on the bus yet.",
     "no_manual": "No manual functions configured.",
     "unavailable": "Full station inventory unavailable.",
@@ -54,6 +64,19 @@ class StationInventory:
     observed: list[Row] = field(default_factory=list)
     status: str = "unavailable"
     observed_available: bool = False
+    supplemental: list[Row] = field(default_factory=list)
+    reported_default: ReportedDefault | None = None
+
+    @property
+    def no_archive_records(self) -> bool:
+        return self.status in ("ok", "missing") and not self.configured
+
+
+@dataclass(frozen=True, slots=True)
+class ReportedDefault:
+    unit_id: str
+    row: Row
+    video: bool | None
 
 
 def _row(kind: Any, name: Any, address: Any, *, manual: bool = False) -> Row | None:
@@ -74,12 +97,20 @@ def archive_inventory(data: Any) -> StationInventory:
     if not (
         isinstance(data, dict)
         and data.get("ok") is True
-        and data.get("archive") == "ok"
         and isinstance(data.get("truncated"), bool)
         and isinstance(data.get("items"), list)
     ):
         return result
     items = data["items"]
+    if data.get("archive") != "ok":
+        if (
+            data.get("archive") == "missing"
+            and not items
+            and not data["truncated"]
+            and data.get("partial", False) is False
+        ):
+            result.status = "missing"
+        return result
     if data["truncated"] or len(items) > _MAX_ROWS:
         result.status = "truncated"
     elif data.get("partial", False) is not False:
@@ -110,7 +141,9 @@ def archive_inventory(data: Any) -> StationInventory:
     return result
 
 
-async def _optional[T](read: Awaitable[T]) -> T | None:
+async def _optional[T](
+    read: Awaitable[T], snapshot: StationInventory | None = None
+) -> T | None:
     try:
         return await read
     except C300XAgentApiAuthError:
@@ -118,6 +151,14 @@ async def _optional[T](read: Awaitable[T]) -> T | None:
     except C300XAgentApiConnectionError as err:
         if err.http_status is None:
             raise
+        if (
+            err.http_status >= 500
+            and err.http_status != 501
+            and snapshot is not None
+            and snapshot.no_archive_records
+        ):
+            # Preserve other endpoints' positive reports, not the empty-install assumption.
+            snapshot.status = "unavailable"
     except C300XAgentApiError:
         pass
     return None
@@ -151,8 +192,8 @@ async def _resolve_stair_light(api: C300XAgentApi, result: StationInventory) -> 
 async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
     archive = archive_inventory(await _optional(api.async_station_inventory()))
     result.status, result.configured = archive.status, archive.configured
-    fallback = result.status == "unavailable"
-    if (units := await _optional(api.async_outdoor_units())) is not None:
+    fallback = result.status == "unavailable" or result.no_archive_records
+    if (units := await _optional(api.async_outdoor_units(), result)) is not None:
         result.observed_available = True
         # Only the wire's explicit source is evidence: the runtime normalizer
         # supplies defaults for missing source, action_where and lock_where.
@@ -164,23 +205,40 @@ async def _collect(api: C300XAgentApi, result: StationInventory) -> None:
                 continue
             if item.get("source") == "seen":
                 result.observed.append(row)
+            elif (
+                result.no_archive_records
+                and (unit_id := valid_unit_id(item.get("id"))) is not None
+                and (
+                    (
+                        unit_id == units.default_unit
+                        and item.get("source") in ("archive", "default")
+                    )
+                    or (units.default_unit is None and item.get("source") == "default")
+                )
+            ):
+                video = item.get("on_demand_supported")
+                if item.get("unit_stream_supported") is True:
+                    video = True
+                result.reported_default = ReportedDefault(
+                    unit_id, row, video if isinstance(video, bool) else None
+                )
             elif fallback and item.get("source") == "archive":
-                result.configured.append(row)
-    if result.status == "ok":
+                result.supplemental.append(row)
+    if result.configured and result.status == "ok":
         await _resolve_stair_light(api, result)
     if fallback:
         # These endpoints can supply positive records, never completeness (in
         # particular, an empty camera response says nothing about intercoms).
-        if (cameras := await _optional(api.async_video_sources())) is not None:
+        if (cameras := await _optional(api.async_video_sources(), result)) is not None:
             for item in cameras["items"][:_MAX_ROWS]:
                 if row := _row(item["type"], item["name"], item["where"]):
-                    result.configured.append(row)
-        if (actions := await _optional(api.async_activations())) is not None:
+                    result.supplemental.append(row)
+        if (actions := await _optional(api.async_activations(), result)) is not None:
             for item in actions["items"][:_MAX_ROWS]:
                 if item.get("source") == "station" and (
                     row := _row(item["type"], item["name"], item["address"] or "")
                 ):
-                    result.configured.append(row)
+                    result.supplemental.append(row)
 
 
 async def async_read_inventory(api: C300XAgentApi) -> StationInventory:
@@ -191,7 +249,8 @@ async def async_read_inventory(api: C300XAgentApi) -> StationInventory:
     except TimeoutError, C300XAgentApiAuthError, C300XAgentApiConnectionError:
         # Preserve completed sections; never retry a refused login or an
         # unreachable station across the rest of the optional endpoints.
-        pass
+        if result.no_archive_records:
+            result.status = "unavailable"
     return result
 
 
@@ -249,13 +308,42 @@ def inventory_placeholders(
                 lines[i] += f" ({', '.join(parts)})"
         return "\n".join(lines)
 
-    configured = rows(snapshot.configured)
-    if snapshot.status != "ok":
-        configured = "\n\n".join(filter(None, (label(snapshot.status), configured)))
+    configured = rows([*snapshot.configured, *snapshot.supplemental])
+    parts: list[str] = []
+    if snapshot.status != "ok" or snapshot.no_archive_records:
+        parts.append(label("empty" if snapshot.status == "ok" else snapshot.status))
+    if configured:
+        parts.append(configured)
+    if default := snapshot.reported_default:
+        video_key = {
+            True: "video_supported",
+            False: "video_unsupported",
+            None: "video_unconfirmed",
+        }[default.video]
+        parts.append(
+            " · ".join(
+                filter(
+                    None,
+                    (
+                        label("default_reported"),
+                        _name(default.row.name),
+                        f"{label('unit_id')}: {default.unit_id}",
+                        f"{label('bus_address')}: {default.row.address}",
+                        label(video_key),
+                    ),
+                )
+            )
+        )
+    elif snapshot.no_archive_records and not (configured or snapshot.observed):
+        parts.append(label("default_assumed"))
+    observed = rows(snapshot.observed) or label(
+        "not_seen" if snapshot.observed_available else "observed_unavailable"
+    )
+    if snapshot.no_archive_records:
+        observed += "\n\n" + label("discovery_hint")
     return {
-        "station_records": configured or label("empty"),
-        "observed_records": rows(snapshot.observed)
-        or label("not_seen" if snapshot.observed_available else "observed_unavailable"),
+        "station_records": "\n\n".join(parts),
+        "observed_records": observed,
         "manual_records": rows(
             [
                 row

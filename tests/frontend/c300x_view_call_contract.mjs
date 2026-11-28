@@ -27,7 +27,7 @@ const card = {
   // As the card's own _callData: the call id of the camera's current call.
   _callData() {
     const callId = this._cameraEntity()?.attributes?.call_id;
-    return callId ? { ...this._serviceData(), call_id: callId } : this._serviceData();
+    return callId ? { ...this._serviceData(), call_id: callId } : null;
   },
 };
 await new C300XCardActions(card).handlePrimaryAction();

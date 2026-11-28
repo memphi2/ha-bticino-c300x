@@ -63,7 +63,24 @@ export class C300XCardActions {
     }
   }
 
-  async handlePrimaryAction() {
+  _ringData(action) {
+    const card = this._card;
+    const data = card._callData();
+    if (!data?.call_id || (action === "hang_up" && card._lifecycle.answeredRingKey !==
+      `${card._resolvedCameraEntityId()}#${data.call_id}`)) {
+      throw new Error(card._label("unavailable"));
+    }
+    return data;
+  }
+
+  ringControl(action) {
+    // null is a non-ring control; an empty key disables an unverified ring action.
+    if (action !== "answer" && !(action === "hang_up" && this.hasDoorbellRingCallSession())) return null;
+    try { return JSON.stringify([action, this._ringData(action)]); }
+    catch { return ""; }
+  }
+
+  async handlePrimaryAction(renderedRingControl) {
     const card = this._card;
     const lifecycle = card._lifecycle;
     if (card._disposed || lifecycle.hangupInProgress) {
@@ -88,6 +105,8 @@ export class C300XCardActions {
       }
       const view = card._doorstationView();
       const action = view.action;
+      if (renderedRingControl !== undefined &&
+        (renderedRingControl === "" || this.ringControl(action) !== renderedRingControl)) return;
       if (view.actionDisabled || action === "external_call") {
         return;
       }
@@ -105,8 +124,10 @@ export class C300XCardActions {
         const sameCard = this._currentAction();
         lifecycle.answeringDoorbell = true;
         try {
-          await this.answerDoorbellCall();
+          const answered = await this.answerDoorbellCall();
           if (!isCurrent()) return;
+          const current = this._ringData("answer");
+          if (answered.call_id !== current.call_id || answered.device_id !== current.device_id) return;
           lifecycle.doorbellAnswered = true;
           card._rememberAnsweredRing?.();
           if (lifecycle.ringPreviewActive && card._webrtc.pc) {
@@ -304,10 +325,9 @@ export class C300XCardActions {
 
   async answerDoorbellCall() {
     const card = this._card;
-    if (!card._hass) {
-      return;
-    }
-    await card._hass.callService("bticino_c300x", "answer_call", card._callData());
+    const data = this._ringData("answer");
+    await card._hass.callService("bticino_c300x", "answer_call", data);
+    return data;
   }
 
   async hangupDoorbellCall({ closePeer = true } = {}) {
@@ -319,7 +339,7 @@ export class C300XCardActions {
     }
     let ok = true;
     try {
-      await hass.callService("bticino_c300x", "hangup_call", card._callData());
+      await hass.callService("bticino_c300x", "hangup_call", this._ringData("hang_up"));
     } catch (err) {
       // The station target leaves the check to the call id: the call ended.
       if (err?.translation_key === "call_not_current") return ok;

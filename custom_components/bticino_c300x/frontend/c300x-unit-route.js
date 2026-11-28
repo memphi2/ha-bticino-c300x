@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=31adef58f0decc8b";
+} from "./c300x-entity-resolver.js?v=8d99cd2a170b38f7";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);

@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=31adef58f0decc8b";
+} from "./c300x-translations.js?v=8d99cd2a170b38f7";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=31adef58f0decc8b";
+} from "./c300x-entity-resolver.js?v=8d99cd2a170b38f7";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=31adef58f0decc8b";
-import { C300XCardActions } from "./c300x-card-actions.js?v=31adef58f0decc8b";
+} from "./c300x-card-editor.js?v=8d99cd2a170b38f7";
+import { C300XCardActions } from "./c300x-card-actions.js?v=8d99cd2a170b38f7";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=31adef58f0decc8b";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=31adef58f0decc8b";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=31adef58f0decc8b";
+} from "./c300x-card-lifecycle.js?v=8d99cd2a170b38f7";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=8d99cd2a170b38f7";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=8d99cd2a170b38f7";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,17 +38,17 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=31adef58f0decc8b";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=31adef58f0decc8b";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=31adef58f0decc8b";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=31adef58f0decc8b";
-import { C300XCardMedia } from "./c300x-card-media.js?v=31adef58f0decc8b";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=31adef58f0decc8b";
-import { mediaStamp } from "./c300x-media-translations.js?v=31adef58f0decc8b";
+} from "./c300x-state-model.js?v=8d99cd2a170b38f7";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=8d99cd2a170b38f7";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=8d99cd2a170b38f7";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=8d99cd2a170b38f7";
+import { C300XCardMedia } from "./c300x-card-media.js?v=8d99cd2a170b38f7";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=8d99cd2a170b38f7";
+import { mediaStamp } from "./c300x-media-translations.js?v=8d99cd2a170b38f7";
 
-import { sourceView, renderSource } from "./c300x-source-view.js?v=31adef58f0decc8b";
-import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=31adef58f0decc8b";
-import { CameraObservations } from "./c300x-camera-observations.js?v=31adef58f0decc8b";
+import { sourceView, renderSource } from "./c300x-source-view.js?v=8d99cd2a170b38f7";
+import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=8d99cd2a170b38f7";
+import { CameraObservations } from "./c300x-camera-observations.js?v=8d99cd2a170b38f7";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 const C300X_RING_ANSWER_LAUNCH_PARAM = "c300x_ring_answer";
@@ -342,7 +342,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._readinessIconEl = root.querySelector(".readiness-icon");
     this._readinessTextEl = root.querySelector(".readiness-text");
 
-    this._actionButtonEl.addEventListener("click", () => this._actions.handlePrimaryAction());
+    this._actionButtonEl.addEventListener("click", () => this._actions.handlePrimaryAction(this._renderedRingControl));
     this._homeActionButtonEl.addEventListener("click", () => this._actions.handleHomeCallAction());
     this._doorButtonEl.addEventListener("click", (event) => {
       event.stopPropagation();
@@ -516,6 +516,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     }
 
     if (this._sourceRole() !== "media") {
+      this._renderedRingControl = null;
       renderSource(this, sourceView(this));
       return;
     }
@@ -578,7 +579,8 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._actionIconEl.setAttribute("icon", view.actionIcon);
     this._actionButtonEl.title = actionLabel;
     this._actionButtonEl.setAttribute("aria-label", actionLabel);
-    this._actionButtonEl.disabled = view.actionDisabled;
+    this._renderedRingControl = this._actions.ringControl(view.action);
+    this._actionButtonEl.disabled = view.actionDisabled || this._renderedRingControl === "";
     this._actionButtonEl.classList.toggle("active", view.actionActive);
     this._actionButtonEl.classList.toggle("dialing", view.actionDialing);
     this._actionButtonEl.classList.toggle("answerable", view.actionAnswerable);
@@ -1443,8 +1445,10 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   // The call the card shows; the agent refuses a call that is no longer current.
   _callData() {
+    const target = this._serviceData();
     const callId = this._cameraEntity()?.attributes?.call_id;
-    return callId ? { ...this._serviceData(), call_id: callId } : this._serviceData();
+    return typeof callId === "string" && /^[0-9a-f]{8}-[0-9]{1,10}$/.test(callId)
+      ? { ...target, call_id: callId } : null;
   }
 
   _stopVideoData() {

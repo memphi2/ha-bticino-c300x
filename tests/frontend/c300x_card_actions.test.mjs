@@ -45,13 +45,15 @@ function fakeCard(overrides = {}) {
     _serviceData() {
       return { entity_id: "camera.door" };
     },
+    _resolvedCameraEntityId() { return "camera.door"; },
+    _label(key) { return key; },
     _cameraEntity() {
       return { state: "streaming", attributes: { call_id: "0badc0de-1", call_state: "answered" } };
     },
     // As the card's own _callData: the call id of the camera's current call.
     _callData() {
       const callId = this._cameraEntity()?.attributes?.call_id;
-      return callId ? { ...this._serviceData(), call_id: callId } : this._serviceData();
+      return callId ? { ...this._serviceData(), call_id: callId } : null;
     },
     _stopVideoData() {
       return { entity_id: "button.stop_video" };
@@ -67,6 +69,7 @@ function fakeCard(overrides = {}) {
     },
     ...overrides,
   };
+  if (card._lifecycle.doorbellAnswered) card._lifecycle.answeredRingKey = "camera.door#0badc0de-1";
   return { calls, card };
 }
 

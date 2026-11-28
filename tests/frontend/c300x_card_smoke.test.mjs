@@ -465,6 +465,9 @@ test("inline media controls preserve card actions and give calls priority", asyn
     card._ensureDoorbellPreview = () => {};
     card.hass = hass;
     assert.equal(controls.configuration.busy, true);
+    assert.equal(card._actionButtonEl.disabled, true, "an unidentified ring cannot be answered");
+    hass.states["camera.bticino_c300x_doorbell_camera"].attributes.call_id = "0badc0de-1";
+    card.hass = hass;
     assert.equal(card._actionButtonEl.disabled, false);
     assert.equal(card._actionButtonEl.title, "Answer");
     card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera", mode: "home_call" });
@@ -844,13 +847,15 @@ test("call services use the camera device owner and reject missing or ambiguous 
   const calls = [];
   hass.callService = async (...args) => calls.push(args);
   card.hass = hass;
-  await card._actions.answerDoorbellCall();
-  assert.deepEqual(calls, [["bticino_c300x", "answer_call", { device_id: "device-1" }]]);
+  await assert.rejects(card._actions.answerDoorbellCall(), /Unavailable/);
+  assert.deepEqual(calls, []);
   hass.devices = { "device-1": { config_entries: ["entry-1"] } };
   assert.deepEqual(card._serviceData(), { device_id: "device-1" });
   // The card answers the call it shows.
   hass.states["camera.bticino_c300x_doorbell_camera"].attributes.call_id = "0badc0de-7";
   assert.deepEqual(card._callData(), { device_id: "device-1", call_id: "0badc0de-7" });
+  await card._actions.answerDoorbellCall();
+  assert.deepEqual(calls, [["bticino_c300x", "answer_call", { device_id: "device-1", call_id: "0badc0de-7" }]]);
   delete hass.states["camera.bticino_c300x_doorbell_camera"].attributes.call_id;
   for (const device of [undefined, { config_entries: ["entry-1", "entry-2"] }]) {
     hass.devices = { "device-1": device };
@@ -905,6 +910,7 @@ test("a call of another outdoor unit is answered, hung up and opened through the
   card.hass = hass;
   try {
     await card._actions.answerDoorbellCall();
+    card._lifecycle.answeredRingKey = camera + "#0badc0de-2";
     assert.equal(await card._actions.hangupDoorbellCall({ closePeer: false }), true);
     await card.shadowRoot.querySelector(".door-action").dispatch("click");
     await card.shadowRoot.querySelector(".light-action").dispatch("click");
@@ -1497,7 +1503,7 @@ test("a pending ring answer cannot start media on a reconfigured camera", async 
   const card = new Card();
   card._ensureDoorbellPreview = async () => {};
   const hass = fakeHass({ cameraEntity: { state: "idle", attributes: {
-    media_primary_action: "answer_ring", media_state: "ring_pending",
+    media_primary_action: "answer_ring", media_state: "ring_pending", call_id: "0badc0de-1",
   } } });
   hass.entities["camera.second"] = { device_id: "device-2", platform: "bticino_c300x" };
   hass.devices["device-2"] = { config_entry_id: "entry-2" };
@@ -1557,6 +1563,40 @@ test("replacing a ring ID without an idle update never transfers the answer or m
   }
 });
 
+for (const action of ["answer", "hang_up"]) {
+  for (const next of [null, "aabbccdd-2"]) {
+    test(`painted ${action} cannot target a ${next ? "replacement" : "missing"} ring ID`, async () => {
+      const registry = installFakeDom();
+      await import(`../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?guard-${action}-${next}`);
+      const card = new (registry.get("c300x-doorbell-call-card"))();
+      const camera = "camera.bticino_c300x_doorbell_camera";
+      const attrs = {media_state: "ring_pending", media_primary_action: "answer_ring", call_id: "aabbccdd-1"};
+      const h = fakeHass({cameraEntity: {state: "idle", attributes: attrs}});
+      const calls = [];
+      h.callService = async (_domain, service, data) => calls.push([service, data.call_id]);
+      card._ensureDoorbellPreview = () => {};
+      card._startTalkback = async () => true;
+      card.setConfig({entity: camera});
+      card.hass = h;
+      try {
+        if (action === "hang_up") {
+          await card._actionButtonEl.dispatch("click");
+          assert.deepEqual(calls.splice(0), [["answer_call", "aabbccdd-1"]]);
+          Object.assign(attrs, {media_state: "ring_active", media_primary_action: "hangup"});
+          card.hass = h;
+        }
+        assert.equal(card._doorstationView().action, action);
+        attrs.call_id = next; // The camera snapshot changes before the next paint.
+        await card._actionButtonEl.dispatch("click");
+        if (action === "hang_up") {
+          assert.equal(await card._actions.hangupDoorbellCall({closePeer: false}), false);
+        }
+        assert.deepEqual(calls, []);
+      } finally { card.disconnectedCallback(); }
+    });
+  }
+}
+
 test("a pending ring hangup cannot stop or close a reconfigured camera", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-hangup-reconfigure");
@@ -1575,6 +1615,8 @@ test("a pending ring hangup cannot stop or close a reconfigured camera", async (
   card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera" });
   card.hass = hass;
   card._lifecycle.doorbellAnswered = true;
+  card._cameraEntity().attributes.call_id = "aabbccdd-1";
+  card._lifecycle.answeredRingKey = card._resolvedCameraEntityId() + "#aabbccdd-1";
   const hangingUp = card._actions.hangupDoorstation();
   card.setConfig({ entity: "camera.second" });
   let closes = 0;
@@ -1604,6 +1646,8 @@ test("a delayed ring hangup cannot stop a replacement session on the same camera
     card.setConfig(config);
     card.hass = hass;
     card._lifecycle.doorbellAnswered = true;
+    card._cameraEntity().attributes.call_id = "aabbccdd-1";
+    card._lifecycle.answeredRingKey = card._resolvedCameraEntityId() + "#aabbccdd-1";
     const oldHangup = card._actions.hangupDoorstation();
     if (reconfigure) card.setConfig(config);
     else card._closePeer(true);
@@ -1987,7 +2031,7 @@ function answerRaceCard(Card) {
 
 function ringHass(mediaState, primaryAction, callService) {
   const hass = fakeHass({ cameraEntity: {
-    attributes: { friendly_name: "Door", media_primary_action: primaryAction, media_state: mediaState },
+    attributes: { friendly_name: "Door", media_primary_action: primaryAction, media_state: mediaState, call_id: "aabbccdd-1" },
     state: "streaming",
   } });
   if (callService) hass.callService = callService;
@@ -2308,7 +2352,7 @@ test("primary hangup remains available while ring answer waits for microphone pe
     card._ensureDoorbellPreview = async () => {};
     card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera" });
     const cameraEntity = { state: "idle", attributes: {
-      media_primary_action: "answer_ring", media_state: "ring_pending",
+      media_primary_action: "answer_ring", media_state: "ring_pending", call_id: "0badc0de-1",
     } };
     const hass = fakeHass({ cameraEntity });
     const calls = [];
@@ -2382,6 +2426,7 @@ test("Home Call cannot change the owner of a doorbell start waiting for micropho
         const hass = fakeHass({ cameraEntity: { state: "idle", attributes: {
           media_primary_action: ring ? "answer_ring" : "start_stream",
           media_state: ring ? "ring_pending" : "idle",
+          call_id: ring ? "aabbccdd-1" : null,
         } } });
         hass.callService = async () => {};
         card.hass = hass;

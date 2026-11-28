@@ -1707,7 +1707,8 @@ static void door_contacts(void) {
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"id\":\"20\",\"where\":\"20#2\""));
     assert(strstr(data, "\"default\":true,\"door\":{\"state\":\"closed\",\"age_ms\":"));
-    assert(strstr(data, "\"id\":\"21\",\"where\":\"21\"") && strstr(data, "\"source\":\"seen\",\"default\":false,\"door\":{\"state\":\"open\""));
+    const char *side = strstr(data, "\"id\":\"21\",\"where\":\"21\"");
+    assert(side != NULL && strstr(side, "\"source\":\"seen\",\"on_demand_supported\":true,\"default\":false,\"door\":{\"state\":\"open\""));
     assert(count_events("door.closed") == 1 && count_events("call.caller_identified") == 0);
 }
 

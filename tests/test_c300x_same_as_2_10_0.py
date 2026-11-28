@@ -78,7 +78,16 @@ SIDE_BY_SIDE_2_10_0 = "5dc87a9ad493adcc11e4515f139a4545f1f103cbdd9f0526ceecb3c3b
 PATCH_TEXT_CHANGED = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
 # These files also synchronize the stored OEM ringtone volume in 3.1.
 RINGER_CHANGED = frozenset({"C300XRingerControl.qml", "js/c300x_ringer.js"})
-PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED
+# The alarm now refreshes when the native watcher skips or resets its revision.
+# Remove exactly these additions to compare the remaining bytes to 2.10.0.
+ALARM_REVISION_ADDITIONS = {
+    "Alarm.qml": (b"event.missedRevisions === true || ", b'event.topic === "alarm" || '),
+    "js/c300x_ha.js": (
+        b"                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1\n",
+        b"                    eventRevision = Number(data.revision)\n",
+    ),
+}
+PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys()
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
     (re.compile(r'\(trsl\.language === "es" \? "[^"]*" : ("[^"]*")\)'), r"\1"),
@@ -108,6 +117,14 @@ def _without_reviewed_french_label(relative: str, data: bytes) -> bytes:
     return before + start + french.replace(reviewed, historical, 1) + end + after
 
 
+def _without_alarm_revision_addition(relative: str, data: bytes) -> bytes:
+    if relative not in ALARM_REVISION_ADDITIONS:
+        return data
+    addition, following = ALARM_REVISION_ADDITIONS[relative]
+    assert data.count(addition + following) == 1, relative
+    return data.replace(addition + following, following, 1)
+
+
 def test_only_the_reviewed_french_label_is_normalized() -> None:
     row = '    "stair_light": "Lumière d\'escalier",\n'
     other = '    "other": "Lumière d\'escalier",\n'
@@ -128,7 +145,7 @@ def test_the_patch_writes_the_display_files_of_2_10_0() -> None:
 
 
 @pytest.mark.parametrize("dynamic", ["1", "0"])
-def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_texts(tmp_path: Path, dynamic: str) -> None:
+def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp_path: Path, dynamic: str) -> None:
     gui = tmp_path / "gui"
     gui.mkdir()
     patch._write_original_gui(gui)
@@ -141,6 +158,9 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_texts(tmp
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
         historical = _without_reviewed_french_label(name, without_spanish(data))
         assert hashlib.sha256(historical).hexdigest() == expected, name
+    for name in ALARM_REVISION_ADDITIONS:
+        historical = _without_alarm_revision_addition(name, (gui / name).read_bytes())
+        assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
 
 
 # The forwarding label of the media user (media-user-label-apply), on the
@@ -209,9 +229,13 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
         shutil.copytree(skin, gui)
     for action in ("core-apply", "apply", "status"):
         answers.append(patch._run_qml_patch(top, gui, backups, action))
-    applied = _files(gui, lambda path: _without_reviewed_french_label(
-        path.relative_to(gui).as_posix(), _without_spanish(path),
-    ))
+
+    def historical_bytes(path: Path) -> bytes:
+        name = path.relative_to(gui).as_posix()
+        data = _without_reviewed_french_label(name, _without_spanish(path))
+        return _without_alarm_revision_addition(name, data)
+
+    applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")
                      if path.is_file() and _without_spanish(path) != path.read_bytes())
     for action in ("restore", "core-restore", "restore-all", "status"):
@@ -339,8 +363,8 @@ ROUTES_2_10_0 = (
     "/ui/touch-tone/state",
 )
 # Paths the joint agent knows in addition. On a Classe 300X the first is the
-# prefix of answering-machine paths 2.10.0 already served; the others answer
-# only on a Classe 100X.
+# prefix of answering-machine paths 2.10.0 already served; the c100x paths
+# answer only on a Classe 100X.
 ROUTES_ADDED = frozenset({
     "/api/v1/answering-machine/",
     "/api/v1/maintenance/c100x-display",
@@ -352,6 +376,9 @@ ROUTES_ADDED = frozenset({
     "/api/v1/calls/",
     "/api/v1/outdoor-units",
     "/api/v1/outdoor-units/",
+    # Named video source catalog and the prefix for /{id}/actions/activate.
+    "/api/v1/cameras",
+    "/api/v1/cameras/",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({

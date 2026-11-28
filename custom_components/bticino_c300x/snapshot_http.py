@@ -27,7 +27,7 @@ def authorize_snapshot_entry(hass: Any, user: Any, entry_id: str, policy: str) -
     unique_id = media_camera_unique_id(entry)
     entity_id = registry.async_get_entity_id("camera", DOMAIN, unique_id) if unique_id else None
     registered = registry.async_get(entity_id) if entity_id else None
-    if (registered is None or registered.disabled_by or user is None
+    if (registered is None or registered.config_entry_id != entry_id or registered.disabled_by or user is None
             or not (user.is_admin or user.permissions.check_entity(entity_id, policy))):
         raise web.HTTPForbidden()
     return entry, manager, hass.states.get(entity_id)

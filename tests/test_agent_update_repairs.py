@@ -21,7 +21,6 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
-    DOMAIN,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
 from custom_components.bticino_c300x.repair_flows_frontend import (  # noqa: E402
@@ -1027,6 +1026,7 @@ def test_frontend_card_repair_confirm_shows_form(monkeypatch) -> None:
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"
     assert result["description_placeholders"] == {
+        "additional_units": "0",
         "dashboard_path": "/lovelace/c300x",
         "entry_title": "entry-1",
     }
@@ -1139,9 +1139,7 @@ def test_frontend_card_repair_can_be_ignored() -> None:
         entry.data[CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION]
         == FRONTEND_CARD_SETUP_REPAIR_VERSION
     )
-    assert IGNORED_ISSUES == [
-        (DOMAIN, "frontend_card_setup_hint_entry-1", True),
-    ]
+    assert not IGNORED_ISSUES  # A later inventory must not inherit a registry-wide dismissal.
 
 
 def test_frontend_card_helpers_reject_invalid_lovelace_cards_container() -> None:

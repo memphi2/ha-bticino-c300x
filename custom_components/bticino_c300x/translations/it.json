@@ -1954,7 +1954,7 @@
         "step": {
           "init": {
             "title": "Configura la card Lovelace {model}",
-            "description": "Questo aggiornamento richiede l'aggiornamento delle card Lovelace {model} generate. Esegui questa riparazione una sola volta per aggiornare la vista dashboard {model} in {dashboard_path} e sostituire i vecchi layout generati con card separate. Ignorala solo se hai già aggiornato manualmente tutte le card {model}.",
+            "description": "Questa riparazione aggiorna le card {model} generate e sostituisce i vecchi layout con card separate. La vista suggerita è {dashboard_path}. Scegli una dashboard e conferma la card della stazione. Se ci sono posti esterni aggiuntivi, puoi includere una card per ciascuno. La dashboard non verrà modificata fino alla conferma.",
             "menu_options": {
               "confirm": "Crea o aggiorna la card",
               "ignore": "Ignora questo suggerimento"
@@ -1962,10 +1962,11 @@
           },
           "confirm": {
             "title": "Crea o aggiorna la card Lovelace {model}",
-            "description": "Home Assistant aggiungerà o aggiornerà una vista {model} in un dashboard Lovelace in modalità storage. La vista contiene la card Doorstation/Home Call consolidata per {entry_title}. I vecchi layout generati con card separate nel dashboard selezionato vengono sostituiti.",
+            "description": "Conferma l'aggiunta o l'aggiornamento della card della stazione {model} per {entry_title} nella dashboard selezionata in modalità storage. Posti esterni aggiuntivi: {additional_units}. Se ce ne sono, puoi includere una card per ciascuno. Questa opzione è attiva per impostazione predefinita. I vecchi layout generati con card separate in quella dashboard verranno sostituiti.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "Percorso vista"
+              "view_path": "Percorso vista",
+              "include_unit_cards": "Includi le card dei posti esterni aggiuntivi"
             }
           }
         },

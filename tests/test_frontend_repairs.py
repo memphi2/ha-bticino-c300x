@@ -10,6 +10,100 @@ from homeassistant.components.lovelace.dashboard import LovelaceStorage
 from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bticino_c300x import repair_flows_frontend as frontend
+from custom_components.bticino_c300x.card_inventory import (
+    additional_units,
+    card_setup_handled,
+    mark_card_setup_handled,
+)
+from custom_components.bticino_c300x.const import (
+    CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
+    FRONTEND_CARD_SETUP_REPAIR_VERSION,
+)
+
+
+def _multi_entry():
+    return SimpleNamespace(entry_id="entry", options={}, data={
+        CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: FRONTEND_CARD_SETUP_REPAIR_VERSION,
+        "station_id": "c300x-123456abcdef",
+        "outdoor_units": {"default_unit": "0_2", "units": [
+            {"id": "1", "where": "1"}, {"id": "0_2", "where": "0#2"}, {"id": "2", "where": "2"},
+        ]},
+    })
+
+
+def test_handled_single_station_repair_offered_again_for_multiple_units():
+    entry = _multi_entry()
+    assert not card_setup_handled(entry)
+    entry.data["outdoor_units"]["units"] = [{"id": "0_2", "where": "0#2"}]
+    assert card_setup_handled(entry)
+
+
+def test_repair_marks_only_units_offered_before_dashboard_save():
+    entry = _multi_entry()
+    captured = additional_units(entry)
+    entry.data["outdoor_units"]["units"].append({"id": "3", "where": "3"})
+    hass = SimpleNamespace(config_entries=Mock())
+    mark_card_setup_handled(hass, entry, captured)
+    entry.data = hass.config_entries.async_update_entry.call_args.kwargs["data"]
+    assert not card_setup_handled(entry)
+    entry.data["outdoor_units"]["units"].pop()
+    entry.data["outdoor_units"]["units"].reverse()
+    assert card_setup_handled(entry)
+
+
+@pytest.mark.parametrize("stations", [1, 2])
+def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch, stations):
+    entry = _multi_entry()
+    dashboard.hass.config_entries = SimpleNamespace(async_entries=lambda _: [entry] * stations)
+    monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
+    base = frontend._doorstation_card("camera.door")
+    implicit = {"type": base["type"]}
+    cards = [{"type": "conditional", "card": implicit}, {**base, "unit_id": "2"}]
+    missing = frontend._missing_cards(dashboard.hass, entry, {"cards": cards}, "camera.door", ("1", "2"))
+    assert [c.get("unit_id") for c in missing] == (["1"] if stations == 1 else [None, "1"])
+
+
+def test_repair_preserves_custom_split_and_only_matches_working_pins(dashboard, monkeypatch):
+    base = frontend._doorstation_card("camera.door")
+    custom = {**base, "mode": "home_call", "name": "Kitchen", "stair_light_entity": "button.stairs"}
+    cards = [custom, {"type": base["type"], "unit_id": "1"}, {**base, "unit_id": "2", "mode": "doorbell_call"}]
+    config = {"views": [{"path": "home", "cards": cards}]}
+    dashboard._store.async_load.return_value = {"config": config}
+    monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
+    asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, _multi_entry(), view_path="home"))
+    assert cards[0] == custom
+    assert cards[3:] == [base, {**base, "unit_id": "1"}]
+
+
+def test_only_multi_station_form_offers_optional_unit_cards(dashboard, monkeypatch):
+    monkeypatch.setattr(frontend, "_dashboard_selector", lambda _: str)
+    monkeypatch.setattr(frontend, "_text_selector", lambda: str)
+    assert "include_unit_cards" not in frontend._frontend_card_setup_schema(dashboard.hass)({})
+    multi = frontend._frontend_card_setup_schema(dashboard.hass, has_units=True)
+    assert multi({})["include_unit_cards"] is True
+    assert multi({"include_unit_cards": False})["include_unit_cards"] is False
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, existing):
+    entry = _multi_entry()
+    base = frontend._doorstation_card("camera.door")
+    cards = [{"type": "vertical-stack", "cards": [
+        {**base, "entity": "camera.side", "name": "Custom side door"},
+    ]}, {**base, "entity": "camera.other", "unit_id": "2"}] if existing else []
+    original = deepcopy(cards)
+    dashboard._store.async_load.return_value = {"config": {"views": [{"path": "home", "cards": cards}]}}
+    monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *args: {
+        "c300x-123456abcdef_unit_1_camera": "camera.side",
+    }.get(args[-1]))
+    for _ in range(2):
+        asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, entry, view_path="home"))
+    assert cards[:len(original)] == original
+    assert [(c["entity"], c.get("unit_id")) for c in cards[len(original):]] == (
+        [("camera.door", None), ("camera.door", "2")] if existing else
+        [("camera.door", None), ("camera.door", "1"), ("camera.door", "2")]
+    )
+    dashboard._store.async_save.assert_awaited_once()
 
 
 @pytest.fixture

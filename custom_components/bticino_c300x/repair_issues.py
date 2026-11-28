@@ -18,15 +18,13 @@ from .c100x_display_activation import (
 )
 from .callback_target import callback_target_is_supported
 from .capabilities import capability_is_supported, maintenance_action_is_advertised
+from .card_inventory import card_setup_handled
 from .const import (
     CONF_ACTIONS,
     CONF_ALARM_ENTITY_ID,
     CONF_DISPLAY_FOLLOWUP_PENDING,
-    CONF_FRONTEND_CARD_SETUP_DISMISSED,
-    CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
     CONF_VIDEO_ENABLED,
     DOMAIN,
-    FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
 from .device_user import device_user_repair_reason
 from .display_activation import (
@@ -225,13 +223,10 @@ def _sync_missing_alarm_entity_issue(hass: HomeAssistant, entry: BticinoC300XCon
 
 def _sync_frontend_card_setup_hint_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
     capabilities = getattr(entry.runtime_data, "capabilities", {})
-    if not isinstance(capabilities, dict) or not (
-        capability_is_supported(capabilities, "doorbell_video")
-        or capability_is_supported(capabilities, "home_call")
-    ):
+    if not isinstance(capabilities, dict) or not capability_is_supported(capabilities, "doorbell_video"):
         async_delete_repair_issue(hass, entry.entry_id, FRONTEND_CARD_SETUP_HINT_ISSUE)
         return
-    if _frontend_card_setup_repair_handled(entry):
+    if card_setup_handled(entry):
         async_delete_repair_issue(hass, entry.entry_id, FRONTEND_CARD_SETUP_HINT_ISSUE)
         return
     _create_issue(
@@ -757,37 +752,3 @@ def _registry_entity_exists(hass: HomeAssistant, entity_id: str) -> bool:
     except Exception:  # noqa: BLE001 - entity registry may be unavailable in tests
         return False
     return registry.async_get(entity_id) is not None
-
-
-def _frontend_card_setup_repair_handled(entry: BticinoC300XConfigEntry) -> bool:
-    """Return true when this Lovelace card repair generation was handled."""
-
-    data_version = entry.data.get(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION)
-    options_version = entry.options.get(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION)
-    return (
-        data_version == FRONTEND_CARD_SETUP_REPAIR_VERSION
-        or options_version == FRONTEND_CARD_SETUP_REPAIR_VERSION
-    )
-
-
-def _mark_frontend_card_setup_dismissed(
-    hass: HomeAssistant,
-    entry: BticinoC300XConfigEntry,
-) -> None:
-    """Persist that the Lovelace card setup hint has been handled."""
-
-    if _frontend_card_setup_repair_handled(entry):
-        return
-    config_entries = getattr(hass, "config_entries", None)
-    if config_entries is None or not hasattr(config_entries, "async_update_entry"):
-        return
-    config_entries.async_update_entry(
-        entry,
-        data={
-            **dict(entry.data),
-            CONF_FRONTEND_CARD_SETUP_DISMISSED: True,
-            CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: (
-                FRONTEND_CARD_SETUP_REPAIR_VERSION
-            ),
-        },
-    )

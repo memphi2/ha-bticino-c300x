@@ -11,6 +11,7 @@
 #define C300X_MAX_TOKEN_LEN 256
 #define C300X_MAX_ADDRESS_LEN 32
 #define C300X_MAX_MODEL_LEN 32
+#define C300X_STATION_ID_LEN 19
 #define C300X_MAX_VERSION_LEN 64
 #define C300X_MAX_LOCK_ID_LEN 32
 #define C300X_MAX_LOCK_NAME_LEN 64
@@ -49,6 +50,7 @@ struct c300x_config {
     int display_feedback_enabled;
     char config_path[C300X_MAX_PATH_LEN];
     char device_model[C300X_MAX_MODEL_LEN];
+    char station_id[C300X_STATION_ID_LEN];
     char device_firmware[C300X_MAX_VERSION_LEN];
     int home_assistant_request_timeout_ms;
     char api_token[C300X_MAX_TOKEN_LEN];

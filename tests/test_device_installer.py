@@ -1383,6 +1383,15 @@ def test_bootstrap_firewall_logic_lives_in_project_script() -> None:
     assert "# c300x-native-agent ipv6 firewall begin" in script
 
 
+def test_reinstall_preserves_station_id_without_preserving_old_device_metadata() -> None:
+    template = b'{"device":{"model":"C300X","firmware":"2.0.2"}}'
+    existing = {"device": {"stationId": "c300x-021122334455", "firmware": "1.7.19"}}
+    merged = json.loads(device_installer._merge_existing_device_config(template, existing))
+    assert merged["device"] == {
+        "model": "C300X", "firmware": "2.0.2", "stationId": "c300x-021122334455",
+    }
+
+
 def test_merge_existing_device_config_keeps_device_owned_sections() -> None:
     template = device_installer._device_config_json(
         api_token="new-api", maintenance_token="new-maint", agent_port=8089

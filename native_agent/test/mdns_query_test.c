@@ -18,6 +18,8 @@ static void test_freeifaddrs(struct ifaddrs *list)
 #include <stddef.h>
 #include <string.h>
 static int opendir_calls, sendto_calls;
+static unsigned char sent_packet[2048];
+static size_t sent_length;
 static long long test_clock_ms = 5000;
 static DIR *test_opendir(const char *path)
 {
@@ -28,7 +30,10 @@ static DIR *test_opendir(const char *path)
 static ssize_t test_sendto(int fd, const void *data, size_t len, int flags,
                            const struct sockaddr *to, socklen_t to_len)
 {
-    (void)fd; (void)data; (void)flags; (void)to; (void)to_len;
+    (void)fd; (void)flags; (void)to; (void)to_len;
+    assert(len <= sizeof(sent_packet));
+    memcpy(sent_packet, data, len);
+    sent_length = len;
     sendto_calls++;
     return (ssize_t)len;
 }
@@ -73,8 +78,7 @@ static void check_identity(void)
 {
     struct c300x_config config = {.api_port = 8091};
     unsigned char packet[2048];
-    char before[64], after[64], label[64];
-    c300x_mdns_device_id(before, sizeof(before));
+    char label[64];
     for (int c100x = 0; c100x <= 1; c100x++) {
         model = c100x ? C300X_DEVICE_MODEL_C100X : C300X_DEVICE_MODEL_C300X;
         strcpy(config.mdns_name, "BTicino C300X");
@@ -86,8 +90,6 @@ static void check_identity(void)
         assert(!contains(packet, size, c100x ? "_bticino-c300x-agent" : "_bticino-c100x-agent"));
         assert(service_query("_bticino-c100x-agent._tcp.local", &config) == c100x);
         assert(service_query("_bticino-c300x-agent._tcp.local", &config) == !c100x);
-        c300x_mdns_device_id(after, sizeof(after));
-        assert(strcmp(before, after) == 0);
         mdns_instance_name(&config, "c300x-001122334455", label, sizeof(label));
         assert(strcmp(label, c100x ? "BTicino C100X 334455" : "BTicino C300X 334455") == 0);
         strcpy(config.mdns_name, "Front door");
@@ -174,11 +176,10 @@ static size_t c300x_service_query(unsigned char *packet, size_t capacity)
     return size;
 }
 
-/* A query flood gets one answer per second, and the device id comes from
- * one lookup instead of a /sys scan per datagram. */
+/* A query flood gets one answer per second, with the ID stored at startup. */
 static void test_query_flood_is_rate_limited(void)
 {
-    struct c300x_config config = {0};
+    struct c300x_config config = {.station_id = TEST_ID};
     struct c300x_mdns mdns;
     unsigned char packet[512];
     size_t size = c300x_service_query(packet, sizeof(packet));
@@ -197,11 +198,12 @@ static void test_query_flood_is_rate_limited(void)
         test_clock_ms += 100;
     }
     assert(sendto_calls == 1);
-    assert(opendir_calls == 1);
+    assert(opendir_calls == 0);
+    assert(contains(sent_packet, sent_length, "id=" TEST_ID));
     test_clock_ms += 1000;
     assert(send(pair[1], packet, size, 0) == (ssize_t)size);
     c300x_mdns_handle_query(&mdns, &config);
-    assert(sendto_calls == 2 && opendir_calls == 1);
+    assert(sendto_calls == 2 && opendir_calls == 0);
     c300x_mdns_close(&mdns);
     close(pair[1]);
 }

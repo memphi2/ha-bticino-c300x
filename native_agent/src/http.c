@@ -5045,7 +5045,6 @@ static void api_capabilities(
 )
 {
     char *body = allocate_response_buffer(client_fd, C300X_LARGE_RESPONSE_SIZE);
-    char device_id[64];
     char firmware_value[C300X_MAX_VERSION_LEN];
     char bundle_hash[C300X_AGENT_BUNDLE_HASH_LEN];
     char bundle_agent_version[C300X_MAX_VERSION_LEN];
@@ -5056,7 +5055,6 @@ static void api_capabilities(
     if (body == NULL) {
         return;
     }
-    c300x_mdns_device_id(device_id, sizeof(device_id));
     (void)read_agent_bundle_metadata(
         config, bundle_hash, sizeof(bundle_hash),
         bundle_agent_version, sizeof(bundle_agent_version),
@@ -5078,7 +5076,7 @@ static void api_capabilities(
     c300x_device_board(board, sizeof(board));
     c300x_device_article(article, sizeof(article));
     const struct c300x_capabilities_context context = {
-        .device_id = device_id,
+        .device_id = config->station_id,
         .device_model = c300x_device_model_name(profile.model),
         .display_kind = c300x_display_kind_name(profile.display),
         .model_check = c300x_device_model_check_name(profile.model_check),

@@ -8,7 +8,6 @@
 #include <string.h>
 
 #define C300X_MAX_PATH_JSON_LEN ((C300X_MAX_PATH_LEN * 6) + 1)
-#define C300X_JSON_QUOTED_LEN(value_len) (((value_len) * 6) + 3)
 #define C300X_AGENT_BUNDLE_HASH_LEN 96
 
 int c300x_capabilities_json(
@@ -34,6 +33,7 @@ int c300x_capabilities_json(
     char bundle_hash_json[C300X_JSON_QUOTED_LEN(C300X_AGENT_BUNDLE_HASH_LEN)];
     int maintenance_supported = context->maintenance_supported;
     const char *maintenance = maintenance_supported ? "true" : "false";
+    const char *qml_patch = maintenance_supported && config->maintenance_qml_patch_enabled ? "true" : "false";
     int codec_apply_allowed = context->device_model == NULL || strcmp(context->device_model, "C100X") != 0;
     char answering[640];
     int activations_count = context->activations_count;
@@ -165,11 +165,11 @@ int c300x_capabilities_json(
         (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
         (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
         (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
+        qml_patch,
+        qml_patch,
+        qml_patch,
+        qml_patch,
+        qml_patch,
         maintenance,
         (maintenance_supported && codec_apply_allowed) ? "true" : "false",
         /* Explicit recovery is checked against the managed backups by the core. */

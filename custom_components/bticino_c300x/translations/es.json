@@ -1521,6 +1521,9 @@
       }
     },
     "sensor": {
+      "bus_address": {
+        "name": "Dirección de bus"
+      },
       "agent_status": {
         "name": "Estado del agente del dispositivo",
         "state": {

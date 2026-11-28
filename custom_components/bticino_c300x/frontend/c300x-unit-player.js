@@ -12,14 +12,16 @@ export function stopUnitPlayer(card) {
 
 export function syncUnitPlayer(card) {
   if (!card._unitPlayer) return;
-  const stream = card._sourceRole() === "unit" && card._unitRoute()?.stream;
+  const role = card._sourceRole();
+  const stream = role === "unit" ? card._unitRoute()?.stream : role === "equipment" ? card._equipmentRoute()?.stream : null;
   if (!stream || JSON.stringify(stream) !== card._unitPlayer.key
-    || card._unitPlayer.connection !== card._hass?.connection) stopUnitPlayer(card);
+    || card._unitPlayer.connection !== card._hass?.connection || card._unitPlayer.auth !== card._hass?.auth
+    || card._unitPlayer.user !== card._hass?.user?.id) stopUnitPlayer(card);
 }
 
 export async function startUnitPlayer(card, stream) {
   if (card._disposed || card.isConnected === false || card._unitPlayer) return;
-  const session = {key: JSON.stringify(stream), connection: card._hass.connection, status: "connecting"};
+  const session = {key: JSON.stringify(stream), connection: card._hass.connection, auth:card._hass.auth, user:card._hass.user?.id, status: "connecting"};
   const canceled = new Promise(resolve => { session.cancel = resolve; });
   card._unitPlayer = session;
   const current = () => {

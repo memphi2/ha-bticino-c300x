@@ -743,8 +743,10 @@ test("archive follows only the resolved pin, catalog camera or positively identi
     attrs.call_attribution = "caller_frame";
     assert.deepEqual(selected({entity: stationCamera}), {unit_id: "21"});
     const id = "camera.courtyard";
-    h.entities[id] = {device_id: "device-1", platform: "bticino_c300x"};
-    h.states[id] = {state: "idle", attributes: {source_type: "tvcc", source_id: "tvcc_21_2"}};
+    h.devices["device-1"].identifiers = [["bticino_c300x","station-a"]];
+    h.entities[id] = {entity_id:id, device_id:"device-1", platform:"bticino_c300x",config_entry_id:"entry-1",
+      unique_id:"station-a_camera_tvcc_21_2"};
+    h.states[id] = {state: "idle", attributes: {source_type: "tvcc", source_id: "tvcc_21_2", supported_features:2}};
     assert.deepEqual(selected({entity: id}), {source_id: "tvcc_21_2"});
     const named = h.entities[id];
     h.entities[id] = h.entities[stationCamera];
@@ -800,12 +802,12 @@ test("unit pin never paints its legacy last-visitor poster as a source-proven ph
 
 for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the selected entity's friendly name and viewer only", async () => {
   const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?named-repair-" + type);
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const {h, calls, ws} = pinFixture(), id = "camera.renamed_courtyard", name = "Courtyard <west>";
+  const {h, calls, ws, addCamera} = equipmentFixture(type,"44"), id = "camera.renamed_courtyard", name = "Courtyard <west>";
   const source = type + "_44";
-  h.entities[id] = {platform: "bticino_c300x", device_id: "device-1"};
-  h.states[id] = {state: "idle", attributes: {source_type: type, source_id: source, friendly_name: name}};
+  addCamera(id); h.states[id].attributes.friendly_name = name;
   const events = [];
   card.dispatchEvent = event => events.push(event);
   try {
@@ -817,9 +819,11 @@ for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the se
     assert.equal(card._deviceActionEntity("door_unlock"), "");
     assert.equal(card._deviceActionEntity("stair_light"), "");
     await card._actionButtonEl.dispatch("click");
-    assert.deepEqual(events.filter(e => e.type === "hass-more-info").map(e => e.detail), [{entityId: id}]);
+    assert.deepEqual(events.filter(e => e.type === "hass-more-info"), []);
     assert.equal(await card._startTalkback(), false);
-    assert.deepEqual([calls, ws], [[], []]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(ws, [{type:"camera/stream", entity_id:id, format:"hls"}]);
+    assert.equal(card._mediaEl.lastChild.selector, "ha-hls-player");
     delete h.states[id].attributes.friendly_name;
     card.hass = h;
     assert.equal(card._titleEl.textContent, id, "an unnamed catalog camera never takes the station name");
@@ -828,6 +832,162 @@ for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the se
     assert.equal(card._cardMedia.controls.configuration.enabled, false);
     assert.equal(card._actionButtonEl.disabled, true);
   } finally { card.disconnectedCallback(); }
+});
+
+function equipmentFixture(kind, address = "21#2") {
+  const base = pinFixture(), {h} = base;
+  const station = "c300x-001122334455", child = kind + "-device", entry = "entry-1";
+  const sensor = "sensor.renamed_" + kind, camera = "camera.renamed_catalog", button = "button.renamed_output";
+  const source = kind + "_" + address.replaceAll("#", "_");
+  const transport = h.callWS;
+  h.callWS = msg => msg.type === "config/entity_registry/get_entries"
+    ? Promise.resolve(Object.fromEntries(msg.entity_ids.map(id => [id,h.entities[id]]))) : transport(msg);
+  Object.assign(h.devices["device-1"], {identifiers: [["bticino_c300x", station]], name: "Indoor"});
+  h.devices[child] = {identifiers: [["bticino_c300x", station + ":accessory:" + kind + ":" + address]],
+    config_entries: [entry], via_device_id: "device-1", name: "Real <configured>"};
+  const add = (id, key, uid, state, attributes) => {
+    h.entities[id] = {entity_id: id, device_id: child, config_entry_id: entry, platform: "bticino_c300x",
+      translation_key: key, unique_id: station + "_" + uid};
+    h.states[id] = {state, attributes};
+  };
+  add(sensor, "bus_address", "accessory_" + kind + "_" + address + "_bus_address", address, {});
+  const addCamera = (id = camera) => add(id, null, "camera_" + source, "idle",
+    {source_type: kind, source_id: source, friendly_name: "Live <camera>", supported_features: 2});
+  const activation = "station_actuator_" + address.replaceAll("#", "_");
+  const addButton = () => add(button, null, "device_activation_" + activation, "unknown",
+    {activation_id: activation, activation_type: "actuator", source: "station", unit: null, address});
+  return {...base, entry, child, camera, sensor, button, addCamera, addButton};
+}
+
+test("camera device promotes only its single exact catalog stream and stops locally", async () => {
+  const registry = installFakeDom(); registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-camera");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = equipmentFixture("tvcc");
+  const config = {card_type:"camera", entity:f.sensor, entry_id:f.entry, grid_options:{columns:6,rows:"auto"}};
+  try {
+    card.setConfig(config); card.hass = f.h;
+    assert.equal(card._titleEl.textContent, "Real <configured>");
+    assert.match(card._secondaryEl.textContent, /21#2/);
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:information-outline");
+    f.addCamera(); card.hass = f.h;
+    assert.equal(card._actionButtonEl.title, "Stream");
+    await card._actionButtonEl.dispatch("click");
+    const player = card._mediaEl.lastChild;
+    assert.deepEqual(f.ws, [{type:"camera/stream",entity_id:f.camera,format:"hls"}]);
+    assert.equal(player.selector, "ha-hls-player");
+    player.dispatch("load");
+    assert.match(card._secondaryEl.textContent, /Live/);
+    card.setConfig({...config,grid_options:{rows:"auto",columns:6}});
+    assert.equal(card._mediaEl.lastChild, player, "unrelated dashboard patch cannot close the same manual player");
+    assert.equal(card._actionButtonEl.title, "Stop");
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(card._mediaEl.lastChild, null);
+    f.addCamera("camera.second"); card.hass = f.h;
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:information-outline");
+    assert.equal(card._cardMedia.controls.configuration.enabled, false);
+    delete f.h.entities["camera.second"]; delete f.h.states["camera.second"];
+    card.setConfig({...config,entity:f.camera}); card.hass = f.h;
+    assert.equal(card._actionButtonEl.title,"Stream");
+    f.h.states[f.camera] = {state:"unavailable",attributes:{}}; card.hass = f.h;
+    assert.equal(card._actionIconEl.attributes.get("icon"),"mdi:information-outline");
+    assert.equal(card._titleEl.textContent,"Real <configured>");
+    assert.equal(card._cardMedia.controls.configuration.enabled,false);
+    assert.deepEqual(f.calls, []);
+  } finally {card.disconnectedCallback();}
+});
+
+test("intercom is exact device details only; actuator dispatches only its verified bound HA button", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-actions");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const paths = [];
+  globalThis.history = {pushState: (_s,_t,path) => paths.push(path)};
+  try {
+    for (const kind of ["internal_intercom","external_intercom","switchboard","actuator"]) {
+      const f = equipmentFixture(kind, kind === "switchboard" ? "31" : kind === "actuator" ? "21" : "13");
+      const type = kind === "actuator" ? kind : "intercom";
+      card.setConfig({card_type:type, entity:f.sensor, entry_id:f.entry}); card.hass = f.h;
+      await card._actionButtonEl.dispatch("click");
+      assert.equal(paths.at(-1), "/config/devices/device/" + f.child);
+      assert.equal(card._micButtonEl.disabled && card._doorButtonEl.disabled && card._lightButtonEl.disabled, true);
+      assert.deepEqual([f.calls, f.ws], [[], []]);
+      if (type !== "actuator") continue;
+      f.addButton(); card.hass = f.h;
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual(f.calls, [["button","press",{entity_id:f.button}]]);
+      f.h.callWS = async () => ({[f.sensor]:f.h.entities[f.sensor],[f.button]:{...f.h.entities[f.button],unique_id:"wrong"}});
+      await card._actionButtonEl.dispatch("click");
+      assert.equal(f.calls.length,1, "a refused fresh registry UID never dispatches button.press");
+      f.h.states[f.button].attributes.unit = "20"; card.hass = f.h;
+      assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:information-outline");
+      f.h.entities[f.sensor].unique_id += "_wrong"; card.hass = f.h;
+      assert.equal(card._actionButtonEl.disabled, true);
+      assert.equal(f.calls.length, 1);
+    }
+  } finally {card.disconnectedCallback();}
+});
+
+test("a compact HA registry requires current extended IDs and ignores superseded replies", async () => {
+  const registry = installFakeDom(); registry.set("ha-hls-player",class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-extended");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = equipmentFixture("tvcc");
+  f.addCamera();
+  const replies = [], lookups = [], extended = {...f.h.entities};
+  for (const id of [f.camera,f.sensor]) {
+    f.h.entities[id] = {...extended[id]}; delete f.h.entities[id].unique_id; delete f.h.entities[id].config_entry_id;
+  }
+  f.h.callWS = msg => {
+    lookups.push(msg); return new Promise(resolve => replies.push(resolve));
+  };
+  try {
+    const cfg = {card_type:"camera",entity:f.sensor,entry_id:f.entry};
+    card.setConfig(cfg); card.hass = f.h;
+    for (let i=0;i<10;i++) card.hass = {...f.h};
+    await Promise.resolve();
+    assert.equal(card._actionButtonEl.disabled,true);
+    assert.deepEqual(lookups,[{type:"config/entity_registry/get_entries",entity_ids:[f.sensor,f.camera]}]);
+    f.h.connection = {}; card.hass = f.h; await Promise.resolve();
+    replies[0](extended); await new Promise(setImmediate);
+    assert.equal(card._actionButtonEl.disabled,true);
+    replies[1](extended); await new Promise(setImmediate);
+    assert.equal(card._actionButtonEl.title,"Stream");
+    const playing = card._actionButtonEl.dispatch("click"); await Promise.resolve();
+    assert.deepEqual(lookups[2],{type:"camera/stream",entity_id:f.camera,format:"hls"});
+    card._handleStateChanged({data:{entity_id:f.camera,new_state:null},time_fired:"2026-11-29T20:00:00Z"});
+    assert.equal(card._unitPlayer,null);
+    replies[2]({url:"/api/hls/late/master.m3u8"}); await playing;
+    assert.equal(card._mediaEl.lastChild || null,null);
+    assert.equal(card._actionIconEl.attributes.get("icon"),"mdi:information-outline");
+    assert.deepEqual(f.calls,[]);
+  } finally {card.disconnectedCallback();}
+});
+
+test("explicit outdoor device uses its own bus address, not its default unit or lock address", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-unit");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), {h} = pinFixture(), id = "camera.front_camera";
+  h.devices["device-1"].identifiers=[["bticino_c300x","station-a"]];
+  Object.assign(h.devices.front,{name:"Street",identifiers:[["bticino_c300x","station-a:unit:20"]]});
+  Object.assign(h.entities[id],{entity_id:id,config_entry_id:"entry-1",unique_id:"station-a_unit_20_camera"});
+  try {
+    card.setConfig({card_type:"outdoor_unit",entity:id,entry_id:"entry-1",device_id:"front"}); card.hass=h;
+    assert.equal(card._titleEl.textContent,"Street");
+    assert.doesNotMatch(card._secondaryEl.textContent,/Bus|20/);
+    h.states[id].attributes.bus_address="20#2"; card.hass=h;
+    assert.match(card._secondaryEl.textContent,/Bus address: 20#2/);
+    assert.equal(card._deviceActionEntity("stair_light"),"");
+    Object.assign(h.states[stationCamera].attributes,{call_id:"aabbccdd-7",call_kind:"ring",call_state:"ringing",
+      call_attribution:"caller_frame",call_unit:"20",media_state:"ring_pending",media_primary_action:"wait"});
+    card.hass=h;
+    const ring=card._unitRoute().action;
+    await card._openStationCall(ring,"open_station_call");
+    assert.equal(card._sourceRole(),"media");
+    assert.equal(card._deviceActionEntity("stair_light"),"");
+    h.states[stationCamera].attributes.call_state="ended"; card.hass=h;
+    assert.equal(card._sourceRole(),"unit");
+    h.entities[id].unique_id="station-a_unit_21_camera"; card.hass=h;
+    assert.equal(card._actionButtonEl.disabled,true);
+  } finally {card.disconnectedCallback();}
 });
 
 function fakeHass({ cameraEntity, connection } = {}) {

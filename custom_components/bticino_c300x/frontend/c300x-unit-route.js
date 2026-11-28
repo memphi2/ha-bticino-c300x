@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=520fb9325f319159";
+} from "./c300x-entity-resolver.js?v=f0486f2a2e23fc53";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -61,10 +61,6 @@ export function archiveScope(card, role, route) {
   if (!h || h.connected === false || !card._entryId() || card._isHomeCallMode()) return null;
   const entity = card._cameraEntity();
   if (!available(entity)) return null;
-  if (role === "independent") {
-    const id = c300xNamedCameraId(h, config);
-    return id && id === entity.attributes?.source_id ? {source_id: id} : null;
-  }
   if (role === "unit") {
     return route && available(card._entitySnapshot(route.fixedId)) ? {unit_id: route.unit} : null;
   }

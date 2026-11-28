@@ -53,6 +53,7 @@ FRONTEND_MODULE_SOURCES = (
     FRONTEND_DIR / "c300x-card-media.js",
     CARD_TEMPLATE_SOURCE,
     CARD_RESOLVER_SOURCE,
+    FRONTEND_DIR / "c300x-equipment.js",
     CARD_MEDIA_ATTACH_SOURCE,
     FRONTEND_DIR / "c300x-media-controls.js",
     FRONTEND_DIR / "c300x-picture-controls.js",

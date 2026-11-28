@@ -1,4 +1,4 @@
-import { handleUnitAction } from "./c300x-source-view.js?v=520fb9325f319159";
+import { handleEquipmentAction, handleUnitAction } from "./c300x-source-view.js?v=f0486f2a2e23fc53";
 
 export class C300XCardActions {
   constructor(card) {
@@ -89,6 +89,7 @@ export class C300XCardActions {
       return;
     }
     if (card._sourceRole && card._sourceRole() !== "media") {
+      if (card._sourceRole() === "equipment") return handleEquipmentAction(card);
       if (card._sourceRole() === "unit") {
         return handleUnitAction(card);
       }

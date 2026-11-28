@@ -1,7 +1,8 @@
-import { c300xNamedCameraId, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=520fb9325f319159";
-import { mediaLocalize } from "./c300x-media-translations.js?v=520fb9325f319159";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=520fb9325f319159";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=520fb9325f319159";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=f0486f2a2e23fc53";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=f0486f2a2e23fc53";
+import { mediaLocalize } from "./c300x-media-translations.js?v=f0486f2a2e23fc53";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=f0486f2a2e23fc53";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=f0486f2a2e23fc53";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -27,23 +28,62 @@ export function handleUnitAction(card) {
   return card._openStationCall(action.ring, action.control);
 }
 
+function equipmentAction(card, route) {
+  if (!route) return null;
+  const control = route.stream ? card._unitPlayer ? "stop" : "play" : route.button ? "activate" : route.child ? "details" : "";
+  return control ? {control, identity:route.identity, stream:route.stream, button:route.button, device:route.device} : null;
+}
+
+export async function handleEquipmentAction(card, details = false) {
+  if (card._sourceRole() !== "equipment") return;
+  const route = card._equipmentRoute(), action = equipmentAction(card, route);
+  if (!action || card._renderedSourceAction !== JSON.stringify(action)) return;
+  if (details || action.control === "details") {
+    if (!route.child || !/^[a-zA-Z0-9_-]{1,64}$/.test(route.device)) return;
+    history.pushState(null, "", "/config/devices/device/" + encodeURIComponent(route.device));
+    window.dispatchEvent?.(new CustomEvent("location-changed"));
+  } else if (action.control === "play") return startUnitPlayer(card, action.stream);
+  else if (action.control === "stop") { stopUnitPlayer(card); card._updateState(); }
+  else if (action.control === "activate" && !card._equipmentPending) {
+    card._equipmentPending = action; card._error = ""; card._updateState();
+    try {
+      if (!await confirmEquipmentButton(card, route) || card._equipmentPending !== action
+        || JSON.stringify(equipmentAction(card, card._equipmentRoute())) !== JSON.stringify(action)) {
+        if (card._equipmentPending === action) card._error = card._label("unavailable");
+        return;
+      }
+      await card._hass.callService("button", "press", {entity_id:action.button});
+    }
+    catch { if (card._equipmentRoute()?.identity === action.identity) card._error = card._label("unavailable"); }
+    finally {
+      if (card._equipmentPending === action) { card._equipmentPending = null; if (!card._disposed) card._updateState(); }
+    }
+  }
+}
+
 // A camera with no station media contract never enters the station call lifecycle.
 export function sourceView(card) {
   const role = card._sourceRole();
+  if (role === "equipment") {
+    const route = card._equipmentRoute(), action = equipmentAction(card, route);
+    return {role, title:route?.name || card._label("unavailable"), action, address:route?.address,
+      hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,
+      showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : ""};
+  }
   if (role === "unit") {
     const route = card._unitRoute();
+    const outdoor = card._config.card_type === "outdoor_unit" ? card._equipmentRoute() : null;
     const picture = route ? card._snapshotUrl || "" : "";
     const action = unitAction(card, route);
-    return {role, title: typeof card._config.name === "string" ? card._config.name : route?.title || card._label("unavailable"),
+    return {role, title: typeof card._config.name === "string" ? card._config.name : outdoor?.name || route?.title || card._label("unavailable"),
+      address:outdoor?.address,
       picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable", action};
   }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
   const inspect = role === "independent" && !!available;
-  const named = role === "independent" && c300xNamedCameraId(card._hass, card._config);
-  const picture = inspect && !named && entity.attributes?.entity_picture;
-  const title = named ? (card._config.name || entity?.attributes?.friendly_name || card._config.entity)
-    : role === "independent" ? card._displayName(entity) : card._label("unavailable");
+  const picture = inspect && entity.attributes?.entity_picture;
+  const title = role === "independent" ? card._displayName(entity) : card._label("unavailable");
   const status = c300xNeedsStationChoice(card._hass, card._config) ? "choose_station_camera" : "unavailable";
   return {role, inspect, picture: picture || "", title, status};
 }
@@ -51,14 +91,15 @@ export function sourceView(card) {
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
   card._secondaryEl.textContent = card._error || (view.playback ? mediaLocalize(card._hass, view.playback)
-    : view.inspect ? "" : card._label(view.status || "unavailable"));
+    : view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable"));
+  if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
   card._secondaryEl.title = card._secondaryEl.textContent;
   card._secondaryEl.classList.toggle("error", !!card._error);
   card._secondaryEl.classList.toggle("notice", false);
-  card._emptyEl.textContent = card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
+  card._emptyEl.textContent = view.role === "equipment" ? "" : card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
   const browsing = card._cardMedia?.browsing;
   card._emptyEl.style.display = view.picture || view.playback || browsing ? "none" : "";
-  card._mediaEl.style.display = "";
+  card._mediaEl.style.display = view.showMedia === false ? "none" : "";
   card._snapshotEl.hidden = !view.picture || !!view.playback || !!browsing;
   if (view.picture) {
     if (card._sourcePicture !== view.picture) card._snapshotEl.src = view.picture;
@@ -67,12 +108,13 @@ export function renderSource(card, view) {
   card._snapshotEl.setAttribute("aria-label", view.title);
   card._renderedSourceAction = JSON.stringify(view.action);
   card._actionButtonEl.hidden = !view.inspect && !view.action;
-  card._actionButtonEl.disabled = card._actionButtonEl.hidden;
+  card._actionButtonEl.disabled = card._actionButtonEl.hidden || !!card._equipmentPending;
   const control = view.action?.control;
   card._actionButtonEl.title = control === "play" ? card._label("stream") : view.action?.ring ? card._label(control)
-    : control ? mediaLocalize(card._hass, control) : view.title;
+    : ["details","activate"].includes(control) ? card._label(control) : control ? mediaLocalize(card._hass, control) : view.title;
   card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
-  const icons = {answer: "mdi:phone-in-talk", hang_up: "mdi:phone-hangup", open_station_call: "mdi:phone-forward"};
+  const icons = {answer: "mdi:phone-in-talk", hang_up: "mdi:phone-hangup", open_station_call: "mdi:phone-forward",
+    details:"mdi:information-outline", activate:"mdi:gesture-tap-button"};
   card._actionIconEl.setAttribute("icon", icons[control] || (control ? "mdi:" + control : "mdi:camera"));
   for (const key of ["active", "dialing", "answerable", "blocked", "recording"]) {
     card._actionButtonEl.classList.toggle(key, control === "answer" && ["active", "answerable", "dialing"].includes(key));
@@ -82,6 +124,12 @@ export function renderSource(card, view) {
     el.classList.toggle("hidden", true);
   }
   card._deviceActionsEl.classList.toggle("hidden", true);
+  if (card._detailsEl) {
+    card._detailsEl.hidden = !view.hasDetails;
+    card._detailsEl.disabled = !view.hasDetails;
+    card._detailsEl.title = card._label("details");
+    card._detailsEl.setAttribute("aria-label", card._detailsEl.title);
+  }
   if (view.role === "unit") card._updateDeviceActionButtons();
   card._readinessEl.classList.toggle("hidden", true);
   card._cardMedia?.configure();

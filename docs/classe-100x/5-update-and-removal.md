@@ -13,7 +13,8 @@ back to its original state.
 2. Open **Settings > Repairs** and run **C100X device agent update
    required**.
 3. Check **Media readiness**.
-4. If Repairs lists what to redo after the update, do the listed steps.
+4. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)
+   to check automations and blueprints, then ignore the migration notice in Repairs.
 
 If the display pages are active and the update brings newer pages, the
 station reboots once after about two minutes of idle time, never during a

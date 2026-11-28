@@ -18,9 +18,8 @@ remove the integration and the device agent.
 4. If Repairs offers **Add the C300X Lovelace card**, run it. If the card
    still looks old, reload the browser page without cache.
 5. Check **Media readiness**.
-6. If Repairs lists what to redo after the update (for example **Doorbell
-   entities moved to outdoor unit devices**), do the listed steps, then ignore
-   the message.
+6. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)
+   to check automations and blueprints, then ignore the migration notice in Repairs.
 
 Updating the integration alone does not change the station: always run the
 agent update Repair.

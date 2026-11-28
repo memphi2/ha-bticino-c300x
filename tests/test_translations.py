@@ -955,66 +955,78 @@ def test_the_busy_station_message_is_plain_in_every_language() -> None:
         assert not re.search(r"agent|409|station_busy|HTTP", message, re.IGNORECASE), language
 
 
-# The name of the agent event entity that 3.1.0 removed, as 3.0.0 showed it.
-_DEVICE_EVENT_NAMES = {
-    "strings": "Device event", "en": "Device event", "de": "Geräteereignis",
-    "fr": "Événement appareil", "it": "Evento dispositivo", "es": "Evento del dispositivo",
+_MIGRATION_GUIDE = "docs/migrate-to-3.1.md"
+_MIGRATION_GUIDE_URL = f"https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/{_MIGRATION_GUIDE}"
+_MIGRATION_PRESERVES = {
+    "strings": "These three entities keep their IDs and history.",
+    "en": "These three entities keep their IDs and history.",
+    "de": "Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.",
+    "es": "Estas tres entidades conservan sus ID y su historial.",
+    "fr": "Ces trois entités conservent leurs identifiants et leur historique.",
+    "it": "Queste tre entità mantengono i propri ID e la cronologia.",
 }
-# The activations of the type that 3.1.0 removed, by 3.0.0's name for it.
-_LIGHT_ACTIVATIONS = {
-    "strings": "activations of type Light", "en": "activations of type Light",
-    "de": "Aktivierungen vom Typ Licht", "fr": "activations de type Lumière",
-    "it": "attivazioni di tipo Luce", "es": "activaciones de tipo Luz",
-}
 
 
-def test_the_outdoor_units_repair_names_what_replaces_the_removed_parts() -> None:
-    # The removed agent event entity: its bus event. The two blueprints that
-    # take a device now: by the names Home Assistant shows for them.
-    for path in [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))]:
-        text = _load_json(path)["issues"]["outdoor_units_breaking_change"]["description"]
-        for name in (
-            "bticino_c300x_agent_event_received",
-            # Its key field, and the removed action event.
-            "event_type",
-            "bticino_c300x_action_received",
-            '"BTicino Calendar display reminder"',
-            '"BTicino strict phrase decision"',
-            # The changed door button attributes and ring event attribute.
-            "lock_id",
-            "lock_address",
-            "lock_name",
-            "video_available",
-            # Automations that filtered on the gone event_key stop firing.
-            "event_key: doorbell_pressed",
-            "event_type: doorbell_pressed",
-            "evaluate_ring_analysis",
-        ):
-            assert name in text, (path.name, name)
-        # The removed entity by the name users saw for it.
-        assert f'"{_DEVICE_EVENT_NAMES[path.stem]}"' in text, path.name
-        # One step says that Light activations are gone. It names no Actuator:
-        # they did not become actuators, which would open a door at address 20.
-        texts = _load_json(path)
-        types = texts["selector"]["device_activation_item_type"]["options"]
-        steps = text.split(":\n\n", 1)[1].split("\n\n", 1)[0].split("\n")
-        light = _LIGHT_ACTIVATIONS[path.stem].lower()
-        light_steps = [step for step in steps if light in step.lower()]
-        assert len(light_steps) == 1, path.name
-        assert not re.search(rf"\b{re.escape(types['actuator'])}\b", light_steps[0]), path.name
-        assert texts["selector"]["device_activation_mode"]["options"]["automatic"] in text, path.name
-        assert texts["entity"]["event"]["ring"]["name"] in text, path.name
+def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() -> None:
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        issue = _load_json(path)["issues"]["outdoor_units_breaking_change"]
+        text = issue["description"]
+        intro, steps = text.split("\n\n", 1)
+        assert set(re.findall(r"\{(\w+)\}", text)) == {"entry_title"}, path.name
+        assert _MIGRATION_PRESERVES[path.stem] in intro, path.name
+        assert re.findall(r"(?m)^(\d+)\. ", steps) == ["1", "2", "3"], path.name
+        assert len(text.split()) < 100, path.name
+        assert re.findall(r"\[[^\]]+\]\((https://[^)]+)\)", text) == [_MIGRATION_GUIDE_URL], path.name
+        assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
+    german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
+    assert german["title"] == "Klingel und Türöffner jetzt bei der Außenstelle"
 
 
-def test_the_outdoor_units_repair_names_the_moved_and_removed_agent_event_fields() -> None:
-    # Besides event_key: the top-level address moved into data, and the
-    # translated event_* fields are gone, as the changelog says.
-    for path in [INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))]:
-        text = _load_json(path)["issues"]["outdoor_units_breaking_change"]["description"]
-        step = next((line for line in text.splitlines() if "data.address" in line), "")
-        assert step.startswith("- bticino_c300x_agent_event_received"), path.name
-        for name in ("address", "event,", "event_name", "event_label_*"):
-            assert name in step, (path.name, name)
+def test_the_migration_guide_preserves_concrete_replacements() -> None:
+    text = (ROOT / _MIGRATION_GUIDE).read_text(encoding="utf-8")
+    normalized = " ".join(text.split())
+    mappings = [row.split(" | ", 1) for row in text.splitlines() if row.startswith("| ") and " | " in row]
+    for old, new in (
+        ("Doorbell state", "Call"),
+        ("Device event", "bticino_c300x_agent_event_received"),
+        ("bticino_c300x_action_received", "Door"),
+        ("BTicino Calendar display reminder", "Door station"),
+        ("BTicino strict phrase decision", "Door"),
+        ("answer_doorbell_call", "answer_call"),
+        ("hangup_doorbell_call", "hangup_call"),
+        ("evaluate_ring_analysis", "unit that rang"),
+        ("unlock_door", "Door unlock"),
+        ("unlock_door", "lock_address"),
+        ("unlock_door", "lock_name"),
+        ("stair_light", "Stair light"),
+        ("run_device_activation", "activation's button"),
+        ("stop_doorbell_video", "Stop doorbell video"),
+        ("reboot", "Reboot"),
+        ("reload_gui", "Reload device display"),
+        ("delete_latest_video_message", "Delete latest"),
+        ("delete_latest_text_memo", "Delete latest"),
+        ("delete_latest_voice_memo", "Delete latest"),
+        ("Notify with", "led: true"),
+    ):
+        assert any(old in before and new in after for before, after in mappings), (old, new)
+    assert "These three entities keep their IDs and history." in normalized.replace("**", "")
+    assert "will no longer fire" in normalized
+    assert "`event_key: doorbell_pressed` with `event_type: doorbell_pressed`" in normalized
+    assert "event_data:\n      event_type: doorbell_pressed" in text
+    assert "top-level `address` moved to `data.address`" in normalized
+    assert "use `button.press`" in normalized
+    for key in (
+        "event", "event_key", "event_type_key", "event_name", "event_value", "event_label", "event_label_*",
+        "video_available", "call_id", "unit", "last_ring_at",
+    ):
+        assert f"`{key}`" in text, key
+    assert "**Station ring** for the earliest trigger" in normalized
+    assert "**Light activations were removed**, not converted to **Actuator**" in normalized
+    assert "instead of address `10`" in normalized
+    assert "old lock and manual stair light buttons" in normalized
+    for model in ("classe-300x", "classe-100x"):
+        guide = ROOT / "docs" / model / "5-update-and-removal.md"
+        assert "](../migrate-to-3.1.md)" in guide.read_text(encoding="utf-8")
 
 
 # The word for the target, as target_unsupported asks for it, and the old

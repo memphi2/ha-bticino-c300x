@@ -100,15 +100,18 @@ offered fix.
 
 In **Settings > Repairs**, open **Add the C100X Lovelace card**, select
 **Create or refresh card**, then choose a dashboard and view. With one
-entrance, confirm the station card. With several, leave **Include cards for
-additional outdoor units** checked to add missing entrance cards, or
+entrance, confirm the station card. With several, leave **Include additional
+entrances, cameras and devices** checked to add missing cards, or
 uncheck it to add only the station card. One station card can handle calls
 from all entrances.
 
 For manual setup, add the **BTicino Doorbell Call Card** and select the
-**Doorbell camera** on the indoor station. Leave **Pinned entrance**
-unset for calls; choose an entrance on a separate card for its own door
-and fixed view. The repair does not edit YAML dashboards.
+**Doorbell camera** on the indoor station (the wall monitor). For a separate
+entrance, select **Card type** > **Outdoor entrance**, then its name under
+**Device**. Cameras, intercoms and actuators have their own card types;
+no second camera selection is needed. Ring at each entrance before setup:
+an entrance that has not been used yet may not be listed. The repair does
+not edit YAML dashboards.
 See [manual setup](../classe-300x/1-setup.md#add-the-card) and
 [what a pinned card shows](../classe-300x/2-use.md#pinned-entrances).
 

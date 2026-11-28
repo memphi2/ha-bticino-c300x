@@ -16,7 +16,9 @@
   For a fixed view, open **Camera** on the outdoor unit. Stations that
   support entrance-specific video offer this choice even with one entrance.
   Configured VDE/TVCC cameras can also have their own views.
-- Repairs offers card setup again if another entrance is discovered later.
+- Choose a device directly for an entrance, standalone camera, intercom or
+  actuator card. Repairs can add missing cards when more equipment appears.
+  A device card offers only that device's controls.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
   manual functions and the stair light address are shown separately. With

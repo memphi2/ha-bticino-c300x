@@ -1,7 +1,7 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=dec2d95cbaf70b70";
-import { mediaLocalize } from "./c300x-media-translations.js?v=dec2d95cbaf70b70";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=dec2d95cbaf70b70";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=dec2d95cbaf70b70";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=3b265c730e4d8733";
+import { mediaLocalize } from "./c300x-media-translations.js?v=3b265c730e4d8733";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=3b265c730e4d8733";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=3b265c730e4d8733";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -67,7 +67,7 @@ export function renderSource(card, view) {
   card._actionButtonEl.hidden = !view.inspect && !view.action;
   card._actionButtonEl.disabled = card._actionButtonEl.hidden;
   const control = view.action?.control;
-  card._actionButtonEl.title = view.action?.ring ? card._label(control)
+  card._actionButtonEl.title = control === "play" ? card._label("stream") : view.action?.ring ? card._label(control)
     : control ? mediaLocalize(card._hass, control) : view.title;
   card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
   const icons = {answer: "mdi:phone-in-talk", hang_up: "mdi:phone-hangup", open_station_call: "mdi:phone-forward"};

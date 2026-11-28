@@ -407,7 +407,9 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       card.setConfig({entity, unit_id: unit});
       card.hass = h;
       assert.equal(card._secondaryEl.textContent, "Idle", "poster is not activity");
-      assert.equal(card._actionButtonEl.title, "Play");
+      assert.equal(card._actionButtonEl.title, card._label("stream"));
+      assert.equal(card._actionButtonEl.attributes.get("aria-label"), card._label("stream"));
+      assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:play");
       assert.equal(card._actionButtonEl.hidden, false);
       assert.equal(card._mediaEl.lastChild || null, null);
       await card._actionButtonEl.dispatch("click");
@@ -423,7 +425,7 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       await card._actionButtonEl.dispatch("click");
       assert.equal(card._mediaEl.lastChild, null);
       assert.equal(card._secondaryEl.textContent, "Idle");
-      assert.equal(card._actionButtonEl.title, "Play");
+      assert.equal(card._actionButtonEl.title, "Stream");
     }
     assert.deepEqual(calls, []);
   } finally { card.disconnectedCallback(); }
@@ -494,7 +496,7 @@ test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fix
     card.setConfig({entity: "camera.front_camera"});
     card.hass = h;
     try {
-      assert.equal(card._actionButtonEl.title, "Play");
+      assert.equal(card._actionButtonEl.title, "Stream");
       change(h);
       await card._actionButtonEl.dispatch("click");
       card.hass = h;

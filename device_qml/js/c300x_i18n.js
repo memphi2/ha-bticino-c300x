@@ -346,7 +346,7 @@ var FR = {
     "set": "Coucher",
     "seconds_short": "s",
     "since": "Depuis",
-    "stair_light": "Lumière escalier",
+    "stair_light": "Lumière d'escalier",
     "status_error": "Statut échoué",
     "status_loaded": "chargée",
     "triggered": "Alarme",

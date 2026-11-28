@@ -24,7 +24,7 @@ export const C300X_MEDIA_TRANSLATIONS = {
   fr: {
     picture: "Régler l’image", brightness: "Luminosité", contrast: "Contraste", saturation: "Saturation",
     picture_unavailable: "Les réglages de l’image ne sont pas disponibles pour le moment.",
-    picture_not_applied: "La platine n’a pas appliqué ce réglage.", picture_busy: "La platine est occupée. Réessayez.",
+    picture_not_applied: "La station n’a pas appliqué ce réglage.", picture_busy: "La station est occupée. Réessayez.",
     previous: "M\u00e9dias plus anciens", next: "M\u00e9dias plus r\u00e9cents", history: "Historique des m\u00e9dias",
     play: "Lire", pause: "Pause", mute: "Couper le son", unmute: "Activer le son", volume: "Volume",
     fullscreen: "Plein \u00e9cran", exit_fullscreen: "Quitter le plein \u00e9cran", seek: "Position de lecture",

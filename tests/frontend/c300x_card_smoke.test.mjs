@@ -216,10 +216,29 @@ test("the card is suggested for the doorbell camera's registry role, never for a
   };
   for (const suggest of [getEntitySuggestion, Card.getEntitySuggestion.bind(Card)]) {
     assert.equal(suggest(hass, "camera.front")[0].config.entity, "camera.front");
+    assert.equal(suggest({ ...hass, language: "fr" }, "camera.front")[0].label, "Carte de la station");
     // The 2.x entity id names nothing, and another unit's camera has no calls.
     assert.equal(suggest(hass, "camera.bticino_c300x_doorbell_camera"), null);
     assert.equal(suggest(hass, "camera.gate"), null);
   }
+});
+
+test("the card uses the English stair light and French station wording", async () => {
+  const { C300X_TRANSLATIONS } = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
+  const { C300X_MEDIA_TRANSLATIONS } = await import("../../custom_components/bticino_c300x/frontend/c300x-media-translations.js");
+  assert.deepEqual([
+    C300X_TRANSLATIONS.en.stair_light,
+    C300X_TRANSLATIONS.en.show_stair_light,
+    C300X_TRANSLATIONS.fr.auto_mode,
+    C300X_MEDIA_TRANSLATIONS.fr.picture_not_applied,
+    C300X_MEDIA_TRANSLATIONS.fr.picture_busy,
+  ], [
+    "Stair light",
+    "Show Stair light button",
+    "Station + Home Call",
+    "La station n’a pas appliqué ce réglage.",
+    "La station est occupée. Réessayez.",
+  ]);
 });
 
 test("inline media controls preserve card actions and give calls priority", async () => {
@@ -2304,7 +2323,7 @@ test("the default card names keep the C300X words and name a C100X by its own mo
   const names = {
     en: ["C300X Door Station", "C300X Home Call", "C100X Door Station", "C100X Home Call"],
     de: ["C300X Türstation", "C300X Home Call", "C100X Türstation", "C100X Home Call"],
-    fr: ["Platine C300X", "Home Call C300X", "Platine C100X", "Home Call C100X"],
+    fr: ["Station C300X", "Home Call C300X", "Station C100X", "Home Call C100X"],
     it: ["Postazione porta C300X", "C300X Home Call", "Postazione porta C100X", "C100X Home Call"],
   };
   for (const [language, expected] of Object.entries(names)) {

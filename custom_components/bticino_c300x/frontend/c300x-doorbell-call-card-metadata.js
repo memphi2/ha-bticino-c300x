@@ -1,5 +1,5 @@
-import "./c300x-doorbell-call-card.js?v=31957b08c6dd078c";
-import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=31957b08c6dd078c";
+import "./c300x-doorbell-call-card.js?v=a1c2cafdb7831f2f";
+import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=a1c2cafdb7831f2f";
 
 const C300X_CARD_TAG = "c300x-doorbell-call-card";
 const C300X_CARD_TYPE = `custom:${C300X_CARD_TAG}`;
@@ -14,7 +14,7 @@ const C300X_METADATA_TRANSLATIONS = {
     doorstation_card: "Türstation-Card",
   },
   fr: {
-    doorstation_card: "Carte platine",
+    doorstation_card: "Carte de la station",
   },
   it: {
     doorstation_card: "Scheda postazione porta",

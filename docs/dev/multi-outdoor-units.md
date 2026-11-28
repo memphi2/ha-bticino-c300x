@@ -379,7 +379,7 @@ Every outdoor unit, also the only one:
 | Entity | Key | Notes |
 | --- | --- | --- |
 | `event` | `doorbell` | device class `doorbell`, event type `ring`; attributes `call_id`, `unit`, `unit_name`, `attribution`, `camera_entity_id` (the media camera). |
-| `camera` | `camera` | The default unit's camera is the media camera (ring, answer, on-demand; key `doorbell_camera` of the station); like every unit camera it appears with its unit. Another unit's camera shows a still of the live picture while it has the current call (the station switches the picture to the caller), else its last visitor image. |
+| `camera` | `camera` | The station media camera (`doorbell_camera`) is on the default unit and follows calls. Fixed entrance cameras stay on their own units, show their own last visitor images and offer video only when the agent supports streaming from their exact addresses. The default entrance also has a fixed camera in a multi-camera installation. |
 | `button` | `door` | Unlocks this unit (`outdoor-units/{unit_id}/actions/unlock`); attributes `lock_address` (the unit's `lock_where`) and `lock_name` (the name of the lock activation whose `unit` is this unit, else the name the agent reports for that address, else the unit's name), the same for every unit. The entity takes that lock name unless it is missing or the unit's own name; such a lock activation gets no station button. |
 | `event` | `door_event` | Event type `opened` on this unit's `door_unlock.started` (the agent names the unit of the lock address); attribute `call_id` while the unit has a call. |
 | `sensor` | `call` | `idle`, `ringing`, `answered`, `viewing`; attribute `call_id`. |
@@ -476,9 +476,12 @@ device: the media camera sits on the default unit's device, whose
 `via_device_id` is the station. Its services target that station device,
 never the camera: the camera's unit target would refuse another unit's call,
 while a station target leaves the check to the `call_id`, so a
-`call_not_current` hang-up means the call has ended. It has no unit selector
-and no per-unit video in 3.1.0 (that comes with phase D, later, needs a card
-concept).
+`call_not_current` hang-up means the call has ended.
+
+A card pinned to an entrance uses the fixed camera entity on that unit's
+device for its inline video, never the call-following camera. Stopping
+the view does not send a station stop or hang-up command. A call needs
+its own confirmed caller address and call ID for the call controls.
 
 ### Services
 

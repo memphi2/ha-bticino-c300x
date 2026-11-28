@@ -13,6 +13,7 @@ import pytest
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x import call_sync, unit_entity, unit_platforms
 from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
@@ -101,7 +102,7 @@ def test_only_a_unit_with_a_door_contact_gets_the_sensor_on_its_device(signals) 
     assert [sensor.unit_id for sensor in sensors] == ["20"]
     sensor = sensors[0]
     assert sensor.unique_id == unit_unique_id(entry, "20", "door_contact")
-    assert sensor.device_info["identifiers"] == {("bticino_c300x", "c300x-0123456789ab:unit:20")}
+    assert sensor.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:20")})
     assert sensor.device_class == BinarySensorDeviceClass.DOOR
     assert sensor.translation_key == "door_contact"
     assert sensor.is_on is False

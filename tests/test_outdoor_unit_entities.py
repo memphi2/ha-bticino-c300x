@@ -13,6 +13,7 @@ import pytest
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
 from homeassistant.components.event import EventEntity
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x import (
     call_sync,
@@ -363,7 +364,7 @@ def test_door_button_opens_its_own_unit() -> None:
     # The station's frame fires the Door event; the button fires nothing itself.
     assert fired == []
     assert button.unique_id == "c300x-0123456789ab_unit_22_1_door"
-    assert button.device_info["identifiers"] == {("bticino_c300x", "c300x-0123456789ab:unit:22_1")}
+    assert button.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:22_1")})
 
 
 def test_a_unit_camera_shows_the_last_visitor_when_the_live_picture_fails(monkeypatch: pytest.MonkeyPatch) -> None:

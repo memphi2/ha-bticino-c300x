@@ -551,6 +551,24 @@ def test_missing_text_does_not_hide_voice_changes(collection_lab):
     assert event["data"]["memos"]["text_total"] == 0
 
 
+@pytest.mark.parametrize("collection_lab", ["text"], indirect=True)
+def test_missing_memo_root_ignores_unrelated_sibling_io(collection_lab):
+    lab = collection_lab
+    libc = ctypes.CDLL(None)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    assert fd >= 0
+    try:
+        assert libc.inotify_add_watch(fd, os.fsencode(lab.roots["voice"]), 0x20) >= 0  # IN_OPEN
+        sibling = lab.roots["text"].with_name("text-other")
+        sibling.mkdir()
+        sibling.rmdir()
+        assert not select.select([fd], [], [], 0.3)[0], "sibling change rescanned voice memos"
+        lab.roots["text"].mkdir()
+        assert select.select([fd], [], [], 3)[0], "root creation did not refresh memo collections"
+    finally:
+        os.close(fd)
+
+
 def test_a_list_read_does_not_swallow_the_change_event(collection_lab):
     """The list read refreshes the watches, which drops pending inotify
     events: the change they announced once never reached Home Assistant."""

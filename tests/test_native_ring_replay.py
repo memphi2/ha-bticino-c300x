@@ -24,6 +24,8 @@ WRAPPED = (
 CASES = {
     "scoped_unknown": 0,
     "scoped_auth": 0, "scoped_disappears": 0,
+    "scoped_bus_switch": 1,
+    "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,

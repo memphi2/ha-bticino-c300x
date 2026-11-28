@@ -392,6 +392,10 @@ static void shutdown_all_rtsp_clients_locked(media_bridge_t *bridge) {
 }
 
 static void revoke_scoped_locked(media_bridge_t *bridge) {
+    if (bridge->scoped_owner) {
+        bridge->relay_stop = true;
+        bridge->source_id[0] = '\0';
+    }
     for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
         rtsp_client_slot_t *s = &bridge->rtsp_clients[i];
         if (s->active && s->source_bound && s->fd >= 0) {
@@ -399,6 +403,13 @@ static void revoke_scoped_locked(media_bridge_t *bridge) {
             shutdown(s->fd, SHUT_RDWR);
         }
     }
+}
+
+void c300x_media_scoped_view_seen(const char *where) {
+    pthread_mutex_lock(&g_bridge.mutex);
+    if (g_bridge.scoped_owner && strcmp(where, g_bridge.scoped_where))
+        revoke_scoped_locked(&g_bridge);
+    pthread_mutex_unlock(&g_bridge.mutex);
 }
 
 void c300x_media_scoped_call_state(bool busy, bool ring) {
@@ -2546,6 +2557,14 @@ static void *sip_monitor_thread(void *arg) {
 
         char method[16] = {0};
         (void)sscanf(message, "%15s", method);
+        if (!strcmp(method, "INVITE") || !strcmp(method, "UPDATE")) {
+            /* There is no source-binding contract for a renegotiated dialog. */
+            pthread_mutex_lock(&bridge->mutex);
+            bool changed = bridge->scoped_owner != 0;
+            if (changed) revoke_scoped_locked(bridge);
+            pthread_mutex_unlock(&bridge->mutex);
+            if (changed) break;
+        }
         if (strcmp(method, "BYE") == 0) {
             c300x_media_sip_send_ok(fd, message);
             pthread_mutex_lock(&bridge->mutex);
@@ -5440,6 +5459,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd) {
     ok = available && c300x_media_unit_claim(v->target);
     if (ok) {
         b->scoped_owner = v->owner;
+        snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);
         b->media_starting = true;
         b->relay_stop = false;
         b->ondemand_video_seen = false;

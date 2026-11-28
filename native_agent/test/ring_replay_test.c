@@ -247,6 +247,7 @@ static const char station_sdp[] =
     "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n";
 
 static atomic_int scoped_port;
+static atomic_int scoped_sip_fd;
 static atomic_int station_key;
 static void send_video(int port, int pt, unsigned char value) {
     static atomic_uint seq;
@@ -309,6 +310,7 @@ static void *station_connection(void *arg) {
                 int port = c300x_media_sip_parse_sdp_media_port(message, "\r\nm=video ", 0);
                 assert(port > 0 && port != 28772);
                 atomic_store(&scoped_port, port);
+                atomic_store(&scoped_sip_fd, fd);
                 char sdp[sizeof(station_sdp)];
                 strcpy(sdp, station_sdp);
                 memcpy(strstr(sdp, "SAVP 96")+5, "98", 2);
@@ -1895,8 +1897,18 @@ static void scoped_live(int named) {
     if (named == 2) {
         assert(rtsp_request(fd, "TEARDOWN", path, "") == 200);
     } else if (named) {
-        bus("*8*1#1#4#20*11##");
-        wait_event("doorbell.pressed", 1, NULL, 0);
+        if (named == 3) {
+            bus("*8*1#5#4#20*11##");
+            wait_event("call.view_started", 1, NULL, 0);
+            send_video(port, 98, 0x20); /* The old dialog is still authenticated. */
+        } else if (named == 4) {
+            const char update[] = "UPDATE sip:homeassistant@test.local SIP/2.0\r\n"
+                "Content-Type: application/sdp\r\nContent-Length: 5\r\n\r\nv=0\r\n";
+            assert(c300x_media_sip_send_all(atomic_load(&scoped_sip_fd), update, sizeof(update)-1) > 0);
+        } else {
+            bus("*8*1#1#4#20*11##");
+            wait_event("doorbell.pressed", 1, NULL, 0);
+        }
     } else {
         assert(c300x_video_activate(runtime->video, 0, "20"));
     }
@@ -2020,6 +2032,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
     else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);
+    else if (strcmp(argv[1], "scoped_bus_switch") == 0) scoped_live(3);
+    else if (strcmp(argv[1], "scoped_sip_change") == 0) scoped_live(4);
     else if (strcmp(argv[1], "camera_archive_reappears") == 0) camera_archive_reappears();
     else if (strcmp(argv[1], "pending_unit_video") == 0) pending_unit_video();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();

@@ -74,6 +74,7 @@ typedef struct {
     bool stop_in_progress;
     unsigned long media_generation;
     unsigned long scoped_owner;
+    char scoped_where[C300X_MEDIA_DEVADDR_LEN];
     bool scoped_call_busy;
     unsigned long picture_session;
     unsigned long rtsp_video_serial;

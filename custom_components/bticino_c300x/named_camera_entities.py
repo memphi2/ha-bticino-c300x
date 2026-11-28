@@ -33,8 +33,8 @@ def track_named_cameras(
     if not station_id_known(entry) or not entry_video_enabled(entry):
         return
     catalog = _Catalog(hass, entry, add)
-    for signal in (SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED):
-        entry.async_on_unload(async_dispatcher_connect(hass, signal, catalog.connection_changed))
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_AGENT_INFO_CHANGED, catalog.agent_changed))
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONNECTION_STATE_CHANGED, catalog.connection_changed))
     entry.async_on_unload(catalog.close)
     catalog.refresh()
 
@@ -79,6 +79,18 @@ class _Catalog:
         else:
             self._cancel_read()
             self._apply({})
+
+    @callback
+    def agent_changed(self, entry_id: str) -> None:
+        if entry_id != self.entry.entry_id:
+            return
+        if self.online and self._was_online:
+            # A restarted agent can have different sources without a connection edge.
+            self._cancel_read()
+            self._apply({})
+            self.refresh()
+        else:
+            self.connection_changed(entry_id)
 
     def refresh(self) -> asyncio.Task[None] | None:
         if not self.online:

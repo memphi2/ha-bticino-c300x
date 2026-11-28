@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .agent_contracts import OutdoorUnit
 from .api_errors import C300XAgentApiError
+from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
 from .capabilities import locks_for_capabilities
 from .config_snapshots import snapshot_options
@@ -126,7 +127,25 @@ def _lock_name(entry: BticinoC300XConfigEntry, unit: OutdoorUnit) -> str | None:
     return next((lock["name"] for lock in locks if lock["id"] == unit.lock_where), None)
 
 
-class C300XUnitDoorButton(C300XUnitEntity, ButtonEntity):
+class _UnitCardControl(C300XUnitEntity):
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+
+        @callback
+        def inventory_changed(entry_id: str) -> None:
+            if entry_id == self._entry.entry_id:
+                self.async_write_ha_state()
+
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_OUTDOOR_UNITS_CHANGED, inventory_changed))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        registry = self._calls
+        unit = registry.unit(self.unit_id) if registry is not None else None
+        return {"unit_id": self.unit_id, "on_demand_supported": unit is not None and unit.on_demand_supported}
+
+
+class C300XUnitDoorButton(_UnitCardControl, ButtonEntity):
     """Opens the lock of this outdoor unit."""
 
     _attr_translation_key = "door"
@@ -145,7 +164,7 @@ class C300XUnitDoorButton(C300XUnitEntity, ButtonEntity):
 
         registry = self._calls
         unit = registry.units.get(self.unit_id, self._unit) if registry is not None else self._unit
-        return {"unit_id": self.unit_id, "lock_address": unit.lock_where,
+        return {**super().extra_state_attributes, "lock_address": unit.lock_where,
                 "lock_name": _lock_name(self._entry, unit) or unit.name or None}
 
     async def async_press(self) -> None:
@@ -157,7 +176,7 @@ class C300XUnitDoorButton(C300XUnitEntity, ButtonEntity):
         )
 
 
-class C300XUnitCamera(C300XUnitEntity, Camera):
+class C300XUnitCamera(_UnitCardControl, Camera):
     """A unit without on-demand video: its live picture while it calls, else its last visitor.
 
     The station switches the picture to the calling unit, so a still taken
@@ -172,10 +191,6 @@ class C300XUnitCamera(C300XUnitEntity, Camera):
         Camera.__init__(self)
         C300XUnitEntity.__init__(self, entry, unit, "camera")
         self.content_type = "image/jpeg"
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        return {"unit_id": self.unit_id}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

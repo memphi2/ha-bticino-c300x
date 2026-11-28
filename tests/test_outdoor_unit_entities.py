@@ -408,19 +408,36 @@ def test_every_door_button_names_its_lock_the_same_way() -> None:
 
     # The default unit is no special case: the lock's bus address and the unit's name.
     assert attributes() == {
-        "20": {"unit_id": "20", "lock_address": "20", "lock_name": "Gate"},
-        "21": {"unit_id": "21", "lock_address": "21", "lock_name": None},
-        "22_1": {"unit_id": "22_1", "lock_address": "23", "lock_name": "Garage"},
+        "20": {"unit_id": "20", "on_demand_supported": False, "lock_address": "20", "lock_name": "Gate"},
+        "21": {"unit_id": "21", "on_demand_supported": False, "lock_address": "21", "lock_name": None},
+        "22_1": {"unit_id": "22_1", "on_demand_supported": False, "lock_address": "23", "lock_name": "Garage"},
     }
     # A name the agent reports for a lock address is that lock's name.
     entry.runtime_data.capabilities["locks"]["locks"].append({"id": "23", "name": "Garage gate"})
-    assert attributes()["22_1"] == {"unit_id": "22_1", "lock_address": "23", "lock_name": "Garage gate"}
+    assert attributes()["22_1"] == {"unit_id": "22_1", "on_demand_supported": False, "lock_address": "23", "lock_name": "Garage gate"}
 
 
 def test_unit_camera_exposes_its_unit_id() -> None:
     entry = _entry(THREE)
     camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["22_1"])  # type: ignore[arg-type]
     assert camera.extra_state_attributes["unit_id"] == "22_1"
+
+
+def test_live_inventory_controls_on_demand_metadata() -> None:
+    entry = _entry(THREE)
+    unit = entry.runtime_data.calls.units["22_1"]
+    camera = C300XUnitCamera(entry, unit)  # type: ignore[arg-type]
+    door = C300XUnitDoorButton(entry, unit)  # type: ignore[arg-type]
+    for fields, expected in [
+        ({}, False), ({"on_demand_supported": True}, True), ({"on_demand_supported": 1}, False),
+        ({"on_demand_supported": "true"}, False), ({"on_demand_supported": False}, False),
+        ({"on_demand_supported": True}, True), ({}, False),
+    ]:
+        entry.runtime_data.calls.set_units(normalize_outdoor_units({
+            "units": [{"id": unit.id, "where": unit.where, **fields}],
+        }))
+        for entity in (camera, door):
+            assert entity.extra_state_attributes["on_demand_supported"] is expected
 
 
 # The test station's archive.xml: the units Haustür (0#2), Garten (1) and
@@ -487,9 +504,9 @@ def test_the_lock_of_an_outdoor_unit_is_only_that_units_door_button() -> None:
     assert {door.translation_key for door in doors.values()} == {"door"}
     assert doors["21"].unique_id == "c300x-0123456789ab_unit_21_door"
     assert {unit: door.extra_state_attributes for unit, door in doors.items()} == {
-        "20": {"unit_id": "20", "lock_address": "20", "lock_name": "Haustür"},
-        "21": {"unit_id": "21", "lock_address": "21", "lock_name": "Gartentor"},
-        "22": {"unit_id": "22", "lock_address": "22", "lock_name": "Garagentor"},
+        "20": {"unit_id": "20", "on_demand_supported": False, "lock_address": "20", "lock_name": "Haustür"},
+        "21": {"unit_id": "21", "on_demand_supported": False, "lock_address": "21", "lock_name": "Gartentor"},
+        "22": {"unit_id": "22", "on_demand_supported": False, "lock_address": "22", "lock_name": "Garagentor"},
     }
     icons_file = Path(__file__).parents[1] / "custom_components" / "bticino_c300x" / "icons.json"
     icons = json.loads(icons_file.read_text(encoding="utf-8"))
@@ -520,7 +537,7 @@ def test_a_station_item_without_a_name_is_named_by_home_assistant() -> None:
 
     door = next(button for button in added if isinstance(button, C300XUnitDoorButton) and button.unit_id == "21")
     assert getattr(door, "_attr_name", None) is None and door.translation_key == "door"
-    assert door.extra_state_attributes == {"unit_id": "21", "lock_address": "21", "lock_name": "Garten"}
+    assert door.extra_state_attributes == {"unit_id": "21", "on_demand_supported": False, "lock_address": "21", "lock_name": "Garten"}
     station = {button._activation_id: button for button in added if isinstance(button, C300XDeviceActivationButton)}
     assert {
         item_id: (getattr(button, "_attr_name", None), button.translation_key, button.translation_placeholders)

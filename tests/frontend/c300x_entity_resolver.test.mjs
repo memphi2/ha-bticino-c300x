@@ -168,6 +168,20 @@ test("the camera comes from the registry role only, never from an entity id", ()
   assert.equal(c300xResolveEntity(state, {}, "camera", C300X_CAMERA_KEY), "camera.unit");
 });
 
+test("a bare card never chooses between registered station cameras", () => {
+  const front = ["camera.front", registryEntry({configEntryId: "front"})];
+  const rear = ["camera.rear", registryEntry({configEntryId: "rear"})];
+  for (const entities of [Object.fromEntries([front, rear]), Object.fromEntries([rear, front])]) {
+    const state = hass({ entities, states: {"camera.front": {state: "idle"}} });
+    for (const rearState of [{state: "idle"}, {state: "unavailable"}, undefined]) {
+      state.states["camera.rear"] = rearState;
+      assert.equal(c300xResolveEntity(state, {}, "camera", C300X_CAMERA_KEY), "");
+      assert.equal(c300xResolveEntity(state, {entry_id: "front"}, "camera", C300X_CAMERA_KEY), "camera.front");
+      assert.equal(c300xResolveEntity(state, {entity: "camera.rear"}, "camera", C300X_CAMERA_KEY), "camera.rear");
+    }
+  }
+});
+
 test("first entity prefers registry matches for the requested config entry", () => {
   const state = hass({
     states: {
@@ -200,7 +214,7 @@ test("first entity prefers registry matches for the requested config entry", () 
   );
 });
 
-test("registry entries without states are ignored when HA states are available", () => {
+test("missing camera state does not resolve an ambiguous registry even within an entry", () => {
   const state = hass({
     states: {
       [`camera.${OLD_CAMERA_OBJECT_ID}_visible`]: {},
@@ -217,6 +231,8 @@ test("registry entries without states are ignored when HA states are available",
     },
   });
 
+  assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "entry-1"), undefined);
+  delete state.entities["camera.hidden"];
   assert.equal(
     c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "entry-1"),
     `camera.${OLD_CAMERA_OBJECT_ID}_visible`,

@@ -69,6 +69,30 @@ test("card editor stub config takes the doorbell camera from the registry", asyn
   });
 });
 
+test("card editor requires a station choice and never prefills an ambiguous stub", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const { editor, form, change, events } = createEditor(module);
+  const entry = {platform: "bticino_c300x", translation_key: "doorbell_camera"};
+  editor.hass = {language: "en", states: {"camera.front": {state: "idle"}}, entities: {"camera.front": entry}};
+  assert.equal(form.data.entity, "camera.front");
+  assert.equal(form.schema.find(field => field.name === "entity").required, false);
+  for (const entries of [["camera.front", "camera.rear"], ["camera.rear", "camera.front"]]) {
+    const hass = {language: "en", states: {"camera.front": {state: "idle"}},
+      entities: Object.fromEntries(entries.map(id => [id, entry]))};
+    for (const rearState of [{state: "unavailable"}, undefined]) {
+      hass.states["camera.rear"] = rearState;
+      assert.equal(module.c300xDoorbellCardStubConfig(hass).entity, "");
+      assert.equal(module.c300xDoorbellCardStubConfig(hass, "camera.rear").entity, "camera.rear");
+      editor.hass = hass;
+      assert.equal(form.data.entity, "");
+      assert.equal(form.schema.find(field => field.name === "entity").required, true);
+    }
+  }
+  change({...form.data, entity: "camera.front"});
+  assert.equal(events.at(-1).detail.config.entity, "camera.front");
+});
+
 test("card editor stub config never guesses a camera from its entity id", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();
@@ -222,7 +246,7 @@ test("unit camera editor offers its named station light, not arbitrary or foreig
   assert.deepEqual(options(), []);
 });
 
-test("entrance picker binds the inferred station and only lists its own units", async () => {
+test("entrance picker waits for a station choice and then only lists its own units", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();
   const {editor, form, change, events} = createEditor(module, {});
@@ -237,6 +261,8 @@ test("entrance picker binds the inferred station and only lists its own units", 
   h.entities["camera.foreign"] = {...h.entities["camera.side"], device_id: "foreign"};
   h.states["camera.foreign"] = {attributes: {unit_id: "21", friendly_name: "Not ours"}};
   editor.hass = h;
+  assert.equal(form.schema.some(f => f.name === "unit_id"), false);
+  change({...form.data, entity: "camera.a"});
   const options = form.schema.find(f => f.name === "unit_id")?.selector.select.options;
   assert.deepEqual(options.map(o => o.value), ["20", "21"]);
   h.entities["camera.duplicate"] = {...h.entities["camera.side"]};

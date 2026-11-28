@@ -22,6 +22,10 @@ export class CameraObservations {
     const fromHass = hass?.states?.[id];
     const e = this.events.get(id);
     if (!e) return fromHass;
+    if (!fromHass && e.state) {
+      this.events.set(id, {state: null, at: e.at});
+      return null;
+    }
     // Keep deletion tombstones too. An unrelated hass update can still carry
     // the previous state's door, even across a call handoff on the same card.
     const at = stamp(fromHass?.last_updated || "");

@@ -542,6 +542,15 @@ def test_unit_camera_exposes_its_unit_id() -> None:
     assert camera.extra_state_attributes["unit_id"] == "22_1"
 
 
+def test_unit_camera_reports_full_current_bus_address_not_default_id() -> None:
+    entry = _entry(STATION)
+    camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["20"])  # type: ignore[arg-type]
+    assert camera.extra_state_attributes["unit_id"] == "20"
+    assert camera.extra_state_attributes["bus_address"] == "20#2"
+    entry.runtime_data.calls.set_units(normalize_outdoor_units({"units": []}))
+    assert "bus_address" not in camera.extra_state_attributes
+
+
 def test_each_entrance_keeps_one_fixed_camera_on_inventory_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     from custom_components.bticino_c300x.camera_units import async_add_unit_cameras
 

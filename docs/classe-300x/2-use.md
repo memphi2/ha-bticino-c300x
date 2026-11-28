@@ -43,9 +43,9 @@ Card options (in the card editor):
 
 Use a pinned card when you want the side entrance to stay the side
 entrance, even if someone rings at the front. It shows that unit's last
-visitor image if one was saved. An additional unit can also show a still
-during its call. Neither is a live stream; there is no **Stream** or
-**Call Home** button on the pinned card.
+visitor image if one was saved. To watch that entrance live, open its
+**Camera** entity in Home Assistant. The pinned card itself has no
+**Stream** or **Call Home** button.
 
 An entrance without a physical camera can still ring and have its own door
 button. If its camera **entity** is missing in Home Assistant, use the
@@ -109,10 +109,20 @@ Each outdoor unit has:
   the door: the button, the station or the BTicino app;
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message;
-- a **Last visitor** image, and a camera entity: **Doorbell camera** on the
-  default unit follows the station's video session; **Camera** on an
-  additional unit supplies stills. A camera entity does not mean that the
-  entrance has a physical camera.
+- a **Last visitor** image, when a snapshot has been saved for that entrance.
+
+For calls, use **Doorbell camera** on the default unit. It follows the
+station's active call. For a particular entrance, open its **Camera** entity
+on the outdoor unit's device page. With several sources, the default
+entrance gets a fixed camera too. With just one entrance and no other
+camera, keep using **Doorbell camera**.
+
+A fixed camera requests video only from its own address, on demand.
+It does not answer a call or open a lock. If that entrance is audio-only,
+the station is busy, or no video comes back, you will not see another
+entrance in its place. Its preview is its own last visitor image, if any.
+The picture uses the resolution the station sends for that connection;
+it need not match the station camera's live view.
 
 Use **Station ring** on the indoor station to react immediately when a
 visitor rings at any outdoor entrance. Use **Floor bell** for the
@@ -128,16 +138,20 @@ That is different from a camera listed separately on the station, such as
 a driveway CCTV camera (often called **TVCC**). The picture does not
 identify which door to unlock.
 
+For a configured standalone camera that the agent can address, open its
+named camera entity on the station's device page. This uses the same
+on-demand, video-only view as a fixed entrance camera; it does not add a
+door button. No card configuration is required.
+
 To see the configured camera names, open **Developer tools > Actions**,
 choose **List configured cameras** (`bticino_c300x.list_video_sources`)
 and target the station's **Doorbell camera**. This reads a list; it does
-not start video. Even an entry marked `executable: true` does not give
-the card a live stream tied to that camera. The station card follows the
-station's shared picture. It offers neither named TVCC playback nor a
-camera-cycle button during a ring.
+not start video. A name in the list does not guarantee the physical
+camera will answer. The station card still follows the active call; it
+does not cycle through surveillance cameras during a ring.
 
-If the driveway camera is already a **separate camera entity in Home
-Assistant** (for example, from another integration), select it as the
+If another integration already provides the driveway camera as a
+**separate camera entity in Home Assistant**, you can select it as the
 card's camera instead. Its button opens that camera's own Home Assistant
 viewer, without the station's answer, lock or light controls.
 

@@ -29,9 +29,11 @@ Everything here is **in test** in
 
 An outdoor unit does not need its own camera for a [pinned entrance
 card](../classe-300x/2-use.md#pinned-entrances). A confirmed ring offers
-**Open station call**; a saved picture or a name in the [TVCC camera
-list](../classe-300x/2-use.md#separate-cameras-and-tvcc) is not a live
-view. For a timed stair light, set **Stair light on time** to match the
+**Open station call**. For a fixed live view, open the entrance's
+**Camera** entity, or choose a [named TVCC or other station
+camera](../classe-300x/2-use.md#separate-cameras-and-tvcc). These views
+use the station's low stream; the name alone does not prove a camera is wired.
+For a timed stair light, set **Stair light on time** to match the
 installation. The card highlights the light after a press; this estimates
 how long it is on, without changing the light's timer.
 

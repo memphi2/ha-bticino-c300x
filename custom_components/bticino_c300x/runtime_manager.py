@@ -397,7 +397,6 @@ class C300XRuntimeManager:
         from .identity import station_id_known
         from .identity_migration import (
             async_migrate_entry_identity,
-            async_remove_default_unit_camera,
             async_remove_merged_unit_devices,
             identity_migration_needed,
         )
@@ -418,9 +417,6 @@ class C300XRuntimeManager:
             if registry.loaded and station_id_known(self.entry):
                 # Before the platforms: a merged unit's old device must not take entities.
                 async_remove_merged_unit_devices(self.hass, self.entry, registry.units.values())
-        if registry.default_unit is not None and station_id_known(self.entry):
-            # Before the platforms: the media camera stands for the default unit.
-            async_remove_default_unit_camera(self.hass, self.entry, registry.default_unit)
 
     async def async_sync_activation_state(self) -> None:
         """Synchronize device activations before platform entity creation."""

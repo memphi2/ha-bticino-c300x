@@ -303,10 +303,8 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
 
 
 @pytest.mark.parametrize("online", [True, False])
-def test_setup_removes_the_new_default_units_still_camera(tmp_path: Path, online: bool) -> None:
-    # The station's default unit changed from 20 to 21 and the entry reloads:
-    # the media camera moves to unit 21, so unit 21's own still camera goes
-    # before the platforms load; unit 20 gets a still camera and keeps it.
+def test_setup_keeps_the_new_default_units_fixed_camera(tmp_path: Path, online: bool) -> None:
+    # Changing the default moves the call-following camera, not the camera pinned to 21.
     from types import SimpleNamespace
 
     from custom_components.bticino_c300x._api_calls import normalize_calls
@@ -357,10 +355,8 @@ def test_setup_removes_the_new_default_units_still_camera(tmp_path: Path, online
             await C300XRuntimeManager.async_sync_calls(manager)  # type: ignore[arg-type]
 
             assert entry.runtime_data.calls.default_unit == "21"
-            assert entities.async_get(old_still) is None
+            assert entities.async_get(old_still) is not None
             assert entities.async_get(media) is not None
-            # Once only: a second setup finds nothing to remove.
-            assert identity_migration.async_remove_default_unit_camera(hass, entry, "21") is None
         finally:
             await hass.async_stop(force=True)
 

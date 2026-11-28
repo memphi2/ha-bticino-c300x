@@ -603,7 +603,7 @@ def test_release_assets_are_reproducible_for_same_zip(
         "current_homeassistant": "2026.11.1",
         "validated_homeassistant": [],
         "python": "3.14",
-        "firmware_target": "1.7.x, 2.0.2 or 3.0.6",
+        "firmware_target": "C300X: 1.7.x, 2.0.2 or 3.0.6; C100X: 1.5.8 (in test)",
         "native_agent_rebuilt": True,
         "native_agent_reused_from": None,
         "native_agent_sysroot": {

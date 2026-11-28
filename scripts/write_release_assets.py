@@ -234,7 +234,7 @@ def _lts_evidence(
             current_ha,
         ] if validation is not None else [],
         "python": versions["python"],
-        "firmware_target": versions["c300x_firmware"],
+        "firmware_target": f"C300X: {versions['c300x_firmware']}; C100X: {versions['c100x_firmware']}",
         "native_agent_rebuilt": native_agent_reused_from is None,
         "native_agent_reused_from": native_agent_reused_from,
         "native_agent_sysroot": _native_agent_sysroot_evidence(),
@@ -445,6 +445,7 @@ def _project_versions() -> dict[str, str]:
         "current_homeassistant",
         "python",
         "c300x_firmware",
+        "c100x_firmware",
     )
     missing = [key for key in required if not isinstance(versions.get(key), str)]
     if missing:

@@ -371,6 +371,42 @@ def test_more_departed_callers_than_places_leave_the_agent_idle_and_its_slots_fr
         assert finish(conn)["ok"] is True
 
 
+def test_volume_does_not_write_after_gui_leaves_during_baseline(lab: Lab) -> None:
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    lab.bus.hold("*#8**33##")
+    volume = lab.start("/api/v1/ringer", body={"volume": 3})
+    assert lab.bus.seen.wait(5)
+    gui.close()
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    lab.bus.gate.set()
+    assert finish(volume, 503)["error"] == "ringer_gui_unavailable"
+    assert not any("#41*" in frame for frame in lab.bus.frames)
+
+
+def test_volume_write_keeps_its_gui_waiter(lab: Lab) -> None:
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(gui)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    assert finish(lab.start("/api/v1/ringer"))["volume"] == 3
+    lab.bus.hold("*#8**#41*30##")
+    volume = lab.start("/api/v1/ringer", body={"volume": 3})
+    assert lab.bus.seen.wait(5)
+    mute = lab.start("/api/v1/ringer", body={"muted": True})
+    lab.health_ms()
+    lab.bus.gate.set()
+    command = finish(gui)
+    assert command.get("volume") == 3 and "muted" not in command
+    assert finish(mute, 409)["error"] == "ringer_gui_busy"
+    ack = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(ack)
+    ack.request("GET", "/ui/ringer/next?volume_sync=1&volume=3&completed=" + command["id"],
+                headers={"X-C300X-GUI": "ringer-v1"})
+    assert finish(volume)["volume"] == 3
+
+
 def test_a_request_with_its_command_out_is_answered_for_that_command(lab: Lab) -> None:
     write = "*#8**#41*40##"
     gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
@@ -381,9 +417,8 @@ def test_a_request_with_its_command_out_is_answered_for_that_command(lab: Lab) -
     lab.bus.hold(write)
     volume = lab.start("/api/v1/ringer", body={"volume": 4})
     assert lab.bus.seen.wait(5)
-    # A mute request takes the display meanwhile; before, it came after the volume.
-    lab.start("/api/v1/ringer", body={"muted": True})
-    lab.health_ms()
+    # The mute cannot take the GUI waiter needed to finish the volume request.
+    assert finish(lab.start("/api/v1/ringer", body={"muted": True}), 409)["error"] == "ringer_gui_busy"
 
     lab.bus.gate.set()
     # This bus always reads back volume 3: the answer is the one for the write,

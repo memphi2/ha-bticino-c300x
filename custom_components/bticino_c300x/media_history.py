@@ -9,7 +9,7 @@ import time
 from typing import Any
 
 from .capture_history import CLOCK_TOLERANCE
-from .snapshot_identity import _read, _signature
+from .snapshot_identity import _read, _signature, read_snapshot
 from .snapshot_store import MAX_SNAPSHOT_BYTES, SnapshotStore
 from .visitor_journal_media import _path, describe_clip, read_clip
 
@@ -86,6 +86,8 @@ def read_item(
     identity = item["identity"]
     if item["kind"] == "video":
         return read_clip(hass, identity, window)
+    if "sha256" in identity:
+        return read_snapshot(hass, entry_id, identity, days)
     result = _read(SnapshotStore(hass, entry_id), identity["name"], days,
                    identity["signature"], identity["changed_ns"])
     return result[0] if result is not None else None

@@ -249,6 +249,15 @@ applies its own permission checks. The remaining integration actions in the
 table require an admin when called by a user. See also
 [stored media access](../SECURITY.md#stored-media-access).
 
+**Saved camera history:** Reading the unfiltered archive requires read access
+to the indoor station's **Doorbell camera**. It can include media from any
+entrance or configured camera on that station. A reader with access only to
+an entrance or a named camera can read only that camera's history through
+the integration: both listing and playback require its exact camera permission
+and the same `unit_id` or `source_id` filter. Only files whose source was
+established at capture appear there; older files without that evidence stay
+in the station archive. This does not change the HA media browser's permissions.
+
 ## Notify Fields
 
 The Notify action exists while **Home Assistant pages on the display** is on.

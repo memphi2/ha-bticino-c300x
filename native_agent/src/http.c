@@ -43,6 +43,7 @@
 #include "answering_scope.h"
 #include "memo_store.h"
 #include "memo_led.h"
+#include "floor_bell.h"
 #include "media_bridge.h"
 #include "mdns.h"
 #include "mqtt_bridge.h"
@@ -219,6 +220,7 @@ struct agent_runtime {
     long long home_assistant_request_ms;
     int display_bridge_registered;
     struct c300x_memo_led memo_led;
+    struct c300x_floor_bell floor_bell;
     int display_bridge_disabled;
     char display_bridge_webhook_url[C300X_MAX_URL_LEN];
     char display_bridge_shared_secret[C300X_MAX_TOKEN_LEN];
@@ -5093,6 +5095,7 @@ static void api_capabilities(
         .board = board,
         .article = article,
         .memo_led_present = runtime != NULL && runtime->memo_led.claim_dir >= 0,
+        .floor_bell = runtime != NULL && runtime->floor_bell.fd >= 0,
         /* Firmware 3.0.x has no IPv6 firewall start script to patch. */
         .ipv6_firewall_hook = access(config->maintenance_ipv6_firewall_path, F_OK) == 0,
         .picture_supported = picture == PICTURE_DIRECT || (runtime && c300x_gui_supports_picture(&runtime->ringer_control)),
@@ -9006,7 +9009,7 @@ static int agent_has_home_assistant_connection(
 int c300x_run(struct c300x_config *config)
 {
     struct listener listeners[2];
-    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS];
+    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + 1 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS];
     nfds_t listener_count = 0;
     int udp_fd = -1;
     int memo_led_fd = -1;
@@ -9038,6 +9041,7 @@ int c300x_run(struct c300x_config *config)
         return 2;
     }
     runtime->config = config;
+    runtime->floor_bell.fd = -1;
     c300x_call_hub_init(&runtime->calls, config, dispatch_call_event, runtime);
     c300x_call_hub_bind(&runtime->calls, &runtime->video, &runtime->video_control);
     struct http_context http = {.config = config, .runtime = runtime};
@@ -9131,6 +9135,7 @@ int c300x_run(struct c300x_config *config)
     /* A failed second start must not adopt or release the running agent's marker. */
     c300x_memo_led_init(&runtime->memo_led, config->memos_text_root, config->memos_voice_root);
     memo_led_owner = 1;
+    c300x_floor_bell_open(&runtime->floor_bell);
     if (runtime->memo_led.claim_dir >= 0) memo_led_fd = c300x_memo_led_watch();
     /* Only the serving agent may settle a previous GUI file transaction. */
     c300x_qml_recovery_start(&runtime->maintenance, config);
@@ -9178,6 +9183,8 @@ int c300x_run(struct c300x_config *config)
         poll_fds[poll_count++] = (struct pollfd){.fd = shutdown_fd, .events = POLLIN};
         int memo_led_index = (int)poll_count;
         poll_fds[poll_count++] = (struct pollfd){.fd = memo_led_fd, .events = POLLIN};
+        int floor_index = (int)poll_count;
+        poll_fds[poll_count++] = (struct pollfd){.fd = runtime->floor_bell.fd, .events = POLLIN};
         int memo_scan_index = (int)poll_count;
         poll_fds[poll_count++] = (struct pollfd){.fd = c300x_memo_led_pollfd(&runtime->memo_led), .events = POLLIN};
         http_poll_index = (int)poll_count;
@@ -9347,6 +9354,11 @@ int c300x_run(struct c300x_config *config)
             runtime_set_wake_reason(runtime, "event");
         }
         /* Drain old descriptors before accept can reuse one of their numbers. */
+        if (poll_fds[floor_index].revents) {
+            unsigned presses = c300x_floor_bell_ready(&runtime->floor_bell, poll_fds[floor_index].revents);
+            for (unsigned i = 0; i < presses; i++)
+                dispatch_event_internal(config, runtime, "floor_bell.pressed", "{}", 30, 0, 0);
+        }
         if (poll_fds[memo_scan_index].revents) c300x_memo_led_ready(&runtime->memo_led);
         if (poll_fds[memo_led_index].revents & POLLIN) {
             drain_inotify_events(memo_led_fd);
@@ -9475,6 +9487,7 @@ int c300x_run(struct c300x_config *config)
     }
 
 cleanup:
+    c300x_floor_bell_close(&runtime->floor_bell);
     if (memo_led_fd >= 0) close(memo_led_fd);
     if (memo_led_owner) c300x_memo_led_close(&runtime->memo_led);
     if (shutdown_requested && result == 1) {

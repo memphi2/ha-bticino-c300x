@@ -1527,12 +1527,25 @@ static void camera_archive_reappears(void) {
     char data[4096];
     assert(rename("cameras.xml", "cameras.next") == 0);
     bus("*8*1#5#4#20*11##");
-    wait_event("call.view_started", 1, NULL, 0);
+    wait_event("call.view_started", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"20\""));
+    bus("*8*1#5#4#26*11##");
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"26\""));
+    assert(calls_api("POST", "/api/v1/outdoor-units/current/actions/unlock", "{}", data, sizeof(data)) == 409);
     assert(rename("cameras.next", "cameras.xml") == 0);
     bus("*8*1#5#4#21#2*11##");
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(!strstr(data, "\"id\":\"21_2\""));
     assert(count_events("call.view_started") == 1);
+    assert(rename("cameras.xml", "cameras.next") == 0);
+    bus("*8*1#1#4#20*11##");
+    bus("*8*9#1#4*26##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"26\"") && strstr(data, "\"attribution\":\"caller_frame\""));
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"id\":\"26\""));
+    assert(rename("cameras.next", "cameras.xml") == 0);
 }
 
 static void named_camera(void) {
@@ -1612,6 +1625,8 @@ static void ondemand_units(void) {
     expect_log("I20");
 
     /* Another unit: the running view ends before its INVITE. */
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
     assert(c300x_video_activate(runtime->video, 1, "21"));
     wait_invites(2);
     expect_log("I20 B G I21");

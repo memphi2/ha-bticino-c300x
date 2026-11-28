@@ -24,17 +24,30 @@ static int same_view_address(const char *a, const char *b)
     return plain == strcspn(b, "#") && (!a[plain] || !b[plain]) && strncmp(a, b, plain) == 0;
 }
 
+static int known_entrance(const struct c300x_outdoor_units *units, const char *where)
+{
+    /* A plain echo can name a qualified entrance, but not choose between two. */
+    int matches = 0;
+    const int qualified = strchr(where, '#') != NULL;
+    for (int i = 0; i < units->count; i++) {
+        const struct c300x_outdoor_unit *unit = &units->items[i];
+        if (strcmp(qualified ? unit->where : unit->action_where, where) == 0) matches++;
+    }
+    return matches == 1;
+}
+
 int c300x_camera_view_frame(void *ctx, const char *where)
 {
     struct c300x_call_hub *hub = ctx;
     char key[C300X_MEDIA_TARGET_LEN], target[C300X_MEDIA_DEVADDR_LEN];
     /* A view can arrive independently of HTTP, including during an archive rewrite. */
-    (void)c300x_camera_catalog_refresh(&hub->camera_catalog, 0);
+    int verified = c300x_camera_catalog_refresh(&hub->camera_catalog, 0);
     hub->camera_view = c300x_media_unit_selected(key, sizeof(key)) && strchr(key, '_')
         && c300x_media_target_decode(key, target, sizeof(target)) >= 0 && same_view_address(target, where);
     for (unsigned i = 0; i < hub->camera_catalog.count; i++) {
         if (same_view_address(hub->camera_catalog.items[i].where, where)) hub->camera_view = 1;
     }
+    if (!verified && !known_entrance(&hub->units, where)) hub->camera_view = 1;
     return hub->camera_view;
 }
 

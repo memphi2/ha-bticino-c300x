@@ -84,7 +84,12 @@ Sources, in this order:
    Home Assistant keeps one device for that door. If no archive unit matches,
    a unit with that `where` is added (source `default`). The default unit's lock is the agent's
    configured lock address (`lock.address`, default `20`).
-3. Units first named by a caller or view frame (source `seen`). The agent
+3. Units first named by a caller frame (source `seen`). A view frame
+   can also name a new entrance when the camera archive is readable and
+   does not identify the address as a camera. Without a verified archive,
+   a view can identify only an entrance already known by its full address
+   or by a unique plain address, including the configured default.
+   Previously catalogued camera echoes do not establish doors. The agent
    keeps them in `outdoor-units-seen` next to its configuration, so they
    survive a restart. A unit known only by its plain address (the `default`
    unit, a `seen` unit) adopts the full `where` of the first caller frame

@@ -60,7 +60,9 @@ def replay_binary(request, tmp_path_factory):
     )
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
     binary = tmp_path_factory.mktemp("ring-replay") / "ring-replay"
-    archive = binary.parent / "cameras.xml"
+    camera_station = binary.parent / "camera-station"
+    camera_station.mkdir()
+    archive = camera_station / "cameras.xml"
     archive.write_text('<archive><obj cid="10061" dev="2"><ist where="1#2" descr="Side &amp; rear"/>'
                        '<ist where="96" descr="Out of range"/><ist cid="10060" where="3"/></obj>'
                        '<obj cid="10051" dev="2"><ist where="4" descr="Path"/></obj>'
@@ -70,7 +72,7 @@ def replay_binary(request, tmp_path_factory):
     build = subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g",
-            f'-DC300X_CAMERA_ARCHIVE_PATH="{archive}"', f'-DC300X_DEVICE_INFO_XML="{identity}"',
+            '-DC300X_CAMERA_ARCHIVE_PATH="cameras.xml"', f'-DC300X_DEVICE_INFO_XML="{identity}"',
             f'-DC300X_FIRMWARE_INFO_XML="{identity}"',
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
@@ -87,7 +89,8 @@ def replay_binary(request, tmp_path_factory):
 
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
 def test_ring_replay(replay_binary, case, invites):
-    result = subprocess.run([str(replay_binary), case], capture_output=True, text=True, timeout=90)
+    cwd = replay_binary.parent / "camera-station" if case == "named_camera" else replay_binary.parent
+    result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout
 

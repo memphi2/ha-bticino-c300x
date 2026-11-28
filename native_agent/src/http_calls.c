@@ -53,7 +53,7 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
     hub->config = config;
     hub->emit = emit;
     hub->context = context;
-    hub->sink = (struct c300x_call_sink){hub_emit, hub, &hub->units};
+    hub->sink = (struct c300x_call_sink){hub_emit, hub, &hub->units, c300x_camera_view_frame};
     state_path(config, "outdoor-units-seen", hub->seen_path, sizeof(hub->seen_path));
     state_path(config, "outdoor-units-doors", hub->doors_path, sizeof(hub->doors_path));
 }
@@ -154,8 +154,6 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (!hub->units.loaded) {
         load_units(hub);
     }
-    /* A named surveillance view is not evidence of a new outdoor unit or lock. */
-    if (strncmp(frame, "*8*1#5#", 7) == 0 && c300x_media_camera_selected()) return;
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
 }
 
@@ -243,6 +241,7 @@ static int hub_event(struct c300x_call_hub *hub, const char *type, const char *d
         load_units(hub);
     }
     if (strcmp(type, "doorbell.pressed") == 0) {
+        hub->camera_view = 0;
         return ring_fields(c300x_calls_ring(&hub->calls, &hub->sink, now), data, out, out_len);
     }
     if (strcmp(type, "door_unlock.started") == 0 || strcmp(type, "door_unlock.ended") == 0) {
@@ -270,6 +269,7 @@ static int hub_event(struct c300x_call_hub *hub, const char *type, const char *d
         return call != NULL && call->unit[0] != '\0' ? decorate(data, call->unit, call->id, out, out_len) : 1;
     }
     if (strcmp(type, "doorbell.media.closed") == 0) {
+        if (closed_view(data, own)) hub->camera_view = 0;
         return closed_fields(hub, data, own, out, out_len);
     }
     return 1;
@@ -653,7 +653,7 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
 
     if (c300x_http_cameras(client_fd, routes, request)) return 1;
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
-        && c300x_media_camera_selected()
+        && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"camera_has_no_lock\"}\n");
         return 1;

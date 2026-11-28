@@ -1263,6 +1263,10 @@ The camera catalog is read on request. Each item has `id`, `name`, `where`,
 Only named bus-camera instances of archive objects 10061 and 10051 are
 listed. No inferred default, IP camera, lock child, or manually supplied
 address is accepted. Missing or malformed archives yield no items.
+The agent also checks view frames against that catalog. A qualified or
+unqualified camera echo, even after media teardown, is not a door address.
+While such a view is attributed only to a camera, implicit current-unit
+unlock is refused. A separately addressed lock is unaffected.
 
 Activation re-reads the catalog. Unknown IDs return 404; unsupported media
 or a conflicting call returns 409. A 200 echoes the selected `source_id`,

@@ -53,7 +53,7 @@ static void expect(const char *haystack, const char *needle)
 
 static struct c300x_outdoor_units units;
 static struct c300x_calls calls;
-static struct c300x_call_sink sink = {record, NULL, &units};
+static struct c300x_call_sink sink = {record, NULL, &units, NULL};
 static char data[512];
 
 static const char *CONF =

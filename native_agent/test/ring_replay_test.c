@@ -1545,6 +1545,15 @@ static void named_camera(void) {
     assert(!s.source_id[0]);
     wait_byes(1);
     close(fd);
+    /* Multicast may trail the SIP teardown, with or without a qualifier. */
+    bus("*8*1#5#4#21#2*11##");
+    bus("*8*1#5#4#21*11##");
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"21_2\"") && !strstr(data, "\"id\":\"21\""));
+    assert(calls_api("POST", "/api/v1/outdoor-units/current/actions/unlock", "{}", data, sizeof(data)) == 409);
+    bus("*8*1#5#4#22*11##");
+    wait_event("call.view_started", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"22\""));
 }
 
 static void ondemand_units(void) {

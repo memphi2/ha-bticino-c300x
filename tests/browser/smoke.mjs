@@ -210,6 +210,19 @@ try {
   await click(".light-action");
   await page.waitForFunction(() => lab.calls.length === 2);
   assert.deepEqual(await page.evaluate(() => lab.calls.map((call) => call.data.entity_id)), ["button.synthetic_door", "button.synthetic_light"]);
+  for (const [on, icon] of [[true, "mdi:lightbulb-on"], [false, "mdi:lightbulb-on-outline"]]) {
+    await page.evaluate((on) => {
+      lab.hass.states["button.synthetic_light"].attributes.stair_light_on = on;
+      lab.card.hass = { ...lab.hass };
+    }, on);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    const light = await page.evaluate(() => {
+      const element = lab.card.shadowRoot.querySelector(".light-action");
+      return [element.classList.contains("active"), element.querySelector("ha-icon").getAttribute("icon"),
+        element.disabled, lab.calls.length];
+    });
+    assert.deepEqual(light, [on, icon, false, 2]);
+  }
   await page.evaluate(() => {
     lab.hass.states["button.synthetic_door"].state = "unavailable";
     lab.card.hass = { ...lab.hass };

@@ -102,6 +102,7 @@
           "device_activation_mode": "Stair light address",
           "device_activation_stair_light_p": "Stair light P",
           "device_activation_stair_light_n": "Stair light N",
+          "stair_light_on_time": "Stair light on time",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -109,6 +110,7 @@
           "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
           "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
           "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
           "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
           "device_activation_flow_target": "The activation to edit or remove."
         }
@@ -231,6 +233,7 @@
           "device_activation_mode": "Stair light address",
           "device_activation_stair_light_p": "Stair light P",
           "device_activation_stair_light_n": "Stair light N",
+          "stair_light_on_time": "Stair light on time",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -238,6 +241,7 @@
           "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
           "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
           "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
           "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
           "device_activation_flow_target": "The activation to edit or remove."
         }
@@ -779,6 +783,7 @@
       "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
       "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
       "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
       "required": "This field is required.",
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
@@ -907,6 +912,7 @@
           "device_activation_mode": "Stair light address",
           "device_activation_stair_light_p": "Stair light P",
           "device_activation_stair_light_n": "Stair light N",
+          "stair_light_on_time": "Stair light on time",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -914,6 +920,7 @@
           "device_activation_mode": "Automatic: the stair light is at the station's own address, which the station knows from its configuration. Manual only sets the stair light's address, from the P and N values below.",
           "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
           "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
           "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
           "device_activation_flow_target": "The activation to edit or remove."
         }
@@ -1309,6 +1316,7 @@
       "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
       "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
       "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
@@ -1431,7 +1439,8 @@
         "state_attributes": {
           "event_type": {
             "state": {
-              "activated": "Activated"
+              "activated": "Activated",
+              "deactivated": "Deactivated"
             }
           }
         }

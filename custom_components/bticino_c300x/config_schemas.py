@@ -43,6 +43,7 @@ from .const import (
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_ROTATE_SHARED_SECRET,
+    CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_WEBRTC_ICE_POLICY,
     DEFAULT_AUDIO_FINE_GAIN_DB,
@@ -60,6 +61,7 @@ from .const import (
     WEBRTC_ICE_POLICIES,
 )
 from .schema_compat import vol
+from .stair_light import MAX_STAIR_LIGHT_ON_TIME, stair_light_seconds
 
 CREATE_HOMEASSISTANT_USER_DEFAULT = True
 _ACTIVATION_ITEM_EXAMPLES = {
@@ -145,6 +147,15 @@ def device_activation_manage_schema(
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
             default=default_n,
         ): str,
+        vol.Optional(
+            CONF_STAIR_LIGHT_ON_TIME,
+            default=stair_light_seconds(feature_data.get(CONF_STAIR_LIGHT_ON_TIME)) or 0,
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=MAX_STAIR_LIGHT_ON_TIME, step=1,
+                unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
         vol.Required(
             CONF_DEVICE_ACTIVATION_FLOW_ACTION,
             default=DEVICE_ACTIVATION_FLOW_ACTION_DONE,

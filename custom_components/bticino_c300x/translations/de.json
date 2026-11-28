@@ -102,6 +102,7 @@
           "device_activation_mode": "Adresse des Treppenlichts",
           "device_activation_stair_light_p": "Treppenlicht P",
           "device_activation_stair_light_n": "Treppenlicht N",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
           "device_activation_flow_action": "Aktion",
           "device_activation_flow_target": "Aktivierung"
         },
@@ -109,6 +110,7 @@
           "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
           "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
           "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
           "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
           "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
         }
@@ -231,6 +233,7 @@
           "device_activation_mode": "Adresse des Treppenlichts",
           "device_activation_stair_light_p": "Treppenlicht P",
           "device_activation_stair_light_n": "Treppenlicht N",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
           "device_activation_flow_action": "Aktion",
           "device_activation_flow_target": "Aktivierung"
         },
@@ -238,6 +241,7 @@
           "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
           "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
           "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
           "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
           "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
         }
@@ -779,6 +783,7 @@
       "invalid_audio_level": "Wähle einen Pegel aus der Liste und einen Feinabgleich zwischen -10 dB und +10 dB.",
       "invalid_device_activations": "Prüfe Aktivierungs-ID, Name, Typ und Adresse. IDs müssen eindeutig sein; der manuelle Treppenlichtmodus reserviert bereits stair_light.",
       "invalid_stair_light_part": "Gib einen numerischen P/N-Wert von 0 bis 99 ein.",
+      "invalid_stair_light_on_time": "Gib ganze Sekunden von 0 bis 3600 ein.",
       "required": "Dieses Feld ist erforderlich.",
       "invalid_dashboard_entities": "Eine Entität kann auf dem Display nicht angezeigt werden.",
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
@@ -907,6 +912,7 @@
           "device_activation_mode": "Adresse des Treppenlichts",
           "device_activation_stair_light_p": "Treppenlicht P",
           "device_activation_stair_light_n": "Treppenlicht N",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer",
           "device_activation_flow_action": "Aktion",
           "device_activation_flow_target": "Aktivierung"
         },
@@ -914,6 +920,7 @@
           "device_activation_mode": "Automatisch: Das Treppenlicht liegt an der eigenen Adresse der Station, die sie aus ihrer Konfiguration kennt. Manuell legt nur die Adresse des Treppenlichts fest, aus den Werten P und N unten.",
           "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
           "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
           "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
           "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
         }
@@ -1309,6 +1316,7 @@
       "invalid_audio_level": "Wähle einen Pegel aus der Liste und einen Feinabgleich zwischen -10 dB und +10 dB.",
       "invalid_device_activations": "Prüfe Aktivierungs-ID, Name, Typ und Adresse. IDs müssen eindeutig sein; der manuelle Treppenlichtmodus reserviert bereits stair_light.",
       "invalid_stair_light_part": "Gib einen numerischen P/N-Wert von 0 bis 99 ein.",
+      "invalid_stair_light_on_time": "Gib ganze Sekunden von 0 bis 3600 ein.",
       "invalid_dashboard_entities": "Eine Entität kann auf dem Display nicht angezeigt werden.",
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
@@ -1431,7 +1439,8 @@
         "state_attributes": {
           "event_type": {
             "state": {
-              "activated": "Eingeschaltet"
+              "activated": "Eingeschaltet",
+              "deactivated": "Ausgeschaltet"
             }
           }
         }

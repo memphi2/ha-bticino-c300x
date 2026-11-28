@@ -22,6 +22,7 @@ from .const import (
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_DEVICE_ACTIVATIONS,
+    CONF_STAIR_LIGHT_ON_TIME,
     DEFAULT_STAIR_LIGHT_N,
     DEFAULT_STAIR_LIGHT_P,
     DEVICE_ACTIVATION_FLOW_ACTION_ADD,
@@ -40,6 +41,7 @@ from .device_activations import (
     unnamed_activation_key,
 )
 from .schema_compat import vol
+from .stair_light import stair_light_seconds
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult as FlowResult
@@ -125,6 +127,12 @@ def activation_settings_step(
     data[CONF_DEVICE_ACTIVATION_MODE] = mode
     data[CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P] = stair_light_p
     data[CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N] = stair_light_n
+    if CONF_STAIR_LIGHT_ON_TIME in user_input:
+        seconds = stair_light_seconds(user_input[CONF_STAIR_LIGHT_ON_TIME])
+        if seconds is None:
+            errors[CONF_STAIR_LIGHT_ON_TIME] = "invalid_stair_light_on_time"
+        else:
+            data[CONF_STAIR_LIGHT_ON_TIME] = seconds
     return data, errors
 
 

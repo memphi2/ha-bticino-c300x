@@ -69,6 +69,12 @@ from .message_refresh import (
     schedule_answering_machine_messages_refresh,
     schedule_memos_refresh,
 )
+from .stair_light import (
+    STAIR_LIGHT_RETRIGGER_EVENT,
+    StairLightTimer,
+    bus_stair_light_address,
+    configured_stair_light_seconds,
+)
 from .system_metrics import apply_system_metrics, metrics_are_fresh
 from .unit_entity import event_device_id
 from .value_parsing import (
@@ -166,6 +172,8 @@ def async_register_agent_event_webhook(
     """Register the device-agent-to-HA push-event webhook."""
 
     webhook_id = entry.data[CONF_EVENT_WEBHOOK_ID]
+    if seconds := configured_stair_light_seconds(entry):
+        event_state.stair_light_timer = StairLightTimer(hass, entry.entry_id, seconds)
 
     async def _handler(
         hass: HomeAssistant,
@@ -186,6 +194,9 @@ def async_register_agent_event_webhook(
 
     def _unregister() -> None:
         webhook.async_unregister(hass, webhook_id)
+        if (timer := event_state.stair_light_timer) is not None:
+            timer.close()
+            event_state.stair_light_timer = None
 
     return _unregister
 
@@ -351,6 +362,11 @@ async def _async_handle_agent_event(
     ):
         return _json_error("entry_unloaded", status=503)
     event_type = payload_event_key(payload)
+    if payload.get("type") == STAIR_LIGHT_RETRIGGER_EVENT:
+        if event_state.stair_light_timer is None:
+            # The agent may still have the prior subscription during a reload.
+            return web.json_response({"ok": True})
+        event_type = "stair_light_activated"
     if not event_type:
         return _json_error("unsupported_event", status=400)
 
@@ -392,6 +408,12 @@ async def _async_handle_agent_event(
     if snapshot:
         _apply_snapshot_entity_refresh(hass, entry, event_type, data)
     else:
+        if (
+            event_type == "stair_light_activated"
+            and (timer := event_state.stair_light_timer) is not None
+            and (address := bus_stair_light_address(data.get("address"))) is not None
+        ):
+            timer.pulse(address)
         # The call fields come from the registry: a caller frame may already
         # have named the unit of a call whose event arrives now.
         event_data.update(async_apply_call_event(hass, entry, event_type, data))

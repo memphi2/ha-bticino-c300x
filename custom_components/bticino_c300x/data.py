@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .agent_update import AgentUpdateState
     from .api import C300XAgentApi
     from .display_notifications import DisplayNotifications
+    from .stair_light import StairLightTimer
 
 
 @dataclass(slots=True)
@@ -207,6 +208,7 @@ class C300XEventState:
     last_event_time: str | None = None
     last_event_data: dict[str, Any] = field(default_factory=dict)
     event_sequence: int = 0
+    stair_light_timer: StairLightTimer | None = None
 
 
 @dataclass(slots=True)

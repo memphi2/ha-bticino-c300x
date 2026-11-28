@@ -102,6 +102,7 @@
           "device_activation_mode": "Adresse de la lumière d'escalier",
           "device_activation_stair_light_p": "Lumière d'escalier P",
           "device_activation_stair_light_n": "Lumière d'escalier N",
+          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -109,6 +110,7 @@
           "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
           "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
           "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
+          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
           "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
           "device_activation_flow_target": "L'activation à modifier ou à supprimer."
         }
@@ -231,6 +233,7 @@
           "device_activation_mode": "Adresse de la lumière d'escalier",
           "device_activation_stair_light_p": "Lumière d'escalier P",
           "device_activation_stair_light_n": "Lumière d'escalier N",
+          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -238,6 +241,7 @@
           "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
           "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
           "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
+          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
           "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
           "device_activation_flow_target": "L'activation à modifier ou à supprimer."
         }
@@ -779,6 +783,7 @@
       "invalid_audio_level": "Choisissez un niveau dans la liste et un réglage fin entre -10 dB et +10 dB.",
       "invalid_device_activations": "Vérifiez l'ID, le nom, le type et l'adresse d'activation. Les ID doivent être uniques; le mode manuel de la lumière d'escalier réserve déjà stair_light.",
       "invalid_stair_light_part": "Saisissez une valeur P/N numérique de 0 à 99.",
+      "invalid_stair_light_on_time": "Saisissez un nombre entier de secondes de 0 à 3600.",
       "required": "Ce champ est obligatoire.",
       "invalid_dashboard_entities": "Une entité ne peut pas être affichée sur l'écran.",
       "invalid_device_activation_mode": "Choisissez automatique ou manuel pour le mode d'adresse des activations.",
@@ -907,6 +912,7 @@
           "device_activation_mode": "Adresse de la lumière d'escalier",
           "device_activation_stair_light_p": "Lumière d'escalier P",
           "device_activation_stair_light_n": "Lumière d'escalier N",
+          "stair_light_on_time": "Durée d’allumage de la lumière d'escalier",
           "device_activation_flow_action": "Action",
           "device_activation_flow_target": "Activation"
         },
@@ -914,6 +920,7 @@
           "device_activation_mode": "Automatique : la lumière d'escalier est à l'adresse propre de la station, qu'elle connaît par sa configuration. Manuel définit seulement l'adresse de la lumière d'escalier, à partir des valeurs P et N ci-dessous.",
           "device_activation_stair_light_p": "Mode manuel uniquement : partie P de l'adresse de la lumière d'escalier, de 0 à 99.",
           "device_activation_stair_light_n": "Mode manuel uniquement : partie N de l'adresse de la lumière d'escalier, de 0 à 99.",
+          "stair_light_on_time": "Durée d’allumage estimée après chaque pression. Réglez sur 0 pour désactiver l’affichage. La durée réelle ne change pas.",
           "device_activation_flow_action": "Ajouter, modifier ou supprimer une activation - ou terminer et enregistrer.",
           "device_activation_flow_target": "L'activation à modifier ou à supprimer."
         }
@@ -1309,6 +1316,7 @@
       "invalid_audio_level": "Choisissez un niveau dans la liste et un réglage fin entre -10 dB et +10 dB.",
       "invalid_device_activations": "Vérifiez l'ID, le nom, le type et l'adresse d'activation. Les ID doivent être uniques; le mode manuel de la lumière d'escalier réserve déjà stair_light.",
       "invalid_stair_light_part": "Saisissez une valeur P/N numérique de 0 à 99.",
+      "invalid_stair_light_on_time": "Saisissez un nombre entier de secondes de 0 à 3600.",
       "invalid_dashboard_entities": "Une entité ne peut pas être affichée sur l'écran.",
       "invalid_device_activation_mode": "Choisissez automatique ou manuel pour le mode d'adresse des activations.",
       "invalid_dashboard_entity_display_overrides": "Un reglage de l'ecran n'est pas valide. Verifiez les noms personnalises et les noms de page (60 caracteres au plus).",
@@ -1431,7 +1439,8 @@
         "state_attributes": {
           "event_type": {
             "state": {
-              "activated": "Allumée"
+              "activated": "Allumée",
+              "deactivated": "Éteinte"
             }
           }
         }

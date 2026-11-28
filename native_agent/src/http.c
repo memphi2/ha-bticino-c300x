@@ -4696,16 +4696,20 @@ static int map_openwebnet_event(
     }
     if (parse_openwebnet_address_event(msg, "*8*21*", address, sizeof(address))) {
         size_t used = 0;
+        const char *event_type = "stair_light.activated";
         if (c300x_local_action_event_is_duplicate(
             runtime != NULL ? &runtime->local_action_events : NULL,
             "stair_light.activated",
             address,
             c300x_monotonic_ms()
         )) {
-            return 0;
+            event_type = "stair_light.retriggered";
+            if (!has_matching_subscription(runtime, event_type)) {
+                return 0;
+            }
         }
         c300x_json_string(address, address_json, sizeof(address_json));
-        c300x_copy_string(type, type_len, "stair_light.activated");
+        c300x_copy_string(type, type_len, event_type);
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s,\"address\":%s}", raw_json, address_json);
     }
     if (parse_openwebnet_address_event(msg, "*8*22*", address, sizeof(address))) {

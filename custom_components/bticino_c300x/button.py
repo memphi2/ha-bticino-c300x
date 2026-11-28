@@ -41,6 +41,11 @@ from .executor import async_trigger_stair_light, user_stair_light_address
 from .memos import latest_memo_id
 from .message_refresh import async_answering_machine_messages
 from .qml_patch import async_refresh_qml_patch_status
+from .stair_light import (
+    STAIR_LIGHT_ON,
+    bus_stair_light_address,
+    entry_stair_light_timer,
+)
 from .stored_items import MEMO_ITEMS, VIDEO_MESSAGE_ITEMS, StoredItemsSpec
 from .unit_entity import async_track_outdoor_units
 from .unit_platforms import C300XUnitDoorButton, door_lock_unit
@@ -96,13 +101,54 @@ async def async_setup_entry(
         async_track_outdoor_units(hass, entry, async_add_entities, build)
 
 
-class C300XStairLightButton(C300XEntity, ButtonEntity):
+class _StairLightStateButton(C300XEntity, ButtonEntity):
+    """A momentary button that can also show the estimated state at its address."""
+
+    def _stair_light_address(self) -> str | None:
+        return None
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (
+            (timer := entry_stair_light_timer(self._entry)) is not None
+            and self._stair_light_address() is not None
+        ):
+            self.async_on_remove(timer.subscribe(self._stair_light_changed))
+
+    @callback
+    def _stair_light_changed(self, address: str, _on: bool) -> None:
+        if address == self._stair_light_address():
+            self.async_write_ha_state()
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        timer = entry_stair_light_timer(self._entry)
+        address = self._stair_light_address() if timer is not None else None
+        if timer is not None and address is not None:
+            return {STAIR_LIGHT_ON: timer.is_on(address)}
+        return None
+
+
+class C300XStairLightButton(_StairLightStateButton):
     """Button that activates the C300X staircase light command."""
 
     _attr_translation_key = "stair_light"
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "stair_light")
+
+    def _stair_light_address(self) -> str | None:
+        if address := user_stair_light_address(self._entry):
+            return address
+        runtime = self._entry.runtime_data
+        capability = runtime.capabilities.get("stair_light")
+        if isinstance(capability, dict) and (address := bus_stair_light_address(capability.get("default_address"))):
+            return address
+        activations = getattr(runtime, "activations", {})
+        for item in activations.get("items", []):
+            if item.get("type") == "stair_light" and item.get("source") == "station":
+                return bus_stair_light_address(item.get("address"))
+        return None
 
     async def async_press(self) -> None:
         """Activate the staircase light."""
@@ -117,7 +163,7 @@ class C300XStairLightButton(C300XEntity, ButtonEntity):
             raise HomeAssistantError("C300X device-agent command failed") from err
 
 
-class C300XDeviceActivationButton(C300XEntity, ButtonEntity):
+class C300XDeviceActivationButton(_StairLightStateButton):
     """Button that runs one configured C300X device activation."""
 
     def __init__(self, entry: BticinoC300XConfigEntry, activation: dict[str, Any]) -> None:
@@ -138,11 +184,17 @@ class C300XDeviceActivationButton(C300XEntity, ButtonEntity):
 
         return super().available and self._activation.get("executable") is True
 
+    def _stair_light_address(self) -> str | None:
+        if self._activation.get("type") == "stair_light":
+            return bus_stair_light_address(self._activation.get("address"))
+        return None
+
     @property
     def extra_state_attributes(self) -> dict[str, object]:
         """Return non-secret activation metadata."""
 
         return {
+            **(super().extra_state_attributes or {}),
             "activation_id": self._activation_id,
             "activation_type": self._activation.get("type"),
             "address_mode": self._activation.get("address_mode"),

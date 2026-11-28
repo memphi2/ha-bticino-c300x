@@ -527,6 +527,10 @@ Validation:
 - `callback_url` is required.
 - `events` must contain at least one event and at most 32; more are refused
   with `too_many_events`, never cut.
+- Subscribe to `stair_light.retriggered` alongside `stair_light.activated`
+  to receive same-address press frames suppressed by the normal one-second
+  deduplication window. Both carry the OpenWebNet `data.address` and
+  `data.raw`. Without that opt-in the normal stair light events are unchanged.
 - Unsupported callback URLs are rejected with `unsupported_callback_url`.
 - HTTP and HTTPS are accepted. HTTPS requires `capabilities.https_callbacks`;
   otherwise registration returns `https_unavailable`. TLS verifies the server's

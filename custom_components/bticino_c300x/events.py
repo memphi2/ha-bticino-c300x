@@ -35,6 +35,7 @@ from .error_text import compact_error_text
 from .fingerprint import fnv1a64_fingerprint
 from .identity import station_id_known, station_unique_id
 from .runtime_auth import async_classify_runtime_auth_error, async_request_reauth
+from .stair_light import STAIR_LIGHT_RETRIGGER_EVENT, configured_stair_light_seconds
 from .system_metrics import invalidate_system_metrics
 
 _LOGGER = logging.getLogger(__name__)
@@ -523,6 +524,8 @@ def _active_events_for_capabilities(
     """Return only push events that currently have an enabled HA consumer."""
 
     events = events_for_capabilities(capabilities)
+    if "stair_light.activated" in events and configured_stair_light_seconds(entry):
+        events.append(STAIR_LIGHT_RETRIGGER_EVENT)
     try:
         from homeassistant.helpers import entity_registry as er
     except ImportError:

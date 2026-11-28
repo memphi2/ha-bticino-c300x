@@ -159,6 +159,9 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
         .device-action[aria-busy="true"] {
           color: var(--primary-color);
         }
+        .light-action.active:not(:disabled) {
+          color: var(--state-light-active-color, var(--primary-color));
+        }
         .row-action.active {
           color: var(--primary-color);
           background: color-mix(in srgb, var(--primary-color) 18%, transparent);

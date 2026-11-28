@@ -965,6 +965,122 @@ def test_stair_light_release_event_keeps_address_in_public_event_data() -> None:
     assert event_state.last_event_data["data"]["address"] == "21"
 
 
+@pytest.mark.parametrize("seconds", [0, 30])
+def test_stair_light_timing_follows_bus_presses_per_address(
+    monkeypatch: pytest.MonkeyPatch, seconds: int,
+) -> None:
+    from custom_components.bticino_c300x import button, event
+    from custom_components.bticino_c300x import entity as base_entity
+
+    hass = _FakeHass()
+    state = C300XEventState()
+    timers: list[SimpleNamespace] = []
+    callbacks = []
+    transitions = []
+    writes = []
+
+    def call_later(delay, callback, *args):
+        timer = SimpleNamespace(delay=delay, cancelled=False, run=lambda: callback(*args))
+        timer.cancel = lambda: setattr(timer, "cancelled", True)
+        timers.append(timer)
+        return timer
+
+    hass.loop = SimpleNamespace(call_later=call_later)
+    entry = SimpleNamespace(
+        entry_id="entry-1", title="C300X",
+        data={
+            "station_id": "c300x-0123456789ab", "event_webhook_id": "events",
+            CONF_EVENT_WEBHOOK_TOKEN: "token",
+        },
+        options={"stair_light_on_time": seconds},
+        runtime_data=SimpleNamespace(
+            event_state=state, capabilities={"stair_light": {"default_address": "21"}},
+        ),
+    )
+    primary = button.C300XStairLightButton(entry)
+    secondary = button.C300XDeviceActivationButton(entry, {
+        "id": "yard", "name": "Yard", "type": "stair_light", "address": "12", "executable": True,
+    })
+    entity = event.C300XStairLightEventEntity(entry)
+    monkeypatch.setattr(entity, "_trigger_event", lambda key, data: transitions.append((key, data)))
+    monkeypatch.setattr(entity, "async_write_ha_state", lambda: None)
+    monkeypatch.setattr(
+        webhook_module.webhook, "async_register",
+        lambda hass, domain, name, webhook_id, handler, **kwargs: callbacks.append(handler),
+    )
+    monkeypatch.setattr(webhook_module.webhook, "async_unregister", lambda *args: None)
+
+    async def run() -> None:
+        unsub = async_register_agent_event_webhook(hass, entry, state)
+        # Capture real dispatcher subscriptions without depending on HA scheduling.
+        listeners = {}
+        def connect(_hass, signal, target):
+            listeners.setdefault(signal, []).append(target)
+            return lambda: None
+
+        monkeypatch.setattr(base_entity, "async_dispatcher_connect", connect)
+        if (stair_light := sys.modules.get("custom_components.bticino_c300x.stair_light")) is not None:
+            monkeypatch.setattr(stair_light, "async_dispatcher_connect", connect)
+            monkeypatch.setattr(
+                stair_light, "async_dispatcher_send",
+                lambda _hass, signal, *args: [target(*args) for target in listeners.get(signal, ())],
+            )
+        entity.hass = hass
+        for light in (primary, secondary):
+            light.hass = hass
+            monkeypatch.setattr(light, "async_write_ha_state", lambda light=light: writes.append(light))
+            await light.async_added_to_hass()
+        hass.bus.async_listen = lambda *_args: lambda: None
+        await entity.async_added_to_hass()
+
+        async def frame(kind, address, **extra):
+            response = await callbacks[0](hass, "events", _FakeRequest(
+                "token", {"type": f"stair_light.{kind}", "data": {"address": address}, **extra},
+            ))
+            assert response.status == 200
+            if not extra:
+                entity._agent_event(SimpleNamespace(data=hass.bus.events[-1][1]))
+
+        await frame("activated", "21", snapshot=True)
+        assert not timers
+        await frame("activated", "21")
+        await frame("released", "21")
+        assert [item[0] for item in transitions] == ["activated"]
+        if not seconds:
+            event_count = len(hass.bus.events)
+            await frame("retriggered", "21", internal=True)
+            assert len(hass.bus.events) == event_count
+            assert not timers
+            assert not writes
+            assert "stair_light_on" not in (primary.extra_state_attributes or {})
+            assert transitions == [("activated", {"address": "21"})]
+            unsub()
+            return
+
+        assert (primary.extra_state_attributes or {}).get("stair_light_on") is True
+        assert writes == [primary]
+        assert secondary.extra_state_attributes["stair_light_on"] is False
+        await frame("activated", "12")
+        await frame("retriggered", "21")
+        assert [timer.delay for timer in timers] == [seconds] * 3
+        assert timers[0].cancelled
+        assert secondary.extra_state_attributes["stair_light_on"] is True
+        timers[1].run()
+        assert primary.extra_state_attributes["stair_light_on"] is True
+        assert secondary.extra_state_attributes["stair_light_on"] is False
+        assert transitions[-1] == ("deactivated", {"address": "12", "stair_light_on": False})
+        timers[2].run()
+        assert primary.extra_state_attributes["stair_light_on"] is False
+        assert transitions[-1] == ("deactivated", {"address": "21", "stair_light_on": False})
+        assert writes == [primary, secondary, secondary, primary]
+        await frame("activated", "21")
+        assert transitions[-1] == ("activated", {"address": "21", "stair_light_on": True})
+        unsub()
+        assert timers[3].cancelled
+
+    asyncio.run(run())
+
+
 def test_call_events_feed_the_call_registry_and_name_the_unit(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = _FakeHass()
     event_state = C300XEventState()

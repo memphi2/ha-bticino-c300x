@@ -1,14 +1,14 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=512334210b48e785";
+} from "./c300x-translations.js?v=31957b08c6dd078c";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
   c300xEntryId,
   c300xFirstEntity,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=512334210b48e785";
+} from "./c300x-entity-resolver.js?v=31957b08c6dd078c";
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 

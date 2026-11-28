@@ -32,6 +32,12 @@ from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import C300XEntity, supports_capability
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
+from .stair_light import (
+    STAIR_LIGHT_ON,
+    bus_stair_light_address,
+    configured_stair_light_seconds,
+    entry_stair_light_timer,
+)
 from .unit_entity import C300XUnitEntity, async_track_outdoor_units
 from .video import resolve_doorbell_camera_entity_id
 
@@ -41,6 +47,7 @@ if TYPE_CHECKING:
 PARALLEL_UPDATES = 0
 DOOR_OPENED = "opened"
 STAIR_LIGHT_ACTIVATED = "activated"
+STAIR_LIGHT_DEACTIVATED = "deactivated"
 
 
 async def async_setup_entry(
@@ -125,10 +132,26 @@ class C300XStairLightEventEntity(_StationFrameEvent, C300XEntity):
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         C300XEntity.__init__(self, entry, "stair_light_event")
+        if configured_stair_light_seconds(entry):
+            self._attr_event_types = [STAIR_LIGHT_ACTIVATED, STAIR_LIGHT_DEACTIVATED]
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (timer := entry_stair_light_timer(self._entry)) is not None:
+            self.async_on_remove(timer.subscribe(self._stair_light_changed))
+
+    @callback
+    def _stair_light_changed(self, address: str, on: bool) -> None:
+        if not on:
+            self._trigger_event(STAIR_LIGHT_DEACTIVATED, {"address": address, STAIR_LIGHT_ON: False})
+            self.async_write_ha_state()
 
     def _frame_attributes(self, data: Mapping[str, Any]) -> dict[str, Any] | None:
         frame = data.get("data")
-        return {"address": frame.get("address") if isinstance(frame, Mapping) else None}
+        address = frame.get("address") if isinstance(frame, Mapping) else None
+        if entry_stair_light_timer(self._entry) is not None and bus_stair_light_address(address) is not None:
+            return {"address": address, STAIR_LIGHT_ON: True}
+        return {"address": address}
 
 
 class _RingEvent(EventEntity):

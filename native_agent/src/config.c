@@ -821,6 +821,14 @@ int c300x_load_config(
             return 0;
         }
     }
+    if (nested_member(document, document_end, "device", "stationId", &value)
+        && (!string_value(value, document_end, config->station_id, sizeof(config->station_id))
+            || strncmp(config->station_id, "c300x-", 6) != 0
+            || strspn(config->station_id + 6, "0123456789abcdef") != 12)) {
+        set_error(error, error_len, "device.stationId must be c300x- followed by a lowercase MAC");
+        free(document);
+        return 0;
+    }
     if (nested_member(document, document_end, "device", "model", &value)) {
         if (!string_value(
             value,
@@ -1864,6 +1872,7 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(display_bridge_enabled)
         && C300X_EQ_INT(display_feedback_enabled)
         && C300X_EQ_STR(device_model)
+        && C300X_EQ_STR(station_id)
         && C300X_EQ_STR(device_firmware)
         && C300X_EQ_INT(home_assistant_request_timeout_ms)
         && strcmp(persisted_api_token(left), persisted_api_token(right)) == 0
@@ -2148,6 +2157,7 @@ static int save_config_internal(
     fprintf(file, "    \"noAuth\": %s\n", config->api_no_auth ? "true" : "false");
     fprintf(file, "  },\n");
     fprintf(file, "  \"device\": {\n");
+    if (config->station_id[0]) write_json_string_field(file, "stationId", config->station_id, ",");
     write_json_string_field(file, "model", config->device_model, ",");
     write_json_string_field(file, "firmware", config->device_firmware, ",");
     write_json_string_field(file, "stairLightDefaultAddress", config->stair_light_default_address, "");

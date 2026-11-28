@@ -9,6 +9,7 @@
 #include "https_client.h"
 #include "c100x_gui_response.h"
 #include "media_geometry_patch.h"
+#include "mdns.h"
 
 #include <signal.h>
 #include <stdio.h>
@@ -247,10 +248,18 @@ int main(int argc, char **argv)
         return 0;
     }
 
-    /* What an older agent's file needed changed is saved, once. */
-    if (config.config_migrated) {
+    const int new_station_id = config.station_id[0] == '\0';
+    if (new_station_id && !c300x_mdns_device_id(config.station_id, sizeof(config.station_id))) {
+        fprintf(stderr, "fatal: station_id_unavailable: no interface MAC address\n");
+        return 1;
+    }
+    if (new_station_id || config.config_migrated) {
         int changed = 0;
         if (!c300x_save_config_if_changed(&config, error, sizeof(error), &changed)) {
+            if (new_station_id) {
+                fprintf(stderr, "fatal: station_id_not_saved: %s\n", error);
+                return 1;
+            }
             fprintf(stderr, "warning: config_migration_not_saved: %s\n", error);
         }
     }

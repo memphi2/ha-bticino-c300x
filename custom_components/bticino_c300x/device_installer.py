@@ -743,6 +743,9 @@ def _merge_existing_device_config(template: bytes, existing: Any) -> bytes:
     for section in _DEVICE_OWNED_CONFIG_SECTIONS:
         if isinstance(existing.get(section), dict):
             config[section] = existing[section]
+    existing_device = existing.get("device")
+    if isinstance(existing_device, dict) and isinstance(existing_device.get("stationId"), str):
+        config.setdefault("device", {})["stationId"] = existing_device["stationId"]
     return (json.dumps(config, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 

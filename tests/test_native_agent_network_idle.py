@@ -107,15 +107,13 @@ def test_mdns_advertises_home_assistant_zeroconf_shape() -> None:
     assert 'C300X_MDNS_ENUMERATION "_services._dns-sd._udp.local"' in text
     assert 'C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"' in text
     assert '"BTicino C300X"' in text
-    # The id is looked up once per responder and handed to the builder.
-    assert "c300x_mdns_device_id(mdns->device_id, sizeof(mdns->device_id))" in text
-    assert "mdns_device_id(mdns), buffer, sizeof(buffer), ttl)" in text
+    assert "config->station_id, buffer, sizeof(buffer), ttl)" in text
     assert "const char *device_id," in build_body
     http_text = (ROOT / "native_agent" / "src" / "http.c").read_text(
         encoding="utf-8"
     )
     capabilities_body = _function_body(http_text, "static void", "api_capabilities")
-    assert "c300x_mdns_device_id(device_id, sizeof(device_id))" in capabilities_body
+    assert ".device_id = config->station_id," in capabilities_body
     capabilities_json = (ROOT / "native_agent" / "src" / "capabilities.c").read_text(encoding="utf-8")
     assert (
         '\\"device\\":{\\"id\\":\\"%s\\",\\"model\\":\\"%s\\",\\"display_kind\\":\\"%s\\",\\"camera\\":\\"%s\\",\\"model_check\\":\\"%s\\",\\"board\\":%s,\\"article\\":%s,\\"firmware\\":\\"%s\\"}'

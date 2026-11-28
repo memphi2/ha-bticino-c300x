@@ -981,7 +981,7 @@
       },
       "init": {
         "title": "C300X-Einstellungen",
-        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Innenstation nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
+        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
         "menu_options": {
           "connection": "Verbindung zum C300X",
           "features": "Video und Audio",
@@ -1007,7 +1007,7 @@
       },
       "init_c100x": {
         "title": "C100X-Einstellungen",
-        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Innenstation nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
+        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
         "menu_options": {
           "connection": "Verbindung zum C100X",
           "features": "Video und Audio",
@@ -1964,7 +1964,7 @@
         "step": {
           "init": {
             "title": "{model} Lovelace-Card einrichten",
-            "description": "Klingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Innenstation nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden. Erkennt die Innenstation später einen weiteren Eingang, bietet Home Assistant diese Reparatur erneut an. Karten werden nicht automatisch hinzugefügt.\n\nWähle ein Dashboard und eine Ansicht für die {model}-Stationskarte (Vorschlag: {dashboard_path}). Du kannst für jeden weiteren Eingang eine eigene Karte hinzufügen. Das Dashboard ändert sich erst nach deiner Bestätigung.",
+            "description": "Klingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden. Erkennt die Station später einen weiteren Eingang, bietet Home Assistant diese Reparatur erneut an. Karten werden nicht automatisch hinzugefügt.\n\nWähle ein Dashboard und eine Ansicht für die {model}-Stationskarte (Vorschlag: {dashboard_path}). Du kannst für jeden weiteren Eingang eine eigene Karte hinzufügen. Das Dashboard ändert sich erst nach deiner Bestätigung.",
             "menu_options": {
               "confirm": "Card erstellen oder aktualisieren",
               "ignore": "Diesen Hinweis ignorieren"
@@ -1972,7 +1972,7 @@
           },
           "confirm": {
             "title": "{model} Lovelace-Card erstellen oder aktualisieren",
-            "description": "Bisher erkannte weitere Außenstationen: {additional_units}. Wähle ein im Speichermodus verwaltetes Dashboard für die {model}-Stationskarte von {entry_title}. Karten für weitere Eingänge sind standardmäßig ausgewählt. Ältere automatisch erstellte Layouts mit getrennten Karten werden ersetzt.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Innenstation nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
+            "description": "Bisher erkannte weitere Außenstationen: {additional_units}. Wähle ein im Speichermodus verwaltetes Dashboard für die {model}-Stationskarte von {entry_title}. Karten für weitere Eingänge sind standardmäßig ausgewählt. Ältere automatisch erstellte Layouts mit getrennten Karten werden ersetzt.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "View-Pfad",

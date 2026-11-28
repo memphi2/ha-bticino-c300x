@@ -1875,28 +1875,34 @@ def test_a_station_whose_model_sources_disagree_gets_no_new_display_patch(tmp_pa
     assert _run_qml_patch(tmp_path, gui_dir, backup_dir, "restore-all", env_overrides=env)["state"] == "original"
 
 
-@pytest.mark.parametrize(
-    ("marker", "action"),
-    [
-        ("C300X_QML_C100X_MARKER", action)
-        for action in ("apply", "core-apply", "media-user-label-apply", "restore", "core-restore",
-                       "media-user-label-restore", "restore-all", "reload")
-    ],
-)
+def _c100x_profile_env(tmp_path: Path) -> dict[str, str]:
+    marker = tmp_path / "BtClass100"
+    marker.touch()
+    identity = tmp_path / "dbfiles_ws.xml"
+    identity.write_text(
+        "<root>\n<webserver_type>C100X</webserver_type>\n"
+        "<ver_webserver>1.5.8</ver_webserver>\n</root>\n",
+        encoding="utf-8",
+    )
+    return {"C300X_QML_C100X_MARKER": str(marker), "C300X_QML_DEVICE_INFO_XML": str(identity)}
+
+
+@pytest.mark.parametrize("action", [
+    "apply", "core-apply", "media-user-label-apply", "restore", "core-restore",
+    "media-user-label-restore", "restore-all", "reload",
+])
 def test_qml_patch_leaves_a_c100x_display_alone(
-    tmp_path: Path, marker: str, action: str
+    tmp_path: Path, action: str
 ) -> None:
     gui_dir = tmp_path / "gui"
     backup_dir = tmp_path / "backups"
     gui_dir.mkdir()
     _write_original_gui(gui_dir)
     before = {path: path.read_bytes() for path in gui_dir.rglob("*") if path.is_file()}
-    present = tmp_path / "marker"
-    present.write_bytes(b"")
     started = tmp_path / "started"
     wrapper = tmp_path / "BtClass_qws"
     wrapper.write_text(f"touch {started}\n")
-    env = {marker: str(present), "C300X_QML_RELOAD_GUI": "1",
+    env = {**_c100x_profile_env(tmp_path), "C300X_QML_RELOAD_GUI": "1",
            "C300X_QML_GUI_WRAPPER": str(wrapper), "C300X_QML_GUI_RELOAD_DELAY_SECONDS": "0"}
 
     result = _run_qml_patch_raw(tmp_path, gui_dir, backup_dir, action, env_overrides=env)

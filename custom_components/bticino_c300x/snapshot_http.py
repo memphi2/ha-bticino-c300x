@@ -7,6 +7,7 @@ from typing import Any
 
 from aiohttp import web
 from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers import entity_registry as er
 
 from .config_snapshots import snapshot_options
@@ -40,7 +41,10 @@ class C300XSnapshotView(HomeAssistantView):
     requires_auth = True
 
     def _authorize(self, request: web.Request, entry_id: str, policy: str) -> tuple[Any, Any, Any]:
-        return authorize_snapshot_entry(request.app["hass"], request.get("hass_user"), entry_id, policy)
+        authorized = authorize_snapshot_entry(request.app["hass"], request.get("hass_user"), entry_id, policy)
+        if authorized[0].state is not ConfigEntryState.LOADED:
+            raise web.HTTPNotFound()
+        return authorized
 
     async def get(self, request: web.Request, entry_id: str, image_id: str) -> web.Response:
         entry, manager, _state = self._authorize(request, entry_id, POLICY_READ)

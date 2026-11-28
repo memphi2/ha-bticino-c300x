@@ -223,13 +223,16 @@ def _sync_missing_alarm_entity_issue(hass: HomeAssistant, entry: BticinoC300XCon
 
 @callback
 def async_sync_frontend_card_setup_hint_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
-    """Offer card setup when the current outdoor unit inventory is not handled."""
+    """Offer card setup for station targets not yet considered by the user."""
 
     capabilities = getattr(entry.runtime_data, "capabilities", {})
-    if not isinstance(capabilities, dict) or not capability_is_supported(capabilities, "doorbell_video"):
+    from .card_targets import card_offer
+
+    offer = card_offer(hass, entry)
+    if not offer.extras and (not isinstance(capabilities, dict) or not capability_is_supported(capabilities, "doorbell_video")):
         async_delete_repair_issue(hass, entry.entry_id, FRONTEND_CARD_SETUP_HINT_ISSUE)
         return
-    if card_setup_handled(entry):
+    if card_setup_handled(entry, offer.keys):
         async_delete_repair_issue(hass, entry.entry_id, FRONTEND_CARD_SETUP_HINT_ISSUE)
         return
     _create_issue(

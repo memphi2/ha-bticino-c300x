@@ -33,8 +33,13 @@ def mark_card_setup_handled(hass: Any, entry: Any, units: tuple[str, ...]) -> No
     if card_setup_handled(entry, units):
         return
     version = FRONTEND_CARD_SETUP_REPAIR_VERSION
+    handled = set(units)
+    for store in (entry.data, entry.options):
+        marker = store.get(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION)
+        if isinstance(marker, str) and marker.startswith(version + ":"):
+            handled.update(filter(None, marker[len(version) + 1:].split(",")))
     hass.config_entries.async_update_entry(entry, data={
         **entry.data,
         CONF_FRONTEND_CARD_SETUP_DISMISSED: True,
-        CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: version + (":" + ",".join(units) if units else ""),
+        CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: version + (":" + ",".join(sorted(handled)) if handled else ""),
     })

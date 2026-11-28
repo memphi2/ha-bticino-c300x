@@ -1985,11 +1985,11 @@
           },
           "confirm": {
             "title": "Créer ou actualiser la carte Lovelace {model}",
-            "description": "Postes extérieurs supplémentaires détectés à ce jour : {additional_units}. Sélectionnez un tableau de bord en mode stockage pour la carte de la station {model} de {entry_title}. Les cartes des entrées supplémentaires sont incluses par défaut. Les anciennes dispositions générées avec des cartes séparées seront remplacées.\n\nSonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.",
+            "description": "Entrées supplémentaires : {additional_units}. Caméras avec vidéo en direct : {named_cameras}. Autres appareils : {equipment_count}. {target_names}\n\nSélectionnez un tableau de bord en mode stockage pour la carte de la station {model} de {entry_title}. Les cartes supplémentaires sont incluses par défaut. Les caméras et les interphones sans vidéo en direct affichent les détails de l’appareil, sans lecteur vidéo.\n\nSonnez une fois à chaque entrée avant de créer les cartes du tableau de bord. Un poste extérieur non répertorié par la station peut n’apparaître dans Home Assistant qu’après le premier appel. Vérifiez que toutes les entrées figurent dans la liste des appareils de l’intégration.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "Chemin de la vue",
-              "include_unit_cards": "Inclure les cartes des postes extérieurs supplémentaires"
+              "include_unit_cards": "Inclure les cartes des entrées supplémentaires, caméras et appareils"
             }
           }
         },

@@ -1985,11 +1985,11 @@
           },
           "confirm": {
             "title": "{model} Lovelace-Card erstellen oder aktualisieren",
-            "description": "Bisher erkannte weitere Außenstationen: {additional_units}. Wähle ein im Speichermodus verwaltetes Dashboard für die {model}-Stationskarte von {entry_title}. Karten für weitere Eingänge sind standardmäßig ausgewählt. Ältere automatisch erstellte Layouts mit getrennten Karten werden ersetzt.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
+            "description": "Weitere Eingänge: {additional_units}. Kameras mit Livebild: {named_cameras}. Weitere Geräte: {equipment_count}. {target_names}\n\nWähle ein Dashboard im Speichermodus für die {model}-Stationskarte von {entry_title}. Zusätzliche Karten sind standardmäßig ausgewählt. Kameras und Gegensprechstellen ohne Livequelle zeigen Gerätedetails statt eines Videoplayers.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
             "data": {
               "dashboard_path": "Dashboard",
               "view_path": "View-Pfad",
-              "include_unit_cards": "Cards für weitere Außenstationen hinzufügen"
+              "include_unit_cards": "Karten für weitere Eingänge, Kameras und Geräte hinzufügen"
             }
           }
         },

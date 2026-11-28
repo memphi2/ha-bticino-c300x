@@ -90,7 +90,7 @@ def test_an_entrance_first_seen_while_confirm_is_open_needs_confirmation(monkeyp
     monkeypatch.setattr(frontend, "_async_setup_lovelace_cards", save)
     monkeypatch.setattr(frontend, "async_setup_frontend", AsyncMock())
     monkeypatch.setattr(frontend, "mark_card_setup_handled", Mock())
-    monkeypatch.setattr(frontend, "card_setup_handled", lambda _: True)
+    monkeypatch.setattr(frontend, "card_setup_handled", lambda *_: True)
     monkeypatch.setattr(frontend.ir, "async_delete_issue", Mock())
     assert asyncio.run(flow.async_step_confirm())["description_placeholders"]["additional_units"] == "0"
     units.append({"id": "21", "where": "21"})
@@ -139,7 +139,7 @@ def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch
     monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
     base = frontend._doorstation_card("camera.door")
     implicit = {"type": base["type"]}
-    cards = [{"type": "conditional", "card": implicit}, {**base, "unit_id": "2"}]
+    cards = [{"type": "conditional", "card": implicit}, {"type": base["type"], "entity": "camera.door", "unit_id": "2"}]
     missing = frontend._missing_cards(dashboard.hass, entry, {"cards": cards}, "camera.door", ("1", "2"))
     assert [c.get("unit_id") for c in missing] == (["1"] if stations == 1 else [None, "1"])
 
@@ -147,13 +147,14 @@ def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch
 def test_repair_preserves_custom_split_and_only_matches_working_pins(dashboard, monkeypatch):
     base = frontend._doorstation_card("camera.door")
     custom = {**base, "mode": "home_call", "name": "Kitchen", "stair_light_entity": "button.stairs"}
-    cards = [custom, {"type": base["type"], "unit_id": "1"}, {**base, "unit_id": "2", "mode": "doorbell_call"}]
+    cards = [custom, {"type": base["type"], "unit_id": "1"},
+             {"type": base["type"], "entity": "camera.door", "unit_id": "2", "mode": "doorbell_call"}]
     config = {"views": [{"path": "home", "cards": cards}]}
     dashboard._store.async_load.return_value = {"config": config}
     monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
     asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, _multi_entry(), view_path="home"))
     assert cards[0] == custom
-    assert cards[3:] == [base, {**base, "unit_id": "1"}]
+    assert cards[3:] == [{**base, "card_type": "outdoor_unit", "unit_id": "1"}]
 
 
 def test_only_multi_station_form_offers_optional_unit_cards(dashboard, monkeypatch):
@@ -170,6 +171,7 @@ def test_repair_offers_fixed_camera_template_and_preserves_old_pins(dashboard, m
     entry.data[CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION] = "card-consolidated-v4:1,2"
     base = frontend._doorstation_card("camera.door")
     old_pin = {**base, "unit_id": "2", "name": "Keep this name"}
+    del old_pin["card_type"]
     cards = [base, deepcopy(old_pin)]
     dashboard._store.async_load.return_value = {"config": {"views": [{"path": "home", "cards": cards}]}}
     entities = {
@@ -179,7 +181,7 @@ def test_repair_offers_fixed_camera_template_and_preserves_old_pins(dashboard, m
     monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *args: entities.get(args[-1]))
     for _ in range(2):
         asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, entry, view_path="home"))
-    assert cards == [base, old_pin, {**base, "entity": "camera.garden", "unit_id": "1"}]
+    assert cards == [base, old_pin, {**base, "card_type": "outdoor_unit", "entity": "camera.garden", "unit_id": "1"}]
     dashboard._store.async_save.assert_awaited_once()
     assert not card_setup_handled(entry)
 
@@ -189,7 +191,7 @@ def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, exi
     entry = _multi_entry()
     base = frontend._doorstation_card("camera.door")
     cards = [{"type": "vertical-stack", "cards": [
-        {**base, "entity": "camera.side", "name": "Custom side door"},
+        {"type": base["type"], "entity": "camera.side", "name": "Custom side door"},
     ]}, {**base, "entity": "camera.other", "unit_id": "2"}] if existing else []
     original = deepcopy(cards)
     dashboard._store.async_load.return_value = {"config": {"views": [{"path": "home", "cards": cards}]}}

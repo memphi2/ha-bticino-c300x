@@ -31,6 +31,7 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/call_registry.py",
     "custom_components/bticino_c300x/call_sync.py",
     "custom_components/bticino_c300x/call_unlock.py",
+    "custom_components/bticino_c300x/card_targets.py",
     "custom_components/bticino_c300x/identity.py",
     "custom_components/bticino_c300x/identity_migration.py",
     "custom_components/bticino_c300x/image.py",

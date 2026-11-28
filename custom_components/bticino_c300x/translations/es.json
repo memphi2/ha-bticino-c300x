@@ -1985,11 +1985,11 @@
           },
           "confirm": {
             "title": "Crear o renovar la tarjeta Lovelace del {model}",
-            "description": "Unidades exteriores adicionales detectadas hasta ahora: {additional_units}. Selecciona un panel en modo de almacenamiento para la tarjeta de la estación {model} de {entry_title}. Las tarjetas de entradas adicionales se incluyen por defecto. Se sustituirán los diseños antiguos generados con tarjetas separadas.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
+            "description": "Entradas adicionales: {additional_units}. Cámaras con vídeo en directo: {named_cameras}. Otros dispositivos: {equipment_count}. {target_names}\n\nSelecciona un panel en modo de almacenamiento para la tarjeta de la estación {model} de {entry_title}. Las tarjetas adicionales se incluyen por defecto. Las cámaras y los interfonos sin vídeo en directo muestran los detalles del dispositivo, no un reproductor.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
             "data": {
               "dashboard_path": "Panel",
               "view_path": "Ruta de la vista",
-              "include_unit_cards": "Incluir tarjetas para las unidades exteriores adicionales"
+              "include_unit_cards": "Incluir tarjetas de entradas adicionales, cámaras y dispositivos"
             }
           }
         },

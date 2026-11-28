@@ -18,7 +18,11 @@ cards for individual entrances ([changelog](CHANGELOG.md)).
 
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">
+  <img src="docs/images/readme/ha-garden-gate-card-en.webp" alt="Pinned Garden gate card with a camera still, Open station call and Release garden gate buttons" width="318">
 </p>
+
+**Illustrative views:** Station card with a saved visitor image; pinned **Garden gate**
+card with a generated sample still during a simulated ring.
 
 ## Which Device Do I Have?
 

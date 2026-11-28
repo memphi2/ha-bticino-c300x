@@ -208,13 +208,14 @@ def _storage_lovelace_dashboard(
 
     dashboards, storage_mode = _storage_lovelace_dashboards(hass)
     if requested_path is not None:
-        dashboard = dashboards.get(requested_path)
+        path = None if requested_path == _LOVELACE_DEFAULT_DASHBOARD_VALUE else requested_path
+        dashboard = dashboards.get(path)
         if (
             getattr(dashboard, "mode", None) == storage_mode
             and hasattr(dashboard, "async_load")
             and hasattr(dashboard, "async_save")
         ):
-            return requested_path, dashboard
+            return path, dashboard
         raise _LovelaceCardSetupError("lovelace_storage_unavailable")
     for path in (None, *sorted(item for item in dashboards if item is not None)):
         dashboard = dashboards.get(path)
@@ -530,6 +531,9 @@ def _frontend_card_setup_schema(
     """Return the Lovelace card setup repair form schema."""
 
     dashboard_default = _dashboard_selector_value(dashboard_path)
+    options = _dashboard_select_options(hass)
+    if not any(option["value"] == dashboard_default for option in options):
+        dashboard_default = options[0]["value"]
     view_default = view_path or _LOVELACE_C300X_VIEW_PATH
     return vol.Schema(
         {
@@ -622,15 +626,13 @@ def _normalize_lovelace_target(
 ) -> tuple[str | None, str]:
     """Normalize dashboard and view input from the repair flow."""
 
-    dashboard = None
-    dashboard_value = str(dashboard_path or _LOVELACE_DEFAULT_DASHBOARD_VALUE).strip()
-    if dashboard_value and dashboard_value != _LOVELACE_DEFAULT_DASHBOARD_VALUE:
-        dashboard = dashboard_value.strip("/")
+    # Keep the explicit default selector distinct from an unspecified dashboard.
+    dashboard = str(dashboard_path or "").strip().strip("/") or None
     view = str(view_path or _LOVELACE_C300X_VIEW_PATH).strip()
     if view.startswith("/"):
         parts = [part for part in view.strip("/").split("/") if part]
         if len(parts) >= 2:
-            dashboard = None if parts[0] == "lovelace" else parts[0]
+            dashboard = _LOVELACE_DEFAULT_DASHBOARD_VALUE if parts[0] == "lovelace" else parts[0]
             view = parts[1]
         elif parts:
             view = parts[0]

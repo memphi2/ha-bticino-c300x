@@ -74,6 +74,15 @@ def test_manual_card_setup_selects_the_indoor_station_camera(document):
     assert "**Doorbell camera** on the indoor station" in setup
 
 
+@pytest.mark.parametrize("document", SETUP_PAGES)
+def test_setup_describes_the_current_repair_and_device_picker(document):
+    setup = flat(section(document, "Add the Card"))
+    strings = json.loads((ROOT / "custom_components/bticino_c300x/strings.json").read_text())
+    checkbox = strings["issues"]["frontend_card_setup_hint"]["fix_flow"]["step"]["confirm"]["data"]["include_unit_cards"]
+    assert checkbox in setup
+    assert all(label in setup for label in ("**Card type**", "**Device**", "**Outdoor entrance**"))
+
+
 def test_camera_roles_are_listed_on_their_own_device_pages():
     entrances, station = section("reference.md", "Entities").split("Station entities:", 1)
     assert "| Doorbell camera |" not in entrances

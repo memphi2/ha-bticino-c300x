@@ -143,24 +143,24 @@ In **Settings > Repairs**, open **Add the C300X Lovelace card** and choose
 **Create or refresh card**. Select the dashboard and view, then confirm.
 Nothing is added before you confirm.
 
-- **One entrance:** the repair adds the station card if it is missing.
-- **Several entrances:** the same station card follows the current call.
-  Leave **Include cards for additional outdoor units** checked to add a
-  missing pinned card for each additional entrance, or uncheck it to add
-  only the station card. This does not remove existing pins. A newly
-  discovered entrance can bring the hint back.
+Ring once at each entrance first: an entrance not listed in the station's
+configuration may appear only after someone uses it. The station card
+follows calls from all entrances. Leave **Include additional entrances,
+cameras and devices** checked for separate cards, or clear it to add only
+the station card. Existing cards are kept. The Repair can offer newly
+discovered equipment later.
 
 The repair writes only to storage-mode dashboards. For manual setup:
 
 1. Open a dashboard, switch it to edit mode and choose **Add card**.
 2. Choose **BTicino Doorbell Call Card**.
-3. Select the **Doorbell camera** on the indoor station. Keep the mode
-   **Doorstation + Home Call** and leave **Pinned
-   entrance** unset for the station card. For a second card dedicated to
-   one entrance, select its name under **Pinned entrance** or choose the
-   outdoor unit's own **Camera** entity. For a YAML dashboard, use
-   `type: custom:c300x-doorbell-call-card` and set `entity` to the actual
-   camera entity ID from your device page.
+3. For the station card, select the **Doorbell camera** on the indoor station
+   (the wall monitor) and keep **Doorstation + Home Call**.
+4. For a separate device, choose **Card type**: **Outdoor entrance**,
+   **Camera**, **Intercom** or **Actuator**. Select its name under
+   **Device**; you do not need to choose a camera entity as well.
+   A stream-capable camera offers playback; a registered intercom with no
+   call action offers device details, not a call to the wall monitor.
 
 The station is one device; each outdoor unit is a device below it
 ([outdoor units](2-use.md#station-and-outdoor-units)).

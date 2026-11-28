@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=9ffab08adcf9283e";
+} from "./c300x-translations.js?v=dec2d95cbaf70b70";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=9ffab08adcf9283e";
+} from "./c300x-entity-resolver.js?v=dec2d95cbaf70b70";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=9ffab08adcf9283e";
-import { C300XCardActions } from "./c300x-card-actions.js?v=9ffab08adcf9283e";
+} from "./c300x-card-editor.js?v=dec2d95cbaf70b70";
+import { C300XCardActions } from "./c300x-card-actions.js?v=dec2d95cbaf70b70";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=9ffab08adcf9283e";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=9ffab08adcf9283e";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=9ffab08adcf9283e";
+} from "./c300x-card-lifecycle.js?v=dec2d95cbaf70b70";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=dec2d95cbaf70b70";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=dec2d95cbaf70b70";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,18 +38,18 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=9ffab08adcf9283e";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=9ffab08adcf9283e";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=9ffab08adcf9283e";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=9ffab08adcf9283e";
-import { C300XCardMedia } from "./c300x-card-media.js?v=9ffab08adcf9283e";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=9ffab08adcf9283e";
-import { mediaStamp } from "./c300x-media-translations.js?v=9ffab08adcf9283e";
+} from "./c300x-state-model.js?v=dec2d95cbaf70b70";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=dec2d95cbaf70b70";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=dec2d95cbaf70b70";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=dec2d95cbaf70b70";
+import { C300XCardMedia } from "./c300x-card-media.js?v=dec2d95cbaf70b70";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=dec2d95cbaf70b70";
+import { mediaStamp } from "./c300x-media-translations.js?v=dec2d95cbaf70b70";
 
-import { sourceView, renderSource } from "./c300x-source-view.js?v=9ffab08adcf9283e";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=9ffab08adcf9283e";
-import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=9ffab08adcf9283e";
-import { CameraObservations } from "./c300x-camera-observations.js?v=9ffab08adcf9283e";
+import { sourceView, renderSource } from "./c300x-source-view.js?v=dec2d95cbaf70b70";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=dec2d95cbaf70b70";
+import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=dec2d95cbaf70b70";
+import { CameraObservations } from "./c300x-camera-observations.js?v=dec2d95cbaf70b70";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 const C300X_RING_ANSWER_LAUNCH_PARAM = "c300x_ring_answer";
@@ -232,7 +232,7 @@ class C300XDoorbellCallCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     syncUnitPlayer(this);
-    this._restoreEndedHandoff(this._entitySnapshot(this._handoff?.mediaId));
+    this._restoreEndedHandoff();
     const role = this._sourceRole();
     if (this._lastRole === "media" && role !== "media" && this._config) {
       this.setConfig(this._config);
@@ -518,6 +518,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     if (this._disposed || !this.shadowRoot || !this._config) {
       return;
     }
+    if (this._restoreEndedHandoff()) return;
 
     if (this._sourceRole() !== "media") {
       this._renderedRingControl = null;
@@ -618,6 +619,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     // The caller hears the ringback; other open cards stay silent.
     const ownsHomeCall = this._lifecycle.activeHomeCallSession || this._lifecycle.startingCall;
     this._syncRingbackTone(ownsHomeCall && (view.ringbackActive || (autoMode && homeView.ringbackActive)));
+    if (this._handoff?.dispatching) return;
     if (view.shouldAutoPreview) {
       this._ensureDoorbellPreview();
     }
@@ -664,7 +666,7 @@ class C300XDoorbellCallCard extends HTMLElement {
   }
 
   async _startTalkback({ microphone = true, receiveAudio = true, homeCall = false } = {}) {
-    if (this._sourceRole() !== "media") return false;
+    if (this._sourceRole() !== "media" || this._restoreEndedHandoff()) return false;
     if (this._cancelEndedRingStart(this._cameraEntity())) return false;
     if (!c300xMediaEntityAvailable(this._cameraEntity())
       || this._disposed || this._talkbackStarting || this._lifecycle.hangupInProgress
@@ -983,6 +985,7 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   _mediaStartIsCurrent(generation) {
     if (this._disposed || generation !== this._mediaGeneration) return false;
+    if (this._restoreEndedHandoff()) return false;
     if (this._cancelEndedRingStart(this._cameraEntity())) return false;
     if (c300xMediaEntityAvailable(this._cameraEntity())) return true;
     this._closePeer(true, { updateState: false });
@@ -1093,23 +1096,40 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   _unitRoute() { return unitRoute(this); }
 
-  _openStationCall(action) {
-    // Only this visit to the card follows the station; never persist the handoff.
-    const original = this._config;
-    this.setConfig({...original, entity: action.mediaId, entry_id: action.entryId, unit_id: undefined,
-      mode: "doorbell_call", door_unlock_entity: undefined, show_media_history: false},
-    {...action, original});
+  _pinCanResumeRing(ring) {
+    const owner = c300xAnsweredRingOwners().get(ring.mediaId);
+    return (!owner || owner === this || owner._disposed || owner.isConnected === false)
+      && c300xStoredAnsweredRing(ring.mediaId) === `${ring.mediaId}#${ring.callId}`;
   }
 
-  _restoreEndedHandoff(entity) {
+  async _openStationCall(action, control) {
+    // Only this visit to the card follows the station; never persist the handoff.
+    const original = this._config;
+    const handoff = {route: action, mediaId: action.mediaId, original, dispatching: control !== "open_station_call"};
+    this.setConfig({...original, entity: action.mediaId, entry_id: action.entryId, unit_id: undefined,
+      mode: "doorbell_call", door_unlock_entity: undefined, show_media_history: false},
+    handoff);
+    if (!handoff.dispatching) return;
+    try {
+      this._updateState();
+      const guard = JSON.stringify([control, {device_id: action.deviceId, call_id: action.callId}]);
+      if (this._handoff === handoff && this._renderedRingControl === guard) {
+        await this._actions.handlePrimaryAction(guard);
+      }
+    } finally {
+      handoff.dispatching = false;
+      if (this._handoff === handoff && !this._disposed) this._updateState();
+    }
+  }
+
+  _currentHandoff() {
     const h = this._handoff;
-    if (!h) return false;
-    const a = entity?.attributes;
-    if (c300xMediaEntityAvailable(entity) && a?.call_id === h.callId && a.call_kind === "ring"
-      && a.call_unit === h.unit && a.call_attribution === "caller_frame" && /^ring_/.test(a.media_state)
-      && c300xStationDeviceId(this._hass, h.mediaId) === h.station
-      && c300xEntryId(this._hass, this._config, h.mediaId) === h.entryId) return false;
-    this.setConfig(h.original);
+    return h && JSON.stringify(unitRoute(this, h.original)?.action) === JSON.stringify(h.route);
+  }
+
+  _restoreEndedHandoff() {
+    if (!this._handoff || this._currentHandoff()) return false;
+    this.setConfig(this._handoff.original);
     return true;
   }
 
@@ -1144,7 +1164,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     const entityId = this._resolvedCameraEntityId();
     const connection = this._hass?.connection;
     this._pinMediaId = this._sourceRole() === "unit" ? stationMediaId(this._hass, this._config) : "";
-    this._pinCameraId = this._pinMediaId ? this._unitRoute()?.fixedId || this._pinCameraId : "";
+    this._pinCameraId = this._handoff?.route.cameraId || (this._pinMediaId ? this._unitRoute()?.fixedId || this._pinCameraId : "");
     this._observations?.keep([entityId, this._pinMediaId, this._pinCameraId]);
     const subscribeEvents = connection?.subscribeEvents;
     if (
@@ -1208,7 +1228,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._observations.record(data.entity_id, event);
     syncUnitPlayer(this);
     const current = this._entitySnapshot(data.entity_id);
-    if (this._restoreEndedHandoff(current)) return;
+    if (this._restoreEndedHandoff() || (this._handoff && data.entity_id !== this._handoff.mediaId)) return;
     if (this._sourceRole() !== "media") { this._scheduleUpdate(); return; }
     // Do not let revoke/regrant within one render frame preserve an open panel or pending reply.
     const picture = this._cardMedia?.picture;
@@ -1452,6 +1472,10 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   // The call the card shows; the agent refuses a call that is no longer current.
   _callData() {
+    if (this._handoff) {
+      const {deviceId, callId} = this._handoff.route;
+      return this._currentHandoff() ? {device_id: deviceId, call_id: callId} : null;
+    }
     const target = this._serviceData();
     const callId = this._cameraEntity()?.attributes?.call_id;
     return typeof callId === "string" && /^[0-9a-f]{8}-[0-9]{1,10}$/.test(callId)

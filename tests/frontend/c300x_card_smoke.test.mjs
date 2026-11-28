@@ -274,12 +274,17 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
     card.hass = h;
     await card._doorButtonEl.dispatch("click");
     assert.deepEqual(calls.pop(), ["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "22"}]);
-    assert.equal(card._actionButtonEl.title, "Open station call");
-    card._ensureDoorbellPreview = () => {};
-    await card._actionButtonEl.dispatch("click");
-    assert.deepEqual(calls, [], "handoff itself never answers");
-    assert.equal(card._sourceRole(), "media");
     assert.equal(card._actionButtonEl.title, "Answer");
+    card._ensureDoorbellPreview = () => {};
+    card._startTalkback = async () => true;
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls.splice(0), [["bticino_c300x", "answer_call", {device_id: "side", call_id: "aabbccdd-1"}]]);
+    assert.equal(card._sourceRole(), "media");
+    Object.assign(attrs, {call_state: "answered", media_state: "ring_active", media_primary_action: "hangup"});
+    card.hass = h;
+    assert.equal(card._actionButtonEl.title, "Hang Up");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls.splice(0), [["bticino_c300x", "hangup_call", {device_id: "side", call_id: "aabbccdd-1"}]]);
     Object.assign(attrs, {call_kind: "view", call_state: "viewing", call_id: "aabbccdd-2", media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"});
     card.hass = h;
     await card._actionButtonEl.dispatch("click");
@@ -327,12 +332,14 @@ test("a newer subscription snapshot controls routing across stale hass updates a
       await card._doorButtonEl.dispatch("click");
       assert.deepEqual(calls, [["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "21"}]]);
       if (selected !== media) {
-        assert.equal(card._actionButtonEl.title, "Open station call");
+        assert.equal(card._actionButtonEl.title, "Answer");
+        card._startTalkback = async () => true;
         await card._actionButtonEl.dispatch("click");
+        assert.deepEqual(calls.pop(), ["bticino_c300x", "answer_call", {device_id: "side", call_id: "aabbccdd-1"}]);
         assert.equal(card._titleEl.textContent, "Station call");
-        assert.equal(card._actionButtonEl.title, "Answer");
+        assert.equal(card._actionButtonEl.title, "Hang Up");
         card.hass = {...h};
-        assert.equal(card._actionButtonEl.title, "Answer");
+        assert.equal(card._actionButtonEl.title, "Hang Up");
       }
       card._handleStateChanged({time_fired: "2026-11-28T10:00:01Z", data: {entity_id: media, new_state: null}});
       card.hass = {...h};
@@ -496,6 +503,72 @@ test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fix
       assert.deepEqual(calls, []);
     } finally { card.disconnectedCallback(); }
   }
+});
+
+test("pin Answer validates rendered identity and cannot start a microphone on a replacement ring", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?pin-answer-replaced");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs} = pinFixture();
+  const calls = [];
+  let ack, starts = 0;
+  h.callService = (...args) => { calls.push(args); return new Promise(resolve => { ack = resolve; }); };
+  Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring", call_kind: "ring",
+    call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcd1234-1"});
+  card.setConfig({entity: "camera.garten_camera"});
+  card.hass = h;
+  card._startTalkback = async () => { starts++; };
+  try {
+    assert.equal(card._actionButtonEl.title, "Answer");
+    attrs.call_id = "abcd1234-2";
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(calls.length, 0);
+    card.hass = h;
+    const action = card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, [["bticino_c300x", "answer_call", {device_id: "garten", call_id: "abcd1234-2"}]]);
+    attrs.call_unit = "22"; // Even a reused call ID is insufficient for this pin.
+    card.hass = h;
+    ack();
+    await action;
+    assert.equal(starts, 0);
+    assert.equal(card._sourceRole(), "unit");
+    assert.equal(card._actionButtonEl.hidden, true);
+    assert.equal(card._doorButtonEl.disabled, true);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("a pinned answered ring only offers direct Hang Up for this browser's exact ownership", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?pin-hangup");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, calls} = pinFixture();
+  const oldStore = globalThis.sessionStorage;
+  const stored = new Map();
+  globalThis.sessionStorage = {getItem: k => stored.get(k), setItem: (k,v) => stored.set(k,v), removeItem: k => stored.delete(k)};
+  h.language = "de";
+  Object.assign(attrs, {media_state: "ring_active", media_primary_action: "hangup", call_kind: "ring",
+    call_state: "answered", call_attribution: "caller_frame", call_unit: "21", call_id: "abcd1234-4"});
+  let microphones = 0;
+  card._startTalkback = async () => { microphones++; };
+  try {
+    card.setConfig({entity: "camera.garten_camera"});
+    card.hass = h;
+    assert.equal(card._secondaryEl.textContent, "Belegt");
+    assert.equal(card._actionButtonEl.title, "Stationsruf öffnen");
+    const own = () => stored.set("c300x_answered_ring:" + stationCamera, stationCamera + "#" + attrs.call_id);
+    own();
+    card.hass = h;
+    assert.equal(card._actionButtonEl.title, "Auflegen");
+    attrs.call_id = "abcd1234-5";
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, []);
+    assert.equal(card._sourceRole(), "unit");
+    own();
+    card.hass = h;
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, [["bticino_c300x", "hangup_call", {device_id: "garten", call_id: "abcd1234-5"}]]);
+    assert.equal(microphones, 0);
+  } finally { card.disconnectedCallback(); globalThis.sessionStorage = oldStore; }
 });
 
 function fakeHass({ cameraEntity, connection } = {}) {

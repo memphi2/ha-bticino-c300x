@@ -85,6 +85,8 @@ int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __re
 
 /* Fixed RTP/RTCP/talkback ports would collide with parallel test runs. */
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
+static uint16_t bound_port(int fd);
+static atomic_int talkback_port;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -96,7 +98,10 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
         if (!getsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, &n) && !reuse)
             return __real_bind(fd, address, length); /* Scoped session's real ephemeral pair. */
         any.sin_port = 0;
-        return __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
+        int result = __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == C300X_TALKBACK_RTP_PORT)
+            atomic_store(&talkback_port, bound_port(fd));
+        return result;
     }
     return __real_bind(fd, address, length);
 }
@@ -200,13 +205,19 @@ void __wrap_c300x_media_gop_reset(enum c300x_media_gop_source source) {
 }
 /* 1: the next PLAY answer waits after it is sent (2) until the case sets 0. */
 static atomic_int hold_play;
+static atomic_int disconnected;
+void __real_c300x_video_bridge_client_disconnected(struct c300x_video *);
+void __wrap_c300x_video_bridge_client_disconnected(struct c300x_video *video) {
+    __real_c300x_video_bridge_client_disconnected(video);
+    atomic_fetch_add(&disconnected, 1);
+}
 void __real_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int status, const char *cseq,
                                const char *headers, const char *body);
 void __wrap_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int status, const char *cseq,
                                const char *headers, const char *body) {
     __real_send_rtsp_response(writer, fd, status, cseq, headers, body);
     int armed = 1;
-    if (status != 200 || headers == NULL || strstr(headers, "RTP-Info:") == NULL
+    if (status != 200 || headers == NULL || (!strstr(headers, "RTP-Info:") && strncmp(headers, "Session: u", 10))
         || !atomic_compare_exchange_strong(&hold_play, &armed, 2)) return;
     long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
     while (atomic_load(&hold_play) == 2 && __real_c300x_monotonic_ms() < deadline) usleep(5000);
@@ -1874,6 +1885,57 @@ static void expect_video(int fd, unsigned char value) {
     assert(frame[0] == '$' && frame[1] == 4 && frame[3] == 14 && frame[5] == (0x80|96) && frame[17] == value);
 }
 
+static void scoped_ring_talkback(void) {
+    const char *path = "/cameras/tvcc_21_2/video";
+    atomic_store(&station_busy, 0);
+    int scoped = scoped_open(path);
+    atomic_store(&hold_play, 1);
+    assert(rtsp_request(scoped, "PLAY", path, "") == 200);
+
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int mic = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(__real_bind(mic, (struct sockaddr *)&local, sizeof(local)) == 0);
+    char offer[1024];
+    const char *audio = strstr(station_sdp, "7078");
+    snprintf(offer, sizeof(offer), "%.*s%u%s", (int)(audio-station_sdp), station_sdp, bound_port(mic), audio+4);
+    bus("*8*1#1#4#20*11##");
+    station_send("INVITE", 1, offer);
+    wait_ring_code(183, 1);
+    assert(atomic_load(&talkback_port) > 0 && atomic_load(&hold_play) == 2);
+    atomic_store(&hold_play, 0);
+    wait_byes(1);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&disconnected)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(1000);
+    }
+    int preview = rtsp_open();
+    int describe_code = rtsp_request(preview, "DESCRIBE", "/doorbell-video", "");
+    if (describe_code != 200) fprintf(stderr, "preview DESCRIBE: %d\n", describe_code);
+    assert(describe_code == 200);
+    assert(rtsp_request(preview, "SETUP", "/doorbell-video", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(preview, "PLAY", "/doorbell-video", "") == 200);
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    assert(c300x_media_ring_talkback_peer_ready(runtime->video, preview));
+    unsigned char packet[25] = {0x80, 0x80};
+    local.sin_port = htons((uint16_t)atomic_load(&talkback_port));
+    assert(sendto(mic, packet, sizeof(packet), 0, (struct sockaddr *)&local, sizeof(local)) == sizeof(packet));
+    deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    for (;;) {
+        struct pollfd pollfd = {.fd=mic, .events=POLLIN};
+        assert(poll(&pollfd, 1, WAIT_MS) > 0);
+        unsigned char rx[1024];
+        int n = recv(mic, rx, sizeof(rx), 0);
+        if (n == (int)sizeof(packet) + (real_srtp ? 10 : 0) && rx[1] == packet[1]) break;
+        assert(__real_c300x_monotonic_ms() < deadline);
+    }
+    char byte;
+    assert(recv(scoped, &byte, 1, 0) == 0);
+    station_send("BYE", 2, NULL);
+    close(mic); close(scoped); close(preview);
+}
+
 static void scoped_live(int named) {
     const char *path = named == 2 ? "/cameras/vde_camera_24/video"
         : named ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
@@ -2028,6 +2090,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "named_camera") == 0) named_camera();
     else if (strcmp(argv[1], "scoped_unknown") == 0) scoped_unknown();
     else if (strcmp(argv[1], "scoped_auth") == 0) scoped_auth();
+    else if (strcmp(argv[1], "scoped_ring_talkback") == 0) scoped_ring_talkback();
     else if (strcmp(argv[1], "scoped_disappears") == 0) scoped_disappears();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);

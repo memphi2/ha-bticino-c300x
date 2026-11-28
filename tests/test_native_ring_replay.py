@@ -19,12 +19,13 @@ WRAPPED = (
     "c300x_audio_codec_device_is_pcmu", "c300x_monotonic_ms",
     "dlopen", "dlsym", "dlclose", "bind", "c300x_mqtt_publish_event",
     "c300x_video_bridge_station_busy", "c300x_media_gop_reset", "c300x_media_sip_send_bye",
-    "send_rtsp_response",
+    "send_rtsp_response", "c300x_video_bridge_client_disconnected",
 )
 CASES = {
     "scoped_unknown": 0,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
+    "scoped_ring_talkback": 1,
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "named_camera": 1,

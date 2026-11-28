@@ -29,6 +29,14 @@ the daemon's mode selects one of two call records. The argument is not
 the picture message's WHERE. The existence of an addressed call setup or
 of named INI sections is not evidence of an addressed picture command.
 
+The alternate viewing-cycle handler reaches the same writer. Its
+brightness calls are at `0x1acac`, `0x1acb0`, `0xb998` and `0x19e10`,
+respectively, in the table's order. It takes the camera from the daemon's
+cycle index, not the incoming request. The GUI setter updates its own
+cached value; reading that value cannot confirm the destination either.
+The stock writer saves the whole INI. An external per-section edit can
+therefore lose another camera's concurrent update.
+
 ## What the captures show
 
 - Stock TVCC: startup brightness was 40. The menu wrote 50; the next

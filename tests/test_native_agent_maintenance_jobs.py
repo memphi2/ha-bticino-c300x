@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import ctypes
+import errno
 import json
 import os
+import select
+import socket
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -247,6 +251,45 @@ def test_confirmation_and_missing_script_do_not_start_jobs(lab):
     assert response(lab.request(), 502)["state"] == "script_missing"
     lab.script("printf ready\n")
     assert response(lab.request(GUI, {"confirm": "reload_gui"}))["action"] == "reload_gui"
+
+
+@pytest.mark.parametrize("busy", ["api", "ui"])
+def test_failed_listener_never_opens_recovery_script(lab, binary, busy):
+    lab.script('printf "{}"\n')
+    config = json.loads((lab.root / "config.json").read_text())
+    free, = free_tcp_ports(1)
+    config["listen"]["uiPort" if busy == "api" else "apiPort"] = free
+    duplicate = lab.root / "duplicate.json"
+    duplicate.write_text(json.dumps(config))
+    # exec opens the script even if shutdown kills it before its first command.
+    libc = ctypes.CDLL(None)
+    fd = libc.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
+    assert fd >= 0
+    try:
+        assert libc.inotify_add_watch(fd, os.fsencode(lab.root / "job.sh"), 0x20) >= 0
+        result = subprocess.run([binary, "--config", duplicate], capture_output=True, timeout=5)
+        assert result.returncode == 2 and f"{busy}_bind_failed".encode() in result.stderr
+        assert not select.select([fd], [], [], 0)[0], "failed start opened the recovery script"
+    finally:
+        os.close(fd)
+
+
+def test_shutdown_keeps_listener_until_rollback_finishes(lab):
+    lab.script("trap 'touch rolling; while [ ! -e release ]; do sleep 0.02; done; exit 130' TERM\n"
+               "touch ready; while :; do sleep 0.02; done\n")
+    lab.request(QML + "/actions/apply", {"confirm": "apply_qml_patch"})
+    wait_until((lab.root / "ready").exists)
+    lab.process.terminate()
+    try:
+        wait_until((lab.root / "rolling").exists)
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with pytest.raises(OSError) as err:
+                probe.bind(("127.0.0.1", lab.port))
+            assert err.value.errno == errno.EADDRINUSE
+    finally:
+        lab.release()
+        assert lab.process.wait(timeout=3) == 0
 
 
 @pytest.mark.parametrize("suffix,confirmation,action", [

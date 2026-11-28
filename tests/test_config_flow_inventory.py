@@ -162,7 +162,7 @@ def test_configured_sources_with_no_playable_target_and_no_inferred_locks(monkey
     [
         ("ok", False, "keine eingerichteten"),
         ("ok", True, "Darstellungsgrenze"),
-        ("missing", False, "nicht verfügbar"),
+        ("missing", False, "kein Stationsarchiv"),
         ("unreadable", False, "nicht verfügbar"),
         ("invalid", False, "nicht verfügbar"),
         ("too_large", False, "nicht verfügbar"),
@@ -180,6 +180,204 @@ def test_empty_partial_and_unavailable_are_distinct(
     sections = form["description_placeholders"]
     assert expected in sections["station_records"]
     assert "Noch keine Außenstelle" in sections["observed_records"]
+
+
+def _empty_archive(state="ok", **overrides):
+    return {
+        "ok": True,
+        "archive": state,
+        "partial": False,
+        "truncated": False,
+        "items": [],
+        **overrides,
+    }
+
+
+@pytest.mark.parametrize("area", ["user", "options", "reconfigure"])
+@pytest.mark.parametrize("state", ["ok", "missing"])
+def test_empty_archive_shows_reported_default_and_refreshes_bus_discovery(
+    monkeypatch, area, state
+):
+    units = {
+        "default_unit": "24",
+        "units": [
+            {
+                "id": "24",
+                "where": "24#2",
+                "source": "default",
+                "default": True,
+                "name": "Gartentor",
+                "on_demand_supported": True,
+                "lock_where": "98",
+            }
+        ],
+    }
+    flow, form, calls = exercise(monkeypatch, area, _empty_archive(state), units)
+    reads = [
+        URL + path
+        for path in ("station/inventory", "outdoor-units", "cameras", "activations")
+    ]
+
+    def check(page):
+        sections = page["description_placeholders"]
+        default, seen = sections["station_records"], sections["observed_records"]
+        assert "Standard-Außenstelle" in default and "Gartentor" in default
+        assert "ID: 24" in default and "Busadresse: 24#2" in default
+        assert "Kamera" in default and "Videoabruf unterstützt" in default
+        assert "Gartentor" not in seen and "98" not in str(sections)
+        assert str(sections).count("Klingele jetzt") == 1
+        assert "Bestand erneut lesen" in seen
+        return seen
+
+    assert "Noch keine Außenstelle" in check(form)
+    assert calls == reads
+    units["units"].append({"id": "31", "where": "31", "source": "seen", "name": "Hof"})
+    step = {"user": "user_", "options": "", "reconfigure": "reconfigure_"}[area]
+    refresh = getattr(flow, f"async_step_{step}device_activations")
+    assert "Hof · 31" in check(asyncio.run(refresh({"inventory_action": "refresh"})))
+    assert calls == reads * 2
+
+
+@pytest.mark.parametrize("state", ["ok", "missing"])
+def test_empty_archive_prefers_direct_positive_reports_to_an_assumption(
+    monkeypatch, state
+):
+    _, form, _ = exercise(
+        monkeypatch,
+        "options",
+        _empty_archive(state),
+        {"units": [{"id": "30", "where": "30", "source": "archive", "name": "Tor"}]},
+        extra={
+            "cameras": {
+                "ok": True,
+                "items": [
+                    {
+                        "id": "tvcc_22",
+                        "type": "tvcc",
+                        "name": "Nord",
+                        "where": "22",
+                        "executable": False,
+                    }
+                ],
+            },
+            "activations": {
+                "items": [
+                    {
+                        "id": "station_stair_light",
+                        "type": "stair_light",
+                        "name": "Flur",
+                        "source": "station",
+                        "address": "11",
+                    }
+                ]
+            },
+        },
+    )
+    rows = form["description_placeholders"]["station_records"]
+    assert all(text in rows for text in ("Tor · 30", "Nord · 22", "Flur · 11"))
+    assert "Angenommen" not in rows
+
+
+@pytest.mark.parametrize("state", ["ok", "missing"])
+def test_empty_archive_with_no_report_has_only_an_assumed_default(monkeypatch, state):
+    _, form, _ = exercise(monkeypatch, "user", _empty_archive(state), {"units": []})
+    sections = form["description_placeholders"]
+    assert "Angenommen: Standard-Außenstelle mit Kamera" in sections["station_records"]
+    assert "ID:" not in str(sections) and "Busadresse:" not in str(sections)
+    assert "Kamera" not in sections["observed_records"] and "Türschloss" not in str(
+        sections
+    )
+
+
+@pytest.mark.parametrize(
+    ("flags", "expected"),
+    [
+        ({"on_demand_supported": False}, "nicht unterstützt"),
+        ({"on_demand_supported": 1}, "nicht bestätigt"),
+        ({"unit_stream_supported": True}, "Videoabruf unterstützt"),
+        ({"unit_stream_supported": False}, "nicht bestätigt"),
+    ],
+)
+def test_reported_default_does_not_promise_unsupported_video(
+    monkeypatch, flags, expected
+):
+    _, form, _ = exercise(
+        monkeypatch,
+        "options",
+        _empty_archive(),
+        {
+            "units": [
+                {
+                    "id": "32",
+                    "where": "32",
+                    "source": "default",
+                    "default": True,
+                    **flags,
+                }
+            ]
+        },
+    )
+    rows = form["description_placeholders"]["station_records"]
+    assert "ID: 32" in rows and expected in rows and "Angenommen" not in rows
+
+
+@pytest.mark.parametrize(
+    "archive",
+    [
+        _empty_archive(partial=True),
+        _empty_archive(truncated=True),
+        _empty_archive("missing", partial=True),
+        _empty_archive("missing", truncated=True),
+        _empty_archive("missing", ok=False),
+        _empty_archive("invalid"),
+        _empty_archive("unreadable"),
+        C300XAgentApiAuthError(),
+        C300XAgentApiConnectionError("offline"),
+        C300XAgentApiUnsupportedError(),
+    ],
+)
+def test_unconfirmed_empty_reports_never_show_fresh_install_advice(
+    monkeypatch, archive
+):
+    _, form, _ = exercise(monkeypatch, "options", archive, {"units": []})
+    text = str(form["description_placeholders"])
+    assert "Standard-Außenstelle" not in text and "Klingele jetzt" not in text
+
+
+@pytest.mark.parametrize(
+    "error", [C300XAgentApiAuthError(), C300XAgentApiConnectionError("offline")]
+)
+def test_failed_supplemental_read_is_not_a_generic_default(monkeypatch, error):
+    _, form, calls = exercise(monkeypatch, "options", _empty_archive(), error)
+    sections = str(form["description_placeholders"])
+    assert "nicht verfügbar" in sections and "Standard-Außenstelle" not in sections
+    assert calls == [URL + "station/inventory", URL + "outdoor-units"]
+
+
+def test_gateway_error_keeps_later_reports_without_fresh_install_claim(monkeypatch):
+    _, form, _ = exercise(
+        monkeypatch,
+        "user",
+        _empty_archive("missing"),
+        C300XAgentApiConnectionError("gateway timeout", http_status=504),
+        extra={
+            "activations": {
+                "items": [
+                    {
+                        "id": "station_stair_light",
+                        "type": "stair_light",
+                        "name": "Flur",
+                        "address": "11",
+                        "source": "station",
+                    }
+                ]
+            }
+        },
+    )
+    sections = form["description_placeholders"]
+    assert "Flur · 11" in sections["station_records"]
+    assert "nicht verfügbar" in sections["station_records"]
+    assert "Klingele jetzt" not in str(sections) and "Angenommen" not in str(sections)
 
 
 def test_unsupported_inventory_still_lists_positive_reports_only(monkeypatch):
@@ -446,6 +644,20 @@ def test_ha_loads_the_inventory_vocabulary_before_any_entry_exists(tmp_path):
                 (COMPONENT / "translations" / f"{language}.json").read_text()
             )["selector"]["inventory_text"]["options"]
             assert set(expected) >= KINDS
+            for key in (
+                "missing",
+                "default_reported",
+                "default_assumed",
+                "video_supported",
+                "video_unsupported",
+                "video_unconfirmed",
+                "discovery_hint",
+            ):
+                assert labels[key] == expected[key] and labels[key]
+            refresh = json.loads(
+                (COMPONENT / "translations" / f"{language}.json").read_text()
+            )["selector"]["inventory_action"]["options"]["refresh"]
+            assert refresh in labels["discovery_hint"]
             assert labels == expected
 
     asyncio.run(load())

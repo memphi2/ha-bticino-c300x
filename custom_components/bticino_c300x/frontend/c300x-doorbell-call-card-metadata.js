@@ -1,5 +1,5 @@
-import "./c300x-doorbell-call-card.js?v=729123dce791d81e";
-import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=729123dce791d81e";
+import "./c300x-doorbell-call-card.js?v=0041d7c6ad9afaff";
+import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=0041d7c6ad9afaff";
 
 const C300X_CARD_TAG = "c300x-doorbell-call-card";
 const C300X_CARD_TYPE = `custom:${C300X_CARD_TAG}`;
@@ -42,7 +42,7 @@ function c300xMetadataIsDoorbellCamera(hass, entityId) {
   const registryEntry = hass?.entities?.[entityId];
   return entityId.split(".")[0] === "camera"
     && registryEntry?.platform === C300X_PLATFORM
-    && registryEntry?.translation_key === C300X_CAMERA_TRANSLATION_KEY;
+    && [C300X_CAMERA_TRANSLATION_KEY, "unit_camera"].includes(registryEntry?.translation_key);
 }
 
 function c300xMetadataEntitySuggestion(hass, entityId) {

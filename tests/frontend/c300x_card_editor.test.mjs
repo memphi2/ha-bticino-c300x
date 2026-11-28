@@ -199,6 +199,39 @@ function threeCameraHass() {
   return hass;
 }
 
+test("entrance picker binds the inferred station and only lists its own units", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const {editor, form, change, events} = createEditor(module, {});
+  const h = threeCameraHass();
+  h.devices.front = {via_device_id: "a", config_entry_id: "entry-a"};
+  h.devices.side = {...h.devices.front};
+  h.entities["camera.a"].device_id = "front";
+  h.states["camera.a"].attributes.default_unit = "20";
+  h.entities["camera.side"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "side"};
+  h.states["camera.side"] = {attributes: {unit_id: "21", friendly_name: "Side"}};
+  h.devices.foreign = {via_device_id: "b", config_entry_id: "entry-b"};
+  h.entities["camera.foreign"] = {...h.entities["camera.side"], device_id: "foreign"};
+  h.states["camera.foreign"] = {attributes: {unit_id: "21", friendly_name: "Not ours"}};
+  editor.hass = h;
+  const options = form.schema.find(f => f.name === "unit_id")?.selector.select.options;
+  assert.deepEqual(options.map(o => o.value), ["20", "21"]);
+  h.entities["camera.duplicate"] = {...h.entities["camera.side"]};
+  h.states["camera.duplicate"] = {...h.states["camera.side"]};
+  editor.hass = h;
+  assert.equal(form.schema.some(f => f.name === "unit_id"), false, "ambiguous entrance cannot be selected");
+  delete h.entities["camera.duplicate"];
+  editor.hass = h;
+  change({...form.data, unit_id: "21"});
+  const pinned = events.at(-1).detail.config;
+  assert.equal(pinned.entity, "camera.a");
+  assert.equal(pinned.entry_id, "entry-a");
+  editor.setConfig(pinned);
+  assert.equal(form.schema.some(f => f.name === "ringback_tone"), false);
+  change({...form.data, entity: "camera.b"});
+  assert.equal(events.at(-1).detail.config.unit_id, undefined);
+});
+
 test("entry-only editor displays B and preserves inference on unrelated edits", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();

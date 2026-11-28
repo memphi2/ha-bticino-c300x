@@ -7,9 +7,11 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.camera import Camera
 from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 from homeassistant.components.stream.const import CONF_RTSP_TRANSPORT
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import EntityPlatform
 
@@ -23,6 +25,7 @@ from custom_components.bticino_c300x.const import (
     SIGNAL_AGENT_INFO_CHANGED,
     SIGNAL_CONNECTION_STATE_CHANGED,
 )
+from custom_components.bticino_c300x.named_camera_entities import _Catalog, _NamedCamera
 from custom_components.bticino_c300x.unit_entity import async_register_unit_device
 from custom_components.bticino_c300x.unit_platforms import C300XUnitCamera
 from tests.test_identity_migration_registries import _entry, _hass
@@ -35,8 +38,8 @@ def _units(supported):
     ]})
 
 
-@pytest.mark.parametrize("change", ["agent", "inventory", "disconnect", "transport"])
-def test_running_unit_camera_follows_its_live_permission(tmp_path, change):
+@pytest.mark.parametrize("change", ["agent", "inventory", "disconnect", "transport", "rename_unit", "rename_named"])
+def test_running_unit_camera_follows_its_live_permission(tmp_path, change, monkeypatch):
     async def run():
         hass = await _hass(tmp_path)
         try:
@@ -62,6 +65,35 @@ def test_running_unit_camera_follows_its_live_permission(tmp_path, change):
             front, side = cameras
             assert front.webrtc_provider is side.webrtc_provider is provider
             assert (await front.stream_source()).endswith("/outdoor-units/20/video")
+            if change.startswith("rename_"):
+                target = front
+                if change == "rename_named":
+                    target = _NamedCamera(_Catalog(hass, entry, lambda _: None), {
+                        "type": "tvcc", "where": "21#2", "id": "tvcc_21_2", "name": "Yard"})
+                    await platform.async_add_entities([target])
+                url = await target.stream_source()
+                assert url and target.webrtc_provider is provider
+                started, release = asyncio.Event(), asyncio.Event()
+                old_stream = SimpleNamespace(stop=AsyncMock())
+
+                async def delayed(entity):
+                    started.set()
+                    await release.wait()
+                    entity.stream = old_stream
+                    return old_stream
+
+                monkeypatch.setattr(Camera, "async_create_stream", delayed)
+                pending = asyncio.create_task(target.async_create_stream())
+                await started.wait()
+                er.async_get(hass).async_update_entity(target.entity_id, new_entity_id="camera.renamed")
+                await hass.async_block_till_done()
+                release.set()
+                assert await pending is None
+                old_stream.stop.assert_awaited_once()
+                assert target.entity_id == "camera.renamed" and target.webrtc_provider is provider
+                assert await target.stream_source() == url
+                assert side.webrtc_provider is provider
+                return
             if change == "transport":
                 assert front.stream_options.get(CONF_RTSP_TRANSPORT) == "tcp"
                 return

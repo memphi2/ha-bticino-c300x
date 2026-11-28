@@ -27,6 +27,7 @@ class ScopedSourceCamera(Camera):
     """A provider lookup is side-effect free. Recheck access even for cached streams."""
 
     _source_removed = False
+    _source_epoch = 0
 
     @abstractmethod
     def _source(self) -> str | None:
@@ -48,14 +49,21 @@ class ScopedSourceCamera(Camera):
         if not (source := self._live_source()):
             await self._stop_stream()
             return None
+        epoch = self._source_epoch
         stream = await super().async_create_stream()
-        if stream is not None and self._live_source() != source:
+        if stream is not None and (epoch != self._source_epoch or self._live_source() != source):
             if self.stream is stream:
                 await self._stop_stream()
             return None
         return stream
 
+    async def async_internal_added_to_hass(self) -> None:
+        # HA reuses this object on a rename and probes its source in the base hook.
+        self._source_removed = False
+        await super().async_internal_added_to_hass()
+
     async def async_will_remove_from_hass(self) -> None:
         self._source_removed = True
+        self._source_epoch += 1
         await self._stop_stream()
         await super().async_will_remove_from_hass()

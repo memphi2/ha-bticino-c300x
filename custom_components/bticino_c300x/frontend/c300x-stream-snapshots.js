@@ -1,4 +1,4 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=89c9f3ebedd8edfa";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=f05943a2eabdbc9a";
 
 // Station snapshot metadata is an invalidation signal, never proof of a camera.
 export class C300XStreamSnapshots {
@@ -31,7 +31,7 @@ export class C300XStreamSnapshots {
     this.connection = hass?.connection;
     this.showPreview("", 0);
     if (!key || this.previewKey !== key) return;
-    void this.loadPreview(hass, entryId, query, retention, key, {station, capturedAt, expires});
+    void this.loadPreview(hass, entryId, query, retention, key, {station, capturedAt, expires, id: attributes.snapshot_latest});
   }
 
   expireAt(key, expires) {
@@ -55,7 +55,8 @@ export class C300XStreamSnapshots {
       if (preview.station) {
         const url = `/api/bticino_c300x/snapshots/${encodeURIComponent(entryId)}/latest`;
         const response = await hass.fetchWithAuth(url, {signal: controller.signal});
-        if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "image/jpeg") return;
+        if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "image/jpeg"
+          || response.headers.get("X-Bticino-Snapshot-Id") !== preview.id) return;
         const blob = await response.blob();
         if (!current() || preview.expires <= Date.now()) return;
         this.url = URL.createObjectURL(blob);

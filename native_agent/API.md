@@ -1560,7 +1560,11 @@ empty `data` on the press edge. Subscribe when the flat capability
 `floor_bell` is true. This signal has no call ID or outdoor unit. Key
 release and repeat do not publish events or change the station call state.
 
-Events: `doorbell.pressed` carries `call_id`, `unit` and `attribution`; new are
+Events: `doorbell.pressed` carries `call_id`, `press_seq`, `unit` and `attribution`.
+The first accepted press of a call has `press_seq: 1`. Another accepted press
+increments it and starts with no confirmed unit, even within the same call.
+Match the caller event by both fields; duplicate bus frames are not new presses.
+Other events are
 `call.caller_identified`, `call.answered`, `call.view_started`, `call.ended`,
 `station.call_state` (`code`, `state` as above, on every change),
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
@@ -1570,7 +1574,7 @@ carry `unit` and `call_id` when they belong to a unit. `doorbell.media.closed`
 carries `kind` (`ring` for the close of the agent's ring leg or the bus end
 frame `*8*3#1#…`, else `view`) and `call_id`, the live call that media
 belongs to (the ring call, or the newest view), `null` when none is live.
-`call.caller_identified` (`call_id`, `unit`, `where`, `action_where`,
+`call.caller_identified` (`call_id`, `press_seq`, `unit`, `where`, `action_where`,
 `attribution`, `raw`) names the ring call's unit: its caller frame
 (`attribution: "caller_frame"`), else 1 s after the ring the default unit
 (`"default_fallback"`, `raw: null`), whether the call still rings or was

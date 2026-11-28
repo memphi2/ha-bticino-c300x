@@ -137,8 +137,13 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
         call = NULL;
     }
     if (call == NULL) {
-        return open_call(calls, sink, 0, now);
+        call = open_call(calls, sink, 0, now);
     }
+    /* An accepted second press may be a different entrance on the same call. */
+    call->unit[0] = '\0';
+    call->attribution = "pending";
+    call->press_ms = now;
+    ++call->press_seq;
     call->latest_press_identified = 0;
     if (call->state == C300X_CALL_RINGING) {
         call->updated_ms = now;
@@ -160,9 +165,9 @@ static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sin
     call->attribution = attribution;
     if (c300x_appendf(data, sizeof(data), &used,
             "{\"call_id\":\"%s\",\"unit\":\"%s\",\"where\":\"%s\",\"action_where\":\"%s\","
-            "\"attribution\":\"%s\",\"raw\":%s}",
+            "\"attribution\":\"%s\",\"raw\":%s,\"press_seq\":%u}",
             call->id, unit->id, unit->where, unit->action_where, attribution,
-            c300x_json_string_or_null(raw, raw_json, sizeof(raw_json)))) {
+            c300x_json_string_or_null(raw, raw_json, sizeof(raw_json)), call->press_seq)) {
         emit(sink, "call.caller_identified", data);
     }
 }
@@ -382,8 +387,8 @@ static long long call_deadline(const struct c300x_call *call)
     } else {
         return -1;
     }
-    if (caller_pending(call) && call->started_ms + C300X_CALLER_WAIT_MS < due) {
-        due = call->started_ms + C300X_CALLER_WAIT_MS;
+    if (caller_pending(call) && call->press_ms + C300X_CALLER_WAIT_MS < due) {
+        due = call->press_ms + C300X_CALLER_WAIT_MS;
     }
     return due;
 }
@@ -427,7 +432,7 @@ void c300x_calls_tick(struct c300x_calls *calls, const struct c300x_call_sink *s
             memset(call, 0, sizeof(*call));
             continue;
         }
-        if (caller_pending(call) && now - call->started_ms >= C300X_CALLER_WAIT_MS) {
+        if (caller_pending(call) && now - call->press_ms >= C300X_CALLER_WAIT_MS) {
             fall_back(call, sink);
         }
         if (call->state == C300X_CALL_RINGING) {

@@ -34,12 +34,14 @@ struct c300x_call {
     enum c300x_call_state state;
     int view;
     int latest_press_identified;     /* a caller frame since the last ring press */
+    unsigned int press_seq;          /* one-based within this ring session */
     char unit[C300X_UNIT_WHERE_LEN]; /* unit id, empty while not known */
     const char *attribution;         /* pending, caller_frame, default_fallback */
     const char *answered_by;         /* NULL, ha, station */
     const char *end_reason;
     const char *closing;             /* ringing: its media closed, the end it gets without an answer */
     long long started_ms;
+    long long press_ms;
     long long closed_ms;
     long long probe_ms;
     long long updated_ms;

@@ -376,10 +376,16 @@ static void rings_of_one_session(void)
     ring_with_caller(0, "*8*9#1#4*20##");
     ring(3000);
     assert(!c300x_calls_confirmed_ring(&calls, "8f3a1c2e-1", "20"));
+    expect(nth("doorbell.pressed", 2), "\"unit\":\"\",\"attribution\":\"pending\"");
+    tick(3999);
+    assert(count("call.caller_identified") == 1);
     media.ring_leg = media.ha_answered = 1;
     answer_seen(4000);
     frame("*8*9#1#4*20##", 4001);
     assert(c300x_calls_confirmed_ring(&calls, "8f3a1c2e-1", "20"));
+    frame("*8*9#1#4*20##", 4002);
+    assert(count("call.caller_identified") == 2);
+    expect(nth("call.caller_identified", 2), "\"press_seq\":2");
     ring(5000);
     assert(count("doorbell.pressed") == 3 && strstr(nth("doorbell.pressed", 3), "8f3a1c2e-1"));
     assert(count("call.answered") == 1 && count("call.ended") == 0);

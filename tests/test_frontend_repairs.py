@@ -137,7 +137,7 @@ def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch
     entry = _multi_entry()
     dashboard.hass.config_entries = SimpleNamespace(async_entries=lambda _: [entry] * stations)
     monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
-    base = frontend._doorstation_card("camera.door")
+    base = frontend._doorstation_card("camera.door", entry.entry_id)
     implicit = {"type": base["type"]}
     cards = [{"type": "conditional", "card": implicit}, {"type": base["type"], "entity": "camera.door", "unit_id": "2"}]
     missing = frontend._missing_cards(dashboard.hass, entry, {"cards": cards}, "camera.door", ("1", "2"))
@@ -145,14 +145,15 @@ def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch
 
 
 def test_repair_preserves_custom_split_and_only_matches_working_pins(dashboard, monkeypatch):
-    base = frontend._doorstation_card("camera.door")
+    entry = dashboard.hass.entry = _multi_entry()
+    base = frontend._doorstation_card("camera.door", entry.entry_id)
     custom = {**base, "mode": "home_call", "name": "Kitchen", "stair_light_entity": "button.stairs"}
     cards = [custom, {"type": base["type"], "unit_id": "1"},
              {"type": base["type"], "entity": "camera.door", "unit_id": "2", "mode": "doorbell_call"}]
     config = {"views": [{"path": "home", "cards": cards}]}
     dashboard._store.async_load.return_value = {"config": config}
     monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *_: None)
-    asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, _multi_entry(), view_path="home"))
+    asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, entry, view_path="home"))
     assert cards[0] == custom
     assert cards[3:] == [{**base, "card_type": "outdoor_unit", "unit_id": "1"}]
 
@@ -167,11 +168,12 @@ def test_only_multi_station_form_offers_optional_unit_cards(dashboard, monkeypat
 
 
 def test_repair_offers_fixed_camera_template_and_preserves_old_pins(dashboard, monkeypatch):
-    entry = _multi_entry()
+    entry = dashboard.hass.entry = _multi_entry()
     entry.data[CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION] = "card-consolidated-v4:1,2"
-    base = frontend._doorstation_card("camera.door")
+    base = frontend._doorstation_card("camera.door", entry.entry_id)
     old_pin = {**base, "unit_id": "2", "name": "Keep this name"}
     del old_pin["card_type"]
+    del old_pin["entry_id"]
     cards = [base, deepcopy(old_pin)]
     dashboard._store.async_load.return_value = {"config": {"views": [{"path": "home", "cards": cards}]}}
     entities = {
@@ -188,8 +190,8 @@ def test_repair_offers_fixed_camera_template_and_preserves_old_pins(dashboard, m
 
 @pytest.mark.parametrize("existing", [False, True])
 def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, existing):
-    entry = _multi_entry()
-    base = frontend._doorstation_card("camera.door")
+    entry = dashboard.hass.entry = _multi_entry()
+    base = frontend._doorstation_card("camera.door", entry.entry_id)
     cards = [{"type": "vertical-stack", "cards": [
         {"type": base["type"], "entity": "camera.side", "name": "Custom side door"},
     ]}, {**base, "entity": "camera.other", "unit_id": "2"}] if existing else []
@@ -213,7 +215,9 @@ def dashboard(monkeypatch):
     hass = SimpleNamespace(
         config=SimpleNamespace(recovery_mode=False),
         bus=SimpleNamespace(async_fire=Mock()),
+        entry=SimpleNamespace(entry_id="entry", data={}, options={}),
     )
+    hass.config_entries = SimpleNamespace(async_get_entry=lambda _: hass.entry)
     # Keep HA's load/save behavior; replace only its storage and lookup boundaries.
     dashboard = object.__new__(LovelaceStorage)
     dashboard.hass = hass
@@ -265,7 +269,7 @@ def test_frontend_repair_read_failure_never_overwrites_existing_dashboard(dashbo
     dashboard._store.async_load.side_effect = [error, stored]
     expected = asyncio.CancelledError if isinstance(error, asyncio.CancelledError) else frontend._LovelaceCardSetupError
     with pytest.raises(expected) as raised:
-        asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, SimpleNamespace()))
+        asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, dashboard.hass.entry))
     if expected is frontend._LovelaceCardSetupError:
         assert raised.value.error_key == "lovelace_config_invalid"
         assert raised.value.__cause__ is error
@@ -278,7 +282,7 @@ def test_frontend_repair_read_failure_never_overwrites_existing_dashboard(dashbo
 def test_frontend_repair_initializes_only_missing_config(dashboard):
     # LovelaceStorage raises ConfigNotFound for an absent stored configuration.
     dashboard._store.async_load.return_value = None
-    result = asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, SimpleNamespace()))
+    result = asyncio.run(frontend._async_setup_lovelace_cards(dashboard.hass, dashboard.hass.entry))
     assert result == "/lovelace/c300x"
     dashboard._store.async_save.assert_awaited_once()
     saved = dashboard._store.async_save.call_args.args[0]["config"]
@@ -304,7 +308,7 @@ def test_frontend_repair_inserts_into_actual_view_layout_and_is_idempotent(dashb
     async def repair_twice():
         for _ in range(2):
             assert await frontend._async_setup_lovelace_cards(
-                dashboard.hass, SimpleNamespace(), view_path="home",
+                dashboard.hass, dashboard.hass.entry, view_path="home",
             ) == "/lovelace/home"
 
     asyncio.run(repair_twice())
@@ -342,7 +346,7 @@ def test_frontend_repair_preserves_existing_card_without_duplicates(dashboard, v
     async def repair_twice():
         for _ in range(2):
             await frontend._async_setup_lovelace_cards(
-                dashboard.hass, SimpleNamespace(), view_path="home",
+                dashboard.hass, dashboard.hass.entry, view_path="home",
             )
 
     asyncio.run(repair_twice())

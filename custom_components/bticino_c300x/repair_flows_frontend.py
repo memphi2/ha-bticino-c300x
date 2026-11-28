@@ -16,6 +16,7 @@ from .card_inventory import (
 )
 from .card_targets import CARD_TYPE, CardOffer, ExtraCard, card_offer
 from .const import DOMAIN
+from .entry_types import BticinoC300XConfigEntry
 from .frontend import async_setup_frontend
 from .identity import media_camera_unique_id, unit_unique_id
 from .repair_issues import FRONTEND_CARD_SETUP_HINT_ISSUE, repair_issue_id
@@ -54,6 +55,17 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
             description_placeholders=_frontend_card_setup_placeholders(entry),
         )
 
+    def _show_offer(self, entry: Any, offer: CardOffer, submitted: dict[str, Any]) -> Any:
+        self._offered = offer
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=_frontend_card_setup_schema(
+                self.hass, has_units=bool(offer.keys), dashboard_path=_submitted_dashboard_path(submitted),
+                view_path=_submitted_view_path(submitted), include_units=submitted.get("include_unit_cards", True),
+            ),
+            description_placeholders={**_frontend_card_setup_placeholders(entry), **offer.placeholders()},
+        )
+
     async def async_step_confirm(
         self,
         user_input: dict[str, Any] | None = None,
@@ -64,18 +76,8 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
         if entry is None:
             return self.async_abort(reason="entry_not_loaded")
         offer = card_offer(self.hass, entry)
-        placeholders = {**_frontend_card_setup_placeholders(entry), **offer.placeholders()}
         if user_input is None or (self._offered is not None and self._offered != offer):
-            self._offered = offer
-            submitted = user_input or {}
-            return self.async_show_form(
-                step_id="confirm",
-                data_schema=_frontend_card_setup_schema(
-                    self.hass, has_units=bool(offer.keys), dashboard_path=_submitted_dashboard_path(submitted),
-                    view_path=_submitted_view_path(submitted), include_units=submitted.get("include_unit_cards", True),
-                ),
-                description_placeholders=placeholders,
-            )
+            return self._show_offer(entry, offer, user_input or {})
         self._offered = offer
         try:
             dashboard_path, view_path = _normalize_lovelace_target(
@@ -92,7 +94,9 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
                 extras=offer.extras if user_input.get("include_unit_cards", True) else (),
             )
         except _OfferChanged:
-            return await self.async_step_confirm(user_input)
+            if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+                return self.async_abort(reason="entry_not_loaded")
+            return self._show_offer(entry, card_offer(self.hass, entry), user_input)
         except _LovelaceCardSetupError as err:
             return self.async_show_form(
                 step_id="confirm",
@@ -104,23 +108,14 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
                     include_units=user_input.get("include_unit_cards", True),
                 ),
                 errors={"base": err.error_key},
-                description_placeholders=placeholders,
+                description_placeholders={**_frontend_card_setup_placeholders(entry), **offer.placeholders()},
             )
+        if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+            return self.async_abort(reason="entry_not_loaded")
         mark_card_setup_handled(self.hass, entry, offer.keys)
         current = card_offer(self.hass, entry)
         if not card_setup_handled(entry, current.keys):
-            self._offered = current
-            return self.async_show_form(
-                step_id="confirm",
-                data_schema=_frontend_card_setup_schema(
-                    self.hass,
-                    dashboard_path=dashboard_path,
-                    view_path=view_path,
-                    has_units=bool(current.keys),
-                    include_units=user_input.get("include_unit_cards", True),
-                ),
-                description_placeholders={**placeholders, **current.placeholders()},
-            )
+            return self._show_offer(entry, current, user_input)
         ir.async_delete_issue(
             hass=self.hass,
             domain=DOMAIN,
@@ -160,7 +155,7 @@ class _OfferChanged(Exception):
 
 async def _async_setup_lovelace_cards(
     hass: HomeAssistant,
-    entry: Any,
+    entry: BticinoC300XConfigEntry,
     *,
     dashboard_path: str | None = None,
     view_path: str = _LOVELACE_C300X_VIEW_PATH,
@@ -170,7 +165,9 @@ async def _async_setup_lovelace_cards(
     """Add the C300X call cards to a storage Lovelace dashboard."""
 
     camera_entity_id = _resolve_doorbell_camera_entity_id(hass, entry)
+    station_key = media_camera_unique_id(entry)
     offer = card_offer(hass, entry)
+    selected_units = offer.units if units is None else units
     selected = offer.extras if extras is None else extras
     if camera_entity_id is None and not selected:
         raise _LovelaceCardSetupError("camera_entity_missing")
@@ -184,10 +181,16 @@ async def _async_setup_lovelace_cards(
         raise _LovelaceCardSetupError("lovelace_config_invalid") from err
     if not isinstance(config, dict):
         raise _LovelaceCardSetupError("lovelace_config_invalid")
-    if selected:
-        latest = {x.key: x for x in card_offer(hass, entry).extras}
-        if any(latest.get(target.key) != target for target in selected):
-            raise _OfferChanged
+    # Storage I/O can yield to entry removal, camera rename/reuse or a new
+    # unit inventory. Check ownership before mutating even the in-memory config.
+    if (hass.config_entries.async_get_entry(entry.entry_id) is not entry
+            or media_camera_unique_id(entry) != station_key
+            or _resolve_doorbell_camera_entity_id(hass, entry) != camera_entity_id):
+        raise _OfferChanged
+    current = card_offer(hass, entry)
+    latest = {x.key: x for x in current.extras}
+    if not set(selected_units).issubset(current.units) or any(latest.get(t.key) != t for t in selected):
+        raise _OfferChanged
     views = config.setdefault("views", [])
     if not isinstance(views, list):
         raise _LovelaceCardSetupError("lovelace_config_invalid")
@@ -216,9 +219,9 @@ async def _async_setup_lovelace_cards(
                     old.update(target.card)
                     config_changed = True
                     break
-    missing = (_missing_cards(hass, entry, config, camera_entity_id, offer.units if units is None else units)
+    missing = (_missing_cards(hass, entry, config, camera_entity_id, selected_units)
                if camera_entity_id else [])
-    missing.extend(_missing_extra_cards(config, selected, getattr(entry, "entry_id", "")))
+    missing.extend(_missing_extra_cards(config, selected, entry.entry_id))
     if missing:
         _cards_for_view(view).extend(missing)
     if config_changed or missing:
@@ -446,7 +449,7 @@ def _missing_cards(
                 covered.add(pin)
         elif role != "station" and isinstance(entity, str) and entity in unit_cameras and pin in (None, unit_cameras[entity]):
             covered.add(unit_cameras[entity])
-    base = _doorstation_card(camera)
+    base = _doorstation_card(camera, entry.entry_id)
     return ([] if None in covered else [base]) + [
         {**base, "card_type": "outdoor_unit", "entity": camera_by_unit.get(unit, camera), "unit_id": unit}
         for unit in units if unit not in covered
@@ -506,12 +509,14 @@ def _iter_lovelace_cards(value: Any) -> Iterator[dict[str, Any]]:
 
 def _doorstation_card(
     camera_entity_id: str,
+    entry_id: str,
 ) -> dict[str, Any]:
     """Return the generated central doorstation Lovelace card config."""
 
     return {
         "type": _DOORBELL_CALL_CARD_TYPE,
         "card_type": "station",
+        "entry_id": entry_id,
         "entity": camera_entity_id,
         "mode": "auto",
         "grid_options": {"columns": 12},

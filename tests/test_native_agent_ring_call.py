@@ -253,8 +253,8 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert "bridge_instance_uuid(bridge, bridge->ondemand_instance_uuid" in setup_body
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
     assert '? "0 100"' in setup_body
-    assert '"m=video %d RTP/SAVP %s\\r\\n"' in setup_body
-    assert 'scoped ? "98" : "96 97 98 99"' in setup_body
+    assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
+    assert 'scoped ? "m=video %d RTP/SAVP 98\\r\\n"' in setup_body
     assert 'a=rtpmap:96 AV1/90000\\r\\n' in setup_body
     assert setup_body.count('"a=crypto:1 AEAD_AES_128_GCM inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\\r\\n"') >= 2

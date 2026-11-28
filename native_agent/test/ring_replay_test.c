@@ -57,6 +57,8 @@ void *__real_dlopen(const char *name, int flags);
 void *__real_dlsym(void *handle, const char *name);
 int __real_dlclose(void *handle);
 void *__wrap_dlopen(const char *name, int flags) {
+    extern void *__real_dlopen(const char *, int);
+    if (name && strcmp(name, "libexpat.so.1") == 0) return __real_dlopen(name, flags);
     if (name != NULL && strcmp(name, "libsrtp.so.1") == 0) return &fake_srtp_handle;
     (void)flags;
     return NULL;
@@ -251,7 +253,7 @@ static void *station_connection(void *arg) {
         } else if (strncmp(message, "INVITE ", 7) == 0) {
             char devaddr[32], entry[40];
             header(message, "a=DEVADDR:", devaddr, sizeof(devaddr));
-            snprintf(entry, sizeof(entry), "I%s", devaddr);
+            snprintf(entry, sizeof(entry), "I%s%s", devaddr, strstr(message, "\r\na=TVCC:1\r\n") ? "T" : "");
             log_station(entry);
             atomic_fetch_add(&ondemand_invites, 1);
             if (atomic_exchange(&end_before_486, 0)) {
@@ -1511,6 +1513,40 @@ static void expect_log(const char *expected) {
  * a=DEVADDR, verbatim; a view of another unit ends the running one first
  * (BYE, its cached frames dropped), then the parked client gets the new
  * unit's view. The view frame names the unit of the view call. */
+static void named_camera(void) {
+    char data[4096];
+    atomic_store(&station_busy, 0);
+    assert(calls_api("GET", "/api/v1/cameras", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"id\":\"tvcc_21_2\"") && strstr(data, "Side & rear") && strstr(data, "vde_camera_24"));
+    assert(!strstr(data, "tvcc_23") && !strstr(data, "tvcc_29\""));
+    assert(calls_api("POST", "/api/v1/cameras/tvcc_23/actions/activate", "{}", data, sizeof(data)) == 404);
+    assert(calls_api("POST", "/api/v1/cameras/tvcc_296/actions/activate", "{}", data, sizeof(data)) == 409);
+    assert(calls_api("POST", "/api/v1/cameras/tvcc_21_2/actions/activate", "{}", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"source_id\":\"tvcc_21_2\""));
+    struct c300x_video_status s;
+    status(&s);
+    assert(!s.source_id[0]);
+    assert(calls_api("POST", "/api/v1/cameras/vde_camera_24/actions/activate", "{}", data, sizeof(data)) == 409);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 200);
+    wait_invites(1);
+    expect_log("I21#2T");
+    wait_clients(1);
+    status(&s);
+    assert(strcmp(s.source_id, "tvcc_21_2") == 0 && strcmp(s.media_owner, "agent") == 0);
+    assert(calls_api("POST", "/api/v1/cameras/vde_camera_24/actions/activate", "{}", data, sizeof(data)) == 409);
+    bus("*8*1#5#4#21#2*11##");
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"21_2\""));
+    assert(calls_api("POST", "/api/v1/outdoor-units/current/actions/unlock", "{}", data, sizeof(data)) == 409);
+    c300x_video_stop(runtime->video);
+    status(&s);
+    assert(!s.source_id[0]);
+    wait_byes(1);
+    close(fd);
+}
+
 static void ondemand_units(void) {
     char data[4096];
     atomic_store(&station_busy, 0);
@@ -1745,6 +1781,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "abandoned_answer_then_station") == 0) abandoned_answer_then_station();
     else if (strcmp(argv[1], "view_is_current") == 0) view_is_current();
     else if (strcmp(argv[1], "call_id_lengths") == 0) call_id_lengths();
+    else if (strcmp(argv[1], "named_camera") == 0) named_camera();
     else if (strcmp(argv[1], "pending_unit_video") == 0) pending_unit_video();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();
     else if (strcmp(argv[1], "agent_answer_is_ha") == 0) agent_answer_is_ha();

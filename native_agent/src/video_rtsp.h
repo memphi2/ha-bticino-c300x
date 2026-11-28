@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #include "c300x_agent.h"
+#include "media_unit.h"
 
 #define C300X_VIDEO_MAX_POLL_FDS 10
 #define C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS 2
@@ -46,6 +47,7 @@ struct c300x_video_status {
     int home_call_rtp_proxy;
     int home_call_target_audio_port;
     char media_owner[32];
+    char source_id[C300X_MEDIA_TARGET_LEN];
     char external_owner[32];
     char last_block_reason[64];
     unsigned long long bt_media_start_attempts;

@@ -5311,6 +5311,7 @@ static void handle_doorbell_video_get(
     unsigned long long bt_media_stop_attempts = 0;
     const char *last_rtp_at_json = "null";
     const char *last_media_started_at_json = "null";
+    char source_json[C300X_JSON_QUOTED_LEN(C300X_MEDIA_TARGET_LEN)] = "null";
     const char *last_error_json = "null";
     char stream_path[C300X_MAX_PATH_JSON_LEN];
     char audio_stream_path[C300X_MAX_PATH_JSON_LEN];
@@ -5332,6 +5333,8 @@ static void handle_doorbell_video_get(
     if (runtime != NULL && runtime->video != NULL) {
         c300x_video_status(runtime->video, &video_status);
         running = video_status.running;
+        c300x_json_string_or_null(video_status.source_id[0] ? video_status.source_id : NULL,
+                                  source_json, sizeof(source_json));
         call_active = video_status.call_active;
         clients = video_status.clients;
         max_clients = video_status.max_clients > 0 ? video_status.max_clients : 1;
@@ -5436,6 +5439,7 @@ static void handle_doorbell_video_get(
         "\"bridge_running\":%s,"
         "\"media_active\":%s,"
         "\"media_owner\":%s,"
+        "\"source_id\":%s,"
         "\"external_media_active\":%s,"
         "\"ring_receiver_running\":%s,"
         "\"ring_registered\":%s,"
@@ -5506,6 +5510,7 @@ static void handle_doorbell_video_get(
         bridge_running ? "true" : "false",
         bridge_media_active ? "true" : "false",
         media_owner_json,
+        source_json,
         external_media_active ? "true" : "false",
         ring_receiver_running ? "true" : "false",
         ring_registered ? "true" : "false",

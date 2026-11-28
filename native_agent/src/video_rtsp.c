@@ -302,13 +302,14 @@ void c300x_video_set_ring_receiver_enabled(struct c300x_video *video, int enable
 
 int c300x_video_activate(struct c300x_video *video, int include_audio, const char *devaddr)
 {
-    char unit[C300X_MEDIA_DEVADDR_LEN];
+    char unit[C300X_MEDIA_TARGET_LEN], where[C300X_MEDIA_DEVADDR_LEN];
 
     if (video == NULL || !video->enabled) {
         return 0;
     }
+    if (devaddr && *devaddr && c300x_media_target_decode(devaddr, where, sizeof(where)) < 0) return 0;
     if (c300x_media_ring_call_active(video)) {
-        return 1;
+        return !devaddr || !strchr(devaddr, '_');
     }
     pthread_mutex_lock(&video->mutex);
     if (refuse_ondemand_start_locked(video)) {
@@ -318,7 +319,7 @@ int c300x_video_activate(struct c300x_video *video, int include_audio, const cha
     pthread_mutex_unlock(&video->mutex);
     /* Another unit's view ends first (BYE, its clients parked, its frames
      * dropped from the cache); the parked clients then get this unit's. */
-    c300x_media_unit_request(devaddr, video->config->video_sip_devaddr, unit, sizeof(unit));
+    if (!c300x_media_unit_request(devaddr, video->config->video_sip_devaddr, unit, sizeof(unit))) return 0;
     if (c300x_media_unit_other(unit)) {
         c300x_media_session_stop(video);
     }

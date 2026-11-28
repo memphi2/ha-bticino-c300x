@@ -22,6 +22,7 @@ WRAPPED = (
     "send_rtsp_response",
 )
 CASES = {
+    "named_camera": 1,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
@@ -59,9 +60,18 @@ def replay_binary(request, tmp_path_factory):
     )
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
     binary = tmp_path_factory.mktemp("ring-replay") / "ring-replay"
+    archive = binary.parent / "cameras.xml"
+    archive.write_text('<archive><obj cid="10061" dev="2"><ist where="1#2" descr="Side &amp; rear"/>'
+                       '<ist where="96" descr="Out of range"/><ist cid="10060" where="3"/></obj>'
+                       '<obj cid="10051" dev="2"><ist where="4" descr="Path"/></obj>'
+                       '<!-- <obj cid="10061" dev="2"><ist where="9"/></obj> --></archive>')
+    identity = binary.parent / "identity.xml"
+    identity.write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>1.7.19</ver_webserver></root>")
     build = subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g",
+            f'-DC300X_CAMERA_ARCHIVE_PATH="{archive}"', f'-DC300X_DEVICE_INFO_XML="{identity}"',
+            f'-DC300X_FIRMWARE_INFO_XML="{identity}"',
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             f"-DAGENT_RING_REPLY_SECONDS={reply_seconds}", f"-DAGENT_RING_RETRY_SECONDS={retry_seconds}",

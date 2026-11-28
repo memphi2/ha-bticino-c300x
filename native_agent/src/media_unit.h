@@ -4,6 +4,12 @@
 #include <stddef.h>
 
 #define C300X_MEDIA_DEVADDR_LEN 24
+#define C300X_MEDIA_TARGET_LEN (C300X_MEDIA_DEVADDR_LEN + 12)
+
+/* A catalog key is never a bus address. Resolve only the two typed
+ * namespaces; return 1 for TVCC, 0 for ordinary video, -1 if invalid. */
+int c300x_media_target_decode(const char *key, char *where, size_t len);
+int c300x_media_camera_selected(void);
 
 /* The outdoor unit an on-demand view shows: the station's
  * bt_answering_machine reads the INVITE's a=DEVADDR and sends
@@ -15,7 +21,7 @@
 int c300x_media_devaddr_valid(const char *devaddr);
 /* The unit of the next session, copied to out: devaddr, else fallback (the
  * configured default unit's), else 20. */
-void c300x_media_unit_request(const char *devaddr, const char *fallback, char *out, size_t out_len);
+int c300x_media_unit_request(const char *devaddr, const char *fallback, char *out, size_t out_len);
 /* A session starts: it shows the requested unit, else fallback's (else 20). */
 void c300x_media_unit_begin(const char *fallback, char *out, size_t out_len);
 void c300x_media_unit_end(void);

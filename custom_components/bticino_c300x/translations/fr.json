@@ -2160,7 +2160,7 @@
         "video_supported": "Caméra : vidéo à la demande prise en charge",
         "video_unsupported": "Vidéo à la demande non prise en charge",
         "video_unconfirmed": "Prise en charge de la caméra non confirmée",
-        "discovery_hint": "Sonnez maintenant à chaque poste extérieur supplémentaire. Patientez un instant, puis sélectionnez « Relire la liste ». Un poste peut être reconnu s’il transmet son adresse lors de l’appel. Les autres appareils ne sont pas détectés de cette façon.",
+        "discovery_hint": "Utilisez les autres appareils de votre installation comme d’habitude. Sonnez maintenant à chaque poste extérieur supplémentaire. Patientez un instant, puis sélectionnez « Relire la liste ». Un poste peut être reconnu s’il transmet son adresse lors de l’appel. Tous les appareils ne transmettent pas leur adresse.",
         "not_seen": "Aucun poste extérieur détecté sur le bus pour le moment.",
         "no_manual": "Aucune fonction manuelle configurée.",
         "unavailable": "La liste complète de la station est indisponible.",

@@ -2160,7 +2160,7 @@
         "video_supported": "Cámara: vídeo bajo demanda compatible",
         "video_unsupported": "Vídeo bajo demanda no compatible",
         "video_unconfirmed": "Compatibilidad con la cámara sin confirmar",
-        "discovery_hint": "Llama ahora desde cada placa de calle adicional. Espera un momento y selecciona «Volver a leer la lista». Se puede detectar una placa si transmite su dirección durante la llamada. Los demás dispositivos no se detectan de este modo.",
+        "discovery_hint": "Utiliza los demás dispositivos de tu instalación como de costumbre. Llama ahora desde cada placa de calle adicional. Espera un momento y selecciona «Volver a leer la lista». Se puede detectar una placa si transmite su dirección durante la llamada. No todos los dispositivos comunican su dirección.",
         "not_seen": "Todavía no se ha detectado ninguna placa de calle en el bus.",
         "no_manual": "No hay funciones manuales configuradas.",
         "unavailable": "La lista completa de la estación no está disponible.",

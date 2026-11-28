@@ -228,6 +228,7 @@ def test_empty_archive_shows_reported_default_and_refreshes_bus_discovery(
         assert "Kamera" in default and "Videoabruf unterstützt" in default
         assert "Gartentor" not in seen and "98" not in str(sections)
         assert str(sections).count("Klingele jetzt") == 1
+        assert "Benutze die weiteren Geräte" in seen
         assert "Bestand erneut lesen" in seen
         return seen
 

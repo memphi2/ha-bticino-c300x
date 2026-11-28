@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from custom_components.bticino_c300x.station_inventory import (
-    _archive,
+    archive_inventory,
     inventory_placeholders,
 )
 
@@ -21,7 +21,7 @@ def test_known_subtypes_use_words_and_only_indistinguishable_records_need_codes(
             **extra,
         }
 
-    snapshot = _archive(
+    snapshot = archive_inventory(
         {
             "ok": True,
             "archive": "ok",
@@ -90,7 +90,7 @@ def test_verified_variants_read_as_a_function_in_every_language(
     row = {"type": kind, "class_id": cid, "name": "Test", "address": "31"}
     if variant is not None:
         row["variant_id"] = variant
-    snapshot = _archive(
+    snapshot = archive_inventory(
         {"ok": True, "archive": "ok", "truncated": False, "items": [row]}
     )
     assert snapshot.status == "ok"

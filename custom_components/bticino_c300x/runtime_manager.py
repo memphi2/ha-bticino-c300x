@@ -482,8 +482,10 @@ class C300XRuntimeManager:
     async def async_forward_platforms(self) -> None:
         """Set up media routes and forward entity platforms."""
 
+        from .inventory_devices import async_register_inventory_devices
         from .media import async_setup_media_view
 
+        await async_register_inventory_devices(self.hass, self.entry)
         async_setup_media_view(self.hass)
         await self.hass.config_entries.async_forward_entry_setups(
             self.entry,

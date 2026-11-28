@@ -19,6 +19,7 @@ from .agent_contracts import OutdoorUnit
 from .const import CONF_STATION_ID, DOMAIN
 from .entry_types import BticinoC300XConfigEntry
 from .identity import (
+    ACCESSORY_MARK,
     MEDIA_CAMERA_KEY,
     station_device_identifier,
     station_unique_id,
@@ -56,11 +57,11 @@ def identity_migration_needed(entry: BticinoC300XConfigEntry, agent_station_id: 
 def _move_unit_devices(devices: Any, entry: BticinoC300XConfigEntry, old: str, new: str) -> None:
     """The unit devices of the old station id take the new one."""
 
-    old_mark = f"{old}{_UNIT_MARK}"
     for device in list(dr.async_entries_for_config_entry(devices, entry.entry_id)):
         identifiers = {
-            (domain, f"{new}{_UNIT_MARK}{value[len(old_mark):]}")
-            if domain == DOMAIN and value.startswith(old_mark) else (domain, value)
+            (domain, new + value[len(old):])
+            if domain == DOMAIN and value.startswith((old + _UNIT_MARK, old + ACCESSORY_MARK))
+            else (domain, value)
             for domain, value in device.identifiers
         }
         if identifiers != device.identifiers:

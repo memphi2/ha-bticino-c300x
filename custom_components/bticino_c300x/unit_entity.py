@@ -58,6 +58,9 @@ def async_register_unit_device(
         {"name": unit.name} if unit.name
         else {"translation_key": "outdoor_unit", "translation_placeholders": {"unit": unit.where}}
     )
+    runtime = getattr(entry, "runtime_data", None)
+    if model_id := getattr(runtime, "outdoor_firmware_classes", {}).get(unit.where):
+        names["model_id"] = model_id
     devices.async_get_or_create(
         config_entry_id=entry.entry_id,
         identifiers={unit_device_identifier(entry, unit.id)},

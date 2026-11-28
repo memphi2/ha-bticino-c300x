@@ -1,7 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=dc563a9e5a343eb0";
-import { archiveScope } from "./c300x-unit-route.js?v=dc563a9e5a343eb0";
-import "./c300x-media-controls.js?v=dc563a9e5a343eb0";
-import "./c300x-picture-controls.js?v=dc563a9e5a343eb0";
+import { c300xMediaState } from "./c300x-state-model.js?v=46545a73d325a1da";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=46545a73d325a1da";
+import "./c300x-media-controls.js?v=46545a73d325a1da";
+import "./c300x-picture-controls.js?v=46545a73d325a1da";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -102,7 +102,8 @@ export class C300XCardMedia {
     const equipment = role === "equipment" ? card._equipmentRoute() : null;
     const scope = equipment ? equipment.scope : archiveScope(card, role, route);
     const posterAttrs = role === "media" ? entity?.attributes : route?.attrs;
-    card._snapshots?.update({entryId: card._entryId(), scope, attributes: posterAttrs || {}, lastVisitor: route?.lastVisitor});
+    card._snapshots?.update({entryId: card._entryId(), scope, stationPreview: stationPosterAllowed(card, role),
+      attributes: posterAttrs || {}, lastVisitor: route?.lastVisitor});
     const state = c300xMediaState(entity);
     const lifecycle = card._lifecycle;
     const live = !!card._webrtc?.remoteStream;

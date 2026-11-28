@@ -1,4 +1,4 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=dc563a9e5a343eb0";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=46545a73d325a1da";
 
 // Station snapshot metadata is an invalidation signal, never proof of a camera.
 export class C300XStreamSnapshots {
@@ -10,11 +10,13 @@ export class C300XStreamSnapshots {
     this.url = "";
   }
 
-  update({ entryId, scope, attributes = {}, lastVisitor }) {
-    const hass = this.getHass(), query = scopeQuery(scope);
+  update({ entryId, scope, stationPreview = false, attributes = {}, lastVisitor }) {
+    const hass = this.getHass();
     const visitorAt = typeof lastVisitor === "string" ? Date.parse(lastVisitor) / 1000 : 0;
     const stationAt = attributes.stream_snapshots === true && attributes.snapshot_latest ? Number(attributes.snapshot_captured_at) : 0;
-    const capturedAt = Math.max(stationAt || 0, visitorAt || 0);
+    const station = stationPreview === true && stationAt > 0;
+    const query = station ? "station-latest" : scopeQuery(scope);
+    const capturedAt = station ? stationAt : Math.max(stationAt || 0, visitorAt || 0);
     const retention = Math.min(365, Math.max(1, Number(attributes.snapshot_retention_days) || 14));
     const expires = capturedAt * 1000 + retention * 86400000;
     const key = entryId && query && capturedAt > 0 && Number.isFinite(expires) && expires > Date.now()
@@ -29,7 +31,7 @@ export class C300XStreamSnapshots {
     this.connection = hass?.connection;
     this.showPreview("", 0);
     if (!key || this.previewKey !== key) return;
-    void this.loadPreview(hass, entryId, query, retention, key);
+    void this.loadPreview(hass, entryId, query, retention, key, {station, capturedAt, expires});
   }
 
   expireAt(key, expires) {
@@ -43,13 +45,24 @@ export class C300XStreamSnapshots {
     expire();
   }
 
-  async loadPreview(hass, entryId, query, retention, key) {
+  async loadPreview(hass, entryId, query, retention, key, preview) {
     const controller = new AbortController();
     this.previewAbort = controller;
     const timeout = setTimeout(() => controller.abort(), 10000);
     controller.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
     try {
       const current = () => !controller.signal.aborted && this.previewKey === key;
+      if (preview.station) {
+        const url = `/api/bticino_c300x/snapshots/${encodeURIComponent(entryId)}/latest`;
+        const response = await hass.fetchWithAuth(url, {signal: controller.signal});
+        if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "image/jpeg") return;
+        const blob = await response.blob();
+        if (!current() || preview.expires <= Date.now()) return;
+        this.url = URL.createObjectURL(blob);
+        this.showPreview(this.url, preview.capturedAt);
+        this.expireAt(key, preview.expires);
+        return;
+      }
       const list = await fetchHistory(hass, entryId, query, null, controller.signal);
       const items = scopedHistoryItems(JSON.parse(await list.text()), query);
       const image = items.find(item => item.kind === "image");

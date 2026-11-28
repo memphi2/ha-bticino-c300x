@@ -78,7 +78,7 @@ test("a missing scoped item clears the list and cannot fall back", async t => {
   assert.equal(s.urls.length, 2);
 });
 
-test("idle station preview must not use the station-wide last snapshot", async t => {
+test("fixed camera preview never substitutes the station-wide last snapshot", async t => {
   const urls = [], previews = [];
   const hass = {fetchWithAuth(url) { urls.push(url); return list(named); }};
   const still = new C300XStreamSnapshots({getHass: () => hass, showPreview: url => previews.push(url)});
@@ -90,4 +90,27 @@ test("idle station preview must not use the station-wide last snapshot", async t
   await tick();
   assert.deepEqual(urls, ["/api/bticino_c300x/media-history/station?unit_id=21_2"]);
   assert.ok(!previews.some(Boolean));
+});
+
+test("idle station uses the authenticated station snapshot without exposing it to a fixed camera", async t => {
+  const urls = [], previews = [];
+  const hass = {fetchWithAuth(url) {
+    urls.push(url);
+    return url.includes("/snapshots/") ? new Response("jpeg", {headers: {"Content-Type": "image/jpeg"}}) : list(named);
+  }};
+  const still = new C300XStreamSnapshots({getHass: () => hass, showPreview: url => previews.push(url)});
+  t.after(() => still.dispose());
+  const attributes = {stream_snapshots: true, snapshot_latest: "station-latest", snapshot_captured_at: Date.now()/1000};
+  still.update({entryId: "station", scope: unit, stationPreview: true, attributes});
+  await tick();
+  assert.deepEqual(urls, ["/api/bticino_c300x/snapshots/station/latest"]);
+  assert.match(previews.at(-1), /^blob:/);
+  still.update({entryId: "station", scope: unit, attributes});
+  assert.equal(previews.at(-1), "");
+  await tick();
+  assert.equal(previews.at(-1), "");
+  assert.deepEqual(urls, [
+    "/api/bticino_c300x/snapshots/station/latest",
+    "/api/bticino_c300x/media-history/station?unit_id=21_2",
+  ]);
 });

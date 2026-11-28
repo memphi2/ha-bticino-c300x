@@ -24,6 +24,21 @@ const AUDIO_CODEC_KEY = "audio_codec";
 const OLD_CAMERA_OBJECT_ID = "bticino_c300x_doorbell_camera";
 const OLD_READINESS_OBJECT_ID = "bticino_c300x_media_readiness";
 
+test("configured stop button cannot operate a foreign station or a different actuator", () => {
+  const h = displayHass({config_entry_id: "front-entry"});
+  for (const device of ["front", "other"]) {
+    h.entities["button.stop_" + device] = {device_id: device, platform: C300X_PLATFORM, translation_key: "stop_doorbell_video"};
+    h.states["button.stop_" + device] = {state: "unknown"};
+  }
+  const resolve = target => c300xRelatedEntity(h, {entity: "camera.front_doorbell_camera", stop_video_entity: target},
+    "button", "stop_doorbell_video", "stop_video_entity");
+  assert.equal(resolve("button.stop_other"), undefined);
+  assert.equal(resolve("button.front_door"), undefined);
+  assert.equal(resolve("button.stop_front"), "button.stop_front");
+  delete h.states["button.stop_front"];
+  assert.equal(resolve("button.stop_front"), undefined);
+});
+
 test("explicit named actions validate station, domain and hardware role on each dispatch", () => {
   const h = displayHass({ config_entry_id: "front-entry" });
   const config = {entity: "camera.front_doorbell_camera", stair_light_entity: "button.yard", door_unlock_entity: "button.gate"};

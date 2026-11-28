@@ -81,7 +81,7 @@ export function c300xCameraRole(hass, config) {
 
 export function c300xRelatedEntity(hass, config, domain, translationKey, configKey) {
   const configured = config?.[configKey];
-  if (configured) {
+  if (configured && domain !== "button") {
     return configured;
   }
 
@@ -91,7 +91,7 @@ export function c300xRelatedEntity(hass, config, domain, translationKey, configK
     || (config?.entry_id && !c300xEntryId(hass, config, cameraEntityId))) {
     return undefined;
   }
-  return Object.keys(hass?.entities || {}).find((entityId) => (
+  return (configured ? [configured] : Object.keys(hass?.entities || {})).find((entityId) => (
     c300xStateExists(hass, entityId)
     && c300xSameDevice(hass, camera, hass.entities[entityId])
     && c300xRegistryEntityMatches(entityId, hass.entities[entityId], domain, translationKey)

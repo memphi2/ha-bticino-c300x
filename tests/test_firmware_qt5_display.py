@@ -46,8 +46,12 @@ def config_probe(tmp_path_factory):
         marker.unlink(missing_ok=True)
         c100x.unlink(missing_ok=True)
         named.unlink(missing_ok=True)
-        if names_itself is not None:
-            named.write_text(f"<root><webserver_type>{names_itself}</webserver_type></root>\n", encoding="utf-8")
+        model = names_itself or ("C100X" if c100x_display else "C300X")
+        version = "1.5.8" if c100x_display else "3.0.6" if qt5 else "1.7.19"
+        named.write_text(
+            f"<root><webserver_type>{model}</webserver_type><ver_webserver>{version}</ver_webserver></root>\n",
+            encoding="utf-8",
+        )
         if qt5:
             marker.write_bytes(b"")
         if c100x_display:
@@ -161,21 +165,21 @@ def test_the_scripts_ask_one_profile_block_for_the_station():
     ("C300X", True, False, "C300X ok qt5_rcc"),
     ("C100X", True, True, "C100X ok qt5_ondisk"),
     (None, False, False, "C300X unread qt4_ondisk"),
-    (None, True, False, "C300X unread qt5_rcc"),
-    (None, True, True, "C100X unread qt5_ondisk"),
-    ("C500X", True, False, "C300X unread qt5_rcc"),
-    # They disagree: the display program decides, as in 2.10.0.
-    ("C300X", True, True, "C100X mismatch qt5_ondisk"),
-    ("C100X", True, False, "C300X mismatch qt5_rcc"),
-    ("C100X", False, False, "C300X mismatch qt4_ondisk"),
+    (None, True, False, "C300X mismatch qt4_ondisk"),
+    (None, True, True, "C300X mismatch qt4_ondisk"),
+    ("C500X", True, False, "C300X mismatch qt4_ondisk"),
+    ("C300X", True, True, "C300X mismatch qt5_rcc"),
+    ("C100X", True, False, "C100X mismatch qt5_ondisk"),
+    ("C100X", False, False, "C100X mismatch qt5_ondisk"),
 ])
 def test_the_script_profile_block_reads_the_station_like_the_agent(tmp_path, named, qt5, c100x, expected):
     """The same table as tests/test_native_device_identity.py for the agent."""
 
     if named is not None:
+        firmware = "3.0.6" if qt5 else "1.7.19"
         (tmp_path / "dbfiles_ws.xml").write_text(
             f"<Root_Element>\n      <webserver_type>{named}</webserver_type>\n"
-            "      <ver_webserver>1.7.19</ver_webserver>\n</Root_Element>\n", encoding="utf-8")
+            f"      <ver_webserver>{firmware}</ver_webserver>\n</Root_Element>\n", encoding="utf-8")
     if qt5:
         (tmp_path / "qt5").write_bytes(b"")
     if c100x:
@@ -215,11 +219,9 @@ def test_a_station_whose_name_contradicts_its_display_is_offered_no_display_patc
         agreed = config_probe(qt5=qt5, display_patch=True, names_itself=names_itself)
         assert agreed["files_patchable"] == agreed["display_patch"] == 1
     mismatch = config_probe(qt5=qt5, display_patch=True, names_itself="C100X")
-    assert (mismatch["model"], mismatch["display_kind"]) == ("C300X", "qt5_rcc" if qt5 else "qt4_ondisk")
+    assert (mismatch["model"], mismatch["display_kind"]) == ("C100X", "qt5_ondisk")
     assert mismatch["files_patchable"] == mismatch["display_patch"] == 0
-    # The display program can still be restarted, and nothing else of the configuration changes.
-    assert mismatch["restartable"] == mismatch["gui_reload"] == 1
-    assert {**mismatch, "files_patchable": 1, "display_patch": 1} == agreed
+    assert mismatch["restartable"] == mismatch["gui_reload"] == 0
 
 
 def test_the_agent_asks_the_patch_script_for_the_label_on_both_displays():
@@ -241,7 +243,9 @@ class _Device:
     def run(self, command: str) -> str:
         self.commands.append(command)
         if "libQt5Core" in command:
-            return ("qt5" if self.qt5 else "qt4") + "\n" + ("c100x" if self.c100x else "c300x") + "\n"
+            marker = "qt5" if self.qt5 else "qt4"
+            model = "c100x\nnamed-C100X" if self.c100x else "c300x\nnamed-C300X"
+            return f"{marker}\n{model}\n" + ("firmware-3.0.6\n" if self.qt5 else "")
         return json.dumps({"ok": True, "core_patched": True, "gui_running": True, "patched": True})
 
 
@@ -253,6 +257,8 @@ def test_the_installer_names_the_display_like_the_agent():
         "test -e /home/bticino/bin/gui/BtClass100 && echo c100x || echo c300x; "
         "sed -n -e 's:.*<webserver_type>[[:space:]]*\\(C[13]00X\\)[[:space:]]*</webserver_type>.*:named-\\1:p' "
         "-e 's:.*<webserver_type>[[:space:]]*\\(C3X2\\)[[:space:]]*</webserver_type>.*:named-\\1:p' "
+        "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null; "
+        "sed -n 's:.*<ver_webserver>[[:space:]]*\\(3\\.0\\.[0-9][0-9]*\\)[[:space:]]*</ver_webserver>.*:firmware-\\1:p' "
         "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null | sed -n 1p; "
         "echo machine-$(uname -m 2>/dev/null)"
     ]

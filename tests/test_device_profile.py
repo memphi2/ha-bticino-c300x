@@ -72,11 +72,11 @@ def test_an_agent_without_a_display_answer_is_judged_by_the_display_status(info)
 
 
 def test_a_mismatch_the_agent_reports_is_kept():
-    # The agent answers with what its display program says and reports the disagreement.
-    mismatch = setup_profile({"model": "C300X", "display_kind": "qt4_ondisk", "model_check": "mismatch"})
+    # The agent reports the XML model, while runtime behavior follows the display.
+    mismatch = setup_profile({"model": "C100X", "display_kind": "qt4_ondisk", "model_check": "mismatch"})
     assert mismatch == DeviceProfile("C300X", "qt4_ondisk", "high_res", False)
     assert not mismatch.has_display_patch
-    mismatch = setup_profile({"model": "C100X", "display_kind": "qt5_ondisk", "model_check": "mismatch"})
+    mismatch = setup_profile({"model": "C300X", "display_kind": "qt5_ondisk", "model_check": "mismatch"})
     assert mismatch == DeviceProfile("C100X", "qt5_ondisk", "fixed", False)
     assert not mismatch.has_display_patch and C300X_QT4.has_display_patch
     for check in ("ok", "unread", None):
@@ -94,18 +94,18 @@ def test_the_agents_answer_decides_before_the_display_status():
 
 @pytest.mark.parametrize(("answer", "profile"), [
     ("qt4\nc300x\nnamed-C300X\n", C300X_QT4),
-    ("qt5\nc300x\nnamed-C300X\n", C300X_QT5),
+    ("qt5\nc300x\nnamed-C300X\nfirmware-3.0.6\n", C300X_QT5),
     ("qt5\nc100x\nnamed-C100X\n", C100X),
-    # The station names no model: its display program decides.
+    # The station names no model: Qt4 fallback, blocked if markers contradict.
     ("qt4\nc300x\n", C300X_QT4),
-    ("qt5\nc300x\n", C300X_QT5),
-    ("qt5\nc100x\n", C100X),
-    ("qt4\nc100x\n", C100X),
+    ("qt5\nc300x\n", DeviceProfile("C300X", "qt4_ondisk", "high_res", False)),
+    ("qt5\nc100x\n", DeviceProfile("C300X", "qt4_ondisk", "high_res", False)),
+    ("qt4\nc100x\n", DeviceProfile("C300X", "qt4_ondisk", "high_res", False)),
     ("", C300X_QT4),
-    # They disagree: the display program decides, unconfirmed, and no Display patch.
-    ("qt5\nc100x\nnamed-C300X\n", DeviceProfile("C100X", "qt5_ondisk", "fixed", False)),
-    ("qt4\nc300x\nnamed-C100X\n", DeviceProfile("C300X", "qt4_ondisk", "high_res", False)),
-    ("qt5\nc300x\nnamed-C100X\n", DeviceProfile("C300X", "qt5_rcc", "fixed", False)),
+    # The XML names the model; the detected display is unconfirmed, so no patch is offered.
+    ("qt5\nc100x\nnamed-C300X\n", DeviceProfile("C300X", "qt4_ondisk", "high_res", False)),
+    ("qt4\nc300x\nnamed-C100X\n", DeviceProfile("C100X", "qt5_ondisk", "fixed", False)),
+    ("qt5\nc300x\nnamed-C100X\n", DeviceProfile("C100X", "qt5_ondisk", "fixed", False)),
 ])
 def test_the_installer_probe_reads_the_same_profile_on_the_station(answer, profile):
     commands = []
@@ -119,6 +119,12 @@ def test_the_installer_probe_reads_the_same_profile_on_the_station(answer, profi
     assert len(commands) == 1
     for path in ("/usr/lib/libQt5Core.so.5", "/home/bticino/bin/gui/BtClass100", "/home/bticino/sp/dbfiles_ws.xml"):
         assert f"'{path}'" in commands[0]
+
+
+def test_the_installer_does_not_identify_an_unnamed_qt5_station_from_markers():
+    assert station_profile(lambda _: "qt5\nc100x\n", shlex.quote) == DeviceProfile(
+        "C300X", "qt4_ondisk", "high_res", False,
+    )
 
 
 def test_the_installer_probe_command_reads_the_firmware_files(tmp_path):

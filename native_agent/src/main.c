@@ -3,6 +3,7 @@
 #include "audio_level.h"
 #include "camera_quality.h"
 #include "device_routing.h"
+#include "device_detect.h"
 #include "display_qt5.h"
 #include "camera_running.h"
 #include "display_touch.h"
@@ -199,6 +200,14 @@ int main(int argc, char **argv)
             print_usage(argv[0]);
             return 2;
         }
+    }
+
+    if ((restore_media_patches
+         || (audio_codec_action && strcmp(audio_codec_action, "status") != 0)
+         || (display_touch_action && strcmp(display_touch_action, "status") != 0))
+        && !c300x_device_identity_allows_writes()) {
+        fprintf(stderr, "Device identity mismatch; no hardware maintenance performed\n");
+        return 1;
     }
 
     if (restore_media_patches) {

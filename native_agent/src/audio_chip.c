@@ -225,7 +225,7 @@ int c300x_audio_chip_supported(void)
     char hex[65];
     int value;
 
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X
+    return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
         && c300x_sha256_file_hex(env_path("C300X_ZL_IP_PROFILE", "/home/bticino/microsemi/IP_PE.cr"), hex, sizeof(hex))
         && strcmp(hex, IP_PROFILE_SHA256) == 0
         && access(env_path("C300X_AMIXER", "/usr/bin/amixer"), X_OK) == 0
@@ -357,6 +357,10 @@ int c300x_audio_chip_apply(int steps, char *error, size_t error_len)
     int exact = 0;
     enum c300x_audio_hook_state state;
 
+    if (!c300x_device_identity_allows_writes()) {
+        set_err(error, error_len, "device_model_incompatible");
+        return 0;
+    }
     if (steps < 0 || steps > C300X_AUDIO_CHIP_MAX_STEPS) {
         set_err(error, error_len, "invalid_level");
         return 0;

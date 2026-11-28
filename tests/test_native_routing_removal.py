@@ -47,6 +47,7 @@ def _firmware_device(env, routing_binary, firmware):
     if firmware == C100X_FIRMWARE:
         env["C100X_GUI_DIR"] = env["C300X_QML_GUI_DIR"]
         gui_source = FIRMWARE_ROOT / "rootfs-c100x-1.5.8/home/bticino/bin/gui/skins/default"
+        env["C300X_QML_DEVICE_INFO_XML"] = str(FIRMWARE_ROOT / "rootfs-c100x-1.5.8/home/bticino/sp/dbfiles_ws.xml")
         for name in ("main.qml", "MainPage.qml", "EventManager.qml"):
             shutil.copy2(gui_source / name, Path(env["C300X_QML_GUI_DIR"]) / name)
         env["C300X_QML_C100X_MARKER"] = str(
@@ -65,6 +66,7 @@ def _firmware_device(env, routing_binary, firmware):
     env["C300X_QML_SOURCE_DIR"] = str(source)
     env["C300X_QML_AGENT_BIN"] = str(agent / "c300x-agent-native")
     env["C300X_QML_QT5_MARKER"] = str(rootfs / "usr/lib/libQt5Core.so.5")
+    env["C300X_QML_DEVICE_INFO_XML"] = str(rootfs / "home/bticino/sp/dbfiles_ws.xml")
     wrapper = target.parent / "BtClass_qws"
     shutil.copy2(rootfs / "home/bticino/bin/BtClass_qws", wrapper)
     env["C300X_QML_GUI_WRAPPER"] = str(wrapper)

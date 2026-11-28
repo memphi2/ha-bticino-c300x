@@ -40,7 +40,10 @@ def c100x(device, tmp_path):  # noqa: F811 - imported pytest fixture
     qt4 = tmp_path / "qt4-forbidden"
     qt4.write_text('#!/bin/sh\nprintf "qt4-forbidden\\n" >> "$TEST_COMMAND_LOG"\nexit 1\n')
     qt4.chmod(0o700)
+    identity = tmp_path / "dbfiles_ws.xml"
+    identity.write_text("<root><webserver_type>C100X</webserver_type><ver_webserver>1.5.8</ver_webserver></root>")
     env = {**device, "C300X_QML_C100X_MARKER": str(binary), "C100X_GUI_BIN": str(binary),
+           "C300X_QML_DEVICE_INFO_XML": str(identity),
            "C100X_GUI_WRAPPER": str(wrapper), "C100X_GUI_DIR": str(gui), "C100X_NO_REMOUNT": "1",
            "C100X_BACKUP_DIR": str(Path(device["C300X_BACKUP_ROOT"]) / "c100x-display"),
            "C300X_QML_PATCH_SCRIPT": str(qt4), "TMPDIR": str(tmp_path)}

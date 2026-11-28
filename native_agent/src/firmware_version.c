@@ -78,13 +78,14 @@ void resolve_device_firmware(
         return;
     }
     out[0] = '\0';
+    if (read_firmware_from_webserver_db(out, out_len)) {
+        return;
+    }
     if (
         config != NULL
         && firmware_version_is_safe(config->device_firmware, strlen(config->device_firmware))
         && strlen(config->device_firmware) < out_len
     ) {
         c300x_copy_string(out, out_len, config->device_firmware);
-        return;
     }
-    (void)read_firmware_from_webserver_db(out, out_len);
 }

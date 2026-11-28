@@ -76,6 +76,7 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     c100x_display = tmp_path / "BtClass100"
     if c100x:
         c100x_display.write_bytes(b"")
+        webserver_db.write_text("<root><webserver_type>C100X</webserver_type></root>")
     binary = tmp_path / "self-test-user"
     db = webserver_db
     subprocess.run(
@@ -85,6 +86,7 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             *(f"-D{name}={json.dumps(str(path))}" for name, path in paths.items()),
             f"-DC300X_FIRMWARE_INFO_XML={json.dumps(str(webserver_db))}",
+            f"-DC300X_DEVICE_INFO_XML={json.dumps(str(webserver_db))}",
             f"-DC300X_C100X_DISPLAY_MARKER={json.dumps(str(c100x_display))}",
             str(NATIVE / "test/self_test_user_test.c"),
             str(NATIVE / "src/self_test.c"),
@@ -112,7 +114,7 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     if case == "no_device_user":
         for value, override, expected in [
             (" 1.7.19 ", "", "1.7.x"),
-            ("1.7.19", "2.0.2", "2.0.x"),
+            ("1.7.19", "2.0.2", "1.7.x"),
             ("1.7.bad/value", "", "unknown"),
         ]:
             db.write_text(f"<ver_webserver>{value}</ver_webserver>", encoding="utf-8")
@@ -144,7 +146,7 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
         assert family("") == "unknown"
         webserver_db.write_text("<x><ver_webserver> 1.5.8 </ver_webserver></x>", encoding="utf-8")
         assert family("") == "1.5.x"
-        assert family("3.0.6") == "3.0.x"
+        assert family("3.0.6") == "1.5.x"
 
 
 def test_native_account_line_is_added_to_a_file_without_a_final_newline(tmp_path: Path) -> None:

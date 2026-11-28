@@ -11,6 +11,7 @@ import pytest
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
 from custom_components.bticino_c300x.agent_contracts import CapabilityPayload  # noqa: E402
+from custom_components.bticino_c300x.device_profile import setup_profile, station_model_data  # noqa: E402
 from custom_components.bticino_c300x.entity import C300XEntity  # noqa: E402
 
 
@@ -131,6 +132,20 @@ def test_device_info_shows_the_board_and_the_article_number_the_station_reports(
         blank = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info={"board": empty, "article": empty}))
         info = C300XEntity(blank, "test").device_info  # type: ignore[arg-type]
         assert "hw_version" not in info and "model_id" not in info
+
+
+@pytest.mark.parametrize(("model", "display", "label"), [
+    ("C300X", "qt5_ondisk", "Classe 300X"),
+    ("C100X", "qt4_ondisk", "Classe 100X"),
+])
+def test_device_info_shows_xml_model_even_when_display_disagrees(model, display, label) -> None:
+    setup = {"model": model, "display_kind": display, "model_check": "mismatch"}
+    entry = _FakeEntry(runtime_data=_FakeRuntimeData(agent_info=setup))
+    assert C300XEntity(entry, "test").device_info["model"] == label  # type: ignore[arg-type]
+    profile = setup_profile(setup)
+    assert profile.display == display
+    assert not profile.has_display_patch and not profile.installs_pcmu
+    assert station_model_data(setup) == {"station_model": "C100X" if display == "qt5_ondisk" else "C300X"}
 
 
 class _DataclassDeviceInfo(dict):

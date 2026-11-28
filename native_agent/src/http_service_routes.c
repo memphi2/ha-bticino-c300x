@@ -1,4 +1,5 @@
 #include "http_service_dispatch.h"
+#include "device_detect.h"
 #include "gui_peer.h"
 #include "http_util.h"
 
@@ -27,7 +28,7 @@ int c300x_display_maintenance(struct c300x_http_maintenance *owner, int fd,
     char header[16];
     if (!config->maintenance_enabled || header_value(request, "origin", header, sizeof(header))
         || !header_value(request, "x-c300x-ui", header, sizeof(header)) || strcmp(header, "settings-v1")
-        || !c300x_stock_gui_peer(fd)) {
+        || !c300x_device_identity_allows_writes() || !c300x_stock_gui_peer(fd)) {
         c300x_http_send_json(fd, 403, "Forbidden", "{\"ok\":false,\"error\":\"display_maintenance_denied\"}\n");
         return 1;
     }

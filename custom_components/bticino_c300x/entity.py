@@ -13,7 +13,7 @@ from homeassistant.helpers.entity import Entity
 
 from .capabilities import capability_is_supported
 from .const import CONF_VIDEO_ENABLED, DOMAIN, SIGNAL_CONNECTION_STATE_CHANGED
-from .device_profile import entry_profile
+from .device_profile import C100X, C300X, entry_profile
 from .entry_config import entry_config_value as entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .identity import station_device_identifier, station_mac, station_unique_id
@@ -164,10 +164,13 @@ def _device_info(entry: BticinoC300XConfigEntry) -> DeviceInfo:
 def station_device_fields(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
     """The station device's fields; a value the station does not report leaves its field out."""
 
+    model = _agent_info_string(entry, "model")
+    if model not in (C300X, C100X):
+        model = entry_profile(entry).model
     fields: dict[str, Any] = {
         "identifiers": {station_device_identifier(entry)},
         "manufacturer": "BTicino",
-        "model": "Classe 100X" if entry_profile(entry).is_c100x else "Classe 300X",
+        "model": "Classe 100X" if model == C100X else "Classe 300X",
         "name": entry.title,
     }
     mac = station_mac(entry)

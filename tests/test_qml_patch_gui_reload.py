@@ -190,12 +190,14 @@ class Station:
             "C300X_TEST_CRASHES": str(self.crashes),
         }
         (root / "libQt5Core.so.5").write_text("")
+        (root / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
         (root / "boot_id").write_text("boot-1\n")
 
     def script_env(self, *, qt5: bool = True, **env: str) -> dict[str, str]:
         return {
             **self.env,
             "C300X_QML_QT5_MARKER": str(self.root / ("libQt5Core.so.5" if qt5 else "no-qt5")),
+            "C300X_QML_DEVICE_INFO_XML": str(self.root / ("dbfiles_ws.xml" if qt5 else "no-identity")),
             "C300X_AGENT_DIR": str(self.root / "agent"),
             "C300X_BACKUP_ROOT": str(self.root / "backups"),
             "C300X_QML_QT5_LOG": str(self.root / "display-qt5.log"),

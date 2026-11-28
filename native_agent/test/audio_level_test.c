@@ -36,6 +36,7 @@ int chip_read_racing(int *db)
 
 static int model = C300X_DEVICE_MODEL_C300X;
 enum c300x_device_model c300x_device_model(void) { return (enum c300x_device_model)model; }
+int c300x_device_identity_allows_writes(void) { return 1; }
 
 static char dir[512];
 

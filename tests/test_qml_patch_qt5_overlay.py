@@ -83,6 +83,7 @@ class Device:
         self.programs = programs
         self.program = programs["first"]
         (tmp_path / "libQt5Core.so.5").write_text("")
+        (tmp_path / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
         self.qt5_root = tmp_path / "agent/display-qt5"
         self.gui = self.qt5_root / "skins/default"
         self.backup = tmp_path / "backups/qt5/skins/default"
@@ -107,6 +108,7 @@ class Device:
         return {
             **os.environ,
             "C300X_QML_QT5_MARKER": str(self.root / "libQt5Core.so.5"),
+            "C300X_QML_DEVICE_INFO_XML": str(self.root / "dbfiles_ws.xml"),
             "C300X_QML_QT5_ROOT": str(self.qt5_root),
             "C300X_QML_GUI_DIR": str(self.gui),
             "C300X_QML_BACKUP_DIR": str(self.backup),

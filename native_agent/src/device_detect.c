@@ -7,9 +7,7 @@
 #include <string.h>
 #include <unistd.h>
 
-/* The Qt 5 library marks a Qt 5 display, not a missing QML folder: a folder
- * can be missing on an older device for other reasons. The display program's
- * name tells the C100X from the C300X; the hostname can be changed. */
+/* Markers only corroborate the stock declaration. */
 #ifndef C300X_QT5_DISPLAY_MARKER
 #define C300X_QT5_DISPLAY_MARKER "/usr/lib/libQt5Core.so.5"
 #endif
@@ -81,53 +79,77 @@ static void copy_trimmed(const char *start, const char *end, const char *padding
     out[end - start] = '\0';
 }
 
-/* 1 C300X, 2 C100X, 3 the station names no known model. The file is part of
- * the firmware and does not change while the agent runs: read once. */
-static int station_model(void)
+enum stock_profile { STOCK_QT4 = 1, STOCK_RCC, STOCK_C100X, STOCK_UNKNOWN, STOCK_UNSUPPORTED };
+
+static void xml_value(const char *document, const char *open_tag, const char *close_tag,
+    char *out, size_t out_len)
+{
+    const char *start = strstr(document, open_tag);
+    out[0] = '\0';
+    if (start != NULL) {
+        start += strlen(open_tag);
+        const char *end = strstr(start, close_tag);
+        if (end != NULL) {
+            copy_trimmed(start, end, "", out, out_len);
+        }
+    }
+}
+
+/* The declaration is part of the stock firmware; read it once per run. */
+static int station_declaration(void)
 {
     static atomic_int cached;
-    char document[4096], value[16] = "";
-    const char *start, *end;
-    int model = atomic_load(&cached);
+    char document[4096], model[16], firmware[32];
+    int declared = atomic_load(&cached);
 
-    if (model != 0) {
-        return model;
+    if (declared != 0) {
+        return declared;
     }
-    model = 3;
-    if (read_start(C300X_DEVICE_INFO_XML, document, sizeof(document)) > 0
-        && (start = strstr(document, "<webserver_type>")) != NULL
-        && (end = strstr(start, "</webserver_type>")) != NULL) {
-        copy_trimmed(start + strlen("<webserver_type>"), end, "", value, sizeof(value));
-        model = strcmp(value, "C300X") == 0 ? 1 : strcmp(value, "C100X") == 0 ? 2 : 3;
+    declared = STOCK_UNKNOWN;
+    if (read_start(C300X_DEVICE_INFO_XML, document, sizeof(document)) > 0) {
+        xml_value(document, "<webserver_type>", "</webserver_type>", model, sizeof(model));
+        if (strcmp(model, "C300X") == 0) {
+            xml_value(document, "<ver_webserver>", "</ver_webserver>", firmware, sizeof(firmware));
+            declared = strncmp(firmware, "3.0.", 4) == 0 && firmware[4] != '\0'
+                && firmware[4 + strspn(firmware + 4, "0123456789")] == '\0'
+                ? STOCK_RCC : STOCK_QT4;
+        } else if (strcmp(model, "C100X") == 0) {
+            declared = STOCK_C100X;
+        } else if (strcmp(model, "C3X2") == 0) {
+            declared = STOCK_UNSUPPORTED;
+        }
     }
-    atomic_store(&cached, model);
-    return model;
+    atomic_store(&cached, declared);
+    return declared;
 }
 
 struct c300x_device_profile c300x_device_profile(void)
 {
     struct c300x_device_profile profile = {
         C300X_DEVICE_MODEL_C300X, C300X_MODEL_CHECK_OK, C300X_DISPLAY_QT4_ONDISK, 0};
-    int named = station_model();
+    int declared = station_declaration();
     int c100x_program = access(C300X_C100X_DISPLAY_MARKER, F_OK) == 0;
+    int qt5 = access(C300X_QT5_DISPLAY_MARKER, F_OK) == 0;
 
-    if (named == 3) {
-        profile.model_check = C300X_MODEL_CHECK_UNREAD;
-    } else if ((named == 2) != c100x_program) {
-        profile.model_check = C300X_MODEL_CHECK_MISMATCH;
-    }
-    /* Where the station's own name is missing or disagrees, its display
-     * program decides model and display, as it always did. The disagreement
-     * is reported; neither the Display patch nor the C100X activation is
-     * written on such a station. */
-    profile.model = c100x_program ? C300X_DEVICE_MODEL_C100X : C300X_DEVICE_MODEL_C300X;
-    if (c100x_program) {
+    if (declared == STOCK_C100X) {
+        profile.model = C300X_DEVICE_MODEL_C100X;
         profile.display = C300X_DISPLAY_QT5_ONDISK;
-    } else if (access(C300X_QT5_DISPLAY_MARKER, F_OK) == 0) {
+    } else if (declared == STOCK_RCC) {
         profile.display = C300X_DISPLAY_QT5_RCC;
+    }
+    if (declared == STOCK_UNSUPPORTED || c100x_program != (declared == STOCK_C100X)
+        || (declared != STOCK_C100X && qt5 != (declared == STOCK_RCC))) {
+        profile.model_check = C300X_MODEL_CHECK_MISMATCH;
+    } else if (declared == STOCK_UNKNOWN) {
+        profile.model_check = C300X_MODEL_CHECK_UNREAD;
     }
     profile.camera_fixed = profile.display != C300X_DISPLAY_QT4_ONDISK;
     return profile;
+}
+
+int c300x_device_identity_allows_writes(void)
+{
+    return c300x_device_profile().model_check != C300X_MODEL_CHECK_MISMATCH;
 }
 
 const char *c300x_device_model_check_name(enum c300x_device_model_check check)
@@ -151,8 +173,8 @@ void c300x_device_board(char *out, size_t out_len)
                 const char *value = line + 8 + strspn(line + 8, " \t");
                 if (*value == ':') {
                     copy_trimmed(value + 1, end, "", out, out_len);
+                    break;
                 }
-                break;
             }
             line = *end == '\n' ? end + 1 : NULL;
         }
@@ -205,7 +227,8 @@ const char *c300x_display_kind_name(enum c300x_display_kind kind)
 
 int c300x_device_camera_resolution_fixed(void)
 {
-    return c300x_device_profile().camera_fixed;
+    struct c300x_device_profile profile = c300x_device_profile();
+    return profile.camera_fixed || profile.model_check == C300X_MODEL_CHECK_MISMATCH;
 }
 
 const char *c300x_device_sip_user(void)
@@ -213,20 +236,20 @@ const char *c300x_device_sip_user(void)
     return c300x_device_model() == C300X_DEVICE_MODEL_C100X ? "c100x" : "c300x";
 }
 
-int c300x_device_display_restartable(void)
-{
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X;
-}
-
-int c300x_device_memo_led_known(void)
-{
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X;
-}
-
 int c300x_device_display_files_patchable(void)
 {
     struct c300x_device_profile profile = c300x_device_profile();
     return profile.display != C300X_DISPLAY_QT5_ONDISK && profile.model_check != C300X_MODEL_CHECK_MISMATCH;
+}
+
+int c300x_device_display_restartable(void)
+{
+    return c300x_device_display_files_patchable();
+}
+
+int c300x_device_memo_led_known(void)
+{
+    return c300x_device_display_files_patchable();
 }
 
 static int display_adapter_confirmed;
@@ -238,5 +261,7 @@ void c300x_device_set_display_adapter_confirmed(int confirmed)
 
 int c300x_device_display_features(void)
 {
-    return c300x_device_profile().model == C300X_DEVICE_MODEL_C300X || display_adapter_confirmed;
+    struct c300x_device_profile profile = c300x_device_profile();
+    return profile.model_check != C300X_MODEL_CHECK_MISMATCH
+        && (profile.model == C300X_DEVICE_MODEL_C300X || display_adapter_confirmed);
 }

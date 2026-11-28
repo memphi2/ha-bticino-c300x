@@ -20,9 +20,8 @@ enum c300x_display_kind {
 /* How far the model is confirmed. The station names its model itself
  * (<webserver_type> in the vendor's web server file); the display program's
  * name is only the cross-check.
- * ok: both agree. unread: the station named no known model, the display
- * program decided. mismatch: they disagree; the station's own name counts as
- * the model and no display of either kind is written. */
+ * ok: the markers corroborate the declaration. unread: no known model and
+ * no conflicting markers, use C300X Qt4. mismatch: no hardware writes. */
 enum c300x_device_model_check {
     C300X_MODEL_CHECK_OK = 0,
     C300X_MODEL_CHECK_UNREAD,
@@ -42,6 +41,7 @@ struct c300x_device_profile {
 
 struct c300x_device_profile c300x_device_profile(void);
 const char *c300x_device_model_check_name(enum c300x_device_model_check check);
+int c300x_device_identity_allows_writes(void);
 
 /* The board as the kernel names it ("BTicino ZIA board HW Rev 3", "BTicino
  * SHARK board (Dig-D/Car-C)") and the article number the vendor's HAL caches

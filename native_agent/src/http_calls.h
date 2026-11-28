@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #include "call_table.h"
+#include "camera_catalog.h"
 #include "door_contact.h"
 #include "http_request.h"
 #include "outdoor_units.h"
@@ -25,6 +26,8 @@ struct c300x_unlock_resolved {
 struct c300x_call_hub {
     struct c300x_calls calls;
     struct c300x_outdoor_units units;
+    struct c300x_camera_catalog camera_catalog;
+    int cameras_loaded, camera_view;
     struct c300x_call_sink sink;
     c300x_call_emit_fn emit;
     void *context;

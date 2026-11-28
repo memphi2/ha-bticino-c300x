@@ -15,6 +15,31 @@
 #define SUFFIX "/actions/activate"
 #define LIST_BYTES (C300X_ARCHIVE_MAX_ENTRIES * 640 + 64)
 
+/* A view echo may omit the interface qualifier or arrive after BYE. It
+ * cannot establish a door when the station also names a camera there. */
+static int same_view_address(const char *a, const char *b)
+{
+    if (strcmp(a, b) == 0) return 1;
+    size_t plain = strcspn(a, "#");
+    return plain == strcspn(b, "#") && (!a[plain] || !b[plain]) && strncmp(a, b, plain) == 0;
+}
+
+int c300x_camera_view_frame(void *ctx, const char *where)
+{
+    struct c300x_call_hub *hub = ctx;
+    char key[C300X_MEDIA_TARGET_LEN], target[C300X_MEDIA_DEVADDR_LEN];
+    if (!hub->cameras_loaded) {
+        c300x_camera_catalog_load(&hub->camera_catalog);
+        hub->cameras_loaded = 1;
+    }
+    hub->camera_view = c300x_media_unit_selected(key, sizeof(key)) && strchr(key, '_')
+        && c300x_media_target_decode(key, target, sizeof(target)) >= 0 && same_view_address(target, where);
+    for (unsigned i = 0; i < hub->camera_catalog.count; i++) {
+        if (same_view_address(hub->camera_catalog.items[i].where, where)) hub->camera_view = 1;
+    }
+    return hub->camera_view;
+}
+
 static void list(int fd, const struct c300x_camera_catalog *catalog, int enabled)
 {
     char *body = malloc(LIST_BYTES);
@@ -68,17 +93,18 @@ int c300x_http_cameras(int fd, const struct c300x_call_routes *routes, const str
             return 1;
         }
     }
-    struct c300x_camera_catalog catalog;
-    c300x_camera_catalog_load(&catalog);
+    struct c300x_camera_catalog *catalog = &routes->hub->camera_catalog;
+    c300x_camera_catalog_load(catalog);
+    routes->hub->cameras_loaded = 1;
     int enabled = routes->hub->config && routes->hub->config->video_enabled && routes->video
         && routes->control && c300x_camera_firmware_supported();
     if (get) {
-        list(fd, &catalog, enabled);
+        list(fd, catalog, enabled);
         return 1;
     }
-    for (unsigned i = 0; i < catalog.count; i++) {
-        if (strcmp(catalog.items[i].id, id)) continue;
-        if (!enabled || !c300x_media_devaddr_valid(catalog.items[i].where)) {
+    for (unsigned i = 0; i < catalog->count; i++) {
+        if (strcmp(catalog->items[i].id, id)) continue;
+        if (!enabled || !c300x_media_devaddr_valid(catalog->items[i].where)) {
             c300x_http_send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"camera_unsupported\"}\n");
         } else {
             struct c300x_video_status s;

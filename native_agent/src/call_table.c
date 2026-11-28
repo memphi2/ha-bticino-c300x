@@ -265,6 +265,7 @@ void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *
     if (what == 9 && kind == 1 && head_where[0] == '\0') {
         caller(calls, sink, tail_where, frame);
     } else if (what == 1 && kind == 5 && head_where[0] != '\0') {
+        if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) return;
         view_started(calls, sink, head_where, now);
     }
 }

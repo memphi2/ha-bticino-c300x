@@ -74,6 +74,7 @@ struct c300x_call_sink {
     c300x_call_emit_fn emit;
     void *context;
     struct c300x_outdoor_units *units;
+    int (*camera_view)(void *context, const char *where);
 };
 
 /* boot_id NULL or empty: a random one, drawn now (at agent start). */

@@ -108,7 +108,7 @@ def async_sync_entry_repair_issues(
 
     _sync_action_map_issue(hass, entry)
     _sync_missing_alarm_entity_issue(hass, entry)
-    _sync_frontend_card_setup_hint_issue(hass, entry)
+    async_sync_frontend_card_setup_hint_issue(hass, entry)
     _sync_agent_capability_issue(hass, entry)
     _sync_device_agent_update_issue(hass, entry)
     _sync_device_agent_startup_issue(hass, entry)
@@ -221,7 +221,10 @@ def _sync_missing_alarm_entity_issue(hass: HomeAssistant, entry: BticinoC300XCon
     )
 
 
-def _sync_frontend_card_setup_hint_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+@callback
+def async_sync_frontend_card_setup_hint_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+    """Offer card setup when the current outdoor unit inventory is not handled."""
+
     capabilities = getattr(entry.runtime_data, "capabilities", {})
     if not isinstance(capabilities, dict) or not capability_is_supported(capabilities, "doorbell_video"):
         async_delete_repair_issue(hass, entry.entry_id, FRONTEND_CARD_SETUP_HINT_ISSUE)

@@ -18,6 +18,8 @@ from .call_registry import (
     units_from_stored,
     units_to_stored,
 )
+from .capabilities import capability_is_supported
+from .card_inventory import additional_units
 from .const import CONF_OUTDOOR_UNITS, DOMAIN
 from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
@@ -88,9 +90,18 @@ async def async_refresh_units(
         return True
     stored = units_to_stored(payload)
     if entry.data.get(CONF_OUTDOOR_UNITS) != stored:
+        previous_units = additional_units(entry)
         hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_OUTDOOR_UNITS: stored},
         )
+        if (
+            not during_setup
+            and capability_is_supported(getattr(runtime, "capabilities", {}), "doorbell_video")
+            and additional_units(entry) != previous_units
+        ):
+            from .repair_issues import async_sync_frontend_card_setup_hint_issue
+
+            async_sync_frontend_card_setup_hint_issue(hass, entry)
     async_dispatcher_send(hass, SIGNAL_OUTDOOR_UNITS_CHANGED, entry.entry_id)
     return True
 

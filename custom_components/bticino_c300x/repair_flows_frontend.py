@@ -10,7 +10,11 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .card_inventory import additional_units, mark_card_setup_handled
+from .card_inventory import (
+    additional_units,
+    card_setup_handled,
+    mark_card_setup_handled,
+)
 from .const import DOMAIN
 from .frontend import async_setup_frontend
 from .identity import media_camera_unique_id, unit_unique_id
@@ -93,6 +97,20 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
                 description_placeholders=placeholders,
             )
         mark_card_setup_handled(self.hass, entry, units)
+        if not card_setup_handled(entry):
+            # HA clears the issue when the flow completes. Keep it open for the new units.
+            current_units = additional_units(entry)
+            return self.async_show_form(
+                step_id="confirm",
+                data_schema=_frontend_card_setup_schema(
+                    self.hass,
+                    dashboard_path=dashboard_path,
+                    view_path=view_path,
+                    has_units=bool(current_units),
+                    include_units=user_input.get("include_unit_cards", True),
+                ),
+                description_placeholders={**placeholders, "additional_units": str(len(current_units))},
+            )
         ir.async_delete_issue(
             hass=self.hass,
             domain=DOMAIN,

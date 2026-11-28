@@ -5982,13 +5982,13 @@ static int handle_ringer_post(
         return 1;
     }
     /* Not asked again once this request has a command out: it is answered for that one. */
-    if (!gui_confirmed && runtime->ringer_control.client_fd >= 0
-        && !c300x_openwebnet_async_owns(&runtime->openwebnet)) {
+    if (!gui_confirmed && (runtime->ringer_control.client_fd >= 0 || runtime->ringer_control.volume_writer_fd >= 0)
+        && runtime->ringer_control.volume_writer_fd != client_fd) {
         send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"ringer_gui_busy\"}\n");
         return 1;
     }
 
-    if (has_volume && !gui_confirmed && !c300x_openwebnet_async_owns(&runtime->openwebnet)
+    if (has_volume && !gui_confirmed && runtime->ringer_control.volume_writer_fd != client_fd
         && (!c300x_device_display_features() || runtime->ringer_control.gui_fd < 0
             || !runtime->ringer_control.volume_supported)) {
         send_json(client_fd, 503, "Unavailable", "{\"ok\":false,\"error\":\"ringer_gui_unavailable\"}\n");
@@ -6049,7 +6049,11 @@ static int handle_ringer_post(
             sizeof(error)
         )) {
             /* A volume-only exchange belongs to the original API worker. */
-            if (c300x_openwebnet_deferred()) return 1;
+            if (c300x_openwebnet_deferred()) {
+                if (!gui_confirmed && c300x_openwebnet_async_owns(&runtime->openwebnet))
+                    runtime->ringer_control.volume_writer_fd = client_fd;
+                return 1;
+            }
             remember_ringer_volume(runtime, -1, NULL);
             send_device_error(client_fd, error);
             return 1;
@@ -8913,6 +8917,7 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     if (request == NULL) {
         send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"out_of_memory\"}\n");
         c300x_openwebnet_async_abandon(&runtime->openwebnet, client_fd);
+        c300x_ringer_release_writer(&runtime->ringer_control, client_fd);
         c300x_video_control_abandon(&runtime->video_control, client_fd);
         close_agent_socket(client_fd);
         return 1;
@@ -8964,6 +8969,7 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     }
 
 cleanup:
+    c300x_ringer_release_writer(&runtime->ringer_control, client_fd);
     c300x_openwebnet_async_abandon(&runtime->openwebnet, client_fd);
     c300x_video_control_abandon(&runtime->video_control, client_fd);
     free(request);

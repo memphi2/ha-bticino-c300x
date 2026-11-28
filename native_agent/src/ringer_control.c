@@ -53,6 +53,7 @@ void c300x_ringer_control_init(struct c300x_ringer_control *control)
     memset(control, 0, sizeof(*control));
     control->gui_fd = -1;
     control->client_fd = -1;
+    control->volume_writer_fd = -1;
     control->gui_muted = -1;
 }
 
@@ -74,7 +75,7 @@ static void push_sync(struct c300x_ringer_control *control)
 {
     char body[128];
     long long now = c300x_monotonic_ms();
-    if (!control->sync_wanted || control->gui_fd < 0 || control->client_fd >= 0
+    if (!control->sync_wanted || control->gui_fd < 0 || control->client_fd >= 0 || control->volume_writer_fd >= 0
         || (control->sync_id[0] && now < control->sync_deadline_ms) || !new_id(control->sync_id)) {
         return;
     }
@@ -83,6 +84,14 @@ static void push_sync(struct c300x_ringer_control *control)
     control->sync_wanted = 0;
     control->sync_deadline_ms = now + C300X_RINGER_CONTROL_TIMEOUT_MS;
     (void)send_command(control, body);
+}
+
+void c300x_ringer_release_writer(struct c300x_ringer_control *control, int fd)
+{
+    if (control->volume_writer_fd == fd) {
+        control->volume_writer_fd = -1;
+        push_sync(control);
+    }
 }
 
 void c300x_ringer_control_observe(struct c300x_ringer_control *control, int muted, int sync)
@@ -236,7 +245,7 @@ static void gui_request(
 {
     char body[192];
     c300x_ringer_control_expire(control);
-    if (control->client_fd >= 0) {
+    if (control->client_fd >= 0 || (control->volume_writer_fd >= 0 && control->volume_writer_fd != fd)) {
         fail(fd, 409, picture.field ? "picture_gui_busy" : "ringer_gui_busy");
         return;
     }

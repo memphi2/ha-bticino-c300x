@@ -366,7 +366,7 @@ Important top-level fields:
 - `device.firmware`: `<ver_webserver>` from the same XML file. A configured
   firmware value is only a fallback if the XML version cannot be read.
 - `capabilities`. `touch_tone`, `display_alerts`, `display_bridge` and
-  `ringer.mute` are reported on every C300X as before; on the C100X only once
+  both `ringer.mute` and `ringer.volume` are reported on every C300X; on the C100X only once
   the display adapter was confirmed in its trial boot (see
   [C100X display activation](#c100x-display-activation)).
   `maintenance.gui_reload` is not offered on the C100X, whose display program
@@ -977,8 +977,12 @@ acknowledgments never fall back to an unsynchronized device write.
 
 `volume` accepts the C300X UI
 range `0..10` and translates it to the OpenWebNet `41` tens code before sending
-`*#8**#41*<code>##`. A volume write is only reported as successful after a
-fresh `*#8**41##` readback returns the requested value. If the write ACKs but
+`*#8**#41*<code>##`. Success requires both a fresh `*#8**41##` readback and
+matching readback of the OEM GUI's ringtone volume setting. For volume alone,
+the agent reserves the GUI waiter during the bus write, then asks the GUI to
+apply the setting; it does not change mute. If the GUI disconnects after the
+bus write, a failed response does not imply that the bus value was rolled back.
+For a combined mute and volume command, GUI confirmation comes first. If the write ACKs but
 the readback still reports a different volume, the endpoint returns
 `409 Conflict` with `error: "ringer_volume_not_applied"` and the confirmed
 readback value.
@@ -2584,10 +2588,12 @@ fresh read before another write.
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight
 is allowed. One connection waits indefinitely without periodic device reads.
-An authorized API ringer request returns `{ok, id, muted, expires}` to that
-connection; `id` is a fresh 128-bit random command identifier and `expires` a
-Unix-millisecond deadline. The GUI applies unexpired commands and reconnects
-with `?completed=<id>&muted=0|1`, confirming its actual saved state. Stale,
+The GUI advertises volume support with `volume_sync=1` on each wait. An
+authorized API ringer request delivers `ok`, `id`, `expires` and the requested
+`muted` and/or `volume` fields. The ID is a fresh 128-bit random identifier;
+`expires` is a Unix-millisecond deadline. The GUI applies unexpired commands
+and reconnects with `completed=<id>` and the corresponding readbacks:
+`muted=0|1` for mute, `volume=0..10` for volume, or both for a combined command. Stale,
 incorrect and missing confirmations cannot complete another command. The API
 request has a monotonic five-second deadline. Diagnostics expose
 `ringer_gui_ready` and `ringer_command_pending`, but never command identifiers.

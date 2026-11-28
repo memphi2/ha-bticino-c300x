@@ -110,12 +110,14 @@ export function c300xRelatedEntity(hass, config, domain, translationKey, configK
 // Display metadata only. A station may itself have a network parent.
 function modelOf(hass, entry) {
   const device = hass?.devices?.[entry?.device_id];
-  return entry?.translation_key === "unit_camera" || device?.model === "Outdoor unit"
-    ? hass?.devices?.[device?.via_device_id]?.model : device?.model;
+  if (entry?.platform !== C300X_PLATFORM) return device?.model;
+  if (device?.model === "Classe 100X" || device?.model === "Classe 300X") return device.model;
+  const parent = hass?.devices?.[device?.via_device_id]?.model;
+  return parent === "Classe 100X" || parent === "Classe 300X" ? parent : device?.model;
 }
 
 // The device page names a C100X "Classe 100X"; every other device keeps the C300X texts.
-// An outdoor unit's entity takes its station's model.
+// Outdoor unit and inventory entities take their station's model.
 export function c300xDeviceModel(hass, entityId) {
   return modelOf(hass, hass?.entities?.[entityId]) === "Classe 100X" ? "C100X" : "C300X";
 }
@@ -145,6 +147,12 @@ export function c300xEntryId(hass, config, entityId) {
   return config?.entry_id && config.entry_id !== entryId ? "" : entryId;
 }
 
+function integrationIds(device) {
+  return Array.isArray(device?.identifiers) ? device.identifiers
+    .filter(pair => pair?.[0] === C300X_PLATFORM && typeof pair[1] === "string" && pair[1])
+    .map(pair => pair[1]) : [];
+}
+
 function actionMatches(hass, camera, id, key) {
   const entry = hass?.entities?.[id];
   const state = hass?.states?.[id];
@@ -152,16 +160,27 @@ function actionMatches(hass, camera, id, key) {
   if (!station || !state || !id?.startsWith("button.") || entry?.platform !== C300X_PLATFORM
     || !entry.device_id || !compatibleOwners(hass, camera, entry)) return false;
   if (key === "door_unlock" && entry.translation_key === "door") {
-    const parent = hass.devices?.[entry.device_id]?.via_device_id;
-    return entry.device_id !== station && parent === station;
+    const device = hass.devices?.[entry.device_id];
+    return entry.device_id !== station && device?.via_device_id === station && !state.attributes?.activation_id
+      && !integrationIds(device).some(value => value.includes(":accessory:"));
   }
-  if (entry.device_id !== station) return false;
-  if (key === "stair_light" && entry.translation_key === "stair_light") return true;
-  return !!state.attributes?.activation_id
-    && state.attributes.activation_type === (key === "door_unlock" ? "lock" : "stair_light");
+  if (key === "stair_light" && entry.translation_key === "stair_light") return entry.device_id === station;
+  const attrs = state.attributes;
+  if (!attrs?.activation_id || attrs.activation_type !== (key === "door_unlock" ? "lock" : "stair_light")) return false;
+  if (entry.device_id === station) return true;
+  if (entry.translation_key && entry.translation_key !== `activation_${attrs.activation_type}`) return false;
+  // A shared parent or a matching bus address alone never authorizes another button.
+  const device = hass.devices?.[entry.device_id];
+  const owner = c300xRegistryEntryId(hass, camera);
+  if (device?.via_device_id !== station || !owner || owner !== c300xRegistryEntryId(hass, {device_id: entry.device_id})
+    || attrs.source !== "station" || attrs.unit !== null || typeof attrs.address !== "string" || !attrs.address) return false;
+  const ids = integrationIds(device);
+  return ids.length === 1 && integrationIds(hass.devices[station]).some(stationId =>
+    ids[0] === `${stationId}:accessory:${attrs.activation_type}:${attrs.address}`);
 }
 
 export function c300xActionChoices(hass, config, key) {
+  if (key !== "door_unlock" && key !== "stair_light") return [];
   const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
   const camera = hass?.entities?.[id];
   const stationCamera = c300xRegistryEntityMatches(id, camera, "camera", C300X_CAMERA_KEY);
@@ -191,7 +210,7 @@ export function c300xDeviceActionEntity(hass, config, key, snapshot) {
   if (explicit) {
     // An explicitly named idle lock does not replace a different caller's lock.
     if (key === "door_unlock" && (attrs?.call_id || attrs?.media_state?.startsWith("ring_"))
-      && explicit !== attrs?.door_entity_id) return "";
+      && (explicit !== attrs?.door_entity_id || hass.entities?.[explicit]?.translation_key !== "door")) return "";
     return actionMatches(hass, cameraRegistry, explicit, key) ? explicit : "";
   }
   if (key === "door_unlock") {

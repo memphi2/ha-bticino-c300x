@@ -910,10 +910,10 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         )
 
     async def async_will_remove_from_hass(self) -> None:
-        """Stop active media sessions when HA removes the camera entity."""
+        """Release HA and station media."""
 
         self._set_video_window_available(False)
-        await self._background_tasks.close()
+        await self._close_ha_workers(self._background_tasks)
         self._webrtc_sessions.candidates.clear()
         self._runtime_data.resources.prepare_doorbell_video_stop = None
         self._runtime_data.resources.prepare_home_call_stop = None

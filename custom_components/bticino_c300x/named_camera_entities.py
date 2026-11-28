@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api_errors import C300XAgentApiError
 from .camera_media.ha_compat import CameraEntityFeature
+from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED
@@ -156,7 +157,7 @@ class _NamedCamera(ScopedSourceCamera):
         if not present and self.stream is not None:
             stream, self.stream = self.stream, None
             self._catalog.entry.async_create_background_task(
-                self._catalog.hass, stream.stop(), f"stop_named_camera_{self.unique_id}", eager_start=False,
+                self._catalog.hass, async_stop_retired_stream(stream), f"stop_named_camera_{self.unique_id}", eager_start=False,
             )
         if self._added:
             self.async_write_ha_state()

@@ -1523,6 +1523,40 @@ test("a pending ring answer cannot start media on a reconfigured camera", async 
   card.disconnectedCallback();
 });
 
+test("replacing a ring ID without an idle update never transfers the answer or microphone", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?replacement-ring-id");
+  const camera = "camera.bticino_c300x_doorbell_camera";
+  for (const answered of [false, true]) {
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const h = fakeHass({cameraEntity: {state: "idle", attributes: {
+      media_primary_action: "answer_ring", media_state: "ring_pending", call_id: "aabbccdd-1",
+    }}});
+    let release;
+    let starts = 0;
+    card._ensureDoorbellPreview = () => {};
+    card._startTalkback = async () => { starts++; return true; };
+    h.callService = () => new Promise(resolve => { release = resolve; });
+    card.setConfig({entity: camera});
+    card.hass = h;
+    try {
+      const answer = card._actions.handlePrimaryAction();
+      if (answered) {
+        release();
+        await answer;
+        assert.equal(card._answeredRingHere(), true);
+      }
+      h.states[camera] = {...h.states[camera], attributes: {...h.states[camera].attributes, call_id: "aabbccdd-2"}};
+      card.hass = h;
+      release();
+      await answer;
+      assert.equal(starts, answered ? 1 : 0, "late answer must not start talkback on another ring");
+      assert.equal(card._lifecycle.doorbellAnswered, false);
+      assert.equal(card._answeredRingHere(), false);
+    } finally { card.disconnectedCallback(); }
+  }
+});
+
 test("a pending ring hangup cannot stop or close a reconfigured camera", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-hangup-reconfigure");

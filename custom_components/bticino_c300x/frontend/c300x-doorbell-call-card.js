@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=990b34e7df222b1d";
+} from "./c300x-translations.js?v=31adef58f0decc8b";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=990b34e7df222b1d";
+} from "./c300x-entity-resolver.js?v=31adef58f0decc8b";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=990b34e7df222b1d";
-import { C300XCardActions } from "./c300x-card-actions.js?v=990b34e7df222b1d";
+} from "./c300x-card-editor.js?v=31adef58f0decc8b";
+import { C300XCardActions } from "./c300x-card-actions.js?v=31adef58f0decc8b";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=990b34e7df222b1d";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=990b34e7df222b1d";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=990b34e7df222b1d";
+} from "./c300x-card-lifecycle.js?v=31adef58f0decc8b";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=31adef58f0decc8b";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=31adef58f0decc8b";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,17 +38,17 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=990b34e7df222b1d";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=990b34e7df222b1d";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=990b34e7df222b1d";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=990b34e7df222b1d";
-import { C300XCardMedia } from "./c300x-card-media.js?v=990b34e7df222b1d";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=990b34e7df222b1d";
-import { mediaStamp } from "./c300x-media-translations.js?v=990b34e7df222b1d";
+} from "./c300x-state-model.js?v=31adef58f0decc8b";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=31adef58f0decc8b";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=31adef58f0decc8b";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=31adef58f0decc8b";
+import { C300XCardMedia } from "./c300x-card-media.js?v=31adef58f0decc8b";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=31adef58f0decc8b";
+import { mediaStamp } from "./c300x-media-translations.js?v=31adef58f0decc8b";
 
-import { sourceView, renderSource } from "./c300x-source-view.js?v=990b34e7df222b1d";
-import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=990b34e7df222b1d";
-import { CameraObservations } from "./c300x-camera-observations.js?v=990b34e7df222b1d";
+import { sourceView, renderSource } from "./c300x-source-view.js?v=31adef58f0decc8b";
+import { stationMediaId, unitRoute } from "./c300x-unit-route.js?v=31adef58f0decc8b";
+import { CameraObservations } from "./c300x-camera-observations.js?v=31adef58f0decc8b";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 const C300X_RING_ANSWER_LAUNCH_PARAM = "c300x_ring_answer";
@@ -992,9 +992,15 @@ class C300XDoorbellCallCard extends HTMLElement {
   }
 
   _cancelEndedRingStart(entity) {
-    if (!this._lifecycle?.observeRingEnd(
-      c300xMediaState(entity), this._ringAnswerLaunchStarting,
-    )) return false;
+    const mediaState = c300xMediaState(entity);
+    const ended = this._lifecycle?.observeRingEnd(mediaState, this._ringAnswerLaunchStarting);
+    const replaced = this._lifecycle?.observeRingIdentity(mediaState, entity?.attributes?.call_id);
+    if (replaced) {
+      this._lifecycle.forgetAnsweredRing();
+      this._lifecycle.ringPreviewSuppressed = false;
+      if (this._ringAnswerLaunchPending) this._failRingAnswerLaunchRequest();
+    }
+    if (!ended && (!replaced || this._lifecycle.activeHomeCallSession)) return false;
     // Advance the generation even without a peer: late HTTP/permission results
     // belong to the ended ring, not to an idle view or the next ring.
     this._closePeer(true, { updateState: false });

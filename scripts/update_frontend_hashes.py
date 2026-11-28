@@ -25,6 +25,7 @@ FRONTEND_MODULES = (
     "c300x-card-media.js",
     "c300x-card-template.js",
     "c300x-entity-resolver.js",
+    "c300x-equipment.js",
     "c300x-media-attach.js",
     "c300x-media-controls.js",
     "c300x-picture-controls.js",

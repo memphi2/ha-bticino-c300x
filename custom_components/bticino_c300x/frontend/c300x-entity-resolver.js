@@ -72,14 +72,21 @@ export function c300xNeedsStationChoice(hass, config) {
 }
 
 export function c300xResolveEntity(hass, config, domain, translationKey) {
+  if (config?.card_type && config.card_type !== "station") return config.entity || "";
   return config?.entity
     || c300xFirstEntity(hass, domain, translationKey, config?.entry_id || "")
     || "";
 }
 
 export function c300xCameraRole(hass, config) {
-  // Named catalog cameras are ordinary HA viewers, never station call controls.
-  if (c300xNamedCameraId(hass, config)) return "independent";
+  if (config?.card_type) {
+    if (["camera","intercom","actuator"].includes(config.card_type)) return "equipment";
+    const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
+    const key = config.card_type === "station" ? C300X_CAMERA_KEY : config.card_type === "outdoor_unit" ? "unit_camera" : "";
+    return key && c300xRegistryEntityMatches(id, hass?.entities?.[id], "camera", key) && c300xEntryId(hass, config, id)
+      ? key === C300X_CAMERA_KEY ? "media" : "unit" : "missing";
+  }
+  if (c300xNamedCameraId(hass, config)) return "equipment";
   // A native named source is not the station camera. No shared RTSP fallback.
   if (config?.source_id != null) return "native";
   const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);

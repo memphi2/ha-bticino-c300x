@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=520fb9325f319159";
+} from "./c300x-translations.js?v=f0486f2a2e23fc53";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,9 +10,12 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=520fb9325f319159";
+} from "./c300x-entity-resolver.js?v=f0486f2a2e23fc53";
 
-import { stationUnits } from "./c300x-unit-route.js?v=520fb9325f319159";
+import { stationUnits } from "./c300x-unit-route.js?v=f0486f2a2e23fc53";
+import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=f0486f2a2e23fc53";
+
+const types = ["station","outdoor_unit","camera","intercom","actuator"];
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 
@@ -83,6 +86,8 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
     );
     form.data = {
       ...this._config,
+      card_type: this._type(),
+      device_id: this._displayedDevice(),
       entity: this._displayedEntity,
       show_media_readiness: this._config.show_media_readiness !== false,
       show_door_unlock: this._config.show_door_unlock !== false,
@@ -91,7 +96,7 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
       show_picture_controls: this._config.show_picture_controls !== false,
     };
     this._displayedChoices = this._choiceKey();
-    const schemaKey = `${this._config.mode === "doorbell_call"}:${c300xLanguage(this._hass)}:${this._displayedChoices}`;
+    const schemaKey = `${this._config.card_type || ""}:${this._config.mode === "doorbell_call"}:${c300xLanguage(this._hass)}:${this._displayedChoices}`;
     if (schemaKey !== this._schemaKey) {
       this._schemaKey = schemaKey;
       form.schema = this._schema(this._config.mode === "doorbell_call");
@@ -102,6 +107,8 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
     const role = c300xCameraRole(this._hass, this._config);
     const units = this._unitOptions();
     const fields = [
+      {name:"card_type", required:true, selector:{select:{mode:"dropdown",
+        options:types.map(value => ({value,label:this._label("type_" + value)}))}}},
       {
         name: "mode",
         required: true,
@@ -126,7 +133,7 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         selector: { entity_name: {} },
         context: { entity: "entity" },
       },
-      ...(units.length > 0 || this._config.unit_id != null ? [{
+      ...(!this._config.card_type && (units.length > 0 || this._config.unit_id != null) ? [{
         name: "unit_id", selector: {select: {mode: "dropdown", options: units}},
       }] : []),
       {
@@ -171,17 +178,57 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         },
       ]),
     ];
-    if (role === "unit") {
-      return fields.filter(field => ["entity", "name", "unit_id", "show_door_unlock", "show_stair_light", "stair_light_entity"].includes(field.name));
+    if (this._equipmentEditor()) {
+      const type = this._type();
+      const picker = {name:"device_id", required:true, selector:{select:{mode:"dropdown",
+        options:this._equipmentChoices().map(({value,label}) => ({value,label}))}}};
+      return [fields[0], picker, ...fields.filter(field => (type === "camera" || type === "outdoor_unit")
+        && (field.name === "show_media_history" || type === "outdoor_unit" && (field.name === "show_door_unlock"
+          || !this._config.card_type && ["show_stair_light","stair_light_entity"].includes(field.name))))];
     }
-    if (this._config.entity && role !== "media") {
-      return fields.filter(field => ["entity", "name"].includes(field.name));
+    if (!this._config.card_type && this._config.entity && role !== "media") {
+      return fields.filter(field => ["card_type", "entity", "name"].includes(field.name));
     }
     return fields;
   }
 
   _setConfig(config) {
+    const previous = this._type();
+    if (config.card_type && config.card_type !== previous && types.includes(config.card_type)) {
+      const next = {type:this._config.type, card_type:config.card_type};
+      const entry = this._config.entry_id || c300xEntryId(this._hass, this._config, this._config.entity);
+      if (entry) next.entry_id = entry;
+      if (config.card_type === "station") next.mode = "auto";
+      this._config = next; c300xFireConfigChanged(this, next); this._render(); return;
+    }
+    if (this._equipmentEditor()) {
+      const selected = this._equipmentChoices().find(d => d.value === config.device_id);
+      if (!this._config.card_type && config.device_id === this._displayedDevice()) {
+        // Editing an old pin's display options must not migrate its saved identity.
+        const next = {...this._config};
+        for (const key of ["show_media_history","show_door_unlock","show_stair_light"]) {
+          if (config[key] === false) next[key] = false; else delete next[key];
+        }
+        if (config.stair_light_entity) next.stair_light_entity = config.stair_light_entity;
+        else delete next.stair_light_entity;
+        this._config = next; c300xFireConfigChanged(this,next); this._render(); return;
+      }
+      const next = {...this._config, card_type:previous};
+      if (selected && (!this._config.entity || config.device_id !== this._displayedDevice())) {
+        Object.assign(next, {device_id:selected.value, entity:selected.entity, entry_id:selected.entry});
+      }
+      else if (!selected && config.device_id !== this._displayedDevice()) {
+        delete next.device_id; delete next.entity;
+      }
+      for (const key of ["mode","ringback_tone","ringback_volume","unit_id","source_id"]) delete next[key];
+      for (const key of ["show_media_history","show_door_unlock"]) {
+        if (config[key] === false) next[key] = false; else delete next[key];
+      }
+      this._config = next; c300xFireConfigChanged(this, next); this._render(); return;
+    }
     const nextConfig = { ...config };
+    if (!this._config.card_type) delete nextConfig.card_type;
+    delete nextConfig.device_id;
     const modeChanged = this._config.mode !== nextConfig.mode;
     const entityChanged = (nextConfig.entity || "") !== this._displayedEntity;
     for (const [key, value] of Object.entries(nextConfig)) {
@@ -233,6 +280,8 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
   }
 
   _choiceKey() {
+    if (this._equipmentEditor()) return JSON.stringify([this._type(),this._equipmentChoices(),
+      !this._config.card_type && this._type() === "outdoor_unit" ? this._actionOptions("stair_light") : null]);
     return JSON.stringify(this._unitOptions()) + c300xCameraRole(this._hass, this._config)
       + c300xNeedsStationChoice(this._hass, this._config) + JSON.stringify(["door_unlock", "stair_light"].map(key =>
       [this._config?.[`${key}_entity`], this._actionOptions(key)]));
@@ -245,6 +294,29 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
       const attrs = this._hass.states[value].attributes;
       return {value, label: attrs?.lock_name || attrs?.friendly_name || value};
     });
+  }
+
+  _type() {
+    if (this._config?.card_type) return this._config.card_type;
+    const role = c300xCameraRole(this._hass,this._config);
+    return role === "unit" ? "outdoor_unit" : role === "equipment" ? "camera" : "station";
+  }
+
+  _equipmentEditor() { return this._type() !== "station"; }
+
+  _displayedDevice() {
+    if (this._config.device_id) return this._config.device_id;
+    if (!this._config.card_type && this._config.unit_id != null) {
+      return stationUnits(this._hass,this._config).find(u => u.unit === this._config.unit_id)?.device || "";
+    }
+    return this._hass.entities?.[this._config.entity]?.device_id || "";
+  }
+
+  _equipmentChoices() {
+    const type = this._type(), h = this._hass;
+    const registry = this._equipmentRegistry ||= new EquipmentRegistry();
+    registry.prepare(h, equipmentIds(h, type, {entry_id:this._config.entry_id}), () => { if (this.isConnected !== false) this._render(); });
+    return equipmentChoices(h, type, registry, this._config.entry_id);
   }
 
   _unitOptions() {

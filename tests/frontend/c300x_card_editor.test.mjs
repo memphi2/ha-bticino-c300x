@@ -225,6 +225,43 @@ function threeCameraHass() {
   return hass;
 }
 
+test("equipment editors pick a device by role, address and station, never a presumed camera", async () => {
+  installCustomElementStubs();
+  const {editor,form,change,events} = createEditor(await importEditorModule());
+  const h = threeCameraHass();
+  const row = (parent, address) => {
+    const station = "c300x-" + parent, id = "sensor." + parent + address, child = parent + address;
+    Object.assign(h.devices[parent], {identifiers:[["bticino_c300x",station]],name:"Station "+parent});
+    h.devices[child] = {config_entries:["entry-"+parent], via_device_id:parent, name:"Same name",
+      identifiers:[["bticino_c300x",station+":accessory:external_intercom:"+address]]};
+    h.entities[id] = {entity_id:id,device_id:child,platform:"bticino_c300x",config_entry_id:"entry-"+parent,
+      translation_key:"bus_address",unique_id:station+"_accessory_external_intercom_"+address+"_bus_address"};
+    h.states[id] = {state:address,attributes:{}};
+  };
+  row("a","13"); row("a","14"); row("b","13"); editor.hass = h;
+  const field = name => form.schema.find(f => f.name === name);
+  assert.deepEqual(field("card_type").selector.select.options.map(o=>o.value), ["station","outdoor_unit","camera","intercom","actuator"]);
+  assert.deepEqual(field("mode").selector.select.options.map(o=>o.value), ["auto","doorbell_call","home_call"]);
+  change({...form.data,card_type:"intercom"});
+  assert.equal(field("entity"), undefined); assert.equal(field("mode"), undefined);
+  assert.equal(form.data.device_id, "");
+  assert.deepEqual(field("device_id").selector.select.options.map(o=>o.label),
+    ["Same name / 13 / Station a","Same name / 13 / Station b","Same name / 14 / Station a"]);
+  change({...form.data,device_id:"b13"});
+  assert.deepEqual(Object.fromEntries(Object.entries(events.at(-1).detail.config).filter(([,v])=>v!==undefined)),
+    {card_type:"intercom",device_id:"b13",entity:"sensor.b13",entry_id:"entry-b"});
+  editor.setConfig({card_type:"intercom",entity:"sensor.a13",entry_id:"entry-a"});
+  assert.equal(form.data.device_id,"a13");
+  assert.equal(field("device_id").selector.select.options.length,2);
+  change({...form.data,card_type:"camera"});
+  assert.equal(field("device_id").selector.select.options.length,0);
+  assert.equal(field("entity"),undefined);
+  assert.equal(form.data.device_id,"");
+  change({...form.data,card_type:"station"});
+  assert.equal(field("entity").selector.entity.domain,"camera");
+  assert.equal(field("mode").selector.select.options.length,3);
+});
+
 test("unit camera editor offers its named station light, not arbitrary or foreign buttons", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();
@@ -280,7 +317,8 @@ test("entrance picker waits for a station choice and then only lists its own uni
   assert.equal(pinned.entry_id, "entry-a");
   editor.setConfig(pinned);
   assert.equal(form.schema.some(f => f.name === "ringback_tone"), false);
-  change({...form.data, entity: "camera.b"});
+  assert.equal(form.schema.some(f => f.name === "entity"), false);
+  change({...form.data, card_type: "station"});
   assert.equal(events.at(-1).detail.config.unit_id, undefined);
 });
 

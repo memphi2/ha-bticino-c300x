@@ -168,7 +168,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           background: color-mix(in srgb, var(--primary-color) 18%, transparent);
         }
         .home-action.hidden,
-        .device-action.hidden,
+        .device-action.hidden, .details-action[hidden], .row-action[hidden],
         .device-actions.hidden {
           display: none;
         }
@@ -418,6 +418,9 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
         </div>
         <div class="body">
           <div class="row-actions">
+            <button class="device-action details-action" type="button" disabled hidden>
+              <ha-icon icon="mdi:information-outline"></ha-icon>
+            </button>
             <button class="row-action" type="button">
               <ha-icon class="action-icon" icon="mdi:phone"></ha-icon>
             </button>

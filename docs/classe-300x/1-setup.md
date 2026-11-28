@@ -180,7 +180,7 @@ everything later, see
 
 ## Firmware 3.0.6
 
-Everything works as on `1.7.x` and `2.0.2`, with these differences:
+Use the same setup steps as for `1.7.x` and `2.0.2`. On this firmware:
 
 - The camera sends only its low-resolution stream. There is no **Camera
   resolution** select and no 960x576 picture.

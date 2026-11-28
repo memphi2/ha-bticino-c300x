@@ -51,6 +51,10 @@ def test_setup_registers_configured_hardware_not_virtual_functions(tmp_path):
                 response.update(partial=True, items=[])
                 await manager.async_forward_platforms()
                 assert devices.async_get(garden.id) is not None
+                from custom_components.bticino_c300x.inventory_devices import registered_device_info
+
+                assert registered_device_info(entry, "tvcc", "44") is None
+                assert registered_device_info(entry, "tvcc", "44", unique_id="new_button") is None
                 del response["partial"]
                 await manager.async_forward_platforms()
                 assert devices.async_get(garden.id) is not None

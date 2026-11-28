@@ -32,11 +32,13 @@ else:
     from homeassistant.helpers.entity import DeviceInfo
 
 def registered_device_info(
-    entry: BticinoC300XConfigEntry, kind: str, address: str,
+    entry: BticinoC300XConfigEntry, kind: str, address: str, *, unique_id: str | None = None,
 ) -> DeviceInfo | None:
-    if (kind, address) not in getattr(entry.runtime_data, "inventory_devices", ()):
-        return None
-    return DeviceInfo(identifiers={accessory_identifier(entry, kind, address)})
+    runtime = entry.runtime_data
+    if ((kind, address) in getattr(runtime, "inventory_devices", ())
+            or (unique_id and (kind, address, unique_id) in getattr(runtime, "saved_inventory_bindings", ()))):
+        return DeviceInfo(identifiers={accessory_identifier(entry, kind, address)})
+    return None
 
 
 def _model_id(row: Row) -> str:
@@ -56,7 +58,16 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
         for domain, value in device.identifiers if domain == DOMAIN and value.startswith(prefix)
         for kind, sep, address in (value[len(prefix):].partition(":"),) if sep
     }
-    runtime.inventory_devices = set(existing)
+    # An old device is not a new grant. During an outage retain only links
+    # already made for that precise HA entity (including user-disabled ones).
+    entities = er.async_get(hass)
+    runtime.inventory_devices = set()
+    runtime.saved_inventory_bindings = {
+        (kind, address, member.unique_id)
+        for (kind, address), device in existing.items()
+        for member in er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
+        if member.platform == DOMAIN and member.config_entry_id == entry.entry_id
+    }
     runtime.absent_inventory_identifiers = set()
     if not runtime.connection_state.available:
         return
@@ -70,6 +81,7 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
             or any(row.class_id is None for row in snapshot.configured)
             or entry.runtime_data is not runtime):
         return
+    runtime.saved_inventory_bindings.clear()
     units = [row for row in snapshot.configured
              if row.kind == "outdoor_unit" and row.class_id is not None and row.address]
     unit_counts = Counter(row.address for row in units)
@@ -94,7 +106,6 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
                 via_device_id=station.id, name=row.name or f"{model} {row.address}",
                 model=f"{model} (Bus {row.address})", model_id=_model_id(row),
             )
-    entities = er.async_get(hass)
     for key in existing.keys() - counts.keys():
         device = existing[key]
         runtime.absent_inventory_identifiers.add(accessory_identifier(entry, *key))

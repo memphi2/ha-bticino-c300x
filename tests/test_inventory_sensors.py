@@ -126,3 +126,71 @@ def test_ha_attaches_localized_diagnostic_without_poll_or_connection_writes(tmp_
             await hass.async_stop(force=True)
 
     asyncio.run(run())
+
+
+def test_partial_inventory_restores_only_the_address_entity_previously_on_its_device(tmp_path):
+    from unittest.mock import AsyncMock
+
+    from custom_components.bticino_c300x.inventory_devices import (
+        async_register_inventory_devices,
+        registered_device_info,
+    )
+    from custom_components.bticino_c300x.inventory_sensors import (
+        inventory_address_sensors,
+    )
+    from tests.test_identity_migration_registries import OLD, _entry, _hass
+
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            entry = _entry(hass, {CONF_STATION_ID: OLD}, 2)
+            rows = [
+                {"type": k, "class_id": c, "name": k, "address": a}
+                for k, c, a in (
+                    ("external_intercom", 10053, "13"), ("tvcc", 10061, "41"),
+                    ("vde_camera", 10051, "41"), ("light", 2003, "01#2"),
+                )
+            ]
+            inventory = {"ok": True, "archive": "ok", "partial": False, "truncated": False, "items": rows}
+            read = AsyncMock(return_value=inventory)
+            entry.runtime_data = SimpleNamespace(
+                api=SimpleNamespace(async_station_inventory=read),
+                connection_state=SimpleNamespace(available=True),
+            )
+            await async_register_inventory_devices(hass, entry)
+            devices = dr.async_get(hass)
+            entities = er.async_get(hass)
+            good = f"{OLD}_accessory_external_intercom_13_bus_address"
+            for kind, address, domain, unique_id in (
+                ("external_intercom", "13", "sensor", good),
+                ("tvcc", "41", "camera", f"{OLD}_camera_tvcc_41"),
+                ("tvcc", "41", "sensor", f"{OLD}_accessory_tvcc_44_bus_address"),
+                ("vde_camera", "41", "sensor", f"{OLD}_accessory_tvcc_41_bus_address"),
+                ("vde_camera", "41", "sensor", "another-station_accessory_vde_camera_41_bus_address"),
+            ):
+                device = devices.async_get_device_by_identifier(
+                    (DOMAIN, f"{OLD}:accessory:{kind}:{address}"), entry.entry_id
+                )
+                entities.async_get_or_create(
+                    domain, DOMAIN, unique_id, config_entry=entry, device_id=device.id
+                )
+            for archive, partial in (("missing", False), ("ok", True)):
+                read.return_value = {**inventory, "archive": archive, "partial": partial, "items": []}
+                await async_register_inventory_devices(hass, entry)
+                [restored] = inventory_address_sensors(entry)
+                assert (restored.unique_id, restored.native_value, restored.icon) == (
+                    good, "13", "mdi:phone-classic"
+                )
+                assert restored.device_info == DeviceInfo(
+                    identifiers={(DOMAIN, f"{OLD}:accessory:external_intercom:13")}
+                )
+                assert not entry.runtime_data.inventory_devices
+                assert registered_device_info(entry, "external_intercom", "13", unique_id="new_action") is None
+            # A complete archive that no longer lists this intercom revokes the binding.
+            read.return_value = {**inventory, "items": []}
+            await async_register_inventory_devices(hass, entry)
+            assert inventory_address_sensors(entry) == []
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())

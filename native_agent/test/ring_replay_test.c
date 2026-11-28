@@ -1941,7 +1941,9 @@ static void scoped_auth(void) {
 
 static int scoped_open(const char *path) {
     int fd = rtsp_open();
-    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+    int code = rtsp_request(fd, "DESCRIBE", path, "");
+    if (code != 200) fprintf(stderr, "DESCRIBE %s: %d\n", path, code);
+    assert(code == 200);
     char track[128];
     snprintf(track, sizeof(track), "%s/streamid=1", path);
     assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
@@ -1981,6 +1983,17 @@ static void expect_video(int fd, unsigned char value) {
     assert(frame[0] == '$' && frame[1] == 4 && frame[3] == 14 && frame[5] == (0x80|96) && frame[17] == value);
 }
 
+/* These cases have exactly one client before the handoff. A revoked slot
+ * no longer counts as a viewer, but still excludes another scoped client
+ * until the RTSP worker unregisters it and reports the disconnect. */
+static void wait_first_disconnect(void) {
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&disconnected)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(1000);
+    }
+}
+
 static void scoped_ring_talkback(void) {
     const char *path = "/cameras/tvcc_21_2/video";
     atomic_store(&station_busy, 0);
@@ -2000,11 +2013,7 @@ static void scoped_ring_talkback(void) {
     assert(atomic_load(&talkback_port) > 0 && atomic_load(&hold_play) == 2);
     atomic_store(&hold_play, 0);
     wait_byes(1);
-    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
-    while (!atomic_load(&disconnected)) {
-        assert(__real_c300x_monotonic_ms() < deadline);
-        usleep(1000);
-    }
+    wait_first_disconnect();
     int preview = rtsp_open();
     int describe_code = rtsp_request(preview, "DESCRIBE", "/doorbell-video", "");
     if (describe_code != 200) fprintf(stderr, "preview DESCRIBE: %d\n", describe_code);
@@ -2017,7 +2026,7 @@ static void scoped_ring_talkback(void) {
     unsigned char packet[25] = {0x80, 0x80};
     local.sin_port = htons((uint16_t)atomic_load(&talkback_port));
     assert(sendto(mic, packet, sizeof(packet), 0, (struct sockaddr *)&local, sizeof(local)) == sizeof(packet));
-    deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
     for (;;) {
         struct pollfd pollfd = {.fd=mic, .events=POLLIN};
         assert(poll(&pollfd, 1, WAIT_MS) > 0);
@@ -2069,11 +2078,7 @@ static void scoped_ring_preemption(bool registered) {
     } else {
         atomic_store(&hold_register, 0);
     }
-    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
-    while (!atomic_load(&disconnected)) {
-        assert(__real_c300x_monotonic_ms() < deadline);
-        usleep(1000);
-    }
+    wait_first_disconnect();
     assert(atomic_load(&ondemand_invites) == (int)registered);
     assert(atomic_load(&station_byes) == (int)registered);
     char byte;
@@ -2139,6 +2144,7 @@ static void scoped_live(int named) {
     close(fd);
     if (!named) {
         const char *front = "/outdoor-units/20/video";
+        wait_first_disconnect();
         fd = scoped_open(front);
         assert(rtsp_request(fd, "PLAY", front, "") == 200);
         assert(rtsp_request(fd, "GET_PARAMETER", front, "") == 200);

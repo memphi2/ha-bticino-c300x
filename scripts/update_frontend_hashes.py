@@ -18,6 +18,7 @@ FRONTEND_BUNDLE_PLACEHOLDER = "?v=__C300X_FRONTEND_BUNDLE__"
 FRONTEND_MODULES = (
     "c300x-doorbell-call-card.js",
     "c300x-doorbell-call-card-metadata.js",
+    "c300x-camera-observations.js",
     "c300x-card-actions.js",
     "c300x-card-editor.js",
     "c300x-card-lifecycle.js",

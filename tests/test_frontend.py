@@ -46,6 +46,7 @@ MANIFEST_SOURCE = Path("custom_components/bticino_c300x/manifest.json")
 FRONTEND_MODULE_SOURCES = (
     CARD_SOURCE,
     CARD_METADATA_SOURCE,
+    FRONTEND_DIR / "c300x-camera-observations.js",
     CARD_ACTIONS_SOURCE,
     CARD_EDITOR_SOURCE,
     CARD_LIFECYCLE_SOURCE,

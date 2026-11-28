@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=dc563a9e5a343eb0";
+} from "./c300x-entity-resolver.js?v=46545a73d325a1da";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -56,6 +56,14 @@ export function stationUnits(hass, config) {
   return fixedUnits(stationCameras(hass, config)?.fixed || [], id => hass.states?.[id]);
 }
 
+export function stationPosterAllowed(card, role) {
+  const entity = card._cameraEntity();
+  if (role !== "media" || card._isHomeCallMode() || card._hass?.connected === false || !available(entity)) return false;
+  const a = entity.attributes || {};
+  return !a.call_id && !a.call_kind && !a.call_state && !a.call_unit && !a.call_attribution
+    && a.media_state === "idle" && !a.external_media_active;
+}
+
 export function archiveScope(card, role, route) {
   const h = card._hass, config = card._config;
   if (!h || h.connected === false || !card._entryId() || card._isHomeCallMode()) return null;
@@ -70,8 +78,7 @@ export function archiveScope(card, role, route) {
     && a.call_attribution === "caller_frame"
     && (a.call_kind === "ring" && ["ringing", "answered"].includes(a.call_state)
       || a.call_kind === "view" && a.call_state === "viewing");
-  const idle = !a.call_id && !a.call_kind && !a.call_state && !a.call_unit && !a.call_attribution
-    && a.media_state === "idle" && !a.external_media_active;
+  const idle = stationPosterAllowed(card, role);
   const unit = exact ? a.call_unit : idle ? a.default_unit : null;
   if (!validUnit(unit)) return null;
   const cameras = stationCameras(h, {...config, entity: card._resolvedCameraEntityId()});

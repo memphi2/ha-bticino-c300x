@@ -1330,7 +1330,7 @@ test("snapshot preview has an accessible timestamp without an overlay and hides 
   }
 });
 
-test("reattaching an idle card reloads its cancelled archive without starting video", async () => {
+test("reattaching an idle station card reloads its cancelled preview without starting video", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?snapshot-reattach");
   const card = new (registry.get("c300x-doorbell-call-card"))();
@@ -1356,7 +1356,7 @@ test("reattaching an idle card reloads its cancelled archive without starting vi
     hass.devices = Object.fromEntries(Object.entries(hass.devices).map(([id, value]) => [id, {...value, config_entry_id: "entry-2"}]));
     card.hass = hass;
     assert.equal(requests.length, 3);
-    assert.match(requests[2].url, /\/entry-2\?unit_id=20$/);
+    assert.equal(requests[2].url, "/api/bticino_c300x/snapshots/entry-2/latest");
     assert.equal(requests[1].signal.aborted, true);
     assert.equal(card._webrtc.running, false);
   } finally {

@@ -12,8 +12,9 @@ BRIDGE_SOURCES = [
     "device_file", "media_audio", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io",
     "media_sip_dialog", "media_base64",
     "media_session_guard", "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711",
-    "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "media_unit", "station_archive",
-    "media_scoped", "media_scoped_setup", "media_scoped_delivery", "outdoor_units", "camera_catalog", "firmware_version",
+    "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "media_unit", "station_archive", "archive_xml",
+    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery",
+    "outdoor_units", "camera_catalog", "firmware_version",
 ]
 CACHE_CASES = [
     "late_join", "cap", "age", "station_group", "stale", "restart", "resume", "loss", "slow", "slow_burst", "two_sources", "malformed",

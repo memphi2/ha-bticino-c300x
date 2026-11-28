@@ -122,11 +122,13 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     return 1;
 }
 
-int c300x_scoped_request(struct c300x_scoped_view *v, const struct c300x_config *config,
+int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
                          struct c300x_rtsp_writer *writer, int fd, const char *method,
                          const char *uri, const char *cseq, const char *transport,
-                         int (*play)(struct c300x_scoped_view *, int))
+                         int (*play)(struct c300x_scoped_view *, int, char *))
 {
+    const struct c300x_config *config = bridge->config;
+    char reason[C300X_SCOPED_REASON_LEN] = "scoped_invalid_play";
     const char *path = c300x_scoped_path(uri);
     char headers[768] = "", target[C300X_MEDIA_TARGET_LEN];
     const char *sdp = NULL;
@@ -152,9 +154,10 @@ int c300x_scoped_request(struct c300x_scoped_view *v, const struct c300x_config 
             }
         } else if (aggregate && v->setup) {
             snprintf(headers, sizeof(headers), "Session: u%lu\r\n", v->owner);
-            if (!strcmp(method, "PLAY") && !v->playing && resolve(config, v->path, target)
-                && !strcmp(target, v->target)) {
-                code = play(v, fd) ? 200 : 503;
+            if (!strcmp(method, "PLAY") && !v->playing) {
+                if (resolve(config, v->path, target) && !strcmp(target, v->target))
+                    code = play(v, fd, reason) ? 200 : 503;
+                else strcpy(reason, "scoped_source_unavailable");
             } else if (!strcmp(method, "GET_PARAMETER")) code = 200;
             else if (!strcmp(method, "TEARDOWN")) {
                 c300x_rtsp_writer_end_media(writer);
@@ -163,6 +166,7 @@ int c300x_scoped_request(struct c300x_scoped_view *v, const struct c300x_config 
             }
         }
     }
+    if (code != 200 && !strcmp(method, "PLAY")) rtsp_note_play_failure(bridge, reason);
     send_rtsp_response(writer, fd, code, cseq, headers, sdp);
     return code == 200 && !done;
 }

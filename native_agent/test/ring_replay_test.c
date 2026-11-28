@@ -215,8 +215,10 @@ void __wrap_c300x_video_bridge_client_disconnected(struct c300x_video *video) {
 }
 void __real_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int status, const char *cseq,
                                const char *headers, const char *body);
+static atomic_int attempted_503;
 void __wrap_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int status, const char *cseq,
                                const char *headers, const char *body) {
+    if (status == 503) atomic_fetch_add(&attempted_503, 1);
     __real_send_rtsp_response(writer, fd, status, cseq, headers, body);
     int armed = 1;
     if (status != 200 || headers == NULL || (!strstr(headers, "RTP-Info:") && strncmp(headers, "Session: u", 10))
@@ -266,6 +268,7 @@ static atomic_int station_key;
 enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY };
 static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
+static atomic_bool refuse_register, provisional_only, withhold_video;
 static void check_scoped_offer(const char *request) {
     const char *audio = strstr(request, "\r\nm=audio ");
     const char *video = strstr(request, "\r\nm=video ");
@@ -335,6 +338,10 @@ static void *station_connection(void *arg) {
                 ring = true;
                 atomic_store(&ring_fd, fd);
             }
+            if (!ring_register && atomic_load(&refuse_register)) {
+                reply(fd, message, 403, "Private station detail", NULL);
+                continue;
+            }
             reply(fd, message, 200, "Registration successful", NULL);
         } else if (strncmp(message, "INVITE ", 7) == 0) {
             char devaddr[32], entry[40];
@@ -345,6 +352,10 @@ static void *station_connection(void *arg) {
             if (atomic_exchange(&end_before_486, 0)) {
                 bus("*8*3#1#4*411##");
                 usleep(100000);
+            }
+            if (atomic_load(&provisional_only)) {
+                reply(fd, message, 180, "Ringing", NULL);
+                break;
             }
             if (atomic_load(&station_busy)) reply(fd, message, 486, "Busy here", NULL);
             else if (strstr(message, " RTP/SAVP 98\r\n")) {
@@ -392,7 +403,7 @@ static void *station_connection(void *arg) {
                     check_scoped_offer(message);
                 }
                 reply(fd, message, 200, "Ok", sdp);
-                send_video(port, 98, 1);
+                if (!atomic_load(&withhold_video)) send_video(port, 98, 1);
             } else reply(fd, message, 200, "Ok", station_sdp);
         } else if (rejecting) {
             const char *method = cleanup_step == 0 ? "ACK " : "BYE ";
@@ -1933,12 +1944,22 @@ static void scoped_auth(void) {
     assert(rtsp_request(fd, "DESCRIBE", path, "") == 401);
     assert(rtsp_request(fd, "DESCRIBE", path, auth) == 200);
     assert(rtsp_request(fd, "PLAY", path, "") == 401);
+    struct c300x_video_status s;
+    status(&s);
+    assert(!s.rtsp_play_requests && !s.rtsp_play_failures);
+    int second = rtsp_open();
+    assert(rtsp_request(second, "PLAY", path, auth) == 453);
+    close(second);
+    status(&s);
+    assert(s.rtsp_play_requests == 1 && s.rtsp_play_failures == 1 && !strcmp(s.last_rtsp_reject_reason, "scoped_busy"));
     assert(rtsp_request(fd, "PLAY", "/doorbell-video", auth) == 404);
     close(fd);
     wait_clients(0);
     fd = rtsp_open();
     assert(rtsp_request(fd, "DESCRIBE", "/doorbell-video", auth) == 200);
     assert(rtsp_request(fd, "PLAY", path, auth) == 404);
+    status(&s);
+    assert(s.rtsp_play_requests == 3 && s.rtsp_play_failures == 3 && !strcmp(s.last_rtsp_reject_reason, "scoped_invalid_play"));
     close(fd);
 }
 
@@ -1953,6 +1974,13 @@ static int scoped_open(const char *path) {
     return fd;
 }
 
+static void expect_play_failure(const char *reason) {
+    struct c300x_video_status s;
+    status(&s);
+    assert(s.rtsp_play_requests == 1 && s.rtsp_play_failures == 1);
+    assert(!strcmp(s.last_rtsp_reject_reason, reason));
+}
+
 static void scoped_disappears(void) {
     const char *path = "/cameras/tvcc_21_2/video";
     int fd = scoped_open(path);
@@ -1960,6 +1988,7 @@ static void scoped_disappears(void) {
     assert(rtsp_request(fd, "PLAY", path, "") == 404);
     close(fd);
     wait_clients(0);
+    expect_play_failure("scoped_source_unavailable");
     fd = rtsp_open();
     assert(rtsp_request(fd, "DESCRIBE", path, "") == 404);
     close(fd);
@@ -1978,6 +2007,7 @@ static void scoped_reject_answer(int kind) {
         assert(__real_c300x_monotonic_ms() < deadline);
         usleep(5000);
     }
+    expect_play_failure("scoped_sdp_unusable");
 }
 
 static void expect_video(int fd, unsigned char value) {
@@ -1995,6 +2025,39 @@ static void wait_first_disconnect(void) {
         assert(__real_c300x_monotonic_ms() < deadline);
         usleep(1000);
     }
+}
+
+static void scoped_failed_play(const char *reason) {
+    const char *path = "/outdoor-units/20/video";
+    atomic_store(&station_busy, !strcmp(reason, "scoped_sip_answer_486"));
+    atomic_store(&refuse_register, !strcmp(reason, "scoped_sip_register_403"));
+    atomic_store(&provisional_only, !strcmp(reason, "scoped_sip_answer_timeout"));
+    atomic_store(&withhold_video, !strcmp(reason, "scoped_video_timeout"));
+    int fd = scoped_open(path);
+    if (!strcmp(reason, "scoped_generation_revoked")) {
+        atomic_store(&hold_register, 1);
+        const char play[] = "PLAY /outdoor-units/20/video RTSP/1.0\r\nCSeq: 3\r\n\r\n";
+        assert(c300x_media_sip_send_all(fd, play, sizeof(play)-1) > 0);
+        long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+        while (atomic_load(&hold_register) != 2) {
+            assert(__real_c300x_monotonic_ms() < deadline);
+            usleep(1000);
+        }
+        bus("*8*1#5#4#21*11##");
+        wait_first_disconnect();
+        atomic_store(&hold_register, 0);
+        char byte;
+        assert(recv(fd, &byte, 1, 0) == 0);
+    } else {
+        if (!strcmp(reason, "scoped_busy")) c300x_media_scoped_call_state(true, false);
+        int code = rtsp_request(fd, "PLAY", path, "");
+        /* Rollback of an established dialog can close the socket before the response. */
+        assert(code == 503 || (code == -1 && atomic_load(&withhold_video)));
+    }
+    close(fd);
+    wait_first_disconnect();
+    assert(atomic_load(&attempted_503) == 1);
+    expect_play_failure(reason);
 }
 
 static void scoped_ring_talkback(void) {
@@ -2113,6 +2176,9 @@ static void scoped_live(int named) {
     /* PLAY sends 200 before marking the slot played. Synchronize before
      * injecting our only valid packet, unlike a continuously sending peer. */
     assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+    struct c300x_video_status s;
+    status(&s);
+    assert(s.rtsp_play_requests == 1 && !s.rtsp_play_failures);
     expect_log(named == 2 ? "I24" : named ? "I21#2T" : "I21");
     int port = atomic_load(&scoped_port);
     send_video(port, 98, 0xee); /* Auth failure in injected SRTP provider. */
@@ -2266,6 +2332,10 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (strcmp(argv[1], "scoped_video_timeout") == 0 || strcmp(argv[1], "scoped_generation_revoked") == 0
+        || strcmp(argv[1], "scoped_sip_register_403") == 0 || strcmp(argv[1], "scoped_sip_answer_486") == 0
+        || strcmp(argv[1], "scoped_sip_answer_timeout") == 0 || strcmp(argv[1], "scoped_busy") == 0)
+        scoped_failed_play(argv[1]);
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
     else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);
     else if (strcmp(argv[1], "scoped_bus_switch") == 0) scoped_live(3);

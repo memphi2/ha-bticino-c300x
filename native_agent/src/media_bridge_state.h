@@ -168,6 +168,9 @@ typedef struct {
 void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len);
 void revoke_scoped_locked(media_bridge_t *bridge);
+void rtsp_note_play_failure(media_bridge_t *bridge, const char *reason);
+void rtsp_note_describe_reject(media_bridge_t *bridge, const char *reason);
+void rtsp_note_reject_reason(media_bridge_t *bridge, const char *reason);
 bool scoped_register(media_bridge_t *bridge, unsigned long generation, int fd, const char *request,
                      char *response, size_t response_len);
 bool scoped_invite(media_bridge_t *bridge, unsigned long generation, int fd, const char *request);

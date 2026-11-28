@@ -323,44 +323,6 @@ static void rtsp_note_request(media_bridge_t *bridge, const char *method) {
     pthread_mutex_unlock(&bridge->mutex);
 }
 
-/* Record why a request was turned away without touching a request counter --
- * used where an existing counter already covers the event, so the reason still
- * reaches diagnostics instead of the client just seeing a closed socket. */
-static void rtsp_note_reject_reason(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
-static void rtsp_note_describe_reject(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    bridge->rtsp_rejected_describes++;
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
-static void rtsp_note_play_failure(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    bridge->rtsp_play_failures++;
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
 static bool unregister_rtsp_client_locked(
     media_bridge_t *bridge,
     int slot_index,
@@ -3704,7 +3666,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         }
     }
     if (status < 200 || status >= 300) {
-        if (status > 0) {
+        if (status > 0 && (!scoped || status >= 300)) {
             snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail),
                      "answer_%d", status);
         } else {
@@ -3719,6 +3681,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
         && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw));
     if (!scoped && !usable_sdp) goto discard_setup;
+    if (!usable_sdp) strcpy(bridge->ondemand_sip_fail, "sdp_unusable");
 
     char to_header[512];
     char contact_header[512];
@@ -5421,7 +5384,7 @@ static void scoped_stop_locked(void) {
 
 /* The registration owns one SIP dialog. Never join or retarget another
  * dialog, open the station-wide relay, or hand this socket to a ring. */
-static int scoped_play(struct c300x_scoped_view *v, int fd) {
+static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     media_bridge_t *b = &g_bridge;
     char where[C300X_MEDIA_DEVADDR_LEN];
     int tvcc = c300x_media_target_decode(v->target, where, sizeof(where));
@@ -5444,13 +5407,15 @@ static int scoped_play(struct c300x_scoped_view *v, int fd) {
         b->relay_stop = false;
         b->ondemand_video_seen = false;
         c300x_media_session_guard_clear(&b->ondemand_guard);
+    } else {
+        strcpy(reason, b->media_generation != v->generation ? "scoped_generation_revoked" : "scoped_busy");
     }
     pthread_mutex_unlock(&b->mutex);
     if (ok) {
         c300x_video_bridge_media_starting(b->video);
         ondemand_video_wait_t wait = {b, v->generation};
-        ok = send_sip_setup(b, v->generation, where, tvcc)
-            && wait_for_ondemand_video(&wait, 3000) == 1;
+        bool sip = send_sip_setup(b, v->generation, where, tvcc);
+        ok = sip && wait_for_ondemand_video(&wait, 3000) == 1;
         pthread_mutex_lock(&b->mutex);
         ok = ok && !b->relay_stop && !b->ring_call_active && b->media_generation == v->generation;
         if (ok) {
@@ -5458,6 +5423,13 @@ static int scoped_play(struct c300x_scoped_view *v, int fd) {
             b->media_starting = false;
             b->picture_session++;
             snprintf(b->source_id, sizeof(b->source_id), "%s", strchr(v->target, '_') ? v->target : "");
+        } else if (b->media_generation != v->generation || b->relay_stop || b->ring_call_active) {
+            strcpy(reason, "scoped_generation_revoked");
+        } else if (!sip && strcmp(b->ondemand_sip_fail, "sdp_unusable")) {
+            snprintf(reason, C300X_SCOPED_REASON_LEN, "scoped_sip_%.*s",
+                     (int)sizeof(b->ondemand_sip_fail) - 1, b->ondemand_sip_fail);
+        } else {
+            strcpy(reason, sip ? "scoped_video_timeout" : "scoped_sdp_unusable");
         }
         pthread_mutex_unlock(&b->mutex);
         if (ok) c300x_video_bridge_media_started(b->video, false);
@@ -5572,7 +5544,10 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         }
         ever_authenticated = true;
         const char *bound = c300x_scoped_path(uri);
+        bool scoped_play_request = (bound || scoped.owner) && !strcmp(method, "PLAY");
+        if (scoped_play_request) rtsp_note_request(&g_bridge, method);
         if (bound && (teardown_seen || (slot_index >= 0 && !scoped.owner))) {
+            if (scoped_play_request) rtsp_note_play_failure(&g_bridge, "scoped_invalid_play");
             send_rtsp_response(writer, fd, 404, cseq, NULL, NULL);
             break;
         }
@@ -5595,6 +5570,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             }
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!accepted) {
+                if (scoped_play_request) rtsp_note_play_failure(&g_bridge, "scoped_busy");
                 send_rtsp_response(writer, fd, 453, cseq, NULL, NULL);
                 break;
             }
@@ -5607,8 +5583,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         }
         c300x_media_sip_header_value(request, "Transport:", transport, sizeof(transport));
         if (scoped.owner) {
-            rtsp_note_request(&g_bridge, method);
-            if (!c300x_scoped_request(&scoped, g_bridge.config, writer, fd, method, uri, cseq, transport, scoped_play)) break;
+            if (!scoped_play_request) rtsp_note_request(&g_bridge, method);
+            if (!c300x_scoped_request(&scoped, &g_bridge, writer, fd, method, uri, cseq, transport, scoped_play)) break;
             if (scoped.playing && !playing) {
                 pthread_mutex_lock(&g_bridge.mutex);
                 rtsp_client_slot_t *s = rtsp_client_slot_for_fd_locked(&g_bridge, slot_index, fd);

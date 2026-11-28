@@ -1310,6 +1310,15 @@ client receives only video authenticated for its own SIP session, not
 packets from the shared relay or a previous viewer's keyframe cache.
 The scoped client releases its own session on teardown or disconnect.
 
+For a refused authenticated PLAY, check `bridge.rtsp_play_failures` and
+`bridge.last_rtsp_reject_reason` in `GET /api/v1/video/doorbell`.
+`scoped_busy` means local admission failed; `scoped_sip_register_403` and
+`scoped_sip_answer_486` are examples of numeric SIP refusals.
+`scoped_sdp_unusable` means the accepted dialog had no usable negotiated media.
+`scoped_video_timeout` means no eligible authenticated source video arrived
+before the deadline; `scoped_generation_revoked` means the view lost ownership
+during admission or setup. The reason describes the last rejection, not a history.
+
 ### `POST /api/v1/video/doorbell/actions/stop`
 
 Authentication: normal API token.

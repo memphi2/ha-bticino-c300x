@@ -486,18 +486,18 @@ def test_a_clip_stays_with_its_visit_when_the_visitor_rings_again_during_it(tmp_
 def test_a_later_caller_frame_moves_the_visit_to_its_unit(tmp_path, monkeypatch):
     _, journal = fixture(tmp_path, monkeypatch)
 
-    def call_event(kind, sequence, unit):
-        item = event(kind, sequence)
+    def call_event(kind, sequence, unit, attribution):
+        item = event(kind, sequence, call_id="0badc0de-1", unit=unit, press_seq=1, attribution=attribution)
         item.data.update({"call_id": "0badc0de-1", "unit": unit})
         return item
 
-    journal.event(call_event("doorbell_pressed", 1, None))
-    journal.event(call_event("call_caller_identified", 2, "20"))
-    assert [item["unit"] for item in journal.items()] == ["20"]
+    journal.event(call_event("doorbell_pressed", 1, None, "pending"))
+    journal.event(call_event("call_caller_identified", 2, "20", "default_fallback"))
+    assert [item["unit"] for item in journal.items()] == [None]
     # No caller frame within 1 s took the default unit; the late frame names the caller.
-    journal.event(call_event("call_caller_identified", 3, "21"))
+    journal.event(call_event("call_caller_identified", 3, "21", "caller_frame"))
     assert [item["unit"] for item in journal.items()] == ["21"]
-    journal.event(call_event("call_caller_identified", 4, None))
+    journal.event(call_event("call_caller_identified", 4, None, "caller_frame"))
     assert [item["unit"] for item in journal.items()] == ["21"]
 
 

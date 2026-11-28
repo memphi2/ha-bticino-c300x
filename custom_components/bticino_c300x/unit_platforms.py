@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import time
 from collections.abc import Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
@@ -23,9 +24,12 @@ from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
+from .capture_history import CLOCK_TOLERANCE
 from .config_snapshots import snapshot_options
 from .const import SIGNAL_AGENT_INFO_CHANGED
 from .entry_types import BticinoC300XConfigEntry
+from .scoped_media_index import scoped_media_items
+from .snapshot_identity import read_snapshot, valid_snapshot
 from .unit_entity import C300XUnitEntity
 
 CALL_STATES = ["idle", "ringing", "answered", "viewing"]
@@ -270,7 +274,7 @@ class C300XUnitLastVisitorImage(C300XUnitEntity, ImageEntity):
     def __init__(self, hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit: OutdoorUnit) -> None:
         ImageEntity.__init__(self, hass)
         C300XUnitEntity.__init__(self, entry, unit, "last_visitor")
-        self._visit_at: float | None = None
+        self._visitor_image: tuple[float, str, dict[str, Any]] | None = None
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
@@ -294,14 +298,15 @@ class C300XUnitLastVisitorImage(C300XUnitEntity, ImageEntity):
 
     @callback
     def _refresh(self, *, write: bool = True) -> None:
-        visit = _latest_visit(self.hass, self._entry, self.unit_id)
-        at = visit.get("at") if visit is not None else None
-        if at == self._visit_at:
+        image = _unit_image(self.hass, self._entry, self.unit_id)
+        if image == self._visitor_image:
             return
-        self._visit_at = at
-        self._attr_image_last_updated = (
-            datetime.fromtimestamp(at, UTC) if isinstance(at, (int, float)) else None
-        )
+        self._visitor_image = image
+        stamp = datetime.fromtimestamp(image[0], UTC) if image is not None else None
+        if stamp is not None and stamp == self._attr_image_last_updated:
+            # Different stored bytes can share a capture timestamp.
+            stamp += timedelta(microseconds=1)
+        self._attr_image_last_updated = stamp
         if write:
             self.async_write_ha_state()
 
@@ -309,11 +314,28 @@ class C300XUnitLastVisitorImage(C300XUnitEntity, ImageEntity):
         return await async_last_visitor_image(self.hass, self._entry, self.unit_id)
 
 
-def _latest_visit(hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit_id: str) -> dict[str, Any] | None:
+def _unit_image(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit_id: str,
+) -> tuple[float, str, dict[str, Any]] | None:
     from .visitor_journal import get_journal
 
     journal = get_journal(hass, entry.entry_id)
-    return journal.latest_unit_visit(unit_id) if journal is not None else None
+    if journal is None or journal.closed or journal.entry is not entry:
+        return None
+    journal.prune()
+    now = time.time()
+    cutoff = now - snapshot_options(entry).retention_days * 86400
+    for row in scoped_media_items(hass, entry.entry_id):
+        if row.get("kind") != "image" or row.get("unit_id") != unit_id or row.get("source_id") is not None:
+            continue
+        key, at = row.get("visit_id"), row.get("at")
+        if not isinstance(key, str) or not isinstance(at, (float, int)) or not cutoff < at <= now + CLOCK_TOLERANCE:
+            continue
+        visit = journal.records.get(key)
+        if (visit is not None and visit.get("unit") == unit_id and visit.get("caller_source")
+                and (identity := valid_snapshot(row.get("identity"))) is not None):
+            return at, key, identity
+    return None
 
 
 async def async_last_visitor_image(
@@ -323,15 +345,15 @@ async def async_last_visitor_image(
 
     from .snapshots import get_snapshots
 
-    visit = _latest_visit(hass, entry, unit_id)
     manager = get_snapshots(hass, entry.entry_id)
-    if visit is None or manager is None or manager.closed:
+    if manager is None or manager.closed or manager.entry is not entry or (image := _unit_image(hass, entry, unit_id)) is None:
         return None
-    name = visit["snapshot"]["name"]
     try:
-        image: bytes | None = await manager.disk_job(
-            manager.store.read, name, snapshot_options(entry).retention_days,
+        content: bytes | None = await manager.disk_job(
+            read_snapshot, hass, entry.entry_id, image[2], snapshot_options(entry).retention_days,
         )
     except (OSError, ValueError):
         return None
-    return image
+    if manager.closed or get_snapshots(hass, entry.entry_id) is not manager or _unit_image(hass, entry, unit_id) != image:
+        return None
+    return content

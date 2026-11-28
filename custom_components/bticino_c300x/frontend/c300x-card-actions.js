@@ -49,6 +49,14 @@ export class C300XCardActions {
     if (card._disposed || lifecycle.hangupInProgress) {
       return;
     }
+    if (card._sourceRole && card._sourceRole() !== "media") {
+      if (card._sourceRole() === "independent" && !card._actionButtonEl.disabled) {
+        card.dispatchEvent(new CustomEvent("hass-more-info", {
+          detail: {entityId: card._resolvedCameraEntityId()}, bubbles: true, composed: true,
+        }));
+      }
+      return;
+    }
     if (!card._isHomeCallMode()) {
       if (card._lifecycle.activeHomeCallSession) {
         return;

@@ -157,6 +157,30 @@ function installFakeDom() {
   return registry;
 }
 
+test("an explicitly selected independent camera uses its own HA viewer, never station actions", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?independent");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  h.entities["camera.drive"] = {platform: "onvif", device_id: "drive"};
+  h.states["camera.drive"] = {state: "idle", attributes: {friendly_name: "Drive", entity_picture: "/api/camera_proxy/camera.drive"}};
+  card.setConfig({entity: "camera.drive", mode: "home_call"});
+  card.hass = h;
+  const events = [];
+  card.dispatchEvent = e => events.push(e);
+  try {
+    assert.equal(card._titleEl.textContent, "Drive");
+    assert.equal(card._snapshotEl.src, h.states["camera.drive"].attributes.entity_picture);
+    assert.equal(card._homeActionButtonEl.classList.contains("hidden"), true);
+    assert.equal(card._doorButtonEl.classList.contains("hidden"), true);
+    assert.equal(card._cardMedia.controls.configuration.enabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(events.at(-1)?.type, "hass-more-info");
+    assert.deepEqual(events.at(-1)?.detail, {entityId: "camera.drive"});
+    assert.equal(await card._startTalkback(), false);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

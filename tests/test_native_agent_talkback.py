@@ -279,7 +279,8 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "active_clients > 0 && !rtsp_client_sharing_allowed_locked(bridge)" not in register_body
     assert "active_clients >= C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS" in register_body
     assert "evict_parked_rtsp_client_locked(bridge)" in register_body
-    assert "bool accepted = g_bridge.running && register_rtsp_client_locked(" in client_body
+    assert "bool accepted = g_bridge.running && !g_bridge.scoped_owner" in client_body
+    assert "&& register_rtsp_client_locked(" in client_body
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("
     )
@@ -364,7 +365,8 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert ': "96 97 98 0 8 101 99 100"' in setup_body
     assert '"a=rtpmap:0 PCMU/8000\\r\\n"' in setup_body
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
-    assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
+    assert '"m=video %d RTP/SAVP %s\\r\\n"' in setup_body
+    assert 'scoped ? "98" : "96 97 98 99"' in setup_body
     assert '"a=nortpproxy:yes\\r\\n"' in setup_body
     assert '"User-Agent: " C300X_MEDIA_SIP_USER_AGENT "\\r\\n"' in setup_body
     assert '"Contact: <sip:%s;transport=%s>' in setup_body
@@ -437,9 +439,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     # payload-type variant.
     assert "send_media_audio_silence_payload_type(" in ondemand_media_body
     assert "talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, 0, 0)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc, owner, generation)" in ondemand_media_body
     assert "ondemand_talkback_recent_locked(bridge, now)" in ondemand_media_body
     assert "forward_ondemand_talkback_packet" in media_bridge
     assert "bridge->ondemand_target_audio_port" in media_bridge[

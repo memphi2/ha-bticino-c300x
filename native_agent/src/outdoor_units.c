@@ -1,4 +1,5 @@
 #include "outdoor_units.h"
+#include "c300x_agent.h"
 #include "media_unit.h"
 
 #include <stdio.h>
@@ -11,6 +12,15 @@
 #include "string_util.h"
 
 #define SEEN_MAX_BYTES (4 * 1024)
+
+void c300x_unit_state_path(const struct c300x_config *config, const char *name, char *out, size_t out_len)
+{
+    const char *slash = config != NULL ? strrchr(config->config_path, '/') : NULL;
+    out[0] = '\0';
+    if (slash && (size_t)(slash - config->config_path) + strlen(name) + 2 <= out_len) {
+        snprintf(out, out_len, "%.*s/%s", (int)(slash - config->config_path), config->config_path, name);
+    }
+}
 
 void c300x_unit_id_from_where(const char *where, char *out, size_t out_len)
 {

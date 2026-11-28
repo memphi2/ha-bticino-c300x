@@ -22,6 +22,9 @@ WRAPPED = (
     "send_rtsp_response",
 )
 CASES = {
+    "scoped_unknown": 0,
+    "scoped_auth": 0, "scoped_disappears": 0,
+    "scoped_gate": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
@@ -89,8 +92,11 @@ def replay_binary(request, tmp_path_factory):
 
 
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
-def test_ring_replay(replay_binary, case, invites):
+def test_ring_replay(replay_binary, case, invites, tmp_path):
     cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
+    if case.startswith("scoped_"):
+        cwd = tmp_path
+        (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout

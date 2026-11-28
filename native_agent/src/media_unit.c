@@ -89,6 +89,20 @@ void c300x_media_unit_end(void)
     pthread_mutex_unlock(&unit_mutex);
 }
 
+int c300x_media_unit_claim(const char *exact)
+{
+    char where[C300X_MEDIA_DEVADDR_LEN];
+    if (c300x_media_target_decode(exact, where, sizeof(where)) < 0) return 0;
+    pthread_mutex_lock(&unit_mutex);
+    int ok = !session[0] && (!requested[0] || !strcmp(requested, exact));
+    if (ok) {
+        snprintf(requested, sizeof(requested), "%s", exact);
+        snprintf(session, sizeof(session), "%s", exact);
+    }
+    pthread_mutex_unlock(&unit_mutex);
+    return ok;
+}
+
 int c300x_media_unit_selected(char *out, size_t out_len)
 {
     pthread_mutex_lock(&unit_mutex);

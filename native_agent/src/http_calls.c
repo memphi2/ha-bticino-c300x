@@ -1,4 +1,5 @@
 #include "http_calls.h"
+#include "media_bridge.h"
 #include "http_cameras.h"
 
 #include <stdio.h>
@@ -21,16 +22,12 @@
 #define REQUEST_CALL_ID_LEN ((int)sizeof(((struct c300x_unlock_resolved *)0)->call_id))
 #define UNITS_PREFIX "/api/v1/outdoor-units/"
 
-/* The units the agent saw, and those with a door contact, are written
- * where its configuration is. */
-static void state_path(const struct c300x_config *config, const char *name, char *out, size_t out_len)
+/* The RTSP threads do not read the event loop's mutable call table. */
+static void scoped_call_state(struct c300x_call_hub *hub)
 {
-    const char *slash = config != NULL ? strrchr(config->config_path, '/') : NULL;
-
-    out[0] = '\0';
-    if (slash != NULL && (size_t)(slash - config->config_path) + strlen(name) + 2 <= out_len) {
-        snprintf(out, out_len, "%.*s/%s", (int)(slash - config->config_path), config->config_path, name);
-    }
+    if (!hub || !hub->video || !*hub->video) return;
+    const struct c300x_call *call = c300x_calls_current(&hub->calls);
+    c300x_media_scoped_call_state(call != NULL, call && !call->view);
 }
 
 static void hub_emit(void *context, const char *type, const char *data)
@@ -54,8 +51,8 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
     hub->emit = emit;
     hub->context = context;
     hub->sink = (struct c300x_call_sink){hub_emit, hub, &hub->units, c300x_camera_view_frame};
-    state_path(config, "outdoor-units-seen", hub->seen_path, sizeof(hub->seen_path));
-    state_path(config, "outdoor-units-doors", hub->doors_path, sizeof(hub->doors_path));
+    c300x_unit_state_path(config, "outdoor-units-seen", hub->seen_path, sizeof(hub->seen_path));
+    c300x_unit_state_path(config, "outdoor-units-doors", hub->doors_path, sizeof(hub->doors_path));
 }
 
 void c300x_call_hub_bind(struct c300x_call_hub *hub, struct c300x_video *const *video,
@@ -146,6 +143,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (hub != NULL && c300x_station_state_parse(frame, &code)) {
         media_state(hub, &media);
         c300x_calls_station(&hub->calls, &hub->sink, &media, code, c300x_monotonic_ms());
+        scoped_call_state(hub);
         return;
     }
     if (hub == NULL || frame == NULL || strncmp(frame, "*8*", 3) != 0) {
@@ -155,6 +153,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
         load_units(hub);
     }
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
+    scoped_call_state(hub);
 }
 
 /* data with fields added before its closing brace; 1 when it does not fit. */
@@ -280,6 +279,7 @@ int c300x_call_hub_event(struct c300x_call_hub *hub, const char *type, const cha
 {
     int own = data != NULL ? own_media(data) : 0;
     int result = data != NULL ? hub_event(hub, type, own ? "{}" : data, own, out, out_len) : 1;
+    scoped_call_state(hub);
 
     /* The media of the agent's own event stays in the agent. */
     if (result == 1 && own) {
@@ -300,6 +300,7 @@ void c300x_call_hub_media_closed(struct c300x_call_hub *hub, const char *data, i
         media_state(hub, &media);
         c300x_calls_media_closed(&hub->calls, &hub->sink, &media, view, station_holds_media, from_bus,
                                  c300x_monotonic_ms());
+        scoped_call_state(hub);
     }
 }
 
@@ -314,6 +315,7 @@ static void tick(struct c300x_call_hub *hub)
 
     media_state(hub, &media);
     c300x_calls_tick(&hub->calls, &hub->sink, &media, c300x_monotonic_ms());
+    scoped_call_state(hub);
 }
 
 void c300x_call_hub_tick(struct c300x_call_hub *hub)

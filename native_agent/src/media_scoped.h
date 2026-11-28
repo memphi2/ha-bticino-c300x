@@ -1,0 +1,22 @@
+#ifndef C300X_MEDIA_SCOPED_H
+#define C300X_MEDIA_SCOPED_H
+
+#include "c300x_agent.h"
+#include "media_unit.h"
+#include "media_rtsp_io.h"
+
+struct c300x_scoped_view {
+    unsigned long owner, generation;
+    char path[80], target[C300X_MEDIA_TARGET_LEN];
+    int setup, playing, channel;
+};
+
+/* The namespace is reserved even for invalid or nonexistent sources. */
+const char *c300x_scoped_path(const char *uri);
+int c300x_scoped_answer(const char *response, const char *call_id);
+int c300x_scoped_ports(int *rtp, int *rtcp);
+int c300x_scoped_request(struct c300x_scoped_view *view, const struct c300x_config *config,
+                         struct c300x_rtsp_writer *writer, int fd, const char *method,
+                         const char *uri, const char *cseq, const char *transport,
+                         int (*play)(struct c300x_scoped_view *, int));
+#endif

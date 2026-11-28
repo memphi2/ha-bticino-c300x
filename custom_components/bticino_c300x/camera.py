@@ -132,6 +132,7 @@ from .media_status import (
     rtsp_client_count_from_status as _rtsp_client_count_from_status,
 )
 from .media_watchdog import AgentCpuWatchdog, handle_agent_cpu_metrics_changed
+from .named_camera_entities import track_named_cameras
 from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .value_parsing import optional_mapping, optional_string
 from .video import (
@@ -185,10 +186,14 @@ async def async_setup_entry(
     entry: BticinoC300XConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the optional C300X WebRTC camera."""
+    """Set up the station and source cameras."""
 
+    mark_multiple = None
     if supports_capability(entry, "doorbell_video"):
-        async_add_unit_cameras(hass, entry, async_add_entities, lambda: C300XDoorbellCamera(entry))
+        mark_multiple = async_add_unit_cameras(
+            hass, entry, async_add_entities, lambda: C300XDoorbellCamera(entry),
+        )
+    track_named_cameras(hass, entry, async_add_entities, mark_multiple)
 
 
 class C300XDoorbellCamera(MediaCameraUnit, WebRTCDebugMixin, C300XEntity, Camera):

@@ -51,6 +51,36 @@ def test_repair_marks_only_units_offered_before_dashboard_save():
     assert card_setup_handled(entry)
 
 
+def test_repair_keeps_hint_if_another_unit_arrives_during_save(monkeypatch):
+    entry = _multi_entry()
+
+    def update_entry(current, *, data):
+        current.data = data
+
+    hass = SimpleNamespace(config_entries=SimpleNamespace(
+        async_get_entry=lambda _: entry, async_update_entry=update_entry,
+    ))
+    flow = frontend.FrontendCardSetupRepairFlow(hass, entry.entry_id)
+    monkeypatch.setattr(flow, "async_create_entry", lambda **kwargs: kwargs)
+    monkeypatch.setattr(flow, "async_show_form", lambda **kwargs: kwargs)
+    monkeypatch.setattr(frontend, "async_setup_frontend", AsyncMock())
+    delete_issue = Mock()
+    monkeypatch.setattr(frontend.ir, "async_delete_issue", delete_issue)
+
+    async def save_cards(*_, units, **kwargs):
+        assert units == ("1", "2")
+        entry.data["outdoor_units"]["units"].append({"id": "3", "where": "3"})
+        return "/lovelace/c300x"
+
+    monkeypatch.setattr(frontend, "_async_setup_lovelace_cards", save_cards)
+    result = asyncio.run(flow.async_step_confirm({"view_path": "doors"}))
+    assert result["step_id"] == "confirm"
+    assert result["description_placeholders"]["additional_units"] == "3"
+    assert result["data_schema"]({})["view_path"] == "doors"
+    assert not card_setup_handled(entry)
+    delete_issue.assert_not_called()
+
+
 @pytest.mark.parametrize("stations", [1, 2])
 def test_implicit_station_card_only_counts_if_unambiguous(dashboard, monkeypatch, stations):
     entry = _multi_entry()

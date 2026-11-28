@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import types
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -26,14 +27,17 @@ def _async_get_entity_registry(hass: Any) -> Any:
     return hass.entity_registry
 
 
-from custom_components.bticino_c300x import repair_issues  # noqa: E402
+from custom_components.bticino_c300x import call_sync, repair_issues  # noqa: E402
+from custom_components.bticino_c300x._api_calls import normalize_outdoor_units  # noqa: E402
 from custom_components.bticino_c300x.agent_update import AgentUpdateState  # noqa: E402
 from custom_components.bticino_c300x.api import normalize_self_test  # noqa: E402
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry  # noqa: E402
 from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_ACTIONS,
     CONF_ALARM_ENTITY_ID,
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
+    CONF_OUTDOOR_UNITS,
     CONF_VIDEO_ENABLED,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
@@ -84,6 +88,8 @@ def repair_registry_boundary(monkeypatch):
 
 @dataclass(slots=True)
 class FakeRuntimeData:
+    api: Any = None
+    calls: C300XCallRegistry | None = None
     capabilities: dict[str, Any] = field(default_factory=lambda: {"doorbell_events": True})
     agent_info: dict[str, Any] = field(default_factory=dict)
     agent_update_state: AgentUpdateState | None = None
@@ -348,6 +354,35 @@ def test_frontend_card_setup_hint_cleared_after_current_options_marker() -> None
         in DELETED_ISSUES
     )
     assert CREATED_ISSUES == {}
+
+
+def test_frontend_hint_reopens_when_a_running_station_learns_another_unit(monkeypatch) -> None:
+    first = {"id": "20", "where": "20"}
+    old = {"default_unit": "20", "units": [first]}
+
+    async def fetch_units():
+        return normalize_outdoor_units({"default_unit": "20", "units": [first, {"id": "21", "where": "21"}]})
+
+    registry = C300XCallRegistry()
+    registry.set_units(normalize_outdoor_units(old))
+    entry = FakeEntry(data={
+        CONF_OUTDOOR_UNITS: old,
+        CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: FRONTEND_CARD_SETUP_REPAIR_VERSION,
+    })
+    entry.runtime_data = FakeRuntimeData(
+        api=types.SimpleNamespace(async_outdoor_units=fetch_units),
+        calls=registry,
+        capabilities={"doorbell_video": {"supported": True}},
+    )
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *_: None)
+    hass = FakeHass()
+    issue_id = repair_issue_id(FRONTEND_CARD_SETUP_HINT_ISSUE, entry.entry_id)
+    async_sync_entry_repair_issues(hass, entry)
+    assert issue_id not in CREATED_ISSUES
+
+    assert asyncio.run(call_sync.async_refresh_units(hass, entry))
+
+    assert issue_id in CREATED_ISSUES
 
 
 def test_frontend_card_setup_hint_created_when_cards_exist_without_fix_marker() -> None:

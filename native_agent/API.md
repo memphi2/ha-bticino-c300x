@@ -1402,6 +1402,7 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`.
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
+  `on_demand_supported` (boolean: configured video and a supported target),
   `lock_where`, `name`, `source`, `default`, `door`), `default_unit` and
   `archive`. The `seen` units and the full `where` that a unit without an
   archive entry took from a caller frame are kept in `outdoor-units-seen`

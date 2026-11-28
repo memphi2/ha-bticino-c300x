@@ -117,8 +117,9 @@ why.
    **Apply C300X core media hook**.
 3. On the device page, press **Reload device display**.
 
-The hook tells Home Assistant when the station display ends a video session
-and keeps **Ringer mute** in step with the station.
+The hook tells Home Assistant when the station display ends a video session.
+The current hook also lets the station confirm changes to **Ringer volume**
+and **Ringer mute**.
 
 ## Check Media Readiness
 
@@ -132,22 +133,36 @@ Open the **Media readiness** sensor on the device page.
 
 ## Add the Card
 
-Repairs offers **Add the C300X Lovelace card**. Run it to get a C300X view
-with the card in a dashboard.
+In **Settings > Repairs**, open **Add the C300X Lovelace card** and choose
+**Create or refresh card**. Select the dashboard and view, then confirm.
+Nothing is added before you confirm.
 
-Or add the card yourself:
+- **One entrance:** the repair adds the station card if it is missing.
+- **Several entrances:** the same station card follows the current call.
+  Leave **Include cards for additional outdoor units** checked to add a
+  missing pinned card for each additional entrance, or uncheck it to add
+  only the station card. This does not remove existing pins. A newly
+  discovered entrance can bring the hint back.
+
+The repair writes only to storage-mode dashboards. For manual setup:
 
 1. Open a dashboard, switch it to edit mode and choose **Add card**.
 2. Choose **BTicino Doorbell Call Card**.
 3. Select the **Doorbell camera**; it is on the device of the default outdoor
-   unit. Keep the mode **Doorstation + Home Call**.
+   unit. Keep the mode **Doorstation + Home Call** and leave **Pinned
+   entrance** unset for the station card. For a second card dedicated to
+   one entrance, select its name under **Pinned entrance** or choose the
+   additional unit's own **Camera** entity. For a YAML dashboard, use
+   `type: custom:c300x-doorbell-call-card` and set `entity` to the actual
+   camera entity ID from your device page.
 
 The station is one device; each outdoor unit is a device below it
 ([outdoor units](2-use.md#station-and-outdoor-units)).
 
 ## First Test
 
-1. **Live video:** press **Stream** in the card.
+1. **Live video:** if this entrance provides video, press **Stream** in
+   the station card (not a pinned card).
 2. **Home Call:** start and stop a Home Call in the card. The station display
    rings.
 3. **Ring Call:** set the **Forwarding** select on the device page to

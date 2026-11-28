@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from custom_components.bticino_c300x import camera
@@ -14,7 +15,10 @@ from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiResponseError,
     C300XAgentApiUnsupportedError,
 )
-from custom_components.bticino_c300x.const import SIGNAL_CONNECTION_STATE_CHANGED
+from custom_components.bticino_c300x.const import (
+    DOMAIN,
+    SIGNAL_CONNECTION_STATE_CHANGED,
+)
 
 
 def _item(kind, where, name, executable=True):
@@ -199,6 +203,34 @@ def test_two_stations_one_removed_source_and_reconnect(tmp_path):
         back.runtime_data.capabilities["unit_stream"] = 1
         assert await b[0].stream_source() is None
         back.runtime_data.api._request_json.assert_awaited_once()
+
+    asyncio.run(run())
+
+
+def test_named_camera_device_is_the_exact_registered_source_of_its_station(tmp_path):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        front, back = _Station(), _Station("back")
+        front.runtime_data.inventory_devices = {
+            ("tvcc", "21#2"), ("tvcc", "24"), ("vde_camera", "99"),
+        }
+        back.runtime_data.inventory_devices = {("tvcc", "21"), ("vde_camera", "24")}
+        a, b = [], []
+        await camera.async_setup_entry(hass, front, a.extend)
+        await camera.async_setup_entry(hass, back, b.extend)
+        await asyncio.gather(front.settle(), back.settle())
+
+        def info(identifier):
+            return DeviceInfo(identifiers={(DOMAIN, identifier)})
+
+        assert [entity.device_info for entity in a] == [info("front:accessory:tvcc:21#2"), info("front")]
+        assert [entity.device_info for entity in b] == [info("back"), info("back:accessory:vde_camera:24")]
+        # Losing the catalog disables media; it does not move the HA entity.
+        front.runtime_data.inventory_devices.clear()
+        front.runtime_data.api._request_json.side_effect = C300XAgentApiResponseError("archive unavailable")
+        await a[0].async_update()
+        assert not a[0].available and await a[0].stream_source() is None
+        assert a[0].device_info == info("front:accessory:tvcc:21#2")
 
     asyncio.run(run())
 

@@ -19,6 +19,7 @@ from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED
 from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
 from .identity import station_device_identifier, station_id_known, station_unique_id
+from .inventory_devices import registered_device_info
 from .unit_entity import DeviceInfo
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,7 +111,7 @@ class _Catalog:
 
 
 class _NamedCamera(ScopedSourceCamera):
-    """A single named source on the station device, never an outdoor unit."""
+    """One executable source, on its verified accessory or otherwise the station."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -121,7 +122,10 @@ class _NamedCamera(ScopedSourceCamera):
         self._catalog = catalog
         self._source_id: str = source["id"]
         self._attr_unique_id = station_unique_id(catalog.entry, f"camera_{self._source_id}")
-        self._attr_device_info = DeviceInfo(identifiers={station_device_identifier(catalog.entry)})
+        self._attr_device_info = (
+            registered_device_info(catalog.entry, source["type"], source["where"])
+            or DeviceInfo(identifiers={station_device_identifier(catalog.entry)})
+        )
         self._attr_extra_state_attributes = {"source_id": self._source_id, "source_type": source["type"]}
         self._attr_name = source["name"] or self._source_id
         self._attr_available = True

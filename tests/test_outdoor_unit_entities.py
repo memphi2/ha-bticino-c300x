@@ -31,8 +31,12 @@ from custom_components.bticino_c300x.button import async_setup_entry as button_s
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 from custom_components.bticino_c300x.camera_media.ha_compat import CameraEntityFeature
 from custom_components.bticino_c300x.const import (
+    CONF_DEVICE_ACTIVATION_MODE,
+    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
+    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_OUTDOOR_UNITS,
     CONF_STATION_ID,
+    DOMAIN,
     EVENT_AGENT_EVENT_RECEIVED,
 )
 from custom_components.bticino_c300x.event import (
@@ -661,6 +665,43 @@ def test_the_lock_of_an_outdoor_unit_is_only_that_units_door_button() -> None:
     assert {button._activation_id for button in added if isinstance(button, C300XDeviceActivationButton)} == {
         item["id"] for item in locks
     }
+
+
+def test_only_addressed_station_activations_move_to_matching_accessories() -> None:
+    entry = _entry(STATION)
+    entry.runtime_data.capabilities = {"locks": True, "activations": {"supported": True}}
+    entry.runtime_data.inventory_devices = {
+        ("actuator", "27"), ("lock", "27"), ("lock", "21"), ("lock", "23"),
+        ("stair_light", "16"), ("stair_light", "13"), ("actuator", "29#2"), ("light", "31"),
+    }
+    entry.options = {CONF_DEVICE_ACTIVATION_MODE: "manual", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: 1,
+                     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: 3}
+    added = _buttons(entry,
+        _activation("generic_27", "", "actuator", "27"),
+        _activation("lock_27", "", "lock", "27"),
+        _activation("stair_16", "", "stair_light", "16"),
+        _activation("station_lock_21", "", "lock", "21", unit="21"),
+        _activation("unit_missing", "", "lock", "23", unit="23"),
+        _activation("manual_lock", "", "lock", "27", source="config"),
+        _activation("manual_stair", "", "stair_light", "13"),
+        _activation("qualifier_missing", "", "actuator", "29"),
+        _activation("wrong_kind", "", "stair_light", "31"),
+        {**_activation("not_executable", "", "lock", "27"), "executable": False},
+    )
+    station = next(b.device_info for b in added if b.translation_key == "reboot")
+    buttons = {b._activation_id: b for b in added if isinstance(b, C300XDeviceActivationButton)}
+    targets = {"generic_27": ("actuator", "27"), "lock_27": ("lock", "27"), "stair_16": ("stair_light", "16")}
+    other = {"unit_missing", "manual_lock", "manual_stair", "qualifier_missing", "wrong_kind"}
+    assert set(buttons) == targets.keys() | other
+    for key, (kind, address) in targets.items():
+        assert buttons[key].device_info == DeviceInfo(identifiers={
+            (DOMAIN, f"c300x-0123456789ab:accessory:{kind}:{address}"),
+        })
+    assert all(buttons[key].device_info == station for key in other)
+    assert [b.unit_id for b in added if isinstance(b, C300XUnitDoorButton)] == ["20", "21", "22"]
+    prior = buttons["lock_27"].device_info
+    entry.runtime_data.inventory_devices.clear()
+    assert buttons["lock_27"].device_info == prior
 
 
 def test_a_station_item_without_a_name_is_named_by_home_assistant() -> None:

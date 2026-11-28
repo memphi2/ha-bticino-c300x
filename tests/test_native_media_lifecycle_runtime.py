@@ -20,6 +20,7 @@ def media_binaries(request, tmp_path_factory):
         "media_base64", "media_session_guard",
         "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711", "device_detect", "device_file_sync", "file_io",
         "root_mount", "media_gop_cache", "media_unit", "station_archive",
+        "media_scoped", "media_scoped_delivery", "outdoor_units", "camera_catalog", "firmware_version",
     ]
     for name, dependencies in (
         ("media_lifecycle", sources),
@@ -97,7 +98,7 @@ def test_stop_cancels_inflight_sip_setup(media_binaries):
 
 
 @pytest.mark.parametrize("case", [
-    "admission", "auth", "legacy", "pending_stop", "home_stop", "home_restart", "home_concurrent", "stalled_client", "target_ownership", "interleaved", "unauth_rejections", "unauth_lifetime", "unauth_trickle", "talkback_stop_race", "relay_ports", "read_timeout", "sip_join", "sip_renew",
+    "admission", "auth", "legacy", "pending_stop", "home_stop", "home_restart", "home_concurrent", "stalled_client", "target_ownership", "scoped_delivery", "interleaved", "unauth_rejections", "unauth_lifetime", "unauth_trickle", "talkback_stop_race", "relay_ports", "read_timeout", "sip_join", "sip_renew",
 ])
 def test_media_lifecycle(media_binaries, case):
     result = subprocess.run([str(media_binaries / "media_lifecycle"), case],

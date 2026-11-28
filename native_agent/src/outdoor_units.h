@@ -6,6 +6,8 @@
 #include "station_archive.h"
 
 struct c300x_door_contacts;
+struct c300x_config;
+void c300x_unit_state_path(const struct c300x_config *config, const char *name, char *out, size_t out_len);
 
 #define C300X_MAX_OUTDOOR_UNITS 16
 #define C300X_UNIT_PATH_LEN 256

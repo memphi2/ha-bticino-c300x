@@ -3,6 +3,7 @@
  * A fake flexisip/station answers SIP on loopback; only device files, SRTP
  * and the MQTT output are stubbed. */
 #include <assert.h>
+#include <dlfcn.h>
 #include <stdatomic.h>
 #include "../src/http.c"
 #include "../src/device_media.h"
@@ -12,6 +13,7 @@
 #include "../src/media_gop_cache.h"
 #include "../src/media_rtsp_io.h"
 #include "../src/media_unit.h"
+#include "../src/media_srtp_abi.h"
 
 #define SIP_BUFFER_SIZE 8192
 
@@ -51,15 +53,21 @@ static int fake_srtp_ok(void) { return 0; }
 static int fake_srtp_create(void **session, const void *policy) { (void)policy; *session = (void *)1; return 0; }
 static int fake_srtp_dealloc(void *session) { (void)session; return 0; }
 static int fake_srtp_packet(void *session, void *packet, int *len) { (void)session; (void)packet; (void)len; return 0; }
+static int scoped_unprotect(void *session, void *packet, int *len) {
+    (void)session;
+    return *len >= 14 && ((unsigned char *)packet)[13] == 0xee ? 1 : 0;
+}
 static void fake_policy(void *policy) { (void)policy; }
 static char fake_srtp_handle;
+static const char *real_srtp;
 void *__real_dlopen(const char *name, int flags);
 void *__real_dlsym(void *handle, const char *name);
 int __real_dlclose(void *handle);
 void *__wrap_dlopen(const char *name, int flags) {
     extern void *__real_dlopen(const char *, int);
     if (name && strcmp(name, "libexpat.so.1") == 0) return __real_dlopen(name, flags);
-    if (name != NULL && strcmp(name, "libsrtp.so.1") == 0) return &fake_srtp_handle;
+    if (name != NULL && strcmp(name, "libsrtp.so.1") == 0)
+        return real_srtp ? __real_dlopen(real_srtp, flags) : &fake_srtp_handle;
     (void)flags;
     return NULL;
 }
@@ -68,6 +76,7 @@ void *__wrap_dlsym(void *handle, const char *name) {
     if (strcmp(name, "srtp_init") == 0) return (void *)fake_srtp_ok;
     if (strcmp(name, "srtp_create") == 0) return (void *)fake_srtp_create;
     if (strcmp(name, "srtp_dealloc") == 0) return (void *)fake_srtp_dealloc;
+    if (strcmp(name, "srtp_unprotect") == 0) return (void *)scoped_unprotect;
     if (strncmp(name, "srtp_", 5) == 0) return (void *)fake_srtp_packet;
     if (strncmp(name, "crypto_policy_set_", 18) == 0) return (void *)fake_policy;
     return NULL;
@@ -82,6 +91,10 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     if (address != NULL && address->sa_family == AF_INET && length >= (socklen_t)sizeof(struct sockaddr_in)
         && getsockopt(fd, SOL_SOCKET, SO_TYPE, &type, &type_len) == 0 && type == SOCK_DGRAM) {
         struct sockaddr_in any = *(const struct sockaddr_in *)address;
+        int reuse = 0;
+        socklen_t n = sizeof(reuse);
+        if (!getsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, &n) && !reuse)
+            return __real_bind(fd, address, length); /* Scoped session's real ephemeral pair. */
         any.sin_port = 0;
         return __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
     }
@@ -233,6 +246,37 @@ static const char station_sdp[] =
     "m=video 9078 RTP/SAVP 96\r\na=rtpmap:96 H264/90000\r\n"
     "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n";
 
+static atomic_int scoped_port;
+static atomic_int station_key;
+static void send_video(int port, int pt, unsigned char value) {
+    static atomic_uint seq;
+    unsigned number = atomic_fetch_add(&seq, 1) + 1;
+    unsigned char packet[64] = {0x80, (unsigned char)(0x80|pt), number>>8, number, 0,0,0,1, 0,0,0,1, 0x65,value};
+    int len = 14;
+    if (real_srtp) {
+        void *lib = __real_dlopen(real_srtp, RTLD_NOW);
+        assert(lib);
+        void (*rtp)(c300x_srtp_crypto_policy_t *) = __real_dlsym(lib, "crypto_policy_set_rtp_default");
+        void (*rtcp)(c300x_srtp_crypto_policy_t *) = __real_dlsym(lib, "crypto_policy_set_rtcp_default");
+        int (*create)(void **, c300x_srtp_policy_t *) = __real_dlsym(lib, "srtp_create");
+        int (*protect)(void *, void *, int *) = __real_dlsym(lib, "srtp_protect");
+        int (*destroy)(void *) = __real_dlsym(lib, "srtp_dealloc");
+        unsigned char key[30];
+        memset(key, value == 0xee ? 'A' : atomic_load(&station_key), sizeof(key));
+        void *sender = NULL;
+        c300x_srtp_policy_t policy = {.ssrc.type=3, .key=key, .window_size=128};
+        rtp(&policy.rtp);
+        rtcp(&policy.rtcp);
+        assert(!create(&sender, &policy) && !protect(sender, packet, &len) && !destroy(sender));
+        if (value == 0xee && atomic_load(&station_key) == 'A') packet[len-1] ^= 1;
+        __real_dlclose(lib);
+    }
+    struct sockaddr_in to = {.sin_family=AF_INET, .sin_port=htons(port), .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(sendto(fd, packet, len, 0, (struct sockaddr *)&to, sizeof(to)) == len);
+    close(fd);
+}
+
 static void *station_connection(void *arg) {
     int fd = (int)(intptr_t)arg;
     char message[SIP_BUFFER_SIZE];
@@ -261,7 +305,20 @@ static void *station_connection(void *arg) {
                 usleep(100000);
             }
             if (atomic_load(&station_busy)) reply(fd, message, 486, "Busy here", NULL);
-            else reply(fd, message, 200, "Ok", station_sdp);
+            else if (strstr(message, " RTP/SAVP 98\r\n")) {
+                int port = c300x_media_sip_parse_sdp_media_port(message, "\r\nm=video ", 0);
+                assert(port > 0 && port != 28772);
+                atomic_store(&scoped_port, port);
+                char sdp[sizeof(station_sdp)];
+                strcpy(sdp, station_sdp);
+                memcpy(strstr(sdp, "SAVP 96")+5, "98", 2);
+                memcpy(strstr(sdp, "rtpmap:96")+7, "98", 2);
+                int key = !strcmp(devaddr, "20") ? 'B' : 'A';
+                atomic_store(&station_key, key);
+                if (key == 'B') memcpy(strstr(strstr(sdp, "m=video"), TEST_KEY), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC", 40);
+                reply(fd, message, 200, "Ok", sdp);
+                send_video(port, 98, 1);
+            } else reply(fd, message, 200, "Ok", station_sdp);
         } else if (strncmp(message, "BYE ", 4) == 0) {
             atomic_fetch_add(&station_byes, 1);
             reply(fd, message, 200, "Ok", NULL);
@@ -1762,15 +1819,122 @@ static void lost_first_register(void) {
     unanswered();
 }
 
+static void scoped_unknown(void) {
+    const char *paths[] = {"/outdoor-units/299/video", "/outdoor-units/21/video?audio=1",
+                           "/cameras/tvcc_299/video", "/cameras/tvcc_21/video"};
+    for (unsigned i = 0; i < sizeof(paths)/sizeof(*paths); ++i) {
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", paths[i], "") == 404);
+        close(fd);
+    }
+}
+
+static void scoped_auth(void) {
+    const char *path = "/outdoor-units/20/video";
+    const char *auth = "Authorization: Basic dXNlcjpwYXNz\r\n";
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 401);
+    assert(rtsp_request(fd, "DESCRIBE", path, auth) == 200);
+    assert(rtsp_request(fd, "PLAY", path, "") == 401);
+    assert(rtsp_request(fd, "PLAY", "/doorbell-video", auth) == 404);
+    close(fd);
+    wait_clients(0);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", "/doorbell-video", auth) == 200);
+    assert(rtsp_request(fd, "PLAY", path, auth) == 404);
+    close(fd);
+}
+
+static int scoped_open(const char *path) {
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+    char track[128];
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    return fd;
+}
+
+static void scoped_disappears(void) {
+    const char *path = "/cameras/tvcc_21_2/video";
+    int fd = scoped_open(path);
+    assert(unlink("cameras.xml") == 0);
+    assert(rtsp_request(fd, "PLAY", path, "") == 404);
+    close(fd);
+    wait_clients(0);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 404);
+    close(fd);
+}
+
+static void expect_video(int fd, unsigned char value) {
+    unsigned char frame[18];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[1] == 4 && frame[3] == 14 && frame[5] == (0x80|96) && frame[17] == value);
+}
+
+static void scoped_live(int named) {
+    const char *path = named == 2 ? "/cameras/vde_camera_24/video"
+        : named ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
+    char data[4096];
+    if (!named) {
+        bus("*8*66*21##");
+        wait_event("door.opened", 1, NULL, 0);
+    }
+    atomic_store(&station_busy, 0);
+    int fd = scoped_open(path);
+    assert(!atomic_load(&ondemand_invites));
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    expect_log(named == 2 ? "I24" : named ? "I21#2T" : "I21");
+    int port = atomic_load(&scoped_port);
+    send_video(port, 98, 0xee); /* Auth failure in injected SRTP provider. */
+    send_video(port, 97, 0x20); /* Wrong payload on the right socket. */
+    send_video(port, 98, 0x21);
+    expect_video(fd, 0x21);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+    assert(atomic_load(&ondemand_invites) == 1);
+    if (named == 2) {
+        assert(rtsp_request(fd, "TEARDOWN", path, "") == 200);
+    } else if (named) {
+        bus("*8*1#1#4#20*11##");
+        wait_event("doorbell.pressed", 1, NULL, 0);
+    } else {
+        assert(c300x_video_activate(runtime->video, 0, "20"));
+    }
+    wait_byes(1);
+    wait_clients(0);
+    send_video(port, 98, 0x20);
+    unsigned char byte;
+    assert(recv(fd, &byte, 1, 0) == 0);
+    close(fd);
+    if (!named) {
+        const char *front = "/outdoor-units/20/video";
+        fd = scoped_open(front);
+        assert(rtsp_request(fd, "PLAY", front, "") == 200);
+        int next = atomic_load(&scoped_port);
+        if (port != next) send_video(port, 98, 0x21);
+        send_video(next, 98, 0xee); /* Previous dialog's key on the new port. */
+        send_video(next, 98, 0x20);
+        expect_video(fd, 0x20);
+        close(fd);
+        wait_byes(2);
+    }
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
+    if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
     alarm(60);
     signal(SIGPIPE, SIG_IGN);
     static struct c300x_config config;
     c300x_default_config(&config);
     config.video_enabled = 1;
+    if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
+    if (!strcmp(argv[1], "scoped_auth")) {
+        strcpy(config.video_rtsp_username, "user");
+        strcpy(config.video_rtsp_password, "pass");
+    }
     snprintf(config.video_sip_domain, sizeof(config.video_sip_domain), "test.local");
     snprintf(config.video_sip_local_ip, sizeof(config.video_sip_local_ip), "127.0.0.1");
     config.video_sip_use_tcp = 1;
@@ -1850,6 +2014,12 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "view_is_current") == 0) view_is_current();
     else if (strcmp(argv[1], "call_id_lengths") == 0) call_id_lengths();
     else if (strcmp(argv[1], "named_camera") == 0) named_camera();
+    else if (strcmp(argv[1], "scoped_unknown") == 0) scoped_unknown();
+    else if (strcmp(argv[1], "scoped_auth") == 0) scoped_auth();
+    else if (strcmp(argv[1], "scoped_disappears") == 0) scoped_disappears();
+    else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
+    else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);
     else if (strcmp(argv[1], "camera_archive_reappears") == 0) camera_archive_reappears();
     else if (strcmp(argv[1], "pending_unit_video") == 0) pending_unit_video();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();

@@ -1,0 +1,168 @@
+#ifndef C300X_MEDIA_BRIDGE_STATE_H
+#define C300X_MEDIA_BRIDGE_STATE_H
+
+#include <pthread.h>
+#include "media_rtsp_clients.h"
+#include "media_unit.h"
+#include "media_sip.h"
+#include "media_session_guard.h"
+
+#define MEDIA_INSTANCE_UUID_LEN 37
+#define RTSP_AUDIO_FRAME_SAMPLES 160
+#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES
+#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16
+#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256
+
+typedef struct {
+    unsigned char payload[RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX];
+    size_t payload_len;
+    bool marker;
+} talkback_queue_frame_t;
+
+typedef struct {
+    pthread_mutex_t mutex;
+    pthread_cond_t ready_cond;
+    pthread_t server_thread;
+    pthread_t relay_thread;
+    pthread_t sip_thread;
+    pthread_t ondemand_media_thread;
+    pthread_t talkback_thread;
+    pthread_t ring_thread;
+    pthread_t home_call_thread;
+    int rtsp_client_threads;
+    /* All sockets, including clients awaiting authentication or closing after TEARDOWN. */
+    int rtsp_connection_fds[RTSP_CONNECTION_LIMIT]; /* fd + 1; zero means unused. */
+    /* Accept time while unauthenticated, 0 once authenticated, -1 once evicted. */
+    long long rtsp_connection_since[RTSP_CONNECTION_LIMIT];
+    bool running;
+    bool startup_done;
+    bool startup_ok;
+    bool relay_started;
+    bool sip_monitor_started;
+    bool sip_monitor_joinable;
+    bool ondemand_media_started;
+    bool ondemand_media_joinable;
+    bool talkback_started;
+    bool ring_started;
+    bool home_call_started;
+    bool home_call_joinable;
+    bool home_call_joining;
+    bool ring_registered;
+    bool relay_stop;
+    bool sip_stop;
+    bool ondemand_media_stop;
+    bool talkback_stop;
+    bool talkback_joining;
+    bool ring_stop;
+    bool home_call_stop;
+    bool home_call_send_bye;
+    bool ring_call_active;
+    bool ring_media_active;
+    bool ring_audio_active;
+    bool ring_answered;
+    bool ring_answer_requested;
+    bool ring_call_stop;
+    bool ring_send_bye;
+    bool home_call_active;
+    bool home_call_answered;
+    bool home_call_rtp_proxy;
+    bool media_active;
+    char source_id[C300X_MEDIA_TARGET_LEN];
+    bool media_starting;
+    /* The on-demand relay has read the station's first video packet. */
+    bool ondemand_video_seen;
+    bool stop_in_progress;
+    unsigned long media_generation;
+    unsigned long scoped_owner;
+    bool scoped_call_busy;
+    unsigned long picture_session;
+    unsigned long rtsp_video_serial;
+    c300x_media_session_guard_t ondemand_guard;
+    int listen_fd;
+    int client_fd;
+    int rtp_fd;
+    int audio_rtp_fd;
+    int ondemand_audio_rtp_fd;
+    int ondemand_audio_rtcp_fd;
+    int ondemand_video_rtp_fd;
+    int ondemand_video_rtcp_fd;
+    int talkback_fd;
+    int sip_fd;
+    int ring_sip_fd;
+    int home_call_sip_fd;
+    int ring_audio_rtp_fd;
+    int ring_audio_rtcp_fd;
+    int ring_video_rtp_fd;
+    int ring_video_rtcp_fd;
+    int home_call_audio_rtp_fd;
+    int home_call_audio_rtcp_fd;
+    int ondemand_target_audio_port;
+    int ondemand_target_video_port;
+    int ring_target_audio_port;
+    int ring_target_video_port;
+    int home_call_target_audio_port;
+    int home_call_duration_seconds;
+    unsigned long long home_call_rtp_packets;
+    unsigned long long home_call_rtcp_packets;
+    unsigned long long rtsp_options_requests;
+    unsigned long long rtsp_describe_requests;
+    unsigned long long rtsp_setup_requests;
+    unsigned long long rtsp_play_requests;
+    unsigned long long rtsp_teardown_requests;
+    unsigned long long rtsp_rejected_clients;
+    unsigned long long rtsp_rejected_describes;
+    unsigned long long rtsp_play_failures;
+    long long ondemand_last_talkback_ms;
+    long long ring_last_talkback_ms;
+    long long home_call_last_talkback_ms;
+    talkback_queue_frame_t talkback_queue[RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES];
+    size_t talkback_queue_head;
+    size_t talkback_queue_len;
+    int16_t talkback_pcm_buffer[RTSP_BACKCHANNEL_FRAME_SAMPLES];
+    size_t talkback_pcm_count;
+    bool talkback_pcm_seq_initialized;
+    uint16_t talkback_pcm_next_seq;
+    unsigned int talkback_backchannel_generation;
+    void *ondemand_srtp_state;
+    void *ring_srtp_state;
+    void *home_call_srtp_state;
+    unsigned char ondemand_audio_srtp_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
+    unsigned char ondemand_video_srtp_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
+    unsigned char ondemand_audio_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
+    unsigned char ondemand_video_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
+    bool transport_tcp;
+    bool rtsp_audio_enabled;
+    bool rtsp_audio_out_initialized;
+    uint16_t rtsp_audio_out_seq;
+    uint32_t rtsp_audio_out_timestamp;
+    int video_interleaved_channel;
+    int audio_interleaved_channel;
+    struct sockaddr_in udp_client;
+    char session_id[32];
+    rtsp_client_slot_t rtsp_clients[C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS];
+    char domain[128];
+    char from_aor[256];
+    char to_aor[256];
+    char sip_local_ip[64];
+    char sip_transport[4];
+    uint16_t sip_local_port;
+    char call_id[128];
+    char from_tag[64];
+    char to_header[512];
+    char contact_uri[512];
+    char ondemand_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
+    char ondemand_sip_fail[32];
+    char ring_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
+    char home_call_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
+    char last_rtsp_method[16];
+    char last_rtsp_reject_reason[64];
+    int invite_cseq;
+    const struct c300x_config *config;
+    int device_codec_pcmu;
+    struct c300x_video *video;
+} media_bridge_t;
+
+
+void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
+                         unsigned char *packet, int len);
+#endif

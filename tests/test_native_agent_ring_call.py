@@ -253,8 +253,9 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert "bridge_instance_uuid(bridge, bridge->ondemand_instance_uuid" in setup_body
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
     assert '? "0 100"' in setup_body
-    assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
-    assert '"a=rtpmap:96 AV1/90000\\r\\n"' in setup_body
+    assert '"m=video %d RTP/SAVP %s\\r\\n"' in setup_body
+    assert 'scoped ? "98" : "96 97 98 99"' in setup_body
+    assert 'a=rtpmap:96 AV1/90000\\r\\n' in setup_body
     assert setup_body.count('"a=crypto:1 AEAD_AES_128_GCM inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:3 AEAD_AES_256_GCM inline:%s\\r\\n"') >= 2
@@ -503,10 +504,11 @@ def test_native_agent_rtsp_backchannel_transcodes_pcm_to_existing_talkback_path(
 
     assert "#define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8" in media_bridge
     assert "#define RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE 0" in media_bridge
-    assert "#define RTSP_AUDIO_FRAME_SAMPLES 160" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in media_bridge
+    state = (ROOT / "native_agent/src/media_bridge_state.h").read_text()
+    assert "#define RTSP_AUDIO_FRAME_SAMPLES 160" in state
+    assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in state
+    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16" in state
+    assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in state
     assert media_bridge.count('"a=control:streamid=2\\r\\n"') == 3
     assert media_bridge.count('"a=sendonly\\r\\n"') == 3
     assert 'dlopen("libspeex.so.1", RTLD_NOW | RTLD_LOCAL)' in speex_body
@@ -572,7 +574,7 @@ def test_native_agent_rtsp_audio_downstream_uses_monotonic_output_clock() -> Non
         media_bridge.index("static void drain_ring_srtp_socket")
     ]
 
-    assert "bool rtsp_audio_out_initialized;" in media_bridge
+    assert "bool rtsp_audio_out_initialized;" in (ROOT / "native_agent/src/media_bridge_state.h").read_text()
     assert "bridge->rtsp_audio_out_initialized = false;" in reset_body
     assert "bridge->rtsp_audio_out_seq = 0;" in reset_body
     assert "bridge->rtsp_audio_out_timestamp = 0;" in reset_body
@@ -844,7 +846,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     assert session_stop_body.index("stop_ring_call_if_active") < session_stop_body.index(
         "stop_media_session(true, true)"
     )
-    assert "c300x_media_session_guard_t ondemand_guard;" in media_bridge
+    assert "c300x_media_session_guard_t ondemand_guard;" in (ROOT / "native_agent/src/media_bridge_state.h").read_text()
     assert "c300x_media_session_guard_note_stop(&g_bridge.ondemand_guard, explicit_stop)" in stop_media_body
     assert "guard->explicit_stop = true;" in guard_source
     assert "c300x_media_session_stop_after_rtsp_disconnect(g_bridge.video)" in media_bridge
@@ -1011,7 +1013,7 @@ def test_native_agent_explicit_ondemand_stop_parks_persistent_rtsp_source() -> N
     assert "slot->fd = fd;" in register_body
     assert "c300x_rtsp_client_slots_active_count" in logical_count_body
     assert "slot->fd == fd" in rtsp_clients_header
-    assert "if (!slot->active || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL)" in send_targets_body
+    assert "if (!slot->active || slot->source_bound || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL)" in send_targets_body
     assert "(void)park_rtsp_clients_locked(bridge);" in stop_helper_body
     assert "*drain_clients = true;" in stop_helper_body
     assert "int evicted_clients = 0;" in rtsp_body

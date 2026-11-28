@@ -18,6 +18,7 @@ SOURCES = [
     "media_session_guard", "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711",
     "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "device_media", "media_unit",
     "station_archive",
+    "media_scoped", "media_scoped_delivery", "outdoor_units", "camera_catalog", "firmware_version",
 ]
 SCENARIOS = {"stream-after-first-add": 0, "first-add-cleared": 1, "first-add-refused": 2, "no-stream": 3}
 

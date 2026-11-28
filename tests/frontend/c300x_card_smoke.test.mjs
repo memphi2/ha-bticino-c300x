@@ -573,6 +573,28 @@ test("a pinned answered ring only offers direct Hang Up for this browser's exact
   } finally { card.disconnectedCallback(); globalThis.sessionStorage = oldStore; }
 });
 
+test("an implicitly pinned fixed camera cannot become the station camera on registry replacement", async () => {
+  const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?fixed-role");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, ws, calls} = pinFixture();
+  card.setConfig({entity: "camera.garten_camera"});
+  card.hass = h;
+  try {
+    await card._actionButtonEl.dispatch("click");
+    const id = "camera.garten_camera";
+    h.entities[id] = h.entities[stationCamera];
+    h.states[id] = {...h.states[stationCamera], entity_id: id};
+    card.hass = h;
+    assert.equal(card._mediaEl.lastChild, null);
+    assert.equal(card._actionButtonEl.hidden, true, "never reinterpret a fixed card as the following camera");
+    assert.equal(await card._startTalkback(), false);
+    assert.equal(ws.length, 1);
+    assert.deepEqual(calls, []);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,

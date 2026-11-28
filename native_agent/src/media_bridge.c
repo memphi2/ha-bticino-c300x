@@ -184,6 +184,7 @@ typedef struct {
     bool home_call_answered;
     bool home_call_rtp_proxy;
     bool media_active;
+    char source_id[C300X_MEDIA_TARGET_LEN];
     bool media_starting;
     /* The on-demand relay has read the station's first video packet. */
     bool ondemand_video_seen;
@@ -3524,7 +3525,7 @@ static void *ondemand_media_thread(void *arg) {
     return NULL;
 }
 
-static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr) {
+static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
     char domain[128];
     char domain_hint[128] = "";
     char from_user[128];
@@ -3725,6 +3726,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         "t=0 0\r\n"
         "a=rtcp-xr:rcvr-rtt=all:10000 stat-summary=loss,dup,jitt,TTL voip-metrics\r\n"
         "a=DEVADDR:%s\r\n"
+        "%s"
         "a=nortpproxy:yes\r\n"
         "m=audio %d RTP/SAVP %s\r\n"
         "%s"
@@ -3745,6 +3747,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         local_ip,
         local_ip,
         devaddr,
+        tvcc ? "a=TVCC:1\r\n" : "",
         MEDIA_AUDIO_RTP_PORT,
         audio_formats,
         audio_codec_attributes,
@@ -5010,9 +5013,10 @@ static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 
-    char devaddr[C300X_MEDIA_DEVADDR_LEN]; /* the unit to show */
-    c300x_media_unit_begin(bridge->config->video_sip_devaddr, devaddr, sizeof(devaddr));
-    if (!send_sip_setup(bridge, generation, devaddr)) {
+    char target[C300X_MEDIA_TARGET_LEN], devaddr[C300X_MEDIA_DEVADDR_LEN];
+    c300x_media_unit_begin(bridge->config->video_sip_devaddr, target, sizeof(target));
+    int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
+    if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
         char sip_error[64];
         snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s",
                  bridge->ondemand_sip_fail);
@@ -5055,6 +5059,7 @@ static bool start_media_session(media_bridge_t *bridge) {
         goto failed;
     }
     bridge->media_active = true;
+    snprintf(bridge->source_id, sizeof(bridge->source_id), "%s", strchr(target, '_') ? target : "");
     bridge->media_starting = false;
     bridge->picture_session++;
     pthread_mutex_unlock(&bridge->mutex);
@@ -5449,6 +5454,10 @@ void c300x_media_bridge_status(const struct c300x_video *video, struct c300x_vid
     if (g_bridge.video == video) {
         status->bridge_running = g_bridge.running ? 1 : 0;
         status->picture_session = g_bridge.picture_session;
+        if (g_bridge.media_active && !g_bridge.stop_in_progress && !g_bridge.ring_call_active
+            && !g_bridge.ring_media_active && !g_bridge.home_call_active && !g_bridge.home_call_started) {
+            snprintf(status->source_id, sizeof(status->source_id), "%s", g_bridge.source_id);
+        }
         status->device_codec_known = g_bridge.running ? 1 : 0;
         status->device_codec_pcmu = g_bridge.device_codec_pcmu ? 1 : 0;
         status->bridge_media_active = (

@@ -1,4 +1,5 @@
 #include "http_calls.h"
+#include "http_cameras.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -153,6 +154,8 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (!hub->units.loaded) {
         load_units(hub);
     }
+    /* A named surveillance view is not evidence of a new outdoor unit or lock. */
+    if (strncmp(frame, "*8*1#5#", 7) == 0 && c300x_media_camera_selected()) return;
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
 }
 
@@ -620,7 +623,7 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"call_not_current\"}\n");
         return;
     }
-    char selected[C300X_MEDIA_DEVADDR_LEN];
+    char selected[C300X_MEDIA_TARGET_LEN];
     if (checked == 0 && (call == NULL || call->view) && !ring
         && c300x_media_unit_selected(selected, sizeof(selected))) {
         c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request, selected);
@@ -648,6 +651,13 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
     int get = strcmp(request->method, "GET") == 0;
     int post = strcmp(request->method, "POST") == 0;
 
+    if (c300x_http_cameras(client_fd, routes, request)) return 1;
+    if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
+        && c300x_media_camera_selected()
+        && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {
+        c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"camera_has_no_lock\"}\n");
+        return 1;
+    }
     if (strcmp(request->path, "/api/v1/outdoor-units") == 0 && get) {
         char *units = malloc(C300X_OUTDOOR_UNITS_JSON_SIZE);
         load_units(hub);

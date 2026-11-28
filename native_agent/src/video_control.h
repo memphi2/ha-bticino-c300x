@@ -22,7 +22,7 @@ struct c300x_video_control_job {
     struct c300x_video *video;
     enum c300x_video_control_op op;
     int argument;
-    char where[C300X_MEDIA_DEVADDR_LEN];
+    char where[C300X_MEDIA_TARGET_LEN];
     int result;
     struct picture_command picture;
     const struct c300x_config *picture_config;

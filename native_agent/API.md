@@ -240,6 +240,8 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |
+| `GET` | `/api/v1/cameras` | API | Reads the station's named surveillance cameras; never creates outdoor units or locks. |
+| `POST` | `/api/v1/cameras/{id}/actions/activate` | API | Selects a catalog source for on-demand media; optional boolean `audio`. |
 | `POST` | `/api/v1/outdoor-units/{unit_id}/actions/unlock` | API | Sends the lock command of that outdoor unit. |
 | `POST` | `/api/v1/calls/doorbell/actions/capture` | API | Marks native capture action accepted. |
 | `GET` | `/api/v1/calls/home` | API | None. |
@@ -1253,6 +1255,30 @@ gets `503` (reason `ondemand_start_refused`). The guard is set when the
 station answers the on-demand call with `486 Busy`, lasts up to 65 s and is
 freed at once by the next call-end bus frame.
 
+### Named surveillance cameras
+
+The camera catalog is read on request. Each item has `id`, `name`, `where`,
+`type` (`tvcc` or `vde_camera`) and boolean `executable`. For example,
+`tvcc_21_2` is TVCC at `21#2`, not the door or lock at that address.
+Only named bus-camera instances of archive objects 10061 and 10051 are
+listed. No inferred default, IP camera, lock child, or manually supplied
+address is accepted. Missing or malformed archives yield no items.
+
+Activation re-reads the catalog. Unknown IDs return 404; unsupported media
+or a conflicting call returns 409. A 200 echoes the selected `source_id`,
+not proof of video. The unqualified doorbell warmup preserves that selection.
+In the stock C300X 1.7.19/2.0.2/3.0.6 and C100X 1.5.8 answering machines,
+TVCC adds the session SDP attribute `a=TVCC:1`: the station issues
+`*8*86#1<own>*<DEVADDR>##` instead of the ordinary view's WHAT 4.
+
+The doorbell video status reports `bridge.source_id` only for an established,
+agent-owned named media session. It is null for a selection awaiting PLAY,
+an outdoor-unit view, ring, home call, or stopped session. It identifies the
+SIP request, not the physical source of every frame. The shared RTSP path,
+snapshot and stop action are not bound to that ID. Do not use them as
+source-guarded operations. No cycle action is advertised: stock dialog
+camera sliding is not an unqualified request to start the next camera.
+
 ### `POST /api/v1/video/doorbell/actions/stop`
 
 Authentication: normal API token.
@@ -1453,10 +1479,10 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   unit stands in, 1-1000); nothing reaches the station, and the request can
   be repeated then or after `call.caller_identified`.
 - `POST /api/v1/video/doorbell/actions/activate` takes an optional `unit`
-  (without it: the current call's unit, else the default unit; while the ring
+  (without it: the current ring's unit, else the selected view, else the default unit; while the ring
   call's unit is not known yet, `409 call_unit_pending` as for the unlock,
-  unless the ring's own video answers). During a ring
-  the ring's video is shown whatever unit is asked (`ring_active: true`). On
+  unless the ring's own video answers). During a ring an explicit unit must
+  match the identified caller; otherwise it gets 409. On
   demand, the INVITE's `a=DEVADDR` names the unit: `video.sip.devaddr` for the
   default unit, as before, the unit's full address (`where`, verbatim, e.g.
   `21` or `20#2`) for any other. The station's bt_answering_machine sends a
@@ -1465,8 +1491,8 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   `295#1`; not `296`); it reads an empty number as 0. The agent refuses a
   DEVADDR without a unit address after the `2` (`2`, `2#1`), which names no
   unit. Another unit gets
-  `409 unit_video_unsupported`, also while a view runs, which then goes on
-  (only the ring's own video shows whatever unit is asked). A running view of another unit ends first
+  `409 unit_video_unsupported`, also while a view runs, which then goes on.
+  A running view of another unit ends first
   (BYE, its cached frames dropped, `doorbell.media.closed`, the view call
   ends); the RTSP clients stay connected and get the new unit's view. The unit
   stays selected for later streams until the next activation. An activation

@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiohttp import web
+from homeassistant.config_entries import ConfigEntryState
 from test_stream_snapshot_store import jpeg
 from test_stream_snapshots import manager_for
 
@@ -23,6 +24,7 @@ class Request(dict):
 
 def setup(tmp_path, monkeypatch):
     manager = manager_for(tmp_path, monkeypatch)
+    manager.entry.state = ConfigEntryState.LOADED
     manager.hass.data.setdefault(DOMAIN, {})["stream_snapshots"] = {"one": manager}
     manager.hass.states = SimpleNamespace(get=lambda _: None)
     monkeypatch.setattr(http, "runtime_entry", lambda hass, entry_id: manager.entry if entry_id == "one" else None)
@@ -98,6 +100,24 @@ def test_archive_read_rechecks_authorization_after_disk_work(tmp_path, monkeypat
         monkeypatch.setattr(manager, "disk_job", disk_read)
         with pytest.raises(web.HTTPForbidden if change == "revoke" else web.HTTPNotFound):
             await view.get(request, "one", "archived.jpg")
+
+    asyncio.run(run())
+
+
+def test_unloading_entry_refuses_inflight_and_cached_images(tmp_path, monkeypatch):
+    async def run():
+        manager, _, view = setup(tmp_path, monkeypatch)
+        item = await manager.save(jpeg(), "capture")
+        request = Request(manager)
+
+        async def disk_read(*_args):
+            manager.entry.state = ConfigEntryState.UNLOAD_IN_PROGRESS
+            return jpeg()
+
+        monkeypatch.setattr(manager, "disk_job", disk_read)
+        for name in ("archived.jpg", item.name, "latest"):
+            with pytest.raises(web.HTTPNotFound):
+                await view.get(request, "one", name)
 
     asyncio.run(run())
 

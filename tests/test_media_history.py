@@ -112,7 +112,7 @@ def test_two_live_entries_cannot_read_each_others_media(tmp_path, monkeypatch):
         manager, _, request, view = fixture(tmp_path, monkeypatch)
         await manager.save(jpeg(), "image")
         await clip(manager)
-        other = StreamSnapshots(manager.hass, SimpleNamespace(entry_id="two", options={}, data={}))
+        other = StreamSnapshots(manager.hass, SimpleNamespace(entry_id="two", options={}, data={}, state=manager.entry.state))
         other.journal = VisitorJournal(manager.hass, other.entry)
         other.journal.store = SimpleNamespace(async_delay_save=Mock())
         manager.hass.data[DOMAIN]["stream_snapshots"]["two"] = other

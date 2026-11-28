@@ -178,13 +178,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     from .discovery_move import async_cancel_move_recheck
     from .notify_names import async_remove_name
     from .repair_issues import async_clear_entry_repair_issues
+    from .scoped_media_index import async_remove_scoped_index
     from .visitor_journal import async_remove_journal
 
     async_cancel_move_recheck(hass, entry.entry_id)
     cleanup_entry_runtime_resources(hass, entry)
     async_clear_entry_repair_issues(hass, entry.entry_id)
     errors: list[Exception] = []
-    for remove in (async_remove_journal, async_remove_name):
+    for remove in (async_remove_journal, async_remove_name, async_remove_scoped_index):
         try:
             await remove(hass, entry.entry_id)
         except asyncio.CancelledError as err:

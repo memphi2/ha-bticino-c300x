@@ -24,8 +24,8 @@ MAX_SNAPSHOT_PIXELS = 1920 * 1080
 MAX_DEVICE_BYTES = 128 * 1024 * 1024
 MAX_DEVICE_IMAGES = 1000
 MAX_TEMP_CLEANUP = 1000
-_FILE_NAME = re.compile(r"c300x-([0-9]{13})-([0-9a-f]{32})\.jpg\Z", re.ASCII)
-_TEMP_FILE_NAME = re.compile(r"\.c300x-[0-9]{13}-[0-9a-f]{32}\.jpg\.tmp\Z", re.ASCII)
+_FILE_NAME = re.compile(r"c300x-([0-9]{13})-(?P<scoped>s?)[0-9a-f]{32}\.jpg\Z", re.ASCII)
+_TEMP_FILE_NAME = re.compile(r"\.c300x-[0-9]{13}-s?[0-9a-f]{32}\.jpg\.tmp\Z", re.ASCII)
 
 
 @dataclass(frozen=True)
@@ -35,6 +35,13 @@ class StoredSnapshot:
     name: str
     captured_at: float
     size: int
+
+    @property
+    def station_preview(self) -> bool:
+        # This storage class only excludes child captures from the station
+        # poster. It cannot identify a camera or grant scoped access.
+        match = _FILE_NAME.fullmatch(self.name)
+        return bool(match and not match["scoped"])
 
 
 class SnapshotStore:
@@ -101,7 +108,7 @@ class SnapshotStore:
         """Return only a non-expired owned file, including the latest alias."""
 
         items = self.items(retention_days)
-        item = next((item for item in items if name in ("latest", item.name)), None)
+        item = next((item for item in items if name == item.name or (name == "latest" and item.station_preview)), None)
         if item is None:
             return None
         # O_NOFOLLOW closes the final-component symlink race during reads.
@@ -110,18 +117,20 @@ class SnapshotStore:
             content = source.read(MAX_SNAPSHOT_BYTES + 1)
         return content if len(content) <= MAX_SNAPSHOT_BYTES else None
 
-    def save(self, content: bytes, session: str, retention_days: int) -> StoredSnapshot:
+    def save(self, content: bytes, session: str, retention_days: int, *, scoped: bool = False) -> StoredSnapshot:
         """Store at most one normalized image per session under resource limits."""
 
         digest = hashlib.sha256(session.encode()).hexdigest()[:32]
         items = self.items(retention_days)
-        existing = next((item for item in items if item.name.endswith(f"-{digest}.jpg")), None)
+        existing = next((item for item in items if item.name.endswith((f"-{digest}.jpg", f"-s{digest}.jpg"))), None)
         if existing is not None:
+            if existing.station_preview == scoped:
+                raise ValueError("Cannot change the storage class of an existing snapshot")
             return existing
         normalized = normalize_snapshot(content)
         self._check_root(create=True)
         captured_at = int(time.time() * 1000) / 1000
-        name = f"c300x-{int(captured_at * 1000):013d}-{digest}.jpg"
+        name = f"c300x-{int(captured_at * 1000):013d}-{'s' if scoped else ''}{digest}.jpg"
         temporary = self.root / f".{name}.tmp"
         try:
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

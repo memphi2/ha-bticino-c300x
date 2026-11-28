@@ -220,7 +220,8 @@ async def _async_capture_to_output(
         )
         metadata["entry_id"] = entry.entry_id
         metadata["captured_at"] = captured_at
-        # The unit is known by now: the station names the caller within 1 s.
+        # Automation context for this ring, not provenance of the shared RTSP
+        # pixels. Never put these values in the per-camera artifact index.
         call = registry.call(call_id) if registry is not None else None
         metadata["call_id"] = call_id
         metadata["unit_id"] = call.unit if call is not None else None

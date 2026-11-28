@@ -1,0 +1,122 @@
+"""Private entry-local associations established at acquisition, never by file discovery."""
+
+from __future__ import annotations
+
+import re
+from copy import deepcopy
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.helpers.storage import Store
+
+from ._api_calls import valid_unit_id
+from .const import DOMAIN
+from .snapshot_identity import valid_snapshot
+from .visitor_journal_media import valid_clip
+
+MAX_SCOPED_RECORDS = 256
+_UNIT = re.compile(r"[0-9]+(?:_[0-9]+)*")
+_NAMED = re.compile(r"(?:tvcc|vde_camera)_([0-9]+(?:_[0-9]+)*)")
+_VISIT = re.compile(r"[0-9a-f]{32}")
+
+
+@dataclass(frozen=True, slots=True)
+class MediaOrigin:
+    """Set by the source-bound acquisition path, never populated from a call lookup."""
+
+    unit_id: str | None = None
+    source_id: str | None = None
+    visit_id: str | None = None
+
+    def fields(self) -> dict[str, str] | None:
+        if self.unit_id is not None:
+            if (not valid_unit_id(self.unit_id) or not _UNIT.fullmatch(self.unit_id)
+                    or self.source_id is not None):
+                return None
+            if self.visit_id is not None:
+                if not isinstance(self.visit_id, str) or not _VISIT.fullmatch(self.visit_id):
+                    return None
+                return {"unit_id": self.unit_id, "visit_id": self.visit_id}
+            return {"unit_id": self.unit_id}
+        if not isinstance(self.source_id, str) or self.visit_id is not None:
+            return None
+        match = _NAMED.fullmatch(self.source_id)
+        return {"source_id": self.source_id} if match and len(match[1]) <= 23 else None
+
+
+def _record(raw: Any) -> dict[str, Any] | None:
+    if not isinstance(raw, dict) or ("unit_id" in raw) == ("source_id" in raw):
+        return None
+    if any(raw[key] is None for key in ("unit_id", "source_id", "visit_id") if key in raw):
+        return None
+    kind, at = raw.get("kind"), raw.get("at")
+    if isinstance(at, bool) or not isinstance(at, (int, float)) or not 0 < at < 2**53:
+        return None
+    origin = MediaOrigin(raw.get("unit_id"), raw.get("source_id"), raw.get("visit_id")).fields()
+    if kind == "image":
+        identity = valid_snapshot(raw.get("identity"))
+    elif kind == "video":
+        identity = valid_clip(raw.get("identity"))
+        if not identity or "changed_ns" not in identity:
+            return None
+    else:
+        return None
+    if origin is None or identity is None:
+        return None
+    return {"kind": kind, "at": float(at), **origin, "identity": deepcopy(identity)}
+
+
+def _store(hass: Any, entry_id: str) -> Store[list[dict[str, Any]]]:
+    return Store(hass, 1, f"{DOMAIN}.scoped_media.{entry_id}", private=True, atomic_writes=True)
+
+
+class ScopedMediaIndex:
+    """Owned by StreamSnapshots; all mutations serialized under its existing lock."""
+
+    def __init__(self, hass: Any, entry_id: str) -> None:
+        self.store = _store(hass, entry_id)
+        self._records: list[dict[str, Any]] = []
+
+    async def load(self) -> None:
+        raw = await self.store.async_load()
+        self._records = []
+        if not isinstance(raw, list) or len(raw) > MAX_SCOPED_RECORDS:
+            return
+        seen: set[tuple[str, str]] = set()
+        records = []
+        for item in raw:
+            if (record := _record(item)) is None:
+                return
+            key = (record["kind"], record["identity"]["name"])
+            if key in seen:
+                return
+            seen.add(key)
+            records.append(record)
+        self._records = sorted(records, key=lambda r: r["at"], reverse=True)
+
+    async def add(self, kind: str, at: float, origin: MediaOrigin, identity: dict[str, Any]) -> None:
+        fields = origin.fields()
+        if fields is None or (record := _record({"kind": kind, "at": at, **fields, "identity": identity})) is None:
+            raise ValueError("Invalid scoped media association")
+        if any(item["kind"] == kind and item["identity"]["name"] == identity["name"] for item in self._records):
+            raise ValueError("Cannot rebind an existing scoped artifact")
+        records = sorted([record, *self._records], key=lambda r: r["at"], reverse=True)[:MAX_SCOPED_RECORDS]
+        await self.store.async_save(records)
+        self._records = records
+
+    def records(self) -> list[dict[str, Any]]:
+        return deepcopy(self._records)
+
+
+def scoped_media_items(hass: Any, entry_id: str) -> list[dict[str, Any]]:
+    """Synchronous metadata snapshot. File identity, TTL and read access remain reader checks."""
+    from .snapshots import get_snapshots
+
+    owner = get_snapshots(hass, entry_id)
+    if owner is None or owner.closed:
+        return []
+    return owner.scoped_index.records()
+
+
+async def async_remove_scoped_index(hass: Any, entry_id: str) -> None:
+    await _store(hass, entry_id).async_remove()

@@ -122,22 +122,24 @@ def setup_profile(setup: Any, display_status: Any = None) -> DeviceProfile:
     An agent that did not answer yet names no display; the cached display
     status then decides, whose ``qt5_overlay`` only the Qt 5 display of
     firmware 3.0.x reports. With neither, the station counts as a C300X with
-    the Qt 4 display.
+    the Qt 4 display. An unconfirmed profile never permits display writes.
     """
 
     info = setup if isinstance(setup, Mapping) else {}
     kind = info.get("display_kind")
     confirmed = info.get("model_check") != "mismatch"
-    if info.get("model") == C100X or kind == QT5_ONDISK:
+    if kind == QT5_ONDISK:
         return _profile(True, True, info.get("camera"), confirmed=confirmed)
     if kind in (QT4_ONDISK, QT5_RCC):
         return _profile(False, kind == QT5_RCC, info.get("camera"), confirmed=confirmed)
+    if info.get("model") == C100X:
+        return _profile(True, True, info.get("camera"), confirmed=confirmed)
     overlay = display_status.get("qt5_overlay") if isinstance(display_status, Mapping) else None
     return _profile(False, overlay is not None)
 
 
 def reported_model(setup: Any) -> str | None:
-    """The model an agent's answer names, None when it names neither model nor display."""
+    """The model for offline routing, None when neither model nor display was reported."""
 
     info = setup if isinstance(setup, Mapping) else {}
     if info.get("model") not in (C300X, C100X) and info.get("display_kind") not in (
@@ -183,10 +185,8 @@ def is_bticino_station(run: Callable[[str], str], quote: Callable[[str], str]) -
 def station_profile(run: Callable[[str], str], quote: Callable[[str], str]) -> DeviceProfile:
     """Profile read on the station before an agent runs.
 
-    As in the agent: the station names its model itself; where that name is
-    missing or disagrees with the display program, the program decides model
-    and display and the profile is not confirmed. An unreadable answer counts
-    as the C300X with the Qt 4 display.
+    As in the agent, model and firmware come from the stock XML; markers
+    only corroborate the profile. Unknown identity falls back to C300X Qt4.
 
     A Classe 300X2 is told by either of two signs, each enough alone: its
     kernel is aarch64, or it names itself C3X2. A Classe 300X or 100X shows
@@ -198,11 +198,15 @@ def station_profile(run: Callable[[str], str], quote: Callable[[str], str]) -> D
         f"test -e {quote(_C100X_DISPLAY_MARKER)} && echo c100x || echo c300x; "
         "sed -n -e 's:.*<webserver_type>[[:space:]]*\\(C[13]00X\\)[[:space:]]*</webserver_type>.*:"
         "named-\\1:p' -e 's:.*<webserver_type>[[:space:]]*\\(C3X2\\)[[:space:]]*</webserver_type>.*:"
-        f"named-\\1:p' {quote(_MODEL_FILE)} 2>/dev/null | sed -n 1p; "
+        f"named-\\1:p' {quote(_MODEL_FILE)} 2>/dev/null; "
+        "sed -n 's:.*<ver_webserver>[[:space:]]*\\(3\\.0\\.[0-9][0-9]*\\)[[:space:]]*</ver_webserver>.*:firmware-\\1:p' "
+        f"{quote(_MODEL_FILE)} 2>/dev/null | sed -n 1p; "
         "echo machine-$(uname -m 2>/dev/null)"
     ).split()
     if f"machine-{_AARCH64}" in words or f"named-{C3X2}" in words:
         return DeviceProfile(C3X2, NO_DISPLAY, CAMERA_FIXED)
-    program = "c100x" in words
-    named = next((word[6:] for word in words if word in ("named-C300X", "named-C100X")), None)
-    return _profile(program, "qt5" in words, confirmed=named is None or (named == C100X) is program)
+    named = next((word for word in words if word in ("named-C300X", "named-C100X")), None)
+    c100x = named == "named-C100X"
+    rcc = named == "named-C300X" and any(word.startswith("firmware-3.0.") for word in words)
+    confirmed = ("c100x" in words) == c100x and (c100x or ("qt5" in words) == rcc)
+    return _profile(c100x, rcc, confirmed=confirmed)

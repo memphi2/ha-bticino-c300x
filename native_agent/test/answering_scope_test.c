@@ -6,10 +6,11 @@
 #include <string.h>
 
 static enum c300x_device_model model;
-static int sent, status;
+static int sent, status, writable = 1;
 static char body[256];
 
 enum c300x_device_model __wrap_c300x_device_model(void) { return model; }
+int c300x_device_identity_allows_writes(void) { return writable; }
 void __wrap_c300x_http_send_json(int fd, int code, const char *reason, const char *text)
 {
     assert(fd == 7 && reason != NULL);
@@ -53,5 +54,10 @@ int main(void)
         for (unsigned i = 0; i < sizeof(open) / sizeof(open[0]); i++)
             assert(!refused(open[i][0], open[i][1]));
     }
+    model = C300X_DEVICE_MODEL_C300X;
+    writable = 0;
+    assert(!refused("GET", "/api/v1/answering-machine"));
+    assert(refused("POST", "/api/v1/answering-machine") && status == 409);
+    assert(refused("POST", "/api/v1/memos/actions/delete") && status == 409);
     return 0;
 }

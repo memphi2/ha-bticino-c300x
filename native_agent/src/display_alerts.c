@@ -142,7 +142,8 @@ void c300x_display_alerts_init(struct c300x_display_alerts *alerts)
 {
     memset(alerts, 0, sizeof(*alerts));
     alerts->gui_fd = -1;
-    alerts->sound_supported = c300x_device_model() != C300X_DEVICE_MODEL_C100X;
+    alerts->sound_supported = c300x_device_model() != C300X_DEVICE_MODEL_C100X
+        && c300x_device_identity_allows_writes();
 }
 
 int c300x_display_alerts_prepare(const struct c300x_display_alerts *alerts, struct pollfd *fds)

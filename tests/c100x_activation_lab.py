@@ -20,10 +20,12 @@ from native_agent.test.smoke import TOKEN, free_tcp_ports, wait_for_health
 def build_agent(tmp_path_factory, extra=""):
     original("c100x-1.5.8")
     marker = FIRMWARE_ROOT / "rootfs-c100x-1.5.8/home/bticino/bin/gui/BtClass100"
+    identity = FIRMWARE_ROOT / "rootfs-c100x-1.5.8/home/bticino/sp/dbfiles_ws.xml"
     build = tmp_path_factory.mktemp("c100x-activation-build")
     flags = ("-std=c11 -O2 -g -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
              '-DC300X_NATIVE_AGENT_VERSION=\\\"test\\\" '
              f'-DC300X_C100X_DISPLAY_MARKER=\\\"{marker}\\\" '
+             f'-DC300X_DEVICE_INFO_XML=\\\"{identity}\\\" '
              # Never the host's own reboot.
              '-DC300X_REBOOT_PROGRAM=\\\"/nonexistent/reboot\\\" ' + extra)
     result = subprocess.run(["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}",

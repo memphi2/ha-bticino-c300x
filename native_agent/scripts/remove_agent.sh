@@ -5,32 +5,33 @@ AGENT_DIR="${C300X_AGENT_DIR:-/home/bticino/cfg/extra/c300x-native-agent}"
 BACKUP_ROOT="${C300X_BACKUP_ROOT:-/home/bticino/cfg/extra/c300x-device-file-backups}"
 QML_PATCH="${C300X_QML_PATCH_SCRIPT:-$AGENT_DIR/qml_patch.sh}"
 # device-profile-begin
-# The station this script runs on: model and display mechanism. The same
-# block stands in qml_patch.sh and remove_agent.sh and matches the agent's
-# device_detect.c; nothing else in the scripts reads these files. The station
-# names its model itself; where that name is missing or disagrees with the
-# display program, the program decides model and display, and the Display
-# patch is not written on a station whose two sources disagree.
+# Keep this declaration and marker check in sync with device_detect.c.
 DEVICE_INFO_XML="${C300X_QML_DEVICE_INFO_XML:-/home/bticino/sp/dbfiles_ws.xml}"
 QT5_MARKER="${C300X_QML_QT5_MARKER:-/usr/lib/libQt5Core.so.5}"
 C100X_MARKER="${C300X_QML_C100X_MARKER:-/home/bticino/bin/gui/BtClass100}"
-DEVICE_MODEL="$(sed -n 's:.*<webserver_type>[[:space:]]*\(C[13]00X\)[[:space:]]*</webserver_type>.*:\1:p' \
-    "$DEVICE_INFO_XML" 2>/dev/null | sed -n 1p)" || DEVICE_MODEL=""
-DEVICE_PROGRAM_MODEL=C300X
-[ ! -e "$C100X_MARKER" ] || DEVICE_PROGRAM_MODEL=C100X
-DEVICE_MODEL_CHECK=ok
-if [ -z "$DEVICE_MODEL" ]; then
-    DEVICE_MODEL_CHECK=unread
-elif [ "$DEVICE_MODEL" != "$DEVICE_PROGRAM_MODEL" ]; then
-    DEVICE_MODEL_CHECK=mismatch
-fi
-DEVICE_MODEL="$DEVICE_PROGRAM_MODEL"
+DEVICE_MODEL="$(sed -n -e 's:.*<webserver_type>[[:space:]]*\(C[13]00X\)[[:space:]]*</webserver_type>.*:\1:p' \
+    -e 's:.*<webserver_type>[[:space:]]*\(C3X2\)[[:space:]]*</webserver_type>.*:\1:p' \
+    "$DEVICE_INFO_XML" 2>/dev/null | sed -n 1p)"
 DEVICE_DISPLAY=qt4_ondisk
-if [ "$DEVICE_MODEL" = "C100X" ]; then
-    DEVICE_DISPLAY=qt5_ondisk
+DEVICE_MODEL_CHECK=ok
+case "$DEVICE_MODEL" in
+    C100X) DEVICE_DISPLAY=qt5_ondisk ;;
+    C300X)
+        if sed -n 's:.*<ver_webserver>[[:space:]]*3\.0\.[0-9][0-9]*[[:space:]]*</ver_webserver>.*:rcc:p' \
+                "$DEVICE_INFO_XML" 2>/dev/null | grep -q -x rcc; then
+            DEVICE_DISPLAY=qt5_rcc
+        fi
+        ;;
+    C3X2) DEVICE_MODEL_CHECK=mismatch ;;
+    *) DEVICE_MODEL=C300X; DEVICE_MODEL_CHECK=unread ;;
+esac
+DEVICE_MARKER_DISPLAY=qt4_ondisk
+if [ -e "$C100X_MARKER" ]; then
+    DEVICE_MARKER_DISPLAY=qt5_ondisk
 elif [ -e "$QT5_MARKER" ]; then
-    DEVICE_DISPLAY=qt5_rcc
+    DEVICE_MARKER_DISPLAY=qt5_rcc
 fi
+[ "$DEVICE_DISPLAY" = "$DEVICE_MARKER_DISPLAY" ] || DEVICE_MODEL_CHECK=mismatch
 # device-profile-end
 INIT_SCRIPT="${C300X_INIT_SCRIPT:-/etc/init.d/c300x-native-agent}"
 INIT_LINK="${C300X_INIT_LINK:-/etc/rc5.d/S40c300x-native-agent}"
@@ -46,6 +47,11 @@ IPTABLES6_BACKUP="$BACKUP_ROOT/original/etc/network/if-pre-up.d/iptables6"
 if [ "${1:-}" != "remove" ] && [ "${1:-}" != "--run-from-tmp" ]; then
     printf 'Usage: %s remove\n' "$0" >&2
     exit 64
+fi
+
+if [ "$DEVICE_MODEL_CHECK" = "mismatch" ]; then
+    printf 'Device identity mismatch; no restoration or removal performed\n' >&2
+    exit 3
 fi
 
 REMOVE_WORK="$(mktemp -d "${TMPDIR:-/tmp}/c300x-remove-agent.XXXXXX")" || {

@@ -46,6 +46,7 @@ def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
              '-DC300X_NATIVE_AGENT_VERSION=\\"test\\" -DC300X_REBOOT_PROGRAM=\\"./reboot-test.sh\\" '
              '-DC300X_QT5_DISPLAY_MARKER=\\"./qt5-mark\\" '
+             '-DC300X_DEVICE_INFO_XML=\\"./dbfiles_ws.xml\\" '
              f'-DC300X_DEVICE_PATCH_STOCK_SHA256=\\"{hashlib.sha256(ROUTING_STOCK).hexdigest()}\\"')
     subprocess.run(["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", f"CFLAGS={flags}",
                     "-j2", "all"], check=True, capture_output=True, text=True)
@@ -145,6 +146,7 @@ def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: byte
     (tmp_path / "reboot-test.sh").chmod(0o700)
     if qt5:
         (tmp_path / "qt5-mark").touch()
+        (tmp_path / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
     env = {**os.environ, "C300X_CAMERA_QUALITY_FILE": str(settings), "C300X_CAMERA_CROP_FILE": str(stack),
            "C300X_BOOT_ID_FILE": str(tmp_path / "boot_id"),
            "C300X_CAMERA_RUNNING_NOTE": str(tmp_path / "camera-running"),

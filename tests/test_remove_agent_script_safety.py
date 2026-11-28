@@ -62,6 +62,20 @@ def label_patch(env):
     assert result.returncode == 0, result.stderr
 
 
+def test_ambiguous_station_is_refused_before_removal_starts(local_device, tmp_path):
+    marker = tmp_path / "BtClass100"
+    marker.touch()
+    env = {**local_device, "C300X_QML_C100X_MARKER": str(marker),
+           "C300X_QML_DEVICE_INFO_XML": str(tmp_path / "missing-identity")}
+    result = subprocess.run(["sh", str(REMOVE), "remove"], env=env,
+                            capture_output=True, text=True, timeout=10)
+    assert result.returncode == 3 and "identity mismatch" in result.stderr
+    assert not Path(env["CALL_LOG"]).exists()
+    assert Path(env["C300X_AGENT_DIR"]).is_dir()
+    assert Path(env["C300X_INIT_SCRIPT"]).read_text() == "original\n"
+    assert not list(Path(env["TMPDIR"]).iterdir())
+
+
 @pytest.mark.parametrize("unavailable", ["missing", "nonexecutable"])
 @pytest.mark.parametrize("action", ["remove", "--run-from-tmp"])
 def test_unavailable_patch_script_keeps_backups_and_never_reboots(local_device, tmp_path, unavailable, action):

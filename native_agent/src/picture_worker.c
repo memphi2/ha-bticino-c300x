@@ -47,6 +47,7 @@ enum picture_route picture_worker_request(struct c300x_video_control *c,
     const struct c300x_config *config, const struct picture_command *command, int values[3])
 {
     struct c300x_request_worker *w = &c->worker;
+    if (!c300x_device_identity_allows_writes()) return PICTURE_UNAVAILABLE;
     int current = owner(s);
     /* Replay belongs to the original request even when its media has ended.
      * Never dispatch its write again (including through the GUI). */

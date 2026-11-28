@@ -62,10 +62,15 @@ def request(*, confirmed=True):
     )
 
 
-C100X_STATIONS = ["qt5\nc100x\n", "qt5\nc100x\nnamed-C100X\n", "qt4\nc100x\n"]
-C300X_STATIONS = ["qt4\nc300x\n", "qt5\nc300x\n", "qt4\nc300x\nnamed-C300X\n", "qt5\nc300x\nnamed-C300X\n", ""]
+C100X_STATIONS = ["qt5\nc100x\nnamed-C100X\n", "qt4\nc100x\nnamed-C100X\n"]
+C300X_STATIONS = [
+    "qt4\nc300x\n", "qt4\nc300x\nnamed-C300X\n", "qt5\nc300x\nnamed-C300X\nfirmware-3.0.6\n", "",
+]
 # The station's own model name and its display program disagree.
-MISMATCHED_STATIONS = ["qt5\nc100x\nnamed-C300X\n", "qt4\nc300x\nnamed-C100X\n", "qt5\nc300x\nnamed-C100X\n"]
+MISMATCHED_STATIONS = [
+    "qt5\nc300x\n", "qt5\nc300x\nnamed-C300X\n", "qt5\nc100x\n", "qt4\nc100x\n", "qt5\nc100x\nnamed-C300X\n",
+    "qt4\nc300x\nnamed-C100X\n", "qt5\nc300x\nnamed-C100X\n",
+]
 
 
 @pytest.mark.parametrize("identity", C100X_STATIONS)

@@ -8279,6 +8279,17 @@ static void handle_api_request(
     }
     runtime->home_assistant_request_ms = c300x_monotonic_ms();
 
+    if (strcmp(request->method, "POST") == 0
+        && strncmp(request->path, "/api/v1/maintenance/", sizeof("/api/v1/maintenance/") - 1) == 0
+        && !c300x_device_identity_allows_writes()) {
+        if (!maintenance_authorized(config, request)) {
+            send_maintenance_unauthorized(client_fd);
+        } else {
+            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"device_model_incompatible\"}\n");
+        }
+        return;
+    }
+
     if (c300x_http_maintenance_route(&runtime->maintenance, client_fd, config, request)
         || c300x_http_device_user_route(&runtime->maintenance, client_fd, config, request)
         || c300x_http_audio_codec_route(&runtime->maintenance, client_fd, config,

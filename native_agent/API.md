@@ -346,16 +346,12 @@ Important top-level fields:
 - `device.model`: `C300X` or `C100X`, read on the device, not taken from the
   agent config. The station names it in `<webserver_type>` of
   `/home/bticino/sp/dbfiles_ws.xml`; the display program (`BtClass100` on the
-  C100X) is the cross-check and decides where that name is missing or
-  disagrees.
-- `device.model_check`: `ok` (both sources agree), `unread` (the station names
-  no model; the display program decided) or `mismatch` (they disagree; the
-  display program decided, and neither the Display patch nor the C100X display
-  activation is written). On a mismatch the `maintenance` Display patch
-  members (`qml_patch`, `qml_core_patch` and the others) are false and the
-  Home Assistant media user is set up without its label on the display; a
-  patch that is already there is removed over SSH with
-  `qml_patch.sh restore-all`.
+  C100X) and Qt5 library corroborate that declaration; they do not select
+  the profile. Missing or unrecognized identity falls back to C300X Qt4.
+- `device.model_check`: `ok` (markers corroborate the declaration), `unread`
+  (unknown model, no conflicting markers) or `mismatch` (the markers
+  contradict the declaration or fallback). A mismatch keeps maintenance
+  read-only: no patch, restore, GUI restart, or C100X activation is performed.
 - `device.display_kind`: `qt4_ondisk` (C300X 1.7.x/2.0.x), `qt5_rcc` (C300X
   3.0.x, display files built into the program) or `qt5_ondisk` (C100X)
 - `device.camera`: `high_res` when the camera resolution can be switched,
@@ -365,7 +361,8 @@ Important top-level fields:
   `BTicino ZIA board HW Rev 3`; empty when it cannot be read
 - `device.article`: the article number from `/var/tmp/flags/codename` without
   its padding, for example `344642`; empty where the station has none (C100X)
-- `device.firmware`
+- `device.firmware`: `<ver_webserver>` from the same XML file. A configured
+  firmware value is only a fallback if the XML version cannot be read.
 - `capabilities`. `touch_tone`, `display_alerts`, `display_bridge` and
   `ringer.mute` are reported on every C300X as before; on the C100X only once
   the display adapter was confirmed in its trial boot (see

@@ -76,10 +76,28 @@ energy meters and loads, alarm functions, audio sources, groups and scenes.
 A general call or a group can be a real function without a bus address.
 An empty firmware template does not appear as an installed device.
 
+In the integration's **Devices** list, configured hardware with
+its own bus address, such as a standalone camera or an intercom, has a
+device page linked to the indoor station. Look for the configured name,
+bus address and the device type or variant identified by the firmware.
+Under **Diagnostics**, **Bus address** shows the address with an icon for
+the equipment type. The icon belongs to the diagnostic, not to the device
+header. A firmware class or variant describes how the station identifies
+the equipment; it is not the manufacturer's product article number.
+Groups, scenes and call functions stay in the overview; they are not
+separate devices. An outdoor unit keeps its existing device and lock.
+
 Inventory and control are separate: seeing a camera or intercom in this
 list does not promise a playable stream or an HA call action. If the
 configuration cannot be fully read, the overview says so. You do not have
 to add those devices manually or change the stair light address.
+
+An empty station archive (`archive.xml`) does not mean there is no
+equipment. Start with the default entrance and camera path reported by
+the station, if shown. This is not proof of a working camera. Ring once
+at each entrance, use other devices normally, then choose **Read
+inventory again**. Entrances can be identified from bus activity, but
+not every kind of device announces itself on the bus.
 
 ## Connection Paths for the Live Picture
 
@@ -148,13 +166,19 @@ Outdoor unit entities:
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
 | Last visitor | image | The latest visitor image of a call of this unit. | In test |
 
+Entities on configured equipment:
+
+| Entity | Type | Notes | Classe 100X |
+| --- | --- | --- | --- |
+| Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
+| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. Video only, on demand; neither a call nor a lock. A device listing alone does not imply stream support. | In test |
+
 Station entities:
 
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
 | Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the latest visitor image. | In test |
-| Configured station camera | camera | Named VDE or TVCC camera that the agent can address. Video only, on demand; neither a call nor a lock. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |

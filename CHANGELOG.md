@@ -16,11 +16,18 @@
   For a fixed view, open **Camera** on the outdoor unit. Stations that
   support entrance-specific video offer this choice even with one entrance.
   Configured VDE/TVCC cameras can also have their own views.
-- Ring once at each unlisted entrance before setting up cards; Repairs
-  offers card setup again if another entrance is discovered later.
+- Repairs offers card setup again if another entrance is discovered later.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
-  manual functions and the stair light address are shown separately.
+  manual functions and the stair light address are shown separately. With
+  an empty station archive, start with the reported default entrance and
+  its camera path. Ring at each entrance, then read the inventory again.
+- Find configured hardware with its own bus address, such as a TVCC camera
+  or intercom, as a device below the indoor station in Home Assistant.
+  Look for its configured name, firmware type or variant, and **Bus
+  address** diagnostic with an icon for the equipment type. Groups and
+  scenes do not become devices. This adds no controls; each entrance
+  keeps its existing lock.
 - Optionally show the stair light as on for a configured time after a bus
   command. This is a timer, not feedback from the lamp; it is off by default.
 - Ringtone volume changes from Home Assistant now require confirmation from

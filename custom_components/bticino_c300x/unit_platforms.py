@@ -145,7 +145,8 @@ class C300XUnitDoorButton(C300XUnitEntity, ButtonEntity):
 
         registry = self._calls
         unit = registry.units.get(self.unit_id, self._unit) if registry is not None else self._unit
-        return {"lock_address": unit.lock_where, "lock_name": _lock_name(self._entry, unit) or unit.name or None}
+        return {"unit_id": self.unit_id, "lock_address": unit.lock_where,
+                "lock_name": _lock_name(self._entry, unit) or unit.name or None}
 
     async def async_press(self) -> None:
         from .executor import async_unlock_door
@@ -171,6 +172,10 @@ class C300XUnitCamera(C300XUnitEntity, Camera):
         Camera.__init__(self)
         C300XUnitEntity.__init__(self, entry, unit, "camera")
         self.content_type = "image/jpeg"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return {"unit_id": self.unit_id}
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

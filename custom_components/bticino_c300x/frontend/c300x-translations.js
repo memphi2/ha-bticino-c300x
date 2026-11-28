@@ -1,7 +1,7 @@
 export const C300X_TRANSLATIONS = {
   en: {
     card_type: "Card type",
-    type_station: "Indoor station",
+    type_station: "Station (indoor monitor)",
     type_outdoor_unit: "Outdoor entrance",
     type_camera: "Camera",
     type_intercom: "Intercom",
@@ -63,7 +63,7 @@ export const C300X_TRANSLATIONS = {
   },
   de: {
     card_type: "Kartentyp",
-    type_station: "Innenstation",
+    type_station: "Station (Monitor im Haus)",
     type_outdoor_unit: "Außenstelle",
     type_camera: "Kamera",
     type_intercom: "Gegensprechstelle",
@@ -125,7 +125,7 @@ export const C300X_TRANSLATIONS = {
   },
   fr: {
     card_type: "Type de carte",
-    type_station: "Poste intérieur",
+    type_station: "Poste (moniteur intérieur)",
     type_outdoor_unit: "Platine de rue",
     type_camera: "Caméra",
     type_intercom: "Interphone",
@@ -187,7 +187,7 @@ export const C300X_TRANSLATIONS = {
   },
   it: {
     card_type: "Tipo di scheda",
-    type_station: "Posto interno",
+    type_station: "Postazione (monitor interno)",
     type_outdoor_unit: "Posto esterno",
     type_camera: "Telecamera",
     type_intercom: "Interfono",
@@ -249,7 +249,7 @@ export const C300X_TRANSLATIONS = {
   },
   es: {
     card_type: "Tipo de tarjeta",
-    type_station: "Estación interior",
+    type_station: "Estación (monitor interior)",
     type_outdoor_unit: "Placa exterior",
     type_camera: "Cámara",
     type_intercom: "Intercomunicador",

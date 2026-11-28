@@ -29,7 +29,7 @@ def setup(tmp_path, monkeypatch):
     manager.hass.states = SimpleNamespace(get=lambda _: None)
     monkeypatch.setattr(http, "runtime_entry", lambda hass, entry_id: manager.entry if entry_id == "one" else None)
     monkeypatch.setattr(http, "media_camera_unique_id", lambda *args: "unique")
-    registered = SimpleNamespace(disabled_by=None)
+    registered = SimpleNamespace(disabled_by=None, config_entry_id="one")
     monkeypatch.setattr(http.er, "async_get", lambda _: SimpleNamespace(
         async_get_entity_id=lambda *args: "camera.door", async_get=lambda _: registered,
     ))
@@ -80,6 +80,19 @@ def test_disabled_preview_keeps_history_accessible(tmp_path, monkeypatch):
         manager.close()
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", item.name)
+
+    asyncio.run(run())
+
+
+def test_station_snapshot_requires_camera_from_the_same_entry(tmp_path, monkeypatch):
+    async def run():
+        manager, registered, view = setup(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "capture")
+        registered.config_entry_id = "another-entry"
+        request = Request(manager)
+        request["hass_user"].is_admin = True
+        with pytest.raises(web.HTTPForbidden):
+            await view.get(request, "one", "latest")
 
     asyncio.run(run())
 

@@ -54,6 +54,10 @@ test("the frame defaults to matching high stream and native snapshot geometry", 
   assert.equal(C300X_DOORBELL_CARD_TEMPLATE.match(/var\(--c300x-picture-ratio, 800 \/ 480\)/g)?.length, 2);
 });
 
+test("a visible snapshot uses its own ratio before the last live ratio", () => {
+  assert.match(C300X_DOORBELL_CARD_TEMPLATE, /\.media:has\(> \.snapshot-preview:not\(\[hidden\]\)\) \{\s*aspect-ratio: var\(--snapshot-ratio, var\(--c300x-picture-ratio, 5 \/ 3\)\);/);
+});
+
 test("confirmed high geometry replaces a cached legacy stream only when measured", () => {
   const items = browserStorage();
   items.set("c300x-picture-ratio:camera.door", "1.25");

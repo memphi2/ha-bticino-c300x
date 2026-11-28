@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 
 export async function checkSnapshotLayout(page, artifacts) {
-  // The picture frame takes the shape of the stream and the browser keeps it
-  // per camera: after one stream, preview, live and stopped share one size.
+  // Establish a live ratio different from the saved 5:3 snapshots.
   const shape = await page.evaluate(async () => {
     const video = lab.card._videoEl, stream = lab.source.captureStream(10);
     try {
@@ -75,15 +74,14 @@ export async function checkSnapshotLayout(page, artifacts) {
           }
         }, { height, size });
         const label = `${width}px ${height} ${size.join("x")}`;
-        // In the card the snapshot sits in the camera's frame, whatever its own
-        // shape; only the enlarged preview takes the shape of the snapshot.
-        for (const [state, ratio] of [[result.preview, 4 / 3], [result.enlarged, size[0] / size[1]],
-          [result.live, 4 / 3], [result.stopped, 4 / 3]]) {
+        const snapshotRatio = size[0] / size[1];
+        for (const [state, ratio] of [[result.preview, snapshotRatio], [result.enlarged, snapshotRatio],
+          [result.live, 4 / 3], [result.stopped, snapshotRatio]]) {
           assert.ok(Math.abs(state.mediaHeight - state.mediaWidth / ratio) < 1,
             `${label}: wrong picture frame: ${JSON.stringify(state)}`);
         }
         for (const key of ["height", "width", "mediaHeight"]) {
-          assert.ok(Math.abs(result.live[key] - result.preview[key]) < 1 && Math.abs(result.stopped[key] - result.preview[key]) < 1,
+          assert.ok(Math.abs(result.stopped[key] - result.preview[key]) < 1,
             `${label}: ${key} changed: ${JSON.stringify(result)}`);
         }
         assert.ok(result.preview.mediaHeight > 0, label);

@@ -66,6 +66,21 @@ display**, has no home page buttons, and turning it off restores the original
 display with one reboot. Before the display activation the menu shows
 **Alarmo** in place of **Display**.
 
+### Which functions appear?
+
+**Devices and functions** shows what the installer configured on this
+station, not a checklist of everything the model could support. In addition
+to entrances, cameras, intercoms and locks, a configured installation can
+include call destinations, lighting, automation, heating and cooling,
+energy meters and loads, alarm functions, audio sources, groups and scenes.
+A general call or a group can be a real function without a bus address.
+An empty firmware template does not appear as an installed device.
+
+Inventory and control are separate: seeing a camera or intercom in this
+list does not promise a playable stream or an HA call action. If the
+configuration cannot be fully read, the overview says so. You do not have
+to add those devices manually or change the stair light address.
+
 ## Connection Paths for the Live Picture
 
 Which addresses Home Assistant's WebRTC provider may offer the browser for

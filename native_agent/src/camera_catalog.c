@@ -1,7 +1,6 @@
 #define _LARGEFILE64_SOURCE 1
 #include "camera_catalog.h"
 
-#include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -13,6 +12,7 @@
 #endif
 #include <unistd.h>
 
+#include "archive_xml.h"
 #include "device_detect.h"
 #include "firmware_version.h"
 
@@ -78,40 +78,10 @@ static void end(void *ctx, const char *tag)
     if (r->depth-- == 2) r->type = NULL;
 }
 
-static int symbol(void *handle, const char *name, void *dest, size_t len)
-{
-    void *address = dlsym(handle, name);
-    if (!address || len != sizeof(address)) return 0;
-    memcpy(dest, &address, len);
-    return 1;
-}
-
-/* All four stock images ship the narrow-character Expat ABI. Load only on
- * discovery, keep the agent usable if the parser or its input is missing. */
 static int parse(struct c300x_camera_catalog *catalog, const char *xml, int len)
 {
-    void *lib = dlopen("libexpat.so.1", RTLD_NOW | RTLD_LOCAL);
-    if (!lib) return 0;
-    void *(*create)(const char *);
-    void (*destroy)(void *);
-    void (*data)(void *, void *);
-    void (*handlers)(void *, void (*)(void *, const char *, const char **),
-                     void (*)(void *, const char *));
-    int (*run)(void *, const char *, int, int);
-#define LOAD(name, dest) symbol(lib, "XML_" name, &dest, sizeof(dest))
-    void *p = LOAD("ParserCreate", create) && LOAD("ParserFree", destroy) && LOAD("SetUserData", data)
-        && LOAD("SetElementHandler", handlers) && LOAD("Parse", run) ? create("UTF-8") : NULL;
-#undef LOAD
     struct reader reader = {.catalog = catalog};
-    int ok = 0;
-    if (p) {
-        data(p, &reader);
-        handlers(p, start, end);
-        ok = run(p, xml, len, 1) == 1 && reader.archive;
-        destroy(p);
-    }
-    dlclose(lib);
-    return ok;
+    return c300x_archive_xml(xml, len, &reader, start, end) == 1 && reader.archive;
 }
 
 static int archive_file(int fd, struct c300x_camera_archive_file *file)
@@ -151,7 +121,7 @@ static int read_catalog(int fd, const struct c300x_camera_archive_file *file, st
     }
     xml[used] = 0;
     if (used == file->size && archive_file(fd, &after) && unchanged(file, &after)
-        && !memchr(xml, 0, used) && !strstr(xml, "<!DOCTYPE") && parse(&next, xml, (int)used)) {
+        && parse(&next, xml, (int)used)) {
         *catalog = next;
         ok = 1;
     }

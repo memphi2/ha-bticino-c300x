@@ -1442,7 +1442,9 @@ permission to open a lock, make a call or request video. For playable
 sources use the dedicated camera and outdoor-unit endpoints and their
 capability flags. Bus-learned entrances can appear in `/outdoor-units`
 even when absent from the archive. An unreadable archive is not evidence
-of an empty installation. The agent bounds each read to 128 KiB and each
+of an empty installation. A file containing no bytes or only XML whitespace
+reports `archive: "empty"`, not an authoritative empty equipment list. The
+agent bounds each read to 128 KiB and each
 response to 128 records. An unrecognized structure is reported as partial;
 reaching the row limit also marks the response truncated.
 

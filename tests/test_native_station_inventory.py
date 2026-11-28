@@ -97,6 +97,7 @@ def test_unavailable_is_not_an_empty_inventory(api, tmp_path):
     archive = tmp_path / "archive.xml"
     assert api_get(api, INVENTORY) == response([], "missing")
     for data, state in [
+        (b"", "empty"), (b" \r\n\t", "empty"), (b"\0", "invalid"),
         (b"<wrong/>", "invalid"), (b"<archive><obj cid='10061'><ist/></obj>", "invalid"),
         (b'<!DOCTYPE archive [<!ENTITY s "anything">]><archive/>', "invalid"),
         (b"<archive/>\0", "invalid"), (b"x" * (128 * 1024 + 1), "too_large"),

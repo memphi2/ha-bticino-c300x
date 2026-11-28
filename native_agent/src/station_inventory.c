@@ -166,8 +166,12 @@ static const char *read_archive(int fd, struct inventory *s)
     const char *state = "unreadable";
     if (used == size && !fd_stat(fd, &after) && st.st_size == after.st_size &&
             st.st_ctim.tv_sec == after.st_ctim.tv_sec && st.st_ctim.tv_nsec == after.st_ctim.tv_nsec) {
-        int ok = c300x_archive_xml(xml, (int)size, s, start, end);
-        state = ok < 0 ? "unreadable" : ok && s->archive ? "ok" : "invalid";
+        if (strspn(xml, " \t\r\n") == size) {
+            state = "empty";
+        } else {
+            int ok = c300x_archive_xml(xml, (int)size, s, start, end);
+            state = ok < 0 ? "unreadable" : ok && s->archive ? "ok" : "invalid";
+        }
     }
     free(xml);
     return state;

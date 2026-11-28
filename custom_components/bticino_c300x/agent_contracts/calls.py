@@ -76,6 +76,7 @@ class OutdoorUnit:
     source: str
     default: bool
     door: DoorContact | None
+    on_demand_supported: bool = False
 
 
 @dataclass(frozen=True, slots=True, eq=False)

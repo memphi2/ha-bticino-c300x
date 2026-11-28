@@ -11,6 +11,7 @@ from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.image import ImageEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.stream.const import CONF_RTSP_TRANSPORT
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -22,6 +23,7 @@ from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
 from .config_snapshots import snapshot_options
+from .const import SIGNAL_AGENT_INFO_CHANGED
 from .entry_types import BticinoC300XConfigEntry
 from .unit_entity import C300XUnitEntity
 
@@ -129,12 +131,12 @@ class _UnitCardControl(C300XUnitEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
 
-        @callback
-        def inventory_changed(entry_id: str) -> None:
-            if entry_id == self._entry.entry_id:
-                self.async_write_ha_state()
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_OUTDOOR_UNITS_CHANGED, self._inventory_changed))
 
-        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_OUTDOOR_UNITS_CHANGED, inventory_changed))
+    @callback
+    def _inventory_changed(self, entry_id: str) -> None:
+        if entry_id == self._entry.entry_id:
+            self.async_write_ha_state()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -184,6 +186,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         ScopedSourceCamera.__init__(self)
         C300XUnitEntity.__init__(self, entry, unit, "camera")
         self._runtime = entry.runtime_data
+        self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
         self.content_type = "image/jpeg"
 
     def _source(self) -> str | None:
@@ -201,7 +204,35 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self._last_source = self._live_source()
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_AGENT_INFO_CHANGED, self._agent_info_changed))
         self._listen_calls(self.async_write_ha_state)
+
+    @callback
+    def _sync_source(self, entry_id: str) -> bool:
+        if entry_id != self._entry.entry_id or self._last_source == (source := self._live_source()):
+            return False
+        self._last_source = source
+        if self.stream is not None:
+            stream, self.stream = self.stream, None
+            self._entry.async_create_background_task(self.hass, stream.stop(), f"stop_unit_stream_{self.unit_id}")
+        return True
+
+    @callback
+    def _agent_info_changed(self, entry_id: str) -> None:
+        if self._sync_source(entry_id):
+            # HA's camera state writer refreshes providers when STREAM changes.
+            self.async_write_ha_state()
+
+    @callback
+    def _inventory_changed(self, entry_id: str) -> None:
+        self._sync_source(entry_id)
+        super()._inventory_changed(entry_id)
+
+    @callback
+    def _handle_c300x_connection_state_changed(self, entry_id: str) -> None:
+        self._sync_source(entry_id)
+        super()._handle_c300x_connection_state_changed(entry_id)
 
     @property
     def is_streaming(self) -> bool:

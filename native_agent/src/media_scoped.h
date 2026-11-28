@@ -4,6 +4,7 @@
 #include "c300x_agent.h"
 #include "media_unit.h"
 #include "media_rtsp_io.h"
+#include "media_bridge_state.h"
 
 struct c300x_scoped_view {
     unsigned long owner, generation;
@@ -17,8 +18,9 @@ const char *c300x_scoped_path(const char *uri);
 int c300x_scoped_invite_reply(const char *response, const char *call_id);
 int c300x_scoped_answer(const char *response);
 int c300x_scoped_ports(int *rtp, int *rtcp);
-int c300x_scoped_request(struct c300x_scoped_view *view, const struct c300x_config *config,
+#define C300X_SCOPED_REASON_LEN 64
+int c300x_scoped_request(struct c300x_scoped_view *view, media_bridge_t *bridge,
                          struct c300x_rtsp_writer *writer, int fd, const char *method,
                          const char *uri, const char *cseq, const char *transport,
-                         int (*play)(struct c300x_scoped_view *, int));
+                         int (*play)(struct c300x_scoped_view *, int, char *));
 #endif

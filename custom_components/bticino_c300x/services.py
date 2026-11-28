@@ -125,6 +125,7 @@ from .service_schema import (
     wyoming_port as _wyoming_port,
 )
 from .service_target import TARGET_FIELDS, ServiceTarget, resolve_service_target
+from .use_cases.common import raise_agent_command_failed
 from .use_cases.device_actions import DeviceActionsUseCase
 from .use_cases.doorbell_video import DoorbellVideoUseCase
 from .use_cases.home_call import HomeCallUseCase
@@ -135,7 +136,8 @@ from .use_cases.ring_call import RingCallUseCase
 from .use_cases.ring_capture import RingCaptureUseCase
 
 _BASE_SERVICES_MARKER = "__services_registered"
-_RESPONSE_SERVICES = {SERVICE_CAPTURE_DOORBELL_CALL, SERVICE_RUN_RING_WYOMING_ANALYSIS, "camera_picture"}
+_RESPONSE_SERVICES = {SERVICE_CAPTURE_DOORBELL_CALL, SERVICE_RUN_RING_WYOMING_ANALYSIS, "camera_picture",
+                      "list_video_sources"}
 type _ServiceHandler = Callable[[ServiceCall], Awaitable[dict[str, Any] | None]]
 type _ServiceSpec = tuple[str, _ServiceHandler, vol.Schema]
 
@@ -193,6 +195,10 @@ class _C300XServiceHandlers:
 
     async def async_camera_picture(self, call: ServiceCall) -> dict[str, Any]:
         return await camera_picture(_entry_for_call(self._hass, call).runtime_data.api, call.data)
+
+    async def async_list_video_sources(self, call: ServiceCall) -> dict[str, Any]:
+        entry = _entry_for_call(self._hass, call)
+        return await raise_agent_command_failed(entry.runtime_data.api.async_video_sources(), entry=entry)
 
     async def async_show_display_notification(self, call: ServiceCall) -> None:
         entry = _entry_for_call(self._hass, call)
@@ -396,6 +402,7 @@ def _base_service_specs(handlers: _C300XServiceHandlers) -> tuple[_ServiceSpec, 
          _targeted({vol.Optional(_ATTR_DURATION_SECONDS): _home_call_duration_seconds})),
         (SERVICE_STOP_HOME_CALL, handlers.async_stop_home_call, _targeted()),
         ("camera_picture", handlers.async_camera_picture, PICTURE_SCHEMA.extend(TARGET_FIELDS)),
+        ("list_video_sources", handlers.async_list_video_sources, _targeted()),
         (SERVICE_RUN_RING_WYOMING_ANALYSIS, handlers.async_run_ring_wyoming_analysis, vol.Schema({
             vol.Required(_ATTR_WYOMING_HOST): cv.string,
             vol.Optional(_ATTR_WYOMING_PORT, default=10300): _wyoming_port,

@@ -58,7 +58,7 @@ def setup_hass(tmp_path, monkeypatch, *, allowed=(), admin=False):
     return hass, entry
 
 
-@pytest.mark.parametrize("service", ["answer_call", "write_text_memo"])
+@pytest.mark.parametrize("service", ["answer_call", "write_text_memo", "list_video_sources"])
 def test_read_only_caller_cannot_control_device(tmp_path, monkeypatch, service):
     async def run():
         hass, entry = setup_hass(tmp_path, monkeypatch)
@@ -81,6 +81,10 @@ def test_call_control_needs_control_of_the_media_camera(tmp_path, monkeypatch):
         hass, entry = setup_hass(tmp_path, monkeypatch, allowed={"camera.c300x-0123456789ab_doorbell_camera"})
         try:
             context = Context(user_id="controller")
+            entry.runtime_data.api.async_video_sources = AsyncMock(return_value={"items": []})
+            assert await hass.services.async_call(
+                DOMAIN, "list_video_sources", {}, blocking=True, return_response=True, context=context,
+            ) == {"items": []}
             await hass.services.async_call(
                 DOMAIN, "answer_call", {"call_id": "0badc0de-3"}, blocking=True, context=context
             )

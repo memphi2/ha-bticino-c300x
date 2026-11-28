@@ -16,6 +16,7 @@ from .dashboard_config import configured_alarm_entity_id
 from .identity import media_camera_unique_id
 
 _CAMERA_SERVICES = {
+    "list_video_sources",
     "camera_picture",
     "activate_doorbell_video",
     "answer_call",

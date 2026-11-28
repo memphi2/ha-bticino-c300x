@@ -219,6 +219,19 @@ def test_an_activation_answers_with_its_own_result(lab: Lab) -> None:
     ids=["ring", "view"],
 )
 def test_an_activation_keeps_the_unit_it_started_with(lab: Lab, frame: str, state: str) -> None:
+    if state == "viewing":
+        # Without a camera archive, a view echo alone cannot identify an entrance.
+        send_udp_event(EVENT_PORT, "*8*66*21##")
+        deadline = time.monotonic() + 5
+        while True:
+            catalog = api_get(lab.api_port, "/api/v1/outdoor-units")
+            if any(unit["id"] == "21" for unit in catalog["units"]):
+                break
+            assert time.monotonic() < deadline, "door contact did not establish entrance 21"
+            time.sleep(0.02)
+        assert catalog["default_unit"] == "20"
+        assert not api_get(lab.api_port, "/api/v1/calls")["calls"]
+
     # A ring whose unit is still pending, or a display view of another
     # unit, that comes while the activation runs changes neither its answer
     # nor its unit: it was started and is not started again.

@@ -102,7 +102,7 @@ from .camera_media.webrtc_session import (
     webrtc_message_is_error as _webrtc_message_is_error,
 )
 from .camera_picture_scope import track_picture_scope
-from .camera_units import MediaCameraUnit, async_add_unit_cameras
+from .camera_units import StationCallCamera, async_add_unit_cameras
 from .const import (
     CONF_AGENT_HOST,
     CONF_NATIVE_TWO_WAY_AUDIO,
@@ -188,15 +188,14 @@ async def async_setup_entry(
 ) -> None:
     """Set up the station and source cameras."""
 
-    mark_multiple = None
     if supports_capability(entry, "doorbell_video"):
-        mark_multiple = async_add_unit_cameras(
+        async_add_unit_cameras(
             hass, entry, async_add_entities, lambda: C300XDoorbellCamera(entry),
         )
-    track_named_cameras(hass, entry, async_add_entities, mark_multiple)
+    track_named_cameras(hass, entry, async_add_entities)
 
 
-class C300XDoorbellCamera(MediaCameraUnit, WebRTCDebugMixin, C300XEntity, Camera):
+class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Camera):
     """Camera that exposes the agent media bridge through native WebRTC."""
 
     _attr_icon = "mdi:cctv"

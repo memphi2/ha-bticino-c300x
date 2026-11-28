@@ -52,12 +52,10 @@ not verified on a station yet.
     `via_device` the station, model `Outdoor unit`.
 - Entity unique ids: station `"<station_id>_<key>"`, unit
   `"<station_id>_unit_<unit_id>_<key>"`. One helper builds them; no module
-  formats its own. The media camera is a station entity
-  (`"<station_id>_doorbell_camera"`) on the default unit's device: when the
-  station's default unit changes it stays the same entity, and the entry
-  reloads so that it moves to the new default unit's device. Before the
-  platforms load, setup removes the new default unit's still camera
-  (`"<station_id>_unit_<unit_id>_camera"`) from the registry.
+  formats its own. The media camera (`"<station_id>_doorbell_camera"`) belongs
+  to the indoor station regardless of the default unit. A fixed entrance
+  camera (`"<station_id>_unit_<unit_id>_camera"`) belongs to that outdoor
+  unit. Changing the default does not move the media camera.
 - Deleting and re-adding the config entry gives the same identifiers, so Home
   Assistant restores the devices' names, areas and the entities' ids.
 
@@ -366,7 +364,8 @@ All carry the 3.0 envelope (`event_id`, `type`, `occurred_at`, `data`).
 
 ### Devices and entities
 
-Station device: display, ringer, answering machine, memos, codec, camera
+Station device: the call-following media camera (`doorbell_camera`), display,
+ringer, answering machine, memos, codec, camera
 resolution, agent, maintenance, diagnostics, LED, announcements, stair light,
 activations, Home Call, the `stair_light_event` event entity (event type
 `activated` on `stair_light.activated`), and the station `ring` event entity (key `ring`,
@@ -379,7 +378,7 @@ Every outdoor unit, also the only one:
 | Entity | Key | Notes |
 | --- | --- | --- |
 | `event` | `doorbell` | device class `doorbell`, event type `ring`; attributes `call_id`, `unit`, `unit_name`, `attribution`, `camera_entity_id` (the media camera). |
-| `camera` | `camera` | The station media camera (`doorbell_camera`) is on the default unit and follows calls. Fixed entrance cameras stay on their own units, show their own last visitor images and offer video only when the agent supports streaming from their exact addresses. The default entrance also has a fixed camera in a multi-camera installation. |
+| `camera` | `camera` | Fixed to this unit, with its own last visitor image. When `capabilities.unit_stream` is true the default unit gets a fixed camera even in a one-unit inventory. Live video also requires `unit_stream_supported: true` for that unit. |
 | `button` | `door` | Unlocks this unit (`outdoor-units/{unit_id}/actions/unlock`); attributes `lock_address` (the unit's `lock_where`) and `lock_name` (the name of the lock activation whose `unit` is this unit, else the name the agent reports for that address, else the unit's name), the same for every unit. The entity takes that lock name unless it is missing or the unit's own name; such a lock activation gets no station button. |
 | `event` | `door_event` | Event type `opened` on this unit's `door_unlock.started` (the agent names the unit of the lock address); attribute `call_id` while the unit has a call. |
 | `sensor` | `call` | `idle`, `ringing`, `answered`, `viewing`; attribute `call_id`. |
@@ -459,7 +458,9 @@ establish camera cycling order on a particular installation.
 The fixed HA camera entities use [source-specific RTSP](../../native_agent/API.md#source-specific-rtsp-video)
 instead. The agent resolves the inventory ID at playback and forwards H.264
 only from the addressed SIP dialog. The ordinary call-following camera
-continues to use the shared station path. A working SIP dialog cannot prove
+continues to use the shared station path: it follows the ringing unit, or
+uses the default unit when starting a view without a ring. The two entity
+roles do not imply two physical streams. A working SIP dialog cannot prove
 which physical camera an installer wired to that address.
 
 ### Card
@@ -471,12 +472,10 @@ and its door button opens the calling unit (`door_entity_id`). Without a
 live ring, a live on-demand view is the current call (`call_state:
 "viewing"`): it cannot be answered, and the card ends it by its `call_id`
 when the Stop doorbell video button is missing or disabled. It uses the
-media camera as before. Station buttons are found through the camera's
-device: the media camera sits on the default unit's device, whose
-`via_device_id` is the station. Its services target that station device,
-never the camera: the camera's unit target would refuse another unit's call,
-while a station target leaves the check to the `call_id`, so a
-`call_not_current` hang-up means the call has ended.
+media camera on the indoor station. The station card resolves station
+buttons on that device and targets the station with the displayed
+`call_id`, not the default outdoor unit. This lets it handle a ring from
+any entrance without substituting a newer call.
 
 A card pinned to an entrance uses the fixed camera entity on that unit's
 device for its inline video, never the call-following camera. Stopping
@@ -525,7 +524,7 @@ with an outdated agent the agent update Repair is open and reloads it.
 | --- | --- |
 | device `(bticino_c300x, <entry_id>)` | `(bticino_c300x, <station_id>)`, same HA device |
 | `<entry_id>_<key>` | `<station_id>_<key>` |
-| `<entry_id>_doorbell_camera` | `<station_id>_doorbell_camera`, on the default unit's device |
+| `<entry_id>_doorbell_camera` | `<station_id>_doorbell_camera`, on the indoor station's device (including when updating from the default unit placement in 3.1.0b1) |
 | `<entry_id>_doorbell_event` | `<station_id>_unit_<default>_doorbell`, on the default unit's device |
 | `<entry_id>_door_unlock` | `<station_id>_unit_<default>_door`, on the default unit's device |
 | `<entry_id>_doorbell_state`, `<entry_id>_agent_event` | removed from the registry |

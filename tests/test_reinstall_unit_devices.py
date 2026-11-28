@@ -114,6 +114,8 @@ def _handed_over(tmp_path: Path, unique_id: str, data: dict[str, Any], version: 
             camera = entities.async_get_or_create(
                 "camera", DOMAIN, f"{prefix}_{key}", config_entry=entry, device_id=holder.id,
             ).entity_id
+            if version < identity_migration.ENTRY_VERSION:
+                entities.async_get_or_create("button", DOMAIN, f"{prefix}_door_unlock", config_entry=entry, device_id=station.id)
 
             assert await async_hand_keys_to_entry(
                 hass, entry, CONNECTION, unique_id=UNIQUE_ID, display_pending=False,
@@ -130,7 +132,7 @@ def _handed_over(tmp_path: Path, unique_id: str, data: dict[str, Any], version: 
             assert holder.id in (station.id, unit.id)
             assert len(dr.async_entries_for_config_entry(devices, entry.entry_id)) == 2
             assert (entities.async_get(camera).unique_id, entities.async_get(camera).device_id) == (
-                f"{STATION}_doorbell_camera", unit.id)
+                f"{STATION}_doorbell_camera", station.id)
             issue = ir.async_get(hass).async_get_issue(
                 DOMAIN, repair_issue_id(OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE, entry.entry_id))
             # Only an entry from before 3.1 has something to redo.
@@ -143,7 +145,7 @@ def _handed_over(tmp_path: Path, unique_id: str, data: dict[str, Any], version: 
 
 def test_an_older_entry_handed_the_keys_moves_to_the_station_and_its_units(tmp_path: Path) -> None:
     # A 2.x entry under an address identity: it takes the station's identity,
-    # its doorbell camera moves to the default unit, the Repair names the rest.
+    # the camera stays on the station and the door button moves to the unit.
     _handed_over(tmp_path, f"{DOMAIN}:door.lan:8091", {}, 1, "doorbell_camera")
 
 

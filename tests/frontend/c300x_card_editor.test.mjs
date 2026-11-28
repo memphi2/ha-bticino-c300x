@@ -57,7 +57,7 @@ test("card editor stub config takes the doorbell camera from the registry", asyn
   const config = module.c300xDoorbellCardStubConfig({
     states: { "camera.kitchen": {} },
     entities: {
-      "camera.kitchen": { platform: "bticino_c300x", translation_key: "doorbell_camera", device_id: "unit20" },
+      "camera.kitchen": { platform: "bticino_c300x", translation_key: "doorbell_camera", device_id: "station" },
     },
   });
 
@@ -209,6 +209,7 @@ function threeCameraHass() {
   const hass = { language: "en", states: {}, entities: {}, devices: {} };
   for (const id of ["a", "b", "c"]) {
     hass.devices[id] = { config_entry_id: `entry-${id}` };
+    hass.devices[`${id}-unit`] = {...hass.devices[id], via_device_id: id};
     hass.states[`camera.${id}`] = { attributes: { door_entity_id: `button.${id}_door_unlock` } };
     hass.entities[`camera.${id}`] = {
       platform: "bticino_c300x", translation_key: "doorbell_camera", device_id: id,
@@ -216,7 +217,8 @@ function threeCameraHass() {
     for (const key of ["door_unlock", "stair_light"]) {
       hass.states[`button.${id}_${key}`] = { attributes: {} };
       hass.entities[`button.${id}_${key}`] = {
-        platform: "bticino_c300x", translation_key: key === "door_unlock" ? "door" : key, device_id: id,
+        platform: "bticino_c300x", translation_key: key === "door_unlock" ? "door" : key,
+        device_id: key === "door_unlock" ? `${id}-unit` : id,
       };
     }
   }
@@ -253,8 +255,9 @@ test("entrance picker waits for a station choice and then only lists its own uni
   const h = threeCameraHass();
   h.devices.front = {via_device_id: "a", config_entry_id: "entry-a"};
   h.devices.side = {...h.devices.front};
-  h.entities["camera.a"].device_id = "front";
   h.states["camera.a"].attributes.default_unit = "20";
+  h.entities["camera.front"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "front"};
+  h.states["camera.front"] = {attributes: {unit_id: "20", friendly_name: "Front"}};
   h.entities["camera.side"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "side"};
   h.states["camera.side"] = {attributes: {unit_id: "21", friendly_name: "Side"}};
   h.devices.foreign = {via_device_id: "b", config_entry_id: "entry-b"};
@@ -263,12 +266,12 @@ test("entrance picker waits for a station choice and then only lists its own uni
   editor.hass = h;
   assert.equal(form.schema.some(f => f.name === "unit_id"), false);
   change({...form.data, entity: "camera.a"});
-  const options = form.schema.find(f => f.name === "unit_id")?.selector.select.options;
-  assert.deepEqual(options.map(o => o.value), ["20", "21"]);
+  const options = () => form.schema.find(f => f.name === "unit_id")?.selector.select.options;
+  assert.deepEqual(options(), [{value: "20", label: "Front"}, {value: "21", label: "Side"}]);
   h.entities["camera.duplicate"] = {...h.entities["camera.side"]};
   h.states["camera.duplicate"] = {...h.states["camera.side"]};
   editor.hass = h;
-  assert.equal(form.schema.some(f => f.name === "unit_id"), false, "ambiguous entrance cannot be selected");
+  assert.deepEqual(options(), [{value: "20", label: "Front"}], "only the unambiguous entrance can be selected");
   delete h.entities["camera.duplicate"];
   editor.hass = h;
   change({...form.data, unit_id: "21"});

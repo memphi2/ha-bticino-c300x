@@ -114,11 +114,13 @@ Each outdoor unit has:
   with the first door message;
 - a **Last visitor** image, when a snapshot has been saved for that entrance.
 
-For calls, use **Doorbell camera** on the default unit. It follows the
-station's active call. For a particular entrance, open its **Camera** entity
-on the outdoor unit's device page. With several sources, the default
-entrance gets a fixed camera too. With just one entrance and no other
-camera, keep using **Doorbell camera**.
+For calls, use **Doorbell camera** on the indoor station. It follows the
+entrance that rings. When no one is calling, starting live video shows the
+default entrance. To watch one entrance regardless of which one rings,
+open **Camera** on that outdoor unit's device page. When the station
+supports entrance-specific video, the default entrance has this entity
+even if it is the only entrance. These are two choices in Home Assistant,
+not two physical cameras or a way to watch two streams at once.
 
 A fixed camera requests video only from its own address, on demand.
 It does not answer a call or open a lock. If that entrance is audio-only,

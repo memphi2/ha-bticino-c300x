@@ -144,7 +144,11 @@ function actionMatches(hass, camera, id, key) {
   const state = hass?.states?.[id];
   if (!state || !id?.startsWith("button.") || entry?.platform !== C300X_PLATFORM
     || !c300xSameDevice(hass, camera, entry)) return false;
-  if (entry.translation_key === (key === "door_unlock" ? "door" : "stair_light")) return true;
+  if (key === "door_unlock" && entry.translation_key === "door") {
+    const parent = hass.devices?.[entry.device_id]?.via_device_id;
+    return !!parent && parent !== entry.device_id && parent === c300xStationDevice(hass, camera.device_id);
+  }
+  if (key === "stair_light" && entry.translation_key === "stair_light") return true;
   return !!state.attributes?.activation_id
     && state.attributes.activation_type === (key === "door_unlock" ? "lock" : "stair_light");
 }

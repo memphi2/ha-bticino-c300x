@@ -68,6 +68,20 @@ def test_pinned_entrance_guide_distinguishes_watching_from_a_call(model):
     assert "pinned card itself has no **Stream**" not in guide
 
 
+@pytest.mark.parametrize("document", SETUP_PAGES)
+def test_manual_card_setup_selects_the_indoor_station_camera(document):
+    setup = flat(section(document, "Add the Card"))
+    assert "**Doorbell camera** on the indoor station" in setup
+
+
+def test_camera_roles_are_listed_on_their_own_device_pages():
+    entrances, station = section("reference.md", "Entities").split("Station entities:", 1)
+    assert "| Doorbell camera |" not in entrances
+    assert "| Doorbell camera |" in station
+    fixed = next(row for row in entrances.splitlines() if row.startswith("| Camera |"))
+    assert "only entrance" in fixed and "supports" in fixed
+
+
 def ice_rows():
     text = section("reference.md", "Connection Paths for the Live Picture")
     rows = re.findall(r"^\| ([^|]+) \| `([^`]+)` \| ([^|]+) \| ([^|]+) \|$", text, re.M)

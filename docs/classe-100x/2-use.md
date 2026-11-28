@@ -27,12 +27,17 @@ Everything here is **in test** in
 | Display pages and display notices | After the display activation | [3. Station display](3-display.md) |
 | Blueprints | Yes, except speech | [Blueprints](../classe-300x/2-use.md#blueprints) |
 
+For calls, use **Doorbell camera** on the indoor station. It follows the
+entrance that rings; starting video without a ring shows the default
+entrance. For a fixed view, open **Camera** on the outdoor unit. A station
+that supports entrance-specific video offers this entity even for a single
+default entrance. Both views can use the same physical camera.
+
 An outdoor unit does not need its own camera for a [pinned entrance
 card](../classe-300x/2-use.md#pinned-entrances). With a stream-capable
 entrance, press **Stream** to watch it on the card and **Stop** to close
 the picture. For a confirmed call from that entrance, use **Answer** and
-**Hang Up** instead. You can also open the entrance's **Camera** entity
-or choose a [named TVCC or other station
+**Hang Up** instead. For other sources, choose a [named TVCC or other station
 camera](../classe-300x/2-use.md#separate-cameras-and-tvcc). These views
 use the station's low stream; the name alone does not prove a camera is wired.
 For a timed stair light, set **Stair light on time** to match the

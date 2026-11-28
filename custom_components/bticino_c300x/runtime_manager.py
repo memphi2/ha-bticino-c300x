@@ -397,6 +397,7 @@ class C300XRuntimeManager:
         from .identity import station_id_known
         from .identity_migration import (
             async_migrate_entry_identity,
+            async_rehome_call_camera,
             async_remove_merged_unit_devices,
             identity_migration_needed,
         )
@@ -414,7 +415,9 @@ class C300XRuntimeManager:
                 default_unit = registry.unit(registry.default_unit)
                 if default_unit is not None:
                     async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
-            if registry.loaded and station_id_known(self.entry):
+        if station_id_known(self.entry):
+            async_rehome_call_camera(self.hass, self.entry)
+            if self.connection_state.available and registry.loaded:
                 # Before the platforms: a merged unit's old device must not take entities.
                 async_remove_merged_unit_devices(self.hass, self.entry, registry.units.values())
 

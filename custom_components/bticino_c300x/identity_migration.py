@@ -36,8 +36,6 @@ UNIT_KEYS = {
     "doorbell_event": "doorbell",
     "door_unlock": "door",
 }
-# 2.x keys that stay station entities on the default outdoor unit's device.
-UNIT_DEVICE_KEYS = frozenset({MEDIA_CAMERA_KEY})
 # Entities 3.1.0 no longer has.
 REMOVED_KEYS = frozenset({"doorbell_state", "agent_event"})
 
@@ -134,16 +132,9 @@ def async_migrate_identity(
             )
             result["moved"].append(entity.entity_id)
             continue
-        changes: dict[str, Any] = {}
-        if key in UNIT_DEVICE_KEYS and entity.device_id in (None, getattr(station, "id", None)):
-            # Still on the station's device: a 2.x entity.
-            changes["device_id"] = default_unit_device().id
-            result["moved"].append(entity.entity_id)
         target = station_unique_id(entry, key)
         if old != new and entities.async_get_entity_id(entity.domain, entity.platform, target) is None:
-            changes["new_unique_id"] = target
-        if changes:
-            entities.async_update_entity(entity.entity_id, **changes)
+            entities.async_update_entity(entity.entity_id, new_unique_id=target)
     _LOGGER.info(
         "C300X entry %s now uses station id %s; moved %s, removed %s",
         entry.entry_id, new, result["moved"], result["removed"],
@@ -170,6 +161,19 @@ def async_migrate_entry_identity(
 
         async_create_breaking_change_issue(hass, entry)
     return result
+
+
+def async_rehome_call_camera(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+    """Retain the registered camera, including disabled ones, when its device changes."""
+    entities = er.async_get(hass)
+    entity_id = entities.async_get_entity_id("camera", DOMAIN, station_unique_id(entry, MEDIA_CAMERA_KEY))
+    camera = entities.async_get(entity_id) if entity_id else None
+    if camera is None or camera.config_entry_id != entry.entry_id:
+        return
+    devices = dr.async_get(hass)
+    station = devices.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
+    if station is not None and camera.device_id != station.id:
+        entities.async_update_entity(camera.entity_id, device_id=station.id)
 
 
 def async_remove_merged_unit_devices(

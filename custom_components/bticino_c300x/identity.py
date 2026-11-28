@@ -90,9 +90,8 @@ MEDIA_CAMERA_KEY = "doorbell_camera"
 def media_camera_unique_id(entry: Any) -> str | None:
     """The camera with ring, answer and on-demand video.
 
-    It sits on the default unit's device, but its id is the station's: it
-    stays the same entity when the station's default unit changes. None
-    while the entry waits for its station id.
+    It belongs to the indoor station regardless of the calling or default
+    outdoor unit. None while the entry waits for its station id.
     """
 
     return station_unique_id(entry, MEDIA_CAMERA_KEY) if station_id_known(entry) else None

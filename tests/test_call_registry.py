@@ -412,18 +412,12 @@ def test_topology_burst_shares_entry_owned_work(monkeypatch: pytest.MonkeyPatch)
     asyncio.run(run())
 
 
-@pytest.mark.parametrize(("default", "during_setup", "reloads"), [
-    ("21", False, True),
-    # The same default, a read at setup, or no default: no reload.
-    ("20_2", False, False),
-    ("21", True, False),
-    (None, False, False),
+@pytest.mark.parametrize(("default", "during_setup"), [
+    ("21", False), ("20_2", False), ("21", True), (None, False),
 ])
-def test_a_new_default_unit_reloads_the_entry(
-    monkeypatch: pytest.MonkeyPatch, default: str | None, during_setup: bool, reloads: bool,
+def test_a_default_unit_change_does_not_reload_the_station(
+    monkeypatch: pytest.MonkeyPatch, default: str | None, during_setup: bool,
 ) -> None:
-    # The media camera moves to the new default unit's device and the old
-    # default unit gets its own camera: both are built at setup.
     monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
     units = {**UNITS, "default_unit": default, "units": [
         {**unit, "default": unit["id"] == default} for unit in UNITS["units"]]}
@@ -443,7 +437,7 @@ def test_a_new_default_unit_reloads_the_entry(
     entry.runtime_data.calls.set_units(normalize_outdoor_units(UNITS))
 
     assert asyncio.run(call_sync.async_refresh_units(hass, entry, during_setup=during_setup))  # type: ignore[arg-type]
-    assert scheduled == (["entry-1"] if reloads else [])
+    assert not scheduled
 
 
 @pytest.mark.parametrize("during_setup", [False, True])

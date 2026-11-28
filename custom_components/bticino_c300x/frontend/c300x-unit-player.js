@@ -61,7 +61,8 @@ export async function startUnitPlayer(card, stream) {
       card._updateState();
     });
     player.addEventListener("streams", event => {
-      if (event.detail?.hasVideo === false) fail();
+      // HA can attach HLS immediately after dispatching this event. Disconnect after that stack.
+      if (event.detail?.hasVideo === false) queueMicrotask(fail);
     });
     card._mediaEl.append(player);
   } catch { fail(); }

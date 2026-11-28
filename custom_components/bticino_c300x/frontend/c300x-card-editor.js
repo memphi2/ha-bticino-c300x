@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=23ba144429ce5ac5";
+} from "./c300x-translations.js?v=7762ac498b9a03ec";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,9 +10,9 @@ import {
   c300xEntryId,
   c300xFirstEntity,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=23ba144429ce5ac5";
+} from "./c300x-entity-resolver.js?v=7762ac498b9a03ec";
 
-import { stationUnits } from "./c300x-unit-route.js?v=23ba144429ce5ac5";
+import { stationUnits } from "./c300x-unit-route.js?v=7762ac498b9a03ec";
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 
@@ -147,9 +147,9 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
       },
       { name: "show_picture_controls", selector: { boolean: {} } },
       ...["door_unlock", "stair_light"].flatMap(key => {
-        const ids = c300xActionChoices(this._hass, this._config, key);
-        return ids.length > 1 || this._config[`${key}_entity`]
-          ? [{name: `${key}_entity`, selector: {entity: {domain: "button", include_entities: ids}}}]
+        const options = this._actionOptions(key);
+        return options.length || this._config[`${key}_entity`]
+          ? [{name: `${key}_entity`, selector: {select: {mode: "dropdown", options}}}]
           : [];
       }),
       ...(doorbellOnlyMode ? [] : [
@@ -234,7 +234,16 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
 
   _choiceKey() {
     return JSON.stringify(this._unitOptions()) + c300xCameraRole(this._hass, this._config) + JSON.stringify(["door_unlock", "stair_light"].map(key =>
-      [this._config?.[`${key}_entity`], c300xActionChoices(this._hass, this._config, key)]));
+      [this._config?.[`${key}_entity`], this._actionOptions(key)]));
+  }
+
+  _actionOptions(key) {
+    const ids = c300xActionChoices(this._hass, this._config, key);
+    if (ids.length === 1 && !this._config?.[`${key}_entity`] && !this._hass.states[ids[0]].attributes?.activation_id) return [];
+    return ids.map(value => {
+      const attrs = this._hass.states[value].attributes;
+      return {value, label: attrs?.lock_name || attrs?.friendly_name || value};
+    });
   }
 
   _unitOptions() {

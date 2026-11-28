@@ -60,6 +60,14 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
+@pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])
+def test_pinned_entrance_guide_distinguishes_watching_from_a_call(model):
+    guide = flat((DOCS / model / "2-use.md").read_text(encoding="utf-8"))
+    assert "**Stream**" in guide and "**Stop**" in guide
+    assert "**Answer**" in guide and "**Hang Up**" in guide
+    assert "pinned card itself has no **Stream**" not in guide
+
+
 def ice_rows():
     text = section("reference.md", "Connection Paths for the Live Picture")
     rows = re.findall(r"^\| ([^|]+) \| `([^`]+)` \| ([^|]+) \| ([^|]+) \|$", text, re.M)

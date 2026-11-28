@@ -43,19 +43,22 @@ Card options (in the card editor):
 
 Use a pinned card when you want the side entrance to stay the side
 entrance, even if someone rings at the front. It shows that unit's last
-visitor image if one was saved. To watch that entrance live, open its
-**Camera** entity in Home Assistant. The pinned card itself has no
-**Stream** or **Call Home** button.
+visitor image if one was saved. While the station is idle, press **Stream**
+to watch this entrance on its card, then **Stop** to close the view. An
+archive image is only a preview: the status still says **Idle**. Play is
+available only if the entrance's own camera entity supports streaming.
+The card never substitutes the station camera or starts a Home Call.
+**Stop** closes this viewer. Home Assistant can keep the camera stream
+open briefly for other viewers; the button does not hang up a call.
 
 An entrance without a physical camera can still ring and have its own door
 button. If its camera **entity** is missing in Home Assistant, use the
 station card; selecting a different camera does not link it to that door.
 No picture is required to identify the caller. When the station confirms
-that **this** entrance is calling, choose **Open station call**. This
-switches the same card to the station's call controls; it does not answer
-the ring. Choose **Answer** there to talk. When that
-call ends or is replaced, the card returns to the pinned entrance. A ring
-at another entrance, or one with no confirmed caller, offers no handoff.
+that **this** entrance is calling, use **Answer** to talk and **Hang Up**
+to end the conversation. When the call ends, the card returns to that
+entrance. A ring at another entrance, or one with no confirmed caller,
+does not enable call controls here.
 
 ## Video, Ring Calls and Home Calls
 

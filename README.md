@@ -18,11 +18,11 @@ cards for individual entrances ([changelog](CHANGELOG.md)).
 
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">
-  <img src="docs/images/readme/ha-garden-gate-card-en.webp" alt="Pinned Garden gate card with a camera still, Open station call and Release garden gate buttons" width="318">
+  <img src="docs/images/readme/ha-garden-gate-card-en.webp" alt="Idle Garden gate card with a saved image, play button and gate release" width="318">
 </p>
 
 **Illustrative views:** Station card with a saved visitor image; pinned **Garden gate**
-card with a generated sample still during a simulated ring.
+card with a generated sample still while idle.
 
 ## Which Device Do I Have?
 
@@ -64,7 +64,8 @@ The guide has five steps per model:
   talk to them and open the identified caller's door.
 - **Multiple entrances (3.1 beta):** keep one station card for calls. The
   card setup Repair can also add a [card for each additional entrance](docs/classe-300x/2-use.md#pinned-entrances).
-  These show entrance-specific stills when available, not separate live streams.
+  Press **Stream** on an entrance card to watch that entrance directly.
+  Opening the dashboard does not start its camera.
 - **Locks and lights:** use the station's stair light and the named locks or
   actuators configured for the installation.
 - **Visitor history:** when **Save images** is on and a picture is available,

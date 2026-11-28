@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=201b3be554205c1a";
+} from "./c300x-entity-resolver.js?v=655dda0bb3f485f8";
 
 const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -59,6 +59,7 @@ export function unitRoute(card, config = card._config) {
   const cameras = stationCameras(h, config);
   if (!cameras) return null;
   const {mediaId, fixed, anchor} = cameras;
+  const entryId = c300xEntryId(h, config, mediaId);
   const units = fixedUnits(fixed, id => card._entitySnapshot(id));
   const u = units.find(unit => anchor === mediaId ? unit.unit === config.unit_id : unit.id === anchor);
   if (!u || (config.unit_id != null && u.unit !== config.unit_id)) return null;
@@ -77,7 +78,7 @@ export function unitRoute(card, config = card._config) {
   const related = (domain, key) => {
     const ids = Object.entries(h.entities).filter(([id, e]) => id.startsWith(domain + ".")
       && e.platform === C300X_PLATFORM && e.device_id === u.device && e.translation_key === key
-      && h.states[id]).map(([id]) => id);
+      && c300xEntryId(h, config, id) === entryId && h.states[id]).map(([id]) => id);
     return ids.length === 1 ? ids[0] : "";
   };
   const ownDoor = related("button", "door");
@@ -87,7 +88,7 @@ export function unitRoute(card, config = card._config) {
   // Native activation eligibility says nothing about source-bound reception.
   const action = ring && /^ring_/.test(attrs.media_state) ? {
     mediaId, cameraId: u.id, deviceId: u.device, unit: u.unit, callId: attrs.call_id, station: c300xStationDeviceId(h, mediaId),
-    entryId: c300xEntryId(h, config, mediaId),
+    entryId,
   } : null;
   const image = ring || view ? state : h.states[related("image", "last_visitor")];
   const features = state?.attributes?.supported_features;
@@ -98,7 +99,7 @@ export function unitRoute(card, config = card._config) {
   const stream = (idle || onDemand) && h.connected !== false
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
-      entry: c300xEntryId(h, config, mediaId)} : null;
+      entry: entryId} : null;
   return {attrs, mediaId, fixedId: u.id, door, action, stream, title: u.name, image: image?.attributes?.entity_picture || "",
     imageState: image?.last_updated, status: idle ? "idle" : ready ? "busy" : "unavailable"};
 }

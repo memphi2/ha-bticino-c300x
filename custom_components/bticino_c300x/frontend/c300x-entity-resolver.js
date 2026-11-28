@@ -20,30 +20,29 @@ function c300xStateExists(hass, entityId) {
 
 function c300xRegistryEntryId(hass, registryEntry) {
   const device = hass?.devices?.[registryEntry?.device_id];
-  // Current HA exposes a single owner; older display registries only list owners.
-  return device?.config_entry_id || registryEntry?.config_entry_id
+  // A full entity entry identifies its own integration even on a shared device.
+  return registryEntry?.config_entry_id || device?.config_entry_id
     || (device?.config_entries?.length === 1 ? device.config_entries[0] : "")
     || "";
 }
 
-// Outdoor unit devices hang below their station: compare the stations.
-function c300xStationDevice(hass, deviceId) {
-  return hass?.devices?.[deviceId]?.via_device_id || deviceId;
+function c300xStationDevice(hass, camera) {
+  const id = camera?.device_id;
+  if (!id || camera.platform !== C300X_PLATFORM) return "";
+  if (camera.translation_key === C300X_CAMERA_KEY) return id;
+  if (camera.translation_key !== "unit_camera") return "";
+  const parent = hass?.devices?.[id]?.via_device_id;
+  return parent && parent !== id ? parent : "";
 }
 
 // A station target means the current call's unit; a unit device names that unit only.
 export function c300xStationDeviceId(hass, entityId) {
-  const deviceId = hass?.entities?.[entityId]?.device_id;
-  return deviceId ? c300xStationDevice(hass, deviceId) : "";
+  return entityId?.startsWith("camera.") ? c300xStationDevice(hass, hass?.entities?.[entityId]) : "";
 }
 
-function c300xSameDevice(hass, camera, candidate) {
-  if (camera?.device_id) {
-    return !!candidate?.device_id
-      && c300xStationDevice(hass, candidate.device_id) === c300xStationDevice(hass, camera.device_id);
-  }
-  const entryId = c300xRegistryEntryId(hass, camera);
-  return !!entryId && c300xRegistryEntryId(hass, candidate) === entryId;
+function compatibleOwners(hass, camera, candidate) {
+  const a = c300xRegistryEntryId(hass, camera), b = c300xRegistryEntryId(hass, candidate);
+  return !a || !b || a === b;
 }
 
 export function c300xRegistryEntityMatches(entityId, registryEntry, domain, translationKey) {
@@ -97,21 +96,28 @@ export function c300xRelatedEntity(hass, config, domain, translationKey, configK
 
   const cameraEntityId = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
   const camera = hass?.entities?.[cameraEntityId];
-  if (camera?.platform !== C300X_PLATFORM
-    || (config?.entry_id && !c300xEntryId(hass, config, cameraEntityId))) {
-    return undefined;
-  }
+  const station = c300xStationDeviceId(hass, cameraEntityId);
+  const owner = c300xEntryId(hass, config, cameraEntityId);
+  if (camera?.platform !== C300X_PLATFORM || (config?.entry_id && !owner)) return undefined;
   return (configured ? [configured] : Object.keys(hass?.entities || {})).find((entityId) => (
     c300xStateExists(hass, entityId)
-    && c300xSameDevice(hass, camera, hass.entities[entityId])
     && c300xRegistryEntityMatches(entityId, hass.entities[entityId], domain, translationKey)
+    && (station ? hass.entities[entityId].device_id === station && compatibleOwners(hass, camera, hass.entities[entityId])
+      : domain !== "button" && !camera.device_id && owner && c300xRegistryEntryId(hass, hass.entities[entityId]) === owner)
   ));
+}
+
+// Display metadata only. A station may itself have a network parent.
+function modelOf(hass, entry) {
+  const device = hass?.devices?.[entry?.device_id];
+  return entry?.translation_key === "unit_camera" || device?.model === "Outdoor unit"
+    ? hass?.devices?.[device?.via_device_id]?.model : device?.model;
 }
 
 // The device page names a C100X "Classe 100X"; every other device keeps the C300X texts.
 // An outdoor unit's entity takes its station's model.
 export function c300xDeviceModel(hass, entityId) {
-  return hass?.devices?.[c300xStationDeviceId(hass, entityId)]?.model === "Classe 100X" ? "C100X" : "C300X";
+  return modelOf(hass, hass?.entities?.[entityId]) === "Classe 100X" ? "C100X" : "C300X";
 }
 
 // One card serves both models. Home Assistant reads its documentation link in
@@ -121,7 +127,7 @@ export function c300xDeviceModel(hass, entityId) {
 export function c300xDocumentationUrl(hass) {
   const models = new Set(Object.values(hass?.entities || {})
     .filter((entry) => entry?.platform === C300X_PLATFORM && entry.device_id)
-    .map((entry) => hass?.devices?.[c300xStationDevice(hass, entry.device_id)]?.model));
+    .map((entry) => modelOf(hass, entry)));
   return models.size === 1 && models.has("Classe 100X") ? C100X_DOCUMENTATION_URL : C300X_DOCUMENTATION_URL;
 }
 
@@ -142,12 +148,14 @@ export function c300xEntryId(hass, config, entityId) {
 function actionMatches(hass, camera, id, key) {
   const entry = hass?.entities?.[id];
   const state = hass?.states?.[id];
-  if (!state || !id?.startsWith("button.") || entry?.platform !== C300X_PLATFORM
-    || !c300xSameDevice(hass, camera, entry)) return false;
+  const station = c300xStationDevice(hass, camera);
+  if (!station || !state || !id?.startsWith("button.") || entry?.platform !== C300X_PLATFORM
+    || !entry.device_id || !compatibleOwners(hass, camera, entry)) return false;
   if (key === "door_unlock" && entry.translation_key === "door") {
     const parent = hass.devices?.[entry.device_id]?.via_device_id;
-    return !!parent && parent !== entry.device_id && parent === c300xStationDevice(hass, camera.device_id);
+    return entry.device_id !== station && parent === station;
   }
+  if (entry.device_id !== station) return false;
   if (key === "stair_light" && entry.translation_key === "stair_light") return true;
   return !!state.attributes?.activation_id
     && state.attributes.activation_type === (key === "door_unlock" ? "lock" : "stair_light");
@@ -192,12 +200,6 @@ export function c300xDeviceActionEntity(hass, config, key, snapshot) {
     return hass.entities?.[door]?.translation_key === "door"
       && actionMatches(hass, cameraRegistry, door, key) ? door : "";
   }
-  return Object.keys(hass?.entities || {}).find((entityId) => {
-    const entry = hass.entities[entityId];
-    return !!hass?.states?.[entityId]
-      && entityId.startsWith("button.")
-      && entry.platform === C300X_PLATFORM
-      && c300xSameDevice(hass, cameraRegistry, entry)
-      && entry.translation_key === key;
-  }) || "";
+  return Object.keys(hass?.entities || {}).find(id => hass.entities[id].translation_key === key
+    && actionMatches(hass, cameraRegistry, id, key)) || "";
 }

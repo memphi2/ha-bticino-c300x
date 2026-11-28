@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
 from ._api_calls import valid_call_id
+from .call_unlock import explicit_unit_id, unlock_call
 from .camera_picture import PICTURE_SCHEMA, camera_picture
 from .const import (
     DATA_RUNTIME_ENTRIES,
@@ -200,6 +201,9 @@ class _C300XServiceHandlers:
         entry = _entry_for_call(self._hass, call)
         return await raise_agent_command_failed(entry.runtime_data.api.async_video_sources(), entry=entry)
 
+    async def async_unlock_call(self, call: ServiceCall) -> None:
+        await unlock_call(self._hass, call)
+
     async def async_show_display_notification(self, call: ServiceCall) -> None:
         entry = _entry_for_call(self._hass, call)
         try:
@@ -389,6 +393,10 @@ def _base_service_specs(handlers: _C300XServiceHandlers) -> tuple[_ServiceSpec, 
         (SERVICE_ACTIVATE_DOORBELL_VIDEO, handlers.async_activate_doorbell_video,
          _targeted({vol.Optional(_ATTR_AUDIO, default=True): _boolean_service_value})),
         (SERVICE_ANSWER_CALL, handlers.async_answer_call, _targeted({vol.Optional(_ATTR_CALL_ID): _call_id})),
+        ("unlock_call", handlers.async_unlock_call, vol.Schema({
+            vol.Required("entity_id"): cv.entity_id, vol.Required("unit"): explicit_unit_id,
+            vol.Required(_ATTR_CALL_ID): _call_id,
+        })),
         (SERVICE_HANGUP_CALL, handlers.async_hangup_call, _targeted({vol.Optional(_ATTR_CALL_ID): _call_id})),
         (SERVICE_CAPTURE_DOORBELL_CALL, handlers.async_capture_doorbell_call, _targeted({
             vol.Optional(_ATTR_OUTPUT_PATH): cv.string,

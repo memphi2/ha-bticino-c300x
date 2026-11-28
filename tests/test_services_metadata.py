@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -21,7 +23,13 @@ def test_services_target_devices_or_entities_instead_of_entry_ids() -> None:
 
     assert "entry_id" not in "".join(sections.values())
     for name, text in sections.items():
-        if name != "run_ring_wyoming_analysis":
+        if name == "unlock_call":
+            action = yaml.safe_load(text)[name]
+            assert "target" not in action
+            fields = action["fields"]
+            assert {key for key, field in fields.items() if field["required"]} == {"entity_id", "unit", "call_id"}
+            assert fields["entity_id"]["selector"]["entity"]["filter"] == [{"integration": "bticino_c300x", "domain": "button"}]
+        elif name != "run_ring_wyoming_analysis":
             # hassfest refuses filters on a target's device; the entity filter also offers the devices.
             assert "\n  target:\n    entity:\n      integration: bticino_c300x\n" in text, name
             assert "\n    device:\n" not in text, name

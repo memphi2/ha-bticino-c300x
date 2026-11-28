@@ -509,6 +509,13 @@ def test_notify_display_bridge_event_posts_topic(payload) -> None:
             None,
         ),
         (
+            "async_unlock_call",
+            ("20_2", "0badc0de-3"),
+            {},
+            "/api/v1/outdoor-units/20_2/actions/unlock-call",
+            {"call_id": "0badc0de-3"},
+        ),
+        (
             "async_unlock_outdoor_unit",
             ("20_2",),
             {"call_id": "0badc0de-3"},
@@ -2510,6 +2517,17 @@ def test_a_stale_call_id_raises_call_not_current_with_the_current_call() -> None
 
 
 _UNIT_PENDING = (409, '{"ok": false, "error": "call_unit_pending", "call_id": "0badc0de-6", "retry_after_ms": 700}')
+
+
+@pytest.mark.parametrize("status", [404, 501])
+def test_unsupported_strict_unlock_never_retries_ordinary_unlock(status: int) -> None:
+    session = _QueuedSession([(status, '{"ok":false,"error":"not_implemented"}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XAgentApiUnsupportedError):
+        asyncio.run(api.async_unlock_call("22_1", "0badc0de-3"))
+    assert [r["args"] for r in session.requests] == [
+        ("POST", "http://agent.local:8080/api/v1/outdoor-units/22_1/actions/unlock-call"),
+    ]
 
 
 @pytest.mark.parametrize(

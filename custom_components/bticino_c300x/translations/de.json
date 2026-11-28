@@ -1719,6 +1719,9 @@
     "target_ambiguous": {
       "message": "Wähle nur ein Ziel: eine Station von BTicino C300X/C100X oder eine ihrer Außenstellen (Gerät oder Entität)."
     },
+    "invalid_call_door": {
+      "message": "Wähle die Türöffner-Taste der rufenden Außenstelle."
+    },
     "target_unsupported": {
       "message": "Wähle als Ziel eine Station oder Außenstelle von BTicino C300X/C100X (Gerät oder Entität); Bereiche, Etagen, Labels und „all“ werden nicht unterstützt."
     },
@@ -2108,6 +2111,21 @@
     "list_video_sources": {
       "name": "Konfigurierte Kameras auflisten",
       "description": "Zeigt die benannten Kameras der Station an, ohne Video zu starten."
+    },
+    "unlock_call": {
+      "name": "Tür des Anrufers öffnen",
+      "description": "Öffnet die gewählte Tür nur während dieses eingehenden Rufs und nur, wenn die Station die rufende Außenstelle bestätigt hat.",
+      "fields": {
+        "entity_id": {
+          "name": "Türöffner-Taste"
+        },
+        "unit": {
+          "name": "ID der rufenden Außenstelle"
+        },
+        "call_id": {
+          "name": "Ruf-ID"
+        }
+      }
     },
     "camera_picture": {
       "name": "Kamerabild einstellen",

@@ -239,6 +239,14 @@ class _ApiMediaMixin(_C300XApiCore):
             raise C300XStationBusyError("the station holds the call")
         return wanted
 
+    async def async_unlock_call(self, unit: str, call_id: str) -> dict[str, Any]:
+        """Open only the door confirmed for this live ring; never retry as an idle press."""
+        data = await self._request_json(
+            "POST", f"/api/v1/outdoor-units/{quote(unit, safe='')}/actions/unlock-call",
+            json_data={"call_id": call_id},
+        )
+        return _ok_response(data)
+
     async def async_unlock_outdoor_unit(
         self, unit_id: str = "current", call_id: str | None = None,
     ) -> dict[str, Any]:

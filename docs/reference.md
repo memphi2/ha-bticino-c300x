@@ -163,7 +163,8 @@ Station entities:
 
 ## Actions
 
-All actions are `bticino_c300x.<name>`. All but `run_ring_wyoming_analysis`
+All actions are `bticino_c300x.<name>`. Except for `run_ring_wyoming_analysis`
+and the call-bound `unlock_call`, they
 take a target: one station or one outdoor unit, as a device or one of its
 entities. With one station the target can be left out; with more than one it
 is required. A station target means the unit of the current call, else the
@@ -172,6 +173,7 @@ default unit. Areas, floors, labels and `all` are refused.
 | Action | Does | Main fields |
 | --- | --- | --- |
 | `list_video_sources` | Lists named camera sources from the selected station on request. Does not start a stream. Camera addresses are not door or light targets. | None |
+| `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. | `audio` |
 | `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the BTicino app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |

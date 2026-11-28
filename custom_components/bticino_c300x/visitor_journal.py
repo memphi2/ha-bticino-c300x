@@ -19,6 +19,7 @@ from .config_snapshots import snapshot_options
 from .const import DOMAIN, EVENT_AGENT_EVENT_RECEIVED
 from .event_payload import agent_event_key, ring_media_closed
 from .snapshot_identity import describe_snapshot, valid_snapshot
+from .visitor_press import PressCallers, press_sequence
 
 MAX_VISITS = 1000
 MAX_JOURNAL_BYTES = 1024 * 1024
@@ -64,6 +65,7 @@ class VisitorJournal:
             private=True, atomic_writes=True,
         )
         self.records: dict[str, dict[str, Any]] = {}
+        self._press_callers = PressCallers()
         self.captures = CaptureHistory()
         self._active: str | None = None
         self._active_until = 0.0
@@ -123,22 +125,19 @@ class VisitorJournal:
             self.latest_source = source
             self.prune()
             self.active = key
+            raw = data.get("data")
             self.records[key] = {
                 "id": key, "at": time.time(), "source": source, "outcome": "unknown",
                 "snapshot": None, "clip": None,
-                "call_id": valid_call_id(data.get("call_id")), "unit": valid_unit_id(data.get("unit")),
+                "call_id": valid_call_id(data.get("call_id")), "unit": None, "caller_source": None,
+                "press_seq": press_sequence(raw.get("press_seq")) if isinstance(raw, Mapping) else None,
             }
+            self._press_callers.observe(self.records, data, visit=key)
             self.prune()
             self.changed()
         elif kind == "call_caller_identified":
-            # Also a later caller frame that moves the call from the default unit.
-            call_id = valid_call_id(data.get("call_id"))
-            unit = valid_unit_id(data.get("unit"))
-            for item in self.records.values():
-                if call_id is not None and unit is not None and item.get("call_id") == call_id \
-                        and item.get("unit") != unit:
-                    item["unit"] = unit
-                    self.changed()
+            if self._press_callers.observe(self.records, data, visit=None):
+                self.changed()
         elif kind == "call_ended" and active is not None and active in self.records and (
             self.records[active].get("call_id") not in {None, data.get("call_id")}
         ):
@@ -150,6 +149,8 @@ class VisitorJournal:
             # A view's media closed, or another ring's: the ring's visit goes on.
             return
         elif kind in {"doorbell_media_closed", "agent_restarted", "home_call_started", "call_ended"}:
+            if kind == "agent_restarted":
+                self._press_callers.clear()
             order = _source_order(data.get("source_event_id"), self.latest_source)
             if order is not None and order <= 0:
                 return
@@ -240,13 +241,6 @@ class VisitorJournal:
             self.changed()
         self._unsized = False
 
-    def latest_unit_visit(self, unit_id: str) -> dict[str, Any] | None:
-        """The newest visit at this outdoor unit that kept an image."""
-        return next(
-            (item for item in self.items() if item.get("unit") == unit_id and item.get("snapshot")),
-            None,
-        )
-
     def items(self) -> list[dict[str, Any]]:
         self.prune()
         return sorted(self.records.values(), key=lambda item: (item["at"], item["id"]), reverse=True)
@@ -304,13 +298,17 @@ def _validated_record(raw: Any) -> dict[str, Any] | None:
         return None
     from .visitor_journal_media import valid_clip
 
+    seq, call_id = press_sequence(raw.get("press_seq")), valid_call_id(raw.get("call_id"))
+    caller = raw.get("caller_source")
+    if seq is None or call_id is None or not visit_id({"source_event_id": caller}):
+        caller = None
     return {
         "id": raw["id"], "at": at, "source": source,
         "outcome": "answered" if raw.get("outcome") == "answered" else "unknown",
         "snapshot": valid_snapshot(raw.get("snapshot")),
         "clip": valid_clip(raw.get("clip")),
-        "call_id": valid_call_id(raw.get("call_id")),
-        "unit": valid_unit_id(raw.get("unit")),
+        "call_id": call_id, "press_seq": seq, "caller_source": caller,
+        "unit": valid_unit_id(raw.get("unit")) if caller is not None else None,
     }
 
 

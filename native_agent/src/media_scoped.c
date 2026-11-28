@@ -88,7 +88,7 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(&units, seen);
     int i = c300x_outdoor_units_find_id(&units, key);
-    if (i < 0 || !c300x_media_devaddr_valid(units.items[i].where)) return 0;
+    if (!c300x_outdoor_unit_stream_supported(&units, i, config->video_enabled)) return 0;
     strcpy(target, units.items[i].where);
     return 1;
 }

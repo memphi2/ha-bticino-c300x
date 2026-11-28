@@ -28,6 +28,10 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
     for index, document in enumerate(c300_documents[:4]):
         assert set(document["capabilities"]["maintenance"].values()) == {bool(index // 2)}
     assert len(documents) == 7
+    for document in documents + c300_documents:
+        caps = document["capabilities"]
+        assert caps["unit_stream"] is caps["doorbell_video"]["supported"]
+        assert isinstance(caps["unit_stream"], bool)
     # Only the C100X activation adds its member; the documents before it are unchanged.
     assert documents[6]["capabilities"].pop("c100x_display") == {"supported": True}
     assert documents[6] == documents[5]

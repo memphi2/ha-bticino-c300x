@@ -45,6 +45,7 @@ void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *arc
 int c300x_outdoor_units_find_id(const struct c300x_outdoor_units *units, const char *id);
 int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const char *address);
 int c300x_outdoor_unit_viewable(const struct c300x_outdoor_units *units, int index);
+int c300x_outdoor_unit_stream_supported(const struct c300x_outdoor_units *units, int index, int video_enabled);
 /* The unit a caller or view frame names, by its full or its plain address;
  * a new one is added as seen. *changed is set when the units changed.
  * -1 for an invalid where or a full table. */

@@ -12,8 +12,13 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import translation
 
 from .api_errors import C300XAgentApiError
-from .const import DOMAIN
+from .const import CONF_DEVICE_ACTIVATIONS, DOMAIN
+from .device_activations import (
+    DeviceActivationConfigError,
+    normalize_device_activations,
+)
 from .entity import station_device_fields
+from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .identity import (
     ACCESSORY_MARK,
@@ -45,6 +50,32 @@ def _model_id(row: Row) -> str:
     return str(row.class_id) if row.variant_id is None else f"{row.class_id}/{row.variant_id}"
 
 
+def _manual_activation_ids(entry: BticinoC300XConfigEntry) -> set[str] | None:
+    try:
+        return {item["id"] for item in normalize_device_activations(entry_config_value(entry, CONF_DEVICE_ACTIVATIONS))}
+    except DeviceActivationConfigError:
+        return None
+
+
+def _attached_control(
+    entities: er.EntityRegistry, entry: BticinoC300XConfigEntry, key: tuple[str, str],
+    device_id: str, manual_ids: set[str] | None,
+) -> er.RegistryEntry | None:
+    kind, address = key
+    if len(address) > 23 or not all(p.isascii() and p.isdecimal() for p in address.split("#")):
+        return None
+    suffix = address.replace("#", "_")
+    if kind in ("tvcc", "vde_camera"):
+        domain, entity_key = "camera", f"camera_{kind}_{suffix}"
+    elif kind == "actuator" and manual_ids is not None and f"station_actuator_{suffix}" not in manual_ids:
+        domain, entity_key = "button", f"device_activation_station_actuator_{suffix}"
+    else:
+        return None
+    entity_id = entities.async_get_entity_id(domain, DOMAIN, station_unique_id(entry, entity_key))
+    member = entities.async_get(entity_id) if entity_id else None
+    return member if member and member.config_entry_id == entry.entry_id and member.device_id == device_id else None
+
+
 async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
     """One bounded read at setup; never remove devices based on an incomplete archive."""
     if not station_id_known(entry):
@@ -61,12 +92,12 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
     # An old device is not a new grant. During an outage retain only links
     # already made for that precise HA entity (including user-disabled ones).
     entities = er.async_get(hass)
+    manual_ids = _manual_activation_ids(entry)
     runtime.inventory_devices = set()
     runtime.saved_inventory_bindings = {
         (kind, address, member.unique_id)
         for (kind, address), device in existing.items()
-        for member in er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
-        if member.platform == DOMAIN and member.config_entry_id == entry.entry_id
+        if (member := _attached_control(entities, entry, (kind, address), device.id, manual_ids)) is not None
     }
     runtime.absent_inventory_identifiers = set()
     if not runtime.connection_state.available:
@@ -115,4 +146,10 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
         if all(member.platform == DOMAIN and member.domain == "sensor" and member.unique_id == diagnostic_id
                and member.config_entry_id == entry.entry_id for member in members):
             registry.async_remove_device(device.id)
+    # The catalog may skip this entity during platform setup. Revoke its old
+    # registry link now so a later partial snapshot cannot reinstate it.
+    for key in existing.keys() - current:
+        if member := _attached_control(entities, entry, key, existing[key].id, manual_ids):
+            station = registry.async_get_or_create(config_entry_id=entry.entry_id, **station_device_fields(entry))
+            entities.async_update_entity(member.entity_id, device_id=station.id)
     runtime.inventory_devices = current

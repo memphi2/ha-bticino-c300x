@@ -51,7 +51,9 @@ def test_setup_registers_configured_hardware_not_virtual_functions(tmp_path):
                 response.update(partial=True, items=[])
                 await manager.async_forward_platforms()
                 assert devices.async_get(garden.id) is not None
-                from custom_components.bticino_c300x.inventory_devices import registered_device_info
+                from custom_components.bticino_c300x.inventory_devices import (
+                    registered_device_info,
+                )
 
                 assert registered_device_info(entry, "tvcc", "44") is None
                 assert registered_device_info(entry, "tvcc", "44", unique_id="new_button") is None
@@ -141,6 +143,110 @@ def test_inventory_device_cannot_target_the_default_door(tmp_path):
             with pytest.raises(ServiceValidationError) as caught:
                 resolve_service_target(hass, SimpleNamespace(data={"device_id": device.id}))
             assert caught.value.translation_key == "target_unsupported"
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("kind", "cid", "domain", "suffix"), [
+    ("tvcc", 10061, "camera", "camera_tvcc_21_2"),
+    ("vde_camera", 10051, "camera", "camera_vde_camera_21_2"),
+    ("actuator", 3008, "button", "device_activation_station_actuator_21_2"),
+])
+@pytest.mark.parametrize("reject", ["duplicate", "absent"])
+def test_skipped_control_cannot_recover_rejected_link(tmp_path, kind, cid, domain, suffix, reject):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.bticino_c300x.identity import (
+        accessory_identifier,
+        station_device_identifier,
+        station_unique_id,
+    )
+    from custom_components.bticino_c300x.inventory_devices import (
+        async_register_inventory_devices as sync,
+    )
+    from custom_components.bticino_c300x.inventory_devices import registered_device_info
+
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            entry = _entry(hass, {CONF_STATION_ID: OLD}, 2)
+            row = {"type": kind, "class_id": cid, "name": "North", "address": "21#2"}
+            raw = {"ok": True, "archive": "ok", "partial": False, "truncated": False, "items": [row]}
+            entry.runtime_data = SimpleNamespace(api=SimpleNamespace(async_station_inventory=AsyncMock(return_value=raw)),
+                                                 connection_state=SimpleNamespace(available=True))
+            await sync(hass, entry)
+            devices, entities = dr.async_get(hass), er.async_get(hass)
+            station = devices.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
+            accessory = devices.async_get_device_by_identifier(accessory_identifier(entry, kind, "21#2"), entry.entry_id)
+            sibling = devices.async_get_or_create(config_entry_id=entry.entry_id,
+                                                  identifiers={(DOMAIN, f"{OLD}:unit:21")}, via_device_id=station.id)
+            devices.async_update_device(accessory.id, via_device_id=sibling.id)
+            uid = station_unique_id(entry, suffix)
+            old = entities.async_get_or_create(domain, DOMAIN, uid, config_entry=entry, device_id=accessory.id,
+                                               disabled_by=er.RegistryEntryDisabler.USER)
+            old = entities.async_update_entity(old.entity_id, name="Custom", icon="mdi:home")
+            foreign = _entry(hass, {CONF_STATION_ID: NEW}, 2)
+            untouched = [
+                entities.async_get_or_create(d, p, u, config_entry=e, device_id=accessory.id)
+                for d, p, u, e in (
+                    ("sensor", DOMAIN, uid, entry), (domain, "other", uid, entry),
+                    (domain, DOMAIN, station_unique_id(entry, "device_activation_custom"), entry),
+                    (domain, DOMAIN, station_unique_id(foreign, suffix), foreign),
+                )
+            ]
+            raw.update(archive="empty", items=[])
+            await sync(hass, entry)
+            assert registered_device_info(entry, kind, "21#2", unique_id=uid) is not None
+            raw.update(archive="ok", items=[row, row] if reject == "duplicate" else [])
+            await sync(hass, entry)  # No platform re-add: the source/activation catalog was unavailable.
+            current = entities.async_get(old.entity_id)
+            assert current.device_id == station.id
+            assert (current.id, current.unique_id, current.name, current.icon, current.disabled_by) == (
+                old.id, uid, "Custom", "mdi:home", er.RegistryEntryDisabler.USER,
+            )
+            assert all(entities.async_get(member.entity_id).device_id == accessory.id for member in untouched)
+            raw.update(partial=True, items=[])
+            await sync(hass, entry)
+            assert registered_device_info(entry, kind, "21#2", unique_id=uid) is None
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+def test_user_activation_with_station_shaped_id_is_never_rehomed(tmp_path):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.bticino_c300x.const import CONF_DEVICE_ACTIVATIONS
+    from custom_components.bticino_c300x.identity import (
+        accessory_identifier,
+        station_unique_id,
+    )
+    from custom_components.bticino_c300x.inventory_devices import (
+        async_register_inventory_devices as sync,
+    )
+    from custom_components.bticino_c300x.inventory_devices import registered_device_info
+
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            manual = {"id": "station_actuator_21", "type": "actuator", "address": "21", "address_mode": "manual"}
+            entry = _entry(hass, {CONF_STATION_ID: OLD, CONF_DEVICE_ACTIVATIONS: [manual]}, 2)
+            raw = {"ok": True, "archive": "ok", "partial": True, "truncated": False, "items": []}
+            entry.runtime_data = SimpleNamespace(api=SimpleNamespace(async_station_inventory=AsyncMock(return_value=raw)),
+                                                 connection_state=SimpleNamespace(available=True))
+            device = dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id, identifiers={accessory_identifier(entry, "actuator", "21")})
+            entities = er.async_get(hass)
+            uid = station_unique_id(entry, "device_activation_station_actuator_21")
+            button = entities.async_get_or_create("button", DOMAIN, uid, config_entry=entry, device_id=device.id)
+            await sync(hass, entry)
+            assert registered_device_info(entry, "actuator", "21", unique_id=uid) is None
+            raw["partial"] = False
+            await sync(hass, entry)
+            assert entities.async_get(button.entity_id).device_id == device.id
         finally:
             await hass.async_stop(force=True)
 

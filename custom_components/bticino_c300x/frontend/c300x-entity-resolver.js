@@ -69,11 +69,13 @@ export function c300xResolveEntity(hass, config, domain, translationKey) {
 }
 
 export function c300xCameraRole(hass, config) {
+  // A native named source is not the station camera. No shared RTSP fallback.
+  if (config?.source_id != null) return "native";
   const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
   const entry = hass?.entities?.[id];
   if (!id.startsWith("camera.") || !entry || (config?.entry_id && !c300xEntryId(hass, config, id))) return "missing";
-  if (entry.platform !== C300X_PLATFORM) return config?.entity === id ? "independent" : "missing";
-  if (entry.translation_key === C300X_CAMERA_KEY) return "media";
+  if (entry.platform !== C300X_PLATFORM) return config?.entity === id && config?.unit_id == null ? "independent" : "missing";
+  if (entry.translation_key === C300X_CAMERA_KEY) return config?.unit_id == null ? "media" : "unit";
   return entry.translation_key === "unit_camera" ? "unit" : "missing";
 }
 

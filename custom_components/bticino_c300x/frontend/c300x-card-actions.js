@@ -70,6 +70,11 @@ export class C300XCardActions {
       return;
     }
     if (card._sourceRole && card._sourceRole() !== "media") {
+      if (card._sourceRole() === "unit") {
+        const action = card._unitRoute()?.action;
+        if (action && card._renderedSourceAction === JSON.stringify(action)) card._openStationCall(action);
+        return;
+      }
       if (card._sourceRole() === "independent" && !card._actionButtonEl.disabled) {
         card.dispatchEvent(new CustomEvent("hass-more-info", {
           detail: {entityId: card._resolvedCameraEntityId()}, bubbles: true, composed: true,
@@ -219,6 +224,7 @@ export class C300XCardActions {
   async hangupDoorstation() {
     const card = this._card;
     const hadDoorbellRingCallSession = this.hasDoorbellRingCallSession();
+    const handoff = card._handoff;
     // Asked to hang up: no new connection for this call, even if this fails.
     if (hadDoorbellRingCallSession) card._lifecycle.answeredRingHangup = true;
     await this._withHangupGuard(async (isCurrent) => {
@@ -249,7 +255,7 @@ export class C300XCardActions {
           }
           if (currentTarget.device_id === target?.data.device_id) return ok;
         }
-        await this.stopDoorbellVideo(target);
+        if (!handoff) await this.stopDoorbellVideo(target);
       } catch (err) {
         console.error("C300X doorbell video stop failed", err);
         if (isCurrent()) card._error = err?.message || `${err}`;

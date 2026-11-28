@@ -1,5 +1,9 @@
 export const C300X_TRANSLATIONS = {
   en: {
+    unit_id: "Pinned entrance",
+    camera_still: "Camera still",
+    open_station_call: "Open station call",
+    station_call: "Station call",
     show_picture_controls: "Show picture controls for supported live video",
     show_media_history: "Browse saved images and videos",
     last_image: "Archived image (not live)",
@@ -47,6 +51,10 @@ export const C300X_TRANSLATIONS = {
     unknown: "Unknown",
   },
   de: {
+    unit_id: "Fester Eingang",
+    camera_still: "Kamerastandbild",
+    open_station_call: "Stationsruf öffnen",
+    station_call: "Stationsruf",
     show_picture_controls: "Bildregler für unterstütztes Livevideo anzeigen",
     show_media_history: "Gespeicherte Bilder und Videos durchblättern",
     last_image: "Archivbild (nicht live)",
@@ -94,6 +102,10 @@ export const C300X_TRANSLATIONS = {
     unknown: "Unbekannt",
   },
   fr: {
+    unit_id: "Entrée fixe",
+    camera_still: "Image fixe",
+    open_station_call: "Ouvrir l’appel de la station",
+    station_call: "Appel de la station",
     show_picture_controls: "Afficher les réglages pour la vidéo en direct compatible",
     show_media_history: "Parcourir les images et vidéos enregistrées",
     last_image: "Image archivée (pas en direct)",
@@ -141,6 +153,10 @@ export const C300X_TRANSLATIONS = {
     unknown: "Inconnu",
   },
   it: {
+    unit_id: "Ingresso fisso",
+    camera_still: "Immagine fissa",
+    open_station_call: "Apri chiamata della postazione",
+    station_call: "Chiamata della postazione",
     show_picture_controls: "Mostra i controlli immagine per il video in diretta supportato",
     show_media_history: "Sfoglia immagini e video salvati",
     last_image: "Immagine archiviata (non in diretta)",
@@ -188,6 +204,10 @@ export const C300X_TRANSLATIONS = {
     unknown: "Sconosciuto",
   },
   es: {
+    unit_id: "Entrada fija",
+    camera_still: "Imagen fija",
+    open_station_call: "Abrir llamada del videoportero",
+    station_call: "Llamada del videoportero",
     show_picture_controls: "Mostrar los controles de imagen para el vídeo en directo compatible",
     show_media_history: "Explorar imágenes y vídeos guardados",
     last_image: "Imagen archivada (no en directo)",

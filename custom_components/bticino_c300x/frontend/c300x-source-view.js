@@ -1,16 +1,24 @@
 // A camera with no station media contract never enters the station call lifecycle.
 export function sourceView(card) {
   const role = card._sourceRole();
+  if (role === "unit") {
+    const route = card._unitRoute();
+    let picture = route?.image || "";
+    if (picture && route.imageState) picture += (picture.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(route.imageState);
+    return {role, title: typeof card._config.name === "string" ? card._config.name : route?.title || card._label("unavailable"),
+      picture, status: route?.status || "unavailable", action: route?.action};
+  }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
   const inspect = role === "independent" && !!available;
-  const picture = (inspect || role === "unit" && available) && entity.attributes?.entity_picture;
-  return {role, inspect, picture: picture || "", title: card._displayName(entity)};
+  const picture = inspect && entity.attributes?.entity_picture;
+  const title = role === "independent" ? card._displayName(entity) : card._label("unavailable");
+  return {role, inspect, picture: picture || "", title};
 }
 
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
-  card._secondaryEl.textContent = view.role === "missing" ? card._label("unavailable") : "";
+  card._secondaryEl.textContent = card._error || (view.inspect ? "" : card._label(view.status || "unavailable"));
   card._secondaryEl.title = card._secondaryEl.textContent;
   card._secondaryEl.classList.toggle("error", false);
   card._secondaryEl.classList.toggle("notice", false);
@@ -23,11 +31,12 @@ export function renderSource(card, view) {
   } else card._snapshotEl.removeAttribute("src");
   card._sourcePicture = view.picture;
   card._snapshotEl.setAttribute("aria-label", view.title);
-  card._actionButtonEl.hidden = !view.inspect;
-  card._actionButtonEl.disabled = !view.inspect;
-  card._actionButtonEl.title = view.title;
-  card._actionButtonEl.setAttribute("aria-label", view.title);
-  card._actionIconEl.setAttribute("icon", "mdi:camera");
+  card._renderedSourceAction = JSON.stringify(view.action);
+  card._actionButtonEl.hidden = !view.inspect && !view.action;
+  card._actionButtonEl.disabled = card._actionButtonEl.hidden;
+  card._actionButtonEl.title = view.action ? card._label("open_station_call") : view.title;
+  card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
+  card._actionIconEl.setAttribute("icon", view.action ? "mdi:phone-forward" : "mdi:camera");
   for (const key of ["active", "dialing", "answerable", "blocked", "recording"]) {
     card._actionButtonEl.classList.toggle(key, false);
   }
@@ -36,6 +45,7 @@ export function renderSource(card, view) {
     el.classList.toggle("hidden", true);
   }
   card._deviceActionsEl.classList.toggle("hidden", true);
+  if (view.role === "unit") card._updateDeviceActionButtons();
   card._readinessEl.classList.toggle("hidden", true);
   card._cardMedia?.configure();
 }

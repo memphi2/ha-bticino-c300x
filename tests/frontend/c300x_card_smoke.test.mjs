@@ -212,6 +212,69 @@ test("ring unlock uses only the rendered confirmed caller and never retries a ph
   } finally { card.disconnectedCallback(); }
 });
 
+test("pinned entrance guards idle activation, ring handoff and stop against the exact source", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?pin");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  const media = "camera.bticino_c300x_doorbell_camera";
+  h.devices.front = {config_entry_id: "entry-1", via_device_id: "device-1"};
+  h.devices.side = {...h.devices.front};
+  h.entities[media].device_id = "front";
+  h.entities["camera.side"] = {platform: "bticino_c300x", device_id: "side", translation_key: "unit_camera"};
+  h.entities["button.side"] = {...h.entities["camera.side"], translation_key: "door"};
+  h.states["camera.side"] = {state: "idle", attributes: {friendly_name: "Side", unit_id: "22", entity_picture: "/api/camera_proxy/camera.side"}};
+  h.states["button.side"] = {state: "unknown", attributes: {unit_id: "22", lock_name: "Gate"}};
+  const attrs = h.states[media].attributes;
+  attrs.default_unit = "20";
+  h.services = {bticino_c300x: {activate_doorbell_video: {}, answer_call: {}, hangup_call: {}, unlock_call: {}}};
+  const calls = [];
+  h.callService = async (...args) => calls.push(args);
+  card.setConfig({entity: media, unit_id: "22"});
+  card.hass = h;
+  try {
+    assert.equal(card._titleEl.textContent, "Side");
+    assert.equal(card._actionButtonEl.hidden, true);
+    h.states["camera.side"].attributes.on_demand_supported = true;
+    card.hass = h;
+    assert.equal(card._actionButtonEl.hidden, true, "unit activation alone proves no scoped receiving path");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, []);
+    assert.equal(await card._startTalkback(), false);
+    Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring", call_id: "aabbccdd-1",
+      call_kind: "ring", call_state: "ringing", call_unit: "20", call_attribution: "caller_frame", door_entity_id: "button.front"});
+    card.hass = h;
+    await card._doorButtonEl.dispatch("click");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, []);
+    Object.assign(attrs, {call_unit: "22", call_attribution: "default_fallback", door_entity_id: "button.side"});
+    card.hass = h;
+    assert.equal(card._doorButtonEl.disabled, true);
+    assert.equal(card._actionButtonEl.hidden, true);
+    attrs.call_attribution = "caller_frame";
+    card.hass = h;
+    await card._doorButtonEl.dispatch("click");
+    assert.deepEqual(calls.pop(), ["bticino_c300x", "unlock_call", {entity_id: "button.side", call_id: "aabbccdd-1", unit: "22"}]);
+    assert.equal(card._actionButtonEl.title, "Open station call");
+    card._ensureDoorbellPreview = () => {};
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, [], "handoff itself never answers");
+    assert.equal(card._sourceRole(), "media");
+    assert.equal(card._actionButtonEl.title, "Answer");
+    Object.assign(attrs, {call_kind: "view", call_state: "viewing", call_id: "aabbccdd-2", media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"});
+    card.hass = h;
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(calls, []);
+    assert.equal(card._sourceRole(), "unit", "ended/replaced call restores original pin before offering an idle stream");
+    card.setConfig({entity: "camera.side"});
+    assert.equal(card._homeActionButtonEl.disabled, true);
+    assert.equal(card._titleEl.textContent, "Side");
+    card.setConfig({entity: media, source_id: "tvcc_81"});
+    assert.equal(card._actionButtonEl.hidden, true, "no shared fallback for an unguarded native source");
+    assert.equal(card._doorButtonEl.disabled, true);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,
@@ -272,9 +335,9 @@ test("the card is suggested for the doorbell camera's registry role, never for a
   for (const suggest of [getEntitySuggestion, Card.getEntitySuggestion.bind(Card)]) {
     assert.equal(suggest(hass, "camera.front")[0].config.entity, "camera.front");
     assert.equal(suggest({ ...hass, language: "fr" }, "camera.front")[0].label, "Carte de la station");
-    // The 2.x entity id names nothing, and another unit's camera has no calls.
+    // The 2.x entity id names nothing. A real unit camera selects its pinned view.
     assert.equal(suggest(hass, "camera.bticino_c300x_doorbell_camera"), null);
-    assert.equal(suggest(hass, "camera.gate"), null);
+    assert.equal(suggest(hass, "camera.gate")[0].config.entity, "camera.gate");
   }
 });
 

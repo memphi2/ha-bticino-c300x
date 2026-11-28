@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=729123dce791d81e";
+} from "./c300x-translations.js?v=0041d7c6ad9afaff";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,7 +10,9 @@ import {
   c300xEntryId,
   c300xFirstEntity,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=729123dce791d81e";
+} from "./c300x-entity-resolver.js?v=0041d7c6ad9afaff";
+
+import { stationUnits } from "./c300x-unit-route.js?v=0041d7c6ad9afaff";
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 
@@ -97,6 +99,8 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
   }
 
   _schema(doorbellOnlyMode) {
+    const role = c300xCameraRole(this._hass, this._config);
+    const units = this._unitOptions();
     const fields = [
       {
         name: "mode",
@@ -122,6 +126,9 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         selector: { entity_name: {} },
         context: { entity: "entity" },
       },
+      ...(units.length > 1 || this._config.unit_id != null ? [{
+        name: "unit_id", selector: {select: {mode: "dropdown", options: units}},
+      }] : []),
       {
         name: "show_media_readiness",
         selector: { boolean: {} },
@@ -164,7 +171,10 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
         },
       ]),
     ];
-    if (this._config.entity && c300xCameraRole(this._hass, this._config) !== "media") {
+    if (role === "unit") {
+      return fields.filter(field => ["entity", "name", "unit_id", "show_door_unlock", "show_stair_light", "stair_light_entity"].includes(field.name));
+    }
+    if (this._config.entity && role !== "media") {
       return fields.filter(field => ["entity", "name"].includes(field.name));
     }
     return fields;
@@ -190,11 +200,20 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
     }
     delete nextConfig.home_call_entity;
     delete nextConfig.doorbell_state_entity;
-    if (!this._config.entity && !entityChanged) {
-      delete nextConfig.entity;
-    } else if (entityChanged && nextConfig.entity) {
+    if (entityChanged) {
+      delete nextConfig.unit_id;
+      delete nextConfig.source_id;
       delete nextConfig.door_unlock_entity;
       delete nextConfig.stair_light_entity;
+    } else if (nextConfig.unit_id !== this._config.unit_id) {
+      delete nextConfig.door_unlock_entity;
+    }
+    if (nextConfig.unit_id && !this._config.entity && !this._config.entry_id && !entityChanged) {
+      nextConfig.entity = this._displayedEntity;
+      nextConfig.entry_id = c300xEntryId(this._hass, {}, nextConfig.entity);
+    } else if (!this._config.entity && !entityChanged) {
+      delete nextConfig.entity;
+    } else if (entityChanged && nextConfig.entity) {
       const entryId = c300xEntryId(this._hass, {}, nextConfig.entity);
       if (entryId) nextConfig.entry_id = entryId;
       else delete nextConfig.entry_id;
@@ -214,8 +233,16 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
   }
 
   _choiceKey() {
-    return c300xCameraRole(this._hass, this._config) + JSON.stringify(["door_unlock", "stair_light"].map(key =>
+    return JSON.stringify(this._unitOptions()) + c300xCameraRole(this._hass, this._config) + JSON.stringify(["door_unlock", "stair_light"].map(key =>
       [this._config?.[`${key}_entity`], c300xActionChoices(this._hass, this._config, key)]));
+  }
+
+  _unitOptions() {
+    const entity = c300xResolveEntity(this._hass, this._config, "camera", C300X_CAMERA_KEY);
+    if (this._hass?.entities?.[entity]?.translation_key !== C300X_CAMERA_KEY) return [];
+    const units = stationUnits(this._hass, {...this._config, entity});
+    return units.filter(u => units.filter(other => u.unit === other.unit).length === 1)
+      .map(u => ({value: u.unit, label: u.name}));
   }
 }
 

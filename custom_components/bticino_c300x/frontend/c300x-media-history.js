@@ -3,6 +3,30 @@ const SUBSCRIBE = "bticino_c300x/visitor_journal/subscribe";
 const LIMITS = { list: 1024 * 1024, image: 512 * 1024, video: 64 * 1024 * 1024 };
 const TYPES = { list: "application/json", image: "image/jpeg", video: "video/mp4" };
 
+export function scopeQuery(scope) {
+  if (!scope || typeof scope !== "object" || Object.keys(scope).length !== 1) return "";
+  const [[key, value]] = Object.entries(scope);
+  if (typeof value !== "string") return "";
+  const address = key === "unit_id" ? value : key === "source_id" ? /^(?:vde_camera|tvcc)_(.*)$/.exec(value)?.[1] : "";
+  return address && address.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(address)
+    ? new URLSearchParams([[key, value]]).toString() : "";
+}
+
+export function scopedHistoryItems(data, query) {
+  // Older backends ignore query parameters and return the entire station list.
+  if (!query || scopeQuery(data?.scope) !== query) throw new Error("scope");
+  return historyItems(data);
+}
+
+export const archiveRefusal = error => error?.message === "scope" || (error?.status >= 400 && error.status < 500);
+
+export async function fetchHistory(hass, entryId, query, item, signal) {
+  if (!entryId || !query) throw new Error("scope");
+  const path = BASE + encodeURIComponent(entryId) + (item ? "/" + item.id : "") + "?" + query;
+  const response = await hass.fetchWithAuth(path, {signal, cache: "no-store"});
+  return mediaBlob(response, item?.kind || "list", signal);
+}
+
 export function mediaKey(item) {
   return item ? JSON.stringify([item.id, item.kind, item.revision]) : "";
 }
@@ -56,8 +80,9 @@ export async function mediaBlob(response, kind, signal) {
 }
 
 export class C300XMediaHistory {
-  constructor(onChange = () => {}) {
+  constructor(onChange = () => {}, onRefused = () => {}) {
     this.onChange = onChange;
+    this.onRefused = onRefused;
     this.items = [];
     this.selected = null;
     this.url = "";
@@ -67,15 +92,17 @@ export class C300XMediaHistory {
     this.version = 0;
   }
 
-  configure({ hass, entryId, enabled = true, connected = false, busy = false, stillAt = null }) {
+  configure({ hass, entryId, scope, enabled = true, connected = false, busy = false, stillAt = null }) {
     // The capture time of the last image while the card shows it as its still.
     this.stillAt = Number.isFinite(stillAt) ? stillAt : null;
     const identity = JSON.stringify([hass?.user?.id, hass?.user?.is_admin, hass?.user?.is_owner]);
-    if (this.entryId !== entryId || this.connection !== hass?.connection
+    const query = scopeQuery(scope);
+    if (this.query !== query || this.entryId !== entryId || this.connection !== hass?.connection
       || this.auth !== hass?.auth || this.identity !== identity) this.deactivate();
-    Object.assign(this, { hass, entryId, connection: hass?.connection, auth: hass?.auth, identity, busy });
-    if (!enabled || !connected || !entryId || typeof hass?.fetchWithAuth !== "function"
-      || typeof this.connection?.subscribeMessage !== "function") { this.deactivate(); return; }
+    Object.assign(this, { hass, entryId, query, connection: hass?.connection, auth: hass?.auth, identity, busy });
+    if (!enabled || !connected || !query || !entryId || typeof hass?.fetchWithAuth !== "function") {
+      this.deactivate(); return;
+    }
     if (busy) this.clearMedia();
     if (!this.active) this.activate();
   }
@@ -83,6 +110,7 @@ export class C300XMediaHistory {
   activate() {
     this.active = true;
     const generation = ++this.generation, connection = this.connection, entryId = this.entryId;
+    if (typeof connection?.subscribeMessage !== "function") return;
     Promise.resolve().then(() => {
       if (!this.active || generation !== this.generation) return null;
       return connection.subscribeMessage((event) => {
@@ -94,7 +122,10 @@ export class C300XMediaHistory {
       if (typeof unsubscribe !== "function") return;
       if (!this.active || generation !== this.generation) this.release(unsubscribe);
       else this.unsubscribe = unsubscribe;
-    }).catch(() => { if (generation === this.generation) this.deactivate(); });
+    }).catch(() => {
+      // The optional station-wide notification has different permissions than
+      // the scoped archive. Without it, revalidate on the next user action.
+    });
   }
 
   release(unsubscribe) {
@@ -108,19 +139,17 @@ export class C300XMediaHistory {
     this.onChange();
   }
 
-  async fetch(path, kind, controller) {
-    const timer = setTimeout(() => controller.abort(), kind === "video" ? 30000 : 10000);
+  async fetch(item, controller) {
+    const timer = setTimeout(() => controller.abort(), item?.kind === "video" ? 30000 : 10000);
     try {
-      const response = await this.hass.fetchWithAuth(BASE + encodeURIComponent(this.entryId) + path,
-        { signal: controller.signal, cache: "no-store" });
-      return await mediaBlob(response, kind, controller.signal);
+      return await fetchHistory(this.hass, this.entryId, this.query, item, controller.signal);
     } finally { clearTimeout(timer); }
   }
 
   load() {
     if (!this.active || this.busy) return Promise.resolve(false);
     if (this.listPromise) return this.listPromise;
-    if (!this.dirty) { this.expire(); return Promise.resolve(true); }
+    if (!this.dirty && this.unsubscribe) { this.expire(); return Promise.resolve(true); }
     const controller = this.listAbort = new AbortController(), generation = this.generation;
     const current = () => this.active && generation === this.generation
       && this.listAbort === controller && !controller.signal.aborted;
@@ -128,21 +157,22 @@ export class C300XMediaHistory {
       try {
         do {
           const version = this.version;
-          const blob = await this.fetch("", "list", controller);
+          const blob = await this.fetch(null, controller);
           const data = JSON.parse(await blob.text());
           if (!current()) return false;
           if (version !== this.version) continue;
-          this.items = historyItems(data);
+          this.items = scopedHistoryItems(data, this.query);
           this.dirty = false;
           this.error = "";
           this.expire();
         } while (this.dirty && current());
         return current();
-      } catch {
+      } catch (error) {
         if (this.listAbort === controller && generation === this.generation) {
           this.items = [];
           this.clearSelection();
           this.error = "unavailable";
+          if (archiveRefusal(error)) this.onRefused();
         }
         return false;
       } finally {
@@ -205,13 +235,14 @@ export class C300XMediaHistory {
     const controller = this.mediaAbort = new AbortController();
     this.onChange();
     try {
-      const blob = await this.fetch(`/${item.id}`, item.kind, controller);
+      const blob = await this.fetch(item, controller);
       if (controller !== this.mediaAbort || controller.signal.aborted || !this.active) return;
       if (this.selected.expires_at * 1000 <= Date.now()) { this.expire(); return; }
       this.url = URL.createObjectURL(blob);
     } catch (error) {
       if (controller === this.mediaAbort) {
-        if (error?.status === 401 || error?.status === 403) {
+        if (archiveRefusal(error)) {
+          this.onRefused();
           this.deactivate();
           this.error = "unavailable";
         } else this.mediaUnavailable();

@@ -1,14 +1,16 @@
 import {
-  C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=d833514a37233969";
+  C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
+} from "./c300x-entity-resolver.js?v=520fb9325f319159";
 
-const validUnit = id => typeof id === "string" && /^[0-9][0-9_]{0,22}$/.test(id);
+const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
 
 export function fixedPinIdentity(card) {
   const hass = card._hass, config = card._config;
   const id = config?.entity;
   const e = hass?.entities?.[id];
+  const name = c300xNamedCameraId(hass, config);
+  if (name) return JSON.stringify([id, c300xEntryId(hass, config, id), e.device_id, "named", name]);
   if (e?.translation_key !== "unit_camera" || e.platform !== C300X_PLATFORM) return "";
   const unit = card._entitySnapshot(id)?.attributes?.unit_id;
   const entry = c300xEntryId(hass, config, id);
@@ -54,6 +56,33 @@ export function stationUnits(hass, config) {
   return fixedUnits(stationCameras(hass, config)?.fixed || [], id => hass.states?.[id]);
 }
 
+export function archiveScope(card, role, route) {
+  const h = card._hass, config = card._config;
+  if (!h || h.connected === false || !card._entryId() || card._isHomeCallMode()) return null;
+  const entity = card._cameraEntity();
+  if (!available(entity)) return null;
+  if (role === "independent") {
+    const id = c300xNamedCameraId(h, config);
+    return id && id === entity.attributes?.source_id ? {source_id: id} : null;
+  }
+  if (role === "unit") {
+    return route && available(card._entitySnapshot(route.fixedId)) ? {unit_id: route.unit} : null;
+  }
+  if (role !== "media") return null;
+  const a = entity.attributes || {};
+  const exact = typeof a.call_id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(a.call_id)
+    && a.call_attribution === "caller_frame"
+    && (a.call_kind === "ring" && ["ringing", "answered"].includes(a.call_state)
+      || a.call_kind === "view" && a.call_state === "viewing");
+  const idle = !a.call_id && !a.call_kind && !a.call_state && !a.call_unit && !a.call_attribution
+    && a.media_state === "idle" && !a.external_media_active;
+  const unit = exact ? a.call_unit : idle ? a.default_unit : null;
+  if (!validUnit(unit)) return null;
+  const cameras = stationCameras(h, {...config, entity: card._resolvedCameraEntityId()});
+  const match = cameras && fixedUnits(cameras.fixed, id => card._entitySnapshot(id)).find(u => u.unit === unit);
+  return match ? {unit_id: unit} : null;
+}
+
 export function unitRoute(card, config = card._config) {
   const h = card._hass;
   const cameras = stationCameras(h, config);
@@ -82,6 +111,7 @@ export function unitRoute(card, config = card._config) {
     return ids.length === 1 ? ids[0] : "";
   };
   const ownDoor = related("button", "door");
+  const lastVisitor = h.states[related("image", "last_visitor")]?.state;
   const door = (idle || view || ring && attrs.door_entity_id === ownDoor)
     && h.states[ownDoor]?.attributes?.unit_id === u.unit
     && (!config.door_unlock_entity || config.door_unlock_entity === ownDoor) ? ownDoor : "";
@@ -90,7 +120,6 @@ export function unitRoute(card, config = card._config) {
     mediaId, cameraId: u.id, deviceId: u.device, unit: u.unit, callId: attrs.call_id, station: c300xStationDeviceId(h, mediaId),
     entryId,
   } : null;
-  const image = ring || view ? state : h.states[related("image", "last_visitor")];
   const features = state?.attributes?.supported_features;
   const onDemand = ready && attrs.video_owner === "agent"
     && ["on_demand_starting", "on_demand_active"].includes(attrs.media_state)
@@ -100,6 +129,6 @@ export function unitRoute(card, config = card._config) {
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;
-  return {attrs, mediaId, fixedId: u.id, door, action, stream, title: u.name, image: image?.attributes?.entity_picture || "",
-    imageState: image?.last_updated, status: idle ? "idle" : ready ? "busy" : "unavailable"};
+  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, title: u.name, lastVisitor,
+    status: idle ? "idle" : ready ? "busy" : "unavailable"};
 }

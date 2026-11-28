@@ -1,7 +1,7 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=d833514a37233969";
-import { mediaLocalize } from "./c300x-media-translations.js?v=d833514a37233969";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=d833514a37233969";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=d833514a37233969";
+import { c300xNamedCameraId, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=520fb9325f319159";
+import { mediaLocalize } from "./c300x-media-translations.js?v=520fb9325f319159";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=520fb9325f319159";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=520fb9325f319159";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -32,8 +32,7 @@ export function sourceView(card) {
   const role = card._sourceRole();
   if (role === "unit") {
     const route = card._unitRoute();
-    let picture = route?.image || "";
-    if (picture && route.imageState) picture += (picture.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(route.imageState);
+    const picture = route ? card._snapshotUrl || "" : "";
     const action = unitAction(card, route);
     return {role, title: typeof card._config.name === "string" ? card._config.name : route?.title || card._label("unavailable"),
       picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable", action};
@@ -41,8 +40,10 @@ export function sourceView(card) {
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
   const inspect = role === "independent" && !!available;
-  const picture = inspect && entity.attributes?.entity_picture;
-  const title = role === "independent" ? card._displayName(entity) : card._label("unavailable");
+  const named = role === "independent" && c300xNamedCameraId(card._hass, card._config);
+  const picture = inspect && !named && entity.attributes?.entity_picture;
+  const title = named ? (card._config.name || entity?.attributes?.friendly_name || card._config.entity)
+    : role === "independent" ? card._displayName(entity) : card._label("unavailable");
   const status = c300xNeedsStationChoice(card._hass, card._config) ? "choose_station_camera" : "unavailable";
   return {role, inspect, picture: picture || "", title, status};
 }
@@ -55,9 +56,10 @@ export function renderSource(card, view) {
   card._secondaryEl.classList.toggle("error", !!card._error);
   card._secondaryEl.classList.toggle("notice", false);
   card._emptyEl.textContent = card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
-  card._emptyEl.style.display = view.picture || view.playback ? "none" : "";
+  const browsing = card._cardMedia?.browsing;
+  card._emptyEl.style.display = view.picture || view.playback || browsing ? "none" : "";
   card._mediaEl.style.display = "";
-  card._snapshotEl.hidden = !view.picture || !!view.playback;
+  card._snapshotEl.hidden = !view.picture || !!view.playback || !!browsing;
   if (view.picture) {
     if (card._sourcePicture !== view.picture) card._snapshotEl.src = view.picture;
   } else card._snapshotEl.removeAttribute("src");

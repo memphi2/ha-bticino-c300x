@@ -78,6 +78,8 @@ export function c300xResolveEntity(hass, config, domain, translationKey) {
 }
 
 export function c300xCameraRole(hass, config) {
+  // Named catalog cameras are ordinary HA viewers, never station call controls.
+  if (c300xNamedCameraId(hass, config)) return "independent";
   // A native named source is not the station camera. No shared RTSP fallback.
   if (config?.source_id != null) return "native";
   const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
@@ -86,6 +88,19 @@ export function c300xCameraRole(hass, config) {
   if (entry.platform !== C300X_PLATFORM) return config?.entity === id && config?.unit_id == null ? "independent" : "missing";
   if (entry.translation_key === C300X_CAMERA_KEY) return config?.unit_id == null ? "media" : "unit";
   return entry.translation_key === "unit_camera" ? "unit" : "missing";
+}
+
+export function c300xNamedCameraId(hass, config) {
+  const id = config?.entity;
+  const registry = hass?.entities?.[id];
+  const state = hass?.states?.[id];
+  const attrs = state?.attributes;
+  if (!id?.startsWith("camera.") || registry?.disabled_by || registry?.translation_key || !c300xEntryId(hass, config, id)
+    || config.unit_id != null || !["tvcc", "vde_camera"].includes(attrs?.source_type)
+    || typeof attrs.source_id !== "string" || !attrs.source_id.startsWith(attrs.source_type + "_")
+    || (config.source_id != null && config.source_id !== attrs.source_id)) return "";
+  const address = attrs.source_id.slice(attrs.source_type.length + 1);
+  return address.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(address) ? attrs.source_id : "";
 }
 
 export function c300xRelatedEntity(hass, config, domain, translationKey, configKey) {

@@ -39,13 +39,20 @@ _KIND_ICONS = {
 
 
 def inventory_address_sensors(entry: BticinoC300XConfigEntry) -> list[SensorEntity]:
-    """Use only the devices setup has already registered for this station."""
+    """Use current devices or the exact diagnostic previously registered on one."""
 
-    return [
-        InventoryBusAddressSensor(entry, kind, address, info)
-        for kind, address in sorted(getattr(entry.runtime_data, "inventory_devices", ()))
-        if (info := registered_device_info(entry, kind, address)) is not None
-    ]
+    runtime = entry.runtime_data
+    candidates = set(getattr(runtime, "inventory_devices", ()))
+    candidates.update(
+        (kind, address) for kind, address, _ in getattr(runtime, "saved_inventory_bindings", ())
+    )
+    sensors: list[SensorEntity] = []
+    for kind, address in sorted(candidates):
+        unique_id = station_unique_id(entry, f"accessory_{kind}_{address}_bus_address")
+        info = registered_device_info(entry, kind, address, unique_id=unique_id)
+        if info is not None:
+            sensors.append(InventoryBusAddressSensor(unique_id, kind, address, info))
+    return sensors
 
 
 class InventoryBusAddressSensor(SensorEntity):
@@ -57,9 +64,9 @@ class InventoryBusAddressSensor(SensorEntity):
     _attr_translation_key = "bus_address"
 
     def __init__(
-        self, entry: BticinoC300XConfigEntry, kind: str, address: str, info: DeviceInfo
+        self, unique_id: str, kind: str, address: str, info: DeviceInfo
     ) -> None:
-        self._attr_unique_id = station_unique_id(entry, f"accessory_{kind}_{address}_bus_address")
+        self._attr_unique_id = unique_id
         self._attr_device_info = info
         self._attr_icon = _KIND_ICONS.get(kind, "mdi:identifier")
         self._attr_native_value = address

@@ -91,6 +91,14 @@ def test_duplicate_address_does_not_choose_which_equipment_owns_a_control(tmp_pa
             assert registered_device_info(entry, "light", "11") is None
             assert registered_device_info(entry, "external_intercom", "13") is not None
             assert registered_device_info(entry, "external_intercom", "13#2") is None
+            read.return_value["items"] = [light]
+            await async_register_inventory_devices(hass, entry)
+            registry = dr.async_get(hass)
+            identifier = (DOMAIN, f"{OLD}:accessory:light:11")
+            assert registry.async_get_device_by_identifier(identifier, entry.entry_id)
+            read.return_value["items"] = [{**light, "variant_id": 2004}]
+            await async_register_inventory_devices(hass, entry)
+            assert registry.async_get_device_by_identifier(identifier, entry.entry_id) is None
         finally:
             await hass.async_stop(force=True)
 

@@ -1959,7 +1959,6 @@
       "description": "{entry_title} ha informado de una carga de CPU sostenida en el dispositivo durante al menos {duration_seconds} segundos ({cpu_percent}%). Home Assistant ha cerrado sus sesiones multimedia activas del {model} para no mantener el dispositivo bajo carga. Motivo: {reason}."
     },
     "frontend_card_setup_hint": {
-      "description": "Llama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.\n\nSi la estación detecta otra entrada más adelante, Home Assistant volverá a ofrecer esta reparación. No se añaden tarjetas automáticamente.",
       "title": "Añadir la tarjeta Lovelace del {model}",
       "fix_flow": {
         "step": {

@@ -40,8 +40,8 @@ def test_check_entrances_before_card_setup(language, ring, cards):
         options = texts["options"]["step"]
         issue = texts["issues"]["frontend_card_setup_hint"]
         repair = issue["fix_flow"]["step"]
-        # Also visible before starting the flow when discovery reopens the Repair.
-        assert ring in issue["description"].casefold() and cards in issue["description"].casefold()
+        # Fixable issues explain the discovery prompt in the first flow step.
+        assert cards in repair["init"]["description"].casefold()
         for step in (options["init"], options["init_c100x"], repair["init"], repair["confirm"]):
             description = step["description"].casefold()
             assert ring in description and cards in description, (path, step["title"])

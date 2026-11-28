@@ -1959,7 +1959,6 @@
       "description": "{entry_title} reported sustained device CPU load for at least {duration_seconds} seconds ({cpu_percent}%). Home Assistant closed its active {model} media sessions to avoid keeping the device under load. Reason: {reason}."
     },
     "frontend_card_setup_hint": {
-      "description": "Ring once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.\n\nIf the station later detects another entrance, Home Assistant offers this Repair again. It does not add cards automatically.",
       "title": "Add the {model} Lovelace card",
       "fix_flow": {
         "step": {

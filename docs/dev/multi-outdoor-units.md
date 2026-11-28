@@ -414,8 +414,8 @@ The media camera's attributes tell the card about the current call:
 `call_id`, `call_kind`, `call_state`, `call_unit`, `call_unit_name` and
 `call_attribution`. The independent `default_unit` identifies the main
 entrance even while another unit rings. With no call, `door_entity_id`
-names the main entrance's door. During a ring it is empty until the caller
-is identified; a timeout may supply the door only for a single known unit.
+names the main entrance's door. During a ring it is empty until a caller
+frame identifies the entrance, regardless of how many units HA knows about.
 
 ### Card
 

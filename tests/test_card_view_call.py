@@ -132,6 +132,9 @@ def test_the_card_has_no_door_while_the_ringing_unit_is_not_known(monkeypatch: p
     assert (attributes["default_unit"], attributes["call_kind"], attributes["call_attribution"]) == (
         "20", "ring", "default_fallback",
     )
-    # A station with exactly one known unit keeps its existing fallback.
+    # An incomplete list can contain only the default even in a multi-door installation.
     registry.set_units(normalize_outdoor_units(UNITS))
+    assert door() is None
+    call_sync.async_apply_call_event(hass, entry, "call_ended",  # type: ignore[arg-type]
+                                     {"call_id": "0badc0de-2", "reason": "hangup"})
     assert door() == "button.gate_door"

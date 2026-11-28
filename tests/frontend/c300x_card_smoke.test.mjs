@@ -714,6 +714,122 @@ test("a failed native HLS report finishes attaching before disconnect cleanup", 
   } finally { card.disconnectedCallback(); }
 });
 
+test("archive follows only the resolved pin, catalog camera or positively identified main entrance", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-routing");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs} = pinFixture();
+  const selected = config => {
+    card.setConfig(config);
+    card.hass = h;
+    let controls;
+    card._cardMedia.controls.configure = input => { controls = input; };
+    card._cardMedia.configure();
+    return controls.enabled ? controls.scope : null;
+  };
+  try {
+    assert.deepEqual(selected({entity: stationCamera}), {unit_id: "20"});
+    assert.deepEqual(selected({}), {unit_id: "20"});
+    assert.deepEqual(selected({entity: "camera.garten_camera"}), {unit_id: "21"});
+    assert.deepEqual(selected({entity: stationCamera, unit_id: "22"}), {unit_id: "22"});
+    assert.equal(selected({entity: stationCamera, unit_id: "23"}), null);
+    assert.equal(selected({entity: stationCamera, source_id: "tvcc_21_2"}), null);
+    attrs.default_unit = "23";
+    assert.equal(selected({entity: stationCamera}), null);
+    attrs.default_unit = "20";
+    Object.assign(attrs, {call_id: "abcd1234-7", call_state: "ringing", call_kind: "ring", call_unit: "21",
+      call_attribution: "default_fallback", media_state: "ring_pending"});
+    assert.equal(selected({entity: stationCamera}), null);
+    attrs.call_attribution = "caller_frame";
+    assert.deepEqual(selected({entity: stationCamera}), {unit_id: "21"});
+    const id = "camera.courtyard";
+    h.entities[id] = {device_id: "device-1", platform: "bticino_c300x"};
+    h.states[id] = {state: "idle", attributes: {source_type: "tvcc", source_id: "tvcc_21_2"}};
+    assert.deepEqual(selected({entity: id}), {source_id: "tvcc_21_2"});
+    const named = h.entities[id];
+    h.entities[id] = h.entities[stationCamera];
+    h.states[id] = h.states[stationCamera];
+    card.hass = h;
+    assert.equal(card._sourceRole(), "missing", "a replaced named camera is not a following station card");
+    h.entities[id] = named;
+    h.states[id] = {state: "idle", attributes: {source_type: "tvcc", source_id: "tvcc_21_2"}};
+    assert.equal(selected({entity: id, entry_id: "other"}), null);
+    h.entities[id].platform = "generic";
+    assert.equal(selected({entity: id}), null);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("unit pin never paints its legacy last-visitor poster as a source-proven photo", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-poster");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs} = pinFixture();
+  const now = Date.now()/1000, id = "c".repeat(64), urls = [];
+  Object.assign(attrs, {stream_snapshots: true, snapshot_latest: "later-at-another-door", snapshot_captured_at: now});
+  h.fetchWithAuth = async url => {
+    urls.push(url);
+    return url.includes(id) ? new Response("ours", {headers: {"Content-Type": "image/jpeg"}}) :
+      Response.json({scope: {unit_id: "21"}, items: [{id, kind: "image", at: now-100, expires_at: now+100, revision: "1"}]});
+  };
+  try {
+    card.setConfig({entity: "camera.garten_camera"});
+    card.hass = h;
+    assert.notEqual(card._snapshotEl.src, "/poster/garten");
+    await new Promise(setImmediate);
+    assert.deepEqual(urls, ["", "/" + id].map(suffix => "/api/bticino_c300x/media-history/entry-1" + suffix + "?unit_id=21"));
+    assert.ok(card._snapshotEl.src.startsWith("blob:"));
+    assert.equal(card._snapshotCapturedAt, now-100);
+    await card._cardMedia.controls.dispatch("archive-refused");
+    card.hass = h;
+    assert.equal(card._snapshotUrl, "", "a scoped list/item refusal also clears the poster");
+    assert.equal(urls.length, 2, "unchanged signals must not automatically retry a refusal");
+    attrs.stream_snapshots = false;
+    h.states["image.garten"].state = new Date(now * 1000).toISOString();
+    card.hass = h;
+    await new Promise(setImmediate);
+    assert.equal(urls.length, 4, "a unit's HA visitor signal can invalidate its poster independently");
+    assert.ok(urls.every(url => url.endsWith("?unit_id=21")));
+    assert.ok(card._snapshotEl.src.startsWith("blob:"), "new scoped photo can be shown after revalidation");
+    card.setConfig({entity: "camera.garage_camera"});
+    card.hass = h;
+    await new Promise(setImmediate);
+    assert.equal(card._snapshotUrl, "");
+    assert.equal(card._snapshotEl.hidden, true);
+  } finally { card.disconnectedCallback(); }
+});
+
+for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the selected entity's friendly name and viewer only", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?named-repair-" + type);
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, calls, ws} = pinFixture(), id = "camera.renamed_courtyard", name = "Courtyard <west>";
+  const source = type + "_44";
+  h.entities[id] = {platform: "bticino_c300x", device_id: "device-1"};
+  h.states[id] = {state: "idle", attributes: {source_type: type, source_id: source, friendly_name: name}};
+  const events = [];
+  card.dispatchEvent = event => events.push(event);
+  try {
+    card.setConfig({entity: id});
+    card.hass = h;
+    assert.equal(card._titleEl.textContent, name);
+    assert.deepEqual(card._cardMedia.controls.configuration.scope, {source_id: source});
+    assert.equal(card._doorButtonEl.disabled && card._lightButtonEl.disabled && card._micButtonEl.disabled, true);
+    assert.equal(card._deviceActionEntity("door_unlock"), "");
+    assert.equal(card._deviceActionEntity("stair_light"), "");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(events.filter(e => e.type === "hass-more-info").map(e => e.detail), [{entityId: id}]);
+    assert.equal(await card._startTalkback(), false);
+    assert.deepEqual([calls, ws], [[], []]);
+    delete h.states[id].attributes.friendly_name;
+    card.hass = h;
+    assert.equal(card._titleEl.textContent, id, "an unnamed catalog camera never takes the station name");
+    h.entities[id].disabled_by = "user";
+    card.hass = h;
+    assert.equal(card._cardMedia.controls.configuration.enabled, false);
+    assert.equal(card._actionButtonEl.disabled, true);
+  } finally { card.disconnectedCallback(); }
+});
+
 function fakeHass({ cameraEntity, connection } = {}) {
   return {
     connection,
@@ -803,7 +919,7 @@ test("inline media controls preserve card actions and give calls priority", asyn
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-media");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera" });
-  const hass = fakeHass();
+  const {h: hass} = pinFixture();
   card.hass = hass;
   const controls = card.shadowRoot.querySelector("c300x-media-controls");
   try {
@@ -1017,7 +1133,7 @@ test("reattaching an idle card reloads its cancelled archive without starting vi
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?snapshot-reattach");
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const hass = fakeHass();
+  const {h: hass} = pinFixture();
   const requests = [];
   const resolvers = [];
   hass.fetchWithAuth = (url, options) => {
@@ -1036,10 +1152,10 @@ test("reattaching an idle card reloads its cancelled archive without starting vi
     assert.equal(requests[0].signal.aborted, true);
     card.connectedCallback();
     assert.equal(requests.length, 2);
-    hass.devices = { "device-1": { config_entry_id: "entry-2" } };
+    hass.devices = Object.fromEntries(Object.entries(hass.devices).map(([id, value]) => [id, {...value, config_entry_id: "entry-2"}]));
     card.hass = hass;
     assert.equal(requests.length, 3);
-    assert.match(requests[2].url, /\/entry-2\/image$/);
+    assert.match(requests[2].url, /\/entry-2\?unit_id=20$/);
     assert.equal(requests[1].signal.aborted, true);
     assert.equal(card._webrtc.running, false);
   } finally {
@@ -2662,7 +2778,8 @@ test("media controls get connection replacements without rendering, but not afte
   card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera" });
   const configurations = [];
   card.shadowRoot.querySelector("c300x-media-controls").configure = value => configurations.push(value);
-  const hass = fakeHass({ connection: {} });
+  const {h: hass} = pinFixture();
+  hass.connection = {};
   card.hass = hass;
   frames.shift()();
   const signature = card._lastRenderSignature;

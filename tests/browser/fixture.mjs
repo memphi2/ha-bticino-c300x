@@ -98,6 +98,9 @@ window.lab = { card, hass, calls, peers, listeners, mount, source, timer, camera
 // Only the history suite opts into this transport; smoke keeps its original setup.
 window.lab.installMediaHistory = async () => {
   const lab = window.lab;
+  hass.states[camera].attributes.default_unit = "20";
+  hass.entities["camera.front_unit"] = {...key("unit_camera"), device_id: "front-unit"};
+  hass.states["camera.front_unit"] = {state: "idle", attributes: {unit_id: "20"}};
   const image = await new Promise((done) => source.toBlob(done, "image/jpeg"));
   const video = await (await fetch("/synthetic.mp4")).blob();
   const now = Math.floor(Date.now() / 1000);
@@ -143,7 +146,10 @@ window.lab.installMediaHistory = async () => {
   };
   lab.historyResponse = (url) => {
     const base = "/api/bticino_c300x/media-history/entry-one";
-    if (url === base) return Response.json({ items: lab.historyItems });
+    const parsed = new URL(url, location.origin);
+    if (parsed.search !== "?unit_id=20") throw new Error("Unscoped camera history");
+    url = parsed.pathname;
+    if (url === base) return Response.json({items: lab.historyItems, scope: {unit_id: "20"}});
     const item = lab.historyItems.find((entry) => url === `${base}/${entry.id}`);
     if (!item) throw new Error(`Unexpected history URL: ${url}`);
     return new Response(item.kind === "video" ? video : image, {

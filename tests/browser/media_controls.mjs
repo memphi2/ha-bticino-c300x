@@ -225,7 +225,7 @@ try {
   await idleTransport();
   await click(".previous"); await selected("a", "image");
   assert.deepEqual(await page.evaluate(() => lab.historyFetches.map(({ url }) => url)), [
-    "/api/bticino_c300x/media-history/entry-one", `/api/bticino_c300x/media-history/entry-one/${"a".repeat(64)}`,
+    "/api/bticino_c300x/media-history/entry-one?unit_id=20", `/api/bticino_c300x/media-history/entry-one/${"a".repeat(64)}?unit_id=20`,
   ]);
   const firstUrl = await page.evaluate(() => lab.controls.history.url);
   await click(".previous"); await selected("b", "video");
@@ -294,7 +294,7 @@ try {
         lab.decodeErrors = 0;
         if (failure === "corrupt") lab.control(kind === "image" ? "img" : "video")
           .addEventListener("error", () => { lab.decodeErrors++; }, { once: true });
-        lab.historyResponse = (url) => url.endsWith("/" + "a".repeat(64))
+        lab.historyResponse = (url) => new URL(url, location.origin).pathname.endsWith("/" + "a".repeat(64))
           ? new Response("deliberately invalid media", { status: failure === "404" ? 404 : 200,
             headers: { "Content-Type": kind === "image" ? "image/jpeg" : "video/mp4" } })
           : lab.goodHistoryResponse(url);
@@ -302,7 +302,18 @@ try {
         return lab.createdUrls.length;
       }, { kind, failure });
       await click(".previous");
-      await page.waitForFunction(() => lab.controls.history.error === "unavailable" && !lab.controls.history.mediaAbort);
+      await page.waitForFunction(kind => lab.controls.history.error === "unavailable" && !lab.controls.history.mediaAbort
+        && !lab.controls.history.listPromise && (kind !== "corrupt" || lab.decodeErrors > 0), {}, failure);
+      if (failure === "404") {
+        assert.deepEqual(await page.evaluate(() => [lab.controls.browsing, lab.activeUrls.size, lab.controls.history.items.length]),
+          [false, 0, 0], "a refused scoped file clears its cursor, list and blob");
+        await page.evaluate(() => {
+          lab.historyResponse = lab.goodHistoryResponse;
+          lab.historyItems.find(item => item.id === "a".repeat(64)).kind = "image";
+          lab.card.hass = {...lab.hass};
+        });
+        continue;
+      }
       assert.deepEqual(await page.evaluate((before) => ({
         selected: lab.controls.history.selected?.id, url: lab.controls.history.url,
         olderEnabled: !lab.control(".previous").disabled, activeUrls: lab.activeUrls.size,
@@ -506,7 +517,8 @@ try {
         lab.card.hass = { ...lab.hass };
       });
       await page.waitForFunction(() => lab.historyListeners.size === 1);
-      await page.evaluate((kind) => { lab.holdHistoryFetch = (url) => kind === "list" ? url.endsWith("entry-one") : /\/[a-f0-9]{64}$/.test(url); }, kind);
+      await page.evaluate((kind) => { lab.holdHistoryFetch = (url) => kind === "list"
+        ? url.endsWith("entry-one?unit_id=20") : /\/[a-f0-9]{64}\?unit_id=20$/.test(url); }, kind);
       await click(".previous");
       await page.waitForFunction(() => !!lab.pendingHistory);
       const late = await page.evaluate(async (boundary) => {
@@ -546,7 +558,7 @@ try {
   await page.evaluate(() => {
     lab.normalHistoryResponse = lab.historyResponse;
     lab.bodyCancelled = 0;
-    lab.historyResponse = (url) => url.endsWith("entry-one") ? lab.normalHistoryResponse(url)
+    lab.historyResponse = (url) => url.endsWith("entry-one?unit_id=20") ? lab.normalHistoryResponse(url)
       : new Response(new ReadableStream({ cancel() { lab.bodyCancelled++; } }), {
         headers: { "Content-Type": "image/jpeg", "Content-Length": String(512 * 1024 + 1) },
       });
@@ -559,7 +571,7 @@ try {
   await current();
   await page.evaluate(() => {
     lab.bodyReading = false;
-    lab.historyResponse = (url) => url.endsWith("entry-one") ? lab.normalHistoryResponse(url)
+    lab.historyResponse = (url) => url.endsWith("entry-one?unit_id=20") ? lab.normalHistoryResponse(url)
       : new Response(new ReadableStream({
         start(controller) { controller.enqueue(new Uint8Array([255, 216])); lab.bodyReading = true; },
         cancel() { lab.bodyCancelled++; },

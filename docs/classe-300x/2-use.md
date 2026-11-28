@@ -104,6 +104,13 @@ from its own configuration; a unit that is not configured appears with its
 first ring. The device of a unit the station no longer reports can be
 deleted on its device page.
 
+In the integration's **Devices** list, a standalone camera or intercom
+configured with its own bus address also has a device page below the
+indoor station. Use the configured name, type and bus address to tell
+similar devices apart. Groups and scenes appear only in the
+[functions overview](../reference.md#which-functions-appear). An entrance's
+lock stays on that entrance; you do not need to set up a second door.
+
 Each outdoor unit has:
 
 - a **Doorbell ring event** and a **Call** sensor (`idle`, `ringing`,
@@ -143,10 +150,9 @@ That is different from a camera listed separately on the station, such as
 a driveway CCTV camera (often called **TVCC**). The picture does not
 identify which door to unlock.
 
-For a configured standalone camera that the agent can address, open its
-named camera entity on the station's device page. This uses the same
-on-demand, video-only view as a fixed entrance camera; it does not add a
-door button. No card configuration is required.
+For a configured standalone camera that supports a stream, open its
+named camera entity. Like a fixed entrance camera, it shows video only,
+on demand. It does not add a door button. No card configuration is required.
 
 To see the configured camera names, open **Developer tools > Actions**,
 choose **List configured cameras** (`bticino_c300x.list_video_sources`)

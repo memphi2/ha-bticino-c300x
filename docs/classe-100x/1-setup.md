@@ -82,6 +82,11 @@ The Classe 100X needs `3.0.0` or newer.
 | **Devices and functions** | Review the names, functions and addresses from the station. You do not need to add detected devices manually. |
 | **Alarmo** | Leave empty. |
 
+If the station archive is empty, start with the default entrance and
+camera path the station reports in **Devices and functions**, if shown.
+Ring once at each entrance, use other devices normally and choose **Read
+inventory again**. This can identify entrances, not every device on the bus.
+
 The display pages come later, with one reboot:
 [3. Station display](3-display.md).
 

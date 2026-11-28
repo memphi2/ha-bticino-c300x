@@ -100,6 +100,12 @@ Setup now walks through the settings. Later you find them under
 | **Home Assistant pages on the display** | On (the default); the next step picks the pages ([station display](3-display.md)). |
 | **Alarm (Alarmo)** | Leave empty. |
 
+If the station archive is empty, **Devices and functions** shows the
+station-reported default entrance and its camera path when available.
+Start there. Ring once at each entrance and use other devices normally,
+then choose **Read inventory again**. Not all equipment appears from bus
+activity; you do not need to create a door for the default entrance.
+
 <img src="../images/readme/ha-options-video-audio-en.webp" alt="Video and audio settings with video on, access set up on the station, door level and the recommended connection paths" width="320">
 
 **Firmware `1.7.x` and `2.0.2`:** when setup installed the agent, its last

@@ -214,17 +214,12 @@ def _storage_lovelace_dashboard(
     """Return the preferred storage Lovelace dashboard."""
 
     dashboards, storage_mode = _storage_lovelace_dashboards(hass)
-    if requested_path is not None:
-        path = None if requested_path == _LOVELACE_DEFAULT_DASHBOARD_VALUE else requested_path
-        dashboard = dashboards.get(path)
-        if (
-            getattr(dashboard, "mode", None) == storage_mode
-            and hasattr(dashboard, "async_load")
-            and hasattr(dashboard, "async_save")
-        ):
-            return path, dashboard
-        raise _LovelaceCardSetupError("lovelace_storage_unavailable")
-    for path in (None, *sorted(item for item in dashboards if item is not None)):
+    paths = _visible_dashboard_paths(dashboards)
+    if requested_path in (_LOVELACE_DEFAULT_DASHBOARD_VALUE, "lovelace"):
+        paths = paths[:1]
+    elif requested_path is not None:
+        paths = (requested_path,)
+    for path in paths:
         dashboard = dashboards.get(path)
         if (
             getattr(dashboard, "mode", None) == storage_mode
@@ -233,6 +228,13 @@ def _storage_lovelace_dashboard(
         ):
             return path, dashboard
     raise _LovelaceCardSetupError("lovelace_storage_unavailable")
+
+
+def _visible_dashboard_paths(dashboards: dict[Any, Any]) -> tuple[str | None, ...]:
+    """Match the Overview store selected by HA's Lovelace WebSocket API."""
+
+    overview = "lovelace" if "lovelace" in dashboards else None
+    return (overview, *sorted(path for path in dashboards if path not in (None, overview)))
 
 
 def _storage_lovelace_dashboards(hass: HomeAssistant) -> tuple[dict[Any, Any], Any]:
@@ -595,7 +597,7 @@ def _dashboard_select_options(hass: HomeAssistant) -> list[dict[str, str]]:
             }
         ]
     options: list[dict[str, str]] = []
-    for path in (None, *sorted(item for item in dashboards if item is not None)):
+    for path in _visible_dashboard_paths(dashboards):
         dashboard = dashboards.get(path)
         if getattr(dashboard, "mode", None) != storage_mode:
             continue

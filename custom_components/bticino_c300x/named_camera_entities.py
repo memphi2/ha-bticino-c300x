@@ -123,7 +123,7 @@ class _NamedCamera(ScopedSourceCamera):
         self._source_id: str = source["id"]
         self._attr_unique_id = station_unique_id(catalog.entry, f"camera_{self._source_id}")
         self._attr_device_info = (
-            registered_device_info(catalog.entry, source["type"], source["where"])
+            registered_device_info(catalog.entry, source["type"], source["where"], unique_id=self._attr_unique_id)
             or DeviceInfo(identifiers={station_device_identifier(catalog.entry)})
         )
         self._attr_extra_state_attributes = {"source_id": self._source_id, "source_type": source["type"]}

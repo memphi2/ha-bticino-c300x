@@ -163,7 +163,9 @@ def test_fast_stair_light_presses_are_delivered_when_subscribed(
         for frame in ("*8*21*15##", "*8*22*15##", "*8*21*15##", "*8*21*11##"):
             send_udp_event(udp_port, frame)
         first = wait_for_callback_type(callback, activated, 0)
-        assert first["body"]["data"]["address"] == "15"
+        assert first["body"]["data"] == {"address": "15", "raw": "*8*21*15##"}
+        release = wait_for_callback_type(callback, "stair_light.released", 0)
+        assert release["body"]["data"] == {"address": "15", "raw": "*8*22*15##"}
         if timed:
             retrigger = wait_for_callback_type(callback, retriggered, 1)
             assert retrigger["body"]["data"]["address"] == "15"

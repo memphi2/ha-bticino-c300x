@@ -617,6 +617,9 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         "call_state": None,
         "call_unit": None,
         "call_unit_name": None,
+        "default_unit": None,
+        "call_kind": None,
+        "call_attribution": None,
         "door_entity_id": None,
     }
 

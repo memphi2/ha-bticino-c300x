@@ -119,7 +119,7 @@ def test_the_card_has_no_door_while_the_ringing_unit_is_not_known(monkeypatch: p
     call_sync.async_apply_call_event(hass, entry, "call_ended",  # type: ignore[arg-type]
                                      {"call_id": "0badc0de-1", "reason": "hangup"})
     assert door() == "button.gate_door"
-    # No caller frame within 1 s: the default unit stands in, and its door with it.
+    # The timeout guesses the default unit for display, not for unlocking.
     call_sync.async_apply_call_event(hass, entry, "doorbell_pressed",  # type: ignore[arg-type]
                                      {"call_id": "0badc0de-2", "unit": None, "attribution": "pending"})
     assert door() is None
@@ -127,4 +127,11 @@ def test_the_card_has_no_door_while_the_ringing_unit_is_not_known(monkeypatch: p
     call_sync.async_apply_call_event(hass, entry, "call_caller_identified",  # type: ignore[arg-type]
                                      {"call_id": "0badc0de-2", "unit": "20", "attribution": "default_fallback"})
     assert signals == [(SIGNAL_CALLS_CHANGED, "entry-1")]
+    assert door() is None
+    attributes = current_call_attributes(None, entry)  # type: ignore[arg-type]
+    assert (attributes["default_unit"], attributes["call_kind"], attributes["call_attribution"]) == (
+        "20", "ring", "default_fallback",
+    )
+    # A station with exactly one known unit keeps its existing fallback.
+    registry.set_units(normalize_outdoor_units(UNITS))
     assert door() == "button.gate_door"

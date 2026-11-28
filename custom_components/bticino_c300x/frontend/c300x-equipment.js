@@ -5,7 +5,7 @@ const roles = {camera: ["tvcc", "vde_camera"], intercom: ["internal_intercom", "
   actuator: ["actuator"], outdoor_unit: ["unit"]};
 const addressOK = a => typeof a === "string" && a.length <= 23 && /^[0-9]+(?:#[0-9]+)*$/.test(a);
 const available = state => state && !["unknown","unavailable"].includes(state.state);
-const owns = (d, entry) => !!entry && (d?.config_entries?.includes(entry) || d?.config_entry_id === entry);
+const owns = (d, entry) => !!entry && (d?.config_entry_id ? d.config_entry_id === entry : d?.config_entries?.includes(entry));
 const identifier = d => {
   const ids = Array.isArray(d?.identifiers) && d.identifiers.filter(i => Array.isArray(i) && i[0] === DOMAIN);
   return ids?.length === 1 && typeof ids[0][1] === "string" ? ids[0][1] : "";
@@ -141,6 +141,9 @@ export function equipmentChoices(h, type, registry, entryId) {
 export function equipmentRoute(card, cfg = card._config) {
   const h = card._hass, type = cfg?.card_type || "camera";
   if (!h || h.connected === false || !Object.hasOwn(roles,type) || typeof cfg.entity !== "string" || !cfg.entity) return null;
+  const anchor = h.entities?.[cfg.entity];
+  if (!anchor || (cfg.entry_id && ((anchor.config_entry_id && anchor.config_entry_id !== cfg.entry_id)
+    || !owns(h.devices?.[anchor.device_id], cfg.entry_id)))) return null;
   const ids = equipmentIds(h, type, cfg), read = id => card._entitySnapshot(id);
   const registry = card._equipmentRegistry ||= new EquipmentRegistry();
   registry.prepare(h, ids, () => {

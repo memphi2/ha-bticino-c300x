@@ -1,4 +1,4 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=f0486f2a2e23fc53";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=7047c2ecfc6b4e38";
 
 // Station snapshot metadata is an invalidation signal, never proof of a camera.
 export class C300XStreamSnapshots {

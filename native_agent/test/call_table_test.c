@@ -362,6 +362,8 @@ static void stale_call_id(void)
     assert(c300x_calls_is_current(&calls, "8f3a1c2e-2"));
     assert(!c300x_calls_is_current(&calls, "0badc0de-2"));
     assert(c300x_calls_unlock_allowed(&calls, "8f3a1c2e-1", "20", 40000));
+    assert(!c300x_calls_confirmed_ring(&calls, "8f3a1c2e-1", "20"));
+    assert(c300x_calls_confirmed_ring(&calls, "8f3a1c2e-2", "20"));
     assert(!c300x_calls_unlock_allowed(&calls, "8f3a1c2e-1", "20", 81501));
     assert(!c300x_calls_unlock_allowed(&calls, "8f3a1c2e-2", "21", 40000));
 }
@@ -373,8 +375,11 @@ static void rings_of_one_session(void)
     reset(NULL);
     ring_with_caller(0, "*8*9#1#4*20##");
     ring(3000);
+    assert(!c300x_calls_confirmed_ring(&calls, "8f3a1c2e-1", "20"));
     media.ring_leg = media.ha_answered = 1;
     answer_seen(4000);
+    frame("*8*9#1#4*20##", 4001);
+    assert(c300x_calls_confirmed_ring(&calls, "8f3a1c2e-1", "20"));
     ring(5000);
     assert(count("doorbell.pressed") == 3 && strstr(nth("doorbell.pressed", 3), "8f3a1c2e-1"));
     assert(count("call.answered") == 1 && count("call.ended") == 0);

@@ -522,6 +522,47 @@ UDP_EVENTS = {"events": {"udp": {"enabled": True, "group": "239.255.76.67", "por
 
 
 @pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_strict_unlock_only_dispatches_for_the_live_identified_ring(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    path = "/api/v1/outdoor-units/{}/actions/unlock-call"
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*#8**35*1*0*0##")
+    time.sleep(1.2)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    current = calls["current_call_id"]
+    assert current and calls["calls"][0]["attribution"] == "default_fallback"
+    data = {"call_id": current}
+    assert finish(lab.start(path.format("20"), body=data), 409)["error"] == "call_not_current"
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    for invalid in ({}, {"call_id": ""}, {"call_id": 1}):
+        assert finish(lab.start(path.format("21"), body=invalid), 400)["error"] == "invalid_call_id"
+    assert finish(lab.start(path.format("current"), body=data), 404)["error"] == "unknown_unit"
+    for unit, call_id in (("20", current), ("21", "deadbeef-123")):
+        assert finish(lab.start(path.format(unit), body={"call_id": call_id}), 409)["error"] == "call_not_current"
+    assert not lab.bus.frames
+    assert finish(lab.start(path.format("21"), body=data))["call_id"] == current
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+    # Queue a valid request, end its ring before the bus is free.
+    lab.bus.hold("*#8**40##")
+    first = lab.start("/api/v1/answering-machine")
+    assert lab.bus.seen.wait(5)
+    queued = lab.start(path.format("21"), body=data)
+    lab.health_ms()
+    assert select.select([queued.sock], [], [], 0.1)[0] == []
+    send_udp_event(udp, "*#8**35*0*0*0##")
+    time.sleep(0.3)
+    assert api_get(lab.api_port, "/api/v1/calls")["station_state"]["code"] == 0
+    lab.bus.gate.set()
+    assert finish(first)["ok"] is True
+    assert finish(queued, 409)["error"] == "call_not_current"
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##", "*#8**40##"]
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
 def test_an_unlock_of_the_current_unit_waits_for_the_caller_frame(lab: Lab, tmp_path: Path) -> None:
     # Until the caller frame (~300 ms after the ring) names the unit,
     # "current" is no unit: the door of the default unit stays shut.

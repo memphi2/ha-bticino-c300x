@@ -139,6 +139,7 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
     if (call == NULL) {
         return open_call(calls, sink, 0, now);
     }
+    call->latest_press_identified = 0;
     if (call->state == C300X_CALL_RINGING) {
         call->updated_ms = now;
     }
@@ -196,6 +197,7 @@ static void caller(struct c300x_calls *calls, const struct c300x_call_sink *sink
     struct c300x_call *call = ring_call(calls);
     const struct c300x_outdoor_unit *unit = call != NULL ? resolve(sink, where) : NULL;
 
+    if (call != NULL) call->latest_press_identified = unit != NULL;
     if (unit == NULL) {
         calls->caller_frames_ignored++;
         return;
@@ -493,6 +495,14 @@ int c300x_calls_is_current(const struct c300x_calls *calls, const char *call_id)
 {
     const struct c300x_call *current = c300x_calls_current(calls);
     return current != NULL && call_id != NULL && strcmp(current->id, call_id) == 0;
+}
+
+int c300x_calls_confirmed_ring(const struct c300x_calls *calls, const char *call_id, const char *unit)
+{
+    const struct c300x_call *call = c300x_calls_current(calls);
+    return call != NULL && ring_live(call) && call->closing == NULL && !station_idle(calls, call)
+        && strcmp(call->id, call_id) == 0 && strcmp(call->unit, unit) == 0
+        && call->latest_press_identified && strcmp(call->attribution, "caller_frame") == 0;
 }
 
 int c300x_calls_unlock_allowed(const struct c300x_calls *calls, const char *call_id,

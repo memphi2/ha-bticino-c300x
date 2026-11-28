@@ -109,7 +109,7 @@ Home Assistant once. If the next stream fails, stop it and check readiness.
 | Problem | Why, and what to do |
 | --- | --- |
 | The unit's **Doorbell ring event** fires later than the **Station ring** | The unit's event waits until the station names the calling unit (about 0.3 s, at most 1 s). For the fastest reaction use the **Station ring**. |
-| A ring shows at the default unit although another unit rang | The station did not name the caller within one second, so the default unit stands in (`attribution`: `default_fallback`). If the station names the unit later, the call moves there. |
+| A ring shows at the default unit, but **Open door** is disabled | After one second without a caller address, the default unit stands in for display only (`attribution`: `default_fallback`). This does not authorize its lock, even in a single-entrance setup. If the station later identifies the caller, the matching pinned card can offer **Open station call**. |
 | No **Door contact** sensor | It appears only on a unit wired with a door contact, with the unit's first door message. |
 | **Door contact** is unknown | After an agent restart the state is unknown until the door opens or closes again. |
 | An old outdoor unit device stays | Delete it on its device page once the station no longer reports the unit. |

@@ -21,10 +21,18 @@ Everything here is **in test** in
 | Picture controls | Yes | [below](#picture) |
 | Camera quality | Low stream only | [below](#picture) |
 | Door level, fine adjustment | Yes, in software | [below](#sound) |
-| Ringer volume | Yes | **Ringer volume**, `0` to `10`. |
+| Ringer volume | After the display activation | [Sound](#sound) |
 | Ringer mute, touch tone | After the display activation | [3. Station display](3-display.md) |
 | Display pages and display notices | After the display activation | [3. Station display](3-display.md) |
 | Blueprints | Yes, except speech | [Blueprints](../classe-300x/2-use.md#blueprints) |
+
+An outdoor unit does not need its own camera for a [pinned entrance
+card](../classe-300x/2-use.md#pinned-entrances). A confirmed ring offers
+**Open station call**; a saved picture or a name in the [TVCC camera
+list](../classe-300x/2-use.md#separate-cameras-and-tvcc) is not a live
+view. For a timed stair light, set **Stair light on time** to match the
+installation. The card highlights the light after a press; this estimates
+how long it is on, without changing the light's timer.
 
 ## What Does Not Work
 
@@ -54,6 +62,11 @@ Home Assistant creates no entities for these.
 | 352x288 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
 
 ## Sound
+
+**Ringer volume** (`0` to `10`) sets the station's ringtone level, not
+the volume of a conversation. **Ringer mute** is separate: changing the
+level does not unmute the station or play a test tone. Both controls need
+the [activated display pages](3-display.md#activate-the-display-pages).
 
 **Door level** (Stock, +3, +6, +9, +12 dB) and **Fine adjustment (dB)**
 (-10 to +10) under **Configure > Video and audio** set the door sound in the

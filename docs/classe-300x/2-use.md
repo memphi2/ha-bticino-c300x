@@ -16,10 +16,14 @@ saved images and recordings. Keep its mode on **Doorstation + Home Call**.
 - Click the picture for a large view. A running call continues.
 - The card follows the current call and shows the calling outdoor unit's
   name.
-- The door button opens the door of the outdoor unit that is calling, else
-  of the default outdoor unit. At the start of a ring it stays disabled
-  until the station has named the calling unit (about 0.3 s, at most 1 s).
-  The light button switches the stair light.
+- By default, **Open door** opens the main entrance when idle. During a
+  ring it opens only the confirmed caller's door. If the station never
+  identifies the caller, the shortcut stays disabled, even if only one
+  entrance is listed. **Stair light** operates the station's light.
+- If several locks or lights are available, choose the named button in
+  the card editor. This is useful for an idle shortcut such as a garden
+  gate. During a ring, a selected lock that is not the caller's door is
+  unavailable; the card does not open a different door instead.
 - The arrows on the picture page through saved images and recordings.
 - The sliders icon opens the [picture controls](#picture).
 - In the Sections layout the card needs at least six rows.
@@ -30,10 +34,28 @@ Card options (in the card editor):
 | --- | --- |
 | **Show media readiness line** | On |
 | **Show Open door button** | On |
-| **Show staircase light button** | On |
+| **Show Stair light button** | On |
 | **Browse saved images and videos** | On |
 | **Show picture controls for supported live video** | On |
 | **Home Call ringback tone and volume** | On, 12 % |
+
+### Pinned Entrances
+
+Use a pinned card when you want the side entrance to stay the side
+entrance, even if someone rings at the front. It shows that unit's last
+visitor image if one was saved. An additional unit can also show a still
+during its call. Neither is a live stream; there is no **Stream** or
+**Call Home** button on the pinned card.
+
+An entrance without a physical camera can still ring and have its own door
+button. If its camera **entity** is missing in Home Assistant, use the
+station card; selecting a different camera does not link it to that door.
+No picture is required to identify the caller. When the station confirms
+that **this** entrance is calling, choose **Open station call**. This
+switches the same card to the station's call controls; it does not answer
+the ring. Choose **Answer** there to talk. When that
+call ends or is replaced, the card returns to the pinned entrance. A ring
+at another entrance, or one with no confirmed caller, offers no handoff.
 
 ## Video, Ring Calls and Home Calls
 
@@ -87,16 +109,34 @@ Each outdoor unit has:
   the door: the button, the station or the BTicino app;
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message;
-- a **Last visitor** image, and a camera: the **Doorbell camera** on the
-  default unit, which shows the live picture of every unit, a **Camera** with
-  still pictures on the others.
+- a **Last visitor** image, and a camera entity: **Doorbell camera** on the
+  default unit follows the station's video session; **Camera** on an
+  additional unit supplies stills. A camera entity does not mean that the
+  entrance has a physical camera.
 
 The station has the **Station ring** event, which fires at once with every
 ring, the **Stair light** event and the **Station call state** sensor
 ([all entities](../reference.md#entities)).
 
-To watch another unit, run `bticino_c300x.activate_doorbell_video` with that
-unit as target; the **Doorbell camera** then shows it.
+### Separate Cameras and TVCC
+
+A camera wired to an audio entrance can supply its normal ring picture.
+That is different from a camera listed separately on the station, such as
+a driveway CCTV camera (often called **TVCC**). The picture does not
+identify which door to unlock.
+
+To see the configured camera names, open **Developer tools > Actions**,
+choose **List configured cameras** (`bticino_c300x.list_video_sources`)
+and target the station's **Doorbell camera**. This reads a list; it does
+not start video. Even an entry marked `executable: true` does not give
+the card a live stream tied to that camera. The station card follows the
+station's shared picture. It offers neither named TVCC playback nor a
+camera-cycle button during a ring.
+
+If the driveway camera is already a **separate camera entity in Home
+Assistant** (for example, from another integration), select it as the
+card's camera instead. Its button opens that camera's own Home Assistant
+viewer, without the station's answer, lock or light controls.
 
 ## Door, Stair Light and Activations
 
@@ -105,7 +145,14 @@ unit as target; the **Doorbell camera** then shows it.
   name the station gives that lock, as on its display (for example
   **Gartentor**). Without a name, or with the unit's own name, it is
   **Door unlock**.
-- **Stair light** on the station switches the stair light.
+- **Stair light** is a momentary button. To show how long the light is
+  likely to stay on, set **Stair light on time** under **Configure >
+  Activations: locks, actuators, stair light** to match the installed timer
+  (1 to 3600 seconds; the default, 0, disables tracking). Each observed
+  press restarts the estimate for that light's address. The card
+  highlights the selected light until its timer expires. Expiry sends no
+  off command, does not change the physical timer, and is not feedback
+  from the lamp.
 
 The actuators that the station itself is set up with become buttons of the
 station too, named as on its display; one without a name there is named by
@@ -135,7 +182,10 @@ are possible.
 
 ## Ringer, Messages and Memos
 
-- **Ringer volume**: `0` to `10`; `0` is silent.
+- **Ringer volume**: `0` to `10`; `0` is silent. This changes the
+  station's ringtone setting, not the door conversation volume. The
+  [core media hook](1-setup.md#apply-the-core-media-hook) must confirm the
+  change. Setting a level does not play a test tone or change mute.
 - **Ringer mute**: mutes the ringtone, in step with the station's own
   setting.
 - **Answering machine**: switches the station's answering machine on or off.

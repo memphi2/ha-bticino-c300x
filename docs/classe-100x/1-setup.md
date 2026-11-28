@@ -93,13 +93,25 @@ offered fix.
 
 ## Add the Card
 
-Run **Add the C100X Lovelace card** in Repairs, or add the **BTicino Doorbell
-Call Card** to a dashboard yourself and select the **Doorbell camera** (on the
-device of the default outdoor unit).
+In **Settings > Repairs**, open **Add the C100X Lovelace card**, select
+**Create or refresh card**, then choose a dashboard and view. With one
+entrance, confirm the station card. With several, leave **Include cards for
+additional outdoor units** checked to add missing entrance cards, or
+uncheck it to add only the station card. One station card can handle calls
+from all entrances.
+
+For manual setup, add the **BTicino Doorbell Call Card** and select the
+**Doorbell camera** on the default outdoor unit. Leave **Pinned entrance**
+unset for calls; choose an entrance on a separate card for its own door
+and still image. The repair does not edit YAML dashboards.
+See [manual setup](../classe-300x/1-setup.md#add-the-card) and
+[what a pinned card shows](../classe-300x/2-use.md#pinned-entrances).
 
 ## First Test
 
-Do these steps in order and stop at the first failure.
+Use the station card and stop at the first failed check. If the entrance
+has no video source, skip the live picture and picture-slider checks; a
+missing picture is not by itself a failed ring.
 
 | # | Do | Expected |
 | --- | --- | --- |
@@ -107,7 +119,7 @@ Do these steps in order and stop at the first failure.
 | 2 | Press **Stair light** once. | The light comes on. |
 | 3 | Press **Door unlock** on the outdoor unit's device once, with someone at the door. | The door opens. |
 | 4 | Press **Stream** in the card. | Picture and sound; the stream ends cleanly. |
-| 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Picture, both directions of sound, **Hang Up** works. |
+| 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Sound in both directions; picture if the entrance provides video. **Hang Up** ends the call. |
 | 6 | Move the picture sliders in the card. | The picture changes. |
 
 Also check that the station's own keys and the BTicino app still work.

@@ -32,7 +32,7 @@ its wallpaper.
 
 The Classe 100X display cannot be restarted on its own, so the pages start
 with one reboot of the station. Until then Home Assistant hides the display
-settings, **Ringer mute** and **Touch tone**.
+settings, **Ringer volume**, **Ringer mute** and **Touch tone**.
 
 1. Finish the [first test](1-setup.md#first-test).
 2. Press **Activate display pages** on the device page.

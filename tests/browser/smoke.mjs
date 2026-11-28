@@ -59,6 +59,33 @@ try {
   await mkdir(artifacts, { recursive: true });
   await page.goto(origin);
   await page.waitForFunction(() => !!window.lab);
+  const stationChoice = await page.evaluate(async () => {
+    const card = document.createElement("c300x-doorbell-call-card");
+    card.setConfig({ringback_tone: false});
+    const second = "camera.offline_station";
+    const entries = [[lab.camera, lab.hass.entities[lab.camera]], [second, {
+      device_id: "offline-station", platform: "bticino_c300x", translation_key: "doorbell_camera",
+    }]];
+    document.body.append(card);
+    const snapshots = [];
+    try {
+      for (const entities of [Object.fromEntries(entries), Object.fromEntries([...entries].reverse())]) {
+        for (const offlineState of [{state: "unavailable", attributes: {}}, undefined]) {
+          card.hass = {...lab.hass, language: "en", entities, states: {...lab.hass.states, [second]: offlineState}};
+          await new Promise(requestAnimationFrame);
+          snapshots.push({
+            message: card.shadowRoot.querySelector(".secondary").textContent,
+            doorDisabled: card.shadowRoot.querySelector(".door-action").disabled,
+            mediaDisabled: card.shadowRoot.querySelector(".row-action").disabled,
+          });
+        }
+      }
+      return snapshots;
+    } finally { card.remove(); }
+  });
+  assert.deepEqual(stationChoice, Array.from({length: 4}, () => ({
+    message: "Choose a station camera in the card editor.", doorDisabled: true, mediaDisabled: true,
+  })));
   await checkMediaAvailability(page, artifacts);
   await checkC100xControls(page, artifacts);
   await checkPendingMicrophone(page);

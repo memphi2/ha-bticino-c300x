@@ -1,3 +1,5 @@
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=b8ec3b155fa95be8";
+
 // A camera with no station media contract never enters the station call lifecycle.
 export function sourceView(card) {
   const role = card._sourceRole();
@@ -13,7 +15,8 @@ export function sourceView(card) {
   const inspect = role === "independent" && !!available;
   const picture = inspect && entity.attributes?.entity_picture;
   const title = role === "independent" ? card._displayName(entity) : card._label("unavailable");
-  return {role, inspect, picture: picture || "", title};
+  const status = c300xNeedsStationChoice(card._hass, card._config) ? "choose_station_camera" : "unavailable";
+  return {role, inspect, picture: picture || "", title, status};
 }
 
 export function renderSource(card, view) {

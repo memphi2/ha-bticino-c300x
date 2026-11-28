@@ -485,7 +485,7 @@ def test_bundled_card_supports_editor_languages_and_multi_device_config() -> Non
     assert ".filter((entityId)" not in source
     assert ".sort((left, right)" not in source
     assert '{ value: "auto", label: this._label("auto_mode") }' in editor_source
-    assert 'required: false' in editor_source
+    assert "required: c300xNeedsStationChoice(" in editor_source
     assert 'name: "state_entity"' not in editor_source
     assert 'name: "state_label"' not in editor_source
     assert 'name: "doorbell_state_entity"' not in editor_source

@@ -157,6 +157,22 @@ function installFakeDom() {
   return registry;
 }
 
+test("a bare card asks for a station camera and disables actions when a second station is offline", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-choice");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const h = fakeHass();
+  h.entities["camera.offline_station"] = {platform: "bticino_c300x", translation_key: "doorbell_camera",
+    config_entry_id: "entry-offline", device_id: "station-offline"};
+  card.setConfig({});
+  card.hass = h;
+  try {
+    assert.match(card._secondaryEl.textContent, /choose a station camera/i);
+    assert.equal(card._doorButtonEl.disabled, true);
+    assert.equal(card._actionButtonEl.disabled, true);
+  } finally { card.disconnectedCallback(); }
+});
+
 test("an explicitly selected independent camera uses its own HA viewer, never station actions", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?independent");

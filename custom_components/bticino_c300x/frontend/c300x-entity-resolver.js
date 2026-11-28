@@ -52,14 +52,24 @@ export function c300xRegistryEntityMatches(entityId, registryEntry, domain, tran
     && registryEntry?.translation_key === translationKey;
 }
 
+function c300xMatchingEntityIds(hass, domain, translationKey, entryId) {
+  return Object.entries(hass?.entities || {}).filter(([entityId, entry]) => (
+    (!entryId || c300xRegistryEntryId(hass, entry) === entryId)
+    && c300xRegistryEntityMatches(entityId, entry, domain, translationKey)
+  )).map(([entityId]) => entityId);
+}
+
 export function c300xFirstEntity(hass, domain, translationKey, entryId = "") {
-  return Object.entries(hass?.entities || {}).find(
-    ([entityId, registryEntry]) => (
-      c300xStateExists(hass, entityId)
-      && (!entryId || c300xRegistryEntryId(hass, registryEntry) === entryId)
-      && c300xRegistryEntityMatches(entityId, registryEntry, domain, translationKey)
-    ),
-  )?.[0];
+  const ids = c300xMatchingEntityIds(hass, domain, translationKey, entryId);
+  // Count registered station cameras before checking their states. An offline
+  // station must not make a bare card silently bind to a different station.
+  if (domain === "camera" && translationKey === C300X_CAMERA_KEY && ids.length !== 1) return undefined;
+  return ids.find(id => c300xStateExists(hass, id));
+}
+
+export function c300xNeedsStationChoice(hass, config) {
+  return !config?.entity && config?.source_id == null
+    && c300xMatchingEntityIds(hass, "camera", C300X_CAMERA_KEY, config?.entry_id).length > 1;
 }
 
 export function c300xResolveEntity(hass, config, domain, translationKey) {

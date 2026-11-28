@@ -136,4 +136,17 @@ def test_user_docs_name_no_removed_service() -> None:
     pages = [ROOT / "README.md", ROOT / "SECURITY.md", ROOT / "PRIVACY.md", *sorted((ROOT / "docs").glob("*.md"))]
     for page in pages:
         text = page.read_text(encoding="utf-8")
+        if page.name == "migrate-to-3.1.md":
+            # The Before column names the removed actions so users can find their replacements.
+            current = []
+            mapping = False
+            for line in text.splitlines():
+                if not line.startswith("|"):
+                    mapping = False
+                elif line == "| Before | In 3.1 |":
+                    mapping = True
+                elif mapping:
+                    line = line.split("|", 2)[-1]
+                current.append(line)
+            text = "\n".join(current)
         assert [name for name in removed if name in text] == [], page.name

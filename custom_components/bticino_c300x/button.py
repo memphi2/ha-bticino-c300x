@@ -180,9 +180,10 @@ class C300XDeviceActivationButton(_StairLightStateButton):
             and kind in ADDRESSED_ACTIVATION_TYPES
             and isinstance(address, str)
             and address
+            and self._attr_unique_id is not None
             and not (kind == "stair_light" and address == user_stair_light_address(entry))
         ):
-            self._accessory_info = registered_device_info(entry, kind, address)
+            self._accessory_info = registered_device_info(entry, kind, address, unique_id=self._attr_unique_id)
         if (key := unnamed_activation_key(activation)) is not None:
             self._attr_translation_key = key
             self._attr_translation_placeholders = {"address": str(activation["address"])}

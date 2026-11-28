@@ -194,9 +194,9 @@ static int ring_fields(const struct c300x_call *call, const char *data, char *ou
     if (strstr(data, "\"call_id\"") != NULL) {
         return 1;
     }
-    snprintf(fields, sizeof(fields), "\"call_id\":\"%s\",\"unit\":%s,\"attribution\":\"%s\"", call->id,
+    snprintf(fields, sizeof(fields), "\"call_id\":\"%s\",\"unit\":%s,\"attribution\":\"%s\",\"press_seq\":%u", call->id,
              c300x_json_string_or_null(call->unit[0] != '\0' ? call->unit : NULL, unit, sizeof(unit)),
-             call->attribution);
+             call->attribution, call->press_seq);
     return append_fields(data, fields, out, out_len);
 }
 

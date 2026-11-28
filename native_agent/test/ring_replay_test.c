@@ -758,8 +758,11 @@ static void two_units(void) {
     char data[4096], id[32], path[96];
     int preview;
     ring_starts(&preview);
+    wait_event("doorbell.pressed", 1, data, sizeof(data));
+    assert(strstr(data, "\"press_seq\":1"));
     bus("*8*9#1#4*21##");
     wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"press_seq\":1"));
     assert(strstr(data, "\"unit\":\"21\"") && strstr(data, "\"attribution\":\"caller_frame\""));
     sscanf(strstr(data, "\"call_id\":\"") + 11, "%31[^\"]", id);
     bus("*8*1#1#4#21*11##");

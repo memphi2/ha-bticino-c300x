@@ -2189,7 +2189,9 @@
         "hvac_command": "Heizungs- und Klimabefehl",
         "hvac_scenario": "Heizungs- und Klimaszene",
         "media_link": "Medienlink",
-        "no_individual_address": "Keine eigene Busadresse nötig"
+        "no_individual_address": "Keine eigene Busadresse nötig",
+        "truncated": "Darstellungsgrenze erreicht. Weitere Stationseinträge werden nicht angezeigt.",
+        "station_address": "von der Station gemeldet"
       }
     }
   },

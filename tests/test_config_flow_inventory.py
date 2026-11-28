@@ -161,7 +161,7 @@ def test_configured_sources_with_no_playable_target_and_no_inferred_locks(monkey
     ("status", "truncated", "expected"),
     [
         ("ok", False, "keine eingerichteten"),
-        ("ok", True, "nur ein Teil"),
+        ("ok", True, "Darstellungsgrenze"),
         ("missing", False, "nicht verfügbar"),
         ("unreadable", False, "nicht verfügbar"),
         ("invalid", False, "nicht verfügbar"),
@@ -375,6 +375,49 @@ def test_partial_or_unclassified_archive_never_claims_empty(
     shown = form["description_placeholders"]["station_records"]
     assert "nur ein Teil" in shown and "Treppenlicht · Kein Name gemeldet · 11" in shown
     assert "unexpected" not in shown and "veryprivate" not in shown
+
+
+@pytest.mark.parametrize(
+    "source, item_id, expected",
+    [
+        ("station", "station_stair_light", "11 (von der Station gemeldet)"),
+        ("config", "station_stair_light", "Keine Busadresse gemeldet"),
+        ("station", "other", "Keine Busadresse gemeldet"),
+    ],
+)
+def test_addressless_archive_stair_light_only_uses_an_explicit_station_address(
+    monkeypatch, source, item_id, expected
+):
+    _, form, calls = exercise(
+        monkeypatch,
+        "user",
+        {
+            "ok": True,
+            "archive": "ok",
+            "truncated": False,
+            "items": [{"type": "stair_light", "name": "Hall", "address": ""}],
+        },
+        {"units": []},
+        extra={
+            "activations": {
+                "items": [
+                    {
+                        "id": item_id,
+                        "name": "",
+                        "type": "stair_light",
+                        "address": "11",
+                        "source": source,
+                    }
+                ]
+            }
+        },
+    )
+    assert calls == [
+        URL + "station/inventory",
+        URL + "outdoor-units",
+        URL + "activations",
+    ]
+    assert expected in form["description_placeholders"]["station_records"]
 
 
 def test_ha_loads_the_inventory_vocabulary_before_any_entry_exists(tmp_path):

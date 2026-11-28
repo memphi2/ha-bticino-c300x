@@ -2189,7 +2189,9 @@
         "hvac_command": "Heating and air conditioning command",
         "hvac_scenario": "Heating and air conditioning scene",
         "media_link": "Media link",
-        "no_individual_address": "No individual bus address needed"
+        "no_individual_address": "No individual bus address needed",
+        "truncated": "Display limit reached. Additional station records are not shown.",
+        "station_address": "reported by the station"
       }
     }
   },

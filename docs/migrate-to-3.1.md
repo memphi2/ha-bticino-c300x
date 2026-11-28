@@ -19,6 +19,8 @@ you have not completed.
    A unit missing from the station's configuration may appear only after
    its first ring. Check the integration's device list, then use the card
    setup Repair to add the station card and any additional entrance cards.
+   If another entrance is detected later, the Repair is offered again.
+   Nothing is added to the dashboard without your confirmation.
 
 ## Triggers and blueprints
 

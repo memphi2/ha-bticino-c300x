@@ -44,6 +44,7 @@ from .const import (
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
+from .inventory_sensors import inventory_address_sensors
 from .media_readiness import MEDIA_READINESS_STATUS_OPTIONS, media_readiness
 from .memos import latest_memo_attributes
 from .message_refresh import (
@@ -208,6 +209,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         C300XAgentStatusSensor(entry),
         C300XMediaReadinessSensor(entry),
+        *inventory_address_sensors(entry),
     ]
     metrics = _system_metrics_capability(entry)
     if metrics.get("cpu"):

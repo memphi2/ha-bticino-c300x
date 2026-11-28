@@ -23,6 +23,8 @@ WRAPPED = (
 )
 CASES = {
     "scoped_unknown": 0,
+    "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
+    "scoped_bad_video_key": 1,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1,

@@ -3485,12 +3485,12 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
     if (
         !generate_sdes_key(audio_key_raw, sizeof(audio_key_raw), audio_key, sizeof(audio_key))
         || !generate_sdes_key(video_key_raw, sizeof(video_key_raw), video_key, sizeof(video_key))
-        || !generate_random_sdes_key(28, audio_crypto_aead128, sizeof(audio_crypto_aead128))
-        || !generate_random_sdes_key(44, audio_crypto_aead256, sizeof(audio_crypto_aead256))
-        || !generate_random_sdes_key(46, audio_crypto_aes256, sizeof(audio_crypto_aes256))
-        || !generate_random_sdes_key(28, video_crypto_aead128, sizeof(video_crypto_aead128))
-        || !generate_random_sdes_key(44, video_crypto_aead256, sizeof(video_crypto_aead256))
-        || !generate_random_sdes_key(46, video_crypto_aes256, sizeof(video_crypto_aes256))
+        || (!scoped && (!generate_random_sdes_key(28, audio_crypto_aead128, sizeof(audio_crypto_aead128))
+            || !generate_random_sdes_key(44, audio_crypto_aead256, sizeof(audio_crypto_aead256))
+            || !generate_random_sdes_key(46, audio_crypto_aes256, sizeof(audio_crypto_aes256))
+            || !generate_random_sdes_key(28, video_crypto_aead128, sizeof(video_crypto_aead128))
+            || !generate_random_sdes_key(44, video_crypto_aead256, sizeof(video_crypto_aead256))
+            || !generate_random_sdes_key(46, video_crypto_aes256, sizeof(video_crypto_aes256))))
     ) {
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3590,13 +3590,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         "%s"
         "a=nortpproxy:yes\r\n"
         "m=audio %d RTP/SAVP %s\r\n"
-        "%s"
-        "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
-        "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
-        "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
-        "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n"
-        "a=rtcp-fb:* trr-int 1000\r\n"
-        "a=rtcp-fb:* ccm tmmbr\r\n",
+        "%s",
         from_user,
         local_ip,
         local_ip,
@@ -3604,13 +3598,22 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         tvcc ? "a=TVCC:1\r\n" : "",
         MEDIA_AUDIO_RTP_PORT,
         audio_formats,
-        audio_codec_attributes,
-        audio_crypto_aead128,
-        audio_key,
-        audio_crypto_aead256,
-        audio_crypto_aes256
+        audio_codec_attributes
     );
     size_t sdp_used = strlen(sdp);
+    if (scoped) {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, C300X_SCOPED_SDES "%s\r\n", audio_key);
+    } else {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+            "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
+            "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
+            "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
+            "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n",
+            audio_crypto_aead128, audio_key, audio_crypto_aead256, audio_crypto_aes256);
+    }
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+        "a=rtcp-fb:* trr-int 1000\r\n"
+        "a=rtcp-fb:* ccm tmmbr\r\n");
     (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
         scoped ? "m=video %d RTP/SAVP 98\r\n"
                  "a=rtpmap:98 H264/90000\r\n"
@@ -3621,15 +3624,18 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
                  "a=rtpmap:98 H264/90000\r\n"
                  "a=fmtp:98 profile-level-id=42801F\r\n"
                  "a=rtpmap:99 H265/90000\r\n", video_port);
-    (void)c300x_appendf(
-        sdp,
-        sizeof(sdp),
-        &sdp_used,
-        "a=recvonly\r\n"
-        "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
-        "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
-        "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
-        "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n"
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, "a=recvonly\r\n");
+    if (scoped) {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, C300X_SCOPED_SDES "%s\r\n", video_key);
+    } else {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+            "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
+            "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
+            "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
+            "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n",
+            video_crypto_aead128, video_key, video_crypto_aead256, video_crypto_aes256);
+    }
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
         "a=rtcp-fb:* trr-int 1000\r\n"
         "a=rtcp-fb:* ccm tmmbr\r\n"
         "a=rtcp-fb:97 nack pli\r\n"
@@ -3639,12 +3645,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         "a=rtcp-fb:98 nack pli\r\n"
         "a=rtcp-fb:98 ccm fir\r\n"
         "a=rtcp-fb:99 nack pli\r\n"
-        "a=rtcp-fb:99 ccm fir\r\n",
-        video_crypto_aead128,
-        video_key,
-        video_crypto_aead256,
-        video_crypto_aes256
-    );
+        "a=rtcp-fb:99 ccm fir\r\n");
 
     snprintf(
         request,
@@ -3695,6 +3696,10 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         }
         status = c300x_media_sip_status_code(response);
         if (status >= 200) {
+            if (scoped && !c300x_scoped_invite_reply(response, call_id)) {
+                status = 0;
+                continue;
+            }
             break;
         }
     }
@@ -3706,34 +3711,14 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
             snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail),
                      "answer_timeout");
         }
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
+        goto discard_setup;
     }
     target_audio_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=audio ", target_audio_port);
     target_video_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=video ", target_video_port);
-    if (
-        !c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
-        || !c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw))
-    ) {
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
-    }
+    bool usable_sdp = (!scoped || c300x_scoped_answer(response))
+        && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
+        && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw));
+    if (!scoped && !usable_sdp) goto discard_setup;
 
     char to_header[512];
     char contact_header[512];
@@ -3751,20 +3736,11 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
     c300x_media_sip_send_ack(fd, from_aor, to_aor, local_ip, local_port, transport, to_header, from_tag, call_id, contact_uri, 21);
 
     pthread_mutex_lock(&bridge->mutex);
-    if (bridge->media_generation != generation || (scoped && !c300x_scoped_answer(response, call_id))) {
+    if (bridge->media_generation != generation || !usable_sdp) {
         pthread_mutex_unlock(&bridge->mutex);
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
         c300x_media_sip_send_bye(fd, from_aor, to_aor, local_ip, local_port, transport,
                      to_header, from_tag, call_id, contact_uri);
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
+        goto discard_setup;
     }
     bridge->sip_fd = fd;
     bridge->sip_stop = false;
@@ -3804,6 +3780,18 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
     secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
     secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
     return monitor_started && ondemand_media_started;
+
+discard_setup:
+    secure_zero(audio_key_raw, sizeof(audio_key_raw));
+    secure_zero(video_key_raw, sizeof(video_key_raw));
+    secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
+    secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
+    close(fd);
+    close(ondemand_audio_rtp_fd);
+    close(ondemand_audio_rtcp_fd);
+    close(ondemand_video_rtp_fd);
+    close(ondemand_video_rtcp_fd);
+    return false;
 }
 
 static void close_home_call_fds_locked(media_bridge_t *bridge) {

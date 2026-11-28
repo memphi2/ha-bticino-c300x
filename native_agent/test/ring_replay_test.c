@@ -263,6 +263,21 @@ static atomic_int scoped_port;
 static atomic_int scoped_sip_fd;
 static char scoped_peer_bye[1536];
 static atomic_int station_key;
+enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY };
+static atomic_int bad_answer;
+static atomic_int bad_dialog_closed;
+static void check_scoped_offer(const char *request) {
+    const char *audio = strstr(request, "\r\nm=audio ");
+    const char *video = strstr(request, "\r\nm=video ");
+    const char *attr = "\r\na=crypto:";
+    const char *suite = "\r\na=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:";
+    assert(audio && video && audio < video);
+    const char *a = strstr(audio, attr), *v = strstr(video, attr);
+    assert(a && a < video && v);
+    assert(!strncmp(a, suite, strlen(suite)) && !strncmp(v, suite, strlen(suite)));
+    assert(strstr(a+1, attr) == v && !strstr(v+1, attr));
+    assert(strcspn(a+strlen(suite), "\r\n") == 40 && strcspn(v+strlen(suite), "\r\n") == 40);
+}
 static void send_video(int port, int pt, unsigned char value) {
     static atomic_uint seq;
     unsigned number = atomic_fetch_add(&seq, 1) + 1;
@@ -296,6 +311,8 @@ static void *station_connection(void *arg) {
     int fd = (int)(intptr_t)arg;
     char message[SIP_BUFFER_SIZE];
     bool ring = false;
+    int rejecting = 0, cleanup_step = 0;
+    char rejected_id[128], rejected_from[256];
     for (;;) {
         int n = c300x_media_sip_read_message(fd, message, sizeof(message), 30000);
         if (n <= 0) break;
@@ -350,9 +367,45 @@ static void *station_connection(void *arg) {
                 int key = !strcmp(devaddr, "20") ? 'B' : 'A';
                 atomic_store(&station_key, key);
                 if (key == 'B') memcpy(strstr(strstr(sdp, "m=video"), TEST_KEY), "QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJC", 40);
+                if ((rejecting = atomic_exchange(&bad_answer, 0))) {
+                    header(message, "Call-ID:", rejected_id, sizeof(rejected_id));
+                    header(message, "From:", rejected_from, sizeof(rejected_from));
+                    char *media = strstr(sdp, rejecting == BAD_AUDIO_SUITE ? "m=audio " : "m=video ");
+                    if (rejecting == BAD_VIDEO_TAG) {
+                        strstr(media, "crypto:1")[7] = '9';
+                        /* A delayed REGISTER 200 is not an accepted INVITE. */
+                        char stale[512];
+                        snprintf(stale, sizeof(stale), "SIP/2.0 200 OK\r\nCall-ID: %s\r\n"
+                                 "CSeq: 20 REGISTER\r\nTo: <sip:register@test.local>;tag=old\r\n"
+                                 "Content-Length: 0\r\n\r\n", rejected_id);
+                        assert(c300x_media_sip_send_all(fd, stale, strlen(stale)) > 0);
+                    } else if (rejecting == BAD_VIDEO_KEY) {
+                        strstr(media, "inline:")[7] = '!';
+                    } else {
+                        const char aead[] = "AEAD_AES_128_GCM inline:QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQQ==";
+                        char *at = strstr(media, "AES_CM"), *end = strstr(at, "\r\n");
+                        assert((size_t)(end-at) >= strlen(aead));
+                        memmove(at + strlen(aead), end, strlen(end) + 1);
+                        memcpy(at, aead, strlen(aead));
+                    }
+                } else {
+                    check_scoped_offer(message);
+                }
                 reply(fd, message, 200, "Ok", sdp);
                 send_video(port, 98, 1);
             } else reply(fd, message, 200, "Ok", station_sdp);
+        } else if (rejecting) {
+            const char *method = cleanup_step == 0 ? "ACK " : "BYE ";
+            char id[128], from[256], seq[32];
+            header(message, "Call-ID:", id, sizeof(id));
+            header(message, "From:", from, sizeof(from));
+            header(message, "CSeq:", seq, sizeof(seq));
+            assert(cleanup_step < 2 && !strncmp(message, method, 4));
+            assert(!strcmp(id, rejected_id) && !strcmp(from, rejected_from));
+            assert(strstr(message, "To: <sip:c300x@test.local>;tag=station\r\n"));
+            assert(strstr(message+4, "sip:c300x@127.0.0.1:41110;transport=tcp SIP/2.0\r\n") == message+4);
+            assert(!strcmp(seq, cleanup_step == 0 ? "21 ACK" : "22 BYE"));
+            ++cleanup_step;
         } else if (strncmp(message, "BYE ", 4) == 0) {
             atomic_fetch_add(&station_byes, 1);
             reply(fd, message, 200, "Ok", NULL);
@@ -365,6 +418,10 @@ static void *station_connection(void *arg) {
         }
     }
     if (ring) atomic_store(&ring_fd, -1);
+    if (rejecting) {
+        assert(cleanup_step == 2);
+        atomic_store(&bad_dialog_closed, 1);
+    }
     close(fd);
     return NULL;
 }
@@ -1903,6 +1960,21 @@ static void scoped_disappears(void) {
     close(fd);
 }
 
+static void scoped_reject_answer(int kind) {
+    atomic_store(&bad_answer, kind);
+    atomic_store(&station_busy, 0);
+    const char *path = "/outdoor-units/20/video";
+    int fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 503);
+    close(fd);
+    wait_clients(0);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&bad_dialog_closed)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
+}
+
 static void expect_video(int fd, unsigned char value) {
     unsigned char frame[18];
     assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
@@ -2030,6 +2102,9 @@ static void scoped_live(int named) {
     int fd = scoped_open(path);
     assert(!atomic_load(&ondemand_invites));
     assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    /* PLAY sends 200 before marking the slot played. Synchronize before
+     * injecting our only valid packet, unlike a continuously sending peer. */
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
     expect_log(named == 2 ? "I24" : named ? "I21#2T" : "I21");
     int port = atomic_load(&scoped_port);
     send_video(port, 98, 0xee); /* Auth failure in injected SRTP provider. */
@@ -2066,6 +2141,7 @@ static void scoped_live(int named) {
         const char *front = "/outdoor-units/20/video";
         fd = scoped_open(front);
         assert(rtsp_request(fd, "PLAY", front, "") == 200);
+        assert(rtsp_request(fd, "GET_PARAMETER", front, "") == 200);
         int next = atomic_load(&scoped_port);
         if (port != next) send_video(port, 98, 0x21);
         send_video(next, 98, 0xee); /* Previous dialog's key on the new port. */
@@ -2176,6 +2252,10 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_ring_register") == 0) scoped_ring_preemption(false);
     else if (strcmp(argv[1], "scoped_ring_admit") == 0) scoped_ring_preemption(true);
     else if (strcmp(argv[1], "scoped_disappears") == 0) scoped_disappears();
+    else if (strcmp(argv[1], "scoped_bad_audio_suite") == 0) scoped_reject_answer(BAD_AUDIO_SUITE);
+    else if (strcmp(argv[1], "scoped_bad_video_suite") == 0) scoped_reject_answer(BAD_VIDEO_SUITE);
+    else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
+    else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_tvcc") == 0) scoped_live(1);
     else if (strcmp(argv[1], "scoped_vde") == 0) scoped_live(2);

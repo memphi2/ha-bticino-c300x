@@ -65,7 +65,7 @@ KINDS = frozenset(
         "connected_lock",
     }
 )
-_URI_IN_NAME = re.compile(r"(?:[a-z][a-z0-9+.-]*://|\\bsips?:)", re.IGNORECASE)
+_SIP_URI = re.compile(r"\bsips?:", re.IGNORECASE)
 _MAX_ROWS = 128
 _INVENTORY_TIMEOUT = 4.0
 _FALLBACK = {
@@ -105,7 +105,7 @@ def _row(kind: Any, name: Any, address: Any, *, manual: bool = False) -> Row | N
         return None
     # Never print a network address, credential-bearing URI, command or ID as a bus address.
     safe_address = address if DEVICE_ACTIVATION_ADDRESS_RE.fullmatch(address) else ""
-    safe_name = "" if _URI_IN_NAME.search(name) else name[:96]
+    safe_name = "" if "://" in name or _SIP_URI.search(name) else name[:96]
     return Row(kind, safe_name, safe_address)
 
 

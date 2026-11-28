@@ -1,5 +1,21 @@
 # Changelog
 
+## v3.1.0b2 - 2026-11-28
+
+- Keep one card for the station, and optionally add a card for each other
+  entrance through Repairs. A pinned card shows its own entrance and offers
+  the station call only when that entrance is the confirmed caller. Ring unlock
+  requires a confirmed door; it does not guess.
+- List configured station cameras separately from outdoor units. An independent
+  Home Assistant camera opens its own viewer without station door controls.
+- Optionally show the stair light as on for a configured time after a bus
+  command. This is a timer, not feedback from the lamp; it is off by default.
+- Ringtone volume changes from Home Assistant now require confirmation from
+  the station display as well as the bus.
+- Keep the same station identity if network interfaces change order. Read the
+  model and hardware details from the station, and align the English and
+  French labels for the station and stair light.
+
 ## v3.1.0b1 - 2026-11-28
 
 3.1.0 shows every outdoor unit of a station as its own device (issue #53) and

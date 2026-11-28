@@ -12,8 +12,8 @@ Assistant; nothing goes through a cloud. The integration is called
 **BTicino C300X/C100X** for both models.
 
 Stable: **3.0.0**, one package for the Classe 300X and the Classe 100X
-(Classe 100X experimental). Beta: **3.1.0b1**, every outdoor unit as its own
-device ([changelog](CHANGELOG.md)).
+(Classe 100X experimental). Beta: **3.1.0b2**, one station card with optional
+cards for individual entrances ([changelog](CHANGELOG.md)).
 
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">

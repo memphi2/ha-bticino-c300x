@@ -121,13 +121,18 @@ Each outdoor unit has:
   with the first door message;
 - a **Last visitor** image, when a snapshot has been saved for that entrance.
 
-For calls, use **Doorbell camera** on the indoor station. It follows the
-entrance that rings. When no one is calling, starting live video shows the
-default entrance. To watch one entrance regardless of which one rings,
-open **Camera** on that outdoor unit's device page. When the station
-supports entrance-specific video, the default entrance has this entity
-even if it is the only entrance. These are two choices in Home Assistant,
-not two physical cameras or a way to watch two streams at once.
+The indoor station is the wall monitor inside your home, not another
+outdoor camera. In Home Assistant, the device you open determines which
+picture you request:
+
+| Device in Home Assistant | Camera to open | Picture |
+|---|---|---|
+| **BTicino C300X** (the monitor) | **Doorbell camera** | The entrance that rings, or the default entrance when you start video without a call. |
+| **Front door** (your outdoor unit's name) | **Camera** | Only the front door. A garden call must not turn this into the garden camera. |
+
+If the front door is the only physical entrance and supports entrance-specific
+video, both entities can show the same front-door picture. They do not
+represent two physical cameras or two simultaneous streams.
 
 A fixed camera requests video only from its own address, on demand.
 It does not answer a call or open a lock. If that entrance is audio-only,

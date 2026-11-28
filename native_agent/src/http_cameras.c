@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "camera_catalog.h"
+#include "media_bridge.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "string_util.h"
@@ -39,6 +40,8 @@ static int known_entrance(const struct c300x_outdoor_units *units, const char *w
 int c300x_camera_view_frame(void *ctx, const char *where)
 {
     struct c300x_call_hub *hub = ctx;
+    /* A station-side switch need not end our authenticated SIP dialog first. */
+    if (hub->video && *hub->video) c300x_media_scoped_view_seen(where);
     char key[C300X_MEDIA_TARGET_LEN], target[C300X_MEDIA_DEVADDR_LEN];
     /* A view can arrive independently of HTTP, including during an archive rewrite. */
     int verified = c300x_camera_catalog_refresh(&hub->camera_catalog, 0);

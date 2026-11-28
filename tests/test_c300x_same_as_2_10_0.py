@@ -437,6 +437,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert document["api_version"] == document["agent"]["api_version"] == "2"
         document["api_version"] = document["agent"]["api_version"] = "1"
         capabilities = document["capabilities"]
+        # The fixture has no physical GPIO input. All baseline flags still match exactly.
+        assert capabilities.pop("floor_bell") is False
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
         capabilities["call_events"] = False
     assert hashlib.sha256(

@@ -87,3 +87,26 @@ def test_installer_functions_outside_the_camera_and_lock_catalog_survive():
         ]
 
     asyncio.run(run())
+
+
+def test_intercom_name_cannot_expose_a_sip_identity():
+    async def run():
+        api = AsyncMock(spec=C300XAgentApi)
+        api.async_station_inventory.return_value = {
+            "ok": True,
+            "archive": "ok",
+            "truncated": False,
+            "items": [
+                {
+                    "type": "external_intercom",
+                    "name": "sips:sample:private@example.invalid",
+                    "address": "13",
+                }
+            ],
+        }
+        api.async_outdoor_units.return_value.raw = {"units": []}
+        snapshot = await async_read_inventory(api)
+        assert snapshot.configured[0].name == ""
+        assert snapshot.configured[0].address == "13"
+
+    asyncio.run(run())

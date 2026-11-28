@@ -1,5 +1,5 @@
-import "./c300x-doorbell-call-card.js?v=7047c2ecfc6b4e38";
-import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=7047c2ecfc6b4e38";
+import "./c300x-doorbell-call-card.js?v=dc563a9e5a343eb0";
+import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=dc563a9e5a343eb0";
 
 const C300X_CARD_TAG = "c300x-doorbell-call-card";
 const C300X_CARD_TYPE = `custom:${C300X_CARD_TAG}`;

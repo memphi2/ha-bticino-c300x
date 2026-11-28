@@ -225,6 +225,16 @@ function threeCameraHass() {
   return hass;
 }
 
+test("the station card type identifies the indoor monitor in every editor language", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  for (const [lang,label] of Object.entries({en:"Station (indoor monitor)",de:"Station (Monitor im Haus)",
+    fr:"Poste (moniteur intérieur)",it:"Postazione (monitor interno)",es:"Estación (monitor interior)"})) {
+    const {form} = createEditor(module,{},lang);
+    assert.equal(form.schema.find(f => f.name === "card_type").selector.select.options.find(o => o.value === "station").label,label);
+  }
+});
+
 test("equipment editors pick a device by role, address and station, never a presumed camera", async () => {
   installCustomElementStubs();
   const {editor,form,change,events} = createEditor(await importEditorModule());

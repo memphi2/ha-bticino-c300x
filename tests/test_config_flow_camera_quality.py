@@ -62,6 +62,14 @@ def test_the_area_is_offered_only_with_video_where_the_agent_offers_it() -> None
     assert "camera_quality" not in _options_menu_of(_entry(_QualityApi(), video=False))
 
 
+def test_connection_options_open_before_the_entry_has_runtime_data() -> None:
+    entry = _entry(None)
+    del entry.runtime_data
+    menu = _options_menu_of(entry)
+    assert "connection" in menu
+    assert "camera_quality" not in menu
+
+
 def test_the_form_starts_from_the_values_on_the_device() -> None:
     form = _open(_entry(_QualityApi()))
     assert form["step_id"] == "camera_quality" and form["errors"] == {}

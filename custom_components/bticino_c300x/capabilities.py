@@ -432,7 +432,7 @@ def maintenance_action_is_advertised(
 def entry_maintenance_action_is_advertised(entry: Any, action: str) -> bool:
     """Return true when a config entry advertises a maintenance action."""
 
-    capabilities = getattr(entry.runtime_data, "capabilities", {})
+    capabilities = getattr(getattr(entry, "runtime_data", None), "capabilities", {})
     return maintenance_action_is_advertised(capabilities, action)
 
 

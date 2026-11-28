@@ -53,6 +53,9 @@ function installFakeDom() {
       return this.children?.get(selector) || null;
     }
 
+    append(el) { this.lastChild = el; el.parentElement = this; }
+    remove() { if (this.parentElement?.lastChild === this) this.parentElement.lastChild = null; }
+
     setAttribute(name, value) {
       this.attributes.set(name, value);
     }
@@ -361,6 +364,138 @@ test("a camera removed from hass cannot press its cached idle door", async () =>
     assert.deepEqual(calls, []);
     assert.equal(card._doorButtonEl.disabled, true);
   } finally { card.disconnectedCallback(); }
+});
+
+const stationCamera = "camera.bticino_c300x_doorbell_camera";
+function pinFixture() {
+  const h = fakeHass();
+  const attrs = h.states[stationCamera].attributes;
+  attrs.default_unit = "20";
+  h.entities[stationCamera].device_id = "front";
+  const calls = [], ws = [];
+  for (const [unit, name] of [["20", "front"], ["21", "garten"], ["22", "garage"]]) {
+    h.devices[name] = {config_entry_id: "entry-1", via_device_id: "device-1"};
+    const entry = {platform: "bticino_c300x", device_id: name};
+    const id = "camera." + name + "_camera";
+    h.entities[id] = {...entry, translation_key: "unit_camera"};
+    h.states[id] = {entity_id: id, state: "idle", attributes: {unit_id: unit, supported_features: 2}};
+    h.entities["image."+name] = {...entry, translation_key: "last_visitor"};
+    h.states["image."+name] = {state: "unknown", attributes: {entity_picture: "/poster/"+name}};
+  }
+  h.callService = async (...args) => calls.push(args);
+  h.callWS = async msg => { ws.push(msg); return {url: "/api/hls/local/master_playlist.m3u8"}; };
+  h.hassUrl = path => "http://ha.invalid" + path;
+  return {h, attrs, calls, ws};
+}
+
+test("pinned unit starts its HA inline stream only on Play and stops only this viewer", async () => {
+  const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-play");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, calls, ws} = pinFixture();
+  try {
+    for (const [entity, unit] of [["camera.garten_camera", "21"], [stationCamera, "22"], ["camera.front_camera", "20"]]) {
+      const id = unit === "22" ? "camera.garage_camera" : entity;
+      card.setConfig({entity, unit_id: unit});
+      card.hass = h;
+      assert.equal(card._secondaryEl.textContent, "Idle", "poster is not activity");
+      assert.equal(card._actionButtonEl.title, "Play");
+      assert.equal(card._actionButtonEl.hidden, false);
+      assert.equal(card._mediaEl.lastChild || null, null);
+      await card._actionButtonEl.dispatch("click");
+      assert.deepEqual(ws.splice(0), [{type: "camera/stream", entity_id: id, format: "hls"}]);
+      const player = card._mediaEl.lastChild;
+      assert.equal(player.selector, "ha-hls-player");
+      assert.equal(player.url, "http://ha.invalid/api/hls/local/master_playlist.m3u8");
+      assert.equal(player.autoPlay && player.playsInline && player.muted, true);
+      assert.equal(card._secondaryEl.textContent, "Connecting");
+      player.dispatch("load");
+      assert.equal(card._secondaryEl.textContent, "Live");
+      assert.equal(card._actionButtonEl.title, "Stop");
+      await card._actionButtonEl.dispatch("click");
+      assert.equal(card._mediaEl.lastChild, null);
+      assert.equal(card._secondaryEl.textContent, "Idle");
+      assert.equal(card._actionButtonEl.title, "Play");
+    }
+    assert.deepEqual(calls, []);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
+  const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, calls} = pinFixture();
+  const pending = [];
+  h.callWS = () => new Promise(resolve => pending.push(resolve));
+  const click = () => card._actionButtonEl.dispatch("click");
+  try {
+    card.setConfig({entity: "camera.garten_camera"});
+    card.hass = h;
+    const old = click();
+    await click();
+    const next = click();
+    const answer = {url: "/api/hls/test/master_playlist.m3u8"};
+    pending[1](answer);
+    await next;
+    const player = card._mediaEl.lastChild;
+    pending[0](answer);
+    await old;
+    assert.equal(card._mediaEl.lastChild, player);
+    Object.assign(attrs, {media_state: "on_demand_starting", media_primary_action: "wait", video_owner: "agent"});
+    card.hass = h;
+    assert.equal(card._mediaEl.lastChild, player);
+    Object.assign(attrs, {call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "21"});
+    card.hass = h;
+    assert.equal(card._mediaEl.lastChild, player);
+    Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring"});
+    card.hass = h;
+    assert.equal(card._mediaEl.lastChild, null);
+    player.dispatch("load");
+    assert.notEqual(card._secondaryEl.textContent, "Live");
+    Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", call_id: null, call_kind: null, call_state: null});
+    card.hass = h;
+    for (const change of [() => { h.connection = {}; card.hass = h; },
+      () => card.setConfig({entity: "camera.garage_camera"}), () => card.disconnectedCallback()]) {
+      const opening = click();
+      change();
+      pending.at(-1)(answer);
+      await opening;
+      assert.equal(card._mediaEl.lastChild, null);
+    }
+    assert.deepEqual(calls, []);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fixed cameras", async () => {
+  const registry = installFakeDom();
+  registry.set("ha-hls-player", class {});
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-eligibility");
+  for (const change of [
+    h => { h.states["camera.front_camera"].state = "unavailable"; },
+    h => { h.states["camera.front_camera"].attributes.supported_features = "2"; },
+    h => { h.states["camera.front_camera"].attributes.supported_features = 0; },
+    h => { h.entities["camera.duplicate"] = h.entities["camera.front_camera"];
+      h.states["camera.duplicate"] = {...h.states["camera.front_camera"], entity_id: "camera.duplicate"}; },
+    h => { delete h.states["camera.front_camera"]; },
+    h => { h.connected = false; },
+  ]) {
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const {h, ws, calls} = pinFixture();
+    card.setConfig({entity: "camera.front_camera"});
+    card.hass = h;
+    try {
+      assert.equal(card._actionButtonEl.title, "Play");
+      change(h);
+      await card._actionButtonEl.dispatch("click");
+      card.hass = h;
+      assert.equal(card._actionButtonEl.hidden, true);
+      assert.deepEqual(ws, []);
+      assert.deepEqual(calls, []);
+    } finally { card.disconnectedCallback(); }
+  }
 });
 
 function fakeHass({ cameraEntity, connection } = {}) {

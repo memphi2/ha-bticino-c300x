@@ -1,5 +1,6 @@
 export const C300X_MEDIA_TRANSLATIONS = {
   en: {
+    stop: "Stop", connecting: "Connecting",
     picture: "Adjust camera picture", brightness: "Brightness", contrast: "Contrast", saturation: "Colour saturation",
     picture_unavailable: "Picture settings are not available right now.",
     picture_not_applied: "The station did not apply this setting.", picture_busy: "The station is busy. Try again.",
@@ -11,6 +12,7 @@ export const C300X_MEDIA_TRANSLATIONS = {
     controls: "Media controls", expand: "Open large view", close: "Close",
   },
   de: {
+    stop: "Stopp", connecting: "Verbindung wird aufgebaut",
     picture: "Kamerabild einstellen", brightness: "Helligkeit", contrast: "Kontrast", saturation: "Farbsättigung",
     picture_unavailable: "Die Bildeinstellungen sind gerade nicht verfügbar.",
     picture_not_applied: "Die Station hat diese Einstellung nicht übernommen.", picture_busy: "Die Station ist beschäftigt. Bitte erneut versuchen.",
@@ -22,6 +24,7 @@ export const C300X_MEDIA_TRANSLATIONS = {
     controls: "Mediensteuerung", expand: "Gro\u00dfe Ansicht \u00f6ffnen", close: "Schlie\u00dfen",
   },
   fr: {
+    stop: "Arrêter", connecting: "Connexion",
     picture: "Régler l’image", brightness: "Luminosité", contrast: "Contraste", saturation: "Saturation",
     picture_unavailable: "Les réglages de l’image ne sont pas disponibles pour le moment.",
     picture_not_applied: "La station n’a pas appliqué ce réglage.", picture_busy: "La station est occupée. Réessayez.",
@@ -33,6 +36,7 @@ export const C300X_MEDIA_TRANSLATIONS = {
     controls: "Commandes multim\u00e9dias", expand: "Ouvrir la vue agrandie", close: "Fermer",
   },
   it: {
+    stop: "Ferma", connecting: "Connessione",
     picture: "Regola immagine", brightness: "Luminosità", contrast: "Contrasto", saturation: "Saturazione",
     picture_unavailable: "Le impostazioni dell’immagine non sono disponibili al momento.",
     picture_not_applied: "La postazione non ha applicato questa impostazione.", picture_busy: "La postazione è occupata. Riprova.",
@@ -44,6 +48,7 @@ export const C300X_MEDIA_TRANSLATIONS = {
     controls: "Controlli multimediali", expand: "Apri la vista ingrandita", close: "Chiudi",
   },
   es: {
+    stop: "Detener", connecting: "Conectando",
     picture: "Ajustar la imagen de la cámara", brightness: "Brillo", contrast: "Contraste", saturation: "Saturación",
     picture_unavailable: "Los ajustes de imagen no están disponibles en este momento.",
     picture_not_applied: "El videoportero no ha aplicado este ajuste.", picture_busy: "El videoportero está ocupado. Inténtalo de nuevo.",

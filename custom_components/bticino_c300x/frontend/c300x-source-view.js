@@ -1,4 +1,23 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=8d99cd2a170b38f7";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=9ffab08adcf9283e";
+import { mediaLocalize } from "./c300x-media-translations.js?v=9ffab08adcf9283e";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=9ffab08adcf9283e";
+
+function unitAction(card, route) {
+  return route?.action || (route?.stream
+    ? {control: card._unitPlayer ? "stop" : "play", stream: route.stream} : null);
+}
+
+export function handleUnitAction(card) {
+  const action = unitAction(card, card._unitRoute());
+  if (!action || card._renderedSourceAction !== JSON.stringify(action)) return;
+  if (action.control === "play") return startUnitPlayer(card, action.stream);
+  if (action.control === "stop") {
+    stopUnitPlayer(card);
+    card._updateState();
+    return;
+  }
+  return card._openStationCall(action);
+}
 
 // A camera with no station media contract never enters the station call lifecycle.
 export function sourceView(card) {
@@ -8,7 +27,7 @@ export function sourceView(card) {
     let picture = route?.image || "";
     if (picture && route.imageState) picture += (picture.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(route.imageState);
     return {role, title: typeof card._config.name === "string" ? card._config.name : route?.title || card._label("unavailable"),
-      picture, status: route?.status || "unavailable", action: route?.action};
+      picture, playback: card._unitPlayer?.status, status: route?.status || "unavailable", action: unitAction(card, route)};
   }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
@@ -21,14 +40,15 @@ export function sourceView(card) {
 
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
-  card._secondaryEl.textContent = card._error || (view.inspect ? "" : card._label(view.status || "unavailable"));
+  card._secondaryEl.textContent = card._error || (view.playback ? mediaLocalize(card._hass, view.playback)
+    : view.inspect ? "" : card._label(view.status || "unavailable"));
   card._secondaryEl.title = card._secondaryEl.textContent;
-  card._secondaryEl.classList.toggle("error", false);
+  card._secondaryEl.classList.toggle("error", !!card._error);
   card._secondaryEl.classList.toggle("notice", false);
   card._emptyEl.textContent = card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
-  card._emptyEl.style.display = view.picture ? "none" : "";
+  card._emptyEl.style.display = view.picture || view.playback ? "none" : "";
   card._mediaEl.style.display = "";
-  card._snapshotEl.hidden = !view.picture;
+  card._snapshotEl.hidden = !view.picture || !!view.playback;
   if (view.picture) {
     if (card._sourcePicture !== view.picture) card._snapshotEl.src = view.picture;
   } else card._snapshotEl.removeAttribute("src");
@@ -37,9 +57,11 @@ export function renderSource(card, view) {
   card._renderedSourceAction = JSON.stringify(view.action);
   card._actionButtonEl.hidden = !view.inspect && !view.action;
   card._actionButtonEl.disabled = card._actionButtonEl.hidden;
-  card._actionButtonEl.title = view.action ? card._label("open_station_call") : view.title;
+  const control = view.action?.control;
+  card._actionButtonEl.title = control ? mediaLocalize(card._hass, control)
+    : view.action ? card._label("open_station_call") : view.title;
   card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
-  card._actionIconEl.setAttribute("icon", view.action ? "mdi:phone-forward" : "mdi:camera");
+  card._actionIconEl.setAttribute("icon", control ? "mdi:" + control : view.action ? "mdi:phone-forward" : "mdi:camera");
   for (const key of ["active", "dialing", "answerable", "blocked", "recording"]) {
     card._actionButtonEl.classList.toggle(key, false);
   }

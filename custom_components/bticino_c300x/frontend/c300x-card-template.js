@@ -69,6 +69,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           display: block;
           background: #111;
         }
+        ha-hls-player { position: absolute; inset: 0; width: 100%; height: 100%; }
         .remote-audio {
           position: absolute;
           width: 1px;

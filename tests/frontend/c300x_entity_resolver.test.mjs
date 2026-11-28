@@ -24,6 +24,22 @@ const AUDIO_CODEC_KEY = "audio_codec";
 const OLD_CAMERA_OBJECT_ID = "bticino_c300x_doorbell_camera";
 const OLD_READINESS_OBJECT_ID = "bticino_c300x_media_readiness";
 
+test("explicit named actions validate station, domain and hardware role on each dispatch", () => {
+  const h = displayHass({ config_entry_id: "front-entry" });
+  const config = {entity: "camera.front_doorbell_camera", stair_light_entity: "button.yard", door_unlock_entity: "button.gate"};
+  for (const [id, type] of [["button.yard", "stair_light"], ["button.gate", "lock"]]) {
+    h.entities[id] = {device_id: "front", platform: C300X_PLATFORM};
+    h.states[id] = {attributes: {activation_id: id, activation_type: type}};
+  }
+  assert.equal(c300xDeviceActionEntity(h, config, "stair_light"), "button.yard");
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "button.gate");
+  for (const id of ["button.yard", "button.missing", "button.other_door", "camera.front_doorbell_camera"]) {
+    assert.equal(c300xDeviceActionEntity(h, {...config, door_unlock_entity: id}, "door_unlock"), "");
+  }
+  h.states[config.entity].attributes.door_entity_id = "button.front_stair_light";
+  assert.equal(c300xDeviceActionEntity(h, {entity: config.entity}, "door_unlock"), "");
+});
+
 function hass({
   states = {},
   entities = {},

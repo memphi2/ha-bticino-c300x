@@ -118,6 +118,24 @@ export function c300xEntryId(hass, config, entityId) {
   return config?.entry_id && config.entry_id !== entryId ? "" : entryId;
 }
 
+function actionMatches(hass, camera, id, key) {
+  const entry = hass?.entities?.[id];
+  const state = hass?.states?.[id];
+  if (!state || !id?.startsWith("button.") || entry?.platform !== C300X_PLATFORM
+    || !c300xSameDevice(hass, camera, entry)) return false;
+  if (entry.translation_key === (key === "door_unlock" ? "door" : "stair_light")) return true;
+  return !!state.attributes?.activation_id
+    && state.attributes.activation_type === (key === "door_unlock" ? "lock" : "stair_light");
+}
+
+export function c300xActionChoices(hass, config, key) {
+  const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
+  const camera = hass?.entities?.[id];
+  if (!c300xRegistryEntityMatches(id, camera, "camera", C300X_CAMERA_KEY)
+    || (config?.entry_id && !c300xEntryId(hass, config, id))) return [];
+  return Object.keys(hass.entities).filter(candidate => actionMatches(hass, camera, candidate, key)).sort();
+}
+
 export function c300xDeviceActionEntity(hass, config, key) {
   if (!config || !["door_unlock", "stair_light"].includes(key)) {
     return "";
@@ -127,16 +145,23 @@ export function c300xDeviceActionEntity(hass, config, key) {
   const entryId = c300xEntryId(hass, config, camera);
   // HA's display registry exposes device_id, not config_entry_id or unique_id.
   // Physical actions must never fall back to a different device.
-  if (cameraRegistry?.platform !== C300X_PLATFORM
+  if (!c300xRegistryEntityMatches(camera, cameraRegistry, "camera", C300X_CAMERA_KEY)
     || (config.entry_id && !entryId)) {
     return "";
+  }
+  const attrs = hass.states?.[camera]?.attributes;
+  const explicit = config[`${key}_entity`];
+  if (explicit) {
+    // An explicitly named idle lock does not replace a different caller's lock.
+    if (key === "door_unlock" && (attrs?.call_id || attrs?.media_state?.startsWith("ring_"))
+      && explicit !== attrs?.door_entity_id) return "";
+    return actionMatches(hass, cameraRegistry, explicit, key) ? explicit : "";
   }
   if (key === "door_unlock") {
     // The camera names the door of the calling outdoor unit, else of the default one.
     const door = hass?.states?.[camera]?.attributes?.door_entity_id;
-    const entry = hass.entities?.[door];
-    return door && hass?.states?.[door] && entry?.platform === C300X_PLATFORM
-      && c300xSameDevice(hass, cameraRegistry, entry) ? door : "";
+    return hass.entities?.[door]?.translation_key === "door"
+      && actionMatches(hass, cameraRegistry, door, key) ? door : "";
   }
   return Object.keys(hass?.entities || {}).find((entityId) => {
     const entry = hass.entities[entityId];

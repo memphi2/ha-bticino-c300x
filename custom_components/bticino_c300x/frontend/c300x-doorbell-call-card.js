@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=a1c2cafdb7831f2f";
+} from "./c300x-translations.js?v=d7957e624bbb498b";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -18,18 +18,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=a1c2cafdb7831f2f";
+} from "./c300x-entity-resolver.js?v=d7957e624bbb498b";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=a1c2cafdb7831f2f";
-import { C300XCardActions } from "./c300x-card-actions.js?v=a1c2cafdb7831f2f";
+} from "./c300x-card-editor.js?v=d7957e624bbb498b";
+import { C300XCardActions } from "./c300x-card-actions.js?v=d7957e624bbb498b";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=a1c2cafdb7831f2f";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=a1c2cafdb7831f2f";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=a1c2cafdb7831f2f";
+} from "./c300x-card-lifecycle.js?v=d7957e624bbb498b";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=d7957e624bbb498b";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=d7957e624bbb498b";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -37,13 +37,13 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=a1c2cafdb7831f2f";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=a1c2cafdb7831f2f";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=a1c2cafdb7831f2f";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=a1c2cafdb7831f2f";
-import { C300XCardMedia } from "./c300x-card-media.js?v=a1c2cafdb7831f2f";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=a1c2cafdb7831f2f";
-import { mediaStamp } from "./c300x-media-translations.js?v=a1c2cafdb7831f2f";
+} from "./c300x-state-model.js?v=d7957e624bbb498b";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=d7957e624bbb498b";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=d7957e624bbb498b";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=d7957e624bbb498b";
+import { C300XCardMedia } from "./c300x-card-media.js?v=d7957e624bbb498b";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=d7957e624bbb498b";
+import { mediaStamp } from "./c300x-media-translations.js?v=d7957e624bbb498b";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 const C300X_RING_ANSWER_LAUNCH_PARAM = "c300x_ring_answer";
@@ -372,7 +372,7 @@ class C300XDoorbellCallCard extends HTMLElement {
       deviceActions: ["door_unlock", "stair_light"].map((key) => {
         const id = this._deviceActionEntity(key);
         const state = this._hass?.states?.[id];
-        return [id, state?.state, this._actions.deviceActionPending(key),
+        return [id, state?.state, state?.attributes?.friendly_name, state?.attributes?.lock_name, this._actions.deviceActionPending(key),
           this._config?.[`show_${key}`] !== false,
           key === "stair_light" && state?.attributes?.stair_light_on === true];
       }),
@@ -1533,7 +1533,8 @@ class C300XDoorbellCallCard extends HTMLElement {
       const visible = this._config?.[`show_${key}`] !== false;
       const entityId = this._deviceActionEntity(key);
       const pending = this._actions.deviceActionPending(key);
-      const label = this._label(key);
+      const attrs = this._hass?.states?.[entityId]?.attributes;
+      const label = attrs?.lock_name || attrs?.friendly_name || this._label(key);
       button.title = label;
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-busy", String(pending));

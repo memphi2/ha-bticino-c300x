@@ -65,6 +65,7 @@ class C300XEntity(Entity):
     async def async_added_to_hass(self) -> None:
         """Update availability immediately when the agent connection changes."""
 
+        await super().async_added_to_hass()
         self.async_on_remove(self._cancel_reconnect_refresh)
         self.async_on_remove(
             async_dispatcher_connect(

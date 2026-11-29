@@ -403,8 +403,12 @@ def test_door_button_opens_its_own_unit() -> None:
 def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monkeypatch) -> None:
     from test_stream_snapshot_store import jpeg
 
+    from custom_components.bticino_c300x.camera_media import scoped_source
     from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
-    from custom_components.bticino_c300x.snapshots import StreamSnapshots
+    from custom_components.bticino_c300x.snapshots import (
+        SIGNAL_SNAPSHOT_CHANGED,
+        StreamSnapshots,
+    )
 
     async def run():
         entry = _entry(THREE)
@@ -417,6 +421,8 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
         camera = C300XUnitCamera(entry, unit)
         camera.hass = hass
         write = Mock()
+        connect = Mock(return_value=lambda: None)
+        monkeypatch.setattr(scoped_source, "async_dispatcher_connect", connect)
         monkeypatch.setattr(camera, "async_write_ha_state", write)
         wanted = jpeg((32, 24))
         try:
@@ -424,10 +430,18 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             await manager.save(jpeg((48, 32)), "other-camera", origin=MediaOrigin(unit_id="22_1"))
             await manager.save(jpeg((64, 48)), "station")
             assert await camera.async_camera_image() == wanted
-            camera._refresh_still(entry.entry_id)
+            await camera.async_added_to_hass()
             assert camera.extra_state_attributes["snapshot_latest"] == saved.name
+            connect.assert_called_once()
+            assert connect.call_args.args[:2] == (hass, SIGNAL_SNAPSHOT_CHANGED)
+            on_snapshot = connect.call_args.args[2]
+            write.assert_not_called()
+            updated = await manager.save(wanted, "next-camera", origin=MediaOrigin(unit_id="21"))
+            assert updated is not None and updated.name != saved.name
+            on_snapshot(entry.entry_id)
+            assert camera.extra_state_attributes["snapshot_latest"] == updated.name
             write.assert_called_once()
-            camera._refresh_still(entry.entry_id)
+            on_snapshot(entry.entry_id)
             write.assert_called_once()
             manager.enabled = False
             assert await camera.async_camera_image() is None

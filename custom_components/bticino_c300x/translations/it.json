@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per il video del campanello, le telecamere esterne fisse e l’app Door Entry.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Per il video del campanello, le telecamere esterne fisse e l’app Door Entry.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",

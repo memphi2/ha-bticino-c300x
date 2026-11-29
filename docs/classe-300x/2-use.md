@@ -278,11 +278,8 @@ Recommended starting values:
 | **Camera quality (Low)** | 640x384 | 180 kbit/s | 10 fps |
 | **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
 
-See the [High settings](../images/readme/ha-options-camera-quality-high-en.webp)
-and [Low settings](../images/readme/ha-options-camera-quality-low-en.webp) on
-a test station. **Active** shows that station's saved values; **Starting
-point** shows the recommended values. The form also lists the factory
-resolution, bit rate and frame rate below the recommendation.
+**Active** shows the stream settings in effect; the fields show the saved
+values. The form also lists the factory resolution, bit rate and frame rate.
 
 The Low form allows up to 2,000 kbit/s and 25 fps. Its largest offered size
 is 640x384 on 1.7.19 and 2.0.2, and 720x576 on 3.0.6. These are selectable

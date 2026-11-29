@@ -755,7 +755,10 @@ def test_camera_quality_help_is_brief_and_preserves_reboot_and_runtime_details()
         steps = _load_json(path)["options"]["step"]
         for step_id in ("camera_quality", "camera_quality_high", "camera_quality_low"):
             step = steps[step_id]
-            assert re.findall(r"\{([^{}]+)\}", step["description"]) == ["recommended", "factory", "running"], path.name
+            placeholders = ["factory", "running"] if step_id == "camera_quality_low" else [
+                "recommended", "factory", "running",
+            ]
+            assert re.findall(r"\{([^{}]+)\}", step["description"]) == placeholders, path.name
             assert len(step["description"]) <= 300, path.name
             assert reboot_hints[path.stem] in step["description"], path.name
             expected = {"size", "bitrate_kbps", "fps"}

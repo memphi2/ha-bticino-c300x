@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",

@@ -89,7 +89,7 @@ All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[What's new in 3.1.0b3](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.1.0b4](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

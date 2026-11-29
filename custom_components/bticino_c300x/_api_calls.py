@@ -41,6 +41,11 @@ def valid_call_id(value: Any) -> str | None:
     return value if isinstance(value, str) and _CALL_ID.fullmatch(value) else None
 
 
+def valid_press_seq(value: Any) -> int | None:
+    """A ring press number, never a bool, string or the view counter zero."""
+    return value if type(value) is int and 0 < value <= 0xFFFFFFFF else None
+
+
 def _text(value: Any, limit: int = 64) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
 
@@ -114,6 +119,7 @@ def normalize_call(item: Any) -> Call | None:
         answered_by=_text(item.get("answered_by"), 24) or None,
         end_reason=_text(item.get("end_reason") or item.get("reason"), 24) or None,
         can_hangup=item.get("can_hangup") is True,
+        press_seq=valid_press_seq(item.get("press_seq")),
     )
 
 

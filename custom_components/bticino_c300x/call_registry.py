@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from ._api_calls import valid_call_id, valid_unit_id
+from ._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from .agent_contracts import (
     Call,
     CallsPayload,
@@ -53,9 +53,9 @@ class C300XCallRegistry:
     # Units whose doorbell event entity listens; a ring of another unit waits
     # in waiting_rings until its entity is added.
     ring_listeners: set[str] = field(default_factory=set)
-    waiting_rings: dict[str, list[str]] = field(default_factory=dict)
+    waiting_rings: dict[str, list[tuple[str, int | None]]] = field(default_factory=dict)
     # Units whose doorbell event fired for the latest press of each call.
-    rung: dict[str, set[str]] = field(default_factory=dict)
+    rung: dict[str, tuple[int | None, set[str]]] = field(default_factory=dict)
     # The station's own call state; None until the agent reports one.
     station_state: StationCallState | None = None
     call_revision: RefreshRevision = field(default_factory=RefreshRevision)
@@ -169,16 +169,23 @@ class C300XCallRegistry:
             return None
         unit = valid_unit_id(data.get("unit"))
         known = self.calls.get(call_id)
+        press_seq = valid_press_seq(data.get("press_seq"))
+        previous_press = known.press_seq if known is not None else None
+        if (event_type in {"doorbell_pressed", "call_caller_identified"} and previous_press is not None
+                and (press_seq is None or press_seq < previous_press)):
+            return None
         if event_type == "doorbell_pressed":
             attribution = str(data.get("attribution") or "pending")
-            if known is not None:
-                # Pressed again during the same ring session: the same call, in
-                # its state (an answered call stays answered); it rings again.
-                call = known if unit is None or attribution == "pending" else replace(
-                    known, unit=unit, attribution=attribution)
-            else:
-                call = Call(call_id=call_id, kind="ring", state="ringing", unit=unit,
-                            attribution=attribution, answered_by=None, end_reason=None)
+            if (known is not None and press_seq is not None and press_seq == previous_press
+                    and known.unit is not None and known.attribution != "pending"):
+                # A snapshot or caller callback already identified this same press.
+                return known
+            if data.get("attribution") == "pending" or (press_seq is not None and attribution == "pending"):
+                unit = None
+            call = (replace(known, unit=unit, attribution=attribution, press_seq=press_seq)
+                    if known is not None else Call(call_id=call_id, kind="ring", state="ringing", unit=unit,
+                                                  attribution=attribution, answered_by=None, end_reason=None,
+                                                  press_seq=press_seq))
         elif event_type == "call_view_started":
             call = known or Call(call_id=call_id, kind="view", state="viewing", unit=unit,
                                  attribution="caller_frame", answered_by=None, end_reason=None)
@@ -187,9 +194,15 @@ class C300XCallRegistry:
         elif event_type == "call_caller_identified":
             # A caller frame after the default fallback moves the call to its unit.
             attribution = str(data.get("attribution") or known.attribution)
-            if unit is None or (unit, attribution) == (known.unit, known.attribution):
+            if unit is None:
                 return None
-            call = replace(known, unit=unit, attribution=attribution)
+            if press_seq == previous_press:
+                if (unit, attribution) == (known.unit, known.attribution):
+                    # The snapshot updates the state, but never consumes the ring event.
+                    return known if press_seq is not None else None
+                if press_seq is not None and known.attribution == "caller_frame" and attribution == "default_fallback":
+                    return known
+            call = replace(known, unit=unit, attribution=attribution, press_seq=press_seq)
         elif event_type == "call_answered":
             call = replace(known, state="answered",
                            answered_by=str(data.get("answered_by") or "") or None)
@@ -212,30 +225,34 @@ class C300XCallRegistry:
         until take_waiting_rings.
         """
 
-        if event_type == "doorbell_pressed":
-            # Every press of a ring session rings again, as in 3.0.0.
+        if event_type == "doorbell_pressed" and call.press_seq is None:
+            # A legacy press has no sequence to distinguish it from the last one.
             self.rung.pop(call.call_id, None)
-        elif event_type != "call_caller_identified":
+        elif event_type not in {"doorbell_pressed", "call_caller_identified"}:
             return None
         if call.kind != "ring" or call.unit is None or call.attribution == "pending":
             return None
-        rung = self.rung.setdefault(call.call_id, set())
+        seq, rung = self.rung.get(call.call_id, (None, set()))
+        if seq != call.press_seq:
+            rung = set()
+        self.rung[call.call_id] = (call.press_seq, rung)
         if call.unit in rung:
             return None
         rung.add(call.unit)
         for call_id in [call_id for call_id in self.rung if call_id not in self.calls]:
             del self.rung[call_id]
         if call.unit not in self.ring_listeners:
-            waiting = [call_id for call_id in self.waiting_rings.get(call.unit, []) if call_id != call.call_id]
-            self.waiting_rings[call.unit] = [*waiting[-(_MAX_CALLS - 1):], call.call_id]
+            waiting = [press for press in self.waiting_rings.get(call.unit, []) if press[0] != call.call_id]
+            self.waiting_rings[call.unit] = [*waiting[-(_MAX_CALLS - 1):], (call.call_id, call.press_seq)]
         return call.unit
 
     def take_waiting_rings(self, unit_id: str) -> list[Call]:
         """The live calls that rang this unit before its event entity listened."""
 
         waiting = self.waiting_rings.pop(unit_id, [])
-        calls = [self.calls.get(call_id) for call_id in waiting]
-        return [call for call in calls if call is not None and call.unit == unit_id and call.state in _LIVE]
+        return [call for call_id, seq in waiting if (call := self.calls.get(call_id)) is not None
+                and call.press_seq == seq and call.unit == unit_id and call.state in _LIVE
+                and call.attribution != "pending"]
 
     def clear_calls(self) -> None:
         """The agent restarted: its calls are gone, and the station's state is unknown."""

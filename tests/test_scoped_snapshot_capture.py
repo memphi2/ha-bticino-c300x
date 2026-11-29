@@ -116,6 +116,27 @@ def _h264(width, height):
     return b"".join(bytes(p) for p in codec.encode(av.VideoFrame.from_image(image)) + codec.encode(None))
 
 
+@pytest.mark.parametrize(("delay", "expected"), [(3, 5), (8, 8)])
+def test_scoped_snapshot_waits_for_camera_warmup(monkeypatch, delay, expected):
+    from custom_components.bticino_c300x.camera_media import scoped_snapshot
+    from custom_components.bticino_c300x.config_snapshots import SnapshotOptions
+
+    wait = AsyncMock()
+    monkeypatch.setattr(scoped_snapshot, "asyncio", SimpleNamespace(sleep=wait, timeout=asyncio.timeout))
+    origin = MediaOrigin(unit_id="20")
+
+    async def read(requested_origin):
+        assert requested_origin == origin
+        wait.assert_awaited_once_with(expected)
+        return b"settled scene", 7
+
+    api = SimpleNamespace(async_scoped_video_snapshot=read)
+    manager = SimpleNamespace(disk_job=AsyncMock(return_value=b"jpeg"), save=AsyncMock())
+    options = SnapshotOptions(delay_seconds=delay)
+    asyncio.run(scoped_snapshot.async_capture_scoped_snapshot(manager, api, origin, options, lambda: True))
+    manager.save.assert_awaited_once()
+
+
 def test_scoped_jpeg_decodes_real_annex_b_and_preserves_aspect_ratio():
     from custom_components.bticino_c300x.camera_media.scoped_snapshot import scoped_jpeg
 

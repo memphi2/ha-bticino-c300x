@@ -27,6 +27,8 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _START_CODE = re.compile(rb"\x00\x00\x00?\x01")
+# Fixed SIP views can deliver valid black keyframes before the camera settles.
+_MIN_CAMERA_WARMUP_SECONDS = 5
 
 
 def _check_idr(content: bytes) -> None:
@@ -95,7 +97,7 @@ async def async_capture_scoped_snapshot(
 ) -> None:
     """Skip if the offer ends or the source does not have a usable cached frame."""
     try:
-        await asyncio.sleep(options.delay_seconds)
+        await asyncio.sleep(max(options.delay_seconds, _MIN_CAMERA_WARMUP_SECONDS))
         if not is_current():
             return
         async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:

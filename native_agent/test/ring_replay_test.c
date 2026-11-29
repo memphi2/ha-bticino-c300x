@@ -2168,6 +2168,8 @@ static void expect_high_keyframe(int fd) {
 static void sip_high_outdoor(void) {
     atomic_store(&station_busy, 0);
     const char *path = "/outdoor-units/20/video";
+    const char *snapshot = "/api/v1/outdoor-units/20/video/snapshot";
+    char response[4096];
     int fd = scoped_open(path);
     assert(rtsp_request(fd, "PLAY", path, "") == 200);
     assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
@@ -2177,11 +2179,27 @@ static void sip_high_outdoor(void) {
     send_local_high(high, false);
     expect_high_keyframe(fd);
     expect_video(fd, 0xa0);
+    send_video_payload(atomic_load(&scoped_port), 98, 2, red_idr, sizeof(red_idr), false);
+    for (int i = 0; i < 10; ++i) {
+        usleep(10000);
+        assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 409);
+    }
+    send_local_high_packet(high, 3, red_idr, sizeof(red_idr));
+    unsigned char frame[16 + sizeof(red_idr)];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[7] == 3);
+    assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 200);
+    assert(strstr(response, "Content-Type: video/h264\r\n"));
+    const char *bytes = strstr(response, "\r\n\r\n");
+    FILE *still = fopen("snapshot.h264", "wb");
+    assert(bytes && still && fwrite(bytes + 4, 1, 21 + 4 + 19 + 12, still) == 21 + 4 + 19 + 12);
+    fclose(still);
     bus("*8*1#5#4#21*11##");
     wait_byes(1);
     wait_high_detach();
     char byte;
     assert(recv(fd, &byte, 1, 0) == 0);
+    assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 409);
     close(fd);
 }
 
@@ -2585,7 +2603,7 @@ int main(int argc, char **argv) {
     }
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
-        || !strcmp(argv[1], "sip_high_ring"))
+        || !strncmp(argv[1], "sip_high_", 9))
         strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {

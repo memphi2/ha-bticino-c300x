@@ -76,7 +76,8 @@ void scoped_video_candidate(media_bridge_t *b, unsigned long owner, unsigned lon
         for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
             rtsp_client_slot_t *s = &b->rtsp_clients[i];
             if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
-            if (!local_high && snapshot_supported_path(b->scoped_snapshot_path))
+            /* During High startup and playback the authenticated Low feed is not displayed. */
+            if (output && snapshot_supported_path(b->scoped_snapshot_path))
                 c300x_scoped_snapshot_feed(&b->scoped_snapshot, packet, (size_t)len, offset,
                                             packet[1] & 128 ? c300x_monotonic_ms() : 0);
             if (output) b->ondemand_video_seen = true;

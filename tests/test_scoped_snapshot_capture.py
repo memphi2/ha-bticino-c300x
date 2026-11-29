@@ -11,6 +11,7 @@ from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS, WebRTC
 from homeassistant.config_entries import ConfigEntryState
 from PIL import Image
 
+from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
 from custom_components.bticino_c300x.camera_media.scoped_source import (
     ScopedSourceCamera,
 )
@@ -93,7 +94,8 @@ def test_scoped_offer_schedules_one_owned_passive_read(case):
                 await task
         if case in {"unit", "named", "late_answer"}:
             origin = MediaOrigin(**{scope.key: scope.value})
-            api.async_scoped_video_snapshot.assert_awaited_once_with(origin)
+            assert api.async_scoped_video_snapshot.await_count == 2
+            assert all(call.args == (origin,) for call in api.async_scoped_video_snapshot.await_args_list)
             manager.save.assert_awaited_once()
             assert manager.save.call_args.kwargs["origin"] == origin
         elif case in {"lost_during_read", "lost_during_decode"}:
@@ -116,25 +118,46 @@ def _h264(width, height):
     return b"".join(bytes(p) for p in codec.encode(av.VideoFrame.from_image(image)) + codec.encode(None))
 
 
-@pytest.mark.parametrize(("delay", "expected"), [(3, 5), (8, 8)])
-def test_scoped_snapshot_waits_for_camera_warmup(monkeypatch, delay, expected):
+@pytest.mark.parametrize(("delay", "final_generation"), [(1, 7), (8, 7), (1, 8)])
+def test_scoped_snapshot_delays_after_decodable_frame(monkeypatch, delay, final_generation):
     from custom_components.bticino_c300x.camera_media import scoped_snapshot
     from custom_components.bticino_c300x.config_snapshots import SnapshotOptions
 
-    wait = AsyncMock()
+    events = []
+    wait = AsyncMock(side_effect=lambda seconds: events.append(("wait", seconds)))
     monkeypatch.setattr(scoped_snapshot, "asyncio", SimpleNamespace(sleep=wait, timeout=asyncio.timeout))
     origin = MediaOrigin(unit_id="20")
+    attempts = iter((None, (b"broken", 7), (b"ready", 7), (b"snapshot", final_generation)))
 
     async def read(requested_origin):
         assert requested_origin == origin
-        wait.assert_awaited_once_with(expected)
-        return b"settled scene", 7
+        events.append("read")
+        result = next(attempts)
+        if result is None:
+            raise C300XAgentApiConnectionError(http_status=409, agent_state="scoped_snapshot_unavailable")
+        return result
+
+    def decode(_, content, *_args):
+        events.append(content)
+        if content == b"broken":
+            raise ValueError("Incomplete frame")
+        return b"jpeg"
 
     api = SimpleNamespace(async_scoped_video_snapshot=read)
-    manager = SimpleNamespace(disk_job=AsyncMock(return_value=b"jpeg"), save=AsyncMock())
+    manager = SimpleNamespace(
+        disk_job=AsyncMock(side_effect=decode), save=AsyncMock(),
+    )
     options = SnapshotOptions(delay_seconds=delay)
     asyncio.run(scoped_snapshot.async_capture_scoped_snapshot(manager, api, origin, options, lambda: True))
-    manager.save.assert_awaited_once()
+    assert events[:8] == [
+        "read", ("wait", 0.5), "read", b"broken", ("wait", 0.5), "read", b"ready", ("wait", delay),
+    ]
+    if final_generation == 7:
+        assert events[8:] == ["read", b"snapshot"]
+        manager.save.assert_awaited_once()
+    else:
+        assert events[8:] == ["read"]
+        manager.save.assert_not_called()
 
 
 def test_scoped_jpeg_decodes_real_annex_b_and_preserves_aspect_ratio():

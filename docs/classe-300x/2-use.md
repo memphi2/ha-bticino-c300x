@@ -340,9 +340,9 @@ Saved stills appear on the camera itself, not in a separate **Last Visitor**
 image entity. The idle **Doorbell camera** shows the station's latest saved
 preview. With **Save images** enabled, an open fixed-entrance or TVCC
 WebRTC view can save a still when a complete frame is available from
-that source. Keep the view open for at least five seconds so the camera
-can settle, or longer if you set a longer image delay. It never starts
-a separate stream to take the picture.
+that source. The configured image delay starts when the first frame can
+be decoded, for both fixed cameras and the station camera. It never
+starts a separate stream to take the picture.
 An unanswered ring does not create a fixed-camera still; its snapshot
 belongs to the station archive. A fixed camera never substitutes a
 picture from another camera.

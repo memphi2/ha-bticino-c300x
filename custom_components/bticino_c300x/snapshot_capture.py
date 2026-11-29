@@ -213,6 +213,29 @@ class SnapshotCapture:
         entry = self.manager.entry
         return entry_video_enabled(entry) and supports_capability(entry, "doorbell_video")
 
+    async def _read_frame(
+        self, generation: int, size: tuple[int, int], limit: asyncio.Timeout, *, probe: bool = False,
+    ) -> tuple[bytes, str] | None:
+        for attempt in range(MAX_ATTEMPTS):
+            if not self._current(generation):
+                return None
+            try:
+                frame = await self.manager.entry.runtime_data.api.async_doorbell_snapshot(*size)
+                if probe and self._current(generation) and not limit.expired():
+                    await self.manager.disk_job(framebuffer_jpeg, *frame)
+                return frame
+            except ValueError:
+                if not probe or attempt == MAX_ATTEMPTS - 1 or limit.expired():
+                    raise
+            except (C300XAgentApiError, ClientConnectionError, OSError, TimeoutError) as err:
+                retry = isinstance(err, (C300XAgentApiConnectionError, ClientConnectionError, OSError, TimeoutError))
+                retry = retry or getattr(err, "status", None) in (409, 503)
+                if not retry or attempt == MAX_ATTEMPTS - 1 or limit.expired():
+                    raise
+            # The two-second agent throttle also applies after the readiness read.
+            await asyncio.sleep(RETRY_DELAY)
+        return None
+
     async def _capture(self, generation: int, identity: str) -> None:
         # Where a failure happens decides its cause: "agent" until the station
         # delivered the image, "convert" and "save" while HA turns it into a
@@ -221,34 +244,26 @@ class SnapshotCapture:
         stage = "agent"
         try:
             options = snapshot_options(self.manager.entry)
+            if options.delay_seconds:
+                async with asyncio.timeout(CAPTURE_TIMEOUT) as readiness:
+                    frame = await self._read_frame(generation, (64, 64), readiness, probe=True)
+                    if frame is None or readiness.expired():
+                        return
+                if not self._current(generation):
+                    return
             await asyncio.sleep(options.delay_seconds)
             # The configurable settling delay is separate from the bounded
             # acquisition budget: retries, conversion and the wait for the store.
             async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:
-                for attempt in range(MAX_ATTEMPTS):
-                    if not self._current(generation):
-                        return
-                    try:
-                        content, content_type = await self.manager.entry.runtime_data.api.async_doorbell_snapshot(*options.size)
-                        break
-                    except (C300XAgentApiError, ClientConnectionError, OSError, TimeoutError) as err:
-                        retry = isinstance(err, (C300XAgentApiConnectionError, ClientConnectionError, OSError, TimeoutError))
-                        retry = retry or getattr(err, "status", None) in (409, 503)
-                        # An HTTP client reports the limit's cancellation as its
-                        # own time-out when both expire together: no retry then.
-                        if not retry or attempt == MAX_ATTEMPTS - 1 or limit.expired():
-                            raise
-                        # Three attempts at t=0,1,2 allow the native two-second
-                        # throttle to clear without an unbounded retry loop.
-                        await asyncio.sleep(RETRY_DELAY)
-                if not self._current(generation):
+                frame = await self._read_frame(generation, options.size, limit)
+                if frame is None or not self._current(generation):
                     return
                 stage = "convert"
                 stamp = (
                     dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
                     if options.timestamp else None
                 )
-                image = await self.manager.disk_job(framebuffer_jpeg, content, content_type, stamp)
+                image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
                 if not self._current(generation):
                     return
                 stage = "save"

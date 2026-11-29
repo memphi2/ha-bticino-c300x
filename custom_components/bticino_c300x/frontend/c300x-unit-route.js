@@ -1,9 +1,13 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=e55740871d2d7de5";
+} from "./c300x-entity-resolver.js?v=7d1f21d84679f004";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
+const validCall = id => typeof id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(id);
+const idleViewEcho = a => a.media_state === "idle" && a.media_primary_action === "start_stream"
+  && a.video_owner === "idle" && a.call_kind === "view" && a.call_state === "viewing"
+  && a.call_attribution === "caller_frame" && validCall(a.call_id) && validUnit(a.call_unit);
 
 export function fixedPinIdentity(card) {
   const hass = card._hass, config = card._config;
@@ -60,8 +64,8 @@ export function stationPosterAllowed(card, role) {
   const entity = card._cameraEntity();
   if (role !== "media" || card._isHomeCallMode() || card._hass?.connected === false || !available(entity)) return false;
   const a = entity.attributes || {};
-  return !a.call_id && !a.call_kind && !a.call_state && !a.call_unit && !a.call_attribution
-    && a.media_state === "idle" && !a.external_media_active;
+  return a.media_state === "idle" && !a.external_media_active
+    && (idleViewEcho(a) || (!a.call_id && !a.call_kind && !a.call_state && !a.call_unit && !a.call_attribution));
 }
 
 export function archiveScope(card, role, route) {
@@ -74,7 +78,7 @@ export function archiveScope(card, role, route) {
   }
   if (role !== "media") return null;
   const a = entity.attributes || {};
-  const exact = typeof a.call_id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(a.call_id)
+  const exact = validCall(a.call_id)
     && a.call_attribution === "caller_frame"
     && (a.call_kind === "ring" && ["ringing", "answered"].includes(a.call_state)
       || a.call_kind === "view" && a.call_state === "viewing");
@@ -101,7 +105,7 @@ export function unitRoute(card, config = card._config) {
   const ready = h.connected !== false && available(media) && available(state) && !attrs.external_media_active;
   const idle = ready && attrs.media_state === "idle" && attrs.media_primary_action === "start_stream"
     && !attrs.call_id && !attrs.call_kind && !attrs.call_state;
-  const exact = ready && typeof attrs.call_id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(attrs.call_id)
+  const exact = ready && validCall(attrs.call_id)
     && attrs.call_unit === u.unit;
   const ring = exact && attrs.call_kind === "ring" && attrs.call_attribution === "caller_frame"
     && ["ringing", "answered"].includes(attrs.call_state);
@@ -129,9 +133,7 @@ export function unitRoute(card, config = card._config) {
       || (!attrs.call_id && !attrs.call_kind && !attrs.call_state));
   // The bus view can arrive before the station's bridge reports this RTSP
   // session active. Keep only the already-open exact player across that gap.
-  const viewEcho = card._unitPlayer && exact && attrs.call_kind === "view" && attrs.call_state === "viewing"
-    && attrs.call_attribution === "caller_frame" && attrs.media_state === "idle"
-    && attrs.media_primary_action === "start_stream" && attrs.video_owner === "idle";
+  const viewEcho = card._unitPlayer && exact && idleViewEcho(attrs);
   const stream = (idle || onDemand || viewEcho) && h.connected !== false
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),

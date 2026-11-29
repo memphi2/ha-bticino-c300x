@@ -20,6 +20,7 @@ import station_e2e
 import station_flow_harness
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.data_entry_flow import AbortFlow, section
+from homeassistant.helpers import translation
 from station_e2e import FIRMWARES, PAGES, PATCHED_PAGES, Account, Network, Station
 
 from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
@@ -54,6 +55,11 @@ LOGINS = ["factory", "typed_password", "typed_key", "not_root"]
 
 @pytest.fixture
 def network(monkeypatch, tmp_path) -> Network:
+    async def translations(hass, language, category, integrations):
+        assert (language, category, integrations) == ("en", "selector", {DOMAIN})
+        return {}
+
+    monkeypatch.setattr(translation, "async_get_translations", translations)
     return Network(monkeypatch, station_e2e.bundle(tmp_path / "package"))
 
 

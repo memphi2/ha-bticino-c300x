@@ -94,7 +94,7 @@ class ConfigEntries:
 
 
 def hass(entries: list[Any] | None = None) -> SimpleNamespace:
-    return SimpleNamespace(config_entries=ConfigEntries(entries), data={})
+    return SimpleNamespace(config_entries=ConfigEntries(entries), config=SimpleNamespace(language="en"), data={})
 
 
 def attach(flow: Any, hass_: Any, *, source: str = "user", entry_id: str | None = None) -> Any:

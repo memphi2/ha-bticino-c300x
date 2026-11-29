@@ -19,7 +19,7 @@ SOURCES = [
     "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "device_media", "media_unit",
     "station_archive", "archive_xml",
     "media_default_route", "station_inventory", "station_inventory_schema",
-    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery",
+    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "scoped_snapshot",
     "outdoor_units", "camera_catalog", "firmware_version",
 ]
 SCENARIOS = {"stream-after-first-add": 0, "first-add-cleared": 1, "first-add-refused": 2, "no-stream": 3}

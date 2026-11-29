@@ -551,6 +551,21 @@ def test_removal_puts_back_the_original_size(lab: Lab) -> None:
         assert lab.stack.read_text() == STACK.replace("<min>30</min>", "<min>40</min>")
 
 
+@pytest.mark.parametrize("lab", ["1.7.19", "2.0.2"], indirect=True)
+def test_low_update_requires_a_restorable_backup(lab: Lab) -> None:
+    lab.settings.write_text(SETTINGS.replace("WidthLow=400\n", ""))
+    lab.call({**CONFIRM, "fps": 20})
+    broken_low_backup = lab.backup.read_bytes()
+    assert b"WidthLow=" not in broken_low_backup
+    live_config = lab.settings.read_text().replace("HeightLow=288\n", "WidthLow=400\nHeightLow=288\n")
+    lab.settings.write_text(live_config)
+
+    assert lab.call(low=True)["size"] == "400x288"
+    assert lab.call({**CONFIRM, "size": "640x384"}, low=True, status=500)["error"] == "camera_quality_backup_failed"
+    assert lab.settings.read_text() == live_config
+    assert lab.backup.read_bytes() == broken_low_backup
+
+
 def test_a_failed_backup_leaves_the_file_unchanged(lab: Lab) -> None:
     lab.backup.parent.parent.mkdir(parents=True, exist_ok=True)
     lab.backup.parent.write_text("not a directory")

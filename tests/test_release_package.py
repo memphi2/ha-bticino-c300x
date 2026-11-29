@@ -665,7 +665,11 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
     with zipfile.ZipFile(archive_path, "w") as archive:
         archive.writestr("manifest.json", "{}")
         archive.writestr("device_installer.py", '_REQUIRED_ASYNCSSH_VERSION = "9.8.7"\nimport asyncssh\n')
-        archive.writestr("media.py", "import aiohttp\nimport av\nfrom homeassistant.core import HomeAssistant\n")
+        archive.writestr(
+            "media.py",
+            "import aiohttp\nimport av\nfrom homeassistant.core import HomeAssistant\n"
+            "from webrtc_models import RTCIceCandidateInit\n",
+        )
         archive.writestr("announcements.py", "")
         archive.writestr("device_agent/bundle.json", '{"agent_version":"1.9.11"}')
         archive.writestr("device_agent/armhf/c300x-agent-native", b"synthetic-test-agent")
@@ -680,6 +684,12 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
     assert packages["asyncssh"]["versionInfo"] == "9.8.7"
     assert packages["asyncssh"]["externalRefs"][0]["referenceLocator"] == "pkg:pypi/asyncssh@9.8.7"
     assert packages["c300x-agent-native"]["versionInfo"] == "1.9.11"
+    assert packages["webrtc-models"]["externalRefs"][0]["referenceLocator"] == "pkg:pypi/webrtc-models"
+    assert {
+        "spdxElementId": sbom["packages"][0]["SPDXID"],
+        "relationshipType": "DEPENDS_ON",
+        "relatedSpdxElement": packages["webrtc-models"]["SPDXID"],
+    } in sbom["relationships"]
     for name in ("av", "aiohttp", "homeassistant", "glibc", "libsrtp", "speex", "curl", "expat", "zlib", "ffmpeg"):
         assert "versionInfo" not in packages[name]
         assert packages[name]["filesAnalyzed"] is False

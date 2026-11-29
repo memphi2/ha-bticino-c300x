@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=1f31a32dab647ffc";
+} from "./c300x-entity-resolver.js?v=e55740871d2d7de5";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -127,7 +127,12 @@ export function unitRoute(card, config = card._config) {
     && ["on_demand_starting", "on_demand_active"].includes(attrs.media_state)
     && (exact && attrs.call_kind === "view" && attrs.call_state === "viewing"
       || (!attrs.call_id && !attrs.call_kind && !attrs.call_state));
-  const stream = (idle || onDemand) && h.connected !== false
+  // The bus view can arrive before the station's bridge reports this RTSP
+  // session active. Keep only the already-open exact player across that gap.
+  const viewEcho = card._unitPlayer && exact && attrs.call_kind === "view" && attrs.call_state === "viewing"
+    && attrs.call_attribution === "caller_frame" && attrs.media_state === "idle"
+    && attrs.media_primary_action === "start_stream" && attrs.video_owner === "idle";
+  const stream = (idle || onDemand || viewEcho) && h.connected !== false
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;

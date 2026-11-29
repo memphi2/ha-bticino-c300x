@@ -595,6 +595,36 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
   } finally { card.disconnectedCallback(); }
 });
 
+test("an exact view echo before the station reports active keeps the existing outside stream", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?view-echo");
+  const Card = registry.get("c300x-doorbell-call-card");
+  const outdoor = new Card(), station = new Card();
+  const {h, attrs, offers, peers} = pinFixture();
+  const id = "camera.front_camera";
+  h.devices["device-1"].identifiers = [["bticino_c300x", "station-a"]];
+  h.devices.front.identifiers = [["bticino_c300x", "station-a:unit:20"]];
+  Object.assign(h.entities[id], {entity_id: id, config_entry_id: "entry-1", unique_id: "station-a_unit_20_camera"});
+  outdoor.setConfig({entity: id, card_type: "outdoor_unit", entry_id: "entry-1", device_id: "front"});
+  station.setConfig({mode: "auto"});
+  outdoor.hass = station.hass = h;
+  try {
+    await outdoor._actionButtonEl.dispatch("click");
+    const player = outdoor._mediaEl.lastChild;
+    assert.ok(player);
+    Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", video_owner: "idle",
+      call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "20", call_attribution: "caller_frame"});
+    outdoor.hass = station.hass = h;
+    assert.equal(outdoor._mediaEl.lastChild, player);
+    assert.equal(outdoor._actionButtonEl.title, "Stop");
+    assert.equal(peers[0].closed, undefined);
+    assert.deepEqual(offers.map(x => x.offer.entity_id), ["camera.front_camera"]);
+    await outdoor._actionButtonEl.dispatch("click");
+    assert.equal(peers[0].closed, true);
+    assert.equal(outdoor._actionButtonEl.hidden, true, "the view echo does not allow a new Play");
+  } finally { outdoor.disconnectedCallback(); station.disconnectedCallback(); }
+});
+
 test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fixed cameras", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-eligibility");

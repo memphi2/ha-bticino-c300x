@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from PIL import Image
+from test_scoped_snapshot_capture import _h264
 from test_stream_snapshot_store import jpeg
 from test_stream_snapshots import manager_for
 
@@ -16,6 +17,7 @@ from custom_components.bticino_c300x import snapshot_capture as capture
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiConnectionError,
     C300XAgentApiResponseError,
+    C300XAgentApiUnsupportedError,
 )
 from custom_components.bticino_c300x.const import EVENT_AGENT_EVENT_RECEIVED
 
@@ -85,6 +87,51 @@ def test_station_snapshot_delays_after_decodable_frame(tmp_path, monkeypatch):
         await drain(manager)
         assert order == [(64, 64), (64, 64), 3, (688, 480)]
         assert manager.latest is not None
+        manager.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("case", ["high", "high_after_preview", "disabled", "different_generation", "lost_generation"])
+def test_ring_high_snapshot_follows_the_same_live_generation(tmp_path, monkeypatch, case):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=1)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "sip_video_high": True}
+        content = _h264(960, 576)
+        second = {
+            "high": (content, 7),
+            "high_after_preview": (content, 7),
+            "different_generation": (content, 8),
+            "lost_generation": C300XAgentApiConnectionError(
+                "unavailable", http_status=409, agent_state="ring_high_snapshot_unavailable",
+            ),
+        }
+        api.async_ring_high_snapshot = AsyncMock(side_effect=(
+            C300XAgentApiUnsupportedError("disabled") if case == "disabled" else [(content, 7), second[case]]
+        ))
+        monkeypatch.setattr(capture, "snapshot_options", lambda _: SimpleNamespace(
+            delay_seconds=1, size=(960, 576), timestamp=False,
+        ))
+        if case == "disabled":
+            api.async_doorbell_snapshot.return_value = bmp(), "image/bmp"
+        elif case == "high_after_preview":
+            manager.capture.capture_requested("preview")
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        if case == "disabled":
+            api.async_ring_high_snapshot.assert_awaited_once()
+            assert manager.latest is not None
+            assert api.async_doorbell_snapshot.await_count == 2
+        else:
+            assert api.async_ring_high_snapshot.await_count == 2
+            api.async_doorbell_snapshot.assert_not_called()
+            if case.startswith("high"):
+                assert manager.latest is not None
+                with Image.open(next(tmp_path.rglob("*.jpg"))) as image:
+                    assert image.size == (960, 576)
+            else:
+                assert manager.latest is None
         manager.close()
 
     asyncio.run(run())

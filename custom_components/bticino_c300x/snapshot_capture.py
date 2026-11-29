@@ -14,6 +14,7 @@ from homeassistant.util import dt as dt_util
 from PIL import Image, ImageDraw, ImageFont, UnidentifiedImageError
 
 from .api_errors import C300XAgentApiConnectionError, C300XAgentApiError
+from .capabilities import entry_maintenance_action_is_advertised
 from .config_snapshots import snapshot_options
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import entry_video_enabled, supports_capability
@@ -130,7 +131,7 @@ class SnapshotCapture:
             if stamp and stamp == self.last_ring:
                 return
             self.last_ring = stamp
-            if self.identity is not None and self.ring_seen:
+            if self.identity is not None and (self.ring_seen or self._has_ring_high()):
                 self.cancel()
             from .visitor_journal import visit_id
 
@@ -138,9 +139,9 @@ class SnapshotCapture:
             if self.identity is not None and self.visitor_id is None:
                 # An image already requested for an open stream belongs to this ring.
                 self.visitor_id = visitor
-            self._request(visitor)
             self.ring_seen = True
             self.ring_call = event.data.get("call_id")
+            self._request(visitor)
         elif key == "doorbell_view_requested":
             self._request()
 
@@ -213,6 +214,9 @@ class SnapshotCapture:
         entry = self.manager.entry
         return entry_video_enabled(entry) and supports_capability(entry, "doorbell_video")
 
+    def _has_ring_high(self) -> bool:
+        return entry_maintenance_action_is_advertised(self.manager.entry, "sip_video_high")
+
     async def _read_frame(
         self, generation: int, size: tuple[int, int], limit: asyncio.Timeout, *, probe: bool = False,
     ) -> tuple[bytes, str] | None:
@@ -244,26 +248,41 @@ class SnapshotCapture:
         stage = "agent"
         try:
             options = snapshot_options(self.manager.entry)
-            if options.delay_seconds:
+            image = None
+            if self.ring_seen and self._has_ring_high():
+                from .camera_media.ring_snapshot import (
+                    RingSnapshotChanged,
+                    async_ring_snapshot,
+                )
+
+                try:
+                    image = await async_ring_snapshot(self.manager, options, lambda: self._current(generation))
+                except RingSnapshotChanged:
+                    return
+                if not self._current(generation):
+                    return
+            if image is None and options.delay_seconds:
                 async with asyncio.timeout(CAPTURE_TIMEOUT) as readiness:
                     frame = await self._read_frame(generation, (64, 64), readiness, probe=True)
                     if frame is None or readiness.expired():
                         return
                 if not self._current(generation):
                     return
-            await asyncio.sleep(options.delay_seconds)
+            if image is None:
+                await asyncio.sleep(options.delay_seconds)
             # The configurable settling delay is separate from the bounded
             # acquisition budget: retries, conversion and the wait for the store.
             async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:
-                frame = await self._read_frame(generation, options.size, limit)
-                if frame is None or not self._current(generation):
-                    return
-                stage = "convert"
-                stamp = (
-                    dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
-                    if options.timestamp else None
-                )
-                image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
+                if image is None:
+                    frame = await self._read_frame(generation, options.size, limit)
+                    if frame is None or not self._current(generation):
+                        return
+                    stage = "convert"
+                    stamp = (
+                        dt_util.now().strftime("%Y-%m-%d %H:%M:%S")
+                        if options.timestamp else None
+                    )
+                    image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
                 if not self._current(generation):
                     return
                 stage = "save"

@@ -54,6 +54,13 @@ unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, 
     return NULL;
 }
 
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation)
+{
+    (void)len;
+    (void)generation;
+    return NULL;
+}
+
 void c300x_media_bridge_stop(struct c300x_video *video)
 {
     (void)video;

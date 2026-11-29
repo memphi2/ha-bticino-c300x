@@ -58,6 +58,7 @@ typedef struct {
     bool home_call_send_bye;
     bool ring_call_active;
     bool ring_media_active;
+    struct c300x_scoped_snapshot *ring_high_snapshot;
     bool ring_audio_active;
     bool ring_answered;
     bool ring_answer_requested;

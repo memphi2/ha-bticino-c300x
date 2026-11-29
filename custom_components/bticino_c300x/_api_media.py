@@ -98,15 +98,20 @@ class _ApiMediaMixin(_C300XApiCore):
             route, source = "outdoor-units", fields["unit_id"]
         else:
             route, source = "cameras", fields["source_id"]
-        body, status, headers = await self._request_media(
-            "GET", f"/api/v1/{route}/{source}/video/snapshot", max_bytes=MAX_SCOPED_SNAPSHOT_BYTES,
-        )
+        return await self._async_video_idr(f"/api/v1/{route}/{source}/video/snapshot")
+
+    async def async_ring_high_snapshot(self) -> tuple[bytes, int]:
+        """Read the already-active station ring's High frame."""
+        return await self._async_video_idr("/api/v1/video/doorbell/snapshot/high")
+
+    async def _async_video_idr(self, path: str) -> tuple[bytes, int]:
+        body, status, headers = await self._request_media("GET", path, max_bytes=MAX_SCOPED_SNAPSHOT_BYTES)
         generation = headers.get("X-C300X-Video-Generation", "")
         if (status != 200 or not body
                 or headers.get("Content-Type", "").partition(";")[0].strip().lower() != "video/h264"
                 or not re.fullmatch(r"[0-9]{1,20}", generation)
                 or not 0 < int(generation) < 2**64):
-            raise C300XAgentApiResponseError("Invalid scoped video snapshot response")
+            raise C300XAgentApiResponseError("Invalid video snapshot response")
         return body, int(generation)
 
     async def async_doorbell_video_status(self) -> DoorbellVideoStatus:

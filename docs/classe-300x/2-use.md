@@ -270,8 +270,10 @@ High is used when you start video manually on the station camera with
 app use Low by default. On 1.7.19 and 2.0.2, **Advanced: High video
 over SIP** lets you use High in Home Assistant for ring calls or outdoor-unit
 camera live views. The selection takes effect on the next stream without a
-restart. It does not change SIP audio or the fixed-camera
-snapshot source. The High feed follows the station's active camera; leave
+restart. With High enabled for ring calls, the station snapshot uses
+a complete frame from the running High stream when available. The snapshot
+size setting still applies. SIP audio and the fixed-camera snapshot source
+are unchanged. The High feed follows the station's active camera; leave
 High off for fixed views if exact source attribution is required. Setting
 **Camera resolution** to **Low** uses Low for manual station video. On 3.0.6
 there is no resolution switch.

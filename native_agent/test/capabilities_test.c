@@ -31,6 +31,7 @@ int main(int argc, char **argv)
     strcpy(config.lock_name, "Front \"door\"\\entry");
     strcpy(config.stair_light_default_address, "0");
     config.video_enabled = 1;
+    strcpy(config.api_token, "snapshot-test");
     config.activations_enabled = 1;
     config.answering_machine_messages_enabled = 1;
     config.answering_machine_messages_watch = 1;
@@ -76,6 +77,10 @@ int main(int argc, char **argv)
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     context.c100x = ",\"c100x_display\":{\"supported\":true}";
+    assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
+    fputs(body, stdout);
+    config.video_enabled = 1;
+    config.api_token[0] = '\0';
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     return 0;

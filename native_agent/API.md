@@ -242,6 +242,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |
 | `GET` | `/api/v1/station/inventory` | API | Lists configured functions and their addresses; does not operate them. |
 | `GET` | `/api/v1/cameras` | API | Reads the station's named surveillance cameras; never creates outdoor units or locks. |
+| `GET` | `/api/v1/outdoor-units/{id}/video/snapshot`, `/api/v1/cameras/{id}/video/snapshot` | API | Reads one frame from the exact live fixed outdoor or TVCC stream. |
 | `POST` | `/api/v1/cameras/{id}/actions/activate` | API | Selects a catalog source for on-demand media; optional boolean `audio`. |
 | `POST` | `/api/v1/outdoor-units/{unit_id}/actions/unlock` | API | Sends the lock command of that outdoor unit. |
 | `POST` | `/api/v1/calls/doorbell/actions/capture` | API | Marks native capture action accepted. |
@@ -1316,6 +1317,33 @@ It does not join an unrelated view, answer a ring, or open a lock. The
 client receives only video authenticated for its own SIP session, not
 packets from the shared relay or a previous viewer's keyframe cache.
 The scoped client releases its own session on teardown or disconnect.
+
+#### Passive scoped snapshots
+
+Use these API-bearer authenticated GETs only when `capabilities.scoped_video_snapshot`
+is literal `true`, and only while the exact fixed outdoor-unit or TVCC view
+is playing. Use the same canonical ID as in the scoped RTSP URL. Named VDE
+cameras, rings, the default station camera, and shared video are not sources
+for these endpoints. A configured API bearer is required even in no-auth
+bootstrap mode; the capability is absent when video or the API token is
+not configured.
+
+A successful response is `200`, `Content-Type: video/h264`,
+`Cache-Control: no-store`, and `X-C300X-Video-Generation` containing a
+positive decimal station-process view generation. The body is one Annex B
+H.264 IDR access unit with its in-band SPS and PPS, at most 262144 bytes
+including start codes. The frame must be no more than 10 seconds old at the
+time of the read. Only the successful snapshot exposes this generation; it
+is not a boot ID, an artifact identifier, or a value to compare with a
+separate status request. Clients must still discard results if their own
+exact playback session is no longer current.
+
+Unknown or unsupported IDs return `404 scoped_snapshot_source_not_found`.
+A supported source with no exact live owner or no complete recent frame
+returns `409 scoped_snapshot_unavailable`. The read does not open, change,
+or wait for a stream, write files, request an IDR, or fall back to another
+camera. Firmware that does not supply a complete bounded in-band frame
+is unavailable rather than substituted.
 
 For a refused authenticated PLAY, check `bridge.rtsp_play_failures` and
 `bridge.last_rtsp_reject_reason` in `GET /api/v1/video/doorbell`.

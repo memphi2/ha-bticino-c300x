@@ -74,6 +74,9 @@ typedef struct {
     bool stop_in_progress;
     unsigned long media_generation;
     unsigned long scoped_owner;
+    unsigned long scoped_snapshot_generation;
+    char scoped_snapshot_path[80];
+    struct c300x_scoped_snapshot *scoped_snapshot;
     int scoped_register_fd; /* Borrowed only while the setup thread awaits REGISTER. */
     char scoped_where[C300X_MEDIA_DEVADDR_LEN];
     char scoped_unit_dial[C300X_MEDIA_DEVADDR_LEN];
@@ -169,6 +172,8 @@ typedef struct {
 void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len);
 void revoke_scoped_locked(media_bridge_t *bridge);
+unsigned char *scoped_snapshot_copy(media_bridge_t *bridge, const char *path, const char *where, const char *dial,
+                                     size_t *len, unsigned long *generation);
 void rtsp_note_play_failure(media_bridge_t *bridge, const char *reason);
 void rtsp_note_describe_reject(media_bridge_t *bridge, const char *reason);
 void rtsp_note_reject_reason(media_bridge_t *bridge, const char *reason);

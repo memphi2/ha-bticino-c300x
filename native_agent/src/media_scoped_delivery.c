@@ -1,5 +1,42 @@
 #include "media_bridge_state.h"
 #include "media_audio.h"
+#include "scoped_snapshot.h"
+#include "time_util.h"
+#include <errno.h>
+#include <string.h>
+
+static bool snapshot_supported_path(const char *path) {
+    return !strncmp(path, "/outdoor-units/", 15) || !strncmp(path, "/cameras/tvcc_", 14);
+}
+
+static bool admitted(const media_bridge_t *b, unsigned long owner, unsigned long generation) {
+    return owner && b->scoped_owner == owner && b->media_generation == generation
+        && !b->relay_stop && !b->sip_stop && !b->ondemand_media_stop
+        && !b->ring_call_active && !b->home_call_started;
+}
+
+unsigned char *scoped_snapshot_copy(media_bridge_t *b, const char *path, const char *where, const char *dial,
+                                     size_t *len, unsigned long *generation) {
+    unsigned char *copy = NULL;
+    pthread_mutex_lock(&b->mutex);
+    if (b->media_active && admitted(b, b->scoped_owner, b->scoped_snapshot_generation)
+        && !strcmp(path, b->scoped_snapshot_path) && !strcmp(where, b->scoped_where)
+        && !strcmp(dial, b->scoped_unit_dial)) {
+        for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+            const rtsp_client_slot_t *s = &b->rtsp_clients[i];
+            if (s->active && !s->parked && s->played && s->source_bound && s->video_id == b->scoped_owner) {
+                char byte;
+                ssize_t n = recv(s->fd, &byte, 1, MSG_PEEK | MSG_DONTWAIT);
+                if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) break;
+                copy = c300x_scoped_snapshot_copy(b->scoped_snapshot, c300x_monotonic_ms(), len);
+                if (copy) *generation = b->scoped_owner;
+                break;
+            }
+        }
+    }
+    pthread_mutex_unlock(&b->mutex);
+    return copy;
+}
 
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len) {
@@ -8,11 +45,13 @@ void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long g
         || offset >= (size_t)len) return;
     rtsp_send_target_t target = {.fd = -1};
     pthread_mutex_lock(&b->mutex);
-    if (b->scoped_owner == owner && b->media_generation == generation && !b->relay_stop
-        && !b->sip_stop && !b->ring_call_active && !b->home_call_started) {
+    if (admitted(b, owner, generation)) {
         for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
             rtsp_client_slot_t *s = &b->rtsp_clients[i];
             if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
+            if (snapshot_supported_path(b->scoped_snapshot_path))
+                c300x_scoped_snapshot_feed(&b->scoped_snapshot, packet, (size_t)len, offset,
+                                            packet[1] & 128 ? c300x_monotonic_ms() : 0);
             b->ondemand_video_seen = true;
             if (s->played && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
                 c300x_rtsp_writer_retain(s->writer);

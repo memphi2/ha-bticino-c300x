@@ -27,11 +27,15 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
     c300_documents = [json.loads(line) for line in c300.stdout.splitlines()]
     for index, document in enumerate(c300_documents[:4]):
         assert set(document["capabilities"]["maintenance"].values()) == {bool(index // 2)}
-    assert len(documents) == 7
+    assert len(documents) == 8
     for document in documents + c300_documents:
         caps = document["capabilities"]
         assert caps["unit_stream"] is caps["doorbell_video"]["supported"]
         assert isinstance(caps["unit_stream"], bool)
+        if caps["unit_stream"] and caps["auth"]["api_token_configured"]:
+            assert caps["scoped_video_snapshot"] is True
+        else:
+            assert "scoped_video_snapshot" not in caps
     # Only the C100X activation adds its member; the documents before it are unchanged.
     assert documents[6]["capabilities"].pop("c100x_display") == {"supported": True}
     assert documents[6] == documents[5]

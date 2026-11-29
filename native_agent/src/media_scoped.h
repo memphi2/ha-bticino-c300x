@@ -14,6 +14,7 @@ struct c300x_scoped_view {
 
 /* The namespace is reserved even for invalid or nonexistent sources. */
 const char *c300x_scoped_path(const char *uri);
+int c300x_scoped_resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial);
 #define C300X_SCOPED_SDES "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:"
 int c300x_scoped_invite_reply(const char *response, const char *call_id);
 int c300x_scoped_answer(const char *response);

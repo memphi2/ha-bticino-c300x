@@ -362,6 +362,11 @@ void c300x_media_scoped_view_seen(const char *where) {
     pthread_mutex_unlock(&g_bridge.mutex);
 }
 
+unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
+                                            size_t *len, unsigned long *generation) {
+    return scoped_snapshot_copy(&g_bridge, path, where, dial, len, generation);
+}
+
 void c300x_media_scoped_call_state(bool busy, bool ring) {
     pthread_mutex_lock(&g_bridge.mutex);
     g_bridge.scoped_call_busy = busy;
@@ -5403,6 +5408,8 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     ok = available && c300x_media_unit_claim(v->target);
     if (ok) {
         b->scoped_owner = v->owner;
+        b->scoped_snapshot_generation = v->generation;
+        strcpy(b->scoped_snapshot_path, v->path);
         snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);
         snprintf(b->scoped_unit_dial, sizeof(b->scoped_unit_dial), "%s", v->unit_dial);
         b->media_starting = true;

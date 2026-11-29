@@ -126,6 +126,11 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     return 1;
 }
 
+int c300x_scoped_resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial)
+{
+    return resolve(config, path, target, unit_dial);
+}
+
 int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
                          struct c300x_rtsp_writer *writer, int fd, const char *method,
                          const char *uri, const char *cseq, const char *transport,

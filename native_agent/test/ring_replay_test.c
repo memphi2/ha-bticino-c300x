@@ -282,11 +282,14 @@ static void check_scoped_offer(const char *request) {
     assert(strstr(a+1, attr) == v && !strstr(v+1, attr));
     assert(strcspn(a+strlen(suite), "\r\n") == 40 && strcspn(v+strlen(suite), "\r\n") == 40);
 }
-static void send_video(int port, int pt, unsigned char value) {
+static void send_video_payload(int port, int pt, unsigned ts, const unsigned char *payload, size_t size, bool wrong_key) {
     static atomic_uint seq;
     unsigned number = atomic_fetch_add(&seq, 1) + 1;
-    unsigned char packet[64] = {0x80, (unsigned char)(0x80|pt), number>>8, number, 0,0,0,1, 0,0,0,1, 0x65,value};
-    int len = 14;
+    unsigned char packet[128] = {0x80, (unsigned char)(0x80|pt), number>>8, number,
+                                  ts>>24, ts>>16, ts>>8, ts, 0,0,0,1};
+    assert(size <= sizeof(packet) - 32);
+    memcpy(packet + 12, payload, size);
+    int len = 12 + (int)size;
     if (real_srtp) {
         void *lib = __real_dlopen(real_srtp, RTLD_NOW);
         assert(lib);
@@ -296,19 +299,24 @@ static void send_video(int port, int pt, unsigned char value) {
         int (*protect)(void *, void *, int *) = __real_dlsym(lib, "srtp_protect");
         int (*destroy)(void *) = __real_dlsym(lib, "srtp_dealloc");
         unsigned char key[30];
-        memset(key, value == 0xee ? 'A' : atomic_load(&station_key), sizeof(key));
+        memset(key, wrong_key ? 'A' : atomic_load(&station_key), sizeof(key));
         void *sender = NULL;
         c300x_srtp_policy_t policy = {.ssrc.type=3, .key=key, .window_size=128};
         rtp(&policy.rtp);
         rtcp(&policy.rtcp);
         assert(!create(&sender, &policy) && !protect(sender, packet, &len) && !destroy(sender));
-        if (value == 0xee && atomic_load(&station_key) == 'A') packet[len-1] ^= 1;
+        if (wrong_key && atomic_load(&station_key) == 'A') packet[len-1] ^= 1;
         __real_dlclose(lib);
     }
     struct sockaddr_in to = {.sin_family=AF_INET, .sin_port=htons(port), .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     assert(sendto(fd, packet, len, 0, (struct sockaddr *)&to, sizeof(to)) == len);
     close(fd);
+}
+
+static void send_video(int port, int pt, unsigned char value) {
+    const unsigned char payload[] = {0x65,value};
+    send_video_payload(port, pt, 1, payload, sizeof(payload), value == 0xee);
 }
 
 static void *station_connection(void *arg) {
@@ -744,7 +752,8 @@ static void wait_invites(int count);
 static void expect_log(const char *expected);
 
 /* An API request to the call routes; returns the HTTP status. */
-static int calls_api(const char *method, const char *path, const char *body, char *out, size_t out_len) {
+static int calls_api_with_auth(const char *method, const char *path, const char *body, char *out, size_t out_len,
+                               bool auth) {
     int fds[2];
     static struct request request;
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
@@ -752,6 +761,7 @@ static int calls_api(const char *method, const char *path, const char *body, cha
     snprintf(request.method, sizeof(request.method), "%s", method);
     snprintf(request.path, sizeof(request.path), "%s", path);
     snprintf(request.body, sizeof(request.body), "%s", body);
+    if (auth) strcpy(request.headers, "Authorization: Bearer snapshot-test\r\n");
     request.body_len = strlen(request.body);
     struct c300x_call_routes routes = {&runtime->calls, &runtime->video_control, runtime->video, NULL};
     assert(c300x_http_calls_route(fds[0], &routes, &request));
@@ -763,6 +773,10 @@ static int calls_api(const char *method, const char *path, const char *body, cha
     int code = 0;
     assert(sscanf(out, "HTTP/1.1 %d", &code) == 1);
     return code;
+}
+
+static int calls_api(const char *method, const char *path, const char *body, char *out, size_t out_len) {
+    return calls_api_with_auth(method, path, body, out, out_len, true);
 }
 
 /* Two units ring within a second (frames of a three-unit installation):
@@ -2230,6 +2244,82 @@ static void scoped_live(int named) {
     }
 }
 
+static void scoped_snapshot(bool tvcc) {
+    const char *stream = tvcc ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
+    const char *other = "/api/v1/outdoor-units/20/video/snapshot";
+    char route[128], data[4096];
+    if (!tvcc) {
+        bus("*8*66*21##");
+        wait_event("door.opened", 1, NULL, 0);
+    }
+    snprintf(route, sizeof(route), "/api/v1%s/snapshot", stream);
+    assert(calls_api("GET", route, "", data, sizeof(data)) == 409);
+    assert(calls_api_with_auth("GET", route, "", data, sizeof(data), false) == 401);
+    assert(calls_api("GET", "/api/v1/outdoor-units/99/video/snapshot", "", data, sizeof(data)) == 404);
+    assert(!atomic_load(&ondemand_invites));
+    atomic_store(&station_busy, 0);
+    int fd = scoped_open(stream);
+    assert(rtsp_request(fd, "PLAY", stream, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", stream, "") == 200);
+    assert(calls_api("GET", route, "", data, sizeof(data)) == 409);
+    /* A red 16x16 x264 frame; STAP-A carries its SPS, PPS and one IDR. */
+    static const unsigned char packet[] = {
+        0x78, 0,21, 0x67,0x42,0xc0,0x0a,0xda,0x7b,0x01,0x10,0,0,3,0,0x10,0,0,3,0,0x28,0xf1,0x22,0x6a,
+        0,4, 0x68,0xce,0x0f,0xc8,
+        0,19, 0x65,0x88,0x84,0x3a,0x11,0x8a,0,0x02,0x18,0xf1,0xc0,0,0x40,0xf6,0x38,0,0x08,0x79,0x60,
+    };
+    const int port = atomic_load(&scoped_port);
+    if (real_srtp) {
+        send_video_payload(port, 98, 2, packet, sizeof(packet), true);
+        send_video(port, 98, 0x21);
+        expect_video(fd, 0x21);
+        assert(calls_api("GET", route, "", data, sizeof(data)) == 409);
+    }
+    send_video_payload(port, 98, 2, packet, sizeof(packet), false);
+    unsigned char frame[16 + sizeof(packet)];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[1] == 4);
+    assert(calls_api("GET", route, "", data, sizeof(data)) == 200);
+    assert(strstr(data, "Content-Type: video/h264\r\n") && strstr(data, "\r\nCache-Control: no-store\r\n"));
+    const char *gen = strstr(data, "\r\nX-C300X-Video-Generation: ");
+    unsigned long generation = 0;
+    assert(gen && sscanf(gen, "\r\nX-C300X-Video-Generation: %lu", &generation) == 1 && generation);
+    const char *bytes = strstr(data, "\r\n\r\n");
+    assert(bytes && !memcmp(bytes + 4, "\0\0\0\1\x67", 5));
+    FILE *still = fopen("snapshot.h264", "wb");
+    assert(still && fwrite(bytes + 4, 1, 21 + 4 + 19 + 12, still) == 21 + 4 + 19 + 12);
+    fclose(still);
+    assert(calls_api_with_auth("GET", route, "", data, sizeof(data), false) == 401);
+    assert(calls_api("GET", other, "", data, sizeof(data)) == 409);
+    if (tvcc) {
+        bus("*8*1#1#4#20*11##");
+        wait_event("doorbell.pressed", 1, NULL, 0);
+    } else {
+        close(fd);
+        fd = -1;
+    }
+    wait_byes(1);
+    wait_first_disconnect();
+    assert(calls_api("GET", route, "", data, sizeof(data)) == 409);
+    if (!tvcc) {
+        fd = scoped_open(stream);
+        assert(rtsp_request(fd, "PLAY", stream, "") == 200);
+        assert(rtsp_request(fd, "GET_PARAMETER", stream, "") == 200);
+        assert(calls_api("GET", route, "", data, sizeof(data)) == 409);
+        send_video_payload(atomic_load(&scoped_port), 98, 2, packet, sizeof(packet), false);
+        assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+        assert(calls_api("GET", route, "", data, sizeof(data)) == 200);
+        gen = strstr(data, "\r\nX-C300X-Video-Generation: ");
+        unsigned long fresh = 0;
+        assert(gen && sscanf(gen, "\r\nX-C300X-Video-Generation: %lu", &fresh) == 1
+            && fresh && fresh != generation);
+        close(fd);
+        fd = -1;
+        wait_byes(2);
+    }
+    if (fd >= 0) close(fd);
+}
+
 static void scoped_default_route(const char *test) {
     const bool other = !strcmp(test, "scoped_other_qualified");
     const char *path = other ? "/outdoor-units/21_3/video" : "/outdoor-units/20/video";
@@ -2282,6 +2372,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "scoped_default_deny_override")) strcpy(config.video_sip_devaddr, "22");
     config.video_enabled = 1;
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+    if (!strncmp(argv[1], "scoped_snapshot_", 16)) strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {
         strcpy(config.video_rtsp_username, "user");
@@ -2377,6 +2468,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
+    else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);
     else if (!strncmp(argv[1], "scoped_default_", 15) || !strcmp(argv[1], "scoped_other_qualified"))
         scoped_default_route(argv[1]);
     else if (strcmp(argv[1], "scoped_video_timeout") == 0 || strcmp(argv[1], "scoped_generation_revoked") == 0

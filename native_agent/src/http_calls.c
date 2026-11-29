@@ -1,4 +1,5 @@
 #include "http_calls.h"
+#include "http_scoped_snapshot.h"
 #include "media_default_route.h"
 #include "media_bridge.h"
 #include "http_cameras.h"
@@ -653,7 +654,8 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
     int get = strcmp(request->method, "GET") == 0;
     int post = strcmp(request->method, "POST") == 0;
 
-    if (c300x_http_cameras(client_fd, routes, request)) return 1;
+    if (c300x_http_scoped_snapshot(client_fd, hub->config, request)
+        || c300x_http_cameras(client_fd, routes, request)) return 1;
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
         && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {

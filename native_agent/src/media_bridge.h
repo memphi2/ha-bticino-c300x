@@ -30,6 +30,8 @@ void c300x_media_session_note_explicit_activate(struct c300x_video *video);
 bool c300x_media_session_stop_in_progress(const struct c300x_video *video);
 void c300x_media_scoped_call_state(bool busy, bool ring);
 void c300x_media_scoped_view_seen(const char *where);
+unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
+                                            size_t *len, unsigned long *generation);
 bool c300x_media_session_keepalive(struct c300x_video *video, bool audio);
 bool c300x_media_session_resume_parked_rtsp(struct c300x_video *video, bool audio);
 bool c300x_media_ring_call_answer(struct c300x_video *video);

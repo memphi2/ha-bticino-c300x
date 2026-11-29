@@ -7,6 +7,7 @@ native_agent/test/ring_replay_test.c.
 
 import hashlib
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -37,6 +38,7 @@ CASES = {
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_tvcc": 1, "scoped_vde": 1,
+    "scoped_snapshot_gate": 2, "scoped_snapshot_tvcc": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
@@ -110,7 +112,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     if case.startswith("scoped_"):
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
-    if case == "scoped_gate":
+    if case in {"scoped_gate", "scoped_snapshot_gate"}:
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
@@ -139,6 +141,14 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout
+    if case.startswith("scoped_snapshot_") and shutil.which("ffmpeg"):
+        frame = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(cwd / "snapshot.h264"), "-frames:v", "1",
+             "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+            check=True, capture_output=True, timeout=10,
+        ).stdout
+        assert len(frame) == 16 * 16 * 3
+        assert all(r > 245 and g < 8 and b < 8 for r, g, b in zip(frame[::3], frame[1::3], frame[2::3], strict=True))
 
 
 # One ring at a one-unit station (bus ring, a ring copy, the caller frame,

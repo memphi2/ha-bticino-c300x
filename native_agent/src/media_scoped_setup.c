@@ -1,10 +1,13 @@
 #include "media_bridge_state.h"
 #include "media_sip_io.h"
+#include "scoped_snapshot.h"
 #include <errno.h>
 #include <string.h>
 
 void revoke_scoped_locked(media_bridge_t *b) {
     if (b->scoped_owner) {
+        c300x_scoped_snapshot_clear(&b->scoped_snapshot);
+        b->scoped_snapshot_path[0] = '\0';
         if (!b->relay_stop) b->media_generation++;
         b->relay_stop = true;
         b->source_id[0] = '\0';

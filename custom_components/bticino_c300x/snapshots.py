@@ -7,7 +7,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote
 
 from homeassistant.exceptions import HomeAssistantError
@@ -23,6 +23,9 @@ from .snapshot_identity import describe_snapshot
 from .snapshot_store import SnapshotStore, StoredSnapshot
 from .visitor_journal import VisitorJournal
 
+if TYPE_CHECKING:
+    from .entry_types import BticinoC300XConfigEntry
+
 SIGNAL_SNAPSHOT_CHANGED = f"{DOMAIN}_snapshot_changed"
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,7 +39,7 @@ def snapshot_url(entry_id: str, name: str) -> str:
 class StreamSnapshots:
     """Serialize disk work and cache the latest JPEG for camera still requests."""
 
-    def __init__(self, hass: Any, entry: Any) -> None:
+    def __init__(self, hass: Any, entry: BticinoC300XConfigEntry) -> None:
         self.hass = hass
         self.entry = entry
         self.store = SnapshotStore(hass, entry.entry_id)
@@ -279,7 +282,7 @@ def get_snapshots(hass: Any, entry_id: str) -> StreamSnapshots | None:
     )
 
 
-async def async_setup_snapshots(hass: Any, entry: Any) -> None:
+async def async_setup_snapshots(hass: Any, entry: BticinoC300XConfigEntry) -> None:
     """Own the retention timer at entry scope, independent of card connections."""
 
     managers = hass.data.setdefault(DOMAIN, {}).setdefault("stream_snapshots", {})

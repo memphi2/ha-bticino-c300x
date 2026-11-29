@@ -135,6 +135,8 @@ represent two physical cameras or two simultaneous streams.
 
 A fixed camera requests video from its own address, on demand over
 WebRTC, both in Home Assistant's camera view and on its BTicino card.
+It also plays that entrance's sound. You can only listen: there is no
+microphone, and nothing you say reaches the door.
 Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
 It does not answer a call or open a lock. If the station cannot provide
@@ -156,8 +158,9 @@ a driveway CCTV camera (often called **TVCC**). The picture does not
 identify which door to unlock.
 
 For a configured standalone camera that supports a stream, open its
-named camera entity. Like a fixed entrance camera, it shows video only,
-on demand. It does not add a door button. No card configuration is required.
+named camera entity. Like a fixed entrance camera, it streams on demand
+with any sound the station sends for it, listen only. A CCTV camera usually
+has no sound. It does not add a door button. No card configuration is required.
 
 To see the configured camera names, open **Developer tools > Actions**,
 choose **List configured cameras** (`bticino_c300x.list_video_sources`)

@@ -1314,11 +1314,17 @@ bus-learned `21`, keep their full address; there is no fallback to `20`.
 The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 
-DESCRIBE identifies one H.264 track; SETUP uses interleaved TCP.
-PLAY rechecks the target and starts a video-only view on an idle station.
-It does not join an unrelated view, answer a ring, or open a lock. The
-client receives only video authenticated for its own SIP session, not
-packets from the shared relay or a previous viewer's keyframe cache.
+DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
+(`streamid=1`), and no backchannel track. SETUP uses interleaved TCP, once
+per track; the two channel pairs must not overlap (`461`). The video track
+is required, audio is optional. Any other track or a refused SETUP ends the
+connection. PLAY rechecks the target and starts a listen-only view on an
+idle station: the door audio of that dialog goes to the client, nothing goes
+back to the station, and the view has no microphone. It does not join an
+unrelated view, answer a ring, or open a lock. The client receives only
+audio and video authenticated for its own SIP session, not packets from the
+shared relay, a previous viewer's keyframe cache, or the shared doorbell
+audio. A client that did not set up the audio track receives video only.
 The scoped client releases its own session on teardown or disconnect.
 
 #### Outdoor ring preview

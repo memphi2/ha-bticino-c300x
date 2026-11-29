@@ -25,6 +25,7 @@ typedef struct {
     bool audio_enabled;
     bool recorder;
     bool backchannel_enabled;
+    bool scoped_audio; /* Source-bound view only: its own door audio on audio_interleaved_channel. */
     int video_interleaved_channel;
     int audio_interleaved_channel;
     int backchannel_interleaved_channel;

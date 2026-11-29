@@ -14,6 +14,7 @@
 #include "../src/media_rtsp_io.h"
 #include "../src/media_unit.h"
 #include "../src/media_srtp_abi.h"
+#include "call_json_test.h"
 
 #define SIP_BUFFER_SIZE 8192
 
@@ -1498,7 +1499,8 @@ static void display_answered_hangup(void) {
     wait_event("call.caller_identified", 1, data, sizeof(data));
     call_id_of(data, id);
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
-    assert(strstr(data, "\"state\":\"ringing\"") && strstr(data, "\"can_hangup\":true}"));
+    assert(strstr(data, "\"state\":\"ringing\""));
+    expect_call_hangup(strstr(data, "\r\n\r\n") + 4, id, 1);
     bus("*8*84*11##");
     bus("*8*85*11##");
     station_send("CANCEL", 1, NULL);
@@ -1510,7 +1512,8 @@ static void display_answered_hangup(void) {
     close(preview);
     wait_clients(0);
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
-    assert(strstr(data, "\"state\":\"answered\"") && strstr(data, "\"can_hangup\":false}"));
+    assert(strstr(data, "\"state\":\"answered\""));
+    expect_call_hangup(strstr(data, "\r\n\r\n") + 4, id, 0);
     snprintf(path, sizeof(path), "/api/v1/calls/%s/actions/hangup", id);
     assert(calls_api("POST", path, "", data, sizeof(data)) == 409);
     assert(strstr(data, "{\"ok\":false,\"error\":\"station_busy\"}"));
@@ -1540,7 +1543,8 @@ static void bus_ring_hangup_during_view(void) {
     assert(rtsp_play(fd, "/doorbell") == 200);
     wait_event("doorbell.view_requested", 1, NULL, 0);
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
-    assert(strstr(data, "\"kind\":\"ring\",\"state\":\"ringing\"") && strstr(data, "\"can_hangup\":false}"));
+    assert(strstr(data, "\"kind\":\"ring\",\"state\":\"ringing\""));
+    expect_call_hangup(strstr(data, "\r\n\r\n") + 4, id, 0);
     snprintf(path, sizeof(path), "/api/v1/calls/%s/actions/hangup", id);
     assert(calls_api("POST", path, "", data, sizeof(data)) == 409);
     assert(strstr(data, "{\"ok\":false,\"error\":\"ring_call_not_active\"}"));

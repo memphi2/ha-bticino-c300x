@@ -12,6 +12,7 @@
 #include "../src/call_table.h"
 #include "../src/door_contact.h"
 #include "../src/outdoor_units.h"
+#include "call_json_test.h"
 
 static char types[64][40];
 static char datas[64][512];
@@ -527,12 +528,13 @@ static void hangup_refusals(void)
     assert(strcmp(refusal("8f3a1c2e-1"), "ring_call_not_active") == 0);
     assert(c300x_calls_json(&calls, &media, 500, json, sizeof(json)));
     expect(json, "\"state\":\"ringing\",\"unit\":\"20\",\"attribution\":\"caller_frame\",\"answered_by\":null,"
-                 "\"end_reason\":null,\"age_ms\":500,\"can_hangup\":false}");
+                 "\"end_reason\":null,\"age_ms\":500");
+    expect_call_hangup(json, "8f3a1c2e-1", 0);
     media.agent = 0;
     media.ring_leg = 1;
     assert(refusal("8f3a1c2e-1") == NULL);
     assert(c300x_calls_json(&calls, &media, 500, json, sizeof(json)));
-    expect(json, "\"age_ms\":500,\"can_hangup\":true}");
+    expect_call_hangup(json, "8f3a1c2e-1", 1);
     media.ring_leg = 0;
     /* The display answered: the station holds the call. */
     station("*#8**35*6*0*0##", 5000);
@@ -543,7 +545,8 @@ static void hangup_refusals(void)
     c300x_calls_end(&calls, &sink, "8f3a1c2e-1", "media_closed", 6000);
     assert(strcmp(refusal("8f3a1c2e-1"), "call_not_current") == 0);
     assert(c300x_calls_json(&calls, &media, 6000, json, sizeof(json)));
-    expect(json, "\"end_reason\":\"media_closed\",\"age_ms\":6000,\"can_hangup\":false}");
+    expect(json, "\"end_reason\":\"media_closed\",\"age_ms\":6000");
+    expect_call_hangup(json, "8f3a1c2e-1", 0);
 
     /* The answering machine took it. */
     ring_with_caller(20000, "*8*9#1#4*20##");

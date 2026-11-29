@@ -263,12 +263,16 @@ Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
 there are separate **Camera quality (High)** and **Camera quality (Low)**
 settings. On **3.0.6** there is only **Camera quality**, which sets Low.
 
-![Video and audio menu in Home Assistant](../images/readme/ha-options-video-audio-en.webp)
-
 High is used when you start video manually on the station camera with
 **Camera resolution** set to **High**. Ring calls, fixed cameras and the
-Door Entry app use Low. Setting **Camera resolution** to **Low** also uses
-Low for manual station video. On 3.0.6 there is no resolution switch.
+Door Entry app use Low by default. On 1.7.19 and 2.0.2, **Advanced: High video
+over SIP** lets you use High in Home Assistant for ring calls or outdoor-unit
+camera live views. The selection takes effect on the next stream without a
+restart. It does not change SIP audio, the Door Entry app, or the fixed-camera
+snapshot source. The High feed follows the station's active camera; leave
+High off for fixed views if exact source attribution is required. Setting
+**Camera resolution** to **Low** uses Low for manual station video. On 3.0.6
+there is no resolution switch.
 
 Recommended starting values:
 

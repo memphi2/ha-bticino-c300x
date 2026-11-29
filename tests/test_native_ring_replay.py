@@ -16,7 +16,7 @@ import pytest
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 WRAPPED = (
     "c300x_device_user_media_identity", "c300x_device_media_takeover",
-    "c300x_device_media_start", "c300x_device_media_stop",
+    "c300x_device_media_start", "c300x_device_media_stop", "c300x_device_media_local_high",
     "c300x_audio_codec_device_is_pcmu", "c300x_monotonic_ms",
     "dlopen", "dlsym", "dlclose", "bind", "c300x_mqtt_publish_event",
     "c300x_video_bridge_station_busy", "c300x_media_gop_reset", "c300x_media_sip_send_bye",
@@ -47,6 +47,7 @@ CASES = {
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "ring_preview_exact": 0,
+    "sip_high_ring": 0, "sip_high_outdoor": 1,
     "ring_answer_three_rtsp_clients": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
     "lifecycle_ondemand_view": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
@@ -114,10 +115,10 @@ def replay_binary(request, tmp_path_factory):
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
 def test_ring_replay(replay_binary, case, invites, tmp_path):
     cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
-    if case.startswith("scoped_"):
+    if case.startswith("scoped_") or case == "sip_high_outdoor":
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
-    if case in {"scoped_gate", "scoped_snapshot_gate"}:
+    if case in {"scoped_gate", "scoped_snapshot_gate", "sip_high_outdoor"}:
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")

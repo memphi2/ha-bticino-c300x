@@ -288,6 +288,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore` | maintenance | Restores full display QML patch. |
 | `GET` | `/api/v1/maintenance/camera-resolution` | maintenance | Reads the camera resolution. |
 | `POST` | `/api/v1/maintenance/camera-resolution` | maintenance | Saves the camera resolution for the next stream. |
+| `GET`, `POST` | `/api/v1/maintenance/sip-video-high` | maintenance | Reads or selects the High video feed for ring calls and outdoor-unit live views. |
 | `GET` | `/api/v1/maintenance/camera-quality` | maintenance | Reads size, bit rate and frame rate of the camera stream Home Assistant receives (the low one on firmware 3.0.x). |
 | `POST` | `/api/v1/maintenance/camera-quality` | maintenance | Saves them and restarts the device after confirmation. |
 | `GET` | `/api/v1/maintenance/audio-codec` | maintenance | Reads the device audio codec (speex/PCMU) state. |
@@ -2457,6 +2458,16 @@ same body; it applies from the next stream that starts. Capabilities advertise
 it as `maintenance.camera_resolution`. On firmware 3.0.x the agent fixes the low
 resolution, does not advertise the setting, and answers a request for high
 resolution with `409` and `error: "high_resolution_unsupported"`.
+
+### High Video Over SIP
+
+`GET /api/v1/maintenance/sip-video-high` returns
+`{"ok":true,"ring_high":false,"outdoor_high":false}`. For `POST`, send both
+boolean fields. Settings are independent, off by default and apply on the next
+stream without a restart. Availability is advertised as
+`maintenance.sip_video_high` on C300X 1.7.19 and 2.0.2 with video enabled.
+The local High feed follows the station's camera, not the SIP dialog. SIP call
+handling, audio, the app feed and the authenticated fixed-source stills are unchanged.
 
 ### Camera Quality
 

@@ -344,6 +344,17 @@ class _ApiMediaMixin(_C300XApiCore):
             ),
         )
 
+    async def async_sip_video_high(
+        self, options: dict[str, bool] | None = None,
+    ) -> dict[str, Any]:
+        """Read or select High video for the next SIP sessions."""
+        return cast("dict[str, Any]", await self._request_json(
+            "GET" if options is None else "POST",
+            "/api/v1/maintenance/sip-video-high",
+            json_data=options,
+            extra_headers=self._maintenance_headers(),
+        ))
+
     async def async_camera_quality(
         self, *, bitrate_kbps: int | None = None, fps: int | None = None, size: str | None = None,
         reboot: bool = True, low: bool = False,

@@ -173,6 +173,8 @@ typedef struct {
 
 void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len);
+void scoped_video_candidate(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
+                            unsigned char *packet, int len, bool local_high, bool output);
 void revoke_scoped_locked(media_bridge_t *bridge);
 unsigned char *scoped_snapshot_copy(media_bridge_t *bridge, const char *path, const char *where, const char *dial,
                                      size_t *len, unsigned long *generation);

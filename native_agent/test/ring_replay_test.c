@@ -87,6 +87,7 @@ int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __re
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
+static atomic_int ring_video_port, local_high_port, local_high_detached;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -101,6 +102,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
         int result = __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == C300X_TALKBACK_RTP_PORT)
             atomic_store(&talkback_port, bound_port(fd));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 16718)
+            atomic_store(&ring_video_port, bound_port(fd));
         return result;
     }
     return __real_bind(fd, address, length);
@@ -317,6 +320,31 @@ static void send_video_payload(int port, int pt, unsigned ts, const unsigned cha
 static void send_video(int port, int pt, unsigned char value) {
     const unsigned char payload[] = {0x65,value};
     send_video_payload(port, pt, 1, payload, sizeof(payload), value == 0xee);
+}
+
+static void send_local_high(int port, bool initial) {
+    const unsigned char key[] = {0x78, 0,2,0x67,0x91, 0,2,0x68,0x92, 0,2,0x65,0xb0};
+    const unsigned char video[] = {0x41,0xa0};
+    unsigned char sequence = initial ? 1 : 2;
+    unsigned char packet[12 + sizeof(key)] = {0x80, 0x80|96, 0, sequence, 0,0,0,sequence, 0,0,0,2};
+    size_t payload_len = initial ? sizeof(key) : sizeof(video);
+    memcpy(packet + 12, initial ? key : video, payload_len);
+    struct sockaddr_in to = {.sin_family=AF_INET, .sin_port=htons(port), .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
+    int fd = socket(AF_INET, SOCK_DGRAM, 0);
+    size_t len = 12 + payload_len;
+    assert(sendto(fd, packet, len, 0, (struct sockaddr *)&to, sizeof(to)) == (ssize_t)len);
+    close(fd);
+}
+
+bool __wrap_c300x_device_media_local_high(int port, bool attach) {
+    if (attach) {
+        assert(atomic_exchange(&local_high_port, port) == 0);
+        send_local_high(port, true);
+    } else {
+        assert(atomic_exchange(&local_high_port, 0) == port);
+        atomic_fetch_add(&local_high_detached, 1);
+    }
+    return true;
 }
 
 static void *station_connection(void *arg) {
@@ -2112,6 +2140,56 @@ static void expect_video(int fd, unsigned char value) {
     assert(frame[0] == '$' && frame[1] == 4 && frame[3] == 14 && frame[5] == (0x80|96) && frame[17] == value);
 }
 
+static void wait_high_detach(void) {
+    long long end = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&local_high_detached)) {
+        assert(__real_c300x_monotonic_ms() < end);
+        usleep(1000);
+    }
+    assert(atomic_load(&local_high_port) == 0 && atomic_load(&local_high_detached) == 1);
+}
+
+static void expect_high_keyframe(int fd) {
+    unsigned char frame[29];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[3] == 25 && frame[5] == (0x80|96) && frame[28] == 0xb0);
+}
+
+static void sip_high_outdoor(void) {
+    atomic_store(&station_busy, 0);
+    const char *path = "/outdoor-units/20/video";
+    int fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+    int high = atomic_load(&local_high_port);
+    assert(high);
+    send_video(atomic_load(&scoped_port), 98, 0x21);
+    send_local_high(high, false);
+    expect_high_keyframe(fd);
+    expect_video(fd, 0xa0);
+    bus("*8*1#5#4#21*11##");
+    wait_byes(1);
+    wait_high_detach();
+    char byte;
+    assert(recv(fd, &byte, 1, 0) == 0);
+    close(fd);
+}
+
+static void sip_high_ring(void) {
+    int fd;
+    ring_starts(&fd);
+    assert(atomic_load(&local_high_port) == 0);
+    int low = atomic_load(&ring_video_port);
+    assert(low);
+    send_video(low, 98, 0x21);
+    expect_high_keyframe(fd);
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    station_send("BYE", 2, NULL);
+    wait_high_detach();
+    close(fd);
+}
+
 /* These cases have exactly one client before the handoff. A revoked slot
  * no longer counts as a viewer, but still excludes another scoped client
  * until the RTSP worker unregisters it and reports the disconnect. */
@@ -2472,6 +2550,11 @@ int main(int argc, char **argv) {
     c300x_default_config(&config);
     if (!strcmp(argv[1], "scoped_default_deny_override")) strcpy(config.video_sip_devaddr, "22");
     config.video_enabled = 1;
+    if (!strncmp(argv[1], "sip_high_", 9)) {
+        strcpy(config.device_firmware, "1.7.19");
+        config.video_av_sip_high = !strcmp(argv[1], "sip_high_ring")
+            ? C300X_SIP_HIGH_RING : C300X_SIP_HIGH_OUTDOOR;
+    }
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15))
         strcpy(config.api_token, "snapshot-test");
@@ -2542,6 +2625,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
+    else if (strcmp(argv[1], "sip_high_outdoor") == 0) sip_high_outdoor();
+    else if (strcmp(argv[1], "sip_high_ring") == 0) sip_high_ring();
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
     else if (strcmp(argv[1], "ring_answer_three_rtsp_clients") == 0) ring_answer_three_rtsp_clients();

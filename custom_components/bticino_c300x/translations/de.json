@@ -876,18 +876,28 @@
           "camera_quality_high": "Kameraqualität (High)",
           "camera_quality_low": "Kameraqualität (Low)",
           "camera_quality": "Kameraqualität",
+          "sip_video_high": "Erweitert: High-Video über SIP",
           "visitor_snapshot": "Besucher-Snapshot",
           "init": "Zurück"
         },
         "menu_option_descriptions": {
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "camera_quality_high": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.",
-          "camera_quality_low": "Für Klingelvideo, feste Außenkameras und die Door-Entry-App.",
+          "camera_quality_low": "Für die Door-Entry-App und für HA-SIP-Ansichten ohne aktiviertes High-Video.",
+          "sip_video_high": "Wähle, wo Home Assistant den High-Stream nutzt.",
           "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "init": "Zurück zu den Einstellungen."
         },
         "description": "Streams, Lautstärke und Schnappschüsse."
+      },
+      "sip_video_high": {
+        "title": "Erweitert: High-Video über SIP",
+        "description": "Nutzt den High-Stream fürs Livebild. SIP-Ton und Door-Entry-App bleiben unverändert. Gilt ab dem nächsten Stream. Der High-Stream folgt der aktiven Kamera der Station.",
+        "data": {
+          "ring_high": "High-Video bei Klingelrufen",
+          "outdoor_high": "High-Video für Außenstellenkameras"
+        }
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
@@ -907,7 +917,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für Klingelvideo, feste Außenkameras und die Door-Entry-App.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Für die Door-Entry-App und für HA-SIP-Ansichten ohne aktiviertes High-Video.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",

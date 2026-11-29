@@ -260,18 +260,62 @@ def test_the_device_of_the_merged_unit_20_2_goes_with_its_entities(tmp_path: Pat
     asyncio.run(run())
 
 
-def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Path) -> None:
+@pytest.mark.parametrize("foreign_member", ["different_entry", "unrelated_entity", "downstream_device"])
+def test_merged_unit_cleanup_preserves_mixed_ownership(tmp_path: Path, foreign_member: str) -> None:
+    async def run() -> None:
+        hass = await _hass(tmp_path)
+        try:
+            entry = _entry(hass, {CONF_STATION_ID: OLD}, identity_migration.ENTRY_VERSION)
+            other = _entry(hass, {CONF_STATION_ID: NEW}, identity_migration.ENTRY_VERSION)
+            devices, entities = dr.async_get(hass), er.async_get(hass)
+            station = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, OLD)})
+            stale = devices.async_get_or_create(
+                config_entry_id=entry.entry_id, identifiers={(DOMAIN, f"{OLD}:unit:20_2")}, via_device_id=station.id,
+            )
+            own = _register(entities, entry, stale, "button", f"{OLD}_unit_20_2_door")
+            foreign = child = None
+            if foreign_member == "different_entry":
+                foreign = entities.async_get_or_create(
+                    "sensor", "example", "shared_equipment", config_entry=other, device_id=stale.id,
+                ).entity_id
+            elif foreign_member == "unrelated_entity":
+                foreign = _register(entities, entry, stale, "sensor", f"{OLD}_unrelated")
+            else:
+                child = devices.async_get_or_create(
+                    config_entry_id=other.entry_id, identifiers={(DOMAIN, NEW)}, via_device_id=stale.id,
+                )
+            units = normalize_outdoor_units({"default_unit": "20", "units": [{"id": "20", "where": "20#2"}]})
+
+            assert identity_migration.async_remove_merged_unit_devices(hass, entry, units.units) == []
+            assert devices.async_get(stale.id) == stale
+            assert entities.async_get(own).device_id == stale.id
+            if foreign:
+                assert entities.async_get(foreign).device_id == stale.id
+            if child:
+                assert devices.async_get(child.id).via_device_id == stale.id
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("fresh_units", [True, False])
+def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Path, fresh_units: bool) -> None:
     from types import SimpleNamespace
 
     from custom_components.bticino_c300x._api_calls import normalize_calls
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
     from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+    from custom_components.bticino_c300x.const import CONF_OUTDOOR_UNITS
     from custom_components.bticino_c300x.runtime_manager import C300XRuntimeManager
+
+    reported = {"default_unit": "20", "units": [{"id": "20", "where": "20#2", "name": "Gate", "default": True}]}
 
     class Api:
         async def async_outdoor_units(self) -> Any:
-            return normalize_outdoor_units({"default_unit": "20", "units": [
-                {"id": "20", "where": "20#2", "name": "Gate", "default": True},
-            ]})
+            if not fresh_units:
+                raise C300XAgentApiConnectionError("unit inventory unavailable")
+            return normalize_outdoor_units(reported)
 
         async def async_calls(self) -> Any:
             return normalize_calls({"calls": []})
@@ -279,7 +323,8 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
     async def run() -> None:
         hass = await _hass(tmp_path)
         try:
-            entry = _entry(hass, {"host": "door", CONF_STATION_ID: OLD}, identity_migration.ENTRY_VERSION)
+            entry = _entry(hass, {"host": "door", CONF_STATION_ID: OLD, CONF_OUTDOOR_UNITS: reported},
+                           identity_migration.ENTRY_VERSION)
             devices, entities = dr.async_get(hass), er.async_get(hass)
             station = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, OLD)})
             orphan = devices.async_get_or_create(
@@ -296,8 +341,8 @@ def test_setup_removes_the_merged_unit_device_before_the_platforms(tmp_path: Pat
 
             await C300XRuntimeManager.async_sync_calls(manager)  # type: ignore[arg-type]
 
-            assert devices.async_get(orphan.id) is None
-            assert entities.async_get(door) is None
+            assert (devices.async_get(orphan.id) is None) is fresh_units
+            assert (entities.async_get(door) is None) is fresh_units
             assert entities.async_get(media).device_id == station.id
         finally:
             await hass.async_stop(force=True)

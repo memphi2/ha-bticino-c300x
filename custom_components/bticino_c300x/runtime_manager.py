@@ -403,9 +403,9 @@ class C300XRuntimeManager:
 
         registry = self.entry.runtime_data.calls
         load_stored_units(self.entry, registry)
-        if self.connection_state.available:
-            await async_refresh_units(self.hass, self.entry, during_setup=True)
-            await async_refresh_calls(self.hass, self.entry)
+        online = self.connection_state.available
+        fresh_units = online and await async_refresh_units(self.hass, self.entry, during_setup=True)
+        if fresh_units:
             agent_station_id = self.setup_data.get("device_id")
             if registry.default_unit is not None and identity_migration_needed(
                 self.entry, agent_station_id if isinstance(agent_station_id, str) else None,
@@ -416,9 +416,11 @@ class C300XRuntimeManager:
                     async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
         if station_id_known(self.entry):
             async_rehome_call_camera(self.hass, self.entry)
-            if self.connection_state.available and registry.loaded:
-                # Before the platforms: a merged unit's old device must not take entities.
+            if fresh_units:
+                # Cached units keep platforms available offline, but never authorize deletion.
                 async_remove_merged_unit_devices(self.hass, self.entry, registry.units.values())
+        if online:
+            await async_refresh_calls(self.hass, self.entry)
 
     async def async_sync_activation_state(self) -> None:
         """Synchronize device activations before platform entity creation."""

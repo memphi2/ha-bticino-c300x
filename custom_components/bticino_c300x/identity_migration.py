@@ -39,6 +39,14 @@ UNIT_KEYS = {
 }
 # Entities 3.1.0 no longer has.
 REMOVED_KEYS = frozenset({"doorbell_state", "agent_event"})
+_UNIT_DEVICE_MEMBERS = (
+    ("binary_sensor", "door_contact"),
+    ("button", "door"),
+    ("camera", "camera"),
+    ("event", "door_event"),
+    ("event", "doorbell"),
+    ("sensor", "call"),
+)
 
 
 def _current_id(entry: BticinoC300XConfigEntry) -> str:
@@ -180,13 +188,13 @@ def async_rehome_call_camera(hass: HomeAssistant, entry: BticinoC300XConfigEntry
 def async_remove_merged_unit_devices(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, units: Iterable[OutdoorUnit],
 ) -> list[str]:
-    """Remove the device of a unit id the station no longer has, with its entities.
+    """Remove an exclusively owned stale unit from a freshly read unit list.
 
     A unit behind an apartment interface (where ``20#2``) had the id ``20_2``
     while the same door without the archive was ``20``; the agent now gives
     it the default address's id, so ``<station>:unit:20_2`` is left without
-    a unit. Only such ids of a reported unit's full where are removed;
-    running again finds nothing. Returns the removed entity ids.
+    a unit. Only such ids of a reported unit's full where are removed.
+    Mixed device or entity ownership is left intact.
     """
 
     units = list(units)
@@ -195,15 +203,37 @@ def async_remove_merged_unit_devices(
     if not stale:
         return []
     devices = dr.async_get(hass)
+    station = devices.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
+    if station is None:
+        return []
     entities = er.async_get(hass)
+    parent_ids = {device.via_device_id for device in devices.devices}
     removed: list[str] = []
     for unit_id in sorted(stale):
-        device = devices.async_get_device_by_identifier(
-            unit_device_identifier(entry, unit_id), entry.entry_id,
-        )
-        if device is None:
+        identifier = unit_device_identifier(entry, unit_id)
+        device = devices.async_get_device_by_identifier(identifier, entry.entry_id)
+        if (
+            device is None
+            or device.config_entry_id != entry.entry_id
+            or device.config_subentry_id is not None
+            or device.identifiers != {identifier}
+            or device.connections
+            or device.via_device_id != station.id
+            or device.id in parent_ids
+            or dr.async_entries_for_parent_device(devices, device.id)
+        ):
             continue
-        for entity in er.async_entries_for_device(entities, device.id, include_disabled_entities=True):
+        members = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
+        owned = {(domain, unit_unique_id(entry, unit_id, key)) for domain, key in _UNIT_DEVICE_MEMBERS}
+        if any(
+            member.config_entry_id != entry.entry_id
+            or member.config_subentry_id is not None
+            or member.platform != DOMAIN
+            or (member.domain, member.unique_id) not in owned
+            for member in members
+        ):
+            continue
+        for entity in members:
             entities.async_remove(entity.entity_id)
             removed.append(entity.entity_id)
         devices.async_remove_device(device.id)

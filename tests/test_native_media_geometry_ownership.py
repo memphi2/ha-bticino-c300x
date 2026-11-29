@@ -170,11 +170,11 @@ def _probe_worker(case: str, binary: Path, folder: Path) -> None:
 
 
 def _http_worker(binary: Path, folder: Path) -> None:
-    from test_native_camera_quality import CONFIRM, SETTINGS, STACK, lab
+    from test_native_camera_quality import CONFIRM, SETTINGS, STACK, camera_lab
 
     assert os.geteuid() == os.getegid() == 0
     original = FIRMWARE.read_bytes()
-    context = lab.__wrapped__(binary, folder, False, False, original)
+    context = camera_lab(binary, folder, False, False, original)
     instance = next(context)
     try:
         root, backup, neighbor = _shared_backup(folder)

@@ -117,6 +117,11 @@ def media_image(request: pytest.FixtureRequest) -> bytes:
 @pytest.fixture
 def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: bytes,
         request: pytest.FixtureRequest) -> Iterator[Lab]:
+    yield from camera_lab(binary, tmp_path, reboot, qt5, media_image, getattr(request, "param", None))
+
+
+def camera_lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: bytes,
+               firmware: str | None = None) -> Iterator[Lab]:
     port, ui_port, own = free_tcp_ports(3)
     settings = tmp_path / "bt_answering_machine"
     settings.write_text(SETTINGS)
@@ -150,7 +155,7 @@ def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: byte
     if qt5:
         (tmp_path / "qt5-mark").touch()
         (tmp_path / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
-    elif firmware := getattr(request, "param", None):
+    elif firmware:
         model = "C100X" if firmware == "1.5.8" else "C300X"
         if model == "C100X":
             (tmp_path / "c100x-mark").touch()

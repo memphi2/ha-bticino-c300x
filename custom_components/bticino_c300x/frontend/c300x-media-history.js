@@ -55,6 +55,7 @@ export async function mediaBlob(response, kind, signal) {
     await response.body?.cancel().catch(() => {});
     const error = new Error("media");
     error.status = response.status;
+    if (response.status === 429) error.retryAfter = response.headers.get("Retry-After");
     throw error;
   }
   const reader = response.body.getReader(), chunks = [];

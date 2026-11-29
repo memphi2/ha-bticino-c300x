@@ -1,4 +1,17 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=74193ca4cb65a1b4";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=1f31a32dab647ffc";
+
+async function waitForBusyPreview(seconds, signal) {
+  if (seconds === "0" || signal.aborted) return;
+  await new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, Number(seconds) * 1000);
+    signal.addEventListener("abort", done, {once: true});
+  });
+}
 
 // Snapshot metadata triggers a read; the archive still proves the source.
 export class C300XStreamSnapshots {
@@ -50,6 +63,19 @@ export class C300XStreamSnapshots {
     controller.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
     try {
       const current = () => !controller.signal.aborted && this.previewKey === key;
+      let retried = false;
+      const fetchScoped = async item => {
+        const fetch = () => fetchHistory(hass, entryId, query, item, controller.signal);
+        try {
+          return await fetch();
+        } catch (error) {
+          if (retried || error?.status !== 429 || !/^[012]$/.test(error.retryAfter) || !current()) throw error;
+          retried = true;
+          await waitForBusyPreview(error.retryAfter, controller.signal);
+          if (!current() || preview.expires <= Date.now()) throw error;
+          return fetch();
+        }
+      };
       if (preview.station) {
         const url = `/api/bticino_c300x/snapshots/${encodeURIComponent(entryId)}/latest`;
         const response = await hass.fetchWithAuth(url, {signal: controller.signal});
@@ -62,21 +88,20 @@ export class C300XStreamSnapshots {
         this.expireAt(key, preview.expires);
         return;
       }
-      const list = await fetchHistory(hass, entryId, query, null, controller.signal);
+      const list = await fetchScoped(null);
       const items = scopedHistoryItems(JSON.parse(await list.text()), query);
       const image = items.find(item => item.kind === "image");
       if (!current() || !image) return;
       const expires = Math.min(image.expires_at, image.at + retention * 86400) * 1000;
       if (expires <= Date.now()) return;
-      const blob = await fetchHistory(hass, entryId, query, image, controller.signal);
+      const blob = await fetchScoped(image);
       if (!current() || expires <= Date.now()) return;
       this.url = URL.createObjectURL(blob);
       this.showPreview(this.url, image.at);
       this.expireAt(key, expires);
     } catch (error) {
-      if (!controller.signal.aborted && this.previewKey === key && archiveRefusal(error)) this.onRefused?.();
-      // Failed loads remain blank until metadata changes. No retries or polling:
-      // state updates announce the next available image.
+      if (!controller.signal.aborted && this.previewKey === key && error?.status !== 429
+        && archiveRefusal(error)) this.onRefused?.();
     } finally {
       clearTimeout(timeout);
     }

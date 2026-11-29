@@ -1,5 +1,5 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=74193ca4cb65a1b4";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=1f31a32dab647ffc";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;

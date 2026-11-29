@@ -41,6 +41,17 @@ void c300x_media_scoped_view_seen(const char *where)
     (void)where;
 }
 
+unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
+                                            size_t *len, unsigned long *generation)
+{
+    (void)path;
+    (void)where;
+    (void)dial;
+    (void)len;
+    (void)generation;
+    return NULL;
+}
+
 void c300x_media_bridge_stop(struct c300x_video *video)
 {
     (void)video;

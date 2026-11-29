@@ -655,6 +655,10 @@ test("the ringing entrance previews independently without starting the other ent
     }
     ringing.hass = other.hass = b.h;
     await new Promise(setImmediate);
+    assert.equal(b.offers.length, 0, "caller attribution is not RTSP readiness");
+    Object.assign(b.attrs, {media_state:"ring_preview_active"});
+    ringing.hass = other.hass = b.h;
+    await new Promise(setImmediate);
     assert.deepEqual(b.offers.map(x=>x.offer), [{type:"bticino_c300x/ring_preview/webrtc/offer",
       entity_id:"camera.garten_camera", call_id:call.call_id, offer:"offer"}]);
     assert.equal(other._secondaryEl.textContent, "Idle");

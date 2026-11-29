@@ -26,7 +26,6 @@ card with a generated sample still while idle.
 | --- | --- | --- |
 | Classe 300X (C300X, `344642` or `344643`) | `1.7.x`, `2.0.2`, `3.0.6` | Supported. Every release is tested on `1.7.19`; on `2.0.2` and `3.0.6` most of it is checked offline only. |
 | Classe 100X (C100X) | `1.5.8` | Experimental, in test in [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). |
-| Classe 300X2 (C3X2) | `1.2.x` | Not supported yet. Setup recognises it and installs nothing on it. |
 
 You need:
 

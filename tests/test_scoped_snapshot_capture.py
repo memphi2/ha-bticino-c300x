@@ -108,13 +108,13 @@ def test_scoped_offer_schedules_one_owned_passive_read(case):
     asyncio.run(run())
 
 
-def _h264(width, height):
+def _h264(width, height, color=(25, 180, 70)):
     import av
 
     codec = av.CodecContext.create("libx264", "w")
     codec.width, codec.height, codec.pix_fmt = width, height, "yuv420p"
     codec.options = {"preset": "ultrafast", "tune": "zerolatency"}
-    image = Image.new("RGB", (width, height), (25, 180, 70))
+    image = Image.new("RGB", (width, height), color)
     return b"".join(bytes(p) for p in codec.encode(av.VideoFrame.from_image(image)) + codec.encode(None))
 
 
@@ -167,6 +167,47 @@ def test_scoped_jpeg_decodes_real_annex_b_and_preserves_aspect_ratio():
     assert image.format == "JPEG"
     assert image.size == (200, 113)
     assert all(abs(a - b) < 6 for a, b in zip(image.getpixel((80, 30)), (25, 180, 70), strict=True))
+
+
+def test_stock_c300x_outdoor_still_uses_display_aspect_but_other_sources_do_not():
+    from custom_components.bticino_c300x.camera_media.scoped_snapshot import scoped_jpeg
+
+    stock = _h264(400, 288)
+    assert Image.open(BytesIO(scoped_jpeg(stock, (800, 480), None))).size == (400, 288)
+    assert Image.open(BytesIO(scoped_jpeg(stock, (800, 480), None, True))).size == (800, 480)
+    wide = _h264(640, 384)
+    assert Image.open(BytesIO(scoped_jpeg(wide, (800, 480), None, True))).size == (640, 384)
+    # A dark frame is not itself a blank frame.
+    assert scoped_jpeg(_h264(400, 288, (12, 12, 12)), (800, 480), None)
+
+
+@pytest.mark.parametrize("final_generation", [7, 8])
+def test_empty_first_and_delayed_frame_do_not_replace_the_outdoor_still(monkeypatch, final_generation):
+    from custom_components.bticino_c300x.camera_media import scoped_snapshot
+    from custom_components.bticino_c300x.config_snapshots import SnapshotOptions
+
+    black = _h264(400, 288, (0, 0, 0))
+    good = _h264(400, 288)
+    read = AsyncMock(side_effect=[(black, 7), (good, 7), (black, 7), (good, final_generation)])
+    wait = AsyncMock()
+    monkeypatch.setattr(scoped_snapshot, "asyncio", SimpleNamespace(sleep=wait, timeout=asyncio.timeout))
+
+    async def decode(func, *args):
+        return func(*args)
+
+    manager = SimpleNamespace(disk_job=decode, save=AsyncMock())
+    asyncio.run(scoped_snapshot.async_capture_scoped_snapshot(
+        manager, SimpleNamespace(async_scoped_video_snapshot=read), MediaOrigin(unit_id="20"),
+        SnapshotOptions(delay_seconds=1), lambda: True,
+    ))
+    assert [item.args[0] for item in wait.await_args_list] == [0.5, 1, 0.5]
+    assert read.await_count == 4
+    if final_generation == 7:
+        manager.save.assert_awaited_once()
+        image = Image.open(BytesIO(manager.save.await_args.args[0]))
+        assert image.getpixel((25, 25))[1] > 160
+    else:
+        manager.save.assert_not_called()
 
 
 @pytest.mark.parametrize("case", ["dimensions", "input_bytes", "not_idr", "twice", "truncated"])

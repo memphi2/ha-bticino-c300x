@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.1.0b4 - 2026-11-29
+
+- An outdoor unit's **Camera** now has the door sound in its live view,
+  listen only. Configured TVCC cameras offer the same sound track.
+- Outdoor unit and TVCC cameras show their last saved picture in Home
+  Assistant's own camera views too: area and dashboard tiles, picture
+  cards, the entity dialog and the station display's picture tiles.
+
 ## v3.1.0b3 - 2026-11-29
 
 - Use an outdoor unit's **Camera** for its live picture. Start it directly

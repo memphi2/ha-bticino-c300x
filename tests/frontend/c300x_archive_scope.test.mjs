@@ -117,6 +117,46 @@ test("idle station uses the authenticated station snapshot without exposing it t
   ]);
 });
 
+for (const status of [429, 403]) test("fixed preview only retries scoped transient busy: " + status, async t => {
+  const urls = [], previews = [];
+  const hass = {fetchWithAuth(url) {
+    urls.push(url);
+    if (urls.length === 1) return new Response("", {status, headers: {"Retry-After": "0"}});
+    if (url.includes(photo.id)) return new Response("jpeg", {headers: {"Content-Type": "image/jpeg"}});
+    return Response.json({scope: unit, items: [{...photo, at: Date.now()/1000}]});
+  }};
+  const still = new C300XStreamSnapshots({getHass: () => hass, showPreview: url => previews.push(url)});
+  t.after(() => still.dispose());
+  still.update({entryId: "station", scope: unit, attributes: {
+    stream_snapshots: true, snapshot_latest: "own-latest", snapshot_captured_at: Date.now()/1000,
+  }});
+  for (let i = 0; i < 20 && !previews.some(Boolean); i++) await tick();
+  const base = "/api/bticino_c300x/media-history/station";
+  const paths = status === 429 ? [base, base, base + "/" + photo.id] : [base];
+  assert.deepEqual(urls, paths.map(path => path + "?unit_id=21_2"));
+  assert.equal(previews.some(url => url.startsWith("blob:")), status === 429);
+});
+
+test("switching fixed cameras cancels a scheduled busy preview retry", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const urls = [];
+  const hass = {fetchWithAuth(url) {
+    urls.push(url);
+    return url.includes("unit_id") ? new Response("", {status: 429, headers: {"Retry-After": "2"}}) : list(unit);
+  }};
+  const still = new C300XStreamSnapshots({getHass: () => hass, showPreview() {}});
+  t.after(() => still.dispose());
+  const options = {entryId: "station", attributes: {
+    stream_snapshots: true, snapshot_latest: "own-latest", snapshot_captured_at: Date.now()/1000,
+  }};
+  still.update({...options, scope: unit});
+  await tick();
+  still.update({...options, scope: named});
+  t.mock.timers.tick(2000);
+  await tick();
+  assert.deepEqual(urls.map(url => url.split("?")[1]), ["unit_id=21_2", "source_id=tvcc_21_2"]);
+});
+
 test("station preview waits for the state of a newly saved photo before displaying it", async t => {
   const previews = [];
   const hass = {fetchWithAuth() {

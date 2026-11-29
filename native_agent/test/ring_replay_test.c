@@ -1627,6 +1627,33 @@ static void pending_unit_video(void) {
     close(fd);
 }
 
+static void pending_unit_repeat_press(void) {
+    char data[4096], id[32], repeated[32];
+    int retry;
+    atomic_store(&station_busy, 0);
+    bus("*8*1#1#4#20*11##");
+    bus("*8*9#1#4*20##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    call_id_of(data, id);
+
+    /* The original caller window has expired, but the ring itself is live. */
+    atomic_fetch_add(&clock_offset, 4 * C300X_CALLER_WAIT_MS);
+    bus("*8*1#1#4#21*11##");
+    wait_event("doorbell.pressed", 2, data, sizeof(data));
+    call_id_of(data, repeated);
+    assert(!strcmp(id, repeated));
+    atomic_fetch_add(&clock_offset, C300X_CALLER_WAIT_MS / 2);
+
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 409);
+    assert(strstr(data, "\"error\":\"call_unit_pending\""));
+    call_id_of(data, repeated);
+    assert(!strcmp(id, repeated));
+    const char *body = strstr(data, "\r\n\r\n");
+    assert(body != NULL && c300x_json_int_field_checked(body + 4, "retry_after_ms", &retry) == 1);
+    assert(retry > 1 && retry <= C300X_CALLER_WAIT_MS / 2);
+    assert(atomic_load(&ondemand_invites) == 0);
+}
+
 /* Call ids up to 32 characters are well formed: an unknown one is not
  * current (409); only an empty or longer one is a bad request (400). */
 static void call_id_lengths(void) {
@@ -2720,6 +2747,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_sip_change") == 0) scoped_live(4);
     else if (strcmp(argv[1], "camera_archive_reappears") == 0) camera_archive_reappears();
     else if (strcmp(argv[1], "pending_unit_video") == 0) pending_unit_video();
+    else if (strcmp(argv[1], "pending_unit_repeat_press") == 0) pending_unit_repeat_press();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();
     else if (strcmp(argv[1], "agent_answer_is_ha") == 0) agent_answer_is_ha();
     else if (strcmp(argv[1], "own_ring_answer_is_ha") == 0) own_ring_answer_is_ha();

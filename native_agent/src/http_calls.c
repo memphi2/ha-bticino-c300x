@@ -424,7 +424,7 @@ static const struct c300x_call *pending_call(const struct c300x_call_hub *hub, l
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
 
     return call != NULL && !call->view && call->unit[0] == '\0' && strcmp(call->attribution, "pending") == 0
-        && now - call->started_ms < C300X_CALLER_WAIT_MS ? call : NULL;
+        && now - call->press_ms < C300X_CALLER_WAIT_MS ? call : NULL;
 }
 
 /* "current": the current call's unit, else the default one; UNIT_PENDING
@@ -447,7 +447,7 @@ static int unit_index(struct c300x_call_hub *hub, const char *unit_id, long long
 static void send_unit_pending(int client_fd, const struct c300x_call_hub *hub, long long now)
 {
     const struct c300x_call *call = pending_call(hub, now);
-    long long wait = call != NULL ? call->started_ms + C300X_CALLER_WAIT_MS - now : 0;
+    long long wait = call != NULL ? call->press_ms + C300X_CALLER_WAIT_MS - now : 0;
     char body[160];
 
     snprintf(body, sizeof(body), "{\"ok\":false,\"error\":\"call_unit_pending\",\"call_id\":\"%s\",\"retry_after_ms\":%lld}\n",

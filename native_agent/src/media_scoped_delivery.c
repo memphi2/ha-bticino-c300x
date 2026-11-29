@@ -123,6 +123,31 @@ void scoped_video_candidate(media_bridge_t *b, unsigned long owner, unsigned lon
     }
 }
 
+void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
+                         const unsigned char *packet, size_t len) {
+    rtsp_send_target_t target = {.fd = -1};
+    pthread_mutex_lock(&b->mutex);
+    /* Never a shared client: those are not source-bound and get owner 0 audio. */
+    for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS && admitted(b, owner, generation); ++i) {
+        const rtsp_client_slot_t *s = &b->rtsp_clients[i];
+        if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
+        if (s->played && s->scoped_audio && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
+            c300x_rtsp_writer_retain(s->writer);
+            target.writer = s->writer;
+            target.transport_tcp = true;
+            target.channel = s->audio_interleaved_channel;
+            target.slot = (int)i;
+            target.video_id = s->video_id;
+        }
+        break;
+    }
+    pthread_mutex_unlock(&b->mutex);
+    if (target.fd >= 0) {
+        c300x_rtsp_send_targets(&target, 1, packet, len);
+        c300x_video_bridge_rtp_packet(b->video);
+    }
+}
+
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len) {
     scoped_video_candidate(b, owner, generation, packet, len, false, true);

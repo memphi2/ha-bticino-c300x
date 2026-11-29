@@ -88,7 +88,7 @@ int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __re
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
-static atomic_int ring_video_port, local_high_port, local_high_detached;
+static atomic_int ring_video_port, local_high_port, local_high_detached, ondemand_audio_port;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -105,6 +105,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
             atomic_store(&talkback_port, bound_port(fd));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 16718)
             atomic_store(&ring_video_port, bound_port(fd));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 26986)
+            atomic_store(&ondemand_audio_port, bound_port(fd));
         return result;
     }
     return __real_bind(fd, address, length);
@@ -286,7 +288,8 @@ static void check_scoped_offer(const char *request) {
     assert(strstr(a+1, attr) == v && !strstr(v+1, attr));
     assert(strcspn(a+strlen(suite), "\r\n") == 40 && strcspn(v+strlen(suite), "\r\n") == 40);
 }
-static void send_video_payload(int port, int pt, unsigned ts, const unsigned char *payload, size_t size, bool wrong_key) {
+static void send_rtp(int port, int pt, unsigned ts, const unsigned char *payload, size_t size, bool wrong_key,
+                     int station) {
     static atomic_uint seq;
     unsigned number = atomic_fetch_add(&seq, 1) + 1;
     unsigned char packet[128] = {0x80, (unsigned char)(0x80|pt), number>>8, number,
@@ -303,19 +306,23 @@ static void send_video_payload(int port, int pt, unsigned ts, const unsigned cha
         int (*protect)(void *, void *, int *) = __real_dlsym(lib, "srtp_protect");
         int (*destroy)(void *) = __real_dlsym(lib, "srtp_dealloc");
         unsigned char key[30];
-        memset(key, wrong_key ? 'A' : atomic_load(&station_key), sizeof(key));
+        memset(key, wrong_key ? 'A' : station, sizeof(key));
         void *sender = NULL;
         c300x_srtp_policy_t policy = {.ssrc.type=3, .key=key, .window_size=128};
         rtp(&policy.rtp);
         rtcp(&policy.rtcp);
         assert(!create(&sender, &policy) && !protect(sender, packet, &len) && !destroy(sender));
-        if (wrong_key && atomic_load(&station_key) == 'A') packet[len-1] ^= 1;
+        if (wrong_key && station == 'A') packet[len-1] ^= 1;
         __real_dlclose(lib);
     }
     struct sockaddr_in to = {.sin_family=AF_INET, .sin_port=htons(port), .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     assert(sendto(fd, packet, len, 0, (struct sockaddr *)&to, sizeof(to)) == len);
     close(fd);
+}
+
+static void send_video_payload(int port, int pt, unsigned ts, const unsigned char *payload, size_t size, bool wrong_key) {
+    send_rtp(port, pt, ts, payload, size, wrong_key, atomic_load(&station_key));
 }
 
 static void send_video(int port, int pt, unsigned char value) {
@@ -577,15 +584,17 @@ static void bus(const char *frame) {
 
 static uint16_t rtsp_port;
 
+static char rtsp_response[8192];
 static int rtsp_request(int fd, const char *method, const char *path, const char *headers) {
-    char message[1024], response[8192];
+    char message[1024], *response = rtsp_response;
+    const size_t response_size = sizeof(rtsp_response);
     static int cseq;
     int length = snprintf(message, sizeof(message), "%s rtsp://127.0.0.1:%u%s RTSP/1.0\r\nCSeq: %d\r\n%s\r\n",
                           method, rtsp_port, path, ++cseq, headers);
     if (c300x_media_sip_send_all(fd, message, (size_t)length) <= 0) return -1;
     size_t used = 0;
     for (;;) {
-        ssize_t n = recv(fd, response + used, sizeof(response) - used - 1, 0);
+        ssize_t n = recv(fd, response + used, response_size - used - 1, 0);
         if (n <= 0) return -1;
         used += (size_t)n;
         response[used] = '\0';
@@ -2543,6 +2552,70 @@ static void scoped_live(int named) {
     }
 }
 
+/* The fixed view carries its own dialog's door audio, listen only: no
+ * backchannel track, and a client without the audio track gets none. */
+static void wait_disconnects(int count) {
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&disconnected) < count) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(1000);
+    }
+}
+
+static void send_audio(unsigned char value) {
+    unsigned char payload[40];
+    memset(payload, value, sizeof(payload));
+    send_rtp(atomic_load(&ondemand_audio_port), 0, 1, payload, sizeof(payload), false, 'A');
+}
+
+static void scoped_audio(void) {
+    const char *path = "/outdoor-units/20/video";
+    char track[128];
+    atomic_store(&station_busy, 0);
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+    const char *audio = strstr(rtsp_response, "\r\nm=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n");
+    const char *video = strstr(rtsp_response, "\r\nm=video 0 RTP/AVP 96\r\n");
+    assert(audio && video && audio < video);
+    assert(!strstr(rtsp_response, "sendonly") && !strstr(rtsp_response, "streamid=2"));
+    snprintf(track, sizeof(track), "%s/streamid=0", path); /* SDP order, as go2rtc sets up. */
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(strstr(rtsp_response, "interleaved=0-1\r\n"));
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+    send_audio(0x5a);
+    unsigned char frame[4 + 12 + 40];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[1] == 0 && frame[2] == 0 && frame[3] == 12 + 40);
+    assert(frame[4] == 0x80 && (frame[5] & 0x7f) == 0);
+    for (size_t i = 16; i < sizeof(frame); ++i) assert(frame[i] == 0x5a);
+    send_video(atomic_load(&scoped_port), 98, 0x21);
+    expect_video(fd, 0x21);
+    close(fd);
+    wait_byes(1);
+    wait_disconnects(1);
+    /* Each refused SETUP ends its connection: overlapping channels, the backchannel id. */
+    for (int refused = 0; refused < 2; ++refused) {
+        fd = scoped_open(path);
+        snprintf(track, sizeof(track), "%s/streamid=%d", path, refused ? 2 : 0);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=5-6\r\n")
+               == (refused ? 404 : 461));
+        close(fd);
+        wait_disconnects(refused + 2);
+    }
+
+    fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+    send_audio(0x5b);
+    send_video(atomic_load(&scoped_port), 98, 0x22);
+    expect_video(fd, 0x22);
+    close(fd);
+    wait_byes(2);
+}
+
 static void scoped_snapshot(bool tvcc) {
     const char *stream = tvcc ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
     const char *other = "/api/v1/outdoor-units/20/video/snapshot";
@@ -2801,6 +2874,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);

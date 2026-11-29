@@ -9,7 +9,7 @@
 struct c300x_scoped_view {
     unsigned long owner, generation;
     char path[80], target[C300X_MEDIA_TARGET_LEN], unit_dial[C300X_MEDIA_DEVADDR_LEN];
-    int setup, playing, channel;
+    int setup, playing, channel, audio_channel; /* setup: 1 video, 2 audio track. */
 };
 
 /* The namespace is reserved even for invalid or nonexistent sources. */
@@ -24,4 +24,8 @@ int c300x_scoped_request(struct c300x_scoped_view *view, media_bridge_t *bridge,
                          struct c300x_rtsp_writer *writer, int fd, const char *method,
                          const char *uri, const char *cseq, const char *transport,
                          int (*play)(struct c300x_scoped_view *, int, char *));
+/* After a successful PLAY: deliver to this connection's slot on the channels
+ * it set up. False when the slot or the session was revoked meanwhile. */
+bool c300x_scoped_mark_played(const struct c300x_scoped_view *view, media_bridge_t *bridge,
+                              int slot_index, int fd);
 #endif

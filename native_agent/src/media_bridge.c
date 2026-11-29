@@ -1654,7 +1654,9 @@ static bool forward_rtsp_audio_pcmu_payload(
     const unsigned char *source_packet,
     const unsigned char *payload,
     size_t payload_len,
-    bool marker
+    bool marker,
+    unsigned long owner,
+    unsigned long generation
 ) {
     unsigned char out[12 + RTSP_AUDIO_FRAME_SAMPLES];
     size_t offset = 0;
@@ -1689,19 +1691,23 @@ static bool forward_rtsp_audio_pcmu_payload(
         store_be32(out + 4, timestamp);
         memcpy(out + 8, source_packet + 8, 4);
         memcpy(out + 12, payload + offset, take);
-        forward_rtsp_packet(bridge, out, (int)(12 + take), true);
+        if (owner) scoped_audio_packet(bridge, owner, generation, out, 12 + take);
+        else forward_rtsp_packet(bridge, out, (int)(12 + take), true);
         offset += take;
     }
     return true;
 }
 
 /* Every codec leaves as PCMU with the door level and fine adjustment
- * applied once, before the fan-out; door_level false for calls with the home. */
+ * applied once, before the fan-out; door_level false for calls with the home.
+ * Owner 0 fans out to the shared clients, else only to that scoped view. */
 static bool forward_rtsp_audio_pcmu_packet(
     media_bridge_t *bridge,
     const unsigned char *packet,
     int packet_len,
-    bool door_level
+    bool door_level,
+    unsigned long owner,
+    unsigned long generation
 ) {
     unsigned char payload_type;
     size_t payload_offset;
@@ -1719,7 +1725,7 @@ static bool forward_rtsp_audio_pcmu_packet(
     payload_len = (size_t)packet_len - payload_offset;
     marker = (packet[1] & 0x80) != 0;
     if (payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE && !door_level) {
-        return forward_rtsp_audio_pcmu_payload(bridge, packet, packet + payload_offset, payload_len, marker);
+        return forward_rtsp_audio_pcmu_payload(bridge, packet, packet + payload_offset, payload_len, marker, owner, generation);
     }
     if (payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE || payload_type == RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE) {
         while (offset < payload_len) {
@@ -1741,7 +1747,9 @@ static bool forward_rtsp_audio_pcmu_packet(
                 packet,
                 pcmu_payload,
                 take,
-                offset + take >= payload_len && marker
+                offset + take >= payload_len && marker,
+                owner,
+                generation
             )) {
                 return false;
             }
@@ -1761,7 +1769,9 @@ static bool forward_rtsp_audio_pcmu_packet(
         packet,
         pcmu_payload,
         sizeof(pcmu_payload),
-        marker
+        marker,
+        owner,
+        generation
     );
 }
 
@@ -1790,12 +1800,7 @@ static void drain_ring_srtp_socket(
             : api->srtp_unprotect(session, packet, &packet_len) == 0;
         if (ok && !rtcp) {
             if (audio) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    true
-                );
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, 0, 0);
                 from_len = sizeof(from);
                 continue;
             }
@@ -3165,7 +3170,7 @@ static void drain_ondemand_media_socket(
             : api->srtp_unprotect(session, packet, &packet_len) == 0;
         if (ok && !rtcp) {
             if (audio) {
-                if (!owner) (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true);
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, owner, generation);
                 from_len = sizeof(from);
                 continue;
             }
@@ -3876,12 +3881,7 @@ static void drain_home_call_srtp_socket(
             }
             pthread_mutex_unlock(&bridge->mutex);
             if (!rtcp) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    false
-                );
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, false, 0, 0);
             }
         }
         from_len = sizeof(from);
@@ -4522,12 +4522,7 @@ static void drain_relay_audio_packet(media_bridge_t *bridge, int audio_rtp_fd) {
     if (n <= 0) {
         return;
     }
-    (void)forward_rtsp_audio_pcmu_packet(
-        bridge,
-        packet,
-        (int)n,
-        true
-    );
+    (void)forward_rtsp_audio_pcmu_packet(bridge, packet, (int)n, true, 0, 0);
 }
 
 static void *rtp_relay_thread(void *arg) {
@@ -5573,16 +5568,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         if (scoped.owner) {
             if (!scoped_play_request) rtsp_note_request(&g_bridge, method);
             if (!c300x_scoped_request(&scoped, &g_bridge, writer, fd, method, uri, cseq, transport, scoped_play)) break;
-            if (scoped.playing && !playing) {
-                pthread_mutex_lock(&g_bridge.mutex);
-                rtsp_client_slot_t *s = rtsp_client_slot_for_fd_locked(&g_bridge, slot_index, fd);
-                if (s && !s->parked && scoped.owner == g_bridge.scoped_owner && scoped.generation == g_bridge.media_generation) {
-                    s->video_interleaved_channel = scoped.channel;
-                    s->played = playing = true;
-                }
-                pthread_mutex_unlock(&g_bridge.mutex);
-                if (!playing) break;
-            }
+            if (scoped.playing && !playing && !(playing = c300x_scoped_mark_played(&scoped, &g_bridge, slot_index, fd)))
+                break;
             continue;
         }
         bool recorder = strstr(uri, "/doorbell-recorder") != NULL;

@@ -180,6 +180,9 @@ void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
                          unsigned char *packet, int len);
 void scoped_video_candidate(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                             unsigned char *packet, int len, bool local_high, bool output);
+/* One PCMU packet of this scoped dialog, only to the played slot of that view. */
+void scoped_audio_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
+                         const unsigned char *packet, size_t len);
 void revoke_scoped_locked(media_bridge_t *bridge);
 unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation,
                                        bool *unattributed);

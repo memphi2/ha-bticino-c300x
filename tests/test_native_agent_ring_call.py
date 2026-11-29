@@ -480,7 +480,7 @@ def test_native_agent_home_call_tracks_flexisip_rtp_proxy_without_video_mode() -
     assert "start_talkback_proxy(bridge)" in home_call_thread
     assert "home_call_talkback_recent_locked(bridge, now)" in home_call_thread
     # Calls with the home keep their level: no door level or fine adjustment.
-    assert "packet_len,\n                    false\n" in drain_home_call_body
+    assert "forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, false, 0, 0);" in drain_home_call_body
     assert "MEDIA_AUDIO_PAYLOAD_TYPE" in home_call_talkback_body
     assert "bridge->home_call_target_audio_port" in home_call_talkback_body
     assert "bridge->home_call_last_talkback_ms = c300x_monotonic_ms();" in home_call_talkback_body

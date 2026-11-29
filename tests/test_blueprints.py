@@ -170,8 +170,13 @@ def test_doorbell_blueprints_trigger_on_a_doorbell_event_entity() -> None:
         assert variables["entry_id"] == "{{ config_entry_id(doorbell_event) or '' }}"
         if "capture" not in filename:
             assert variables["camera_entity"] == "{{ state_attr(doorbell_event, 'camera_entity_id') or '' }}"
+        condition = "entry_id not in ['', none] and call_id not in ['', none]"
+        if "capture" in filename:
+            condition += " and press_seq | int(0) > 0"
+            assert "trigger.to_state.attributes.press_seq" in variables["press_seq"]
+            assert data["action"][0]["data"]["press_seq"] == "{{ press_seq | int(0) }}"
         assert data["condition"][0] == {
-            "condition": "template", "value_template": "{{ entry_id not in ['', none] and call_id not in ['', none] }}",
+            "condition": "template", "value_template": "{{ " + condition + " }}",
         }, filename
         assert "event_camera_entity" not in str(data), filename
         assert "bticino_c300x_agent_event_received" not in str(data["trigger"]), filename
@@ -204,8 +209,12 @@ def test_doorbell_blueprint_condition_needs_a_station_and_a_call(tmp_path: Path,
                 ("01JENTRY", "0badc0de-7", True), ("", "0badc0de-7", False),
                 ("01JENTRY", "", False), (None, "0badc0de-7", False), ("01JENTRY", None, False),
             ):
-                variables = {"entry_id": entry_id, "call_id": call_id}
+                variables = {"entry_id": entry_id, "call_id": call_id, "press_seq": 1}
                 assert async_template(hass, template, variables, trace_result=False) is expected, variables
+            if "capture" in filename:
+                assert not async_template(hass, template, {
+                    "entry_id": "01JENTRY", "call_id": "0badc0de-7", "press_seq": 0,
+                }, trace_result=False)
         finally:
             await hass.async_stop(force=True)
 
@@ -772,7 +781,7 @@ def test_doorbell_blueprint_runs_for_a_ring_not_for_a_reload(tmp_path: Path, fil
             async def action(run_variables: dict[str, Any], context: Any = None) -> None:
                 triggered.append(run_variables["trigger"])
 
-            hass.states.async_set(entity_id, ring_1, {"call_id": "0badc0de-1"})
+            hass.states.async_set(entity_id, ring_1, {"call_id": "0badc0de-1", "press_seq": 1})
             remove = await async_initialize_triggers(
                 hass, await async_validate_trigger_config(hass, trigger), action,
                 "automation", "doorbell", lambda *args, **kwargs: None,
@@ -783,7 +792,7 @@ def test_doorbell_blueprint_runs_for_a_ring_not_for_a_reload(tmp_path: Path, fil
                     if value is None:
                         hass.states.async_remove(entity_id)
                     else:
-                        hass.states.async_set(entity_id, value, {"call_id": "0badc0de-2"})
+                        hass.states.async_set(entity_id, value, {"call_id": "0badc0de-2", "press_seq": 2})
                     await hass.async_block_till_done()
 
             def runs() -> list[str]:

@@ -169,14 +169,13 @@ def test_scoped_jpeg_decodes_real_annex_b_and_preserves_aspect_ratio():
     assert all(abs(a - b) < 6 for a, b in zip(image.getpixel((80, 30)), (25, 180, 70), strict=True))
 
 
-def test_stock_c300x_outdoor_still_uses_display_aspect_but_other_sources_do_not():
+def test_outdoor_still_preserves_native_aspect_without_upscaling():
     from custom_components.bticino_c300x.camera_media.scoped_snapshot import scoped_jpeg
 
     stock = _h264(400, 288)
     assert Image.open(BytesIO(scoped_jpeg(stock, (800, 480), None))).size == (400, 288)
-    assert Image.open(BytesIO(scoped_jpeg(stock, (800, 480), None, True))).size == (800, 480)
     wide = _h264(640, 384)
-    assert Image.open(BytesIO(scoped_jpeg(wide, (800, 480), None, True))).size == (640, 384)
+    assert Image.open(BytesIO(scoped_jpeg(wide, (800, 480), None))).size == (640, 384)
     # A dark frame is not itself a blank frame.
     assert scoped_jpeg(_h264(400, 288, (12, 12, 12)), (800, 480), None)
 
@@ -205,6 +204,7 @@ def test_empty_first_and_delayed_frame_do_not_replace_the_outdoor_still(monkeypa
     if final_generation == 7:
         manager.save.assert_awaited_once()
         image = Image.open(BytesIO(manager.save.await_args.args[0]))
+        assert image.size == (400, 288)
         assert image.getpixel((25, 25))[1] > 160
     else:
         manager.save.assert_not_called()

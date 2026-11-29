@@ -22,7 +22,6 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from webrtc_models import RTCIceCandidateInit
 
-from ..capabilities import entry_maintenance_action_is_advertised
 from ..config_snapshots import snapshot_options
 from ..const import DOMAIN
 from ..media_history_scoped import Scope
@@ -220,11 +219,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
 
         if current():
             offer.snapshot = entry.async_create_background_task(
-                self.hass, async_capture_scoped_snapshot(
-                    manager, api, origin, snapshot_options(entry), current,
-                    stock_outdoor_aspect=scope.key == "unit_id"
-                    and entry_maintenance_action_is_advertised(entry, "camera_quality_low"),
-                ),
+                self.hass, async_capture_scoped_snapshot(manager, api, origin, snapshot_options(entry), current),
                 f"scoped_snapshot_{entry.entry_id}", eager_start=False,
             )
 

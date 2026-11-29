@@ -341,9 +341,9 @@ JPEGs. It does not open a separate stream to take a picture.
 
 The configured delay starts when the first usable frame is ready. An empty
 video frame does not replace the outdoor camera's saved picture. A short
-call or an audio-only entrance may leave no image. On a C300X with separate
-High and Low controls, a stock 400×288 outdoor picture is saved in the
-display's 5:3 shape; the original stream is not changed.
+call or an audio-only entrance may leave no image. Outdoor stills keep
+the aspect ratio of the Low stream. For 5:3 in both the fixed live view
+and the still, choose a 5:3 size in **Camera quality (Low)** when offered.
 
 The card's photo and clip history is limited to the camera it can identify.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.

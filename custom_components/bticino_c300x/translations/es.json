@@ -2063,7 +2063,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Evento de llamada y abrepuertas en la placa exterior predeterminada",
-      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre la placa exterior predeterminada en Home Assistant.\n2. Revisa tus automatizaciones y blueprints. Si hace falta, vuelve a seleccionar el evento de llamada de la placa. Consulta la [guía de migración a 3.1](https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md) para sustituir filtros de eventos y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
+      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre la placa exterior predeterminada en Home Assistant.\n2. Revisa tus automatizaciones y blueprints. Si hace falta, vuelve a seleccionar el evento de llamada de la placa. Consulta la guía de migración a 3.1 para sustituir filtros de eventos y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
     }
   },
   "selector": {

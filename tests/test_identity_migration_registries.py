@@ -203,6 +203,10 @@ def test_only_an_entry_from_before_3_1_gets_the_breaking_change_repair(tmp_path:
                 assert er.async_get(hass).async_get(camera).unique_id == f"c300x-00000000000{version}_doorbell_camera"
                 issue = issues.async_get_issue(DOMAIN, repair_issue_id(OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE, entry.entry_id))
                 assert (issue is not None) is repaired, version
+                if issue is not None:
+                    assert issue.learn_more_url == (
+                        "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md"
+                    )
         finally:
             await hass.async_stop(force=True)
 

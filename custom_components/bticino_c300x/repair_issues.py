@@ -69,6 +69,7 @@ MEDIA_WATCHDOG_TIMEOUT_ISSUE = "media_watchdog_timeout"
 # 3.1.0 moved the doorbell entities to outdoor unit devices and removed
 # services; what users must redo, shown once until dismissed.
 OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE = "outdoor_units_breaking_change"
+_MIGRATION_GUIDE_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md"
 ALL_REPAIR_ISSUES = frozenset(
     {
         INVALID_ACTION_MAP_ISSUE,
@@ -186,6 +187,7 @@ def async_create_breaking_change_issue(
         OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE,
         severity=ir.IssueSeverity.WARNING,
         is_persistent=True,
+        learn_more_url=_MIGRATION_GUIDE_URL,
     )
 
 
@@ -703,6 +705,7 @@ def _create_issue(
     is_persistent: bool = False,
     translation_key: str | None = None,
     placeholders: dict[str, str] | None = None,
+    learn_more_url: str | None = None,
 ) -> None:
     translation_placeholders = {
         "entry_title": str(getattr(entry, "title", "") or entry.entry_id),
@@ -718,6 +721,7 @@ def _create_issue(
         is_fixable=is_fixable,
         is_persistent=is_persistent,
         severity=severity,
+        learn_more_url=learn_more_url,
         translation_key=translation_key or issue_type,
         translation_placeholders=translation_placeholders,
         data={"entry_id": entry.entry_id, "issue_type": issue_type},

@@ -953,7 +953,6 @@ def test_the_busy_station_message_is_plain_in_every_language() -> None:
 
 
 _MIGRATION_GUIDE = "docs/migrate-to-3.1.md"
-_MIGRATION_GUIDE_URL = f"https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/{_MIGRATION_GUIDE}"
 _MIGRATION_PRESERVES = {
     "strings": "These three entities keep their IDs and history.",
     "en": "These three entities keep their IDs and history.",
@@ -983,7 +982,7 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
         assert _MIGRATION_PRESERVES[path.stem] in intro, path.name
         assert re.findall(r"(?m)^(\d+)\. ", steps) == ["1", "2", "3"], path.name
         assert len(text.split()) < 100, path.name
-        assert re.findall(r"\[[^\]]+\]\((https://[^)]+)\)", text) == [_MIGRATION_GUIDE_URL], path.name
+        assert not re.search(r"https?://|\]\(", text), path.name
         assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
     german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
     assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"

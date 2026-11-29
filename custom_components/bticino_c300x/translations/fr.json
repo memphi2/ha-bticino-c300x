@@ -2063,7 +2063,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Événement de sonnette et ouverture de porte sur le poste extérieur par défaut",
-      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez le poste extérieur par défaut dans Home Assistant.\n2. Vérifiez vos automatisations et blueprints. Au besoin, sélectionnez de nouveau son événement de sonnette. Le [guide de migration vers la version 3.1](https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md) explique comment remplacer les anciens filtres d’événements et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
+      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez le poste extérieur par défaut dans Home Assistant.\n2. Vérifiez vos automatisations et blueprints. Au besoin, sélectionnez de nouveau son événement de sonnette. Le guide de migration vers la version 3.1 explique comment remplacer les anciens filtres d’événements et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
     }
   },
   "selector": {

@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour la vidéo de la sonnette, les caméras extérieures fixes et l’application Door Entry.\n\n**Réglage conseillé:** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
+        "description": "Pour la vidéo de la sonnette, les caméras extérieures fixes et l’application Door Entry.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",

@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Video quality",
-        "description": "Saved → recommended for this station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nThe app also uses Low. Select what to save. Changes take effect after the next station restart.",
+        "description": "Saved → recommended for this station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nThe app also uses Low. Select what to save. Restart the station after setup to apply changes (about 1 minute).",
         "data": {
           "use_recommended_high": "Save recommended High settings",
           "use_recommended_low": "Save recommended Low settings"
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Camera quality (High)",
-        "description": "For the station camera when opened manually with High selected.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For the station camera when opened manually with High selected.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For HA SIP views without High enabled. The app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For HA SIP views without High enabled. The app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -945,7 +945,7 @@
       },
       "camera_quality": {
         "title": "Camera quality",
-        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -1410,7 +1410,7 @@
       "camera_quality_failed": "The {model} did not save the values. Check the connection and try again.",
       "camera_quality_unsupported": "This {model} does not offer the camera quality setting.",
       "camera_quality_out_of_range": "Outside what the device takes for this stream; only the value saved on the device may stay as it is.",
-      "camera_quality_restart_pending": "Saved, but the device did not restart. It uses the new values after its next restart.",
+      "camera_quality_restart_pending": "Saved, but the device did not restart. Restart the station to apply the new values (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",
       "tts_language_unsupported": "The engine cannot speak this language."
     }

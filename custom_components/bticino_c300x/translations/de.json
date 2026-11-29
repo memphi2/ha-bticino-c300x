@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Videoqualität",
-        "description": "Gespeichert → empfohlen für diese Station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nDie App nutzt ebenfalls Low. Wähle, was gespeichert wird. Änderungen gelten ab dem nächsten Neustart der Station.",
+        "description": "Gespeichert → empfohlen für diese Station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nDie App nutzt ebenfalls Low. Wähle, was gespeichert wird. Starte die Station nach der Einrichtung neu, um Änderungen zu übernehmen (etwa 1 Minute).",
         "data": {
           "use_recommended_high": "Empfohlene High-Werte speichern",
           "use_recommended_low": "Empfohlene Low-Werte speichern"
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
-        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -945,7 +945,7 @@
       },
       "camera_quality": {
         "title": "Kameraqualität",
-        "description": "Gilt für den Hauptstream dieses Geräts.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Gilt für den Hauptstream dieses Geräts.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -1410,7 +1410,7 @@
       "camera_quality_failed": "Die {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
       "camera_quality_unsupported": "Diese {model} bietet die Einstellung der Kameraqualität nicht an.",
       "camera_quality_out_of_range": "Außerhalb dessen, was das Gerät für diesen Stream annimmt; nur der auf dem Gerät gespeicherte Wert darf so bleiben.",
-      "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Es nutzt die neuen Werte nach seinem nächsten Neustart.",
+      "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Starte die Station neu, um die neuen Werte zu übernehmen (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
       "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen."
     }

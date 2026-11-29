@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Qualità video",
-        "description": "Salvato → consigliato per questa stazione.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nAnche l’app usa il flusso Low. Seleziona cosa salvare. Le modifiche si applicano al prossimo riavvio della stazione.",
+        "description": "Salvato → consigliato per questa stazione.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nAnche l’app usa il flusso Low. Seleziona cosa salvare. Riavvia la stazione al termine della configurazione per applicare le modifiche (circa 1 minuto).",
         "data": {
           "use_recommended_high": "Salva i valori High consigliati",
           "use_recommended_low": "Salva i valori Low consigliati"
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Qualità della telecamera (High)",
-        "description": "Per la telecamera della stazione avviata manualmente con High selezionato.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Per la telecamera della stazione avviata manualmente con High selezionato.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per le viste SIP di HA senza video High. Anche l’app usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Per le viste SIP di HA senza video High. Anche l’app usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -945,7 +945,7 @@
       },
       "camera_quality": {
         "title": "Qualità della telecamera",
-        "description": "Regola il flusso principale di questo dispositivo.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Regola il flusso principale di questo dispositivo.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -1410,7 +1410,7 @@
       "camera_quality_failed": "Il {model} non ha salvato i valori. Controlla la connessione e riprova.",
       "camera_quality_unsupported": "Questo {model} non offre l'impostazione della qualità della telecamera.",
       "camera_quality_out_of_range": "Fuori da ciò che il dispositivo accetta per questo flusso; solo il valore salvato sul dispositivo può restare così.",
-      "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Usa i nuovi valori dopo il suo prossimo riavvio.",
+      "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Riavvia la stazione per applicare i nuovi valori (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",
       "tts_language_unsupported": "Il motore non sa parlare questa lingua."
     }

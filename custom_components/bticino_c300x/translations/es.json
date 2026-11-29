@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Calidad de vídeo",
-        "description": "Guardado → recomendado para esta estación.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nLa app también usa Low. Selecciona qué guardar. Los cambios se aplican tras el próximo reinicio de la estación.",
+        "description": "Guardado → recomendado para esta estación.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nLa app también usa Low. Selecciona qué guardar. Reinicia la estación tras la configuración para aplicar los cambios (aproximadamente 1 minuto).",
         "data": {
           "use_recommended_high": "Guardar los valores High recomendados",
           "use_recommended_low": "Guardar los valores Low recomendados"
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Calidad de la cámara (High)",
-        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Recomendado:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Recomendado:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Para las vistas SIP de HA sin vídeo High. La app también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Para las vistas SIP de HA sin vídeo High. La app también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -945,7 +945,7 @@
       },
       "camera_quality": {
         "title": "Calidad de la cámara",
-        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -1410,7 +1410,7 @@
       "camera_quality_failed": "El {model} no ha guardado los valores. Comprueba la conexión e inténtalo de nuevo.",
       "camera_quality_unsupported": "Este {model} no ofrece el ajuste de calidad de la cámara.",
       "camera_quality_out_of_range": "Fuera de lo que el dispositivo admite para esta transmisión; solo el valor guardado en el dispositivo puede quedarse como está.",
-      "camera_quality_restart_pending": "Guardado, pero el dispositivo no se ha reiniciado. Usará los valores nuevos tras su próximo reinicio.",
+      "camera_quality_restart_pending": "Guardado, pero el dispositivo no se ha reiniciado. Reinicia la estación para aplicar los valores nuevos (aproximadamente 1 minuto).",
       "tts_engine_missing": "Esta entidad de texto a voz no existe.",
       "tts_language_unsupported": "El motor no puede hablar este idioma."
     }

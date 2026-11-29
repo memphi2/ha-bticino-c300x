@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=7d1f21d84679f004";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=7d1f21d84679f004";
-import { mediaLocalize } from "./c300x-media-translations.js?v=7d1f21d84679f004";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=7d1f21d84679f004";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=7d1f21d84679f004";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=551311d6fdba08ff";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=551311d6fdba08ff";
+import { mediaLocalize } from "./c300x-media-translations.js?v=551311d6fdba08ff";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=551311d6fdba08ff";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=551311d6fdba08ff";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -77,7 +77,6 @@ export function sourceView(card) {
     const picture = route ? card._snapshotUrl || "" : "";
     const action = unitAction(card, route);
     return {role, title: typeof card._config.name === "string" ? card._config.name : outdoor?.name || route?.title || card._label("unavailable"),
-      address:outdoor?.address,
       picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable", action};
   }
   const entity = card._cameraEntity();

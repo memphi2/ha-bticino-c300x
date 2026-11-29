@@ -78,6 +78,11 @@ Home Assistant creates no entities for these.
 These are selectable limits, not a guarantee that the maximum resolution,
 bit rate and frame rate can all be reached at the same time.
 
+With **Save images** enabled, an open fixed-entrance or TVCC WebRTC view can
+save a still for that camera when a complete frame is available. It does not
+start another stream. The camera shows its own saved stills; there is no
+separate Last Visitor entity.
+
 ## Sound
 
 **Ringer volume** (`0` to `10`) sets the station's ringtone level, not

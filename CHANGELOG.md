@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.1.0b2 - 2026-11-28
+## v3.1.0b2 - 2026-11-29
 
 - Use the separate **Floor bell** event for the push button at the apartment
   door on supported stations, independently of calls from outdoor entrances.
@@ -16,13 +16,16 @@
   For a fixed view, open **Camera** on the outdoor unit. Stations that
   support entrance-specific video offer this choice even with one entrance.
   Configured VDE/TVCC cameras can also have their own views.
+- Saved previews appear on the camera itself, not on a separate **Last
+  Visitor** entity. An outdoor unit or TVCC can save a still from its own
+  open WebRTC view, without starting another stream.
 - Choose a device directly for an entrance, standalone camera, intercom or
   actuator card. Repairs can add missing cards when more equipment appears.
   A device card offers only that device's controls.
 - Find live video, sound, camera quality and visitor snapshots together in
   **Video and audio**. On C300X firmware 1.7.19 and 2.0.2, set resolution,
-  bit rate and frame rate separately for High and Low. Low also applies
-  to the Door Entry app.
+  bit rate and frame rate separately for High and Low. The forms show
+  factory, recommended and active values. Low also applies to the Door Entry app.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
   manual functions and the stair light address are shown separately. With

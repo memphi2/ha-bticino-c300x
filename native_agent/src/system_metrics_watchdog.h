@@ -15,9 +15,8 @@ struct system_metrics_sample {
     int sample_interval_seconds;
     int heartbeat_seconds;
     long cpu_count;
-    unsigned long long cpu_total_jiffies;
     unsigned long long cpu_idle_jiffies;
-    int has_cpu_jiffies;
+    int has_cpu_idle;
     int has_cpu_usage;
     double cpu_usage_percent;
     double load_1m;

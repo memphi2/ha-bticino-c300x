@@ -54,7 +54,7 @@ def test_setup_routes_through_both_video_profiles_without_implicit_writes(monkey
             "high_saved": "688×480 · 43:30 · 800 kbit/s · 15 fps",
             "high_recommended": "960×576 · 5:3 · 800 kbit/s · 15 fps",
             "low_saved": "400×288 · 25:18 · 180 kbit/s · 10 fps",
-            "low_recommended": "640×384 · 5:3 · 800 kbit/s · 15 fps",
+            "low_recommended": "640×384 · 5:3 · 180 kbit/s · 10 fps",
         }
         assert await flow.async_step_user_video_quality(form["data_schema"]({})) == {
             "step_id": "user_visitor_snapshot",
@@ -100,3 +100,26 @@ def test_quality_and_snapshot_steps_are_skipped_when_video_is_disabled(monkeypat
     result = asyncio.run(flow.async_step_user_features({"video_enabled": False}))
     assert result["step_id"] == "user_device_activations"
     api.assert_not_awaited()
+
+
+@pytest.mark.parametrize(("secondary", "size"), [(False, "400x288"), (True, "640x384")])
+def test_setup_saves_the_same_c300x_low_quality_as_options(monkeypatch, secondary, size):
+    flow = wizard(monkeypatch, dual=secondary)
+    calls = []
+
+    async def station(self, *, low=False, **kwargs):
+        if kwargs:
+            calls.append((low, kwargs))
+        if secondary and not low:
+            return quality("high", "960x576", ["960x576"], 800, 15)
+        return quality("low", "400x288", ["400x288", "640x384"], 1100, 24)
+
+    monkeypatch.setattr(C300XAgentApi, "async_camera_quality", station)
+
+    async def exercise():
+        form = await flow.async_step_user_features({"video_enabled": True})
+        assert "180 kbit/s · 10 fps" in form["description_placeholders"]["low_recommended"]
+        return await flow.async_step_user_video_quality({"use_recommended_low": True})
+
+    assert asyncio.run(exercise())["step_id"] == "user_visitor_snapshot"
+    assert calls == [(secondary, {"size": size, "bitrate_kbps": 180, "fps": 10, "reboot": False})]

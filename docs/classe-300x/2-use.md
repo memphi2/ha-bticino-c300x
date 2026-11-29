@@ -275,7 +275,7 @@ Recommended starting values:
 | Setting | Picture size | Bit rate | Frame rate |
 | --- | --- | --- | --- |
 | **Camera quality (High)** | 960x576 (5:3) when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
-| **Camera quality (Low)** | 640x384 (5:3) | 800 kbit/s | 15 fps |
+| **Camera quality (Low)** | 640x384 (5:3) | 180 kbit/s | 10 fps |
 | **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
 
 **Active** shows the stream settings in effect; the fields show the saved

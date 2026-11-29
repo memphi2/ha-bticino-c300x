@@ -10,7 +10,7 @@ from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers import aiohttp_client
 
 from .api import C300XAgentApi, C300XAgentApiError, build_agent_base_url
-from .camera_dimensions import camera_size_label
+from .camera_quality_profiles import camera_quality_label, recommended_camera_quality
 from .capabilities import maintenance_action_is_advertised
 from .const import (
     CONF_AGENT_HOST,
@@ -37,12 +37,6 @@ class StreamQuality:
     def field(self) -> str:
         return f"use_recommended_{self.stream}"
 
-    @staticmethod
-    def label(values: tuple[str, int, int]) -> str:
-        size, bitrate, fps = values
-        return f"{camera_size_label(size)} · {bitrate} kbit/s · {fps} fps"
-
-
 def _quality(
     status: Mapping[str, Any], *, secondary: bool, c100x: bool,
 ) -> StreamQuality | None:
@@ -56,14 +50,9 @@ def _quality(
     sizes = status.get("sizes")
     if not isinstance(sizes, list):
         return None
-    choices: tuple[str, ...]
-    if stream == "high":
-        choices, target_rate, target_fps = ("960x576", "800x480", "688x480"), 800, 15
-    elif c100x:
-        choices, target_rate, target_fps = ("640x480",), 800, 12
-    else:
-        choices, target_rate, target_fps = (("640x384", "400x288") if secondary else ("400x288",)), 800, 15
-    recommended_size = next((candidate for candidate in choices if candidate in sizes), size)
+    recommended_size, target_rate, target_fps = recommended_camera_quality(
+        stream, c100x=c100x, secondary=secondary, sizes=sizes, saved_size=size,
+    )
 
     def within(name: str, target: int, saved: int) -> int:
         lower, upper = status.get(f"{name}_min"), status.get(f"{name}_max")
@@ -153,8 +142,8 @@ class VideoQualityWizardStep:
         self._setup_quality_review = review
         placeholders = dict.fromkeys(("high_saved", "high_recommended", "low_saved", "low_recommended"), "-")
         for stream in review:
-            placeholders[f"{stream.stream}_saved"] = stream.label(stream.saved)
-            placeholders[f"{stream.stream}_recommended"] = stream.label(stream.recommended)
+            placeholders[f"{stream.stream}_saved"] = camera_quality_label(stream.saved)
+            placeholders[f"{stream.stream}_recommended"] = camera_quality_label(stream.recommended)
         return cast(ConfigFlowResult, self.async_show_form(
             step_id="user_video_quality",
             description_placeholders=placeholders,

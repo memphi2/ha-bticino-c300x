@@ -85,6 +85,7 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
         await entry.settle()
         assert len(entities) == 2
         for entity, item in zip(entities, [TVCC, VDE], strict=True):
+            entity.entity_id = f"camera.{item['id']}"
             assert entity.available
             assert entity.name == item["name"]
             assert entity.unique_id == f"front_camera_{item['id']}"
@@ -94,7 +95,7 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
             assert entity.stream_options["rtsp_transport"] == "tcp"
             assert await entity.stream_source() == f"rtsp://front:8554/cameras/{item['id']}/video"
             assert await entity.async_camera_image() is None
-            assert entity.entity_picture is None
+            assert entity.entity_picture.startswith(f"/api/camera_proxy/{entity.entity_id}?")
             assert not entity.use_stream_for_stills
         read.assert_awaited_once_with("GET", "/api/v1/cameras")
 
@@ -410,5 +411,35 @@ def test_catalog_removal_closes_only_that_cameras_webrtc(tmp_path, monkeypatch):
         provider.async_close_session.assert_called_once_with("courtyard")
         garage.close_webrtc_session("garage")
         assert provider.async_close_session.call_count == 2
+
+    asyncio.run(run())
+
+
+def test_named_camera_has_only_its_own_retained_still(tmp_path):
+    from test_stream_snapshot_store import jpeg
+
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+    from custom_components.bticino_c300x.snapshots import StreamSnapshots
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.config.media_dirs = {"local": str(tmp_path / "media")}
+        entry = _Station()
+        cameras = []
+        await camera.async_setup_entry(hass, entry, cameras.extend)
+        await entry.settle()
+        courtyard, garage = cameras
+        courtyard.hass = garage.hass = hass
+        manager = StreamSnapshots(hass, entry)
+        manager.notify = lambda: None
+        hass.data.setdefault(DOMAIN, {})["stream_snapshots"] = {entry.entry_id: manager}
+        try:
+            wanted = jpeg((32, 24))
+            await manager.save(wanted, "courtyard", origin=MediaOrigin(source_id=TVCC["id"]))
+            await manager.save(jpeg((48, 32)), "same-address-unit", origin=MediaOrigin(unit_id="21_2"))
+            assert await courtyard.async_camera_image() == wanted
+            assert await garage.async_camera_image() is None
+        finally:
+            await manager.async_shutdown()
 
     asyncio.run(run())

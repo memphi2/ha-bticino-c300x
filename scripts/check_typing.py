@@ -176,6 +176,7 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/snapshots.py",
     "custom_components/bticino_c300x/snapshot_capture.py",
     "custom_components/bticino_c300x/scoped_media_index.py",
+    "custom_components/bticino_c300x/scoped_camera_stills.py",
     "custom_components/bticino_c300x/use_cases/__init__.py",
     "custom_components/bticino_c300x/use_cases/common.py",
     "custom_components/bticino_c300x/use_cases/device_actions.py",

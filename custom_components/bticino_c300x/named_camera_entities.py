@@ -22,6 +22,8 @@ from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
 from .identity import station_device_identifier, station_id_known, station_unique_id
 from .inventory_devices import registered_device_info
+from .media_history_scoped import Scope
+from .scoped_camera_stills import async_scoped_camera_image
 from .unit_entity import DeviceInfo
 
 _LOGGER = logging.getLogger(__name__)
@@ -179,10 +181,6 @@ class _NamedCamera(ScopedSourceCamera):
     def available(self) -> bool:
         return self._live_source() is not None and super().available
 
-    @property
-    def entity_picture(self) -> None:  # type: ignore[override]
-        return None
-
     async def async_update(self) -> None:
         if (task := self._catalog.refresh()) is not None:
             try:
@@ -198,6 +196,6 @@ class _NamedCamera(ScopedSourceCamera):
             return None
         return station_source_url(self._catalog.entry, f"/cameras/{self._source_id}/video")
 
-    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> None:
-        """The station has no named-source still endpoint."""
-        return None
+    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
+        """Return this camera's own retained image if there is one."""
+        return await async_scoped_camera_image(self.hass, self._catalog.entry, Scope("source_id", self._source_id))

@@ -140,7 +140,9 @@ Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
 It does not answer a call or open a lock. If that entrance is audio-only,
 the station is busy, or no video comes back, you will not see another
-entrance in its place. Its preview is its own last visitor image, if any.
+entrance in its place. Its preview is the latest retained image proven to
+come from that camera, if any. **Last visitor** only shows images that also
+belong to a confirmed ring; a still from a manual preview is not a visit.
 The picture uses the resolution the station sends for that connection;
 it need not match the station camera's live view.
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from asyncio import Task
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlencode
@@ -53,12 +54,18 @@ def source_runtime_online(entry: BticinoC300XConfigEntry, runtime: BticinoC300XR
 
 @dataclass
 class _Offer:
+    current: Callable[[], bool] | None = None
     provider: CameraWebRTCProvider | None = None
     ready: bool = False
     answered: bool = False
     accepted: bool = False
     candidates: list[RTCIceCandidateInit] = field(default_factory=list)
     snapshot: Task[None] | None = None
+
+
+_OFFER_SOURCE: ContextVar[tuple[ScopedSourceCamera, Callable[[], str | None]] | None] = ContextVar(
+    "c300x_fixed_offer_source", default=None,
+)
 
 
 class ScopedSourceCamera(ManagedStreamCamera):
@@ -113,6 +120,9 @@ class ScopedSourceCamera(ManagedStreamCamera):
         return None if self._source_removed else self._source()
 
     async def stream_source(self) -> str | None:
+        context = _OFFER_SOURCE.get()
+        if context is not None and context[0] is self:
+            return context[1]()
         return self._live_source()
 
     async def async_create_stream(self) -> Stream | None:
@@ -122,13 +132,21 @@ class ScopedSourceCamera(ManagedStreamCamera):
     async def async_handle_async_webrtc_offer(
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage,
     ) -> None:
-        source = self._live_source()
+        await self._async_fixed_offer(offer_sdp, session_id, send_message, self._live_source)
+
+    async def _async_fixed_offer(
+        self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage,
+        source_for_offer: Callable[[], str | None], *, save_still: bool = True,
+    ) -> None:
+        source = source_for_offer()
         if source is None or session_id in self._fixed_offers or len(self._fixed_offers) >= 8:
             raise HomeAssistantError("Fixed camera unavailable")
         offer = self._fixed_offers[session_id] = _Offer()
 
         def current() -> bool:
-            return self._fixed_offers.get(session_id) is offer and self._live_source() == source
+            return self._fixed_offers.get(session_id) is offer and source_for_offer() == source
+
+        offer.current = current
 
         @callback
         def deliver(message: WebRTCMessage) -> None:
@@ -138,7 +156,8 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 send_message(message)
                 if isinstance(message, WebRTCAnswer) and message.answer and not offer.answered:
                     offer.answered = True
-                    self._schedule_still(offer, current)
+                    if save_still:
+                        self._schedule_still(offer, current)
 
         completed = False
         try:
@@ -148,7 +167,11 @@ class ScopedSourceCamera(ManagedStreamCamera):
             if provider is None:
                 raise HomeAssistantError("No Home Assistant WebRTC provider is available for this camera")
             offer.provider = provider
-            await provider.async_handle_async_webrtc_offer(self, offer_sdp, session_id, deliver)
+            token = _OFFER_SOURCE.set((self, source_for_offer))
+            try:
+                await provider.async_handle_async_webrtc_offer(self, offer_sdp, session_id, deliver)
+            finally:
+                _OFFER_SOURCE.reset(token)
             if current():
                 offer.ready = True
                 for candidate in offer.candidates:
@@ -158,7 +181,8 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 offer.candidates.clear()
                 if current():
                     offer.accepted = True
-                    self._schedule_still(offer, current)
+                    if save_still:
+                        self._schedule_still(offer, current)
             completed = True
         finally:
             if not completed or not current():
@@ -200,7 +224,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
             )
 
     async def async_on_webrtc_candidate(self, session_id: str, candidate: RTCIceCandidateInit) -> None:
-        if (offer := self._fixed_offers.get(session_id)) is None or self._live_source() is None:
+        if (offer := self._fixed_offers.get(session_id)) is None or offer.current is None or not offer.current():
             return
         if offer.ready and offer.provider is not None:
             await offer.provider.async_on_webrtc_candidate(session_id, candidate)
@@ -220,6 +244,12 @@ class ScopedSourceCamera(ManagedStreamCamera):
     def _close_fixed_offers(self) -> None:
         for session_id in tuple(self._fixed_offers):
             self.close_webrtc_session(session_id)
+
+    @callback
+    def _close_retired_fixed_offers(self) -> None:
+        for session_id, offer in tuple(self._fixed_offers.items()):
+            if offer.current is not None and not offer.current():
+                self.close_webrtc_session(session_id)
 
     async def async_will_remove_from_hass(self) -> None:
         self._close_fixed_offers()

@@ -1,5 +1,5 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=551311d6fdba08ff";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cce20724418d98ac";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -14,7 +14,8 @@ export function stopUnitPlayer(card) {
 export function syncUnitPlayer(card) {
   if (!card._unitPlayer) return;
   const role = card._sourceRole();
-  const stream = role === "unit" ? card._unitRoute()?.stream : role === "equipment" ? card._equipmentRoute()?.stream : null;
+  const stream = role === "unit" ? card._unitRoute()?.[card._unitPlayer.ring ? "ringPreview" : "stream"]
+    : role === "equipment" ? card._equipmentRoute()?.stream : null;
   if (!stream || JSON.stringify(stream) !== card._unitPlayer.key
     || card._unitPlayer.connection !== card._hass?.connection || card._unitPlayer.auth !== card._hass?.auth
     || card._unitPlayer.user !== card._hass?.user?.id) stopUnitPlayer(card);
@@ -25,7 +26,7 @@ export async function startUnitPlayer(card, stream) {
   const player = document.createElement("video");
   player.autoplay = player.playsInline = player.muted = true;
   const session = {key: JSON.stringify(stream), connection: card._hass.connection,
-    auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player};
+    auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player, ring: !!stream.callId};
   const current = () => {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;
@@ -39,6 +40,7 @@ export async function startUnitPlayer(card, stream) {
   session.client = new C300XWebrtcClient({
     getHass: () => card._hass,
     getEntityId: () => stream.id,
+    ringPreviewCallId: stream.callId,
     isHomeCallMode: () => false,
     getPlayback: () => ({muted: true}),
     onClosed: fail,

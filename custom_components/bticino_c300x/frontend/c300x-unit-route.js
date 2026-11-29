@@ -1,6 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=551311d6fdba08ff";
+} from "./c300x-entity-resolver.js?v=cce20724418d98ac";
+import { c300xIsRingCallPending } from "./c300x-state-model.js?v=cce20724418d98ac";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -138,6 +139,11 @@ export function unitRoute(card, config = card._config) {
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;
-  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, title: u.name,
-    status: idle ? "idle" : ready ? "busy" : "unavailable"};
+  const ringPreview = action && attrs.call_state === "ringing" && state.attributes?.ring_preview_call_id === attrs.call_id
+    && c300xIsRingCallPending(media) && typeof h.callWS === "function"
+    ? {id: u.id, unit: u.unit, device: u.device, station: action.station, entry: entryId, callId: attrs.call_id} : null;
+  const otherRing = ready && attrs.call_kind === "ring" && attrs.call_attribution === "caller_frame"
+    && validUnit(attrs.call_unit) && attrs.call_unit !== u.unit;
+  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, ringPreview, title: u.name,
+    status: idle || otherRing ? "idle" : ready ? "busy" : "unavailable"};
 }

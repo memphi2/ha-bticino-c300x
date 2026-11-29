@@ -30,8 +30,10 @@ bool c300x_media_bridge_start(const struct c300x_config *config, struct c300x_vi
 }
 
 /* This bridge has no source-bound RTSP client to revoke. */
-void c300x_media_scoped_call_state(bool busy, bool ring)
+void c300x_media_scoped_call_state(bool busy, bool ring, const char *preview_id, const char *preview_unit)
 {
+    (void)preview_id;
+    (void)preview_unit;
     (void)busy;
     (void)ring;
 }

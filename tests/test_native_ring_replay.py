@@ -46,6 +46,7 @@ CASES = {
     "camera_archive_reappears": 0,
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
+    "ring_preview_exact": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
     "lifecycle_ondemand_view": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
     "call_id_lengths": 0, "pending_unit_video": 1, "boot_id_at_start": 0,

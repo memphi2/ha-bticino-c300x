@@ -33,10 +33,18 @@ function fixture(t) {
   const snapshots = new C300XStreamSnapshots({
     getHass: () => hass, showPreview: (...args) => previews.push(args),
   });
+  let previewLoad;
+  const loadPreview = snapshots.loadPreview.bind(snapshots);
+  t.mock.method(snapshots, "loadPreview", (...args) => {
+    previewLoad = loadPreview(...args);
+    return previewLoad;
+  });
   t.after(() => snapshots.dispose());
   const update = (attrs = {}, _active = false, entryId = "entry-1") => {
     at = attrs.snapshot_captured_at;
+    previewLoad = undefined;
     snapshots.update({entryId, scope, attributes: {stream_snapshots: true, ...attrs}});
+    return previewLoad;
   };
   return { snapshots, requests, previews, revoked, hass, update };
 }
@@ -58,8 +66,7 @@ test("archived preview is fetched once and expires locally at fourteen days", as
   const f = fixture(t);
   const capturedAt = Date.now() / 1000;
   const attrs = { snapshot_latest: "image-1", snapshot_captured_at: capturedAt };
-  f.update(attrs, false);
-  await flush();
+  await f.update(attrs, false);
   assert.deepEqual(f.previews.at(-1), ["blob:1", capturedAt]);
   f.update(attrs, false);
   assert.equal(f.requests.length, 2);
@@ -73,12 +80,10 @@ test("archived preview is fetched once and expires locally at fourteen days", as
 test("retention changes expire old previews and long retention respects timer limits", async (t) => {
   const f = fixture(t);
   const attrs = { snapshot_latest: "image-1", snapshot_captured_at: Date.now() / 1000 - 2 * 86400 };
-  f.update(attrs, false);
-  await flush();
+  await f.update(attrs, false);
   f.update({ ...attrs, snapshot_retention_days: 1 }, false);
   assert.deepEqual(f.previews.at(-1), ["", 0]);
-  f.update({ ...attrs, snapshot_retention_days: 365 }, false);
-  await flush();
+  await f.update({ ...attrs, snapshot_retention_days: 365 }, false);
   t.mock.timers.tick(2147483647);
   assert.equal(f.previews.at(-1)[0], "blob:2");
   assert.equal(f.requests.length, 4);
@@ -93,12 +98,11 @@ test("disabled or missing settings never load a preview; stale failures cannot c
   const pending = deferred();
   const fetch = f.hass.fetchWithAuth;
   f.hass.fetchWithAuth = () => pending.promise;
-  f.update(attrs, false);
+  const stale = f.update(attrs, false);
   f.hass.fetchWithAuth = fetch;
-  f.update({ ...attrs, snapshot_latest: "new" }, false);
-  await flush();
+  await f.update({ ...attrs, snapshot_latest: "new" }, false);
   pending.reject(new Error("late failure"));
-  await flush();
+  await stale;
   assert.deepEqual(f.previews.at(-1), ["blob:1", attrs.snapshot_captured_at]);
   f.update({ stream_snapshots: false }, false);
   assert.deepEqual(f.previews.at(-1), ["", 0]);
@@ -107,13 +111,18 @@ test("disabled or missing settings never load a preview; stale failures cannot c
 test("disable while preview body is pending discards the response", async (t) => {
   const f = fixture(t);
   const pending = deferred();
+  const requested = deferred();
   const fetch = f.hass.fetchWithAuth;
-  f.hass.fetchWithAuth = (url, options) => url.includes("aaaa") ? pending.promise : fetch(url, options);
-  f.update({ snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 }, false);
-  await flush();
+  f.hass.fetchWithAuth = (url, options) => {
+    if (!url.includes("aaaa")) return fetch(url, options);
+    requested.resolve();
+    return pending.promise;
+  };
+  const load = f.update({ snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 }, false);
+  await requested.promise;
   f.update({ stream_snapshots: false }, false);
   pending.resolve(response());
-  await flush();
+  await load;
   assert.equal(f.snapshots.url, "");
   assert.equal(f.previews.some(([url]) => !!url), false);
 });
@@ -174,8 +183,7 @@ test("invalid content types, empty and oversized archives remain blank", async (
   const fetch = f.hass.fetchWithAuth;
   for (const [i, result] of invalid.entries()) {
     f.hass.fetchWithAuth = (url, options) => url.includes("aaaa") ? result : fetch(url, options);
-    f.update({ snapshot_latest: `image-${i}`, snapshot_captured_at: Date.now() / 1000 });
-    await flush();
+    await f.update({ snapshot_latest: `image-${i}`, snapshot_captured_at: Date.now() / 1000 });
     assert.equal(f.snapshots.url, "");
   }
 });
@@ -184,8 +192,7 @@ test("synchronous card rerender does not duplicate a preview request", async (t)
   const f = fixture(t);
   const attrs = { snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 };
   f.snapshots.showPreview = () => f.update(attrs);
-  f.update(attrs);
-  await flush();
+  await f.update(attrs);
   assert.equal(f.requests.length, 2);
   // Restore the callback before teardown, which intentionally clears metadata.
   f.snapshots.showPreview = () => {};

@@ -869,6 +869,15 @@
           "snapshot_timestamp": "La date et l'heure de la capture sont inscrites en bas à droite de l'image enregistrée. Activé par défaut."
         }
       },
+      "camera_quality_low": {
+        "title": "Qualité de la caméra (Low)",
+        "description": "S’applique au flux Low partagé, y compris aux caméras extérieures fixes et à l’application Door Entry. L’enregistrement redémarre l’appareil.\n\nFlux actuel: {running}",
+        "data": {
+          "size": "Taille de l'image",
+          "bitrate_kbps": "Débit",
+          "fps": "Fréquence d'images"
+        }
+      },
       "camera_quality": {
         "title": "Qualité de la caméra",
         "description": "Ces réglages s'appliquent à **Résolution de la caméra** : Haute, ou Basse sur le firmware 3.0.x. Enregistrer les modifications redémarre automatiquement l'appareil ; prévoir environ une minute.\n\nValeurs actuelles : {running}",
@@ -953,6 +962,7 @@
           "features": "Vidéo et audio",
           "visitor_snapshot": "Instantané visiteur",
           "camera_quality": "Qualité de la caméra",
+          "camera_quality_low": "Qualité de la caméra (Low)",
           "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
           "display": "Écran",
@@ -964,6 +974,7 @@
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "camera_quality": "Taille, débit et fréquence d'images du flux caméra ; une modification redémarre l'appareil.",
+          "camera_quality_low": "Résolution, débit et fréquence d’images du flux Low.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
           "display": "Patch display, pages, tuiles et Alarmo.",
@@ -979,6 +990,7 @@
           "features": "Vidéo et audio",
           "visitor_snapshot": "Instantané visiteur",
           "camera_quality": "Qualité de la caméra",
+          "camera_quality_low": "Qualité de la caméra (Low)",
           "device_activations": "Appareils et fonctions",
           "speech": "Synthèse vocale",
           "display": "Écran",
@@ -990,6 +1002,7 @@
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C100X.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "camera_quality": "Taille, débit et fréquence d'images du flux caméra ; une modification redémarre l'appareil.",
+          "camera_quality_low": "Résolution, débit et fréquence d’images du flux Low.",
           "device_activations": "Consultez les appareils, leurs fonctions et leurs adresses de bus. Réglez les fonctions manuelles et l’adresse de la lumière d’escalier.",
           "speech": "Moteur de synthèse vocale et langue des notifications parlées.",
           "display": "Pages, tuiles et Alarmo.",

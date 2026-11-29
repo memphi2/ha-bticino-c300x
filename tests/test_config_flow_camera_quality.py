@@ -62,6 +62,31 @@ def test_the_area_is_offered_only_with_video_where_the_agent_offers_it() -> None
     assert "camera_quality" not in _options_menu_of(_entry(_QualityApi(), video=False))
 
 
+def test_dual_stream_options_offer_and_save_low_separately() -> None:
+    requests: list[dict[str, Any]] = []
+    api = _QualityApi()
+    entry = _entry(api)
+    assert "camera_quality_low" not in _options_menu_of(entry)
+    entry.runtime_data.capabilities["maintenance"]["camera_quality_low"] = True
+    menu = _options_menu_of(entry)
+    assert menu.index("camera_quality_low") == menu.index("camera_quality") + 1
+    flow = _options_flow(entry)
+    flow.async_show_menu = lambda **kwargs: {"type": "menu", **kwargs}  # type: ignore[method-assign]
+
+    async def low_status(**kwargs: Any) -> dict[str, Any]:
+        requests.append(kwargs)
+        return {"supported": True, "stream": "low", "size": "400x288", "sizes": ["400x288", "640x384"],
+                "bitrate_kbps": 180, "bitrate_min": 100, "bitrate_max": 2000, "fps": 10}
+
+    api.async_camera_quality = low_status  # type: ignore[method-assign]
+    form = asyncio.run(flow.async_step_camera_quality_low())
+    assert form["step_id"] == "camera_quality_low"
+    assert form["data_schema"]({}) == {"size": "400x288", "bitrate_kbps": 180, "fps": 10}
+    result = asyncio.run(flow.async_step_camera_quality_low({"size": "640x384", "bitrate_kbps": 500, "fps": 12}))
+    assert result["type"] == "menu"
+    assert requests == [{"low": True}, {"low": True}, {"low": True, "size": "640x384", "bitrate_kbps": 500, "fps": 12}]
+
+
 def test_connection_options_open_before_the_entry_has_runtime_data() -> None:
     entry = _entry(None)
     del entry.runtime_data

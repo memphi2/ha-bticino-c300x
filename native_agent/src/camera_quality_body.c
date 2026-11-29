@@ -13,7 +13,7 @@ void c300x_camera_quality_body(const struct c300x_camera_quality *quality, int r
     const struct c300x_camera_limits *limits = c300x_camera_quality_limits(quality->low);
 
     for (size_t i = 0; (name = c300x_camera_quality_size_at(quality->low, i)) != NULL && used < sizeof(offered); i++) {
-        if (!quality->low && !quality->geometry_supported && strcmp(name, "960x576") == 0) continue;
+        if (!c300x_camera_quality_size_offered(quality, name)) continue;
         used += (size_t)snprintf(offered + used, sizeof(offered) - used, "%s\"%s\"", used ? "," : "", name);
     }
     snprintf(body, body_len,

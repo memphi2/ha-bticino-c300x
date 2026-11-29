@@ -37,11 +37,15 @@ struct media_process {
     int geometry;
 };
 
-static char boot[64];
-static struct media_process original;
-static int baseline_geometry = C300X_MEDIA_GEOMETRY_UNKNOWN;
-static int invalidated;
-static int note_persisted;
+struct running_state {
+    char boot[64];
+    struct media_process original;
+    int baseline_geometry;
+    int invalidated;
+    int note_persisted;
+};
+
+static struct running_state states[2];
 
 static const char *env_or(const char *name, const char *fallback)
 {
@@ -129,12 +133,19 @@ int c300x_camera_running_current_geometry(void)
     return process_now().geometry;
 }
 
-static int write_note(const struct c300x_camera_values *v)
+static int note_path(int secondary, char *out, size_t size)
 {
-    char temp[C300X_MAX_PATH_LEN];
-    const char *note = env_or("C300X_CAMERA_RUNNING_NOTE", "/tmp/c300x-camera-running");
-    note_persisted = 0;
-    if (boot[0] == '\0' || v->bitrate_kbps <= 0
+    int n = snprintf(out, size, "%s%s", env_or("C300X_CAMERA_RUNNING_NOTE", "/tmp/c300x-camera-running"),
+        secondary ? "-low" : "");
+    return n >= 0 && (size_t)n < size;
+}
+
+static int write_note(int secondary, const struct c300x_camera_values *v)
+{
+    char note[C300X_MAX_PATH_LEN], temp[C300X_MAX_PATH_LEN];
+    struct running_state *state = &states[secondary != 0];
+    state->note_persisted = 0;
+    if (state->boot[0] == '\0' || v->bitrate_kbps <= 0 || !note_path(secondary, note, sizeof(note))
         || snprintf(temp, sizeof(temp), "%s.XXXXXX", note) >= (int)sizeof(temp)) return 0;
     int fd = mkstemp(temp);
     if (fd < 0) return 0;
@@ -142,21 +153,22 @@ static int write_note(const struct c300x_camera_values *v)
     FILE *fp = fdopen(fd, "w");
     if (fp == NULL) { close(fd); unlink(temp); return 0; }
     /* Keep the first nine fields readable by earlier agents. */
-    int ok = fprintf(fp, "%s %d %d %d %d %d %d %d %d g1 %ld %llu %d %d %d\n", boot,
+    int ok = fprintf(fp, "%s %d %d %d %d %d %d %d %d g1 %ld %llu %d %d %d\n", state->boot,
         v->bitrate_kbps, v->fps, v->width, v->height, v->crop[0], v->crop[1], v->crop[2], v->crop[3],
-        original.pid, original.start, original.geometry, baseline_geometry, invalidated) > 0;
+        state->original.pid, state->original.start, state->original.geometry,
+        state->baseline_geometry, state->invalidated) > 0;
     ok = fflush(fp) == 0 && ok;
     if (ok) ok = fsync(fd) == 0;
     ok = fclose(fp) == 0 && ok;
     if (!ok || rename(temp, note) != 0) { unlink(temp); return 0; }
-    note_persisted = 1;
+    state->note_persisted = 1;
     return 1;
 }
 
-int c300x_camera_running_prepare(const struct c300x_camera_values *baseline, const char **error)
+int c300x_camera_running_prepare(int secondary, const struct c300x_camera_values *baseline, const char **error)
 {
     *error = "running_note_write_failed";
-    if (!write_note(baseline)) return 0;
+    if (!write_note(secondary, baseline)) return 0;
     *error = "";
     return 1;
 }
@@ -178,31 +190,30 @@ static FILE *read_note(const char *note)
     return fp;
 }
 
-void c300x_camera_running_load(int low, const char *settings, const char *crop,
+void c300x_camera_running_load(int secondary, int low, const char *settings, const char *crop,
     struct c300x_camera_values *values)
 {
     char noted[64] = "";
-    const char *note = env_or("C300X_CAMERA_RUNNING_NOTE", "/tmp/c300x-camera-running");
+    char note[C300X_MAX_PATH_LEN];
+    struct running_state *state = &states[secondary != 0];
     FILE *fp = fopen(env_or("C300X_BOOT_ID_FILE", "/proc/sys/kernel/random/boot_id"), "r");
     struct c300x_camera_values v = {0};
 
-    boot[0] = '\0';
-    note_persisted = 0;
-    original = process_now();
+    *state = (struct running_state){.original = process_now()};
     int disk_geometry = low ? C300X_MEDIA_GEOMETRY_UNKNOWN : c300x_media_geometry_state(NULL);
-    baseline_geometry = low || original.geometry == C300X_MEDIA_GEOMETRY_UNKNOWN
-        ? disk_geometry : original.geometry;
-    invalidated = !low && disk_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN
-        && original.geometry != C300X_MEDIA_GEOMETRY_UNKNOWN && disk_geometry != original.geometry;
+    state->baseline_geometry = low || state->original.geometry == C300X_MEDIA_GEOMETRY_UNKNOWN
+        ? disk_geometry : state->original.geometry;
+    state->invalidated = !low && disk_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN
+        && state->original.geometry != C300X_MEDIA_GEOMETRY_UNKNOWN && disk_geometry != state->original.geometry;
 
     if (fp != NULL) {
-        if (fscanf(fp, "%63s", boot) != 1) boot[0] = '\0';
+        if (fscanf(fp, "%63s", state->boot) != 1) state->boot[0] = '\0';
         fclose(fp);
     }
-    if (boot[0] != '\0' && (fp = read_note(note)) != NULL) {
+    if (state->boot[0] != '\0' && note_path(secondary, note, sizeof(note)) && (fp = read_note(note)) != NULL) {
         int matched = fscanf(fp, "%63s %d %d %d %d %d %d %d %d", noted, &v.bitrate_kbps,
             &v.fps, &v.width, &v.height, &v.crop[0], &v.crop[1], &v.crop[2], &v.crop[3]) == 9
-            && strcmp(noted, boot) == 0;
+            && strcmp(noted, state->boot) == 0;
         if (matched && v.bitrate_kbps > 0 && v.fps > 0 && v.width > 0 && v.height > 0) {
             char version[8];
             struct media_process process;
@@ -215,58 +226,59 @@ void c300x_camera_running_load(int low, const char *settings, const char *crop,
                 && (process.pid == 0 || process.start > 0)
                 && process.geometry >= -1 && process.geometry <= 1
                 && reference >= -1 && reference <= 1 && (invalid == 0 || invalid == 1)) {
-                original = process;
-                baseline_geometry = reference;
-                invalidated = invalid;
-                note_persisted = 1;
+                state->original = process;
+                state->baseline_geometry = reference;
+                state->invalidated = invalid;
+                state->note_persisted = 1;
             } else if (extra == 1 || (!low && disk_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN)) {
                 /* Old notes retain the pending configuration baseline, but cannot
                  * associate a supported patched executable with that configuration. */
-                invalidated = 1;
-                if (extra == 1) baseline_geometry = C300X_MEDIA_GEOMETRY_UNKNOWN;
+                state->invalidated = 1;
+                if (extra == 1) state->baseline_geometry = C300X_MEDIA_GEOMETRY_UNKNOWN;
             }
             fclose(fp);
             *values = v;
-            if (!note_persisted) (void)write_note(&v);
+            if (!state->note_persisted) (void)write_note(secondary, &v);
             return;
         }
         fclose(fp);
     }
     if (!c300x_camera_files_read(low, settings, crop, &v)) return;
     *values = v;
-    (void)write_note(&v);
+    (void)write_note(secondary, &v);
 }
 
-int c300x_camera_running_read(int low, const struct c300x_camera_values *baseline,
+int c300x_camera_running_read(int secondary, int low, const struct c300x_camera_values *baseline,
     const struct c300x_camera_values *saved, int saved_geometry,
     struct c300x_camera_values *values, int *geometry)
 {
-    struct media_process now = process_now();
+    struct running_state *state = &states[secondary != 0];
+    struct media_process now = process_now(), original = state->original;
     memset(values, 0, sizeof(*values));
     *geometry = C300X_MEDIA_GEOMETRY_UNKNOWN;
     int pending = baseline->bitrate_kbps > 0 && memcmp(baseline, saved, sizeof(*baseline)) != 0;
-    if (!low && baseline_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN
-        && saved_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN && baseline_geometry != saved_geometry)
+    if (!low && state->baseline_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN
+        && saved_geometry != C300X_MEDIA_GEOMETRY_UNKNOWN && state->baseline_geometry != saved_geometry)
         pending = 1;
-    if (!invalidated && original.pid == 0 && pending) {
+    if (!state->invalidated && original.pid == 0 && pending) {
         /* A later revert cannot prove what an unobserved daemon read meanwhile. */
-        invalidated = 1;
-        write_note(baseline);
+        state->invalidated = 1;
+        write_note(secondary, baseline);
     }
     /* Startup may precede the daemon. Associate its first observed generation
      * only while both saved baselines still agree; never rebind a lost generation. */
-    if (!invalidated && original.pid == 0 && now.pid > 0 && baseline->bitrate_kbps > 0
-        && !pending && saved_geometry == baseline_geometry && (low || now.geometry == saved_geometry)) {
-        original = now;
-        write_note(baseline);
+    if (!state->invalidated && original.pid == 0 && now.pid > 0 && baseline->bitrate_kbps > 0
+        && !pending && saved_geometry == state->baseline_geometry && (low || now.geometry == saved_geometry)) {
+        state->original = original = now;
+        write_note(secondary, baseline);
     }
-    if (!invalidated && original.pid > 0 && now.pid > 0
+    if (!state->invalidated && original.pid > 0 && now.pid > 0
         && (original.pid != now.pid || original.start != now.start
             || (now.geometry != C300X_MEDIA_GEOMETRY_UNKNOWN && now.geometry != original.geometry))) {
-        invalidated = 1;
-        write_note(baseline);
+        state->invalidated = 1;
+        write_note(secondary, baseline);
     }
-    if (note_persisted && !invalidated && original.pid > 0 && now.pid == original.pid && now.start == original.start
+    if (state->note_persisted && !state->invalidated && original.pid > 0 && now.pid == original.pid && now.start == original.start
         && now.geometry == original.geometry
         && (low || saved_geometry == C300X_MEDIA_GEOMETRY_UNKNOWN
             || now.geometry != C300X_MEDIA_GEOMETRY_UNKNOWN)) {

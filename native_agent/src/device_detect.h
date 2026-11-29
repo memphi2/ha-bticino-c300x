@@ -61,6 +61,7 @@ const char *c300x_display_kind_name(enum c300x_display_kind kind);
  * 3.0.x, and the C100X, whose bt_av_media builds no high-resolution branch
  * for its board. */
 int c300x_device_camera_resolution_fixed(void);
+int c300x_device_camera_has_dual_quality(void);
 
 /* The device's own SIP account. The vendor names it after the model:
  * c300x, and c100x on the Classe 100X. */

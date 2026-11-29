@@ -2455,6 +2455,13 @@ performance remain untested on a 3.0.x device. Low writes only configuration;
 it does not patch the executable or change the LCD window. 960x576 is never
 offered for the Low path. See [3.0.6 Low evidence](../docs/dev/firmware-3.0.6-camera.md).
 
+On C300X 1.7.19 and 2.0.2, `maintenance.camera_quality_low` advertises
+`GET /api/v1/maintenance/camera-quality/low` and the corresponding `POST`.
+They use the same request and response format but read and write Low values
+only. Selectable sizes are 400x288 and 640x384. These settings also affect
+other Low consumers, including the vendor app. The original route continues
+to address High on these devices and Low on Low-only devices.
+
 `POST` with `{"confirm": "apply_camera_quality", "size": "960x576",
 "bitrate_kbps": 3000, "fps": 24}` saves new values and returns the same body;
 each value may be left out and then stays as it is. Like the audio codec

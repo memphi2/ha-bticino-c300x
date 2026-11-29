@@ -21,6 +21,7 @@ struct c300x_capabilities_context {
     int activations_count;
     int device_codec_pcmu;
     int camera_resolution_fixed;
+    int camera_quality_dual;
     /* Key beep, alerts, bridge, ringer mute: c300x_device_display_features(). */
     int display_features;
     int announcements_supported;

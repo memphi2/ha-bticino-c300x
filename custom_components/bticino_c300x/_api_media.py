@@ -320,7 +320,7 @@ class _ApiMediaMixin(_C300XApiCore):
 
     async def async_camera_quality(
         self, *, bitrate_kbps: int | None = None, fps: int | None = None, size: str | None = None,
-        reboot: bool = True,
+        reboot: bool = True, low: bool = False,
     ) -> dict[str, Any]:
         """Read bit rate, frame rate and size of the camera stream, or save new ones.
 
@@ -337,7 +337,7 @@ class _ApiMediaMixin(_C300XApiCore):
             "dict[str, Any]",
             await self._request_json(
                 "POST" if changes else "GET",
-                "/api/v1/maintenance/camera-quality",
+                "/api/v1/maintenance/camera-quality/low" if low else "/api/v1/maintenance/camera-quality",
                 json_data=(
                     {"confirm": "apply_camera_quality", **changes, "reboot": reboot}
                     if changes else None

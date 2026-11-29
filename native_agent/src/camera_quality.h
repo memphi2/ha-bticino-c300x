@@ -6,9 +6,9 @@
 #include <stddef.h>
 
 /*
- * Bit rate, frame rate and size of the camera stream Home Assistant gets: the
- * high-resolution stream, or on firmware 3.0.x (Qt 5 display) the low one,
- * the only stream it sends. The device keeps them in the [Answering Machine]
+ * Bit rate, frame rate and size of the selected camera stream. The primary
+ * stream is High on older C300X firmware, Low on Low-only devices.
+ * The device keeps both sets of keys in the [Answering Machine]
  * section of its bt_answering_machine settings file, on the read-only root
  * file system, and reads them only when it starts. A change is written there
  * the way the audio codec switch writes its files (one backup of the
@@ -28,7 +28,8 @@ struct c300x_camera_limits {
 
 struct c300x_camera_quality {
     int supported; /* the file has each value exactly once */
-    int low;       /* the values of the low stream (firmware 3.0.x) */
+    int low;       /* the selected stream is Low */
+    int secondary; /* separately selectable Low on dual-stream firmware */
     struct c300x_camera_values saved;   /* in the file */
     struct c300x_camera_values running; /* what the device started with; 0 if unknown */
     char size[C300X_CAMERA_SIZE_LEN];   /* the stream size the saved values give */
@@ -42,10 +43,8 @@ struct c300x_camera_quality {
 
 /* Called once when the agent starts. */
 void c300x_camera_quality_note_running(void);
-int c300x_camera_quality_read(struct c300x_camera_quality *quality);
-/* As _read, but with video off or no values only names the stream; returns
- * whether the setting is supported. */
-int c300x_camera_quality_status(struct c300x_camera_quality *quality, int video_enabled);
+/* Fills the selected stream's status and returns whether it can be edited. */
+int c300x_camera_quality_status(struct c300x_camera_quality *quality, int video_enabled, int secondary);
 /* Writes the values when they are in range; size NULL keeps the size.
  * error names the failed step. */
 int c300x_camera_quality_apply(struct c300x_camera_quality *quality, int bitrate_kbps, int fps,
@@ -58,6 +57,7 @@ int c300x_camera_quality_remove_patches(const char **error);
 const struct c300x_camera_limits *c300x_camera_quality_limits(int low);
 /* The name of the offered size at index; NULL past the last. */
 const char *c300x_camera_quality_size_at(int low, size_t index);
+int c300x_camera_quality_size_offered(const struct c300x_camera_quality *quality, const char *name);
 void c300x_camera_quality_size_name(int low, const struct c300x_camera_values *values,
     char *out, size_t out_len);
 /* Sets width and height for an offered size; 0 for any other name. */

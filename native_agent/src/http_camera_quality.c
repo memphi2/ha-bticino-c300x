@@ -19,7 +19,9 @@ int c300x_http_camera_quality_route(struct c300x_http_maintenance *owner, int fd
     const char *error = "";
     struct c300x_camera_quality *quality;
 
-    if (strcmp(request->path, "/api/v1/maintenance/camera-quality") != 0 || (!post && strcmp(request->method, "GET"))) {
+    int secondary = strcmp(request->path, "/api/v1/maintenance/camera-quality/low") == 0;
+    if ((!secondary && strcmp(request->path, "/api/v1/maintenance/camera-quality"))
+        || (!post && strcmp(request->method, "GET"))) {
         return 0;
     }
     if (!maintenance_authorized(config, request)) {
@@ -30,7 +32,7 @@ int c300x_http_camera_quality_route(struct c300x_http_maintenance *owner, int fd
     if (quality == NULL) {
         return c300x_camera_quality_refuse(fd, 500, "Internal Server Error", "out_of_memory");
     }
-    if (!c300x_camera_quality_status(quality, config->video_enabled) && post) {
+    if (!c300x_camera_quality_status(quality, config->video_enabled, secondary) && post) {
         free(quality);
         return c300x_camera_quality_refuse(fd, 409, "Conflict", "unsupported");
     }

@@ -19,6 +19,9 @@
 - Choose a device directly for an entrance, standalone camera, intercom or
   actuator card. Repairs can add missing cards when more equipment appears.
   A device card offers only that device's controls.
+- On C300X firmware 1.7.19 and 2.0.2, set the Low stream's resolution,
+  bit rate and frame rate separately from High. The Low settings also apply
+  to the Door Entry app.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
   manual functions and the stair light address are shown separately. With

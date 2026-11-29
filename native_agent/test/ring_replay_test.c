@@ -954,6 +954,56 @@ static void lifecycle_ha_answer_ha_hangup(void) {
     assert_current("");
 }
 
+static void ring_answer_three_rtsp_clients(void) {
+    int preview;
+    char id[32];
+    struct c300x_video_status current;
+    ring_with_caller(id, &preview);
+    call_api_action(id, "answer", 200);
+    wait_ring_code(200, 1);
+    wait_event("call.answered", 1, NULL, 0);
+
+    /* Keep the original video-only preview while the two answered offers
+     * attach to the shared audio/video source. */
+    int answer = rtsp_open();
+    assert(rtsp_play(answer, "/doorbell") == 200);
+    int replacement = rtsp_open();
+    int code = rtsp_request(replacement, "DESCRIBE", "/doorbell", "");
+    if (code != 200) fprintf(stderr, "third RTSP client DESCRIBE: %d\n", code);
+    assert(code == 200);
+    assert(rtsp_play(replacement, "/doorbell") == 200);
+    status(&current);
+    assert(current.clients == 3);
+    assert_current(id);
+
+    int extra = rtsp_open();
+    assert(rtsp_request(extra, "DESCRIBE", "/doorbell", "") == 453);
+    c300x_media_bridge_status(runtime->video, &current);
+    assert(!strcmp(current.last_rtsp_reject_reason, "client_capacity"));
+    close(extra);
+
+    close(preview);
+    wait_clients(2);
+    assert_current(id);
+    assert(rtsp_request(answer, "OPTIONS", "/doorbell", "") == 200);
+    assert(rtsp_request(replacement, "OPTIONS", "/doorbell", "") == 200);
+
+    int wrong_path = rtsp_open();
+    assert(rtsp_request(wrong_path, "DESCRIBE", "/doorbell-video", "") == 453);
+    c300x_media_bridge_status(runtime->video, &current);
+    assert(!strcmp(current.last_rtsp_reject_reason, "incompatible_path"));
+    close(wrong_path);
+    wait_clients(2);
+
+    call_api_action(id, "hangup", 200);
+    wait_byes(1);
+    wait_event("call.ended", 1, NULL, 0);
+    close(answer);
+    close(replacement);
+    wait_clients(0);
+    assert_current("");
+}
+
 /* Capture 13:37:27-13:38:35: the display answers; the agent's ring leg is
  * cancelled while the display call goes on until its end frame. */
 static void lifecycle_station_answer_station_hangup(void) {
@@ -2489,6 +2539,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
+    else if (strcmp(argv[1], "ring_answer_three_rtsp_clients") == 0) ring_answer_three_rtsp_clients();
     else if (strcmp(argv[1], "lifecycle_station_answer_station_hangup") == 0) lifecycle_station_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ha_answer_station_hangup") == 0) lifecycle_ha_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ondemand_view") == 0) lifecycle_ondemand_view();

@@ -2366,6 +2366,7 @@ static void scoped_ring_preemption(bool registered) {
     }
     wait_first_disconnect();
     assert(atomic_load(&ondemand_invites) == (int)registered);
+    if (registered) wait_byes(1);
     assert(atomic_load(&station_byes) == (int)registered);
     char byte;
     assert(recv(scoped, &byte, 1, 0) == 0);

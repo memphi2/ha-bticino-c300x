@@ -260,6 +260,12 @@ only.
 **Saving restarts the station** (about a minute). Choose a time without a
 call, then open a new stream.
 
+On C300X firmware **1.7.19 and 2.0.2** the main setting adjusts High.
+Use **Configure > Camera quality (Low)** separately for fixed outdoor camera
+streams and other Low consumers, including the Door Entry app. Low offers the
+factory 400x288 and a 640x384 (5:3) option; it has its own bit rate and frame rate.
+On 3.0.6 there is only Low, in the main Camera quality menu.
+
 <img src="../images/readme/ha-options-camera-quality-en.webp" alt="Camera quality settings: the values currently running, picture size 960x576, bit rate 3000 kbit/s, frame rate 24 fps and the recommended snapshot size box" width="320">
 
 | Firmware | Picture sizes | Bit rate | Frame rate |

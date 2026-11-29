@@ -55,6 +55,15 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "options/step/camera_quality_low/title",
+    "options/step/camera_quality_low/description",
+    "options/step/camera_quality_low/data/size",
+    "options/step/camera_quality_low/data/bitrate_kbps",
+    "options/step/camera_quality_low/data/fps",
+    "options/step/init/menu_options/camera_quality_low",
+    "options/step/init/menu_option_descriptions/camera_quality_low",
+    "options/step/init_c100x/menu_options/camera_quality_low",
+    "options/step/init_c100x/menu_option_descriptions/camera_quality_low",
     "entity/sensor/bus_address/name",
     "selector/inventory_text/options/bus_address",
     "selector/inventory_text/options/default_assumed",

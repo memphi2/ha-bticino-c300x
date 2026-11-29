@@ -869,6 +869,15 @@
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
         }
       },
+      "camera_quality_low": {
+        "title": "Camera quality (Low)",
+        "description": "Applies to the shared Low stream, including fixed outdoor cameras and the Door Entry app. Saving changes restarts the device.\n\nCurrently running: {running}",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate"
+        }
+      },
       "camera_quality": {
         "title": "Camera quality",
         "description": "These settings affect the High stream under **Camera resolution**, or Low on firmware 3.0.x. Saving changes automatically reboots the device; allow about a minute.\n\nCurrently running: {running}",
@@ -953,6 +962,7 @@
           "features": "Video and audio",
           "visitor_snapshot": "Visitor Snapshot",
           "camera_quality": "Camera quality",
+          "camera_quality_low": "Camera quality (Low)",
           "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
@@ -964,6 +974,7 @@
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
+          "camera_quality_low": "Low stream picture size, bit rate and frame rate.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Display patch, pages, tiles and Alarmo.",
@@ -979,6 +990,7 @@
           "features": "Video and audio",
           "visitor_snapshot": "Visitor Snapshot",
           "camera_quality": "Camera quality",
+          "camera_quality_low": "Camera quality (Low)",
           "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
@@ -990,6 +1002,7 @@
           "features": "Live picture, talking, volumes and the video and audio access on the C100X.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
+          "camera_quality_low": "Low stream picture size, bit rate and frame rate.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Pages, tiles and Alarmo.",

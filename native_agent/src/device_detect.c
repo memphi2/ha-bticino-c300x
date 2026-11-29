@@ -79,7 +79,7 @@ static void copy_trimmed(const char *start, const char *end, const char *padding
     out[end - start] = '\0';
 }
 
-enum stock_profile { STOCK_QT4 = 1, STOCK_RCC, STOCK_C100X, STOCK_UNKNOWN, STOCK_UNSUPPORTED };
+enum stock_profile { STOCK_QT4 = 1, STOCK_RCC, STOCK_C100X, STOCK_UNKNOWN, STOCK_UNSUPPORTED, STOCK_QT4_DUAL };
 
 static void xml_value(const char *document, const char *open_tag, const char *close_tag,
     char *out, size_t out_len)
@@ -113,6 +113,8 @@ static int station_declaration(void)
             declared = strncmp(firmware, "3.0.", 4) == 0 && firmware[4] != '\0'
                 && firmware[4 + strspn(firmware + 4, "0123456789")] == '\0'
                 ? STOCK_RCC : STOCK_QT4;
+            if (strcmp(firmware, "1.7.19") == 0 || strcmp(firmware, "2.0.2") == 0)
+                declared = STOCK_QT4_DUAL;
         } else if (strcmp(model, "C100X") == 0) {
             declared = STOCK_C100X;
         } else if (strcmp(model, "C3X2") == 0) {
@@ -229,6 +231,12 @@ int c300x_device_camera_resolution_fixed(void)
 {
     struct c300x_device_profile profile = c300x_device_profile();
     return profile.camera_fixed || profile.model_check == C300X_MODEL_CHECK_MISMATCH;
+}
+
+int c300x_device_camera_has_dual_quality(void)
+{
+    return station_declaration() == STOCK_QT4_DUAL
+        && c300x_device_profile().model_check == C300X_MODEL_CHECK_OK;
 }
 
 const char *c300x_device_sip_user(void)

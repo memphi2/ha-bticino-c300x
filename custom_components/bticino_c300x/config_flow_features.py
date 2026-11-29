@@ -527,6 +527,8 @@ def options_menu(config_entry: BticinoC300XConfigEntry) -> list[str]:
         # Visitor images and the stream quality exist only with video.
         if camera_quality_offered(config_entry):
             menu.append("camera_quality")
+            if camera_quality_offered(config_entry, low=True):
+                menu.append("camera_quality_low")
         menu.append("visitor_snapshot")
     menu.append("device_activations")
     if speech_offered(config_entry):

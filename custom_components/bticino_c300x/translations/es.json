@@ -869,6 +869,15 @@
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
         }
       },
+      "camera_quality_low": {
+        "title": "Calidad de la cámara (Low)",
+        "description": "Se aplica al flujo Low compartido, incluidas las cámaras exteriores fijas y la aplicación Door Entry. Guardar los cambios reinicia el dispositivo.\n\nFlujo activo: {running}",
+        "data": {
+          "size": "Tamaño de la imagen",
+          "bitrate_kbps": "Tasa de bits",
+          "fps": "Fotogramas por segundo"
+        }
+      },
       "camera_quality": {
         "title": "Calidad de la cámara",
         "description": "Estos ajustes afectan a la transmisión Alta de **Resolución de la cámara**, o a la Baja en el firmware 3.0.x. Guardar los cambios reinicia automáticamente el dispositivo; cuenta con un minuto aproximadamente.\n\nEn ejecución actualmente: {running}",
@@ -953,6 +962,7 @@
           "features": "Vídeo y audio",
           "visitor_snapshot": "Instantánea del visitante",
           "camera_quality": "Calidad de la cámara",
+          "camera_quality_low": "Calidad de la cámara (Low)",
           "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
@@ -964,6 +974,7 @@
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
+          "camera_quality_low": "Resolución, tasa de bits y frecuencia de imagen del flujo Low.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Parche de pantalla, páginas, mosaicos y Alarmo.",
@@ -979,6 +990,7 @@
           "features": "Vídeo y audio",
           "visitor_snapshot": "Instantánea del visitante",
           "camera_quality": "Calidad de la cámara",
+          "camera_quality_low": "Calidad de la cámara (Low)",
           "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
@@ -990,6 +1002,7 @@
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
+          "camera_quality_low": "Resolución, tasa de bits y frecuencia de imagen del flujo Low.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Páginas, mosaicos y Alarmo.",

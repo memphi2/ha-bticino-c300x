@@ -82,3 +82,10 @@ const char *c300x_camera_quality_size_at(int low, size_t index)
     const struct size_choice *choices = sizes(low, &count);
     return index < count ? choices[index].name : NULL;
 }
+
+int c300x_camera_quality_size_offered(const struct c300x_camera_quality *quality, const char *name)
+{
+    if (quality->secondary)
+        return strcmp(name, "400x288") == 0 || strcmp(name, "640x384") == 0;
+    return quality->low || quality->geometry_supported || strcmp(name, "960x576") != 0;
+}

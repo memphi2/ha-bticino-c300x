@@ -33,6 +33,7 @@ struct c300x_rtsp_writer {
     unsigned char *tail;
     int wake_fd;
     atomic_llong tail_deadline;
+    atomic_llong retire_deadline;
     size_t tail_pos, tail_len;
 };
 
@@ -52,6 +53,7 @@ struct c300x_rtsp_writer *c300x_rtsp_writer_create(void)
         return NULL;
     }
     atomic_init(&writer->tail_deadline, 0);
+    atomic_init(&writer->retire_deadline, 0);
     atomic_init(&writer->media_closed, false);
     atomic_init(&writer->stalled_since, 0);
     return writer;
@@ -65,6 +67,22 @@ void c300x_rtsp_writer_retain(struct c300x_rtsp_writer *writer)
 void c300x_rtsp_writer_end_media(struct c300x_rtsp_writer *writer)
 {
     atomic_store(&writer->media_closed, true);
+}
+
+bool c300x_rtsp_writer_retired(const struct c300x_rtsp_writer *writer)
+{
+    return writer != NULL && atomic_load(&writer->retire_deadline) > 0;
+}
+
+void c300x_rtsp_writer_retire(struct c300x_rtsp_writer *writer, long long deadline_ms)
+{
+    long long initial = 0;
+    if (writer != NULL && atomic_compare_exchange_strong(&writer->retire_deadline, &initial, deadline_ms)) {
+        c300x_rtsp_writer_end_media(writer);
+        eventfd_t one = 1;
+        ssize_t n;
+        do { n = write(writer->wake_fd, &one, sizeof(one)); } while (n < 0 && errno == EINTR);
+    }
 }
 
 void c300x_rtsp_writer_release(struct c300x_rtsp_writer *writer)
@@ -366,6 +384,8 @@ int c300x_rtsp_wait_readable(struct c300x_rtsp_writer *writer, int fd, int timeo
     if (deadline_ms > 0 && deadline_ms < wait_until) wait_until = deadline_ms;
     for (;;) {
         long long now = c300x_monotonic_ms();
+        long long retire = writer ? atomic_load(&writer->retire_deadline) : 0;
+        if (retire > 0 && retire < wait_until) wait_until = retire;
         if (now >= wait_until) return 0;
         long long expiry = writer ? atomic_load(&writer->tail_deadline) : 0;
         long long remaining = (expiry && expiry < wait_until ? expiry : wait_until) - now;

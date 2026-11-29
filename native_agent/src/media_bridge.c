@@ -402,7 +402,8 @@ static bool unpark_played_rtsp_clients_locked(media_bridge_t *bridge) {
 
     for (size_t index = 0; index < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; index++) {
         rtsp_client_slot_t *slot = &bridge->rtsp_clients[index];
-        if (!slot->active || slot->source_bound || slot->fd < 0 || !slot->parked || !slot->played) {
+        if (!slot->active || slot->source_bound || slot->fd < 0 || !slot->parked || !slot->played
+            || c300x_rtsp_writer_retired(slot->writer)) {
             continue;
         }
         // Unpark every parked+played client regardless of audio mode:
@@ -1026,7 +1027,7 @@ static void shutdown_rtsp_clients_after_drain(media_bridge_t *bridge) {
     }
 
     pthread_mutex_lock(&bridge->mutex);
-    shutdown_all_rtsp_clients_locked(bridge);
+    c300x_rtsp_shutdown_except_retiring(bridge);
     pthread_mutex_unlock(&bridge->mutex);
 }
 
@@ -5520,8 +5521,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         const char *bound = c300x_scoped_path(uri), *ring_path = c300x_ring_preview_path(uri);
         if (ring_path || ring_preview) {
             pthread_mutex_lock(&g_bridge.mutex);
-            bool matches = ring_path && c300x_ring_preview_matches(&g_bridge, ring_path, method)
-                && (ring_preview || (slot_index < 0 && !teardown_seen && !strcmp(method, "DESCRIBE")));
+            bool matches = c300x_ring_preview_request_locked(&g_bridge, ring_path, method, writer,
+                                                            ring_preview, slot_index < 0 && !teardown_seen);
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!matches) { send_rtsp_response(writer, fd, 404, cseq, NULL, NULL); break; }
         }
@@ -5828,7 +5829,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             if (slot != NULL) {
                 rtsp_audio_enabled = slot->audio_enabled;
                 slot->played = false;
-                slot->parked = false;
+                if (!c300x_rtsp_writer_retired(writer)) slot->parked = false;
                 snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
                 sync_legacy_rtsp_client_locked(&g_bridge);
             } else {

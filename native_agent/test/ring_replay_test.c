@@ -849,7 +849,10 @@ static void two_units(bool scoped_preview) {
         bus("*8*9#1#4*22##");
         wait_event("call.caller_identified", 2, NULL, 0);
         wait_clients(1);
-        assert(rtsp_request(matching, "GET_PARAMETER", path, "") <= 0);
+        char stale;
+        assert(recv(matching, &stale, 1, MSG_PEEK | MSG_DONTWAIT) < 0 &&
+               (errno == EAGAIN || errno == EWOULDBLOCK));
+        assert(rtsp_request(matching, "TEARDOWN", aggregate, "") == 200);
         close(matching);
         snprintf(path, sizeof(path), "/ring-preview/%s/22", id);
         int ambiguous = rtsp_open();
@@ -1565,6 +1568,24 @@ static void bus_ring_hangup_during_view(void) {
     c300x_video_stop(runtime->video);
     wait_byes(1);
     close(fd);
+}
+
+static void ring_preview_teardown_after_cancel(void) {
+    char id[32], path[96], track[120];
+    int station_preview;
+    ring_with_caller(id, &station_preview);
+    snprintf(path, sizeof(path), "/ring-preview/%s/20", id);
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    int preview = rtsp_open();
+    assert(rtsp_request(preview, "DESCRIBE", path, "") == 200);
+    assert(rtsp_request(preview, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(preview, "PLAY", path, "") == 200);
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("call.ended", 1, NULL, 0);
+    assert(rtsp_request(preview, "TEARDOWN", path, "") == 200);
+    close(preview);
+    close(station_preview);
 }
 
 static void capture_without_caller_frame(void) {
@@ -2747,6 +2768,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
+    else if (strcmp(argv[1], "ring_preview_teardown_after_cancel") == 0) ring_preview_teardown_after_cancel();
     else if (strcmp(argv[1], "sip_high_outdoor") == 0) sip_high_outdoor();
     else if (strcmp(argv[1], "sip_high_ring") == 0) sip_high_ring();
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();

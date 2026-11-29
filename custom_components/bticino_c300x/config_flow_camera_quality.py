@@ -22,6 +22,11 @@ from homeassistant.helpers.selector import (
 
 from .api import C300XAgentApiError
 from .camera_dimensions import camera_size_label
+from .camera_quality_profiles import (
+    camera_quality_label,
+    factory_camera_quality,
+    recommended_camera_quality,
+)
 from .capabilities import entry_maintenance_action_is_advertised
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
@@ -102,14 +107,13 @@ def _placeholders(status: Mapping[str, Any], entry: Any, *, secondary: bool) -> 
     sizes = status.get("sizes") or []
     if status.get("supported") is not True:
         factory = recommended = "-"
-    elif secondary or status.get("stream") == "low":
-        factory = ("640×480 · 4:3 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X
-                   else "400×288 · 25:18 · 180 kbit/s · 10 fps")
-        recommended = "640×384 · 5:3 · 180 kbit/s · 10 fps" if secondary and "640x384" in sizes else factory
     else:
-        # The stock 800x480 High configuration outputs the stack's 688x480 crop.
-        factory = "688×480 · 43:30 · 800 kbit/s · 15 fps"
-        recommended = "960×576 · 5:3 · 800 kbit/s · 15 fps" if "960x576" in sizes else factory
+        stream = "low" if secondary or status.get("stream") == "low" else "high"
+        c100x = entry_model(entry) == C100X
+        factory = camera_quality_label(factory_camera_quality(stream, c100x=c100x))
+        recommended = camera_quality_label(recommended_camera_quality(
+            stream, c100x=c100x, secondary=secondary, sizes=sizes,
+        ))
     active_size = camera_size_label(status["running_size"]) if known else "-"
     return {"running": f"{active_size}, {running[0]} kbit/s, {running[1]} fps" if known else "-",
             "recommended": recommended, "factory": factory}

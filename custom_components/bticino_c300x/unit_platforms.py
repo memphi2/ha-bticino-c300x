@@ -28,6 +28,8 @@ from .capture_history import CLOCK_TOLERANCE
 from .config_snapshots import snapshot_options
 from .const import SIGNAL_AGENT_INFO_CHANGED
 from .entry_types import BticinoC300XConfigEntry
+from .media_history_scoped import Scope
+from .scoped_camera_stills import async_scoped_camera_image
 from .scoped_media_index import scoped_media_items
 from .snapshot_identity import read_snapshot, valid_snapshot
 from .unit_entity import C300XUnitEntity
@@ -182,7 +184,7 @@ class C300XUnitDoorButton(_UnitCardControl, ButtonEntity):
 
 
 class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
-    """Live video of exactly this entrance, with its own last visitor as poster."""
+    """Live video and retained stills of exactly this entrance."""
 
     _attr_should_poll = False
     _attr_translation_key = "unit_camera"
@@ -261,7 +263,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     async def async_camera_image(
         self, width: int | None = None, height: int | None = None,
     ) -> bytes | None:
-        return await async_last_visitor_image(self.hass, self._entry, self.unit_id)
+        return await async_scoped_camera_image(self.hass, self._entry, Scope("unit_id", self.unit_id))
 
 
 class C300XUnitLastVisitorImage(C300XUnitEntity, ImageEntity):

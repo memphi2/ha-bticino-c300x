@@ -16,6 +16,7 @@ pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS, WebRTCAnswer
 from homeassistant.components.event import EventEntity
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x import (
@@ -400,16 +401,35 @@ def test_door_button_opens_its_own_unit() -> None:
     assert button.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:22_1")})
 
 
-def test_a_unit_camera_poster_never_reads_the_shared_station_picture(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def last_visitor(_hass: Any, _entry: Any, unit_id: str) -> bytes:
-        return f"last visitor {unit_id}".encode()
+def test_a_unit_camera_shows_its_own_retained_live_still_without_promoting_it_to_last_visitor(tmp_path) -> None:
+    from test_stream_snapshot_store import jpeg
 
-    monkeypatch.setattr(unit_platforms, "async_last_visitor_image", last_visitor)
-    entry = _entry(THREE)
-    entry.runtime_data.calls.apply_event("doorbell_pressed", {"call_id": "0badc0de-1", "unit": "21"})
-    camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["21"])  # type: ignore[arg-type]
-    camera.hass = SimpleNamespace()
-    assert asyncio.run(camera.async_camera_image()) == b"last visitor 21"
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+    from custom_components.bticino_c300x.snapshots import StreamSnapshots
+
+    async def run():
+        entry = _entry(THREE)
+        hass = HomeAssistant(str(tmp_path))
+        hass.config.media_dirs = {"local": str(tmp_path / "media")}
+        manager = StreamSnapshots(hass, entry)
+        manager.notify = lambda: None
+        hass.data[DOMAIN] = {"stream_snapshots": {entry.entry_id: manager}}
+        unit = entry.runtime_data.calls.units["21"]
+        camera = C300XUnitCamera(entry, unit)
+        camera.hass = hass
+        wanted = jpeg((32, 24))
+        try:
+            await manager.save(wanted, "own-camera", origin=MediaOrigin(unit_id="21"))
+            await manager.save(jpeg((48, 32)), "other-camera", origin=MediaOrigin(unit_id="22_1"))
+            await manager.save(jpeg((64, 48)), "station")
+            assert await camera.async_camera_image() == wanted
+            assert await unit_platforms.async_last_visitor_image(hass, entry, "21") is None
+            manager.enabled = False
+            assert await camera.async_camera_image() is None
+        finally:
+            await manager.async_shutdown()
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("unit_id,where", [("21", "21"), ("22_1", "22#1")])

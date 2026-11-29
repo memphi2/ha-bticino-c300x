@@ -216,7 +216,8 @@ def test_explicit_result_pointer_does_not_overwrite_previous_recording(tmp_path)
     assert not alias.is_symlink()
 
 
-def test_a_ring_capture_records_the_call_and_the_unit_that_rang(monkeypatch, tmp_path):
+@pytest.mark.parametrize("confirmed", [False, True])
+def test_a_ring_capture_records_the_call_and_the_unit_that_rang(monkeypatch, tmp_path, confirmed):
     # An unlock after the analysis opens this unit, while the agent keeps
     # this call: not the unit of a later ring.
     from custom_components.bticino_c300x._api_calls import normalize_calls
@@ -235,14 +236,16 @@ def test_a_ring_capture_records_the_call_and_the_unit_that_rang(monkeypatch, tmp
     monkeypatch.setattr(ring_capture, "_async_keep_talkback_alive_when_ready", AsyncMock())
     runtime = _FakeRuntimeData(_FakeApi({"available": True}))
     runtime.calls = C300XCallRegistry()
-    runtime.calls.set_calls(normalize_calls({"current_call_id": "0badc0de-7", "calls": [
-        {"call_id": "0badc0de-7", "kind": "ring", "state": "ringing", "unit": "21"},
-    ]}))
+    call = {"call_id": "0badc0de-7", "kind": "ring", "state": "ringing", "unit": "21"}
+    if confirmed:
+        call.update(attribution="caller_frame", press_seq=2)
+    runtime.calls.set_calls(normalize_calls({"current_call_id": "0badc0de-7", "calls": [call]}))
     entry = _FakeEntry(runtime, {"agent_host": "192.0.2.1"}, entry_id="entry-1")
     capture = asyncio.run(ring_capture.async_capture_doorbell_ring_call(_FakeHass(tmp_path), entry))
     stored = json.loads(Path(capture["metadata_path"]).read_text(encoding="utf-8"))
     for payload in (capture, stored):
-        assert (payload["call_id"], payload["unit_id"]) == ("0badc0de-7", "21")
+        expected = ("0badc0de-7", "21", 2) if confirmed else (None, None, None)
+        assert (payload["call_id"], payload["unit_id"], payload["press_seq"]) == expected
 
     # Without a live ring the current call is an on-demand view: it is no
     # ring, so the capture names no call and an unlock opens no unit by it.

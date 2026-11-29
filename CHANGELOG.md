@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.1.0b3 - 2026-11-29
+
+- Use an outdoor unit's **Camera** for its live picture. Start it directly
+  from the entrance card. When someone rings, the station card and the
+  matching entrance card can both show the call, including in separate
+  browsers. Other entrance cards stay idle.
+- On supported C300X units with firmware 1.7.19 or 2.0.2, choose High
+  live video for rings or outdoor views. The indoor station can save a
+  High still during a ring. Outdoor cameras keep their own source for
+  saved images.
+- See the aspect ratio for each camera resolution. Choose native 5:3
+  High or Low sizes where offered. Setup offers suggested settings
+  without changing saved values unless you select them. Saving in the
+  video options announces the restart and approximate wait.
+
 ## v3.1.0b2 - 2026-11-29
 
 - Use the separate **Floor bell** event for the push button at the apartment
@@ -24,10 +39,8 @@
   A device card offers only that device's controls.
 - Find live video, sound, camera quality and visitor snapshots together in
   **Video and audio**. On C300X firmware 1.7.19 and 2.0.2, set resolution,
-  bit rate and frame rate separately for High and Low. See the aspect ratio
-  for each resolution and choose a native 5:3 size when offered. During
-  setup you can apply the recommended settings or keep your existing ones.
-  The app also uses Low.
+  bit rate and frame rate separately for High and Low. The forms show
+  factory, recommended and active values. Low also applies to the app.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
   manual functions and the stair light address are shown separately. With

@@ -1015,7 +1015,7 @@ test("a compact HA registry requires current extended IDs and ignores superseded
   } finally {card.disconnectedCallback();}
 });
 
-test("explicit outdoor device uses its own bus address, not its default unit or lock address", async () => {
+test("explicit outdoor cards keep the status free of bus addresses", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-unit");
   const card = new (registry.get("c300x-doorbell-call-card"))(), {h} = pinFixture(), id = "camera.front_camera";
@@ -1027,7 +1027,8 @@ test("explicit outdoor device uses its own bus address, not its default unit or 
     assert.equal(card._titleEl.textContent,"Street");
     assert.doesNotMatch(card._secondaryEl.textContent,/Bus|20/);
     h.states[id].attributes.bus_address="20#2"; card.hass=h;
-    assert.match(card._secondaryEl.textContent,/Bus address: 20#2/);
+    assert.equal(card._equipmentRoute().address, "20#2");
+    assert.equal(card._secondaryEl.textContent, "Idle");
     assert.equal(card._deviceActionEntity("stair_light"),"");
     Object.assign(h.states[stationCamera].attributes,{call_id:"aabbccdd-7",call_kind:"ring",call_state:"ringing",
       call_attribution:"caller_frame",call_unit:"20",media_state:"ring_pending",media_primary_action:"wait"});

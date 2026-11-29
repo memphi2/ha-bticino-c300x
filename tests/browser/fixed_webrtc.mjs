@@ -27,6 +27,9 @@ export async function checkFixedWebRTC(page) {
         card.hass = hass;
         document.querySelector("#mount").append(card);
         const peersBefore = lab.peers.size;
+        const withAudio = lab.withAudio;
+        // The outdoor unit's stream carries its sound.
+        lab.withAudio = true;
         try {
           await new Promise(requestAnimationFrame);
           card._actionButtonEl.click();
@@ -40,20 +43,24 @@ export async function checkFixedWebRTC(page) {
           const box = card._mediaEl.getBoundingClientRect();
           const ratioError = Math.abs(box.width / box.height - player?.videoWidth / player?.videoHeight);
           const picture = [player?.videoWidth, player?.videoHeight];
-          const videoOnly = pc?.getTransceivers().every(t => t.direction === "recvonly" && t.receiver.track.kind === "video");
+          const transceivers = pc?.getTransceivers().map(t => [t.receiver.track.kind, t.direction, !!t.sender.track]);
+          const listening = {muted: player?.muted, audio: player?.srcObject?.getAudioTracks().length,
+            controls: card.shadowRoot.querySelector("c300x-media-controls").config.hasAudio};
           const peersPlaying = lab.peers.size;
           if (player) card._actionButtonEl.click();
           await new Promise(resolve => setTimeout(resolve, 40));
-          return {requests, offers, picture, ratioError, videoOnly, peersBefore, peersPlaying,
+          return {requests, offers, picture, ratioError, transceivers, listening, peersBefore, peersPlaying,
             peersAfter: lab.peers.size, closed: pc?.signalingState === "closed", removed: !player?.isConnected};
-        } finally { card.remove(); }
+        } finally { card.remove(); lab.withAudio = withAudio; }
       });
       assert.deepEqual(evidence.offers, [["camera.fixed_test", false]], JSON.stringify(evidence));
       assert.ok(evidence.requests.includes("camera/webrtc/get_client_config"));
       assert.ok(evidence.requests.every(command =>
         command.startsWith("camera/webrtc/") || command === "bticino_c300x/debug/status"), JSON.stringify(evidence));
       assert.ok(evidence.picture.every(px => px > 0) && evidence.ratioError < 0.02, JSON.stringify(evidence));
-      assert.equal(evidence.videoOnly, true);
+      // It receives picture and sound and sends nothing.
+      assert.deepEqual(evidence.transceivers, [["video", "recvonly", false], ["audio", "recvonly", false]]);
+      assert.deepEqual(evidence.listening, {muted: false, audio: 1, controls: true}, JSON.stringify(evidence));
       assert.equal(evidence.peersPlaying, evidence.peersBefore + 1);
       assert.equal(evidence.peersAfter, evidence.peersBefore);
       assert.ok(evidence.closed && evidence.removed);

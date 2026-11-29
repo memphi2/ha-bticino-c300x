@@ -1,5 +1,5 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=38b56042cd6bef6a";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cd41ef4719895bf9";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -24,7 +24,7 @@ export function syncUnitPlayer(card) {
 export async function startUnitPlayer(card, stream) {
   if (card._disposed || card.isConnected === false || card._unitPlayer) return;
   const player = document.createElement("video");
-  player.autoplay = player.playsInline = player.muted = true;
+  player.autoplay = player.playsInline = true;
   const session = {key: JSON.stringify(stream), connection: card._hass.connection,
     auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player, ring: !!stream.callId};
   const current = () => {
@@ -42,7 +42,9 @@ export async function startUnitPlayer(card, stream) {
     getEntityId: () => stream.id,
     ringPreviewCallId: stream.callId,
     isHomeCallMode: () => false,
-    getPlayback: () => ({muted: true}),
+    getPlayback: () => ({volume: card._playbackVolume, muted: card._playbackMuted}),
+    onPlaybackBlocked: () => card._scheduleUpdate(),
+    onTrack: () => { if (current()) card._updateState(); },
     onClosed: fail,
   });
   card._unitPlayer = session;
@@ -66,6 +68,7 @@ export async function startUnitPlayer(card, stream) {
   card._mediaEl.append(player);
   card._updateState();
   try {
-    if (current()) await session.client.start({mediaElement: player, receiveAudio: false, attachOnFirstTrack: true});
+    // The unit view only listens. A ring preview offer must stay video-only.
+    if (current()) await session.client.start({mediaElement: player, receiveAudio: !session.ring, attachOnFirstTrack: true});
   } catch { fail(); }
 }

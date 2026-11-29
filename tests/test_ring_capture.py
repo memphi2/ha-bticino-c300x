@@ -16,6 +16,9 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x import ring_capture as ring_capture_module
+from custom_components.bticino_c300x.camera_media.capture_binding import (
+    RingCaptureBinding,
+)
 from custom_components.bticino_c300x.camera_media.rtsp_probe import (
     HomeAssistantError as RtspProbeHomeAssistantError,
 )
@@ -1640,6 +1643,40 @@ def test_an_announcement_failure_still_fails_the_capture(
                 announcement_path=str(announcement),
             )
         )
+
+
+@pytest.mark.parametrize("replaced", [False, True])
+def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_path, replaced):
+    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    hass = _FakeHass(tmp_path / "config")
+    api = _FakeApi({"audio_stream_path": "/doorbell"})
+    entry = _FakeEntry(_FakeRuntimeData(api), {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
+    press = 2
+
+    async def calls():
+        current = types.SimpleNamespace(
+            call_id="00000001-1", unit="20", kind="ring", state="answered",
+            attribution="caller_frame", press_seq=press,
+        )
+        return types.SimpleNamespace(current_call_id=current.call_id, calls=(current,))
+
+    async def ffmpeg(*_args, **_kwargs):
+        nonlocal press
+        target.write_bytes(b"clip")
+        if replaced:
+            press += 1
+
+    monkeypatch.setattr(api, "async_calls", calls, raising=False)
+    _capture_fakes(monkeypatch, ffmpeg)
+    args = {"output_path": str(target), "binding": RingCaptureBinding("00000001-1", "20", 2)}
+    if replaced:
+        with pytest.raises(HomeAssistantError):
+            asyncio.run(async_capture_doorbell_ring_call(hass, entry, **args))
+        assert not target.exists()
+        assert _capture_workspaces(tmp_path) == []
+    else:
+        metadata = asyncio.run(async_capture_doorbell_ring_call(hass, entry, **args))
+        assert (metadata["call_id"], metadata["unit_id"], metadata["press_seq"]) == ("00000001-1", "20", 2)
 
 
 def test_a_finished_capture_keeps_its_workspace(

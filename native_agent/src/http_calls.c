@@ -370,7 +370,7 @@ static int stop_view(int client_fd, const struct c300x_call_routes *routes)
 }
 
 static void call_action(int client_fd, const struct c300x_call_routes *routes, const struct request *request,
-                        const char *call_id, int answer)
+                        const char *call_id, int answer, int capture)
 {
     struct c300x_call_hub *hub = routes->hub;
     /* Checked before the operation starts, not when its result is answered. */
@@ -384,6 +384,19 @@ static void call_action(int client_fd, const struct c300x_call_routes *routes, c
     if (!owns && !c300x_calls_is_current(&hub->calls, call_id)) {
         send_not_current(client_fd, &hub->calls);
         return;
+    }
+    if (!owns && capture) {
+        char unit[C300X_UNIT_WHERE_LEN];
+        int press;
+        if (c300x_json_string_field_checked(request->body, "unit", unit, sizeof(unit)) != 1 || !unit[0]
+            || c300x_json_int_field_checked(request->body, "press_seq", &press) != 1 || press <= 0) {
+            c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_capture_press\"}\n");
+            return;
+        }
+        if (!c300x_calls_confirmed_ring(&hub->calls, call_id, unit) || call->press_seq != (unsigned int)press) {
+            send_not_current(client_fd, &hub->calls);
+            return;
+        }
     }
     if (call != NULL && call->view && answer) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"call_not_ringing\"}\n");
@@ -707,13 +720,18 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         video_activate(client_fd, routes, request);
         return 1;
     }
-    int answer = post && path_segment(request->path, CALLS_PREFIX, "/actions/answer", segment, sizeof(segment));
-    int hangup = !answer && post && path_segment(request->path, CALLS_PREFIX, "/actions/hangup", segment, sizeof(segment));
+    int answer_capture = post && path_segment(request->path, CALLS_PREFIX, "/actions/answer-capture", segment, sizeof(segment));
+    int hangup_capture = !answer_capture && post
+        && path_segment(request->path, CALLS_PREFIX, "/actions/hangup-capture", segment, sizeof(segment));
+    int answer = answer_capture || (!hangup_capture && post
+        && path_segment(request->path, CALLS_PREFIX, "/actions/answer", segment, sizeof(segment)));
+    int hangup = hangup_capture || (!answer && post
+        && path_segment(request->path, CALLS_PREFIX, "/actions/hangup", segment, sizeof(segment)));
     if (answer || hangup) {
         if (segment[0] == '\0') {
             c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_call_id\"}\n");
         } else {
-            call_action(client_fd, routes, request, segment, answer);
+            call_action(client_fd, routes, request, segment, answer, answer_capture || hangup_capture);
         }
         return 1;
     }

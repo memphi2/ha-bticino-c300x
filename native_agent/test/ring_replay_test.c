@@ -1567,6 +1567,23 @@ static void bus_ring_hangup_during_view(void) {
     close(fd);
 }
 
+static void capture_answer_checks_press(void) {
+    char data[4096], id[32], path[96];
+    int preview;
+    ring_with_caller(id, &preview);
+    snprintf(path, sizeof(path), "/api/v1/calls/%s/actions/answer-capture", id);
+    assert(calls_api("POST", path, "{\"unit\":\"21\",\"press_seq\":1}", data, sizeof(data)) == 409);
+    assert(calls_api("POST", path, "{\"unit\":\"20\",\"press_seq\":2}", data, sizeof(data)) == 409);
+    assert(count_events("call.answered") == 0);
+    assert(calls_api("POST", path, "{\"unit\":\"20\",\"press_seq\":1}", data, sizeof(data)) == 200);
+    wait_event("call.answered", 1, data, sizeof(data));
+    snprintf(path, sizeof(path), "/api/v1/calls/%s/actions/hangup-capture", id);
+    assert(calls_api("POST", path, "{\"unit\":\"20\",\"press_seq\":2}", data, sizeof(data)) == 409);
+    assert(calls_api("POST", path, "{\"unit\":\"20\",\"press_seq\":1}", data, sizeof(data)) == 200);
+    wait_event("call.ended", 1, data, sizeof(data));
+    close(preview);
+}
+
 static void agent_answer_is_ha(void) {
     char data[4096], id[32];
     int preview;
@@ -2754,6 +2771,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "pending_unit_repeat_press") == 0) pending_unit_repeat_press();
     else if (strcmp(argv[1], "view_during_bus_ring") == 0) view_during_bus_ring();
     else if (strcmp(argv[1], "agent_answer_is_ha") == 0) agent_answer_is_ha();
+    else if (strcmp(argv[1], "capture_answer_checks_press") == 0) capture_answer_checks_press();
     else if (strcmp(argv[1], "own_ring_answer_is_ha") == 0) own_ring_answer_is_ha();
     else if (strcmp(argv[1], "display_view_hangup") == 0) display_view_hangup();
     else if (strcmp(argv[1], "display_answered_hangup") == 0) display_answered_hangup();

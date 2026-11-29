@@ -80,6 +80,7 @@ action:
     target:
       entity_id: "{{ doorbell_event }}"
     data:
+      call_id: "{{ call_id }}"
       duration_seconds: !input duration_seconds
       include_audio: !input include_audio
       wav_output_dir: "{{ capture_file_dir }}"

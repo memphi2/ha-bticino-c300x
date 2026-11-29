@@ -20,6 +20,7 @@ from uuid import uuid4
 from homeassistant.exceptions import HomeAssistantError
 
 from .call_sync import entry_call_registry
+from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
     RtspConsumer,
     RtspSessionOwner,
@@ -85,6 +86,7 @@ async def async_capture_doorbell_ring_call(
     include_audio: bool = True,
     announcement_path: str | None = None,
     capture_mode: str = "ring",
+    binding: RingCaptureBinding | None = None,
 ) -> dict[str, Any]:
     """Record a short C300X doorbell RTSP clip on Home Assistant."""
 
@@ -95,14 +97,14 @@ async def async_capture_doorbell_ring_call(
         return await _async_capture_to_output(
             hass, entry, target, wav_output_dir=wav_output_dir, duration=duration,
             include_audio=include_audio, announcement_path=announcement_path,
-            capture_mode=capture_mode,
+            capture_mode=capture_mode, binding=binding,
         )
 
 
 async def _async_capture_to_output(
     hass: Any, entry: Any, target: Path, *, wav_output_dir: str | None,
     duration: int, include_audio: bool, announcement_path: str | None,
-    capture_mode: str = "ring",
+    capture_mode: str = "ring", binding: RingCaptureBinding | None = None,
 ) -> dict[str, Any]:
     if capture_mode not in {"ring", "on_demand"}:
         raise ValueError("Invalid C300X capture mode")
@@ -146,6 +148,12 @@ async def _async_capture_to_output(
             status = await runtime.api.async_doorbell_video_status()
             ensure_on_demand_capture_runtime(entry, runtime)
             raise_if_on_demand_capture_blocked(entry, status)
+        except BaseException:
+            await asyncio.to_thread(shutil.rmtree, work_dir, True)
+            raise
+    elif binding is not None:
+        try:
+            await binding.confirm(entry, runtime)
         except BaseException:
             await asyncio.to_thread(shutil.rmtree, work_dir, True)
             raise
@@ -230,6 +238,9 @@ async def _async_capture_to_output(
         metadata["call_id"] = call_id if bound else None
         metadata["unit_id"] = call.unit if bound and call is not None else None
         metadata["press_seq"] = press_seq if bound else None
+        if binding is not None:
+            await binding.confirm(entry, runtime)
+            metadata.update(call_id=binding.call_id, unit_id=binding.unit, press_seq=binding.press_seq)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)

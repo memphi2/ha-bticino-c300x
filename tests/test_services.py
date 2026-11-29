@@ -1277,6 +1277,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                 "args": (hass, entry),
                 "kwargs": {
                     "capture_mode": "ring",
+                    "binding": None,
                     "output_path": "/media/c300x/test.mp4",
                     "wav_output_dir": "/config/c300x",
                     "duration_seconds": 3,
@@ -1293,6 +1294,20 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
         assert api.hangup_doorbell_call_calls == 1
 
     asyncio.run(_run())
+
+
+def test_ring_capture_service_forwards_its_exact_target(monkeypatch) -> None:  # noqa: ANN001
+    entry = _FakeEntry(_FakeRuntimeData(api=_FakeApi()))
+    capture = AsyncMock(return_value={"capture_id": "run"})
+    monkeypatch.setattr(service_module, "_target_for_call",
+                        lambda *_: types.SimpleNamespace(entry=entry, unit_id="21"))
+    monkeypatch.setattr(service_module, "RingCaptureUseCase",
+                        lambda *_: types.SimpleNamespace(capture=capture))
+    handlers = service_module._C300XServiceHandlers(_FakeHass([entry]))
+    asyncio.run(handlers.async_capture_doorbell_call(
+        types.SimpleNamespace(data={"call_id": "0badc0de-7"})))
+    assert capture.await_args.kwargs["unit_id"] == "21"
+    assert capture.await_args.kwargs["call_id"] == "0badc0de-7"
 
 
 def test_capture_doorbell_call_service_uses_stored_runtime_data(monkeypatch) -> None:  # noqa: ANN001
@@ -1646,6 +1661,7 @@ def test_capture_doorbell_call_service_video_only_keeps_ring_available(
                 "kwargs": {
                     "capture_mode": "ring",
                     "output_path": None,
+                    "binding": None,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,
@@ -2043,6 +2059,7 @@ def test_capture_doorbell_call_service_answers_announcement_without_capture_audi
                 "kwargs": {
                     "capture_mode": "ring",
                     "output_path": None,
+                    "binding": None,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,

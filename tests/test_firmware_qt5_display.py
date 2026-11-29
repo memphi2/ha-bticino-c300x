@@ -201,7 +201,7 @@ def test_the_agent_offers_the_camera_resolution_except_on_a_qt5_display():
     capabilities = (NATIVE / "src/capabilities.c").read_text(encoding="utf-8")
     assert ".camera_resolution_fixed = c300x_device_camera_resolution_fixed()," in http
     assert ".display_kind = c300x_display_kind_name(profile.display)," in http
-    assert '\\"camera_resolution\\":%s,\\"camera_quality\\":%s}' in capabilities
+    assert '\\"camera_resolution\\":%s,\\"camera_quality\\":%s%s}' in capabilities
     assert "config->video_enabled && !context->camera_resolution_fixed" in capabilities
 
 

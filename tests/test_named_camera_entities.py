@@ -440,8 +440,8 @@ def test_named_camera_has_only_its_own_retained_still(tmp_path):
             courtyard.entity_id = "camera.courtyard"
             courtyard.async_write_ha_state = Mock()
             courtyard._refresh_still(entry.entry_id)
-            assert f"/camera-still/{entry.entry_id}/camera.courtyard?" in courtyard.entity_picture
-            assert await courtyard.async_camera_image() is None
+            assert courtyard.entity_picture.startswith("/api/camera_proxy/camera.courtyard?token=")
+            assert await courtyard.async_camera_image() == wanted
             assert garage.entity_picture is None
             assert await garage.async_camera_image() is None
         finally:

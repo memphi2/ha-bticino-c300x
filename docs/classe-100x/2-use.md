@@ -80,8 +80,9 @@ bit rate and frame rate can all be reached at the same time.
 
 With **Save images** enabled, an open fixed-entrance or TVCC WebRTC view can
 save a still for that camera when a complete frame is available. It does not
-start another stream. The camera shows its own saved stills; there is no
-separate Last Visitor entity.
+start another stream. The camera shows its own last saved still, also in
+Home Assistant's dashboard tiles and picture cards; there is no separate
+Last Visitor entity.
 
 ## Sound
 

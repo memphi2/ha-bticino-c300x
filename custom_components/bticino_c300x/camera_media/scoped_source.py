@@ -8,8 +8,9 @@ from collections.abc import Callable
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
-from urllib.parse import quote, urlencode
+from urllib.parse import urlencode
 
+from homeassistant.components.camera import ENTITY_IMAGE_URL
 from homeassistant.components.camera.webrtc import (
     DATA_WEBRTC_PROVIDERS,
     CameraWebRTCProvider,
@@ -23,9 +24,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from webrtc_models import RTCIceCandidateInit
 
 from ..config_snapshots import snapshot_options
-from ..const import DOMAIN
 from ..media_history_scoped import Scope
-from ..scoped_camera_stills import scoped_camera_image_metadata
+from ..scoped_camera_stills import (
+    async_scoped_camera_image,
+    scoped_camera_image_metadata,
+)
 from ..scoped_media_index import MediaOrigin
 from ..snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .ha_compat import (
@@ -99,18 +102,15 @@ class ScopedSourceCamera(ManagedStreamCamera):
         entity_id = getattr(self, "entity_id", None)
         if self._source_removed or not entity_id or not (image := self._still_metadata.get("snapshot_latest")):
             return None
-        entry = quote(self._still_entry.entry_id, safe="")
-        entity = quote(entity_id, safe="")
-        query = urlencode({"token": self.access_tokens[-1], "v": image})
-        return f"/api/{DOMAIN}/camera-still/{entry}/{entity}?{query}"
+        # The still's name in the URL makes HA's frontend fetch each new still.
+        return f"{ENTITY_IMAGE_URL.format(entity_id, self.access_tokens[-1])}&{urlencode({'v': image})}"
 
-    def retained_still_scope(self, entry: BticinoC300XConfigEntry) -> Scope | None:
-        """Only the still route may use this camera's retained pixels."""
-        return self._still_scope if not self._source_removed and entry is self._still_entry else None
-
-    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> None:
-        # HA's generic camera proxy accepts any authenticated HA user.
-        return None
+    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
+        """Serve this camera's own latest retained still; never contact the station."""
+        if self._source_removed:
+            return None
+        image = await async_scoped_camera_image(self.hass, self._still_entry, self._still_scope)
+        return None if self._source_removed else image
 
     @abstractmethod
     def _source(self) -> str | None:

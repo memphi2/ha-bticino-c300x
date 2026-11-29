@@ -58,13 +58,13 @@ async def async_scoped_camera_image(
     manager = get_snapshots(hass, entry.entry_id)
     if manager is None or manager.entry is not entry or manager.closed or not manager.enabled:
         return None
-    days = snapshot_options(entry).retention_days
-    candidates = _candidates(manager, scope, days)
-    if not candidates:
-        return None
-    answer: tuple[dict[str, Any], bytes] | None = await manager.disk_job(
-        _read_latest, hass, entry.entry_id, candidates, days,
-    )
+    async with manager.lock:
+        days = snapshot_options(entry).retention_days
+        if manager.closed or not (candidates := _candidates(manager, scope, days)):
+            return None
+        answer: tuple[dict[str, Any], bytes] | None = await manager.disk_job(
+            _read_latest, hass, entry.entry_id, candidates, days,
+        )
     if (answer is None or manager.closed or not manager.enabled
             or get_snapshots(hass, entry.entry_id) is not manager
             or answer[0] not in _candidates(manager, scope, snapshot_options(entry).retention_days)):

@@ -63,6 +63,11 @@ camera entity permissions or require an administrator. This shared-media policy
 is separate from the service permissions above: playback does not authorize
 recording, deletion or device control.
 
+Each camera's last saved still, including outdoor-unit and TVCC cameras, is
+served through Home Assistant's standard camera image path, like the station
+camera. Every authenticated HA user, and every holder of the camera's rotating
+access token, can read it; camera entity permissions do not limit it.
+
 The integration's snapshot-image endpoint does check camera read permission.
 The media-history metadata and playback endpoints use that same permission
 decision and isolate entries. History clip links do not change permissions on

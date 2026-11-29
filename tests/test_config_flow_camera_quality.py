@@ -54,22 +54,30 @@ def _open(entry: SimpleNamespace, user_input: dict[str, Any] | None = None) -> d
     flow.async_show_menu = lambda **kwargs: {"type": "menu", **kwargs}  # type: ignore[method-assign]
     return asyncio.run(flow.async_step_camera_quality(user_input))
 
+def _media_menu(entry: SimpleNamespace) -> list[str]:
+    flow = _options_flow(entry)
+    flow.async_show_menu = lambda **kwargs: {"type": "menu", **kwargs}  # type: ignore[method-assign]
+    return asyncio.run(flow.async_step_video_audio())["menu_options"]
+
 
 def test_the_area_is_offered_only_with_video_where_the_agent_offers_it() -> None:
-    menu = _options_menu_of(_entry(_QualityApi()))
+    root = _options_menu_of(_entry(_QualityApi()))
+    assert "video_audio" in root
+    assert not {"features", "visitor_snapshot", "camera_quality", "camera_quality_low"}.intersection(root)
+    menu = _media_menu(_entry(_QualityApi()))
     assert menu.index("camera_quality") < menu.index("visitor_snapshot")
-    assert "camera_quality" not in _options_menu_of(_entry(_QualityApi(), offered=False))
-    assert "camera_quality" not in _options_menu_of(_entry(_QualityApi(), video=False))
+    assert "camera_quality" not in _media_menu(_entry(_QualityApi(), offered=False))
+    assert _media_menu(_entry(_QualityApi(), video=False)) == ["features", "init"]
 
 
 def test_dual_stream_options_offer_and_save_low_separately() -> None:
     requests: list[dict[str, Any]] = []
     api = _QualityApi()
     entry = _entry(api)
-    assert "camera_quality_low" not in _options_menu_of(entry)
+    assert "camera_quality_low" not in _media_menu(entry)
     entry.runtime_data.capabilities["maintenance"]["camera_quality_low"] = True
-    menu = _options_menu_of(entry)
-    assert menu.index("camera_quality_low") == menu.index("camera_quality") + 1
+    menu = _media_menu(entry)
+    assert menu == ["features", "camera_quality_high", "camera_quality_low", "visitor_snapshot", "init"]
     flow = _options_flow(entry)
     flow.async_show_menu = lambda **kwargs: {"type": "menu", **kwargs}  # type: ignore[method-assign]
 
@@ -79,11 +87,12 @@ def test_dual_stream_options_offer_and_save_low_separately() -> None:
                 "bitrate_kbps": 180, "bitrate_min": 100, "bitrate_max": 2000, "fps": 10}
 
     api.async_camera_quality = low_status  # type: ignore[method-assign]
+    asyncio.run(flow.async_step_video_audio())
     form = asyncio.run(flow.async_step_camera_quality_low())
     assert form["step_id"] == "camera_quality_low"
     assert form["data_schema"]({}) == {"size": "400x288", "bitrate_kbps": 180, "fps": 10}
     result = asyncio.run(flow.async_step_camera_quality_low({"size": "640x384", "bitrate_kbps": 500, "fps": 12}))
-    assert result["type"] == "menu"
+    assert (result["type"], result["step_id"]) == ("menu", "video_audio")
     assert requests == [{"low": True}, {"low": True}, {"low": True, "size": "640x384", "bitrate_kbps": 500, "fps": 12}]
 
 
@@ -99,7 +108,10 @@ def test_the_form_starts_from_the_values_on_the_device() -> None:
     form = _open(_entry(_QualityApi()))
     assert form["step_id"] == "camera_quality" and form["errors"] == {}
     assert form["data_schema"]({}) == {"size": "688x480", "bitrate_kbps": 800, "fps": 15}
-    assert form["description_placeholders"] == {"running": "688x480, 800 kbit/s, 15 fps"}
+    assert form["description_placeholders"] == {
+        "running": "688x480, 800 kbit/s, 15 fps",
+        "recommended": "688×480 · 800 kbit/s · 15 fps",
+    }
 
 
 def test_both_changed_values_are_saved_in_one_write() -> None:
@@ -168,7 +180,21 @@ def test_firmware_3_offers_its_low_stream_and_keeps_a_size_not_offered() -> None
     form = _open(_entry(api))
     sizes = form["data_schema"].schema["size"].config["options"]
     assert sizes == ["400x288", "352x288"]
-    assert "camera_quality" in _options_menu_of(_entry(api))
+    assert "camera_quality" in _media_menu(_entry(api))
+    assert form["description_placeholders"]["recommended"] == "400×288 · 180 kbit/s · 10 fps"
+
+
+def test_high_dialog_recommends_display_ratio_only_when_the_agent_offers_it() -> None:
+    api = _QualityApi()
+    get = api.async_camera_quality
+
+    async def high(**changes: Any) -> dict[str, Any]:
+        return {**await get(**changes), "stream": "high", "sizes": ["688x480", "704x576", "960x576"]}
+
+    api.async_camera_quality = high  # type: ignore[method-assign]
+    form = asyncio.run(_options_flow(_entry(api)).async_step_camera_quality_high())
+    assert form["step_id"] == "camera_quality_high"
+    assert form["description_placeholders"]["recommended"] == "960×576 · 800 kbit/s · 15 fps"
 
 
 

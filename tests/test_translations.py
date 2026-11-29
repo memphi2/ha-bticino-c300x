@@ -548,15 +548,18 @@ def test_every_reason_the_flows_abort_with_has_a_message() -> None:
 
 
 def test_options_menu_names_and_explains_every_area() -> None:
-    """Each entry of the settings menu and of its Display submenu has a label and a line."""
+    """Each entry of the settings and its submenus has a label and a line."""
 
     menus = {
         "init": {
-            "features", "visitor_snapshot", "camera_quality", "device_activations", "speech", "connection",
+            "video_audio", "device_activations", "speech", "connection",
             "display", "dashboard_alarm", "done",
         },
         "display": {
             "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm", "init",
+        },
+        "video_audio": {
+            "features", "camera_quality", "camera_quality_high", "camera_quality_low", "visitor_snapshot", "init",
         },
     }
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
@@ -730,37 +733,37 @@ def test_every_raised_service_error_has_a_message_in_every_language() -> None:
 
 
 def test_camera_quality_form_says_which_stream_it_sets_when_the_resolution_is_low() -> None:
-    # On older firmware the values belong to the high-resolution stream; with
-    # the Camera resolution select on Low, Home Assistant gets the other one.
     base = Path(__file__).parents[1] / "custom_components" / "bticino_c300x"
     for path in [base / "strings.json", *sorted((base / "translations").glob("*.json"))]:
         texts = json.loads(path.read_text(encoding="utf-8"))
-        select = texts["entity"]["select"]["camera_resolution"]
-        description = texts["options"]["step"]["camera_quality"]["description"]
-
-        assert f"**{select['name']}**" in description, path.name
-        assert select["state"]["high"] in description, path.name
-        assert select["state"]["low"] in description, path.name
-        assert "3.0.x" in description, path.name
+        option = texts["options"]["step"]
+        assert "High" in option["camera_quality_high"]["description"], path.name
+        assert "Low" in option["camera_quality_low"]["title"], path.name
+        assert re.search(r"Door[- ]Entry", option["camera_quality_low"]["description"]), path.name
 
 
 def test_camera_quality_help_is_brief_and_preserves_reboot_and_runtime_details() -> None:
     reboot_hints = {
-        "strings": ("automatically reboots the device", "about a minute"),
-        "en": ("automatically reboots the device", "about a minute"),
-        "de": ("Gerät automatisch neu", "etwa eine Minute"),
-        "fr": ("redémarre automatiquement l'appareil", "environ une minute"),
-        "it": ("riavvia automaticamente il dispositivo", "circa un minuto"),
-        "es": ("reinicia automáticamente el dispositivo", "un minuto"),
+        "strings": "restarts the station",
+        "en": "restarts the station",
+        "de": "starten die Station neu",
+        "fr": "redémarre la station",
+        "it": "riavvia la stazione",
+        "es": "reinicia la estación",
     }
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
-        step = _load_json(path)["options"]["step"]["camera_quality"]
-        assert re.findall(r"\{([^{}]+)\}", step["description"]) == ["running"], path.name
-        assert len(step["description"]) <= 300, path.name
-        assert all(hint in step["description"] for hint in reboot_hints[path.stem]), path.name
-        assert set(step["data_description"]) == {"size", "bitrate_kbps", "fps", "use_recommended_snapshot_size"}, path.name
-        for key, text in step["data_description"].items():
-            assert len(text) <= (170 if key == "size" else 120), (path.name, key)
+        steps = _load_json(path)["options"]["step"]
+        for step_id in ("camera_quality", "camera_quality_high", "camera_quality_low"):
+            step = steps[step_id]
+            assert re.findall(r"\{([^{}]+)\}", step["description"]) == ["recommended", "running"], path.name
+            assert len(step["description"]) <= 300, path.name
+            assert reboot_hints[path.stem] in step["description"], path.name
+            expected = {"size", "bitrate_kbps", "fps"}
+            if step_id != "camera_quality_low":
+                expected.add("use_recommended_snapshot_size")
+            assert set(step["data_description"]) == expected, path.name
+            for key, text in step["data_description"].items():
+                assert len(text) <= (170 if key == "size" else 120), (path.name, key)
 
 
 def test_camera_quality_size_help_explains_agent_dependent_optional_size() -> None:

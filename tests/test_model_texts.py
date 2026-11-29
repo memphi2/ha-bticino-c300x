@@ -55,15 +55,42 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "options/step/video_audio/description",
+    "options/step/video_audio/menu_option_descriptions/init",
+    "options/step/camera_quality_low/data_description/size",
+    "options/step/camera_quality_low/data_description/bitrate_kbps",
+    "options/step/camera_quality_low/data_description/fps",
+    "options/step/camera_quality_high/data/bitrate_kbps",
+    "options/step/camera_quality_high/data/fps",
+    "options/step/camera_quality_high/data/size",
+    "options/step/camera_quality_high/data/use_recommended_snapshot_size",
+    "options/step/camera_quality_high/data_description/bitrate_kbps",
+    "options/step/camera_quality_high/data_description/fps",
+    "options/step/camera_quality_high/data_description/size",
+    "options/step/camera_quality_high/data_description/use_recommended_snapshot_size",
+    "options/step/camera_quality_high/description",
+    "options/step/camera_quality_high/title",
+    "options/step/init/menu_option_descriptions/video_audio",
+    "options/step/init/menu_options/video_audio",
+    "options/step/init_c100x/menu_option_descriptions/video_audio",
+    "options/step/init_c100x/menu_options/video_audio",
+    "options/step/video_audio/menu_option_descriptions/camera_quality",
+    "options/step/video_audio/menu_option_descriptions/camera_quality_high",
+    "options/step/video_audio/menu_option_descriptions/camera_quality_low",
+    "options/step/video_audio/menu_option_descriptions/features",
+    "options/step/video_audio/menu_option_descriptions/visitor_snapshot",
+    "options/step/video_audio/menu_options/camera_quality",
+    "options/step/video_audio/menu_options/camera_quality_high",
+    "options/step/video_audio/menu_options/camera_quality_low",
+    "options/step/video_audio/menu_options/features",
+    "options/step/video_audio/menu_options/init",
+    "options/step/video_audio/menu_options/visitor_snapshot",
+    "options/step/video_audio/title",
     "options/step/camera_quality_low/title",
     "options/step/camera_quality_low/description",
     "options/step/camera_quality_low/data/size",
     "options/step/camera_quality_low/data/bitrate_kbps",
     "options/step/camera_quality_low/data/fps",
-    "options/step/init/menu_options/camera_quality_low",
-    "options/step/init/menu_option_descriptions/camera_quality_low",
-    "options/step/init_c100x/menu_options/camera_quality_low",
-    "options/step/init_c100x/menu_option_descriptions/camera_quality_low",
     "entity/sensor/bus_address/name",
     "selector/inventory_text/options/bus_address",
     "selector/inventory_text/options/default_assumed",
@@ -354,6 +381,7 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    "options/step/camera_quality/description",
     "selector/device_activation_flow_action/options/add",
     "selector/device_activation_flow_action/options/edit",
     "selector/device_activation_flow_action/options/remove",
@@ -410,6 +438,12 @@ CHANGED_SINCE_2_10_0 = frozenset({
 # (docs/dev/multi-outdoor-units.md); the two audio gains became the door level
 # and the fine adjustment.
 REMOVED_SINCE_2_10_0 = frozenset({
+    "options/step/init/menu_option_descriptions/camera_quality",
+    "options/step/init/menu_option_descriptions/features",
+    "options/step/init/menu_option_descriptions/visitor_snapshot",
+    "options/step/init/menu_options/camera_quality",
+    "options/step/init/menu_options/features",
+    "options/step/init/menu_options/visitor_snapshot",
     # Devices and functions: the inventory, manual editor and stair light have separate steps.
     "config/step/reconfigure_device_activation_item/data/device_activation_item_address",
     "config/step/reconfigure_device_activation_item/data/device_activation_item_id",
@@ -522,11 +556,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "34ada01d085894d84e596b24b5720f2fd9ff5d7956320cd802ce01080a05a4b0",
-    "en": "34ada01d085894d84e596b24b5720f2fd9ff5d7956320cd802ce01080a05a4b0",
-    "de": "2441147d3bbc877f8de3363be30dbf4b2496cd5b9d0f7b1218ff66088bb0d3aa",
-    "it": "07996b0fe7ec16771f07e0a7b532da750c7bead1b8eebc02811a86770bf4dac2",
-    "fr": "d5996eea9bd510e44ce913b58321fa7a8f38ab9e401484daa6ee3a9ad44bfa12",
+    "base": "e61e5c521a5b2a84e4dbe292382be392e17d08eb3237a5cec20675552db1f7a7",
+    "en": "e61e5c521a5b2a84e4dbe292382be392e17d08eb3237a5cec20675552db1f7a7",
+    "de": "2eb2a43e59f66c7440c7a90acce76c3406b3257eefdf0719b37e32ecb85a3277",
+    "it": "cdc7e7eaeb3b33e6c7e5a02131f7276cde046ac86403c024a3db301494d8792d",
+    "fr": "7ab8ea6e4466b8cc9385046edad98a6e2f8f80ff9636b99a05c0b225a0642bbe",
 }
 
 

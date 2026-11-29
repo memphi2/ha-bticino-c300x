@@ -9,7 +9,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ._api_calls import normalize_station_state, valid_unit_id
+from ._api_calls import normalize_station_state, valid_press_seq, valid_unit_id
 from .api_errors import C300XAgentApiError
 from .call_registry import (
     SIGNAL_CALLS_CHANGED,
@@ -210,7 +210,11 @@ def async_apply_call_event(
     known = registry.call(call_id) if isinstance(call_id, str) else None
     # A door frame names its unit also outside a call.
     unit = valid_unit_id(data.get("unit")) if event_type in _ADDRESSED_UNIT_EVENTS else None
-    if unit is None:
+    if (call is None and event_type in {"doorbell_pressed", "call_caller_identified"}
+            and known is not None and known.press_seq is not None and valid_press_seq(data.get("press_seq")) != known.press_seq):
+        # Do not label a late press with the current press's entrance.
+        unit = None
+    elif unit is None:
         unit = known.unit if known is not None else data.get("unit")
     fields: dict[str, Any] = {
         "call_id": call_id if isinstance(call_id, str) else None,

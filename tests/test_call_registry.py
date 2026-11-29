@@ -98,9 +98,9 @@ def test_a_later_press_of_the_same_ring_keeps_the_call() -> None:
     assert again is not None
     assert (again.state, again.unit, again.answered_by) == ("answered", "21", "ha")
     assert list(registry.calls) == ["0badc0de-1"]
-    # A press that does not name the unit keeps the known one.
+    # A pending new press is not evidence of the previous entrance.
     again = registry.apply_event("doorbell_pressed", {"call_id": "0badc0de-1", "unit": None, "attribution": "pending"})
-    assert again is not None and (again.state, again.unit, again.attribution) == ("answered", "21", "caller_frame")
+    assert again is not None and (again.state, again.unit, again.attribution) == ("answered", None, "pending")
 
 
 def test_events_without_a_valid_call_id_change_nothing() -> None:
@@ -230,6 +230,80 @@ def _calls(*calls: dict[str, Any], current: str | None) -> Any:
 
 def _ring(call_id: str, state: str) -> dict[str, Any]:
     return {"call_id": call_id, "kind": "ring", "state": state, "unit": "20_2", "attribution": "caller_frame"}
+
+
+def test_numbered_pending_repress_revokes_old_unit_and_rejects_old_attribution(monkeypatch) -> None:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    entry = _entry(SimpleNamespace())
+    registry = entry.runtime_data.calls
+    registry.set_units(normalize_outdoor_units(UNITS))
+    call_id = "0badc0de-1"
+    previous = {**_ring(call_id, "answered"), "press_seq": 1, "can_hangup": True}
+    registry.set_calls(_calls(previous, current=call_id))
+
+    def event(name, **data):
+        return call_sync.async_apply_call_event(SimpleNamespace(), entry, name, {"call_id": call_id, **data})
+
+    pending = event("doorbell_pressed", unit=None, attribution="pending", press_seq=2)
+    assert pending == {"call_id": call_id, "unit": None}
+    assert registry.unit_state("20_2") == ("idle", None)
+    assert registry.current_call.state == "answered" and registry.current_call.can_hangup
+    assert event("call_caller_identified", unit="20_2", attribution="caller_frame", press_seq=1) == pending
+    assert event("call_caller_identified", unit="21", attribution="caller_frame", press_seq=2)["ring_unit_id"] == "21"
+    assert registry.unit_state("21") == ("answered", call_id)
+
+
+@pytest.mark.parametrize("callback_order", [("press", "caller"), ("caller", "press")])
+def test_status_before_webhooks_emits_one_ring_for_this_press(monkeypatch, callback_order) -> None:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    entry = _entry(SimpleNamespace())
+    registry = entry.runtime_data.calls
+    call_id = "0badc0de-1"
+    registry.set_units(normalize_outdoor_units(UNITS))
+    registry.set_calls(_calls({**_ring(call_id, "ringing"), "press_seq": 2}, current=call_id))
+    payloads = {
+        "press": ("doorbell_pressed", {"unit": None, "attribution": "pending"}),
+        "caller": ("call_caller_identified", {"unit": "20_2", "attribution": "caller_frame"}),
+    }
+    rings = []
+    for key in (*callback_order, *callback_order):
+        event, data = payloads[key]
+        fields = call_sync.async_apply_call_event(
+            SimpleNamespace(), entry, event, {**data, "call_id": call_id, "press_seq": 2},
+        )
+        if "ring_unit_id" in fields:
+            rings.append(fields["ring_unit_id"])
+    assert rings == ["20_2"]
+    assert registry.unit_state("20_2") == ("ringing", call_id)
+
+
+def test_snapshot_does_not_consume_its_matching_caller_webhook(monkeypatch) -> None:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    entry = _entry(SimpleNamespace())
+    registry = entry.runtime_data.calls
+    registry.set_units(normalize_outdoor_units(UNITS))
+    call_id = "0badc0de-1"
+    row = {**_ring(call_id, "ringing"), "press_seq": 1}
+    registry.set_calls(_calls(row, current=call_id))
+    event = call_sync.async_apply_call_event(SimpleNamespace(), entry, "call_caller_identified", row)
+    assert event["ring_unit_id"] == "20_2"
+    registry.set_calls(_calls({**row, "press_seq": 2}, current=call_id))
+    assert registry.take_waiting_rings("20_2") == []
+    for name, data in (("doorbell_pressed", {**row, "unit": None, "attribution": "pending"}),
+                       ("call_caller_identified", row)):
+        # The first press's callbacks cannot take over or ring the second press.
+        assert call_sync.async_apply_call_event(SimpleNamespace(), entry, name, data) == {
+            "call_id": call_id, "unit": None,
+        }
+    latest = {**row, "press_seq": 2}
+    assert call_sync.async_apply_call_event(SimpleNamespace(), entry, "call_caller_identified", latest)["ring_unit_id"] == "20_2"
+
+
+@pytest.mark.parametrize(("raw", "expected"), [(1, 1), (2, 2), (None, None), (0, None), (-1, None),
+                                                (True, None), ("1", None), (1.0, None), (2**32, None)])
+def test_calls_press_sequence_is_a_positive_native_integer(raw, expected) -> None:
+    call = _calls({**_ring("0badc0de-1", "ringing"), "press_seq": raw}, current="0badc0de-1").calls[0]
+    assert call.press_seq == expected
 
 
 @pytest.mark.parametrize("target", ["calls", "units"])

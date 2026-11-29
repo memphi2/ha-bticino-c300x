@@ -103,6 +103,8 @@ class Call:
     # Home Assistant's hang-up can end it: the agent holds a leg of the call.
     # Only ``GET /api/v1/calls`` says so; a call mirrored from events does not know.
     can_hangup: bool = False
+    # One-based within a ring session. Older status responses omit it.
+    press_seq: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

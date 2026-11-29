@@ -299,6 +299,18 @@ def test_snapshot_does_not_consume_its_matching_caller_webhook(monkeypatch) -> N
     assert call_sync.async_apply_call_event(SimpleNamespace(), entry, "call_caller_identified", latest)["ring_unit_id"] == "20_2"
 
 
+def test_late_caller_webhook_does_not_ring_an_already_ended_call(monkeypatch) -> None:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    entry = _entry(SimpleNamespace())
+    registry = entry.runtime_data.calls
+    registry.set_units(normalize_outdoor_units(UNITS))
+    call_id = "0badc0de-1"
+    row = {**_ring(call_id, "ended"), "press_seq": 1}
+    registry.set_calls(_calls(row, current=None))
+    event = call_sync.async_apply_call_event(SimpleNamespace(), entry, "call_caller_identified", row)
+    assert "ring_unit_id" not in event
+
+
 @pytest.mark.parametrize(("raw", "expected"), [(1, 1), (2, 2), (None, None), (0, None), (-1, None),
                                                 (True, None), ("1", None), (1.0, None), (2**32, None)])
 def test_calls_press_sequence_is_a_positive_native_integer(raw, expected) -> None:

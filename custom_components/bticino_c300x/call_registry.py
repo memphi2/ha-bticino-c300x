@@ -230,7 +230,8 @@ class C300XCallRegistry:
             self.rung.pop(call.call_id, None)
         elif event_type not in {"doorbell_pressed", "call_caller_identified"}:
             return None
-        if call.kind != "ring" or call.unit is None or call.attribution == "pending":
+        if (call.kind != "ring" or call.state not in ("ringing", "answered")
+                or call.unit is None or call.attribution == "pending"):
             return None
         seq, rung = self.rung.get(call.call_id, (None, set()))
         if seq != call.press_seq:

@@ -598,6 +598,7 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
 test("an exact view echo before the station reports active keeps the existing outside stream", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?view-echo");
+  const {stationPosterAllowed} = await import("../../custom_components/bticino_c300x/frontend/c300x-unit-route.js");
   const Card = registry.get("c300x-doorbell-call-card");
   const outdoor = new Card(), station = new Card();
   const {h, attrs, offers, peers} = pinFixture();
@@ -616,12 +617,16 @@ test("an exact view echo before the station reports active keeps the existing ou
       call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "20", call_attribution: "caller_frame"});
     outdoor.hass = station.hass = h;
     assert.equal(outdoor._mediaEl.lastChild, player);
+    assert.equal(stationPosterAllowed(station, "media"), true, "the left card keeps its own poster");
     assert.equal(outdoor._actionButtonEl.title, "Stop");
     assert.equal(peers[0].closed, undefined);
     assert.deepEqual(offers.map(x => x.offer.entity_id), ["camera.front_camera"]);
     await outdoor._actionButtonEl.dispatch("click");
     assert.equal(peers[0].closed, true);
     assert.equal(outdoor._actionButtonEl.hidden, true, "the view echo does not allow a new Play");
+    Object.assign(attrs, {call_kind: "ring", call_state: "ringing"});
+    station.hass = h;
+    assert.equal(stationPosterAllowed(station, "media"), false, "a ring still clears the idle poster");
   } finally { outdoor.disconnectedCallback(); station.disconnectedCallback(); }
 });
 

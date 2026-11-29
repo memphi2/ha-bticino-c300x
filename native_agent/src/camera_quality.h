@@ -38,7 +38,7 @@ struct c300x_camera_quality {
     int changed;          /* the last apply wrote the file */
     int remount_ro_failed;
     int geometry_supported; /* exact verified media executable, High stream only */
-    int geometry_enabled;
+    int geometry_mode;
 };
 
 /* Called once when the agent starts. */

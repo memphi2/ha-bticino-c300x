@@ -2480,7 +2480,7 @@ only the low-resolution stream, that one (`"stream": "low"`):
 {"ok": true, "supported": true, "stream": "high", "bitrate_kbps": 800, "fps": 15,
  "size": "688x480", "running_bitrate_kbps": 800, "running_fps": 15,
  "running_size": "688x480", "bitrate_min": 300, "bitrate_max": 3000,
- "fps_min": 5, "fps_max": 24, "sizes": ["688x480", "704x576", "960x576"],
+ "fps_min": 5, "fps_max": 24, "sizes": ["688x480", "704x576", "800x480", "960x576"],
  "restart_required": false, "changed": false, "remount_ro_failed": false,
  "rebooting": false}
 ```
@@ -2490,7 +2490,7 @@ the device started with (`0` and `""` when the agent cannot tell), and
 `restart_required` is `true` while the two differ. When the file could not be
 read at the agent's start, the agent takes the values the file has before its
 first change as the running ones. `sizes` lists the sizes a
-request may choose. `960x576` is included only for the exact verified C300X
+request may choose. `800x480` and `960x576` are included only for the exact verified C300X
 1.7.19 and 2.0.2 media executables, either original or patched. Each build
 requires its own matching stock backup; build IDs are not normalized away. Other builds retain the
 legacy High sizes. The high stream takes 300–3000 kbit/s and 5–24 fps: at
@@ -2508,8 +2508,8 @@ offered for the Low path. See [3.0.6 Low evidence](../docs/dev/firmware-3.0.6-ca
 On C300X 1.7.19 and 2.0.2, `maintenance.camera_quality_low` advertises
 `GET /api/v1/maintenance/camera-quality/low` and the corresponding `POST`.
 They use the same request and response format but read and write Low values
-only. Selectable sizes are 400x288 and 640x384. These settings also affect
-other Low consumers, including the vendor app. The original route continues
+only. Selectable sizes are 400x288, 480x288 and 640x384. The app also uses Low.
+The original route continues
 to address High on these devices and Low on Low-only devices.
 
 `POST` with `{"confirm": "apply_camera_quality", "size": "960x576",
@@ -2539,9 +2539,9 @@ high stream the device crops the camera picture when `Width` is more than
 1.5 times `Height`. The offered sizes keep `Width=800`, `Height=480`, which
 also describe the LCD output, and adjust the crop in `stack_open.xml`:
 `688x480` uses `(16,48,688,480)`; `704x576` uses `(8,0,704,576)`.
-`960x576` uses the latter crop plus two hash-pinned instruction replacements
-in the original media program. Both High caps filters then request width 960
-before the existing hardware encoder; the height remains 576. There is no
+`800x480` and `960x576` use those respective crops plus two hash-pinned
+instruction replacements in the original media program. Both High caps
+filters request the selected width before the existing hardware encoder. There is no
 additional encoding stage. Selecting a legacy size restores the original
 binary. The low stream is scaled to `WidthLow` x `HeightLow` and is not patched.
 The 960x576 live test does not establish the answering-machine recording format.

@@ -38,10 +38,10 @@ GENERATED_2_0_2[0x1A0:0x1B4] = bytes(range(1, 21))
 GENERATED_2_0_2 = bytes(GENERATED_2_0_2)
 
 
-def replace_words(original):
+def replace_words(original, *, lcd=False):
     data = bytearray(original)
-    data[0x14A24:0x14A28] = bytes.fromhex("0f7da0e3")
-    data[0x14DE4:0x14DE8] = bytes.fromhex("0f5da0e3")
+    data[0x14A24:0x14A28] = bytes.fromhex("327ea0e3" if lcd else "0f7da0e3")
+    data[0x14DE4:0x14DE8] = bytes.fromhex("325ea0e3" if lcd else "0f5da0e3")
     return bytes(data)
 
 
@@ -177,6 +177,8 @@ def probe(tmp_path_factory, request):
             f'-DC300X_MEDIA_GEOMETRY_PATCHED_SHA256="{hashlib.sha256(replace_words(GENERATED)).hexdigest()}"',
             f'-DC300X_MEDIA_GEOMETRY_STOCK_SHA256_2_0_2="{hashlib.sha256(GENERATED_2_0_2).hexdigest()}"',
             f'-DC300X_MEDIA_GEOMETRY_PATCHED_SHA256_2_0_2="{hashlib.sha256(replace_words(GENERATED_2_0_2)).hexdigest()}"',
+            f'-DC300X_MEDIA_GEOMETRY_LCD_SHA256="{hashlib.sha256(replace_words(GENERATED, lcd=True)).hexdigest()}"',
+            f'-DC300X_MEDIA_GEOMETRY_LCD_SHA256_2_0_2="{hashlib.sha256(replace_words(GENERATED_2_0_2, lcd=True)).hexdigest()}"',
         ]
     subprocess.run(
         [
@@ -283,6 +285,18 @@ def test_round_trip_prepare_is_nonmutating_and_idempotent(lab):
     assert run("restore")["state"] == 0
     assert target.read_bytes() == original
     assert run("restore")["ok"] == 1
+
+
+def test_lcd_patch_switches_both_ways_and_restores_stock(lab):
+    target, backup, original, run = lab
+    assert run("prepare", enable=2)["ok"] == 1
+    for mode in (2, 1, 2):
+        result = run("apply", enable=mode)
+        assert result["ok"] == 1 and result["state"] == mode
+        assert target.read_bytes() == replace_words(original, lcd=mode == 2)
+        assert backup.read_bytes() == original
+    assert run("restore")["state"] == 0
+    assert target.read_bytes() == original
 
 
 def test_known_patch_without_backup_is_never_adopted_or_reconstructed(lab):
@@ -532,7 +546,7 @@ def test_ro_failure_exposes_successful_replacement(lab):
 
 def test_invalid_enable_and_hardlinks_rejected(lab):
     target, _, _, run = lab
-    assert run("prepare", enable=2)["ok"] == 0
+    assert run("prepare", enable=3)["ok"] == 0
     os.link(target, target.with_name("other"))
     assert run("prepare")["ok"] == 0
 

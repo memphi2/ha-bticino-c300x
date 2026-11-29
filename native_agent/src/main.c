@@ -229,7 +229,7 @@ int main(int argc, char **argv)
             return 1;
         }
         int pending = c300x_media_geometry_state(NULL) == C300X_MEDIA_GEOMETRY_STOCK
-            && c300x_camera_running_current_geometry() == C300X_MEDIA_GEOMETRY_PATCHED;
+            && c300x_camera_running_current_geometry() > C300X_MEDIA_GEOMETRY_STOCK;
         printf("{\"ok\":true,\"media_reboot_required\":%s}\n", json_bool(pending));
         return 0;
     }

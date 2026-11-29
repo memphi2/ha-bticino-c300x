@@ -53,7 +53,7 @@ static int camera_quality_remove_patches_locked(const char **error)
     *error = "backup_unreadable";
     if (!c300x_camera_files_read(low, settings_saved ? backup : settings,
             cut_saved ? cut_backup : crop, &original)) return 0;
-    int patched = geometry == C300X_MEDIA_GEOMETRY_PATCHED;
+    int patched = geometry > 0 ? geometry : C300X_MEDIA_GEOMETRY_STOCK;
     if ((memcmp(&current, &original, sizeof(original)) != 0 || patched)
         && !c300x_camera_update(low, &current, &original, patched, 0,
             settings, crop, &ro_failed, error)) return 0;

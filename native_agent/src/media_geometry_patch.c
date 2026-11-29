@@ -36,6 +36,13 @@
 #ifndef C300X_MEDIA_GEOMETRY_PATCHED_SHA256_2_0_2
 #define C300X_MEDIA_GEOMETRY_PATCHED_SHA256_2_0_2 "b8b278f801284f8e573700554054e886e5ab256c08f09a609c15bdff2bb73e1d"
 #endif
+#ifndef C300X_MEDIA_GEOMETRY_LCD_SHA256
+#define C300X_MEDIA_GEOMETRY_LCD_SHA256 "1c974e2d8ae58d04044a46162b54664ce08674c967d66c20267caaebfcad964e"
+#endif
+#ifndef C300X_MEDIA_GEOMETRY_LCD_SHA256_2_0_2
+#define C300X_MEDIA_GEOMETRY_LCD_SHA256_2_0_2 "d5d8ba6a53c6044f9bdbc658e1a1e149dd0ae342889259cc0c55e9b5b5a0924e"
+#endif
+#define VARIANT_STATES 3
 #ifndef C300X_MEDIA_GEOMETRY_TARGET_DIR
 #define C300X_MEDIA_GEOMETRY_TARGET_DIR "/home/bticino/bin"
 #endif
@@ -131,19 +138,20 @@ static int read_at(int dir, const char *name, unsigned char *data, file_stat *st
     return ok;
 }
 
-/* Identity retains the exact variant: even=stock, following odd=its patch.
- * Build IDs and all other bytes participate in the hash; nothing is normalized. */
+/* Identify the firmware and its geometry without normalizing any bytes. */
 static int identify(const unsigned char *data)
 {
-    static const struct { const char *stock; const char *patched; } variants[] = {
-        {C300X_MEDIA_GEOMETRY_STOCK_SHA256, C300X_MEDIA_GEOMETRY_PATCHED_SHA256},
-        {C300X_MEDIA_GEOMETRY_STOCK_SHA256_2_0_2, C300X_MEDIA_GEOMETRY_PATCHED_SHA256_2_0_2}
+    static const char *const variants[][VARIANT_STATES] = {
+        {C300X_MEDIA_GEOMETRY_STOCK_SHA256, C300X_MEDIA_GEOMETRY_PATCHED_SHA256,
+            C300X_MEDIA_GEOMETRY_LCD_SHA256},
+        {C300X_MEDIA_GEOMETRY_STOCK_SHA256_2_0_2, C300X_MEDIA_GEOMETRY_PATCHED_SHA256_2_0_2,
+            C300X_MEDIA_GEOMETRY_LCD_SHA256_2_0_2},
     };
     char hash[65];
     if (!c300x_sha256_bytes_hex(data, IMAGE_SIZE, hash, sizeof(hash))) return C300X_MEDIA_GEOMETRY_UNKNOWN;
     for (size_t i = 0; i < sizeof(variants) / sizeof(variants[0]); i++) {
-        if (!strcmp(hash, variants[i].stock)) return (int)i * 2;
-        if (!strcmp(hash, variants[i].patched)) return (int)i * 2 + 1;
+        for (int mode = 0; mode < VARIANT_STATES; mode++)
+            if (!strcmp(hash, variants[i][mode])) return (int)i * VARIANT_STATES + mode;
     }
     return C300X_MEDIA_GEOMETRY_UNKNOWN;
 }
@@ -151,7 +159,7 @@ static int identify(const unsigned char *data)
 static enum c300x_media_geometry_state classify(const unsigned char *data)
 {
     int identity = identify(data);
-    return identity < 0 ? C300X_MEDIA_GEOMETRY_UNKNOWN : identity % 2;
+    return identity < 0 ? C300X_MEDIA_GEOMETRY_UNKNOWN : identity % VARIANT_STATES;
 }
 
 enum c300x_media_geometry_state c300x_media_geometry_state(const char *path)
@@ -183,11 +191,13 @@ enum c300x_media_geometry_state c300x_media_geometry_running_state(pid_t pid)
     return state;
 }
 
-static void patch_words(unsigned char *data)
+static void patch_words(unsigned char *data, int mode)
 {
-    static const unsigned char width_r7[] = {0x0f, 0x7d, 0xa0, 0xe3};
-    static const unsigned char width_r5[] = {0x0f, 0x5d, 0xa0, 0xe3};
-    static const struct c300x_patch_write writes[] = {
+    unsigned char imm = mode == C300X_MEDIA_GEOMETRY_LCD ? 0x32 : 0x0f;
+    unsigned char rot = mode == C300X_MEDIA_GEOMETRY_LCD ? 0x0e : 0x0d;
+    unsigned char width_r7[] = {imm, 0x70 | rot, 0xa0, 0xe3};
+    unsigned char width_r5[] = {imm, 0x50 | rot, 0xa0, 0xe3};
+    const struct c300x_patch_write writes[] = {
         {0x14a24, width_r7, sizeof(width_r7)}, {0x14de4, width_r5, sizeof(width_r5)}
     };
     for (size_t i = 0; i < sizeof(writes) / sizeof(writes[0]); i++)
@@ -286,7 +296,7 @@ static int target_regular_or_absent(void)
     return ok;
 }
 
-static int operate(int enable, int prepare, int *ro_failed, const char **error)
+static int operate(int mode, int prepare, int *ro_failed, const char **error)
 {
     char target_name[PATH_SIZE], backup_name[PATH_SIZE], path[PATH_SIZE];
     int target = -1, backup = -1, lock = -1, ok = 0, remounted = 0;
@@ -294,7 +304,7 @@ static int operate(int enable, int prepare, int *ro_failed, const char **error)
     file_stat meta, backup_meta;
     *error = "";
     *ro_failed = 0;
-    if (enable != 0 && enable != 1) { *error = "invalid_geometry"; return 0; }
+    if (mode < 0 || mode >= VARIANT_STATES) { *error = "invalid_geometry"; return 0; }
     *error = "geometry_target_invalid";
     target = parent_dir(media_path(0, path), target_name, 0);
     data = malloc(IMAGE_SIZE);
@@ -302,7 +312,7 @@ static int operate(int enable, int prepare, int *ro_failed, const char **error)
     if (target < 0 || !data || !saved || !read_at(target, target_name, data, &meta)) goto done;
     int identity = identify(data);
     if (identity < 0) goto done;
-    int state = identity % 2, stock_identity = identity - state;
+    int state = identity % VARIANT_STATES, stock_identity = identity - state;
     *error = "geometry_backup_invalid";
     backup = parent_dir(media_path(1, path), backup_name, prepare);
     if (backup < 0) goto done;
@@ -321,9 +331,9 @@ static int operate(int enable, int prepare, int *ro_failed, const char **error)
     }
     if (identify(saved) != stock_identity || backup_meta.st_uid != meta.st_uid
         || backup_meta.st_gid != meta.st_gid || (backup_meta.st_mode & 0022)) goto done;
-    if (prepare || state == enable) { ok = 1; goto done; }
-    if (enable) patch_words(saved);
-    if (identify(saved) != stock_identity + enable) { *error = "geometry_patch_hash_mismatch"; goto done; }
+    if (prepare || state == mode) { ok = 1; goto done; }
+    if (mode) patch_words(saved, mode);
+    if (identify(saved) != stock_identity + mode) { *error = "geometry_patch_hash_mismatch"; goto done; }
     *error = "remount_rw_failed";
     if (!c300x_patch_remount_root("rw")) goto done;
     remounted = 1;
@@ -333,9 +343,9 @@ static int operate(int enable, int prepare, int *ro_failed, const char **error)
         || current.st_dev != meta.st_dev || current.st_ino != meta.st_ino
         || current.st_mode != meta.st_mode || current.st_uid != meta.st_uid || current.st_gid != meta.st_gid) goto done;
     *error = "geometry_write_failed";
-    if (!publish(target, target_name, saved, &meta, 0, stock_identity + enable)) goto done;
+    if (!publish(target, target_name, saved, &meta, 0, stock_identity + mode)) goto done;
     *error = "geometry_readback_failed";
-    if (!read_at(target, target_name, data, &current) || identify(data) != stock_identity + enable) goto done;
+    if (!read_at(target, target_name, data, &current) || identify(data) != stock_identity + mode) goto done;
     ok = 1;
 done:
     if (remounted) *ro_failed = !c300x_patch_remount_root("ro");
@@ -348,22 +358,22 @@ done:
     return ok;
 }
 
-int c300x_media_geometry_prepare(int enable, const char **error)
+int c300x_media_geometry_prepare(int mode, const char **error)
 {
     int ro_failed;
-    return operate(enable, 1, &ro_failed, error);
+    return operate(mode, 1, &ro_failed, error);
 }
 
-int c300x_media_geometry_apply(int enable, int *ro_failed, const char **error)
+int c300x_media_geometry_apply(int mode, int *ro_failed, const char **error)
 {
-    return operate(enable, 0, ro_failed, error);
+    return operate(mode, 0, ro_failed, error);
 }
 
 int c300x_media_geometry_restore(int *ro_failed, const char **error)
 {
     *ro_failed = 0;
     *error = "";
-    if (c300x_media_geometry_state(NULL) != C300X_MEDIA_GEOMETRY_PATCHED
+    if (c300x_media_geometry_state(NULL) <= C300X_MEDIA_GEOMETRY_STOCK
         && target_regular_or_absent() && backup_absent()) return 1;
     return c300x_media_geometry_prepare(0, error) && c300x_media_geometry_apply(0, ro_failed, error);
 }

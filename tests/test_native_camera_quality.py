@@ -193,7 +193,7 @@ def test_dual_quality_keeps_independent_values_and_restart_baselines(lab: Lab) -
     high = lab.call()
     low = lab.call(low=True)
     assert (low["stream"], low["size"], low["bitrate_kbps"], low["fps"]) == ("low", "400x288", 180, 10)
-    assert low["sizes"] == ["400x288", "640x384"]
+    assert low["sizes"] == ["400x288", "480x288", "640x384"]
     assert lab.call({**CONFIRM, "size": "960x576"}, low=True, status=400)["error"] == "camera_quality_invalid_size"
     changed = lab.call({**CONFIRM, "size": "640x384", "bitrate_kbps": 500, "fps": 12}, low=True)
     assert changed["restart_required"] is True

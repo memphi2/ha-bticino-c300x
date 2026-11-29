@@ -42,7 +42,7 @@ void c300x_camera_quality_note_running(void)
 static void describe_values(struct c300x_camera_quality *quality, int geometry)
 {
     quality->geometry_supported = geometry != C300X_MEDIA_GEOMETRY_UNKNOWN;
-    quality->geometry_enabled = geometry == C300X_MEDIA_GEOMETRY_PATCHED;
+    quality->geometry_mode = geometry > 0 ? geometry : C300X_MEDIA_GEOMETRY_STOCK;
     int running_geometry;
     quality->restart_required = c300x_camera_running_read(quality->secondary, quality->low,
         &running[quality->secondary], &quality->saved,
@@ -51,10 +51,12 @@ static void describe_values(struct c300x_camera_quality *quality, int geometry)
         sizeof(quality->running_size));
     quality->supported = 1;
     c300x_camera_quality_size_name(quality->low, &quality->saved, quality->size, sizeof(quality->size));
-    if (quality->geometry_enabled)
-        snprintf(quality->size, sizeof(quality->size), "960x%d", quality->saved.crop[3]);
-    if (!quality->low && quality->running.bitrate_kbps > 0 && running_geometry == C300X_MEDIA_GEOMETRY_PATCHED)
-        snprintf(quality->running_size, sizeof(quality->running_size), "960x%d", quality->running.crop[3]);
+    if (quality->geometry_mode)
+        snprintf(quality->size, sizeof(quality->size), "%dx%d",
+            geometry == C300X_MEDIA_GEOMETRY_LCD ? 800 : 960, quality->saved.crop[3]);
+    if (!quality->low && quality->running.bitrate_kbps > 0 && running_geometry > 0)
+        snprintf(quality->running_size, sizeof(quality->running_size), "%dx%d",
+            running_geometry == C300X_MEDIA_GEOMETRY_LCD ? 800 : 960, quality->running.crop[3]);
     else if (quality->geometry_supported && running_geometry == C300X_MEDIA_GEOMETRY_UNKNOWN)
         quality->running_size[0] = '\0';
 }
@@ -93,7 +95,7 @@ static int write_values(struct c300x_camera_quality *quality, const struct c300x
     struct c300x_camera_values now = quality->saved;
     int ro_failed = 0;
 
-    if (!c300x_camera_update(quality->low, &now, values, quality->geometry_enabled, geometry,
+    if (!c300x_camera_update(quality->low, &now, values, quality->geometry_mode, geometry,
             c300x_camera_settings_path(), c300x_camera_crop_path(), &ro_failed, error)) {
         return 0;
     }
@@ -124,7 +126,11 @@ static int camera_quality_apply_locked(struct c300x_camera_quality *quality, int
     target = quality->saved;
     target.bitrate_kbps = bitrate_kbps;
     target.fps = fps;
-    int geometry = size == NULL ? quality->geometry_enabled : strcmp(size, "960x576") == 0;
+    int geometry = quality->geometry_mode;
+    if (size != NULL) {
+        geometry = strcmp(size, "800x480") == 0 ? C300X_MEDIA_GEOMETRY_LCD
+            : strcmp(size, "960x576") == 0 ? C300X_MEDIA_GEOMETRY_PATCHED : C300X_MEDIA_GEOMETRY_STOCK;
+    }
     /* The size the file gives already stays as it is written there. */
     *error = "invalid_size";
     if (geometry && (!quality->geometry_supported || quality->low)) return 0;
@@ -133,14 +139,14 @@ static int camera_quality_apply_locked(struct c300x_camera_quality *quality, int
             || !c300x_camera_quality_size_values(quality->low, size, &target))) {
         return 0;
     }
-    /* Both encoder caps must use the full-height crop with the 960-wide patch. */
-    if (geometry && !c300x_camera_quality_size_values(0, "960x576", &target)) return 0;
+    const char *crop_size = geometry == C300X_MEDIA_GEOMETRY_LCD ? "800x480" : "960x576";
+    if (geometry && !c300x_camera_quality_size_values(0, crop_size, &target)) return 0;
     *error = "out_of_range";
     if (!in_range(bitrate_kbps, quality->saved.bitrate_kbps, limits->bitrate_min, limits->bitrate_max)
         || !in_range(fps, quality->saved.fps, limits->fps_min, limits->fps_max)) {
         return 0;
     }
-    if (memcmp(&target, &quality->saved, sizeof(target)) == 0 && geometry == quality->geometry_enabled) {
+    if (memcmp(&target, &quality->saved, sizeof(target)) == 0 && geometry == quality->geometry_mode) {
         return 1;
     }
     /* Unreadable when the agent started: before its first change the file

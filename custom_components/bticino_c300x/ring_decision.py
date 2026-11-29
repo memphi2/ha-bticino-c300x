@@ -11,6 +11,7 @@ from typing import Any, cast
 
 from homeassistant.exceptions import HomeAssistantError
 
+from ._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from .json_io import async_write_json_file
 from .ring_ai import _read_capture_metadata, _ring_capture_metadata_path
 from .ring_capture import _safe_c300x_path
@@ -37,6 +38,8 @@ class RingAnalysisDecision:
     # The ring the capture recorded and the unit that rang, when known.
     capture_call_id: str | None = None
     capture_unit_id: str | None = None
+    capture_mode: str | None = None
+    capture_press_seq: int | None = None
 
 
 async def async_evaluate_ring_analysis(
@@ -89,6 +92,8 @@ async def async_evaluate_ring_analysis(
         capture_entry_id=guardrail["capture_entry_id"] or None,
         capture_call_id=guardrail["capture_call_id"] or None,
         capture_unit_id=guardrail["capture_unit_id"] or None,
+        capture_mode=guardrail["capture_mode"] or None,
+        capture_press_seq=guardrail["capture_press_seq"],
     )
 
 
@@ -221,8 +226,10 @@ def _capture_guardrail_result(
         "capture_id": result_capture_id,
         "capture_path": str(capture_file or result_capture_path),
         "capture_entry_id": str((capture_payload or {}).get("entry_id") or ""),
-        "capture_call_id": str((capture_payload or {}).get("call_id") or ""),
-        "capture_unit_id": str((capture_payload or {}).get("unit_id") or ""),
+        "capture_call_id": valid_call_id((capture_payload or {}).get("call_id")),
+        "capture_unit_id": valid_unit_id((capture_payload or {}).get("unit_id")),
+        "capture_mode": str((capture_payload or {}).get("capture_mode") or ""),
+        "capture_press_seq": valid_press_seq((capture_payload or {}).get("press_seq")),
     }
 
 

@@ -1581,6 +1581,10 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   must still be ringing or answered, confirmed since its last press by a caller frame for that
   unit, and not closing. Otherwise no unlock is sent. A queued request is
   checked again. Never fall back to ordinary unlock on error.
+- `POST /api/v1/outdoor-units/{unit_id}/actions/unlock-recorded-ring` also
+  requires a positive integer `press_seq` matching the current confirmed
+  press at dispatch. `GET /api/v1/calls` reports that sequence. A newer
+  press on the same call and unit invalidates an older recording's unlock.
 - `POST /api/v1/outdoor-units/{unit_id}/actions/unlock`, `{unit_id}` may be
   `current`; optional body `{"call_id": "..."}`, which must be a call of that
   unit, live or ended less than 60 s ago (else `409 call_not_current`).

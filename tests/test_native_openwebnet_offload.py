@@ -603,6 +603,34 @@ def test_strict_unlock_only_dispatches_for_the_live_identified_ring(lab: Lab, tm
 
 
 @pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_recorded_ring_unlock_is_bound_to_one_press(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    path = "/api/v1/outdoor-units/21/actions/unlock-recorded-ring"
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*#8**35*1*0*0##")
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(1.2)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    current = calls["current_call_id"]
+    assert current and calls["calls"][0]["unit"] == "21"
+    assert finish(lab.start(path, body={"call_id": current}), 400)["error"] == "invalid_press_seq"
+    assert calls["calls"][0]["press_seq"] == 1
+
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    assert calls["current_call_id"] == current
+    assert (calls["calls"][0]["unit"], calls["calls"][0]["press_seq"]) == ("21", 2)
+    assert finish(lab.start(path, body={"call_id": current, "press_seq": 1}), 409)["error"] == "call_not_current"
+    assert not lab.bus.frames
+    assert finish(lab.start(path, body={"call_id": current, "press_seq": 2}))["call_id"] == current
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
 def test_an_unlock_of_the_current_unit_waits_for_the_caller_frame(lab: Lab, tmp_path: Path) -> None:
     # Until the caller frame (~300 ms after the ring) names the unit,
     # "current" is no unit: the door of the default unit stays shut.

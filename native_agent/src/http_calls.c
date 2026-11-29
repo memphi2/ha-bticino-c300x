@@ -455,11 +455,14 @@ static void send_unit_pending(int client_fd, const struct c300x_call_hub *hub, l
     c300x_http_send_json(client_fd, 409, "Conflict", body);
 }
 
+enum unlock_scope { UNLOCK_UNIT, UNLOCK_LIVE_CALL, UNLOCK_RECORDED_PRESS };
+
 /* The unit, lock and call of an unlock; zero when it was answered with an error. */
 static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struct request *request,
-                          const char *unit_id, int strict, struct c300x_unlock_resolved *resolved)
+                          const char *unit_id, enum unlock_scope scope, struct c300x_unlock_resolved *resolved)
 {
     long long now = c300x_monotonic_ms();
+    int strict = scope != UNLOCK_UNIT, press = 0;
     int index = strict ? c300x_outdoor_units_find_id(&hub->units, unit_id) : unit_index(hub, unit_id, now);
 
     memset(resolved, 0, sizeof(*resolved));
@@ -477,8 +480,15 @@ static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struc
         return 0;
     }
     if (strict) {
+        if (scope == UNLOCK_RECORDED_PRESS
+            && (c300x_json_int_field_checked(request->body, "press_seq", &press) != 1 || press <= 0)) {
+            c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_press_seq\"}\n");
+            return 0;
+        }
         tick(hub);
-        if (!c300x_calls_confirmed_ring(&hub->calls, resolved->call_id, unit_id)) {
+        const struct c300x_call *current = c300x_calls_current(&hub->calls);
+        if (!c300x_calls_confirmed_ring(&hub->calls, resolved->call_id, unit_id)
+            || (scope == UNLOCK_RECORDED_PRESS && current->press_seq != (unsigned int)press)) {
             send_not_current(client_fd, &hub->calls);
             return 0;
         }
@@ -494,7 +504,7 @@ static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struc
 }
 
 static void unlock(int client_fd, const struct c300x_call_routes *routes, const struct request *request,
-                   const char *unit_id, int strict)
+                   const char *unit_id, enum unlock_scope scope)
 {
     struct c300x_call_hub *hub = routes->hub;
     struct c300x_unlock_resolved own;
@@ -506,7 +516,7 @@ static void unlock(int client_fd, const struct c300x_call_routes *routes, const 
      * one chose, whatever call is current by then. */
     if (routes->openwebnet != NULL && c300x_openwebnet_async_owns(routes->openwebnet)) {
         resolved = &hub->unlock;
-    } else if (!resolve_unlock(client_fd, hub, request, unit_id, strict, &own)) {
+    } else if (!resolve_unlock(client_fd, hub, request, unit_id, scope, &own)) {
         return;
     }
     snprintf(press, sizeof(press), "*8*19*%s##", resolved->lock_where);
@@ -706,10 +716,16 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         }
         return 1;
     }
-    int strict = post && path_segment(request->path, UNITS_PREFIX, "/actions/unlock-call", segment, sizeof(segment));
-    if (strict || (post && path_segment(request->path, UNITS_PREFIX, "/actions/unlock", segment, sizeof(segment)))) {
+    enum unlock_scope scope = UNLOCK_UNIT;
+    if (post && path_segment(request->path, UNITS_PREFIX, "/actions/unlock-recorded-ring", segment, sizeof(segment))) {
+        scope = UNLOCK_RECORDED_PRESS;
+    } else if (post && path_segment(request->path, UNITS_PREFIX, "/actions/unlock-call", segment, sizeof(segment))) {
+        scope = UNLOCK_LIVE_CALL;
+    }
+    if (scope != UNLOCK_UNIT
+        || (post && path_segment(request->path, UNITS_PREFIX, "/actions/unlock", segment, sizeof(segment)))) {
         if (!hub->units.loaded) load_units(hub);
-        unlock(client_fd, routes, request, segment, strict);
+        unlock(client_fd, routes, request, segment, scope);
         return 1;
     }
     return 0;

@@ -1,5 +1,10 @@
 # Changelog
 
+## v3.1.0b5 - 2026-11-29
+
+- Listen to outdoor-unit audio in its dashboard card and control playback volume.
+- Improve the station CPU usage measurement.
+
 ## v3.1.0b4 - 2026-11-29
 
 - An outdoor unit's **Camera** now has the door sound in its live view,

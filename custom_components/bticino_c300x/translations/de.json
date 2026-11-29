@@ -891,7 +891,7 @@
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
-        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlener Startwert:** {recommended}\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für Klingelvideo, feste Außenkameras und die Door-Entry-App.\n\n**Empfohlener Startwert:** {recommended}\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Für Klingelvideo, feste Außenkameras und die Door-Entry-App.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -921,7 +921,7 @@
       },
       "camera_quality": {
         "title": "Kameraqualität",
-        "description": "Gilt für den Hauptstream dieses Geräts.\n\n**Empfohlener Startwert:** {recommended}\n\nAktiv: {running}. Änderungen starten die Station neu.",
+        "description": "Gilt für den Hauptstream dieses Geräts.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu.",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",

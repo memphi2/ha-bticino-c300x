@@ -98,16 +98,16 @@ def _placeholders(status: Mapping[str, Any], entry: Any, *, secondary: bool) -> 
     known = all(isinstance(value, int) and value > 0 for value in running) and status.get("running_size")
     sizes = status.get("sizes") or []
     if status.get("supported") is not True:
-        recommended = "-"
-    elif secondary:
-        recommended = "640×384 · 180 kbit/s · 10 fps" if "640x384" in sizes else "400×288 · 180 kbit/s · 10 fps"
-    elif status.get("stream") == "low":
-        recommended = "640×480 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X else "400×288 · 180 kbit/s · 10 fps"
+        factory = recommended = "-"
+    elif secondary or status.get("stream") == "low":
+        factory = "640×480 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X else "400×288 · 180 kbit/s · 10 fps"
+        recommended = "640×384 · 180 kbit/s · 10 fps" if secondary and "640x384" in sizes else factory
     else:
-        size = "960×576" if "960x576" in sizes else "688×480"
-        recommended = f"{size} · 800 kbit/s · 15 fps"
+        # The stock 800x480 High configuration outputs the stack's 688x480 crop.
+        factory = "688×480 · 800 kbit/s · 15 fps"
+        recommended = "960×576 · 800 kbit/s · 15 fps" if "960x576" in sizes else factory
     return {"running": f"{status['running_size']}, {running[0]} kbit/s, {running[1]} fps" if known else "-",
-            "recommended": recommended}
+            "recommended": recommended, "factory": factory}
 
 
 class CameraQualityOptionsStep:

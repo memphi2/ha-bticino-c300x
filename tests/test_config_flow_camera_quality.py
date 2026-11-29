@@ -6,7 +6,10 @@ import asyncio
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from custom_components.bticino_c300x.api import C300XAgentApiError
+from custom_components.bticino_c300x.config_flow_camera_quality import _placeholders
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
@@ -111,6 +114,29 @@ def test_the_form_starts_from_the_values_on_the_device() -> None:
     assert form["description_placeholders"] == {
         "running": "688x480, 800 kbit/s, 15 fps",
         "recommended": "688×480 · 800 kbit/s · 15 fps",
+        "factory": "688×480 · 800 kbit/s · 15 fps",
+    }
+
+
+@pytest.mark.parametrize(
+    ("model", "stream", "secondary", "size", "factory", "recommended"),
+    [
+        ("C300X", "high", False, "960x576", "688×480 · 800 kbit/s · 15 fps", "960×576 · 800 kbit/s · 15 fps"),
+        ("C300X", "low", True, "640x384", "400×288 · 180 kbit/s · 10 fps", "640×384 · 180 kbit/s · 10 fps"),
+        ("C300X", "low", False, "640x384", "400×288 · 180 kbit/s · 10 fps", "400×288 · 180 kbit/s · 10 fps"),
+        ("C100X", "low", False, "720x432", "640×480 · 800 kbit/s · 12 fps", "640×480 · 800 kbit/s · 12 fps"),
+    ],
+)
+def test_factory_and_recommended_values_do_not_use_current_settings(
+    model, stream, secondary, size, factory, recommended, monkeypatch,
+) -> None:
+    monkeypatch.setattr("custom_components.bticino_c300x.config_flow_camera_quality.entry_model", lambda entry: model)
+    status = {
+        "supported": True, "stream": stream, "sizes": [size],
+        "running_size": size, "running_bitrate_kbps": 1500, "running_fps": 24,
+    }
+    assert _placeholders(status, _entry(None), secondary=secondary) == {
+        "running": f"{size}, 1500 kbit/s, 24 fps", "recommended": recommended, "factory": factory,
     }
 
 

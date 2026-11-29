@@ -50,6 +50,28 @@ def test_capture_keeps_the_selected_entrance_and_call(capture, requested_unit, r
     api.async_hangup_doorbell_call.assert_not_awaited()
 
 
+def test_station_capture_binds_the_call_even_without_a_caller_frame(capture):
+    use_case, entry, _, recording, status = capture
+    api = entry.runtime_data.api
+    current = SimpleNamespace(
+        call_id="00000001-2", kind="ring", state="ringing", unit=None, attribution="pending", press_seq=1,
+    )
+    api.async_calls = AsyncMock(return_value=SimpleNamespace(current_call_id=current.call_id, calls=(current,)))
+
+    async def act(*args):
+        if args[-1] == "answer":
+            status["bridge"].update(ring_answered=True, ring_audio_active=True)
+        return {"ok": True}
+
+    api.async_capture_ring_action = AsyncMock(side_effect=act)
+    asyncio.run(use_case.capture(call_id=current.call_id))
+    bound = recording.await_args.kwargs["binding"]
+    assert (bound.call_id, bound.unit, bound.press_seq) == (current.call_id, None, 1)
+    assert [a.args for a in api.async_capture_ring_action.await_args_list] == [
+        (current.call_id, None, 1, "answer"), (current.call_id, None, 1, "hangup"),
+    ]
+
+
 class _Bus:
     def __init__(self):
         self.listeners = []

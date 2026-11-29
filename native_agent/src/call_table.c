@@ -511,6 +511,16 @@ int c300x_calls_confirmed_ring(const struct c300x_calls *calls, const char *call
         && call->latest_press_identified && strcmp(call->attribution, "caller_frame") == 0;
 }
 
+int c300x_calls_current_ring_press(const struct c300x_calls *calls, const char *call_id, const char *unit,
+                                  unsigned int press)
+{
+    const struct c300x_call *call = c300x_calls_current(calls);
+    return call != NULL && ring_live(call) && call->closing == NULL && !station_idle(calls, call)
+        && strcmp(call->id, call_id) == 0 && press != 0 && call->press_seq == press
+        && (unit == NULL || (strcmp(call->unit, unit) == 0 && call->latest_press_identified
+            && strcmp(call->attribution, "caller_frame") == 0));
+}
+
 int c300x_calls_recorded_press_allowed(const struct c300x_calls *calls, const char *call_id, const char *unit,
                                       unsigned int press, long long now)
 {

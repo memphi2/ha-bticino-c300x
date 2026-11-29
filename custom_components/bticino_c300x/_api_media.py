@@ -193,12 +193,15 @@ class _ApiMediaMixin(_C300XApiCore):
         return normalize_calls(await self._request_json("GET", "/api/v1/calls"))
 
     async def async_capture_ring_action(
-        self, call_id: str, unit: str, press_seq: int, action: Literal["answer", "hangup"],
+        self, call_id: str, unit: str | None, press_seq: int, action: Literal["answer", "hangup"],
     ) -> dict[str, Any]:
         """Act only if the exact recorded press is still current at the station."""
+        payload: dict[str, Any] = {"press_seq": press_seq}
+        if unit is not None:
+            payload["unit"] = unit
         return _ok_response(await self._request_json(
             "POST", f"/api/v1/calls/{quote(call_id, safe='')}/actions/{action}-capture",
-            json_data={"unit": unit, "press_seq": press_seq},
+            json_data=payload,
         ))
 
     async def async_answer_doorbell_call(

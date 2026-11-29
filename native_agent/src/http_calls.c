@@ -388,12 +388,13 @@ static void call_action(int client_fd, const struct c300x_call_routes *routes, c
     if (!owns && capture) {
         char unit[C300X_UNIT_WHERE_LEN];
         int press;
-        if (c300x_json_string_field_checked(request->body, "unit", unit, sizeof(unit)) != 1 || !unit[0]
+        int scoped = c300x_json_string_field_checked(request->body, "unit", unit, sizeof(unit));
+        if (scoped < 0 || (scoped && !unit[0])
             || c300x_json_int_field_checked(request->body, "press_seq", &press) != 1 || press <= 0) {
             c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_capture_press\"}\n");
             return;
         }
-        if (!c300x_calls_confirmed_ring(&hub->calls, call_id, unit) || call->press_seq != (unsigned int)press) {
+        if (!c300x_calls_current_ring_press(&hub->calls, call_id, scoped ? unit : NULL, (unsigned int)press)) {
             send_not_current(client_fd, &hub->calls);
             return;
         }

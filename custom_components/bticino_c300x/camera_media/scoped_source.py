@@ -10,7 +10,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
-from homeassistant.components.camera import ENTITY_IMAGE_URL
 from homeassistant.components.camera.webrtc import (
     DATA_WEBRTC_PROVIDERS,
     CameraWebRTCProvider,
@@ -102,8 +101,10 @@ class ScopedSourceCamera(ManagedStreamCamera):
         entity_id = getattr(self, "entity_id", None)
         if self._source_removed or not entity_id or not (image := self._still_metadata.get("snapshot_latest")):
             return None
-        # The still's name in the URL makes HA's frontend fetch each new still.
-        return f"{ENTITY_IMAGE_URL.format(entity_id, self.access_tokens[-1])}&{urlencode({'v': image})}"
+        # HA's own proxy address (its format differs between HA versions); the
+        # still's name in it makes HA's frontend fetch each new still.
+        base = super().entity_picture
+        return f"{base}{'&' if '?' in base else '?'}{urlencode({'v': image})}"
 
     async def async_camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
         """Serve this camera's own latest retained still; never contact the station."""

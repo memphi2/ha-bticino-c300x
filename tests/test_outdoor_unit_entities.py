@@ -401,7 +401,7 @@ def test_door_button_opens_its_own_unit() -> None:
 
 
 def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monkeypatch) -> None:
-    from homeassistant.components.camera import CameraImageView
+    from homeassistant.components.camera import Camera, CameraImageView
     from homeassistant.components.http import KEY_AUTHENTICATED
     from test_stream_snapshot_store import jpeg
 
@@ -452,6 +452,9 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             write.assert_called_once()
             on_snapshot(entry.entry_id)
             write.assert_called_once()
+            # The address is HA's own camera picture, whatever format the HA version uses.
+            monkeypatch.setattr(Camera, "entity_picture", property(lambda self: "/api/camera_proxy_stream/x?t=1"))
+            assert camera.entity_picture == f"/api/camera_proxy_stream/x?t=1&v={updated.name}"
             manager.enabled = False
             assert await camera.async_camera_image() is None
         finally:

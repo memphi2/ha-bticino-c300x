@@ -23,6 +23,7 @@ HARNESS = r'''
 #include <string.h>
 static int committed, disk_reads, config_reads, low, state, drop_running;
 int c300x_device_camera_resolution_fixed(void) { return low; }
+int c300x_device_camera_has_dual_quality(void) { return !low; }
 enum c300x_media_geometry_state c300x_media_geometry_state(const char *path) {
     if (path) return drop_running && committed ? C300X_MEDIA_GEOMETRY_UNKNOWN : state;
     if (committed) { disk_reads++; return C300X_MEDIA_GEOMETRY_UNKNOWN; }
@@ -57,7 +58,7 @@ int main(int argc,char **argv) {
     state = !strcmp(argv[1],"unknown") ? C300X_MEDIA_GEOMETRY_UNKNOWN : C300X_MEDIA_GEOMETRY_STOCK;
     drop_running = !strcmp(argv[1],"drop_running");
     c300x_camera_quality_note_running();
-    struct c300x_camera_quality quality;
+    struct c300x_camera_quality quality = {0};
     const char *error = "";
     int ok = c300x_camera_quality_apply(&quality,low ? 180 : 800,24,
         !strcmp(argv[1],"geometry") ? "960x576" : NULL,&error);

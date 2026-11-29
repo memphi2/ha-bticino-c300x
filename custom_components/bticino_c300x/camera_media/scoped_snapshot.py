@@ -54,7 +54,9 @@ def _check_idr(content: bytes) -> None:
         raise ValueError("Missing H.264 IDR")
 
 
-def scoped_jpeg(content: bytes, size: tuple[int, int], stamp: str | None) -> bytes:
+def scoped_jpeg(
+    content: bytes, size: tuple[int, int], stamp: str | None, stock_outdoor_aspect: bool = False,
+) -> bytes:
     """Decode one bounded, complete intra frame with no stream or demuxer."""
     import av  # noqa: PLC0415
 
@@ -76,7 +78,15 @@ def scoped_jpeg(content: bytes, size: tuple[int, int], stamp: str | None) -> byt
             raise ValueError("Invalid H.264 snapshot frame")
         to_image: Callable[[], Image.Image] = frame.to_image
         image = to_image()
-        image.thumbnail(size, Image.Resampling.LANCZOS)
+        luma = image.convert("L").resize((32, 32), Image.Resampling.BOX).histogram()
+        if sum(luma[:6]) >= 1020:
+            raise ValueError("Blank video snapshot")
+        if stock_outdoor_aspect and image.size == (400, 288):
+            # The dual-stream C300X displays its stock raster in a 5:3 window.
+            scale = min(size[0] // 5, size[1] // 3)
+            image = image.resize((scale * 5, scale * 3), Image.Resampling.LANCZOS)
+        else:
+            image.thumbnail(size, Image.Resampling.LANCZOS)
         image.info.clear()
         if stamp is not None:
             _draw_stamp(image, stamp)
@@ -92,7 +102,7 @@ def scoped_jpeg(content: bytes, size: tuple[int, int], stamp: str | None) -> byt
 
 async def async_capture_scoped_snapshot(
     manager: StreamSnapshots, api: C300XAgentApi, origin: MediaOrigin,
-    options: SnapshotOptions, is_current: Callable[[], bool],
+    options: SnapshotOptions, is_current: Callable[[], bool], *, stock_outdoor_aspect: bool = False,
 ) -> None:
     """Skip if the offer ends or the source does not have a usable cached frame."""
     try:
@@ -120,11 +130,18 @@ async def async_capture_scoped_snapshot(
         if not is_current():
             return
         async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:
-            content, generation = await api.async_scoped_video_snapshot(origin)
-            if generation != ready_generation or not is_current() or limit.expired():
+            while is_current():
+                try:
+                    content, generation = await api.async_scoped_video_snapshot(origin)
+                    if generation != ready_generation or not is_current() or limit.expired():
+                        return
+                    stamp = dt_util.now().strftime("%Y-%m-%d %H:%M:%S") if options.timestamp else None
+                    jpeg = await manager.disk_job(scoped_jpeg, content, options.size, stamp, stock_outdoor_aspect)
+                    break
+                except ValueError:
+                    await asyncio.sleep(_READY_POLL_INTERVAL)
+            else:
                 return
-            stamp = dt_util.now().strftime("%Y-%m-%d %H:%M:%S") if options.timestamp else None
-            jpeg = await manager.disk_job(scoped_jpeg, content, options.size, stamp)
             if not is_current() or limit.expired():
                 return
 

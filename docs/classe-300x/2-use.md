@@ -339,8 +339,7 @@ JPEGs. It does not open a separate stream to take a picture.
 | **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With High enabled for rings, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
 | **Camera** on an outdoor unit, or a TVCC camera | Opening that camera's live view can save a preview from its own stream. Enabling High for outdoor live video does not change its saved image source. A ring alone does not save an image here. |
 
-The configured delay starts when the first usable frame is ready. An empty
-video frame does not replace the outdoor camera's saved picture. A short
+The configured delay starts when the first decodable frame is ready. A short
 call or an audio-only entrance may leave no image. Outdoor stills keep
 the aspect ratio of the Low stream. For 5:3 in both the fixed live view
 and the still, choose a 5:3 size in **Camera quality (Low)** when offered.

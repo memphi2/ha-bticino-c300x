@@ -401,6 +401,9 @@ def test_door_button_opens_its_own_unit() -> None:
 
 
 def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monkeypatch) -> None:
+    from aiohttp import web
+    from homeassistant.components.camera import CameraImageView
+    from homeassistant.components.http import KEY_AUTHENTICATED
     from test_stream_snapshot_store import jpeg
 
     from custom_components.bticino_c300x.camera_media import scoped_source
@@ -419,6 +422,7 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
         hass.data[DOMAIN] = {"stream_snapshots": {entry.entry_id: manager}}
         unit = entry.runtime_data.calls.units["21"]
         camera = C300XUnitCamera(entry, unit)
+        camera.entity_id = "camera.gate"
         camera.hass = hass
         write = Mock()
         connect = Mock(return_value=lambda: None)
@@ -429,9 +433,15 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             saved = await manager.save(wanted, "own-camera", origin=MediaOrigin(unit_id="21"))
             await manager.save(jpeg((48, 32)), "other-camera", origin=MediaOrigin(unit_id="22_1"))
             await manager.save(jpeg((64, 48)), "station")
-            assert await camera.async_camera_image() == wanted
+            # HA's globally authenticated camera proxy must not serve scoped bytes.
+            request = type("Request", (dict,), {"query": {}})({KEY_AUTHENTICATED: True})
+            proxy = CameraImageView(SimpleNamespace(get_entity=lambda _: camera))
+            with pytest.raises(web.HTTPInternalServerError):
+                await proxy.get(request, camera.entity_id)
             await camera.async_added_to_hass()
             assert camera.extra_state_attributes["snapshot_latest"] == saved.name
+            assert f"/camera-still/{entry.entry_id}/{camera.entity_id}?" in camera.entity_picture
+            assert f"v={saved.name}" in camera.entity_picture
             connect.assert_called_once()
             assert connect.call_args.args[:2] == (hass, SIGNAL_SNAPSHOT_CHANGED)
             on_snapshot = connect.call_args.args[2]
@@ -440,6 +450,7 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             assert updated is not None and updated.name != saved.name
             on_snapshot(entry.entry_id)
             assert camera.extra_state_attributes["snapshot_latest"] == updated.name
+            assert f"v={updated.name}" in camera.entity_picture
             write.assert_called_once()
             on_snapshot(entry.entry_id)
             write.assert_called_once()

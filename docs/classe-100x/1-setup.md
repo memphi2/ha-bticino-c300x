@@ -21,7 +21,7 @@ Assistant test instance. What works and what does not:
 - Home Assistant `2026.10.0` or newer.
 - A Classe 100X with the original firmware `1.5.8`, changed only to enable
   SSH.
-- The station is set up in the BTicino Door Entry app.
+- The station is set up in the app.
 - No BTicino Companion or other controller on the station.
 - Home Assistant and the station are in the same trusted local network.
 
@@ -70,6 +70,8 @@ The Classe 100X needs `3.0.0` or newer.
 
 ## Choose Options
 
+Video is enabled by default. If the station offers camera quality, setup shows
+the recommended Low settings; saving them does not restart the station.
 To change media settings later, open **Configure > Video and audio** on the
 integration. Choose **Live video and sound**, **Camera quality** for this
 model's Low stream, or **Visitor Snapshot** for saved images. **Back** returns

@@ -72,7 +72,7 @@ The **Forwarding** select on the device page decides where a ring goes:
 
 | Choice | Result |
 | --- | --- |
-| **Smartphone** | The BTicino Door Entry app gets the call. Home Assistant cannot answer it. |
+| **Smartphone** | The app gets the call. Home Assistant cannot answer it. |
 | **Home Assistant** | The card shows the ring with **Answer** and **Hang Up**. |
 | **Blocked** | Nobody can answer. Home Assistant still gets the ring event. |
 
@@ -262,13 +262,15 @@ only.
 Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
 there are separate **Camera quality (High)** and **Camera quality (Low)**
 settings. On **3.0.6** there is only **Camera quality**, which sets Low.
+Each resolution shows the ratio of the encoded pixels. For High, choose the
+recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
 High is used when you start video manually on the station camera with
 **Camera resolution** set to **High**. Ring calls, fixed cameras and the
-Door Entry app use Low by default. On 1.7.19 and 2.0.2, **Advanced: High video
+app use Low by default. On 1.7.19 and 2.0.2, **Advanced: High video
 over SIP** lets you use High in Home Assistant for ring calls or outdoor-unit
 camera live views. The selection takes effect on the next stream without a
-restart. It does not change SIP audio, the Door Entry app, or the fixed-camera
+restart. It does not change SIP audio or the fixed-camera
 snapshot source. The High feed follows the station's active camera; leave
 High off for fixed views if exact source attribution is required. Setting
 **Camera resolution** to **Low** uses Low for manual station video. On 3.0.6
@@ -278,8 +280,8 @@ Recommended starting values:
 
 | Setting | Picture size | Bit rate | Frame rate |
 | --- | --- | --- | --- |
-| **Camera quality (High)** | 960x576 when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
-| **Camera quality (Low)** | 640x384 | 180 kbit/s | 10 fps |
+| **Camera quality (High)** | 960x576 (5:3) when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
+| **Camera quality (Low)** | 640x384 (5:3) | 800 kbit/s | 15 fps |
 | **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
 
 **Active** shows the stream settings in effect; the fields show the saved
@@ -295,9 +297,11 @@ Choose a time without a call, then open a new stream.
 
 - Blurry or blocky: raise the bit rate. Grey blocks or stalls: lower it.
 - Jerky: raise the frame rate.
-- **960x576** fills the 5:3 shape of the station display. It is offered only
-  for the exact media program of firmware `1.7.19` or `2.0.2`. The station
-  keeps a backup of the original program; choosing another size restores it.
+- High **960x576** and **800x480** both produce 5:3 video. The former keeps
+  the full picture height; the latter keeps the factory crop. These modes are
+  offered only for the exact media program of firmware `1.7.19` or `2.0.2`.
+  The station keeps a backup; choosing 688x480 or 704x576 restores it.
+- Low **480x288** and **640x384** are both 5:3 when offered.
 - On `3.0.6` only the factory size is tested on a station.
 - When offered, tick **Use recommended snapshot size (800×480)** to keep
   station snapshots in the display's shape.

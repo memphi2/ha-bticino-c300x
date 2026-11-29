@@ -442,7 +442,7 @@ The connected key calls `nextCameraFromDefaultEp`; it does not take the
 name of a camera from the archive. In the stock media receiver, session
 attribute `TVCC=1` selects the addressed TVCC command (86) instead of
 the ordinary view command (4). These are distinct operations. The stock
-[Door Entry app manual](https://dar.bticino.it/asset/Documents/RA00138AG_U_EN.pdf#page=91)
+[App manual](https://dar.bticino.it/asset/Documents/RA00138AG_U_EN.pdf#page=91)
 likewise describes the on-demand camera controls separately from incoming
 call controls.
 

@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x.api import C300XAgentApiError
+from custom_components.bticino_c300x.camera_dimensions import camera_size_label
 from custom_components.bticino_c300x.config_flow_camera_quality import _placeholders
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
@@ -112,19 +113,19 @@ def test_the_form_starts_from_the_values_on_the_device() -> None:
     assert form["step_id"] == "camera_quality" and form["errors"] == {}
     assert form["data_schema"]({}) == {"size": "688x480", "bitrate_kbps": 800, "fps": 15}
     assert form["description_placeholders"] == {
-        "running": "688x480, 800 kbit/s, 15 fps",
-        "recommended": "688×480 · 800 kbit/s · 15 fps",
-        "factory": "688×480 · 800 kbit/s · 15 fps",
+        "running": "688×480 · 43:30, 800 kbit/s, 15 fps",
+        "recommended": "688×480 · 43:30 · 800 kbit/s · 15 fps",
+        "factory": "688×480 · 43:30 · 800 kbit/s · 15 fps",
     }
 
 
 @pytest.mark.parametrize(
     ("model", "stream", "secondary", "size", "factory", "recommended"),
     [
-        ("C300X", "high", False, "960x576", "688×480 · 800 kbit/s · 15 fps", "960×576 · 800 kbit/s · 15 fps"),
-        ("C300X", "low", True, "640x384", "400×288 · 180 kbit/s · 10 fps", "640×384 · 180 kbit/s · 10 fps"),
-        ("C300X", "low", False, "640x384", "400×288 · 180 kbit/s · 10 fps", "400×288 · 180 kbit/s · 10 fps"),
-        ("C100X", "low", False, "720x432", "640×480 · 800 kbit/s · 12 fps", "640×480 · 800 kbit/s · 12 fps"),
+        ("C300X", "high", False, "960x576", "688×480 · 43:30 · 800 kbit/s · 15 fps", "960×576 · 5:3 · 800 kbit/s · 15 fps"),
+        ("C300X", "low", True, "640x384", "400×288 · 25:18 · 180 kbit/s · 10 fps", "640×384 · 5:3 · 180 kbit/s · 10 fps"),
+        ("C300X", "low", False, "640x384", "400×288 · 25:18 · 180 kbit/s · 10 fps", "400×288 · 25:18 · 180 kbit/s · 10 fps"),
+        ("C100X", "low", False, "720x432", "640×480 · 4:3 · 800 kbit/s · 12 fps", "640×480 · 4:3 · 800 kbit/s · 12 fps"),
     ],
 )
 def test_factory_and_recommended_values_do_not_use_current_settings(
@@ -136,8 +137,18 @@ def test_factory_and_recommended_values_do_not_use_current_settings(
         "running_size": size, "running_bitrate_kbps": 1500, "running_fps": 24,
     }
     assert _placeholders(status, _entry(None), secondary=secondary) == {
-        "running": f"{size}, 1500 kbit/s, 24 fps", "recommended": recommended, "factory": factory,
+        "running": f"{camera_size_label(size)}, 1500 kbit/s, 24 fps", "recommended": recommended, "factory": factory,
     }
+
+
+def test_size_selector_labels_the_coded_ratio_without_changing_submitted_values() -> None:
+    form = _open(_entry(_QualityApi()))
+    selector = next(value for key, value in form["data_schema"].schema.items() if str(key) == "size")
+    assert selector.config["options"] == [
+        {"value": "688x480", "label": "688×480 · 43:30"},
+        {"value": "704x576", "label": "704×576 · 11:9"},
+    ]
+    assert selector("704x576") == "704x576"
 
 
 def test_both_changed_values_are_saved_in_one_write() -> None:
@@ -205,9 +216,12 @@ def test_firmware_3_offers_its_low_stream_and_keeps_a_size_not_offered() -> None
     api.async_camera_quality = low  # type: ignore[method-assign]
     form = _open(_entry(api))
     sizes = form["data_schema"].schema["size"].config["options"]
-    assert sizes == ["400x288", "352x288"]
+    assert sizes == [
+        {"value": "400x288", "label": "400×288 · 25:18"},
+        {"value": "352x288", "label": "352×288 · 11:9"},
+    ]
     assert "camera_quality" in _media_menu(_entry(api))
-    assert form["description_placeholders"]["recommended"] == "400×288 · 180 kbit/s · 10 fps"
+    assert form["description_placeholders"]["recommended"] == "400×288 · 25:18 · 180 kbit/s · 10 fps"
 
 
 def test_high_dialog_recommends_display_ratio_only_when_the_agent_offers_it() -> None:
@@ -220,7 +234,7 @@ def test_high_dialog_recommends_display_ratio_only_when_the_agent_offers_it() ->
     api.async_camera_quality = high  # type: ignore[method-assign]
     form = asyncio.run(_options_flow(_entry(api)).async_step_camera_quality_high())
     assert form["step_id"] == "camera_quality_high"
-    assert form["description_placeholders"]["recommended"] == "960×576 · 800 kbit/s · 15 fps"
+    assert form["description_placeholders"]["recommended"] == "960×576 · 5:3 · 800 kbit/s · 15 fps"
 
 
 

@@ -48,7 +48,7 @@ class C300XAgentUpdateError(C300XAgentApiConnectionError):
 
 
 class C300XDeviceNotRegisteredError(C300XAgentApiConnectionError):
-    """The C300X has no SIP domain: it was never added in the Door Entry app.
+    """The C300X has no SIP domain: it was never added in the app.
 
     Flexisip on the device gets its user, domain and certificates only from
     that registration, so the Home Assistant media user cannot be created yet.

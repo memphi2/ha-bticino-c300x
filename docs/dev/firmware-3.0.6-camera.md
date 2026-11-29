@@ -73,7 +73,7 @@ support remains restricted to exact older firmware identities and the High
 path. No C100X detection or offsets were imported.
 
 Non-factory Low negotiation, encoder throughput, actual visual framing,
-Door Entry compatibility and stability remain **unproven on hardware**.
+App compatibility and stability remain **unproven on hardware**.
 Matching the raster ratio alone does not prove correct scene proportions.
 The LCD remains 800x480; snapshots preserve it by default, but existing custom
 snapshot sizes remain untouched. The card follows actual image/video metadata,

@@ -101,7 +101,7 @@ under that policy. Conversely, restoring the vendor hook would not preserve
 the system the contributor is using. The source comparisons do not identify
 which tool changed that particular station.
 
-- The reported device is C100X Door Entry 1.5.8, ARMv7, with Companion already
+- The reported device is C100X 1.5.8, ARMv7, with Companion already
   running. Manufacturer app/cloud deployment provisions vendor SIP accounts, as
   clarified by the maintainer and supported by the original firmware below.
   The comment explicitly attributes both `c100x` and `companion` to Companion,

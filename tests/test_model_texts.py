@@ -697,7 +697,7 @@ def test_repairs_name_the_model_of_their_entry(monkeypatch):
     assert text("en", "issues", "frontend_card_setup_hint", "title", model="C100X") == "Add the C100X Lovelace card"
     assert text(
         "en", "issues", "device_user_required", "fix_flow", "error", "device_not_registered", model="C100X",
-    ).startswith("The C100X has not been added in the BTicino Door Entry app yet.")
+    ).startswith("The C100X has not been added in the app yet.")
 
 
 def test_exceptions_name_the_model_of_their_entry():

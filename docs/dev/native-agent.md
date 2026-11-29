@@ -493,7 +493,7 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   [Firmware 3.0.6 Low Camera Evidence](firmware-3.0.6-camera.md).
 - `bt_answering_machine` is another build with its own routing table.
 - As on the other versions, Ring Call and video need a device registered once
-  through the Door Entry app, which creates the Flexisip SIP user, domain and
+  through the app, which creates the Flexisip SIP user, domain and
   keystore.
 
 `device_routing.c` holds one patch table per known stock build of the routing

@@ -24,8 +24,10 @@
   A device card offers only that device's controls.
 - Find live video, sound, camera quality and visitor snapshots together in
   **Video and audio**. On C300X firmware 1.7.19 and 2.0.2, set resolution,
-  bit rate and frame rate separately for High and Low. The forms show
-  factory, recommended and active values. Low also applies to the Door Entry app.
+  bit rate and frame rate separately for High and Low. See the aspect ratio
+  for each resolution and choose a native 5:3 size when offered. During
+  setup you can apply the recommended settings or keep your existing ones.
+  The app also uses Low.
 - **Devices and functions** lists the station's configured devices and
   their addresses during setup and in options. Bus-detected entrances,
   manual functions and the stair light address are shown separately. With
@@ -847,7 +849,7 @@ Camera:
   to 3000 kbit/s and up to 24 frames per second instead of the factory
   800 kbit/s and 15 for the high-resolution camera stream. On firmware 3.0.6
   size, bit rate and frame rate of the low-resolution stream, the only one it
-  sends, which the Door Entry app gets as well.
+  sends, which the app gets as well.
   Like the audio codec, saving a change restarts the device once, which then
   uses the new values.
   Needs the agent update.
@@ -1022,7 +1024,7 @@ Agent:
   [#118](https://github.com/memphi2/ha-bticino-c300x/pull/118) and tested it
   on a `3.0.6` unit.
 - The media-user Repair says when the C300X was never added in the BTicino
-  Door Entry app. Flexisip on the device gets its SIP user, domain and
+  app. Flexisip on the device gets its SIP user, domain and
   certificates only from that registration, on every firmware; before, the
   Repair only asked to check the maintenance access. Dave found this on a
   freshly recovered `3.0.6` unit.
@@ -2082,7 +2084,7 @@ Includes all changes from the withdrawn v1.9.8 release.
   Assistant requires Home Assistant forwarding.
 - The media-setup Repair never changes Ring Call forwarding anymore. It used to
   switch the device to Home Assistant as part of an unrelated "Fix now", which
-  silently took incoming calls away from the Door Entry app. The Forwarding
+  silently took incoming calls away from the app. The Forwarding
   select remains the only, deliberate switch.
 - The card's readiness chip only offers to open Repairs for `blocked` or
   `unavailable`; a forwarding warning is informative and no longer rendered as

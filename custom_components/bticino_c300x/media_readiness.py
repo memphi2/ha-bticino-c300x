@@ -84,7 +84,7 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
     if ring_call_supported and forwarding_state is not None and not forwarding_homeassistant:
         # Forwarding selects the incoming Ring Call target. It does not gate
         # on-demand video, Home Call, or talkback, and may intentionally remain
-        # on Smartphone so the Door Entry app keeps receiving calls.
+        # on Smartphone so the app keeps receiving calls.
         warnings.append(
             "forwarding_unprovisioned"
             if forwarding_state == SMARTPHONE_FORWARDING_STATE_UNPROVISIONED

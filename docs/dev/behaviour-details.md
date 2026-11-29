@@ -546,7 +546,7 @@ only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
 
 The **Camera resolution** select picks High or Low for the next manual stream
-on the station camera. Ring calls, fixed cameras and the Door Entry app use
+on the station camera. Ring calls, fixed cameras and the app use
 Low regardless. Firmware 3.0.x and the Classe 100X have no such select.
 
 ## 960x576

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static unsigned long long test_busy = 1000;
 static unsigned long long test_idle = 99000;
@@ -12,6 +13,15 @@ static unsigned test_proc_reads;
 static unsigned test_temperature_reads;
 static unsigned test_random_reads;
 static int test_random_unavailable;
+
+static long metrics_sysconf(int key)
+{
+    if (key == _SC_NPROCESSORS_ONLN) {
+        return 1;
+    }
+    assert(key == _SC_CLK_TCK);
+    return 100;
+}
 
 static int metrics_clock_gettime(clockid_t clock_id, struct timespec *now)
 {
@@ -54,7 +64,9 @@ static FILE *metrics_fopen(const char *path, const char *mode)
 
 #define fopen metrics_fopen
 #define clock_gettime metrics_clock_gettime
+#define sysconf metrics_sysconf
 #include "../src/system_metrics.c"
+#undef sysconf
 #undef clock_gettime
 #undef fopen
 #include "../src/http.c"

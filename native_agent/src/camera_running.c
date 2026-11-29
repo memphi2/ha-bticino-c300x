@@ -224,8 +224,9 @@ void c300x_camera_running_load(int secondary, int low, const char *settings, con
                     &process.geometry, &reference, &invalid) == 5
                 && process.pid >= 0 && process.pid <= INT_MAX
                 && (process.pid == 0 || process.start > 0)
-                && process.geometry >= -1 && process.geometry <= 1
-                && reference >= -1 && reference <= 1 && (invalid == 0 || invalid == 1)) {
+                && process.geometry >= -1 && process.geometry <= C300X_MEDIA_GEOMETRY_LCD
+                && reference >= -1 && reference <= C300X_MEDIA_GEOMETRY_LCD
+                && (invalid == 0 || invalid == 1)) {
                 state->original = process;
                 state->baseline_geometry = reference;
                 state->invalidated = invalid;

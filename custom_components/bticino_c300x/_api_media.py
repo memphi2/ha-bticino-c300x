@@ -7,7 +7,7 @@ import base64
 import re
 import time
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from urllib.parse import quote
 
 from ._api_calls import normalize_calls, normalize_outdoor_units
@@ -191,6 +191,15 @@ class _ApiMediaMixin(_C300XApiCore):
         """Return the live calls and those ended in the last minute (agent API 2)."""
 
         return normalize_calls(await self._request_json("GET", "/api/v1/calls"))
+
+    async def async_capture_ring_action(
+        self, call_id: str, unit: str, press_seq: int, action: Literal["answer", "hangup"],
+    ) -> dict[str, Any]:
+        """Act only if the exact recorded press is still current at the station."""
+        return _ok_response(await self._request_json(
+            "POST", f"/api/v1/calls/{quote(call_id, safe='')}/actions/{action}-capture",
+            json_data={"unit": unit, "press_seq": press_seq},
+        ))
 
     async def async_answer_doorbell_call(
         self, call_id: str | None = None, *, unit: str | None = None,

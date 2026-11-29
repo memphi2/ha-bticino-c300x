@@ -240,6 +240,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
+| `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current, confirmed ring press matching `unit` and `press_seq` in the JSON body. |
 | `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |
 | `GET` | `/api/v1/station/inventory` | API | Lists configured functions and their addresses; does not operate them. |
 | `GET` | `/api/v1/cameras` | API | Reads the station's named surveillance cameras; never creates outdoor units or locks. |

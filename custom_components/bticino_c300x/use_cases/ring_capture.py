@@ -12,6 +12,7 @@ from typing import Any, cast
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from ..camera_media.capture_binding import RingCaptureBinding, bind_ring_capture
 from ..camera_media.capture_lifecycle import RingCaptureCallGuard
 from ..camera_media.session_lifecycle import media_owner_stopping, media_stop_scope
 from ..doorstation_audio import async_ensure_doorstation_audio_level
@@ -54,6 +55,8 @@ class RingCaptureUseCase:
         self,
         *,
         capture_mode: str = "ring",
+        unit_id: str | None = None,
+        call_id: str | None = None,
         output_path: str | None = None,
         wav_output_dir: str | None = None,
         duration_seconds: int = 5,
@@ -68,6 +71,8 @@ class RingCaptureUseCase:
         journal = get_journal(self._hass, self._entry.entry_id)
         visitor_id = journal.active if journal is not None and not on_demand else None
         if on_demand:
+            if unit_id is not None or call_id is not None:
+                raise service_validation_error("call_not_current", entry=self._entry)
             if announcement_path is not None:
                 raise service_validation_error("capture_announcement_requires_ring", entry=self._entry)
             ensure_doorbell_video_supported(self._entry)
@@ -94,6 +99,7 @@ class RingCaptureUseCase:
             call_guard = None
             admission = ExitStack()
             capture_error: BaseException | None = None
+            binding = None
             try:
                 if not on_demand:
                     call_guard = RingCaptureCallGuard(self._hass, self._entry.entry_id)
@@ -106,6 +112,9 @@ class RingCaptureUseCase:
                 status = await self._async_ensure_not_busy(capture_mode)
                 if not on_demand:
                     self._ensure_ring_capture_runtime(runtime)
+                    if unit_id is not None or call_id is not None:
+                        binding = await bind_ring_capture(self._entry, runtime, unit_id, call_id)
+                        self._ensure_ring_capture_runtime(runtime)
                 if on_demand:
                     ensure_on_demand_capture_runtime(self._entry, runtime)
                     await DoorbellVideoUseCase(self._entry).activate(
@@ -121,7 +130,7 @@ class RingCaptureUseCase:
                         raise_if_ring_answer_would_block_capture(status)
                     except HomeAssistantError as err:
                         raise service_validation_error("ring_capture_busy", entry=self._entry) from err
-                    answered_call = await self._async_answer_ring(runtime)
+                    answered_call = await self._async_answer_ring(runtime, binding)
                     self._ensure_ring_capture_runtime(runtime)
                     status = await self._async_wait_for_answered_ring(runtime)
                     assert call_guard is not None
@@ -139,6 +148,7 @@ class RingCaptureUseCase:
                     include_audio=include_audio,
                     announcement_path=announcement_path,
                     capture_mode=capture_mode,
+                    binding=binding,
                 )
                 if call_guard is not None:
                     call_guard.finished = True
@@ -159,7 +169,7 @@ class RingCaptureUseCase:
                 try:
                     if answered_call and call_guard is not None and self._owns_ring_capture(runtime):
                         try:
-                            await self._async_hangup_owned_ring(runtime, call_guard)
+                            await self._async_hangup_owned_ring(runtime, call_guard, binding)
                         except Exception as err:
                             if capture_error is not None:
                                 _LOGGER.warning(
@@ -188,7 +198,7 @@ class RingCaptureUseCase:
         if not self._owns_ring_capture(runtime):
             raise HomeAssistantError("C300X ring capture was cancelled or the integration reloaded")
 
-    async def _async_answer_ring(self, runtime: Any) -> bool:
+    async def _async_answer_ring(self, runtime: Any, binding: RingCaptureBinding | None) -> bool:
         status = await runtime.api.async_doorbell_video_status()
         self._ensure_ring_capture_runtime(runtime)
         self._raise_if_ring_answer_blocked(runtime, status)
@@ -203,7 +213,9 @@ class RingCaptureUseCase:
         if _ring_answer_media_ready(status) or _status_bridge(status).get("ring_answer_requested"):
             return False
         ensure_doorbell_call_supported(self._entry)
-        await raise_agent_command_failed(runtime.api.async_answer_doorbell_call(), entry=self._entry)
+        answer = (runtime.api.async_answer_doorbell_call() if binding is None else
+                  runtime.api.async_capture_ring_action(binding.call_id, binding.unit, binding.press_seq, "answer"))
+        await raise_agent_command_failed(answer, entry=self._entry)
         return True
 
     def _raise_if_ring_answer_blocked(self, runtime: Any, status: Mapping[str, Any]) -> None:
@@ -216,7 +228,9 @@ class RingCaptureUseCase:
         except HomeAssistantError as err:
             raise service_validation_error("ring_capture_busy", entry=self._entry) from err
 
-    async def _async_hangup_owned_ring(self, runtime: Any, guard: RingCaptureCallGuard) -> None:
+    async def _async_hangup_owned_ring(
+        self, runtime: Any, guard: RingCaptureCallGuard, binding: RingCaptureBinding | None,
+    ) -> None:
         # Never dereference a replacement runtime after an awaited close.
         with media_stop_scope(runtime.resources, "doorbell"):
             if not await self._async_ring_cleanup_allowed(runtime, guard):
@@ -228,7 +242,10 @@ class RingCaptureUseCase:
                     return
             if self._owns_ring_capture(runtime):
                 guard.close()
-                await runtime.api.async_hangup_doorbell_call()
+                if binding is None:
+                    await runtime.api.async_hangup_doorbell_call()
+                else:
+                    await runtime.api.async_capture_ring_action(binding.call_id, binding.unit, binding.press_seq, "hangup")
 
     async def _async_ring_cleanup_allowed(self, runtime: Any, guard: RingCaptureCallGuard) -> bool:
         if not self._owns_ring_capture(runtime) or guard.invalidated or guard.started_at is None:

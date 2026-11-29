@@ -65,6 +65,31 @@ def test_bmp_conversion_bounds_and_metadata():
         assert not image.getexif()
 
 
+def test_station_snapshot_delays_after_decodable_frame(tmp_path, monkeypatch):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=3)
+        order = []
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        frames = iter((b"broken", bmp((64, 64)), bmp()))
+        api.side_effect = lambda *size: order.append(size) or (next(frames), "image/bmp")
+        sleep = asyncio.sleep
+
+        async def wait(delay):
+            if delay == 3:
+                order.append(delay)
+            else:
+                await sleep(delay)
+
+        monkeypatch.setattr(capture.asyncio, "sleep", wait)
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        assert order == [(64, 64), (64, 64), 3, (688, 480)]
+        assert manager.latest is not None
+        manager.close()
+
+    asyncio.run(run())
+
+
 def test_capture_time_is_written_into_the_image_only_when_asked():
     plain = capture.framebuffer_jpeg(bmp(), "image/bmp")
     stamped = capture.framebuffer_jpeg(bmp(), "image/bmp", "2026-11-15 14:32:07")

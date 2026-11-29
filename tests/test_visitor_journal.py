@@ -410,7 +410,7 @@ def test_ring_adopts_the_image_already_requested_for_an_open_stream(tmp_path, mo
         journal.event(ring)
         manager.capture._event(ring)
         await drain(manager)
-        manager.entry.runtime_data.api.async_doorbell_snapshot.assert_awaited_once()
+        assert manager.entry.runtime_data.api.async_doorbell_snapshot.await_count == 2
         assert journal.items()[0]["snapshot"]["name"] == manager.latest.name
         manager.close()
 

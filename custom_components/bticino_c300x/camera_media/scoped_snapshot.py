@@ -1,4 +1,4 @@
-"""A single delayed, passive read of a source-bound IDR and JPEG conversion."""
+"""Passive source-bound snapshot acquisition and JPEG conversion."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from PIL import Image
 
 from .._api_media import MAX_SCOPED_SNAPSHOT_BYTES
-from ..api_errors import C300XAgentApiError
+from ..api_errors import C300XAgentApiConnectionError, C300XAgentApiError
 from ..config_snapshots import SnapshotOptions
 from ..snapshot_capture import CAPTURE_TIMEOUT, _draw_stamp
 from ..snapshot_store import MAX_SNAPSHOT_BYTES, MAX_SNAPSHOT_PIXELS
@@ -27,8 +27,7 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 _START_CODE = re.compile(rb"\x00\x00\x00?\x01")
-# Fixed SIP views can deliver valid black keyframes before the camera settles.
-_MIN_CAMERA_WARMUP_SECONDS = 5
+_READY_POLL_INTERVAL = 0.5
 
 
 def _check_idr(content: bytes) -> None:
@@ -97,12 +96,32 @@ async def async_capture_scoped_snapshot(
 ) -> None:
     """Skip if the offer ends or the source does not have a usable cached frame."""
     try:
-        await asyncio.sleep(max(options.delay_seconds, _MIN_CAMERA_WARMUP_SECONDS))
+        async with asyncio.timeout(CAPTURE_TIMEOUT) as readiness:
+            while is_current():
+                try:
+                    content, ready_generation = await api.async_scoped_video_snapshot(origin)
+                    if not is_current():
+                        return
+                    await manager.disk_job(scoped_jpeg, content, (64, 64), None)
+                    if readiness.expired():
+                        return
+                    break
+                except C300XAgentApiConnectionError as err:
+                    if (err.http_status, err.agent_state) != (409, "scoped_snapshot_unavailable"):
+                        raise
+                except ValueError:
+                    pass
+                await asyncio.sleep(_READY_POLL_INTERVAL)
+            else:
+                return
+        if not is_current():
+            return
+        await asyncio.sleep(options.delay_seconds)
         if not is_current():
             return
         async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:
             content, generation = await api.async_scoped_video_snapshot(origin)
-            if not is_current() or limit.expired():
+            if generation != ready_generation or not is_current() or limit.expired():
                 return
             stamp = dt_util.now().strftime("%Y-%m-%d %H:%M:%S") if options.timestamp else None
             jpeg = await manager.disk_job(scoped_jpeg, content, options.size, stamp)

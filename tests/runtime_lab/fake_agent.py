@@ -131,6 +131,16 @@ class FakeAgent:
                     },
                 }
             )
+        if key == ("GET", "/api/v1/station/inventory"):
+            return web.json_response({
+                "ok": True,
+                "archive": "ok",
+                "partial": False,
+                "truncated": False,
+                "items": [
+                    {"type": "outdoor_unit", "class_id": 10050, "name": "Front door", "address": UNIT}
+                ],
+            })
         if key == ("GET", "/api/v1/outdoor-units"):
             return web.json_response(
                 {

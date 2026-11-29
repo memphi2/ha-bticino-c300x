@@ -809,6 +809,8 @@ gui_restart() {
             && [ ! -f "$GUI_RUN_DIR/done/$gui_id" ]; }; then
         GUI_REQUESTS=$((GUI_REQUESTS + 1))
         gui_id="$$.$GUI_REQUESTS"
+        # Recovery can re-enter as soon as the rename makes the request visible.
+        GUI_PENDING_ID="$gui_id"
         rm -f "$GUI_RUN_DIR/done/$gui_id"
         if ! printf '%s\n' "$1" > "$GUI_RUN_DIR/requests/$gui_id.tmp" \
             || ! mv -f "$GUI_RUN_DIR/requests/$gui_id.tmp" "$GUI_RUN_DIR/requests/$gui_id"; then
@@ -816,7 +818,6 @@ gui_restart() {
             return 1
         fi
     fi
-    GUI_PENDING_ID="$gui_id"
     gui_until=$((SCRIPT_STARTED + GUI_BUDGET_SECONDS))
     while :; do
         # At most 5 s after the first signal, also across a repeated step.

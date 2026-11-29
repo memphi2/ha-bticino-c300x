@@ -325,8 +325,14 @@ def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(devi
     noflock.write_text("#!/bin/sh\nexit 1\n")
     noflock.chmod(0o700)
     requests = device.root / "gui-restart/requests"
+    renamed = device.root / "request-renamed"
+    env = command_failure(
+        device, "mv",
+        f'case "$2" in "{requests}/"*.tmp) [ ! -e "{renamed}" ];; *) false;; esac',
+        effect=f'"{shutil.which("mv")}" "$@" || exit $?; : > "{renamed}"; while :; do sleep 0.02; done',
+    )
     process = subprocess.Popen([str(overlay.SCRIPT), "recover"], env=device.environment(
-        C300X_QML_RELOAD_GUI="1", C300X_QML_GUI_FLOCK=str(noflock), C300X_QML_GUI_BUDGET_SECONDS="60"),
+        C300X_QML_RELOAD_GUI="1", C300X_QML_GUI_FLOCK=str(noflock), C300X_QML_GUI_BUDGET_SECONDS="60", **env),
         text=True, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     started = time.monotonic()
 
@@ -334,7 +340,7 @@ def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(devi
         # A request is filed once renamed from its .tmp; the worker skips a .tmp.
         return [p for p in requests.iterdir() if not p.name.endswith(".tmp")] if requests.is_dir() else []
 
-    _, stderr = signal_when(process, lambda: bool(filed()), signal.SIGTERM)
+    _, stderr = signal_when(process, renamed.exists, signal.SIGTERM)
     assert process.returncode == 131, stderr
     assert time.monotonic() - started < 15
     assert len(filed()) == 1

@@ -1693,11 +1693,6 @@
           }
         }
       }
-    },
-    "image": {
-      "last_visitor": {
-        "name": "Ultimo visitatore"
-      }
     }
   },
   "exceptions": {

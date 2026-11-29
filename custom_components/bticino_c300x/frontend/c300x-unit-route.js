@@ -1,6 +1,6 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=c7db3aa172f6c8a9";
+} from "./c300x-entity-resolver.js?v=ea828bbab969b154";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -114,7 +114,6 @@ export function unitRoute(card, config = card._config) {
     return ids.length === 1 ? ids[0] : "";
   };
   const ownDoor = related("button", "door");
-  const lastVisitor = h.states[related("image", "last_visitor")]?.state;
   const door = (idle || view || ring && attrs.door_entity_id === ownDoor)
     && h.states[ownDoor]?.attributes?.unit_id === u.unit
     && (!config.door_unlock_entity || config.door_unlock_entity === ownDoor) ? ownDoor : "";
@@ -132,6 +131,6 @@ export function unitRoute(card, config = card._config) {
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;
-  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, title: u.name, lastVisitor,
+  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, title: u.name,
     status: idle ? "idle" : ready ? "busy" : "unavailable"};
 }

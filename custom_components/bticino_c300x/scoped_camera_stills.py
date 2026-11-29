@@ -36,6 +36,21 @@ def _read_latest(hass: HomeAssistant, entry_id: str, candidates: list[dict[str, 
     return None
 
 
+def scoped_camera_image_metadata(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, scope: Scope,
+) -> dict[str, Any]:
+    """Publish a source-specific preview generation, not an authorization grant."""
+    manager = get_snapshots(hass, entry.entry_id)
+    if manager is None or manager.entry is not entry or manager.closed or not manager.enabled:
+        return {}
+    days = snapshot_options(entry).retention_days
+    if not (images := _candidates(manager, scope, days)):
+        return {}
+    image = images[0]
+    return {"stream_snapshots": True, "snapshot_latest": image["identity"]["name"],
+            "snapshot_captured_at": image["at"], "snapshot_retention_days": days}
+
+
 async def async_scoped_camera_image(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, scope: Scope,
 ) -> bytes | None:

@@ -327,7 +327,7 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
         "remove-stale",
         "activations",
         "media-view",
-        "forward:binary_sensor,button,event,image,number,sensor,select,switch,camera",
+        "forward:binary_sensor,button,event,number,sensor,select,switch,camera",
         # No explicit UI option or confirmed legacy patch: preserve the bridge.
         "user",
         "repair-sync",

@@ -267,7 +267,6 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/event/floor_bell/state_attributes/event_type/state/ring",
     "entity/event/stair_light/name",
     "entity/event/stair_light/state_attributes/event_type/state/activated",
-    "entity/image/last_visitor/name",
     "entity/sensor/call/name",
     "entity/sensor/call/state/answered",
     "entity/sensor/call/state/idle",

@@ -1,19 +1,16 @@
-"""Call sensor, door button, door contact, camera and last visitor image of an outdoor unit."""
+"""Call sensor, door button, door contact and camera of an outdoor unit."""
 
 from __future__ import annotations
 
-import time
 from collections.abc import Mapping
-from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
 from homeassistant.components.button import ButtonEntity
-from homeassistant.components.image import ImageEntity
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.components.stream.const import CONF_RTSP_TRANSPORT
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .agent_contracts import OutdoorUnit
@@ -24,14 +21,9 @@ from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
-from .capture_history import CLOCK_TOLERANCE
-from .config_snapshots import snapshot_options
 from .const import SIGNAL_AGENT_INFO_CHANGED
 from .entry_types import BticinoC300XConfigEntry
 from .media_history_scoped import Scope
-from .scoped_camera_stills import async_scoped_camera_image
-from .scoped_media_index import scoped_media_items
-from .snapshot_identity import read_snapshot, valid_snapshot
 from .unit_entity import C300XUnitEntity
 
 CALL_STATES = ["idle", "ringing", "answered", "viewing"]
@@ -190,7 +182,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     _attr_translation_key = "unit_camera"
 
     def __init__(self, entry: BticinoC300XConfigEntry, unit: OutdoorUnit) -> None:
-        ScopedSourceCamera.__init__(self)
+        ScopedSourceCamera.__init__(self, entry, Scope("unit_id", unit.id))
         C300XUnitEntity.__init__(self, entry, unit, "camera")
         self._runtime = entry.runtime_data
         self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
@@ -198,7 +190,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        attributes = super().extra_state_attributes
+        attributes = {**super().extra_state_attributes, **self._still_metadata}
         registry = self._calls
         if registry is not None and (unit := registry.unit(self.unit_id)) is not None:
             attributes["bus_address"] = unit.where
@@ -259,103 +251,3 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         registry = self._calls
         call = registry.current_call if registry is not None else None
         return call is not None and call.unit == self.unit_id
-
-    async def async_camera_image(
-        self, width: int | None = None, height: int | None = None,
-    ) -> bytes | None:
-        return await async_scoped_camera_image(self.hass, self._entry, Scope("unit_id", self.unit_id))
-
-
-class C300XUnitLastVisitorImage(C300XUnitEntity, ImageEntity):
-    """The latest kept image of a call at this outdoor unit."""
-
-    _attr_content_type = "image/jpeg"
-    _attr_should_poll = False
-    _attr_translation_key = "last_visitor"
-
-    def __init__(self, hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit: OutdoorUnit) -> None:
-        ImageEntity.__init__(self, hass)
-        C300XUnitEntity.__init__(self, entry, unit, "last_visitor")
-        self._visitor_image: tuple[float, str, dict[str, Any]] | None = None
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        from .visitor_journal import EVENT_JOURNAL_CHANGED
-
-        @callback
-        def changed(event: Any) -> None:
-            if event.data.get("entry_id") == self._entry.entry_id:
-                self._refresh()
-
-        self.async_on_remove(self.hass.bus.async_listen(EVENT_JOURNAL_CHANGED, changed))
-        from .snapshots import SIGNAL_SNAPSHOT_CHANGED
-
-        @callback
-        def snapshot_changed(entry_id: str) -> None:
-            if entry_id == self._entry.entry_id:
-                self._refresh()
-
-        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_SNAPSHOT_CHANGED, snapshot_changed))
-        self._refresh(write=False)
-
-    @callback
-    def _refresh(self, *, write: bool = True) -> None:
-        image = _unit_image(self.hass, self._entry, self.unit_id)
-        if image == self._visitor_image:
-            return
-        self._visitor_image = image
-        stamp = datetime.fromtimestamp(image[0], UTC) if image is not None else None
-        if stamp is not None and stamp == self._attr_image_last_updated:
-            # Different stored bytes can share a capture timestamp.
-            stamp += timedelta(microseconds=1)
-        self._attr_image_last_updated = stamp
-        if write:
-            self.async_write_ha_state()
-
-    async def async_image(self) -> bytes | None:
-        return await async_last_visitor_image(self.hass, self._entry, self.unit_id)
-
-
-def _unit_image(
-    hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit_id: str,
-) -> tuple[float, str, dict[str, Any]] | None:
-    from .visitor_journal import get_journal
-
-    journal = get_journal(hass, entry.entry_id)
-    if journal is None or journal.closed or journal.entry is not entry:
-        return None
-    journal.prune()
-    now = time.time()
-    cutoff = now - snapshot_options(entry).retention_days * 86400
-    for row in scoped_media_items(hass, entry.entry_id):
-        if row.get("kind") != "image" or row.get("unit_id") != unit_id or row.get("source_id") is not None:
-            continue
-        key, at = row.get("visit_id"), row.get("at")
-        if not isinstance(key, str) or not isinstance(at, (float, int)) or not cutoff < at <= now + CLOCK_TOLERANCE:
-            continue
-        visit = journal.records.get(key)
-        if (visit is not None and visit.get("unit") == unit_id and visit.get("caller_source")
-                and (identity := valid_snapshot(row.get("identity"))) is not None):
-            return at, key, identity
-    return None
-
-
-async def async_last_visitor_image(
-    hass: HomeAssistant, entry: BticinoC300XConfigEntry, unit_id: str,
-) -> bytes | None:
-    """The image of the latest visit at this unit that kept one, while retained."""
-
-    from .snapshots import get_snapshots
-
-    manager = get_snapshots(hass, entry.entry_id)
-    if manager is None or manager.closed or manager.entry is not entry or (image := _unit_image(hass, entry, unit_id)) is None:
-        return None
-    try:
-        content: bytes | None = await manager.disk_job(
-            read_snapshot, hass, entry.entry_id, image[2], snapshot_options(entry).retention_days,
-        )
-    except (OSError, ValueError):
-        return None
-    if manager.closed or get_snapshots(hass, entry.entry_id) is not manager or _unit_image(hass, entry, unit_id) != image:
-        return None
-    return content

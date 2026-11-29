@@ -511,6 +511,27 @@ int c300x_calls_confirmed_ring(const struct c300x_calls *calls, const char *call
         && call->latest_press_identified && strcmp(call->attribution, "caller_frame") == 0;
 }
 
+int c300x_calls_recorded_press_allowed(const struct c300x_calls *calls, const char *call_id, const char *unit,
+                                      unsigned int press, long long now)
+{
+    const struct c300x_call *call = c300x_calls_find(calls, call_id);
+    char latest[C300X_CALL_ID_LEN];
+
+    if (call == NULL || call->view || !press || call->press_seq != press || strcmp(call->unit, unit) != 0
+        || !call->latest_press_identified || strcmp(call->attribution, "caller_frame") != 0) {
+        return 0;
+    }
+    if (call->state != C300X_CALL_ENDED) {
+        return c300x_calls_confirmed_ring(calls, call_id, unit);
+    }
+    /* The recorder can finish its own call before transcription completes. */
+    snprintf(latest, sizeof(latest), "%s-%lu", calls->boot_id, calls->seq);
+    return c300x_calls_current(calls) == NULL && strcmp(call_id, latest) == 0
+        && call->answered_by != NULL && strcmp(call->answered_by, "ha") == 0
+        && call->end_reason != NULL && strcmp(call->end_reason, "hangup") == 0
+        && now >= call->updated_ms && now - call->updated_ms < C300X_CALL_ENDED_KEEP_MS;
+}
+
 int c300x_calls_unlock_allowed(const struct c300x_calls *calls, const char *call_id,
                                const char *unit, long long now)
 {

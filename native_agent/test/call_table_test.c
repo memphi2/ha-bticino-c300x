@@ -517,6 +517,24 @@ static const char *refusal(const char *call_id)
     return c300x_calls_hangup_refusal(c300x_calls_find(&calls, call_id), &media);
 }
 
+static void recorded_ring_after_hangup(void)
+{
+    const char *id = "8f3a1c2e-1";
+    reset(NULL);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    c300x_calls_answered(&calls, &sink, id, "ha", 1400);
+    assert(c300x_calls_recorded_press_allowed(&calls, id, "20", 1, 1500));
+    c300x_calls_end(&calls, &sink, id, "hangup", 2000);
+    assert(c300x_calls_recorded_press_allowed(&calls, id, "20", 1, 3000));
+    assert(!c300x_calls_recorded_press_allowed(&calls, id, "21", 1, 3000));
+    assert(!c300x_calls_recorded_press_allowed(&calls, id, "20", 2, 3000));
+    assert(!c300x_calls_recorded_press_allowed(&calls, id, "20", 1, 62000));
+    ring_with_caller(4000, "*8*9#1#4*20##");
+    c300x_calls_end(&calls, &sink, "8f3a1c2e-2", "hangup", 5000);
+    assert(!c300x_calls_recorded_press_allowed(&calls, id, "20", 1, 5500));
+    assert(!c300x_calls_recorded_press_allowed(&calls, "8f3a1c2e-2", "20", 1, 5500));
+}
+
 static void hangup_refusals(void)
 {
     char json[2048];
@@ -1081,6 +1099,7 @@ int main(int argc, char **argv)
         {"close_ends_its_own_call", close_ends_its_own_call},
         {"timeouts_and_json", timeouts_and_json},
         {"hangup_refusals", hangup_refusals},
+        {"recorded_ring_after_hangup", recorded_ring_after_hangup},
         {"plain_address_is_the_qualified_unit", plain_address_is_the_qualified_unit},
         {"seen_units_survive_restart", seen_units_survive_restart},
         {"default_qualifier_survives_restart", default_qualifier_survives_restart},

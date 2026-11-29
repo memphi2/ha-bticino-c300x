@@ -486,9 +486,10 @@ static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struc
             return 0;
         }
         tick(hub);
-        const struct c300x_call *current = c300x_calls_current(&hub->calls);
-        if (!c300x_calls_confirmed_ring(&hub->calls, resolved->call_id, unit_id)
-            || (scope == UNLOCK_RECORDED_PRESS && current->press_seq != (unsigned int)press)) {
+        int confirmed = scope == UNLOCK_RECORDED_PRESS
+            ? c300x_calls_recorded_press_allowed(&hub->calls, resolved->call_id, unit_id, (unsigned int)press, now)
+            : c300x_calls_confirmed_ring(&hub->calls, resolved->call_id, unit_id);
+        if (!confirmed) {
             send_not_current(client_fd, &hub->calls);
             return 0;
         }

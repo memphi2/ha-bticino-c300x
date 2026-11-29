@@ -1584,6 +1584,7 @@ static void single_unit_as_3_0_0(void) {
         strip_key(data, "call_id");
         strip_key(data, "unit");
         strip_key(data, "attribution");
+        strip_key(data, "press_seq");
         strip_key(data, "kind");
         printf("event %s %s\n", event_types[i], data);
     }

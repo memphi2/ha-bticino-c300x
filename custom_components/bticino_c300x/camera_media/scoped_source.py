@@ -7,6 +7,7 @@ from asyncio import Task
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, urlencode
 
 from homeassistant.components.camera.webrtc import (
     DATA_WEBRTC_PROVIDERS,
@@ -21,11 +22,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from webrtc_models import RTCIceCandidateInit
 
 from ..config_snapshots import snapshot_options
+from ..const import DOMAIN
 from ..media_history_scoped import Scope
-from ..scoped_camera_stills import (
-    async_scoped_camera_image,
-    scoped_camera_image_metadata,
-)
+from ..scoped_camera_stills import scoped_camera_image_metadata
 from ..scoped_media_index import MediaOrigin
 from ..snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .ha_compat import (
@@ -88,8 +87,23 @@ class ScopedSourceCamera(ManagedStreamCamera):
             self._still_metadata = metadata
             self.async_write_ha_state()
 
-    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
-        return await async_scoped_camera_image(self.hass, self._still_entry, self._still_scope)
+    @property
+    def entity_picture(self) -> str | None:  # type: ignore[override]
+        entity_id = getattr(self, "entity_id", None)
+        if self._source_removed or not entity_id or not (image := self._still_metadata.get("snapshot_latest")):
+            return None
+        entry = quote(self._still_entry.entry_id, safe="")
+        entity = quote(entity_id, safe="")
+        query = urlencode({"token": self.access_tokens[-1], "v": image})
+        return f"/api/{DOMAIN}/camera-still/{entry}/{entity}?{query}"
+
+    def retained_still_scope(self, entry: BticinoC300XConfigEntry) -> Scope | None:
+        """Only the still route may use this camera's retained pixels."""
+        return self._still_scope if not self._source_removed and entry is self._still_entry else None
+
+    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> None:
+        # HA's generic camera proxy accepts any authenticated HA user.
+        return None
 
     @abstractmethod
     def _source(self) -> str | None:

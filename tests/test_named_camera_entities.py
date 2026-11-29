@@ -95,7 +95,7 @@ def test_late_catalog_adds_only_exact_executable_sources_without_starting_media(
             assert entity.stream_options["rtsp_transport"] == "tcp"
             assert await entity.stream_source() == f"rtsp://front:8554/cameras/{item['id']}/video"
             assert await entity.async_camera_image() is None
-            assert entity.entity_picture.startswith(f"/api/camera_proxy/{entity.entity_id}?")
+            assert entity.entity_picture is None
             assert not entity.use_stream_for_stills
         read.assert_awaited_once_with("GET", "/api/v1/cameras")
 
@@ -437,7 +437,12 @@ def test_named_camera_has_only_its_own_retained_still(tmp_path):
             wanted = jpeg((32, 24))
             await manager.save(wanted, "courtyard", origin=MediaOrigin(source_id=TVCC["id"]))
             await manager.save(jpeg((48, 32)), "same-address-unit", origin=MediaOrigin(unit_id="21_2"))
-            assert await courtyard.async_camera_image() == wanted
+            courtyard.entity_id = "camera.courtyard"
+            courtyard.async_write_ha_state = Mock()
+            courtyard._refresh_still(entry.entry_id)
+            assert f"/camera-still/{entry.entry_id}/camera.courtyard?" in courtyard.entity_picture
+            assert await courtyard.async_camera_image() is None
+            assert garage.entity_picture is None
             assert await garage.async_camera_image() is None
         finally:
             await manager.async_shutdown()

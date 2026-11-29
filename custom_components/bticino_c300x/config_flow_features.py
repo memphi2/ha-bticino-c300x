@@ -6,7 +6,6 @@ from typing import Any
 
 from .capabilities import entry_gui_function_patch_active
 from .config_audio import audio_fine_gain_db_or_default, door_audio_level_db_or_default
-from .config_flow_camera_quality import camera_quality_offered
 from .config_flow_dashboard import (
     DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT as _DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT,
 )
@@ -521,15 +520,7 @@ def options_menu(config_entry: BticinoC300XConfigEntry) -> list[str]:
     Alarmo) is in the Display submenu of config_flow_display_menu.
     """
 
-    saved = current_feature_options(config_entry)
-    menu = ["connection", "features"]
-    if saved[CONF_VIDEO_ENABLED]:
-        # Visitor images and the stream quality exist only with video.
-        if camera_quality_offered(config_entry):
-            menu.append("camera_quality")
-            if camera_quality_offered(config_entry, low=True):
-                menu.append("camera_quality_low")
-        menu.append("visitor_snapshot")
+    menu = ["connection", "video_audio"]
     menu.append("device_activations")
     if speech_offered(config_entry):
         menu.append("speech")

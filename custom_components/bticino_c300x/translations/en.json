@@ -869,18 +869,59 @@
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
         }
       },
+      "video_audio": {
+        "title": "Video and audio",
+        "menu_options": {
+          "features": "Live video and sound",
+          "camera_quality_high": "Camera quality (High)",
+          "camera_quality_low": "Camera quality (Low)",
+          "camera_quality": "Camera quality",
+          "visitor_snapshot": "Visitor Snapshot",
+          "init": "Back"
+        },
+        "menu_option_descriptions": {
+          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "camera_quality_high": "For the station camera when opened manually with High selected.",
+          "camera_quality_low": "For doorbell video, fixed outdoor cameras and the Door Entry app.",
+          "camera_quality": "Sets the main stream on this device.",
+          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
+          "init": "Back to settings."
+        },
+        "description": "Streams, volume and snapshots."
+      },
+      "camera_quality_high": {
+        "title": "Camera quality (High)",
+        "description": "For the station camera when opened manually with High selected.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate",
+          "use_recommended_snapshot_size": "Use recommended snapshot size (800×480)"
+        },
+        "data_description": {
+          "size": "Sizes depend on firmware and the installed device agent. Optional 960x576 matches the display's proportions when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits.",
+          "use_recommended_snapshot_size": "Use the display proportions for future snapshots. Leave unchecked to keep your size."
+        }
+      },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "Applies to the shared Low stream, including fixed outdoor cameras and the Door Entry app. Saving changes restarts the device.\n\nCurrently running: {running}",
+        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
           "fps": "Frame rate"
+        },
+        "data_description": {
+          "size": "Use 640×384 for 5:3 when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits."
         }
       },
       "camera_quality": {
         "title": "Camera quality",
-        "description": "These settings affect the High stream under **Camera resolution**, or Low on firmware 3.0.x. Saving changes automatically reboots the device; allow about a minute.\n\nCurrently running: {running}",
+        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -959,10 +1000,7 @@
         "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C300X",
-          "features": "Video and audio",
-          "visitor_snapshot": "Visitor Snapshot",
-          "camera_quality": "Camera quality",
-          "camera_quality_low": "Camera quality (Low)",
+          "video_audio": "Video and audio",
           "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
@@ -971,10 +1009,7 @@
         },
         "menu_option_descriptions": {
           "connection": "Address, access key and maintenance key of the C300X, address of Home Assistant.",
-          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
-          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
-          "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "camera_quality_low": "Low stream picture size, bit rate and frame rate.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Display patch, pages, tiles and Alarmo.",
@@ -987,10 +1022,7 @@
         "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C100X",
-          "features": "Video and audio",
-          "visitor_snapshot": "Visitor Snapshot",
-          "camera_quality": "Camera quality",
-          "camera_quality_low": "Camera quality (Low)",
+          "video_audio": "Video and audio",
           "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
@@ -999,10 +1031,7 @@
         },
         "menu_option_descriptions": {
           "connection": "Address, access key and maintenance key of the C100X, address of Home Assistant.",
-          "features": "Live picture, talking, volumes and the video and audio access on the C100X.",
-          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
-          "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "camera_quality_low": "Low stream picture size, bit rate and frame rate.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C100X.",
           "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Pages, tiles and Alarmo.",

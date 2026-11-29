@@ -27,6 +27,8 @@ from .config_snapshots import (
     CONF_SNAPSHOT_WIDTH,
     SNAPSHOT_DEFAULTS,
 )
+from .entity import entry_video_enabled
+from .model_names import C100X, entry_model
 from .schema_compat import vol
 
 BITRATE = "bitrate_kbps"
@@ -91,36 +93,74 @@ def _schema(status: Mapping[str, Any], values: Mapping[str, Any], *, low: bool) 
     return vol.Schema(fields)
 
 
-def _placeholders(status: Mapping[str, Any]) -> dict[str, str]:
+def _placeholders(status: Mapping[str, Any], entry: Any, *, secondary: bool) -> dict[str, str]:
     running = (status.get("running_bitrate_kbps"), status.get("running_fps"))
     known = all(isinstance(value, int) and value > 0 for value in running) and status.get("running_size")
-    return {"running": f"{status['running_size']}, {running[0]} kbit/s, {running[1]} fps" if known else "-"}
+    sizes = status.get("sizes") or []
+    if status.get("supported") is not True:
+        recommended = "-"
+    elif secondary:
+        recommended = "640×384 · 180 kbit/s · 10 fps" if "640x384" in sizes else "400×288 · 180 kbit/s · 10 fps"
+    elif status.get("stream") == "low":
+        recommended = "640×480 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X else "400×288 · 180 kbit/s · 10 fps"
+    else:
+        size = "960×576" if "960x576" in sizes else "688×480"
+        recommended = f"{size} · 800 kbit/s · 15 fps"
+    return {"running": f"{status['running_size']}, {running[0]} kbit/s, {running[1]} fps" if known else "-",
+            "recommended": recommended}
 
 
 class CameraQualityOptionsStep:
     """The camera quality area of the options menu."""
+
+    async def async_step_video_audio(
+        self: Any, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Group the media settings and return here after saving an area."""
+        self._return_step = "video_audio"
+        entry = self._config_entry
+        menu = ["features"]
+        if entry_video_enabled(entry):
+            if camera_quality_offered(entry):
+                dual = camera_quality_offered(entry, low=True)
+                high = dual or entry_maintenance_action_is_advertised(entry, "camera_resolution")
+                menu.append("camera_quality_high" if high else "camera_quality")
+                if dual:
+                    menu.append("camera_quality_low")
+            menu.append("visitor_snapshot")
+        return cast(ConfigFlowResult, self.async_show_menu(step_id="video_audio", menu_options=[*menu, "init"]))
+
+    async def _async_quality_menu(self: Any) -> ConfigFlowResult:
+        if getattr(self, "_return_step", "init") == "video_audio":
+            return cast(ConfigFlowResult, await self.async_step_video_audio())
+        return cast(ConfigFlowResult, await self.async_step_init())
 
     async def async_step_camera_quality(
         self: Any,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
         """Show the saved values and save changed ones, restarting the device once."""
-        return cast(ConfigFlowResult, await self._async_camera_quality_step(user_input, low=False))
+        return cast(ConfigFlowResult, await self._async_camera_quality_step(user_input, "camera_quality"))
+
+    async def async_step_camera_quality_high(
+        self: Any, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Show the High stream without changing which stream is selected for HA."""
+        return cast(ConfigFlowResult, await self._async_camera_quality_step(user_input, "camera_quality_high"))
 
     async def async_step_camera_quality_low(
         self: Any,
         user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
         """Show the separately configurable Low stream."""
-        return cast(ConfigFlowResult, await self._async_camera_quality_step(user_input, low=True))
+        return cast(ConfigFlowResult, await self._async_camera_quality_step(user_input, "camera_quality_low"))
 
     async def _async_camera_quality_step(
         self: Any,
         user_input: dict[str, Any] | None,
-        *,
-        low: bool,
+        step: str,
     ) -> ConfigFlowResult:
-        step = "camera_quality_low" if low else "camera_quality"
+        low = step == "camera_quality_low"
         stream_args = {"low": True} if low else {}
 
         runtime = getattr(self._config_entry, "runtime_data", None)
@@ -132,16 +172,20 @@ class CameraQualityOptionsStep:
             status = await api.async_camera_quality(**stream_args)
         except C300XAgentApiError:
             problem, status = "cannot_connect", {}
-        if not problem and (status.get("supported") is not True or (low and status.get("stream") != "low")):
+        if not problem and (
+            status.get("supported") is not True
+            or (low and status.get("stream") != "low")
+            or (step == "camera_quality_high" and status.get("stream") != "high")
+        ):
             problem = "camera_quality_unsupported"
         if problem:
             # Nothing to change: the form only says why, and submitting it
             # goes back to the menu. Values sent meanwhile get the reason too.
             if user_input is not None and not user_input:
-                return cast(ConfigFlowResult, await self.async_step_init())
+                return cast(ConfigFlowResult, await self._async_quality_menu())
             return cast(ConfigFlowResult, self.async_show_form(
                 step_id=step, data_schema=vol.Schema({}), errors={"base": problem},
-                description_placeholders=_placeholders(status),
+                description_placeholders=_placeholders(status, self._config_entry, secondary=low),
             ))
         saved = {BITRATE: status.get(BITRATE), FPS: status.get(FPS), SIZE: status.get(SIZE)}
         errors: dict[str, str] = {}
@@ -169,10 +213,10 @@ class CameraQualityOptionsStep:
                         CONF_SNAPSHOT_WIDTH, CONF_SNAPSHOT_HEIGHT,
                     )})
                     return cast(ConfigFlowResult, await self._async_save_options(defaults))
-                return cast(ConfigFlowResult, await self.async_step_init())
+                return cast(ConfigFlowResult, await self._async_quality_menu())
         return cast(ConfigFlowResult, self.async_show_form(
             step_id=step,
             data_schema=_schema(status, saved if user_input is None else user_input, low=low),
             errors=errors,
-            description_placeholders=_placeholders(status),
+            description_placeholders=_placeholders(status, self._config_entry, secondary=low),
         ))

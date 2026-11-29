@@ -869,18 +869,59 @@
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
         }
       },
+      "video_audio": {
+        "title": "Vídeo y audio",
+        "menu_options": {
+          "features": "Vídeo y sonido en directo",
+          "camera_quality_high": "Calidad de la cámara (High)",
+          "camera_quality_low": "Calidad de la cámara (Low)",
+          "camera_quality": "Calidad de la cámara",
+          "visitor_snapshot": "Instantánea del visitante",
+          "init": "Volver"
+        },
+        "menu_option_descriptions": {
+          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "camera_quality_high": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.",
+          "camera_quality_low": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.",
+          "camera_quality": "Ajusta el flujo principal de este dispositivo.",
+          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
+          "init": "Volver a los ajustes."
+        },
+        "description": "Flujos, volumen e instantáneas."
+      },
+      "camera_quality_high": {
+        "title": "Calidad de la cámara (High)",
+        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "data": {
+          "size": "Tamaño de la imagen",
+          "bitrate_kbps": "Tasa de bits",
+          "fps": "Fotogramas por segundo",
+          "use_recommended_snapshot_size": "Usar el tamaño de instantánea recomendado (800×480)"
+        },
+        "data_description": {
+          "size": "Los tamaños dependen del firmware y del agente del dispositivo instalado. El tamaño opcional 960x576 coincide con las proporciones de la pantalla cuando se ofrece.",
+          "bitrate_kbps": "Los valores más altos mejoran la calidad de la imagen, pero aumentan el tráfico de red.",
+          "fps": "Los valores más altos dan un movimiento más fluido; el selector muestra los límites admitidos.",
+          "use_recommended_snapshot_size": "Usa las proporciones de la pantalla para las instantáneas futuras. Déjalo sin marcar para conservar tu tamaño."
+        }
+      },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Se aplica al flujo Low compartido, incluidas las cámaras exteriores fijas y la aplicación Door Entry. Guardar los cambios reinicia el dispositivo.\n\nFlujo activo: {running}",
+        "description": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
           "fps": "Fotogramas por segundo"
+        },
+        "data_description": {
+          "size": "640×384 para 5:3 si está disponible.",
+          "bitrate_kbps": "Los valores más altos mejoran la calidad de la imagen, pero aumentan el tráfico de red.",
+          "fps": "Los valores más altos dan un movimiento más fluido; el selector muestra los límites admitidos."
         }
       },
       "camera_quality": {
         "title": "Calidad de la cámara",
-        "description": "Estos ajustes afectan a la transmisión Alta de **Resolución de la cámara**, o a la Baja en el firmware 3.0.x. Guardar los cambios reinicia automáticamente el dispositivo; cuenta con un minuto aproximadamente.\n\nEn ejecución actualmente: {running}",
+        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -959,10 +1000,7 @@
         "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
         "menu_options": {
           "connection": "Conexión con el C300X",
-          "features": "Vídeo y audio",
-          "visitor_snapshot": "Instantánea del visitante",
-          "camera_quality": "Calidad de la cámara",
-          "camera_quality_low": "Calidad de la cámara (Low)",
+          "video_audio": "Vídeo y audio",
           "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
@@ -971,10 +1009,7 @@
         },
         "menu_option_descriptions": {
           "connection": "Dirección, clave de acceso y clave de mantenimiento del C300X, dirección de Home Assistant.",
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
-          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
-          "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "camera_quality_low": "Resolución, tasa de bits y frecuencia de imagen del flujo Low.",
+          "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Parche de pantalla, páginas, mosaicos y Alarmo.",
@@ -987,10 +1022,7 @@
         "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
         "menu_options": {
           "connection": "Conexión con el C100X",
-          "features": "Vídeo y audio",
-          "visitor_snapshot": "Instantánea del visitante",
-          "camera_quality": "Calidad de la cámara",
-          "camera_quality_low": "Calidad de la cámara (Low)",
+          "video_audio": "Vídeo y audio",
           "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
@@ -999,10 +1031,7 @@
         },
         "menu_option_descriptions": {
           "connection": "Dirección, clave de acceso y clave de mantenimiento del C100X, dirección de Home Assistant.",
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
-          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
-          "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "camera_quality_low": "Resolución, tasa de bits y frecuencia de imagen del flujo Low.",
+          "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
           "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Páginas, mosaicos y Alarmo.",

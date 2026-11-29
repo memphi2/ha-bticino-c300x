@@ -740,7 +740,10 @@ def test_camera_quality_form_says_which_stream_it_sets_when_the_resolution_is_lo
         option = texts["options"]["step"]
         assert "High" in option["camera_quality_high"]["description"], path.name
         assert "Low" in option["camera_quality_low"]["title"], path.name
-        assert re.search(r"Door[- ]Entry", option["camera_quality_low"]["description"]), path.name
+        assert re.search(r"app", option["camera_quality_low"]["description"], re.IGNORECASE), path.name
+        setup = _load_json(path)["config"]["step"]["user_video_quality"]["description"]
+        assert re.search(r"app", setup, re.IGNORECASE), path.name
+        assert not re.search(r"door[- ]entry", path.read_text(encoding="utf-8"), re.IGNORECASE), path.name
 
 
 def test_camera_quality_help_is_brief_and_preserves_reboot_and_runtime_details() -> None:

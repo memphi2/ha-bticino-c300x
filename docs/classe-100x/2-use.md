@@ -67,7 +67,7 @@ Home Assistant creates no entities for these.
   10 % step.
 - **Configure > Video and audio > Camera quality** sets Low, the only
   stream. This is the stream for manual video, ring calls, fixed cameras
-  and the Door Entry app. Start with **640x480 at 800 kbit/s and 12 fps**.
+  and the app. Start with **640x480 at 800 kbit/s and 12 fps**.
   The form lists the factory values separately from the active settings.
   **Saving changed quality settings restarts the station.**
 

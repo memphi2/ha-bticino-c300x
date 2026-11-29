@@ -139,6 +139,7 @@ from .config_flow_speech import SpeechOptionsStep
 from .config_flow_tiles import TileForm as _TileForm
 from .config_flow_tiles import async_tile_entity_fields as _async_tile_entity_fields
 from .config_flow_tiles import async_tile_form as _async_tile_form
+from .config_flow_video_setup import VideoQualityWizardStep
 from .config_schemas import (
     reconfigure_connection_schema as _reconfigure_connection_schema,
 )
@@ -233,7 +234,10 @@ _SETUP_VIDEO_ENABLED_DEFAULT = True
 _CREATE_HOMEASSISTANT_USER_DEFAULT = True
 
 
-class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps, SnapshotWizardSteps, DevicesSteps, config_entries.ConfigFlow, domain=DOMAIN):
+class BticinoC300XConfigFlow(
+    ModelTextConfigFlow, config_flow_auth.AuthFlowSteps, VideoQualityWizardStep,
+    SnapshotWizardSteps, DevicesSteps, config_entries.ConfigFlow, domain=DOMAIN,
+):
     """Handle a config flow for BTicino C300X."""
 
     VERSION = 2
@@ -583,8 +587,7 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
 
             self._setup_feature_data = feature_data
             if feature_data[CONF_VIDEO_ENABLED]:
-                # Visitor images exist only with video; the step is skipped without it.
-                return await self.async_step_user_visitor_snapshot()
+                return await self.async_step_user_video_quality()
             return await self.async_step_user_device_activations()
 
         return self.async_show_form(

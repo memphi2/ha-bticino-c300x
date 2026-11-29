@@ -77,6 +77,14 @@
           "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
         }
       },
+      "user_video_quality": {
+        "title": "Video quality",
+        "description": "Saved → recommended for this station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nThe app also uses Low. Select what to save. Changes take effect after the next station restart.",
+        "data": {
+          "use_recommended_high": "Save recommended High settings",
+          "use_recommended_low": "Save recommended Low settings"
+        }
+      },
       "user_visitor_snapshot": {
         "title": "Visitor Snapshot",
         "description": "An image of the visitor is saved on every ring and at the start of a video stream. These settings apply to that image.",
@@ -758,6 +766,8 @@
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
     },
     "error": {
+      "setup_video_quality_changed": "The available settings changed. Review the recommendation again.",
+      "setup_video_quality_failed": "Could not save the video settings. Retry or continue without saving the remaining changes.",
       "agent_bundle_missing": "The packaged ARMHF agent bundle is missing. Build/package the release bundle before using the installer.",
       "device_install_failed": "The SSH install failed. Check SSH access and try again.",
       "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
@@ -883,7 +893,7 @@
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "camera_quality_high": "For the station camera when opened manually with High selected.",
-          "camera_quality_low": "For the Door Entry app and for HA SIP views without High enabled.",
+          "camera_quality_low": "For HA SIP views without High enabled.",
           "sip_video_high": "Choose where Home Assistant uses the High video feed.",
           "camera_quality": "Sets the main stream on this device.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
@@ -893,15 +903,19 @@
       },
       "sip_video_high": {
         "title": "Advanced: High video over SIP",
-        "description": "Use the High feed for live video. SIP audio and the Door Entry app are unchanged. Changes apply to the next stream. The High feed follows the station’s active camera.",
+        "description": "Use the High feed for live video. SIP audio is unchanged. Changes apply to the next stream. The High feed follows the station’s active camera.",
         "data": {
           "ring_high": "High video for doorbell calls",
           "outdoor_high": "High video for outdoor-unit cameras"
+        },
+        "data_description": {
+          "ring_high": "Uses High video for the live view during a doorbell call.",
+          "outdoor_high": "Uses High video when opening a fixed outdoor camera."
         }
       },
       "camera_quality_high": {
         "title": "Camera quality (High)",
-        "description": "For the station camera when opened manually with High selected.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For the station camera when opened manually with High selected.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -917,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For the Door Entry app and for HA SIP views without High enabled.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For HA SIP views without High enabled. The app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -1982,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
-          "device_not_registered": "The {model} has not been added in the BTicino Door Entry app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards."
+          "device_not_registered": "The {model} has not been added in the app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
@@ -2191,7 +2205,7 @@
         "lock": "Door lock",
         "actuator": "Actuator",
         "stair_light": "Stair light",
-        "vde_camera": "Video door entry camera",
+        "vde_camera": "Entrance camera",
         "tvcc": "TVCC camera",
         "internal_intercom": "Internal intercom",
         "external_intercom": "External intercom",

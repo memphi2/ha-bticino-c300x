@@ -77,6 +77,14 @@
           "native_two_way_audio": "Facultatif, désactivé par défaut. Nécessite Home Assistant 2026.11 ou plus récent, « Two-way audio » activé dans Paramètres > Système > Labs, l'image en direct via WebRTC, un accès en HTTPS et le microphone autorisé dans le navigateur. Répondez d'abord à un appel dans la carte {model} ; cette option n'y répond pas. Parler dans la carte {model} reste inchangé."
         }
       },
+      "user_video_quality": {
+        "title": "Qualité vidéo",
+        "description": "Enregistré → recommandé pour cette station.\n\n**High :** {high_saved} → {high_recommended}\n\n**Low :** {low_saved} → {low_recommended}\n\nL’app utilise aussi le flux Low. Choisissez les valeurs à enregistrer. Elles s’appliquent au prochain redémarrage de la station.",
+        "data": {
+          "use_recommended_high": "Enregistrer les réglages High conseillés",
+          "use_recommended_low": "Enregistrer les réglages Low conseillés"
+        }
+      },
       "user_visitor_snapshot": {
         "title": "Instantané visiteur",
         "description": "Une image du visiteur est enregistrée à chaque sonnerie et au début d'un flux vidéo. Ces réglages s'appliquent à cette image.",
@@ -758,6 +766,8 @@
       "unsupported_display": "Cet appareil ne prend pas en charge les pages Home Assistant ni les notifications sur son ecran. Les dispositions enregistrees sont conservees."
     },
     "error": {
+      "setup_video_quality_changed": "Les réglages disponibles ont changé. Vérifiez à nouveau la recommandation.",
+      "setup_video_quality_failed": "Impossible d’enregistrer les réglages vidéo. Réessayez ou poursuivez sans les modifications restantes.",
       "agent_bundle_missing": "Le bundle agent ARMHF package est manquant. Construisez/packagez le bundle de release avant d'utiliser l'installateur.",
       "device_install_failed": "L'installation SSH a échoué. Vérifiez l'accès SSH et réessayez.",
       "device_display_timeout": "Les fichiers de l'écran n'ont pas été écrits dans le délai imparti ; l'appareil a reçu l'ordre de remettre les fichiers précédents. Vérifiez que l'écran fonctionne et réessayez.",
@@ -883,7 +893,7 @@
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "camera_quality_high": "Pour la caméra de la station ouverte manuellement avec High sélectionné.",
-          "camera_quality_low": "Pour l’application Door Entry et les vues SIP de HA sans vidéo High.",
+          "camera_quality_low": "Pour les vues SIP de HA sans vidéo High.",
           "sip_video_high": "Choisissez où Home Assistant utilise le flux High.",
           "camera_quality": "Règle le flux principal de cet appareil.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
@@ -893,15 +903,19 @@
       },
       "sip_video_high": {
         "title": "Avancé : vidéo High via SIP",
-        "description": "Utilise le flux High pour la vidéo en direct. Le son SIP et l’application Door Entry ne changent pas. Le réglage s’applique au prochain flux. Le flux High suit la caméra active de la station.",
+        "description": "Utilise le flux High pour la vidéo en direct. Le son SIP ne change pas. Le réglage s’applique au prochain flux. Le flux High suit la caméra active de la station.",
         "data": {
           "ring_high": "Vidéo High pour les appels de sonnette",
           "outdoor_high": "Vidéo High pour les caméras des unités extérieures"
+        },
+        "data_description": {
+          "ring_high": "Utilise le flux High pour le direct pendant un appel de sonnette.",
+          "outdoor_high": "Utilise le flux High à l’ouverture d’une caméra extérieure fixe."
         }
       },
       "camera_quality_high": {
         "title": "Qualité de la caméra (High)",
-        "description": "Pour la caméra de la station ouverte manuellement avec High sélectionné.\n\n**Réglage conseillé:** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
+        "description": "Pour la caméra de la station ouverte manuellement avec High sélectionné.\n\n**Recommandé :** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -917,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour l’application Door Entry et les vues SIP de HA sans vidéo High.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
+        "description": "Pour les vues SIP de HA sans vidéo High. L’app utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -1982,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "La configuration utilisateur appareil a échoué. Vérifiez l'accès maintenance et réessayez.",
-          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application BTicino Door Entry. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application, puis réessayez. Le renvoi peut ensuite rester sur Smartphone."
+          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application, puis réessayez. Le renvoi peut ensuite rester sur Smartphone."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."

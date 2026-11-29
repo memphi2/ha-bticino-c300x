@@ -11,7 +11,7 @@ Home Assistant.
 - Home Assistant `2026.10.0` or newer.
 - A Classe 300X (`344642` or `344643`) with firmware `1.7.x`, `2.0.2` or
   `3.0.6`.
-- The station is set up in the BTicino Door Entry app.
+- The station is set up in the app.
 - Home Assistant and the station are in the same trusted local network.
 - SSH access on the station (next section).
 
@@ -84,7 +84,11 @@ stay, and the station does not restart.
 
 ## Choose Options
 
-Setup walks through the settings. To change media settings later, open
+Video is enabled by default. When the station offers camera quality, setup
+shows the saved and recommended picture size, bit rate and frame rate for
+each available stream. You can keep the current values or save a recommendation;
+it takes effect at the next station restart. The wizard does not restart it.
+The visitor-snapshot settings follow. To change media settings later, open
 **Configure > Video and audio** on the integration. **Live video and sound**
 contains the connection and sound settings; **Visitor Snapshot** sets up
 saved images. See [Camera quality](2-use.md#camera-quality) for the firmware

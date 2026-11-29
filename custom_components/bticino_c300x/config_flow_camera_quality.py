@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import C300XAgentApiError
+from .camera_dimensions import camera_size_label
 from .capabilities import entry_maintenance_action_is_advertised
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
@@ -83,7 +84,8 @@ def _sizes(status: Mapping[str, Any]) -> list[str]:
 def _schema(status: Mapping[str, Any], values: Mapping[str, Any], *, low: bool) -> vol.Schema:
     fields = {
         vol.Required(SIZE, default=values[SIZE]): SelectSelector(SelectSelectorConfig(
-            options=_sizes(status), mode=SelectSelectorMode.DROPDOWN)),
+            options=[{"value": size, "label": camera_size_label(size)} for size in _sizes(status)],
+            mode=SelectSelectorMode.DROPDOWN)),
         vol.Required(BITRATE, default=values[BITRATE]): _number(*_range(status, "bitrate", _FALLBACK["bitrate"]), 10, "kbit/s"),
         vol.Required(FPS, default=values[FPS]): _number(*_range(status, "fps", _FALLBACK["fps"]), 1, "fps"),
     }
@@ -101,13 +103,15 @@ def _placeholders(status: Mapping[str, Any], entry: Any, *, secondary: bool) -> 
     if status.get("supported") is not True:
         factory = recommended = "-"
     elif secondary or status.get("stream") == "low":
-        factory = "640×480 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X else "400×288 · 180 kbit/s · 10 fps"
-        recommended = "640×384 · 180 kbit/s · 10 fps" if secondary and "640x384" in sizes else factory
+        factory = ("640×480 · 4:3 · 800 kbit/s · 12 fps" if entry_model(entry) == C100X
+                   else "400×288 · 25:18 · 180 kbit/s · 10 fps")
+        recommended = "640×384 · 5:3 · 180 kbit/s · 10 fps" if secondary and "640x384" in sizes else factory
     else:
         # The stock 800x480 High configuration outputs the stack's 688x480 crop.
-        factory = "688×480 · 800 kbit/s · 15 fps"
-        recommended = "960×576 · 800 kbit/s · 15 fps" if "960x576" in sizes else factory
-    return {"running": f"{status['running_size']}, {running[0]} kbit/s, {running[1]} fps" if known else "-",
+        factory = "688×480 · 43:30 · 800 kbit/s · 15 fps"
+        recommended = "960×576 · 5:3 · 800 kbit/s · 15 fps" if "960x576" in sizes else factory
+    active_size = camera_size_label(status["running_size"]) if known else "-"
+    return {"running": f"{active_size}, {running[0]} kbit/s, {running[1]} fps" if known else "-",
             "recommended": recommended, "factory": factory}
 
 

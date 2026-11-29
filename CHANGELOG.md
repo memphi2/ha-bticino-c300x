@@ -14,6 +14,10 @@
   High or Low sizes where offered. Setup offers suggested settings
   without changing saved values unless you select them. Saving in the
   video options announces the restart and approximate wait.
+- Record a station ring even before its entrance is known. Entrance-specific
+  recording automations stay with the press that triggered them.
+- The CPU sensor measures load against elapsed time, so inconsistent station
+  CPU counters no longer inflate its reading.
 
 ## v3.1.0b2 - 2026-11-29
 

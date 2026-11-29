@@ -434,7 +434,7 @@ function pinFixture() {
   h.devices["device-1"].via_device_id = "router";
   const attrs = h.states[stationCamera].attributes;
   attrs.default_unit = "20";
-  const calls = [], ws = [];
+  const calls = [], ws = [], offers = [], closed = [], peers = [];
   for (const [unit, name] of [["20", "front"], ["21", "garten"], ["22", "garage"]]) {
     h.devices[name] = {config_entry_id: "entry-1", via_device_id: "device-1"};
     const entry = {platform: "bticino_c300x", device_id: name};
@@ -445,9 +445,22 @@ function pinFixture() {
     h.states["image."+name] = {state: "unknown", attributes: {entity_picture: "/poster/"+name}};
   }
   h.callService = async (...args) => calls.push(args);
-  h.callWS = async msg => { ws.push(msg); return {url: "/api/hls/local/master_playlist.m3u8"}; };
-  h.hassUrl = path => "http://ha.invalid" + path;
-  return {h, attrs, calls, ws};
+  h.callWS = async msg => { ws.push(msg); return {}; };
+  h.connection = {subscribeMessage: async (receive, offer, options) => {
+    offers.push({offer, options, receive});
+    receive({type: "answer", answer: "answer"});
+    return () => closed.push(offer.entity_id);
+  }};
+  globalThis.RTCPeerConnection = class {
+    constructor() { this.tracks = []; peers.push(this); }
+    addTransceiver(kind, options) { this.tracks.push({kind, ...options}); }
+    async createOffer() { return {type: "offer", sdp: "offer"}; }
+    async setLocalDescription(sdp) { this.localDescription = sdp; }
+    async setRemoteDescription(sdp) { this.remoteDescription = sdp; }
+    close() { this.closed = true; }
+  };
+  globalThis.MediaStream = class { getTracks() { return []; } };
+  return {h, attrs, calls, ws, offers, closed, peers};
 }
 
 test("pinned unit starts its HA inline stream only on Play and stops only this viewer", async () => {
@@ -455,7 +468,7 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
   registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-play");
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const {h, calls, ws} = pinFixture();
+  const {h, calls, ws, offers, closed, peers} = pinFixture();
   try {
     for (const [entity, unit, id] of [
       ["camera.garten_camera", "21", "camera.garten_camera"], [stationCamera, "22", "camera.garage_camera"],
@@ -470,16 +483,23 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.equal(card._actionButtonEl.hidden, false);
       assert.equal(card._mediaEl.lastChild || null, null);
       await card._actionButtonEl.dispatch("click");
-      assert.deepEqual(ws.splice(0), [{type: "camera/stream", entity_id: id, format: "hls"}]);
+      assert.deepEqual(ws.splice(0), [{type: "camera/webrtc/get_client_config", entity_id: id}]);
+      assert.deepEqual(offers.at(-1).offer, {type: "camera/webrtc/offer", entity_id: id, offer: "offer"});
+      assert.deepEqual(offers.at(-1).options, {resubscribe: false});
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}]);
       const player = card._mediaEl.lastChild;
-      assert.equal(player.selector, "ha-hls-player");
-      assert.equal(player.url, "http://ha.invalid/api/hls/local/master_playlist.m3u8");
-      assert.equal(player.autoPlay && player.playsInline && player.muted, true);
+      assert.equal(player.selector, "video");
+      assert.equal(player.autoplay && player.playsInline && player.muted, true);
       assert.equal(card._secondaryEl.textContent, "Connecting");
-      player.dispatch("load");
+      Object.assign(player, {videoWidth: 400, videoHeight: 288});
+      player.dispatch("playing");
+      assert.equal(card.style.properties.get("--c300x-fixed-picture-ratio"), "1.3889");
       assert.equal(card._secondaryEl.textContent, "Live");
       assert.equal(card._actionButtonEl.title, "Stop");
       await card._actionButtonEl.dispatch("click");
+      assert.equal(peers.at(-1).closed, true);
+      assert.equal(closed.at(-1), id);
+      assert.equal(card.style.properties.has("--c300x-fixed-picture-ratio"), false);
       assert.equal(card._mediaEl.lastChild, null);
       assert.equal(card._secondaryEl.textContent, "Idle");
       assert.equal(card._actionButtonEl.title, "Stream");
@@ -528,7 +548,6 @@ test("default pin never substitutes the indoor station for a missing outdoor cam
 
 test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
   const registry = installFakeDom();
-  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, attrs, calls} = pinFixture();
@@ -541,7 +560,7 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     const old = click();
     await click();
     const next = click();
-    const answer = {url: "/api/hls/test/master_playlist.m3u8"};
+    const answer = {};
     pending[1](answer);
     await next;
     const player = card._mediaEl.lastChild;
@@ -557,7 +576,7 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring"});
     card.hass = h;
     assert.equal(card._mediaEl.lastChild, null);
-    player.dispatch("load");
+    player.dispatch("playing");
     assert.notEqual(card._secondaryEl.textContent, "Live");
     Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", call_id: null, call_kind: null, call_state: null});
     card.hass = h;
@@ -575,7 +594,6 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
 
 test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fixed cameras", async () => {
   const registry = installFakeDom();
-  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-eligibility");
   for (const change of [
     h => { h.states["camera.front_camera"].state = "unavailable"; },
@@ -670,7 +688,6 @@ test("a pinned answered ring only offers direct Hang Up for this browser's exact
 
 test("an implicitly pinned fixed camera cannot become the station camera on registry replacement", async () => {
   const registry = installFakeDom();
-  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?fixed-role");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, ws, calls} = pinFixture();
@@ -690,25 +707,19 @@ test("an implicitly pinned fixed camera cannot become the station camera on regi
   } finally { card.disconnectedCallback(); }
 });
 
-test("a failed native HLS report finishes attaching before disconnect cleanup", async () => {
+test("a closed fixed WebRTC viewer is released without an HLS fallback", async () => {
   const registry = installFakeDom();
-  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-failed-hls");
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const {h} = pinFixture();
+  const {h, ws, offers, peers, closed} = pinFixture();
   card.setConfig({entity: "camera.garten_camera"});
   card.hass = h;
   try {
     await card._actionButtonEl.dispatch("click");
-    const player = card._mediaEl.lastChild;
-    let decoder;
-    const remove = player.remove.bind(player);
-    player.remove = () => { decoder = null; remove(); };
-    // HA reports the playlist tracks synchronously, then attaches its HLS decoder.
-    player.listeners.get("streams")({detail: {hasVideo: false}});
-    decoder = {};
-    await Promise.resolve();
-    assert.equal(decoder, null);
+    offers[0].receive({type: "closed"});
+    assert.equal(peers[0].closed, true);
+    assert.deepEqual(closed, ["camera.garten_camera"]);
+    assert.deepEqual(ws, [{type: "camera/webrtc/get_client_config", entity_id: "camera.garten_camera"}]);
     assert.equal(card._mediaEl.lastChild, null);
     assert.equal(card._actionButtonEl.title, "Stream");
   } finally { card.disconnectedCallback(); }
@@ -802,7 +813,6 @@ test("unit pin never paints its legacy last-visitor poster as a source-proven ph
 
 for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the selected entity's friendly name and viewer only", async () => {
   const registry = installFakeDom();
-  registry.set("ha-hls-player", class {});
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?named-repair-" + type);
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, calls, ws, addCamera} = equipmentFixture(type,"44"), id = "camera.renamed_courtyard", name = "Courtyard <west>";
@@ -822,8 +832,8 @@ for (const type of ["tvcc", "vde_camera"]) test(type + " Repair card uses the se
     assert.deepEqual(events.filter(e => e.type === "hass-more-info"), []);
     assert.equal(await card._startTalkback(), false);
     assert.deepEqual(calls, []);
-    assert.deepEqual(ws, [{type:"camera/stream", entity_id:id, format:"hls"}]);
-    assert.equal(card._mediaEl.lastChild.selector, "ha-hls-player");
+    assert.deepEqual(ws, [{type:"camera/webrtc/get_client_config", entity_id:id}]);
+    assert.equal(card._mediaEl.lastChild.selector, "video");
     delete h.states[id].attributes.friendly_name;
     card.hass = h;
     assert.equal(card._titleEl.textContent, id, "an unnamed catalog camera never takes the station name");
@@ -860,7 +870,7 @@ function equipmentFixture(kind, address = "21#2") {
 }
 
 test("camera device promotes only its single exact catalog stream and stops locally", async () => {
-  const registry = installFakeDom(); registry.set("ha-hls-player", class {});
+  const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-camera");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = equipmentFixture("tvcc");
   const config = {card_type:"camera", entity:f.sensor, entry_id:f.entry, grid_options:{columns:6,rows:"auto"}};
@@ -873,9 +883,9 @@ test("camera device promotes only its single exact catalog stream and stops loca
     assert.equal(card._actionButtonEl.title, "Stream");
     await card._actionButtonEl.dispatch("click");
     const player = card._mediaEl.lastChild;
-    assert.deepEqual(f.ws, [{type:"camera/stream",entity_id:f.camera,format:"hls"}]);
-    assert.equal(player.selector, "ha-hls-player");
-    player.dispatch("load");
+    assert.deepEqual(f.ws, [{type:"camera/webrtc/get_client_config",entity_id:f.camera}]);
+    assert.equal(player.selector, "video");
+    player.dispatch("playing");
     assert.match(card._secondaryEl.textContent, /Live/);
     card.setConfig({...config,grid_options:{rows:"auto",columns:6}});
     assert.equal(card._mediaEl.lastChild, player, "unrelated dashboard patch cannot close the same manual player");
@@ -928,7 +938,7 @@ test("intercom is exact device details only; actuator dispatches only its verifi
 });
 
 test("a compact HA registry requires current extended IDs and ignores superseded replies", async () => {
-  const registry = installFakeDom(); registry.set("ha-hls-player",class {});
+  const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-extended");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = equipmentFixture("tvcc");
   f.addCamera();
@@ -952,10 +962,10 @@ test("a compact HA registry requires current extended IDs and ignores superseded
     replies[1](extended); await new Promise(setImmediate);
     assert.equal(card._actionButtonEl.title,"Stream");
     const playing = card._actionButtonEl.dispatch("click"); await Promise.resolve();
-    assert.deepEqual(lookups[2],{type:"camera/stream",entity_id:f.camera,format:"hls"});
+    assert.deepEqual(lookups[2],{type:"camera/webrtc/get_client_config",entity_id:f.camera});
     card._handleStateChanged({data:{entity_id:f.camera,new_state:null},time_fired:"2026-11-29T20:00:00Z"});
     assert.equal(card._unitPlayer,null);
-    replies[2]({url:"/api/hls/late/master.m3u8"}); await playing;
+    replies[2]({}); await playing;
     assert.equal(card._mediaEl.lastChild || null,null);
     assert.equal(card._actionIconEl.attributes.get("icon"),"mdi:information-outline");
     assert.deepEqual(f.calls,[]);

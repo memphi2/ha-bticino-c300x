@@ -10,20 +10,10 @@ from PIL import Image
 from test_stream_snapshot_store import jpeg
 
 from custom_components.bticino_c300x import scoped_media_index as index
-from custom_components.bticino_c300x.scoped_stream_capture import _origin
 from custom_components.bticino_c300x.snapshots import StreamSnapshots
 
 CLIP = {"name": f"doorbell_20260101_000000_{'a' * 32}.mp4",
         "signature": [1, 2, 3, 4], "changed_ns": 5}
-
-
-@pytest.mark.parametrize("path", [
-    "/doorbell", "/outdoor-units/21_/video", "/outdoor-units/21/video?some=hint",
-    "/cameras/21/video", "/cameras/tvcc_21__2/video", "/cameras/tvcc_21/video#22",
-    "/cameras/vde_camera_24%23/video", "/cameras/tvcc_21/video/",
-])
-def test_only_canonical_paths_of_scoped_native_entities_are_eligible(path):
-    assert _origin("rtsp://example:8554" + path) is None
 
 
 def test_index_is_bounded_immutable_and_fails_closed_on_bad_disk_records(tmp_path, monkeypatch):

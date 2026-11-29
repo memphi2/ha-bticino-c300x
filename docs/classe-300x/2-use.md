@@ -134,7 +134,10 @@ If the front door is the only physical entrance and supports entrance-specific
 video, both entities can show the same front-door picture. They do not
 represent two physical cameras or two simultaneous streams.
 
-A fixed camera requests video only from its own address, on demand.
+A fixed camera requests video only from its own address, on demand over
+WebRTC, both in Home Assistant's camera view and on its BTicino card.
+Stopping the view closes its WebRTC session; it does not start a replacement
+stream.
 It does not answer a call or open a lock. If that entrance is audio-only,
 the station is busy, or no video comes back, you will not see another
 entrance in its place. Its preview is its own last visitor image, if any.

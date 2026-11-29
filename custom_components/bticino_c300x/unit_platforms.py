@@ -226,6 +226,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         if entry_id != self._entry.entry_id or self._last_source == (source := self._live_source()):
             return False
         self._last_source = source
+        self._close_fixed_offers()
         if self.stream is not None:
             stream, self.stream = self.stream, None
             self._entry.async_create_background_task(
@@ -236,7 +237,6 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     @callback
     def _agent_info_changed(self, entry_id: str) -> None:
         if self._sync_source(entry_id):
-            # HA's camera state writer refreshes providers when STREAM changes.
             self.async_write_ha_state()
 
     @callback

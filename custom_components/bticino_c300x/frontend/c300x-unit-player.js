@@ -1,13 +1,14 @@
-// HA owns the HLS provider. This card owns just one requested inline viewer.
-const tag = "ha-hls-player";
+import { c300xPictureRatio } from "./c300x-picture-frame.js";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=c7db3aa172f6c8a9";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
   if (!session) return;
   card._unitPlayer = null;
   clearTimeout(session.timer);
-  session.cancel();
-  session.player?.remove();
+  session.client.close();
+  session.player.remove();
+  card.style.removeProperty("--c300x-fixed-picture-ratio");
 }
 
 export function syncUnitPlayer(card) {
@@ -21,9 +22,10 @@ export function syncUnitPlayer(card) {
 
 export async function startUnitPlayer(card, stream) {
   if (card._disposed || card.isConnected === false || card._unitPlayer) return;
-  const session = {key: JSON.stringify(stream), connection: card._hass.connection, auth:card._hass.auth, user:card._hass.user?.id, status: "connecting"};
-  const canceled = new Promise(resolve => { session.cancel = resolve; });
-  card._unitPlayer = session;
+  const player = document.createElement("video");
+  player.autoplay = player.playsInline = player.muted = true;
+  const session = {key: JSON.stringify(stream), connection: card._hass.connection,
+    auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player};
   const current = () => {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;
@@ -34,38 +36,34 @@ export async function startUnitPlayer(card, stream) {
     card._error = card._label("media_unavailable");
     card._updateState();
   };
+  session.client = new C300XWebrtcClient({
+    getHass: () => card._hass,
+    getEntityId: () => stream.id,
+    isHomeCallMode: () => false,
+    getPlayback: () => ({muted: true}),
+    onClosed: fail,
+  });
+  card._unitPlayer = session;
   session.timer = setTimeout(fail, 30000);
   card._error = "";
+  const resize = () => {
+    if (!current()) return;
+    const ratio = c300xPictureRatio(player.videoWidth, player.videoHeight);
+    if (ratio) card.style.setProperty("--c300x-fixed-picture-ratio", String(ratio));
+  };
+  player.addEventListener("loadedmetadata", resize);
+  player.addEventListener("resize", resize);
+  player.addEventListener("playing", () => {
+    if (!current()) return;
+    resize();
+    clearTimeout(session.timer);
+    session.status = "live";
+    card._updateState();
+  });
+  player.addEventListener("error", fail);
+  card._mediaEl.append(player);
   card._updateState();
   try {
-    if (!customElements.get(tag)) {
-      const helpers = await Promise.race([window.loadCardHelpers(), canceled]);
-      if (!current()) return;
-      // Load HA's camera components without mounting a card or starting media.
-      helpers.createCardElement({type: "picture-entity", entity: stream.id});
-      await Promise.race([customElements.whenDefined(tag), canceled]);
-      if (!current()) return;
-    }
-    const response = await Promise.race([card._hass.callWS({
-      type: "camera/stream", entity_id: stream.id, format: "hls",
-    }), canceled]);
-    if (!current()) return;
-    if (!response?.url?.startsWith("/api/hls/")) { fail(); return; }
-    const player = document.createElement(tag);
-    session.player = player;
-    player.url = card._hass.hassUrl(response.url);
-    player.autoPlay = player.playsInline = player.muted = true;
-    player.fitMode = "contain";
-    player.addEventListener("load", () => {
-      if (!current()) return;
-      clearTimeout(session.timer);
-      session.status = "live";
-      card._updateState();
-    });
-    player.addEventListener("streams", event => {
-      // HA can attach HLS immediately after dispatching this event. Disconnect after that stack.
-      if (event.detail?.hasVideo === false) queueMicrotask(fail);
-    });
-    card._mediaEl.append(player);
+    if (current()) await session.client.start({mediaElement: player, receiveAudio: false, attachOnFirstTrack: true});
   } catch { fail(); }
 }

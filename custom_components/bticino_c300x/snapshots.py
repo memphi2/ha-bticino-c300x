@@ -41,9 +41,6 @@ class StreamSnapshots:
         self.entry = entry
         self.store = SnapshotStore(hass, entry.entry_id)
         self.scoped_index = ScopedMediaIndex(hass, entry.entry_id)
-        from .scoped_stream_capture import ScopedStreamCapture
-
-        self.scoped_capture = ScopedStreamCapture(self)
         self.lock = asyncio.Lock()
         self.enabled = True
         self.settings = Store[dict[str, bool]](
@@ -110,7 +107,6 @@ class StreamSnapshots:
         if not isinstance(enabled, bool):
             raise ValueError("Snapshot enabled state must be a boolean")
         if not enabled:
-            self.scoped_capture.cancel()
             self.capture.blocked = True
             self.capture.cancel()
         try:
@@ -239,7 +235,6 @@ class StreamSnapshots:
 
     def close(self) -> None:
         self.closed = True
-        self.scoped_capture.cancel()
         if self.journal is not None:
             self.journal.close()
         self.capture.close()
@@ -255,7 +250,7 @@ class StreamSnapshots:
         self.close()
 
         async def drain() -> None:
-            jobs = [*self._jobs, *self.scoped_capture.tasks]
+            jobs = list(self._jobs)
             if self.capture.task is not None:
                 jobs.append(self.capture.task)
             if jobs:

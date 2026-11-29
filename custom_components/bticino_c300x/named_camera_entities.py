@@ -145,7 +145,6 @@ class _NamedCamera(ScopedSourceCamera):
         self._attr_available = True
         self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
         self._added = False
-        self._provider_lock = asyncio.Lock()
 
     def set_source(self, item: dict[str, Any] | None) -> None:
         present = item is not None
@@ -155,6 +154,8 @@ class _NamedCamera(ScopedSourceCamera):
         membership_changed = self._attr_available != present
         self._attr_name = name
         self._attr_available = present
+        if not present:
+            self._close_fixed_offers()
         if not present and self.stream is not None:
             stream, self.stream = self.stream, None
             self._catalog.entry.async_create_background_task(
@@ -164,15 +165,6 @@ class _NamedCamera(ScopedSourceCamera):
             self.async_write_ha_state()
             if membership_changed:
                 schedule_card_offer_sync(self.hass, self._catalog.entry)
-                self._catalog.entry.async_create_background_task(
-                    self.hass, self._refresh_provider(), f"named_camera_provider_{self.unique_id}", eager_start=False,
-                )
-
-    async def _refresh_provider(self) -> None:
-        # Deregistration closes this camera's provider sessions. Re-register on recovery.
-        async with self._provider_lock:
-            if self._added:
-                await self.async_refresh_providers()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

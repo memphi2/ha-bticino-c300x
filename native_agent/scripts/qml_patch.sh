@@ -803,6 +803,10 @@ gui_restart() {
     fi
     mkdir -p "$GUI_RUN_DIR/requests" "$GUI_RUN_DIR/serving" "$GUI_RUN_DIR/done" || return 1
     gui_id="${GUI_PENDING_ID:-}"
+    if [ "${FINISH_STEP_REPEAT:-0}" = "1" ] && [ -n "${GUI_PENDING_ANSWER:-}" ]; then
+        [ "$GUI_PENDING_ANSWER" = "0" ] && return 0
+        return 1
+    fi
     # A finishing step repeated after a signal waits for the request it filed.
     if [ "${FINISH_STEP_REPEAT:-0}" != "1" ] || [ -z "$gui_id" ] \
         || { [ ! -f "$GUI_RUN_DIR/requests/$gui_id" ] && [ ! -f "$GUI_RUN_DIR/serving/$gui_id" ] \
@@ -811,6 +815,7 @@ gui_restart() {
         gui_id="$$.$GUI_REQUESTS"
         # Recovery can re-enter as soon as the rename makes the request visible.
         GUI_PENDING_ID="$gui_id"
+        GUI_PENDING_ANSWER=
         rm -f "$GUI_RUN_DIR/done/$gui_id"
         if ! printf '%s\n' "$1" > "$GUI_RUN_DIR/requests/$gui_id.tmp" \
             || ! mv -f "$GUI_RUN_DIR/requests/$gui_id.tmp" "$GUI_RUN_DIR/requests/$gui_id"; then
@@ -829,8 +834,8 @@ gui_restart() {
         fi
         gui_answer="$(cat "$GUI_RUN_DIR/done/$gui_id" 2>/dev/null || true)"
         if [ -n "$gui_answer" ]; then
+            GUI_PENDING_ANSWER="$gui_answer"
             rm -f "$GUI_RUN_DIR/done/$gui_id"
-            GUI_PENDING_ID=
             [ "$gui_answer" = "0" ] && return 0
             return 1
         fi
@@ -1148,6 +1153,7 @@ abort_recovery() {
 }
 
 recover_transactions() {
+    GUI_PENDING_ID= GUI_PENDING_ANSWER=
     trap abort_recovery HUP INT TERM
     recover_rc=0
     recover_pass || recover_rc=$?
@@ -1161,6 +1167,7 @@ finish_signal() {
 }
 
 finish_step() {
+    GUI_PENDING_ID= GUI_PENDING_ANSWER=
     FINISH_STEP_SIGNALLED=0
     finish_step_rc=0
     "$@" || finish_step_rc=$?

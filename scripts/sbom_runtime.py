@@ -21,8 +21,9 @@ _PYTHON_PACKAGES = {
     "probatio": True,
     "propcache": False,
     "voluptuous": True,
+    "webrtc_models": False,
 }
-_PYTHON_DISTRIBUTIONS = {"PIL": "pillow"}
+_PYTHON_DISTRIBUTIONS = {"PIL": "pillow", "webrtc_models": "webrtc-models"}
 _ROOT_ID = "SPDXRef-Package-ha-bticino-c300x"
 
 

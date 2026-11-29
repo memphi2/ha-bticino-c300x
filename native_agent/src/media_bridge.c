@@ -5806,8 +5806,12 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             }
             bool home_call_session = !ring_preview && request_home_call_media_if_active(&g_bridge, rtsp_audio_enabled);
             bool ring_session = !home_call_session && ring_session_active(&g_bridge);
-            if ((recorder || ring_preview) && !ring_session && !home_call_session) {
-                ring_session = !ring_preview && wait_for_ring_session_active(&g_bridge, 1500);
+            if (ring_preview && !ring_session) {
+                send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);
+                break;
+            }
+            if (recorder && !ring_session && !home_call_session) {
+                ring_session = wait_for_ring_session_active(&g_bridge, 1500);
                 if (!ring_session) {
                     rtsp_note_play_failure(&g_bridge, "ring_session_timeout");
                     send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);

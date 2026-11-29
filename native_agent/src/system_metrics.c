@@ -78,43 +78,35 @@ static double load_percent(double load_average, long cpu_count)
     return (load_average / (double)cpu_count) * 100.0;
 }
 
-static int read_cpu_idle_jiffies(unsigned long long *idle)
+static int read_cpu_idle_seconds(double *idle)
 {
-    FILE *file = fopen("/proc/stat", "r");
-    char label[8];
-    unsigned long long idle_time;
-    unsigned long long iowait = 0;
+    FILE *file = fopen("/proc/uptime", "r");
+    double uptime, idle_time;
 
     if (file == NULL) {
         return 0;
     }
-    int fields = fscanf(file, "%7s %*s %*s %*s %llu %llu", label, &idle_time, &iowait);
+    int fields = fscanf(file, "%lf %lf", &uptime, &idle_time);
     fclose(file);
-    if (fields < 2 || strcmp(label, "cpu") != 0) {
+    if (fields != 2 || !(uptime >= 0.0) || !(idle_time >= 0.0)) {
         return 0;
     }
-    *idle = idle_time + iowait;
+    *idle = idle_time;
     return 1;
 }
 
 static void read_cpu_usage(struct system_metrics_sample *sample, const struct system_metrics_sample *previous)
 {
     sample->cpu_count = online_cpu_count();
-    sample->has_cpu_idle = read_cpu_idle_jiffies(&sample->cpu_idle_jiffies);
+    sample->has_cpu_idle = read_cpu_idle_seconds(&sample->cpu_idle_seconds);
     if (!sample->has_cpu_idle || previous == NULL || !previous->has_cpu_idle
         || previous->sampled_monotonic_ms <= 0 || sample->sample_interval_ms <= 0
-        || previous->cpu_count != sample->cpu_count || sample->cpu_idle_jiffies < previous->cpu_idle_jiffies) {
+        || previous->cpu_count != sample->cpu_count || sample->cpu_idle_seconds < previous->cpu_idle_seconds) {
         return;
     }
-    long ticks_per_second = sysconf(_SC_CLK_TCK);
-    if (ticks_per_second <= 0) {
-        return;
-    }
-    /* On the station kernel, the summed /proc/stat fields can outgrow elapsed CPU time. */
-    double budget = (double)sample->sample_interval_ms * ticks_per_second * sample->cpu_count / 1000.0;
-    double idle = (double)(sample->cpu_idle_jiffies - previous->cpu_idle_jiffies);
-    /* Idle and I/O wait are separately rounded to ticks for each CPU. */
-    if (idle <= budget + 2.0 * sample->cpu_count) {
+    double budget = (double)sample->sample_interval_ms * sample->cpu_count / 1000.0;
+    double idle = sample->cpu_idle_seconds - previous->cpu_idle_seconds;
+    if (idle <= budget + 0.02 * sample->cpu_count) {
         sample->cpu_usage_percent = idle < budget ? 100.0 * (budget - idle) / budget : 0.0;
         sample->has_cpu_usage = 1;
     }

@@ -20,7 +20,7 @@ static long now, cpus = 1;
 static const char *row;
 static FILE *fake_open(const char *path, const char *mode)
 {
-    return strcmp(path, "/proc/stat") == 0
+    return strcmp(path, "/proc/uptime") == 0
         ? fmemopen((void *)row, strlen(row), mode) : NULL;
 }
 static int fake_clock(clockid_t id, struct timespec *out)
@@ -60,15 +60,13 @@ static void check(const char *first, const char *second, long next_cpus, double 
 
 int main(void)
 {
-    /* The station reported 3237 summed ticks over exactly 3000 wall ticks. */
-    check("cpu 23899 1214 20088 446169 462 0 887 0",
-          "cpu 24113 1219 20207 449068 462 0 887 0", 1, 3.3666667);
-    check("cpu 100 0 0 10000 20", "cpu 154 0 0 12936 30", 1, 1.8);
-    check("cpu 100 0 0 10000 20", "cpu 2950 0 0 10150 20", 1, 95.0);
-    check("cpu 100 0 0 10000 20", "cpu 101 0 0 13001 20", 1, 0.0);
-    check("cpu 100 0 0 10000 20", "cpu 101 0 0 13200 20", 1, -1.0);
-    check("cpu 100 0 0 10000 20", "cpu 154 0 0 12946 20", 2, -1.0);
-    check("cpu 100 0 0 10000 20", "cpu 999 0 0 100 20", 1, -1.0);
+    check("425.52 383.03", "455.52 412.46", 1, 1.9);
+    check("100.00 100.00", "130.00 101.50", 1, 95.0);
+    check("100.00 100.00", "130.00 130.01", 1, 0.0);
+    check("100.00 100.00", "130.00 132.00", 1, -1.0);
+    check("100.00 100.00", "130.00 129.00", 2, -1.0);
+    check("100.00 100.00", "130.00 1.00", 1, -1.0);
+    check("invalid", "130.00 129.00", 1, -1.0);
     return 0;
 }
 """,

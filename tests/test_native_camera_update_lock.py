@@ -30,6 +30,7 @@ HARNESS = r"""
 #include <unistd.h>
 
 int c300x_device_camera_resolution_fixed(void) { return 0; }
+int c300x_device_camera_has_dual_quality(void) { return 0; }
 int __real_c300x_camera_update(int low, const struct c300x_camera_values *before,
     const struct c300x_camera_values *after, int g0, int g1,
     const char *settings, const char *crop, int *ro, const char **error);
@@ -40,7 +41,7 @@ int __wrap_c300x_camera_update(int low, const struct c300x_camera_values *before
     return __real_c300x_camera_update(low,before,after,g0,g1,settings,crop,ro,error);
 }
 static int operation(const char *action, const char **error) {
-    struct c300x_camera_quality quality;
+    struct c300x_camera_quality quality = {0};
     if (!strcmp(action,"restore")) return c300x_camera_quality_remove_patches(error);
     return c300x_camera_quality_apply(&quality,
         !strcmp(action,"invalid") ? 1 : !strcmp(action,"noop") ? 800 : 1200,15,NULL,error);

@@ -761,7 +761,7 @@ static int calls_api_with_auth(const char *method, const char *path, const char 
     snprintf(request.method, sizeof(request.method), "%s", method);
     snprintf(request.path, sizeof(request.path), "%s", path);
     snprintf(request.body, sizeof(request.body), "%s", body);
-    if (auth) strcpy(request.headers, "Authorization: Bearer snapshot-test\r\n");
+    if (auth) snprintf(request.headers, sizeof(request.headers), "Authorization: %s %s\r\n", "Bearer", "snapshot-test");
     request.body_len = strlen(request.body);
     struct c300x_call_routes routes = {&runtime->calls, &runtime->video_control, runtime->video, NULL};
     assert(c300x_http_calls_route(fds[0], &routes, &request));

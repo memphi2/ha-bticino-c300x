@@ -5,8 +5,8 @@
 - Use the separate **Floor bell** event for the push button at the apartment
   door on supported stations, independently of calls from outdoor entrances.
 - Keep one card for the station, and optionally add a card for each other
-  entrance through Repairs. Watch a stream-capable entrance directly on
-  its card, and stop the view without making a call. The card offers
+  entrance through Repairs. Watch a stream-capable entrance directly over
+  WebRTC, and stop the view without answering a call. The card offers
   call controls only when that entrance is the confirmed caller. Answer
   and hang up apply to the displayed call; opening the door requires a
   confirmed entrance.

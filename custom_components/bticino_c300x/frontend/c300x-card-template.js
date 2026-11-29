@@ -23,7 +23,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           position: fixed;
           inset: 0;
           margin: auto;
-          --dialog-ratio: var(--c300x-picture-ratio, 800 / 480);
+          --dialog-ratio: var(--c300x-fixed-picture-ratio, var(--c300x-picture-ratio, 800 / 480));
           width: min(96vw, 1280px, calc((94vh - 64px) * var(--dialog-ratio)));
           height: fit-content;
           max-height: 94vh;
@@ -44,7 +44,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           position: relative;
           width: 100%;
           flex: 0 0 auto;
-          aspect-ratio: var(--c300x-picture-ratio, 800 / 480);
+          aspect-ratio: var(--c300x-fixed-picture-ratio, var(--c300x-picture-ratio, 800 / 480));
           background: #111;
           min-height: 0;
         }
@@ -69,7 +69,6 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           display: block;
           background: #111;
         }
-        ha-hls-player { position: absolute; inset: 0; width: 100%; height: 100%; }
         .remote-audio {
           position: absolute;
           width: 1px;

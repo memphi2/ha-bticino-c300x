@@ -7,13 +7,13 @@ import asyncio
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import Mock
 
 import pytest
 
 pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 
-from homeassistant.components.camera import Camera
+from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS, WebRTCAnswer
 from homeassistant.components.event import EventEntity
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -454,31 +454,36 @@ def test_legacy_implicit_default_does_not_grant_an_exact_stream(flag) -> None:
 
 
 @pytest.mark.parametrize("loss", ["unit", "station", "offline", "unloading", "unload", "replacement"])
-@pytest.mark.parametrize("creating", [False, True], ids=["cached", "in-flight"])
-def test_unit_camera_does_not_return_revoked_ha_stream(monkeypatch, loss, creating) -> None:
+@pytest.mark.parametrize("opening", [False, True], ids=["active", "in-flight"])
+def test_unit_camera_closes_revoked_webrtc_offer(loss, opening) -> None:
     async def run():
         units = {"units": [{**ONE["units"][0], "on_demand_supported": True, "unit_stream_supported": True}]}
         entry = _entry(units)
         entry.runtime_data.capabilities["unit_stream"] = True
         entry.options.update(agent_host="front", video_enabled=True)
         camera = C300XUnitCamera(entry, entry.runtime_data.calls.units["20"])
-        stream = SimpleNamespace(stop=AsyncMock())
-        assert await camera.stream_source() is not None
+        camera._last_source = await camera.stream_source()
+        assert camera._last_source is not None
+        assert camera.camera_capabilities.frontend_stream_types == {"web_rtc"}
+        assert await camera.async_create_stream() is None
         entered, resume = asyncio.Event(), asyncio.Event()
 
-        async def pending(self):
+        async def pending(entity, _sdp, _id, send):
+            assert await entity.stream_source() == camera._last_source
             entered.set()
             await resume.wait()
-            self.stream = stream
-            return stream
+            send(WebRTCAnswer("answer"))
 
-        if creating:
-            monkeypatch.setattr(Camera, "async_create_stream", pending)
-            request = asyncio.create_task(camera.async_create_stream())
-            await asyncio.wait_for(entered.wait(), 1)
-        else:
-            camera.stream = stream
-            assert await camera.async_create_stream() is stream
+        provider = SimpleNamespace(async_is_supported=lambda _: True, async_handle_async_webrtc_offer=pending,
+                                   async_close_session=Mock())
+        camera.hass = SimpleNamespace(data={DATA_WEBRTC_PROVIDERS: [provider]})
+        send = Mock()
+        request = asyncio.create_task(camera.async_handle_async_webrtc_offer("sdp", "old", send))
+        await asyncio.wait_for(entered.wait(), 1)
+        if not opening:
+            resume.set()
+            await request
+            send.assert_called_once()
         if loss == "unit":
             entry.runtime_data.calls.set_units(normalize_outdoor_units({"units": [
                 {**units["units"][0], "unit_stream_supported": False},
@@ -494,15 +499,14 @@ def test_unit_camera_does_not_return_revoked_ha_stream(monkeypatch, loss, creati
         else:
             entry.runtime_data = _entry(units).runtime_data
             entry.runtime_data.capabilities["unit_stream"] = True
-        if creating:
-            resume.set()
-            assert await request is None
-        else:
-            assert await camera.async_create_stream() is None
+        camera._sync_source(entry.entry_id)
+        provider.async_close_session.assert_called_with("old")
+        resume.set()
+        await request
+        assert send.call_count == (0 if opening else 1)
         assert await camera.stream_source() is None
         assert not camera.supported_features
-        assert camera.stream is None
-        stream.stop.assert_awaited_once()
+        assert await camera.async_create_stream() is None
 
     asyncio.run(run())
 

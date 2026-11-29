@@ -6,6 +6,7 @@ import { resolve, dirname, sep } from "node:path";
 import puppeteer from "puppeteer-core";
 import { checkSnapshotLayout } from "./snapshot_layout.mjs";
 import { checkEquipment } from "./equipment.mjs";
+import { checkFixedWebRTC } from "./fixed_webrtc.mjs";
 import { checkC100xControls } from "./c100x_controls.mjs";
 import { checkMatchingPictureLayout } from "./matching_picture_layout.mjs";
 import { checkMediaAvailability } from "./media_availability.mjs";
@@ -89,6 +90,7 @@ try {
   })));
   await checkMediaAvailability(page, artifacts);
   await checkEquipment(page, artifacts);
+  await checkFixedWebRTC(page);
   await checkC100xControls(page, artifacts);
   await checkPendingMicrophone(page);
   await checkRingEndStart(page);

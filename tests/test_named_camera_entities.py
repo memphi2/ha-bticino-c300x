@@ -381,14 +381,14 @@ def test_named_sources_do_not_duplicate_the_fixed_default_camera(tmp_path, monke
     asyncio.run(run())
 
 
-def test_catalog_removal_unregisters_only_that_cameras_provider(tmp_path, monkeypatch):
+def test_catalog_removal_closes_only_that_cameras_webrtc(tmp_path, monkeypatch):
     from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS
 
     async def run():
         hass = HomeAssistant(str(tmp_path))
         provider = SimpleNamespace(
             async_is_supported=lambda url: url.startswith("rtsp://"),
-            async_register_camera=AsyncMock(), async_unregister_camera=AsyncMock(),
+            async_handle_async_webrtc_offer=AsyncMock(), async_close_session=Mock(),
         )
         hass.data[DATA_WEBRTC_PROVIDERS] = [provider]
         entry = _Station()
@@ -396,18 +396,19 @@ def test_catalog_removal_unregisters_only_that_cameras_provider(tmp_path, monkey
         await camera.async_setup_entry(hass, entry, cameras.extend)
         await entry.settle()
         courtyard, garage = cameras
-        for entity in cameras:
+        for entity, session in zip(cameras, ("courtyard", "garage"), strict=True):
             entity.hass = hass
             entity.entity_id = f"camera.{entity.unique_id}"
             monkeypatch.setattr(entity, "async_write_ha_state", Mock())
             await entity.async_added_to_hass()
-            await entity.async_refresh_providers()
-            assert entity.webrtc_provider is provider
+            assert entity.camera_capabilities.frontend_stream_types == {"web_rtc"}
+            assert await entity.async_create_stream() is None
+            await entity.async_handle_async_webrtc_offer("sdp", session, Mock())
         entry.runtime_data.api._request_json.return_value = {"ok": True, "items": [VDE]}
         await courtyard.async_update()
         await entry.settle()
-        assert courtyard.webrtc_provider is None
-        assert garage.webrtc_provider is provider
-        provider.async_unregister_camera.assert_awaited_once_with(courtyard)
+        provider.async_close_session.assert_called_once_with("courtyard")
+        garage.close_webrtc_session("garage")
+        assert provider.async_close_session.call_count == 2
 
     asyncio.run(run())

@@ -16,6 +16,7 @@
 #include "http_setup_page.h"
 #include "http_audio_codec.h"
 #include "http_camera_quality.h"
+#include "media_local_high.h"
 #include "http_announce.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
@@ -2677,6 +2678,43 @@ static void handle_camera_resolution(
         : "{\"ok\":true,\"high_resolution\":false}\n");
 }
 
+static void handle_sip_video_high(int fd, struct c300x_config *config, struct agent_runtime *runtime,
+                                 const struct request *request)
+{
+    if (!maintenance_authorized(config, request)) {
+        send_maintenance_unauthorized(fd);
+        return;
+    }
+    if (!c300x_local_high_supported(config)) {
+        send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"sip_video_high_unsupported\"}\n");
+        return;
+    }
+    if (strcmp(request->method, "POST") == 0) {
+        int ring, outdoor, changed;
+        char error[C300X_MAX_ERROR_LEN];
+        if (!c300x_json_bool_field(request->body, "ring_high", &ring)
+            || !c300x_json_bool_field(request->body, "outdoor_high", &outdoor)) {
+            send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_sip_video_high\"}\n");
+            return;
+        }
+        int modes = (ring ? C300X_SIP_HIGH_RING : 0) | (outdoor ? C300X_SIP_HIGH_OUTDOOR : 0);
+        if (!c300x_save_sip_video_high(config, modes, error, sizeof(error), &changed)) {
+            send_json(fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
+            return;
+        }
+        if (changed) record_agent_write(config, runtime, "config", "sip_video_high");
+    } else if (strcmp(request->method, "GET") != 0) {
+        send_json(fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
+        return;
+    }
+    int modes = __atomic_load_n(&config->video_av_sip_high, __ATOMIC_RELAXED);
+    char body[80];
+    snprintf(body, sizeof(body), "{\"ok\":true,\"ring_high\":%s,\"outdoor_high\":%s}\n",
+             modes & C300X_SIP_HIGH_RING ? "true" : "false",
+             modes & C300X_SIP_HIGH_OUTDOOR ? "true" : "false");
+    send_json(fd, 200, "OK", body);
+}
+
 static void handle_diagnostics_get(int client_fd, const struct agent_runtime *runtime)
 {
     char last_write_class[C300X_JSON_QUOTED_LEN(sizeof(runtime->last_write_class))];
@@ -5107,6 +5145,7 @@ static void api_capabilities(
         .device_codec_pcmu = video_status.device_codec_pcmu,
         .camera_resolution_fixed = c300x_device_camera_resolution_fixed(),
         .camera_quality_dual = c300x_device_camera_has_dual_quality(),
+        .sip_video_high = c300x_local_high_supported(config),
         .display_features = c300x_device_display_features(),
         .announcements_supported = runtime != NULL && c300x_announce_supported(&runtime->announce),
         .https_callbacks = c300x_https_available(),
@@ -8657,6 +8696,10 @@ static void handle_api_request(
     }
     if (strcmp(request->path, "/api/v1/maintenance/camera-resolution") == 0) {
         handle_camera_resolution(client_fd, config, runtime, request);
+        return;
+    }
+    if (strcmp(request->path, "/api/v1/maintenance/sip-video-high") == 0) {
+        handle_sip_video_high(client_fd, config, runtime, request);
         return;
     }
     if (strcmp(request->path, "/api/v1/maintenance/ipv6-firewall") == 0) {

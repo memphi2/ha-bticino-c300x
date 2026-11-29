@@ -118,3 +118,4 @@ int main(void) {
     c300x_video_destroy(g_bridge.video);
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

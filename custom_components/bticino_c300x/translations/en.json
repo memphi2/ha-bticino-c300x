@@ -876,18 +876,28 @@
           "camera_quality_high": "Camera quality (High)",
           "camera_quality_low": "Camera quality (Low)",
           "camera_quality": "Camera quality",
+          "sip_video_high": "Advanced: High video over SIP",
           "visitor_snapshot": "Visitor Snapshot",
           "init": "Back"
         },
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "camera_quality_high": "For the station camera when opened manually with High selected.",
-          "camera_quality_low": "For doorbell video, fixed outdoor cameras and the Door Entry app.",
+          "camera_quality_low": "For the Door Entry app and for HA SIP views without High enabled.",
+          "sip_video_high": "Choose where Home Assistant uses the High video feed.",
           "camera_quality": "Sets the main stream on this device.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "init": "Back to settings."
         },
         "description": "Streams, volume and snapshots."
+      },
+      "sip_video_high": {
+        "title": "Advanced: High video over SIP",
+        "description": "Use the High feed for live video. SIP audio and the Door Entry app are unchanged. Changes apply to the next stream. The High feed follows the station’s active camera.",
+        "data": {
+          "ring_high": "High video for doorbell calls",
+          "outdoor_high": "High video for outdoor-unit cameras"
+        }
       },
       "camera_quality_high": {
         "title": "Camera quality (High)",
@@ -907,7 +917,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For the Door Entry app and for HA SIP views without High enabled.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",

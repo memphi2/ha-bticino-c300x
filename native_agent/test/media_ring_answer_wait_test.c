@@ -71,3 +71,4 @@ int main(int argc, char **argv) {
     }
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

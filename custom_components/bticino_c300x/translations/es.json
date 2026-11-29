@@ -876,18 +876,28 @@
           "camera_quality_high": "Calidad de la cámara (High)",
           "camera_quality_low": "Calidad de la cámara (Low)",
           "camera_quality": "Calidad de la cámara",
+          "sip_video_high": "Avanzado: vídeo High por SIP",
           "visitor_snapshot": "Instantánea del visitante",
           "init": "Volver"
         },
         "menu_option_descriptions": {
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "camera_quality_high": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.",
-          "camera_quality_low": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.",
+          "camera_quality_low": "Para la aplicación Door Entry y las vistas SIP de HA sin vídeo High.",
+          "sip_video_high": "Elige dónde usa Home Assistant el flujo High.",
           "camera_quality": "Ajusta el flujo principal de este dispositivo.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "init": "Volver a los ajustes."
         },
         "description": "Flujos, volumen e instantáneas."
+      },
+      "sip_video_high": {
+        "title": "Avanzado: vídeo High por SIP",
+        "description": "Usa el flujo High para el vídeo en directo. El audio SIP y la aplicación Door Entry no cambian. Se aplica al siguiente flujo. El flujo High sigue la cámara activa de la estación.",
+        "data": {
+          "ring_high": "Vídeo High en llamadas del timbre",
+          "outdoor_high": "Vídeo High en cámaras de unidades exteriores"
+        }
       },
       "camera_quality_high": {
         "title": "Calidad de la cámara (High)",
@@ -907,7 +917,7 @@
       },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Para la aplicación Door Entry y las vistas SIP de HA sin vídeo High.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",

@@ -876,18 +876,28 @@
           "camera_quality_high": "Qualité de la caméra (High)",
           "camera_quality_low": "Qualité de la caméra (Low)",
           "camera_quality": "Qualité de la caméra",
+          "sip_video_high": "Avancé : vidéo High via SIP",
           "visitor_snapshot": "Instantané visiteur",
           "init": "Retour"
         },
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "camera_quality_high": "Pour la caméra de la station ouverte manuellement avec High sélectionné.",
-          "camera_quality_low": "Pour la vidéo de la sonnette, les caméras extérieures fixes et l’application Door Entry.",
+          "camera_quality_low": "Pour l’application Door Entry et les vues SIP de HA sans vidéo High.",
+          "sip_video_high": "Choisissez où Home Assistant utilise le flux High.",
           "camera_quality": "Règle le flux principal de cet appareil.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "init": "Retour aux réglages."
         },
         "description": "Flux, volume et instantanés."
+      },
+      "sip_video_high": {
+        "title": "Avancé : vidéo High via SIP",
+        "description": "Utilise le flux High pour la vidéo en direct. Le son SIP et l’application Door Entry ne changent pas. Le réglage s’applique au prochain flux. Le flux High suit la caméra active de la station.",
+        "data": {
+          "ring_high": "Vidéo High pour les appels de sonnette",
+          "outdoor_high": "Vidéo High pour les caméras des unités extérieures"
+        }
       },
       "camera_quality_high": {
         "title": "Qualité de la caméra (High)",
@@ -907,7 +917,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour la vidéo de la sonnette, les caméras extérieures fixes et l’application Door Entry.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
+        "description": "Pour l’application Door Entry et les vues SIP de HA sans vidéo High.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station.",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",

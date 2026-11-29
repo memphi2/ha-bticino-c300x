@@ -352,3 +352,4 @@ int main(void) {
     puts("ok");
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

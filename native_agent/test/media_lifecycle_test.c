@@ -787,3 +787,4 @@ int main(int argc, char **argv) {
     c300x_video_destroy(video);
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

@@ -559,7 +559,8 @@ def test_options_menu_names_and_explains_every_area() -> None:
             "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm", "init",
         },
         "video_audio": {
-            "features", "camera_quality", "camera_quality_high", "camera_quality_low", "visitor_snapshot", "init",
+            "features", "camera_quality", "camera_quality_high", "camera_quality_low", "sip_video_high",
+            "visitor_snapshot", "init",
         },
     }
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):

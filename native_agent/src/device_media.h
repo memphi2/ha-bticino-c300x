@@ -3,6 +3,8 @@
 
 #include <stdbool.h>
 
+bool c300x_device_media_local_high(int port, bool attach);
+
 struct c300x_config;
 
 /* What the takeover waits for: the station's first video packet on the

@@ -100,13 +100,13 @@ static int connect_local_tcp(int port, long long deadline) {
     return fd;
 }
 
-static bool send_device_media_command(const char *command, char *reply, size_t reply_len) {
+static bool send_device_media_command_timeout(const char *command, char *reply, size_t reply_len, int timeout_ms) {
     if (reply_len == 0) return false;
     reply[0] = '\0';
     long long now = monotonic_ms();
     if (now < 0) return false;
     /* Retries and partial writes share the command's original deadline. */
-    long long deadline = now + DEVICE_MEDIA_COMMAND_TIMEOUT_MS;
+    long long deadline = now + timeout_ms;
     int fd = connect_local_tcp(DEVICE_MEDIA_PORT, deadline);
     if (fd < 0) {
         return false;
@@ -128,6 +128,17 @@ static bool send_device_media_command(const char *command, char *reply, size_t r
     }
     close(fd);
     return ok;
+}
+
+static bool send_device_media_command(const char *command, char *reply, size_t reply_len) {
+    return send_device_media_command_timeout(command, reply, reply_len, DEVICE_MEDIA_COMMAND_TIMEOUT_MS);
+}
+
+bool c300x_device_media_local_high(int port, bool attach) {
+    char command[64], reply[32];
+    if (port <= 0 || port > 65535) return false;
+    snprintf(command, sizeof(command), "*7*%d#127#0#0#1#%d#0*##", attach ? 300 : 301, port);
+    return send_device_media_command_timeout(command, reply, sizeof(reply), 500);
 }
 
 bool c300x_device_media_start(const struct c300x_config *config) {

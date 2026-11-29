@@ -34,6 +34,9 @@ int c300x_capabilities_json(
     int maintenance_supported = context->maintenance_supported;
     const char *maintenance = maintenance_supported ? "true" : "false";
     const char *qml_patch = maintenance_supported && config->maintenance_qml_patch_enabled ? "true" : "false";
+    const char *ssh = maintenance_supported && config->maintenance_ssh_start_enabled ? "true" : "false";
+    const char *firewall = maintenance_supported && config->maintenance_firewall_enabled ? "true" : "false";
+    const char *firewall6 = maintenance_supported && config->maintenance_ipv6_firewall_enabled ? "true" : "false";
     const char *video = config->video_enabled ? "true" : "false";
     int codec_apply_allowed = context->device_model == NULL || strcmp(context->device_model, "C100X") != 0;
     char answering[640];
@@ -147,9 +150,7 @@ int c300x_capabilities_json(
         config->api_token[0] != '\0' ? "true" : "false",
         config->maintenance_admin_token[0] != '\0' ? "true" : "false",
         maintenance,
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
+        ssh, ssh, ssh,
         (maintenance_supported && config->maintenance_reboot_enabled) ? "true" : "false",
         (maintenance_supported && config->maintenance_agent_remove_enabled) ? "true" : "false",
         maintenance,
@@ -163,12 +164,8 @@ int c300x_capabilities_json(
         maintenance,
         maintenance,
         (maintenance_supported && config->maintenance_gui_reload_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
+        firewall, firewall, firewall,
+        firewall6, firewall6, firewall6,
         qml_patch,
         qml_patch,
         qml_patch,

@@ -177,6 +177,9 @@ void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
 void scoped_video_candidate(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                             unsigned char *packet, int len, bool local_high, bool output);
 void revoke_scoped_locked(media_bridge_t *bridge);
+unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation);
+void ring_high_snapshot_feed_locked(media_bridge_t *bridge, const unsigned char *packet, size_t len);
+void ring_high_snapshot_clear(media_bridge_t *bridge);
 unsigned char *scoped_snapshot_copy(media_bridge_t *bridge, const char *path, const char *where, const char *dial,
                                      size_t *len, unsigned long *generation);
 void rtsp_note_play_failure(media_bridge_t *bridge, const char *reason);

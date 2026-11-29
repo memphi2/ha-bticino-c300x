@@ -1,4 +1,4 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=ea828bbab969b154";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=74193ca4cb65a1b4";
 
 // Snapshot metadata triggers a read; the archive still proves the source.
 export class C300XStreamSnapshots {

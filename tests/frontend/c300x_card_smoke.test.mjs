@@ -327,6 +327,11 @@ test("pinned entrance guards idle activation, ring handoff and stop against the 
     assert.equal(card._sourceRole(), "media");
     Object.assign(attrs, {call_state: "answered", media_state: "ring_active", media_primary_action: "hangup"});
     card.hass = h;
+    const webrtc = card._webrtc;
+    const handoff = card._handoff;
+    card.setConfig(structuredClone({entity: media, unit_id: "22"}));
+    assert.equal(card._webrtc, webrtc, "Lovelace must not tear down an answered call for unchanged YAML");
+    assert.equal(card._handoff, handoff);
     for (const wrongDevice of [h.entities[media].device_id, "front"]) {
       h.entities["button.side"].device_id = wrongDevice;
       await card._doorButtonEl.dispatch("click");

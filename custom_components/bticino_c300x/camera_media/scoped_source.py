@@ -4,14 +4,21 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.camera.webrtc import CameraWebRTCProvider, WebRTCMessage
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from webrtc_models import RTCIceCandidateInit
 
+from ..media_history_scoped import Scope
+from ..scoped_camera_stills import (
+    async_scoped_camera_image,
+    scoped_camera_image_metadata,
+)
+from ..snapshots import SIGNAL_SNAPSHOT_CHANGED
 from .ha_compat import (
     WebRTCError,
     WebRTCSendMessage,
@@ -45,9 +52,31 @@ class _Offer:
 class ScopedSourceCamera(ManagedStreamCamera):
     """Each fixed camera is opened by WebRTC, never by an auto-retrying HLS worker."""
 
-    def __init__(self) -> None:
+    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at"})
+
+    def __init__(self, entry: BticinoC300XConfigEntry, scope: Scope) -> None:
         super().__init__()
         self._fixed_offers: dict[str, _Offer] = {}
+        self._still_entry = entry
+        self._still_scope = scope
+        self._still_metadata: dict[str, Any] = {}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self._still_metadata = scoped_camera_image_metadata(self.hass, self._still_entry, self._still_scope)
+        self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_SNAPSHOT_CHANGED, self._refresh_still))
+
+    @callback
+    def _refresh_still(self, entry_id: str) -> None:
+        if entry_id != self._still_entry.entry_id:
+            return
+        metadata = scoped_camera_image_metadata(self.hass, self._still_entry, self._still_scope)
+        if metadata != self._still_metadata:
+            self._still_metadata = metadata
+            self.async_write_ha_state()
+
+    async def async_camera_image(self, width: int | None = None, height: int | None = None) -> bytes | None:
+        return await async_scoped_camera_image(self.hass, self._still_entry, self._still_scope)
 
     @abstractmethod
     def _source(self) -> str | None:

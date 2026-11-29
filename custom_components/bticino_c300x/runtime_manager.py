@@ -108,7 +108,6 @@ BASE_PLATFORMS = (
     "binary_sensor",
     "button",
     "event",
-    "image",
     "number",
     "sensor",
     "select",

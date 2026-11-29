@@ -118,8 +118,7 @@ Each outdoor unit has:
 - a **Door unlock** button and a **Door** event, which fires whatever opened
   the door: the button, the station or the BTicino app;
 - a **Door contact** sensor, only when the unit is wired with one; it appears
-  with the first door message;
-- a **Last visitor** image, when a snapshot has been saved for that entrance.
+  with the first door message.
 
 The indoor station is the wall monitor inside your home, not another
 outdoor camera. In Home Assistant, the device you open determines which
@@ -140,9 +139,8 @@ Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
 It does not answer a call or open a lock. If that entrance is audio-only,
 the station is busy, or no video comes back, you will not see another
-entrance in its place. Its preview is the latest retained image proven to
-come from that camera, if any. **Last visitor** only shows images that also
-belong to a confirmed ring; a still from a manual preview is not a visit.
+entrance in its place. The camera entity shows its latest retained image, if
+one has been saved for that source.
 The picture uses the resolution the station sends for that connection;
 it need not match the station camera's live view.
 

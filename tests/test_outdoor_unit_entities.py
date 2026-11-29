@@ -23,7 +23,6 @@ from custom_components.bticino_c300x import (
     call_sync,
     identity_migration,
     unit_entity,
-    unit_platforms,
 )
 from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
 from custom_components.bticino_c300x._api_normalize import normalize_activations
@@ -401,7 +400,7 @@ def test_door_button_opens_its_own_unit() -> None:
     assert button.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:22_1")})
 
 
-def test_a_unit_camera_shows_its_own_retained_live_still_without_promoting_it_to_last_visitor(tmp_path) -> None:
+def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monkeypatch) -> None:
     from test_stream_snapshot_store import jpeg
 
     from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
@@ -417,13 +416,19 @@ def test_a_unit_camera_shows_its_own_retained_live_still_without_promoting_it_to
         unit = entry.runtime_data.calls.units["21"]
         camera = C300XUnitCamera(entry, unit)
         camera.hass = hass
+        write = Mock()
+        monkeypatch.setattr(camera, "async_write_ha_state", write)
         wanted = jpeg((32, 24))
         try:
-            await manager.save(wanted, "own-camera", origin=MediaOrigin(unit_id="21"))
+            saved = await manager.save(wanted, "own-camera", origin=MediaOrigin(unit_id="21"))
             await manager.save(jpeg((48, 32)), "other-camera", origin=MediaOrigin(unit_id="22_1"))
             await manager.save(jpeg((64, 48)), "station")
             assert await camera.async_camera_image() == wanted
-            assert await unit_platforms.async_last_visitor_image(hass, entry, "21") is None
+            camera._refresh_still(entry.entry_id)
+            assert camera.extra_state_attributes["snapshot_latest"] == saved.name
+            write.assert_called_once()
+            camera._refresh_still(entry.entry_id)
+            write.assert_called_once()
             manager.enabled = False
             assert await camera.async_camera_image() is None
         finally:

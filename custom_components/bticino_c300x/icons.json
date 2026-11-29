@@ -142,11 +142,6 @@
           "playing": "mdi:bullhorn"
         }
       }
-    },
-    "image": {
-      "last_visitor": {
-        "default": "mdi:account-clock"
-      }
     }
   },
   "services": {

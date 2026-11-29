@@ -441,8 +441,6 @@ function pinFixture() {
     const id = "camera." + name + "_camera";
     h.entities[id] = {...entry, translation_key: "unit_camera"};
     h.states[id] = {entity_id: id, state: "idle", attributes: {unit_id: unit, supported_features: 2}};
-    h.entities["image."+name] = {...entry, translation_key: "last_visitor"};
-    h.states["image."+name] = {state: "unknown", attributes: {entity_picture: "/poster/"+name}};
   }
   h.callService = async (...args) => calls.push(args);
   h.callWS = async msg => { ws.push(msg); return {}; };
@@ -772,11 +770,12 @@ test("archive follows only the resolved pin, catalog camera or positively identi
   } finally { card.disconnectedCallback(); }
 });
 
-test("unit pin never paints its legacy last-visitor poster as a source-proven photo", async () => {
+test("unit pin refreshes its poster from its camera only, never from the station", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-poster");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, attrs} = pinFixture();
+  const fixed = h.states["camera.garten_camera"];
   const now = Date.now()/1000, id = "c".repeat(64), urls = [];
   Object.assign(attrs, {stream_snapshots: true, snapshot_latest: "later-at-another-door", snapshot_captured_at: now});
   h.fetchWithAuth = async url => {
@@ -787,7 +786,11 @@ test("unit pin never paints its legacy last-visitor poster as a source-proven ph
   try {
     card.setConfig({entity: "camera.garten_camera"});
     card.hass = h;
-    assert.notEqual(card._snapshotEl.src, "/poster/garten");
+    await new Promise(setImmediate);
+    assert.deepEqual(urls, []);
+    h.states["camera.garten_camera"] = {...fixed, attributes: {...fixed.attributes,
+      stream_snapshots: true, snapshot_latest: "fixed-one", snapshot_captured_at: now}};
+    card.hass = h;
     await new Promise(setImmediate);
     assert.deepEqual(urls, ["", "/" + id].map(suffix => "/api/bticino_c300x/media-history/entry-1" + suffix + "?unit_id=21"));
     assert.ok(card._snapshotEl.src.startsWith("blob:"));
@@ -796,11 +799,11 @@ test("unit pin never paints its legacy last-visitor poster as a source-proven ph
     card.hass = h;
     assert.equal(card._snapshotUrl, "", "a scoped list/item refusal also clears the poster");
     assert.equal(urls.length, 2, "unchanged signals must not automatically retry a refusal");
-    attrs.stream_snapshots = false;
-    h.states["image.garten"].state = new Date(now * 1000).toISOString();
+    h.states["camera.garten_camera"] = {...fixed, attributes: {...fixed.attributes,
+      stream_snapshots: true, snapshot_latest: "fixed-two", snapshot_captured_at: now}};
     card.hass = h;
     await new Promise(setImmediate);
-    assert.equal(urls.length, 4, "a unit's HA visitor signal can invalidate its poster independently");
+    assert.equal(urls.length, 4, "a new image for the same camera can invalidate its poster independently");
     assert.ok(urls.every(url => url.endsWith("?unit_id=21")));
     assert.ok(card._snapshotEl.src.startsWith("blob:"), "new scoped photo can be shown after revalidation");
     card.setConfig({entity: "camera.garage_camera"});

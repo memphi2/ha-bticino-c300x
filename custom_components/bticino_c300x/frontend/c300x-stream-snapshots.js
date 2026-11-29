@@ -1,6 +1,6 @@
-import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=c7db3aa172f6c8a9";
+import { archiveRefusal, fetchHistory, scopedHistoryItems, scopeQuery } from "./c300x-media-history.js?v=ea828bbab969b154";
 
-// Station snapshot metadata is an invalidation signal, never proof of a camera.
+// Snapshot metadata triggers a read; the archive still proves the source.
 export class C300XStreamSnapshots {
   constructor({ getHass, showPreview, onRefused }) {
     this.getHass = getHass;
@@ -10,17 +10,15 @@ export class C300XStreamSnapshots {
     this.url = "";
   }
 
-  update({ entryId, scope, stationPreview = false, attributes = {}, lastVisitor }) {
+  update({ entryId, scope, stationPreview = false, attributes = {} }) {
     const hass = this.getHass();
-    const visitorAt = typeof lastVisitor === "string" ? Date.parse(lastVisitor) / 1000 : 0;
-    const stationAt = attributes.stream_snapshots === true && attributes.snapshot_latest ? Number(attributes.snapshot_captured_at) : 0;
-    const station = stationPreview === true && stationAt > 0;
+    const capturedAt = attributes.stream_snapshots === true && attributes.snapshot_latest ? Number(attributes.snapshot_captured_at) : 0;
+    const station = stationPreview === true && capturedAt > 0;
     const query = station ? "station-latest" : scopeQuery(scope);
-    const capturedAt = station ? stationAt : Math.max(stationAt || 0, visitorAt || 0);
     const retention = Math.min(365, Math.max(1, Number(attributes.snapshot_retention_days) || 14));
     const expires = capturedAt * 1000 + retention * 86400000;
     const key = entryId && query && capturedAt > 0 && Number.isFinite(expires) && expires > Date.now()
-      ? JSON.stringify([entryId, query, attributes.snapshot_latest, lastVisitor, capturedAt, expires,
+      ? JSON.stringify([entryId, query, attributes.snapshot_latest, capturedAt, expires,
         hass?.user?.id, hass?.user?.is_admin, hass?.user?.is_owner]) : "";
     if (key === this.previewKey && (!key || this.auth === hass?.auth && this.connection === hass?.connection)) return;
 

@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=c7db3aa172f6c8a9";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=c7db3aa172f6c8a9";
-import { mediaLocalize } from "./c300x-media-translations.js?v=c7db3aa172f6c8a9";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=c7db3aa172f6c8a9";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=c7db3aa172f6c8a9";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=ea828bbab969b154";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=ea828bbab969b154";
+import { mediaLocalize } from "./c300x-media-translations.js?v=ea828bbab969b154";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=ea828bbab969b154";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=ea828bbab969b154";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -67,6 +67,7 @@ export function sourceView(card) {
   if (role === "equipment") {
     const route = card._equipmentRoute(), action = equipmentAction(card, route);
     return {role, title:route?.name || card._label("unavailable"), action, address:route?.address,
+      picture: route?.scope ? card._snapshotUrl || "" : "",
       hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,
       showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : ""};
   }

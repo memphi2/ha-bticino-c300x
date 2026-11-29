@@ -26,16 +26,15 @@ agent update Repair.
 
 ### Beta Versions
 
-Betas are versions like `3.1.0b1`. They are opt-in.
+Choose a pre-release only when you want to test it.
 
 1. Make a Home Assistant backup and read the beta's release notes.
 2. In Marketplace, turn on **Pre-release** for this repository. In HACS, open
    **Redownload**, enable beta versions and pick the beta.
 3. Follow the [update steps](#update), including the agent update Repair.
 
-To move from a beta to the stable release of the same line, for example from
-`3.1.0b1` to `3.1.0`, pick that release the same way and run the agent update
-Repair again. To leave a 3.1 beta for 3.0.x, follow
+To return to stable within the same line, select the stable version
+and run the agent update Repair again. To return from 3.1 to 3.0.x, follow
 [Going back from 3.1 to 3.0.x](#going-back-from-31-to-30x). A Home Assistant
 backup does not restore the agent on the station.
 

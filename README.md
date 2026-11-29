@@ -12,10 +12,6 @@ agent on the station over your local network; it does not need a cloud
 service. Optional services you choose, such as cloud text-to-speech, have
 their own [data flows](PRIVACY.md#video-and-audio).
 
-Stable: **3.0.0**, one package for the Classe 300X and the Classe 100X
-(Classe 100X experimental). Beta: **3.1.0b2**, one station card with optional
-cards for individual entrances ([changelog](CHANGELOG.md)).
-
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">
   <img src="docs/images/readme/ha-garden-gate-card-en.webp" alt="Idle Garden gate card with a saved image, play button and gate release" width="318">
@@ -62,10 +58,10 @@ The guide has five steps per model:
 
 - **Door calls:** the station card follows the current call. See who rang,
   talk to them and open the identified caller's door.
-- **Multiple entrances (3.1 beta):** keep one station card for calls. The
-  card setup Repair can also add a [card for each additional entrance](docs/classe-300x/2-use.md#pinned-entrances).
-  Press **Stream** on an entrance card to watch that entrance directly.
-  Opening the dashboard does not start its camera.
+- **Multiple entrances:** keep one station card for calls. Add a
+  [card for an individual entrance](docs/classe-300x/2-use.md#pinned-entrances)
+  when you want to open its camera directly. Video starts on request,
+  not when you open the dashboard.
 - **Locks and lights:** use the station's stair light and the named locks or
   actuators configured for the installation.
 - **Visitor history:** when **Save images** is on and a picture is available,
@@ -94,7 +90,7 @@ All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[Changelog](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.1.0b3](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

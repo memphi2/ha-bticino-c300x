@@ -166,7 +166,7 @@ Outdoor unit entities:
 | --- | --- | --- | --- |
 | Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
 | Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
-| Camera | camera | Fixed to this entrance; shows a saved still only when it was verified for this entrance. A station that supports entrance-specific video provides this entity on the default unit even when it is the only entrance. Live video requires support for the unit's exact address. | In test |
+| Camera | camera | Requests this entrance's video and shows only its saved still. It can exist on the default unit even when it is the only entrance. For a fixed live view, leave outdoor video on Low; the optional High feed follows the station's active camera. | Experimental |
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |

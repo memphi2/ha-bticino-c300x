@@ -127,22 +127,19 @@ picture you request:
 | Device in Home Assistant | Camera to open | Picture |
 |---|---|---|
 | **BTicino C300X** (the monitor) | **Doorbell camera** | The entrance that rings, or the default entrance when you start video without a call. |
-| **Front door** (your outdoor unit's name) | **Camera** | Only the front door. A garden call must not turn this into the garden camera. |
+| **Front door** (your outdoor unit's name) | **Camera** | Requests the front door. Leave outdoor video on Low for a view that must stay on that camera. |
 
 If the front door is the only physical entrance and supports entrance-specific
 video, both entities can show the same front-door picture. They do not
 represent two physical cameras or two simultaneous streams.
 
-A fixed camera requests video only from its own address, on demand over
+A fixed camera requests video from its own address, on demand over
 WebRTC, both in Home Assistant's camera view and on its BTicino card.
 Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
-It does not answer a call or open a lock. If that entrance is audio-only,
-the station is busy, or no video comes back, you will not see another
-entrance in its place. The camera entity shows its latest retained image, if
-one has been saved for that source.
-The picture uses the resolution the station sends for that connection;
-it need not match the station camera's live view.
+It does not answer a call or open a lock. If the station cannot provide
+video, the camera can show its last saved picture. Opening an outdoor camera
+does not change the indoor station's camera selection.
 
 Use **Station ring** on the indoor station to react immediately when a
 visitor rings at any outdoor entrance. Use **Floor bell** for the
@@ -265,18 +262,13 @@ settings. On **3.0.6** there is only **Camera quality**, which sets Low.
 Each resolution shows the ratio of the encoded pixels. For High, choose the
 recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
-High is used when you start video manually on the station camera with
-**Camera resolution** set to **High**. Ring calls, fixed cameras and the
-app use Low by default. On 1.7.19 and 2.0.2, **Advanced: High video
-over SIP** lets you use High in Home Assistant for ring calls or outdoor-unit
-camera live views. The selection takes effect on the next stream without a
-restart. With High enabled for ring calls, the station snapshot uses
-a complete frame from the running High stream when available. The snapshot
-size setting still applies. SIP audio and the fixed-camera snapshot source
-are unchanged. The High feed follows the station's active camera; leave
-High off for fixed views if exact source attribution is required. Setting
-**Camera resolution** to **Low** uses Low for manual station video. On 3.0.6
-there is no resolution switch.
+| What you open | Which quality it uses |
+| --- | --- |
+| **Doorbell camera**, started manually | The **Camera resolution** setting. On 3.0.6 it always uses Low. |
+| A ring call or an outdoor camera in Home Assistant | Low by default. On 1.7.19 and 2.0.2, choose **Advanced: High video over SIP** to use High for either view. This applies to the next stream without a restart. |
+
+The app also uses Low. For a view that must stay on one entrance, keep that
+outdoor camera on Low: the High feed follows the station's active camera.
 
 Recommended starting values:
 
@@ -339,20 +331,19 @@ use a negative fine adjustment.
 
 ## Visitor Images
 
-With **Save images** on (the default), a ring or live view can save a snapshot
-even with no dashboard open. A short call or an audio-only entrance may
-leave no image. The JPEG is saved in Home Assistant, not on the station.
+With **Save images** on (the default), Home Assistant stores snapshots as
+JPEGs. It does not open a separate stream to take a picture.
 
-Saved stills appear on the camera itself, not in a separate **Last Visitor**
-image entity. The idle **Doorbell camera** shows the station's latest saved
-preview. With **Save images** enabled, an open fixed-entrance or TVCC
-WebRTC view can save a still when a complete frame is available from
-that source. The configured image delay starts when the first frame can
-be decoded, for both fixed cameras and the station camera. It never
-starts a separate stream to take the picture.
-An unanswered ring does not create a fixed-camera still; its snapshot
-belongs to the station archive. A fixed camera never substitutes a
-picture from another camera.
+| Where you look | When a snapshot is saved |
+| --- | --- |
+| **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With High enabled for rings, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
+| **Camera** on an outdoor unit, or a TVCC camera | Opening that camera's live view can save a preview from its own stream. Enabling High for outdoor live video does not change its saved image source. A ring alone does not save an image here. |
+
+The configured delay starts when the first usable frame is ready. An empty
+video frame does not replace the outdoor camera's saved picture. A short
+call or an audio-only entrance may leave no image. On a C300X with separate
+High and Low controls, a stock 400×288 outdoor picture is saved in the
+display's 5:3 shape; the original stream is not changed.
 
 The card's photo and clip history is limited to the camera it can identify.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.

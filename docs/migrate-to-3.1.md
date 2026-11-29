@@ -1,9 +1,7 @@
 # Update to 3.1: doorbells and outdoor units
 
-This guide is for Classe 300X and Classe 100X users moving from 3.0.x to
-3.1. If you are updating from 3.1.0b1, check the camera locations and
-action targets in steps 1 and 2. You do not need to repeat other migration
-steps you already completed.
+Use this guide when moving from 3.0.x to 3.1. If you already use 3.1, only
+check the camera locations and action targets in steps 1 and 2.
 
 1. In Home Assistant, open **Settings > Repairs** and run the device agent
    update. Then open your BTicino station and its default outdoor unit.

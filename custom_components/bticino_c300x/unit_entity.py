@@ -97,9 +97,11 @@ def unit_device_removable(entry: BticinoC300XConfigEntry, identifiers: Iterable[
     """A unit device may go once the station no longer reports its unit.
 
     The station's own device and the device of a unit the station still
-    reports stay. Without a known unit list nothing is removed.
+    reports stay. Without a station id or known unit list nothing is removed.
     """
 
+    if not station_id_known(entry):
+        return False
     prefix = unit_device_identifier(entry, "")[1]
     unit_ids = {value[len(prefix):] for domain, value in identifiers
                 if domain == DOMAIN and value.startswith(prefix)}

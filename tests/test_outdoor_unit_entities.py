@@ -900,3 +900,6 @@ def test_only_a_unit_the_station_no_longer_reports_can_be_deleted() -> None:
     assert removable(gone) and not removable(device("c300x-0123456789ab:unit:22_1"))
     entry.data = {CONF_STATION_ID: "c300x-0123456789ab"}
     assert not removable(gone)
+    # Before identity migration, even a saved inventory cannot authorize removal.
+    entry.data = {CONF_OUTDOOR_UNITS: THREE}
+    assert not removable(gone)

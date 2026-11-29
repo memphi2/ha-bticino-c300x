@@ -188,10 +188,13 @@ def test_guarded_unlock_rejects_another_devices_capture(monkeypatch, tmp_path):
     reserve = AsyncMock()
     unlock = AsyncMock()
     monkeypatch.setattr(ring_analysis, "async_mark_ring_capture_used", reserve)
-    monkeypatch.setattr(ring_analysis.DeviceActionsUseCase, "unlock", unlock)
+    entry = SimpleNamespace(
+        entry_id="selected",
+        runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_recorded_ring=unlock)),
+    )
     with pytest.raises(ring_analysis.HomeAssistantError, match="another device"):
         asyncio.run(ring_analysis.RingAnalysisUseCase(_FakeHass(tmp_path)).evaluate(
-            unlock_on_match=True, unlock_entry=SimpleNamespace(entry_id="selected"),
+            unlock_on_match=True, unlock_entry=entry,
         ))
     reserve.assert_not_called()
     unlock.assert_not_called()

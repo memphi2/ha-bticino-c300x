@@ -73,20 +73,21 @@ def test_unlock_is_reserved_once_even_if_action_fails(tmp_path, outcome):
             config=SimpleNamespace(path=lambda *parts: str(tmp_path.joinpath(*parts))),
             bus=SimpleNamespace(async_fire=lambda *_args: None),
         )
-        params = analysis(tmp_path, "same")
+        params = _rang(tmp_path, "same", entry_id="test", call_id="0badc0de-7", unit_id="21")
         started, release = asyncio.Event(), asyncio.Event()
         calls = []
 
-        async def unlock(unit_id, call_id=None):
-            calls.append(unit_id)
+        async def unlock(unit_id, call_id, press_seq):
+            calls.append((unit_id, call_id, press_seq))
             started.set()
             await release.wait()
             if outcome == "error":
                 raise HomeAssistantError("uncertain device response")
+            return {"ok": True}
 
         entry = SimpleNamespace(
             entry_id="test",
-            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_outdoor_unit=unlock)),
+            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_recorded_ring=unlock)),
         )
         first = asyncio.create_task(
             RingAnalysisUseCase(hass).evaluate(
@@ -105,8 +106,7 @@ def test_unlock_is_reserved_once_even_if_action_fails(tmp_path, outcome):
         await RingAnalysisUseCase(hass).evaluate(
             **params, unlock_on_match=True, unlock_entry=entry
         )
-        # Without a unit target the door of the calling unit opens.
-        assert calls == ["current"]
+        assert calls == [("21", "0badc0de-7", 1)]
 
     asyncio.run(run())
 
@@ -170,13 +170,13 @@ def test_legacy_reservation_is_preserved_and_atomic_write_failure_denies(
 def _rang(root, capture_id, **call):
     params = analysis(root, capture_id)
     capture = root / "c300x" / f"{capture_id}.capture.json"
-    capture.write_text(json.dumps({**json.loads(capture.read_text()), **call}))
+    capture.write_text(json.dumps({**json.loads(capture.read_text()), "capture_mode": "ring", "press_seq": 1, **call}))
     return params
 
 
 @pytest.mark.parametrize(("target", "opened"), [
-    (None, [("21", "0badc0de-7")]),
-    ("21", [("21", "0badc0de-7")]),
+    (None, [("21", "0badc0de-7", 1)]),
+    ("21", [("21", "0badc0de-7", 1)]),
     ("20", []),
 ], ids=["station", "the unit that rang", "another unit"])
 def test_unlock_opens_the_unit_that_rang_not_a_later_one(tmp_path, target, opened):
@@ -190,13 +190,13 @@ def test_unlock_opens_the_unit_that_rang_not_a_later_one(tmp_path, target, opene
         params = _rang(tmp_path, "rang", entry_id="test", call_id="0badc0de-7", unit_id="21")
         calls = []
 
-        async def unlock(unit_id, call_id=None):
-            calls.append((unit_id, call_id))
+        async def unlock(unit_id, call_id, press_seq):
+            calls.append((unit_id, call_id, press_seq))
             return {"ok": True, "unit": unit_id}
 
         entry = SimpleNamespace(
             entry_id="test",
-            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_outdoor_unit=unlock)),
+            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_recorded_ring=unlock)),
         )
         evaluate = RingAnalysisUseCase(hass).evaluate(
             **params, unlock_on_match=True, unlock_target_provider=lambda: (entry, target),

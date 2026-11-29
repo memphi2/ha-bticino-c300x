@@ -1582,9 +1582,11 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   unit, and not closing. Otherwise no unlock is sent. A queued request is
   checked again. Never fall back to ordinary unlock on error.
 - `POST /api/v1/outdoor-units/{unit_id}/actions/unlock-recorded-ring` also
-  requires a positive integer `press_seq` matching the current confirmed
-  press at dispatch. `GET /api/v1/calls` reports that sequence. A newer
-  press on the same call and unit invalidates an older recording's unlock.
+  requires a positive integer `press_seq` matching the confirmed press at
+  dispatch. Once Home Assistant answers and hangs up, the same press remains
+  eligible for up to 60 seconds, only if that call was the latest and no call
+  is active. A newer press or a replacement call invalidates that recording's
+  unlock. `GET /api/v1/calls` reports the press sequence.
 - `POST /api/v1/outdoor-units/{unit_id}/actions/unlock`, `{unit_id}` may be
   `current`; optional body `{"call_id": "..."}`, which must be a call of that
   unit, live or ended less than 60 s ago (else `409 call_not_current`).

@@ -119,6 +119,8 @@ const struct c300x_call *c300x_calls_media_call(const struct c300x_calls *calls,
 const struct c300x_call *c300x_calls_live_for_unit(const struct c300x_calls *calls, const char *unit);
 int c300x_calls_is_current(const struct c300x_calls *calls, const char *call_id);
 int c300x_calls_confirmed_ring(const struct c300x_calls *calls, const char *call_id, const char *unit);
+int c300x_calls_recorded_press_allowed(const struct c300x_calls *calls, const char *call_id, const char *unit,
+                                      unsigned int press, long long now);
 /* Unlock with a call id: that unit's call, live or ended within the keep time. */
 int c300x_calls_unlock_allowed(const struct c300x_calls *calls, const char *call_id,
                                const char *unit, long long now);

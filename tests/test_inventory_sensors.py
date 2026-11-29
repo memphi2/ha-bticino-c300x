@@ -138,7 +138,7 @@ def test_partial_inventory_restores_only_the_address_entity_previously_on_its_de
     from custom_components.bticino_c300x.inventory_sensors import (
         inventory_address_sensors,
     )
-    from tests.test_identity_migration_registries import OLD, _entry, _hass
+    from tests.test_identity_migration_registries import NEW, OLD, _entry, _hass
 
     async def run():
         hass = await _hass(tmp_path)
@@ -174,6 +174,18 @@ def test_partial_inventory_restores_only_the_address_entity_previously_on_its_de
                 entities.async_get_or_create(
                     domain, DOMAIN, unique_id, config_entry=entry, device_id=device.id
                 )
+            foreign = _entry(hass, {CONF_STATION_ID: NEW}, 2)
+            vde = devices.async_get_device_by_identifier((DOMAIN, f"{OLD}:accessory:vde_camera:41"), entry.entry_id)
+            entities.async_get_or_create(
+                "sensor", DOMAIN, f"{OLD}_accessory_vde_camera_41_bus_address",
+                config_entry=foreign, device_id=vde.id,
+            )
+            light = devices.async_get_device_by_identifier((DOMAIN, f"{OLD}:accessory:light:01#2"), entry.entry_id)
+            devices.async_update_device(light.id, via_device_id=vde.id)
+            entities.async_get_or_create(
+                "sensor", DOMAIN, f"{OLD}_accessory_light_01#2_bus_address",
+                config_entry=entry, device_id=light.id,
+            )
             for archive, partial in (("missing", False), ("ok", True)):
                 read.return_value = {**inventory, "archive": archive, "partial": partial, "items": []}
                 await async_register_inventory_devices(hass, entry)

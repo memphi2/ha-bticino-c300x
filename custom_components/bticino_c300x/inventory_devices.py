@@ -23,6 +23,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .identity import (
     ACCESSORY_MARK,
     accessory_identifier,
+    station_device_identifier,
     station_id,
     station_id_known,
     station_unique_id,
@@ -71,6 +72,12 @@ def _attached_control(
         domain, entity_key = "button", f"device_activation_station_actuator_{suffix}"
     else:
         return None
+    return _attached_member(entities, entry, domain, entity_key, device_id)
+
+
+def _attached_member(
+    entities: er.EntityRegistry, entry: BticinoC300XConfigEntry, domain: str, entity_key: str, device_id: str,
+) -> er.RegistryEntry | None:
     entity_id = entities.async_get_entity_id(domain, DOMAIN, station_unique_id(entry, entity_key))
     member = entities.async_get(entity_id) if entity_id else None
     return member if member and member.config_entry_id == entry.entry_id and member.device_id == device_id else None
@@ -93,11 +100,17 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
     # already made for that precise HA entity (including user-disabled ones).
     entities = er.async_get(hass)
     manual_ids = _manual_activation_ids(entry)
+    station = registry.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
     runtime.inventory_devices = set()
     runtime.saved_inventory_bindings = {
         (kind, address, member.unique_id)
         for (kind, address), device in existing.items()
-        if (member := _attached_control(entities, entry, (kind, address), device.id, manual_ids)) is not None
+        for member in (
+            _attached_control(entities, entry, (kind, address), device.id, manual_ids),
+            _attached_member(entities, entry, "sensor", f"accessory_{kind}_{address}_bus_address", device.id)
+            if station is not None and device.via_device_id == station.id else None,
+        )
+        if member is not None
     }
     runtime.absent_inventory_identifiers = set()
     if not runtime.connection_state.available:

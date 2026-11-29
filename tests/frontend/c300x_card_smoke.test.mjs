@@ -489,10 +489,10 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.deepEqual(ws.splice(0), [{type: "camera/webrtc/get_client_config", entity_id: id}]);
       assert.deepEqual(offers.at(-1).offer, {type: "camera/webrtc/offer", entity_id: id, offer: "offer"});
       assert.deepEqual(offers.at(-1).options, {resubscribe: false});
-      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}]);
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}]);
       const player = card._mediaEl.lastChild;
       assert.equal(player.selector, "video");
-      assert.equal(player.autoplay && player.playsInline && player.muted, true);
+      assert.equal(player.autoplay && player.playsInline, true);
       assert.equal(card._secondaryEl.textContent, "Connecting");
       Object.assign(player, {videoWidth: 400, videoHeight: 288});
       player.dispatch("playing");
@@ -508,6 +508,57 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.equal(card._actionButtonEl.title, "Stream");
     }
     assert.deepEqual(calls, []);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("the unit live view listens under the card's volume and asks for a tap when sound is refused", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-sound");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, peers} = pinFixture();
+  globalThis.MediaStream = class {
+    tracks = [];
+    addTrack(track) { this.tracks.push(track); }
+    getTracks() { return this.tracks; }
+    getAudioTracks() { return this.tracks.filter(track => track.kind === "audio"); }
+    getVideoTracks() { return this.tracks.filter(track => track.kind === "video"); }
+  };
+  card.setConfig({entity: "camera.front_camera"});
+  card.hass = h;
+  const controls = card.shadowRoot.querySelector("c300x-media-controls");
+  const volume = (value, muted) => controls.listeners.get("media-volume")({detail: {volume: value, muted}, stopPropagation() {}});
+  try {
+    volume(0.4, false);
+    await card._actionButtonEl.dispatch("click");
+    const peer = peers.at(-1), player = card._mediaEl.lastChild;
+    assert.deepEqual(peer.tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}],
+      "the view receives sound and sends none");
+    // The browser refuses sound without a gesture: the picture plays muted.
+    let refused = true;
+    player.play = () => refused ? Promise.reject(Object.assign(new Error("no gesture"), {name: "NotAllowedError"}))
+      : Promise.resolve();
+    peer.ontrack({track: {kind: "video", id: "v", stop() {}}});
+    peer.ontrack({track: {kind: "audio", id: "a", stop() {}}});
+    await new Promise(setImmediate);
+    assert.equal(player.muted, true);
+    assert.equal(player.volume, 0.4);
+    assert.equal(controls.configuration.hasAudio, true, "the card's volume control serves the unit view");
+    assert.equal(card._secondaryEl.textContent, card._label("tap_for_sound"));
+    assert.equal(card._secondaryEl.classList.contains("notice"), true);
+    refused = false;
+    card.shadowRoot.dispatch("click");
+    await new Promise(setImmediate);
+    assert.equal(player.muted, false);
+    player.dispatch("playing");
+    assert.equal(card._secondaryEl.textContent, "Live");
+    assert.equal(card._secondaryEl.classList.contains("notice"), false);
+    volume(0.25, true);
+    assert.deepEqual([player.volume, player.muted], [0.25, true]);
+    volume(0.7, false);
+    assert.deepEqual([player.volume, player.muted], [0.7, false]);
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(peer.closed, true);
+    assert.equal(controls.configuration.hasAudio, false);
   } finally { card.disconnectedCallback(); }
 });
 
@@ -661,6 +712,7 @@ test("the ringing entrance previews independently without starting the other ent
     await new Promise(setImmediate);
     assert.deepEqual(b.offers.map(x=>x.offer), [{type:"bticino_c300x/ring_preview/webrtc/offer",
       entity_id:"camera.garten_camera", call_id:call.call_id, offer:"offer"}]);
+    assert.deepEqual(b.peers.at(-1).tracks, [{kind:"video", direction:"recvonly"}], "HA takes only a video ring offer");
     assert.equal(other._secondaryEl.textContent, "Idle");
     assert.ok(!other._unitPlayer);
     assert.equal(a.offers.length, 0);

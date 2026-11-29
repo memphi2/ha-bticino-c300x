@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=38b56042cd6bef6a";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=38b56042cd6bef6a";
-import { mediaLocalize } from "./c300x-media-translations.js?v=38b56042cd6bef6a";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=38b56042cd6bef6a";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=38b56042cd6bef6a";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=cd41ef4719895bf9";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=cd41ef4719895bf9";
+import { mediaLocalize } from "./c300x-media-translations.js?v=cd41ef4719895bf9";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=cd41ef4719895bf9";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=cd41ef4719895bf9";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -91,12 +91,14 @@ export function sourceView(card) {
 
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
-  card._secondaryEl.textContent = card._error || (view.playback ? mediaLocalize(card._hass, view.playback)
+  const soundBlocked = !!view.playback && card._soundBlocked();
+  card._secondaryEl.textContent = card._error || (soundBlocked ? card._label("tap_for_sound")
+    : view.playback ? mediaLocalize(card._hass, view.playback)
     : view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable"));
   if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
   card._secondaryEl.title = card._secondaryEl.textContent;
   card._secondaryEl.classList.toggle("error", !!card._error);
-  card._secondaryEl.classList.toggle("notice", false);
+  card._secondaryEl.classList.toggle("notice", !card._error && soundBlocked);
   card._emptyEl.textContent = view.role === "equipment" ? "" : card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
   const browsing = card._cardMedia?.browsing;
   card._emptyEl.style.display = view.picture || view.playback || browsing ? "none" : "";

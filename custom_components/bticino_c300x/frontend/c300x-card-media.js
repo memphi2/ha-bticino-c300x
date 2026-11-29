@@ -1,7 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=38b56042cd6bef6a";
-import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=38b56042cd6bef6a";
-import "./c300x-media-controls.js?v=38b56042cd6bef6a";
-import "./c300x-picture-controls.js?v=38b56042cd6bef6a";
+import { c300xMediaState } from "./c300x-state-model.js?v=cd41ef4719895bf9";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=cd41ef4719895bf9";
+import "./c300x-media-controls.js?v=cd41ef4719895bf9";
+import "./c300x-picture-controls.js?v=cd41ef4719895bf9";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -32,8 +32,7 @@ export class C300XCardMedia {
       if (!Number.isFinite(volume)) return;
       card._playbackVolume = Math.max(0, Math.min(1, volume));
       card._playbackMuted = event.detail?.muted === true;
-      card._webrtc?.refreshPlayback();
-      card._transitionWebrtc?.refreshPlayback();
+      for (const client of card._playbackClients()) client?.refreshPlayback();
       this.configure();
     });
     this.controls?.addEventListener("media-fullscreen", () => this.toggleFullscreen());
@@ -122,7 +121,7 @@ export class C300XCardMedia {
       hass: card._hass, entryId: equipment?.entry || card._entryId(), scope,
       enabled: !!scope && card._config.show_media_history !== false,
       busy: !!busy, live: live && !!card._webrtc.remoteStream.getVideoTracks?.().length,
-      hasAudio: !!card._webrtc?.remoteStream?.getAudioTracks?.().length,
+      hasAudio: [card._webrtc, card._unitPlayer?.client].some(client => client?.remoteStream?.getAudioTracks?.().length > 0),
       volume: card._playbackVolume ?? 1, muted: card._playbackMuted === true,
       still: this.card._snapshotEl?.hidden === false,
       // While browsing the still is hidden, but it is what the card returns to.

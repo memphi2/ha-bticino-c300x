@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=38b56042cd6bef6a";
+} from "./c300x-translations.js?v=cd41ef4719895bf9";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=38b56042cd6bef6a";
+} from "./c300x-entity-resolver.js?v=cd41ef4719895bf9";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=38b56042cd6bef6a";
-import { C300XCardActions } from "./c300x-card-actions.js?v=38b56042cd6bef6a";
+} from "./c300x-card-editor.js?v=cd41ef4719895bf9";
+import { C300XCardActions } from "./c300x-card-actions.js?v=cd41ef4719895bf9";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=38b56042cd6bef6a";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=38b56042cd6bef6a";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=38b56042cd6bef6a";
+} from "./c300x-card-lifecycle.js?v=cd41ef4719895bf9";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=cd41ef4719895bf9";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=cd41ef4719895bf9";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,19 +38,19 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=38b56042cd6bef6a";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=38b56042cd6bef6a";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=38b56042cd6bef6a";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=38b56042cd6bef6a";
-import { C300XCardMedia } from "./c300x-card-media.js?v=38b56042cd6bef6a";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=38b56042cd6bef6a";
-import { mediaStamp } from "./c300x-media-translations.js?v=38b56042cd6bef6a";
+} from "./c300x-state-model.js?v=cd41ef4719895bf9";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=cd41ef4719895bf9";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cd41ef4719895bf9";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=cd41ef4719895bf9";
+import { C300XCardMedia } from "./c300x-card-media.js?v=cd41ef4719895bf9";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=cd41ef4719895bf9";
+import { mediaStamp } from "./c300x-media-translations.js?v=cd41ef4719895bf9";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=38b56042cd6bef6a";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=38b56042cd6bef6a";
-import { fixedPinIdentity, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=38b56042cd6bef6a";
-import { CameraObservations } from "./c300x-camera-observations.js?v=38b56042cd6bef6a";
-import { equipmentRoute } from "./c300x-equipment.js?v=38b56042cd6bef6a";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=cd41ef4719895bf9";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=cd41ef4719895bf9";
+import { fixedPinIdentity, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=cd41ef4719895bf9";
+import { CameraObservations } from "./c300x-camera-observations.js?v=cd41ef4719895bf9";
+import { equipmentRoute } from "./c300x-equipment.js?v=cd41ef4719895bf9";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -1051,15 +1051,20 @@ class C300XDoorbellCallCard extends HTMLElement {
     }
   }
 
+  // Every client that plays received sound under the card's volume and muting.
+  _playbackClients() {
+    return [this._webrtc, this._transitionWebrtc, this._unitPlayer?.client];
+  }
+
   _soundBlocked() {
     // A stream without sound plays muted anyway and needs no tap.
-    return [this._webrtc, this._transitionWebrtc].some((client) => client?.playbackBlocked
+    return this._playbackClients().some((client) => client?.playbackBlocked
       && (client.remoteStream?.getAudioTracks?.() || []).length > 0);
   }
 
   _resumeBlockedPlayback() {
     let resumed = false;
-    for (const client of [this._webrtc, this._transitionWebrtc]) {
+    for (const client of this._playbackClients()) {
       if (client?.playbackBlocked) {
         client.resumePlayback();
         resumed = true;

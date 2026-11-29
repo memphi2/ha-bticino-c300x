@@ -8,7 +8,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 
-from ._api_calls import valid_call_id
+from ._api_calls import valid_call_id, valid_press_seq
 from .call_unlock import explicit_unit_id, unlock_call
 from .camera_picture import PICTURE_SCHEMA, camera_picture
 from .const import (
@@ -184,6 +184,13 @@ def _call_id(value: Any) -> str:
     return call_id
 
 
+def _press_seq(value: Any) -> int:
+    press = valid_press_seq(value)
+    if press is None or press >= 2**31:
+        raise vol.Invalid("invalid press sequence")
+    return press
+
+
 def _targeted(fields: dict[Any, Any] | None = None) -> vol.Schema:
     return vol.Schema({**TARGET_FIELDS, **(fields or {})})
 
@@ -271,6 +278,7 @@ class _C300XServiceHandlers:
             capture_mode=call.data.get(_ATTR_CAPTURE_MODE, "ring"),
             unit_id=target.unit_id,
             call_id=call.data.get(_ATTR_CALL_ID),
+            press_seq=call.data.get("press_seq"),
             output_path=call.data.get(_ATTR_OUTPUT_PATH),
             wav_output_dir=call.data.get(_ATTR_WAV_OUTPUT_DIR),
             duration_seconds=call.data.get(_ATTR_DURATION_SECONDS, 5),
@@ -402,6 +410,7 @@ def _base_service_specs(handlers: _C300XServiceHandlers) -> tuple[_ServiceSpec, 
         (SERVICE_HANGUP_CALL, handlers.async_hangup_call, _targeted({vol.Optional(_ATTR_CALL_ID): _call_id})),
         (SERVICE_CAPTURE_DOORBELL_CALL, handlers.async_capture_doorbell_call, _targeted({
             vol.Optional(_ATTR_CALL_ID): _call_id,
+            vol.Optional("press_seq"): _press_seq,
             vol.Optional(_ATTR_OUTPUT_PATH): cv.string,
             vol.Optional(_ATTR_CAPTURE_MODE, default="ring"): vol.In(("ring", "on_demand")),
             vol.Optional(_ATTR_DURATION_SECONDS, default=5): _capture_duration_seconds,

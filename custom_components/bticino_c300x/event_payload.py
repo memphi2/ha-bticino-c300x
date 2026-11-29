@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from ._api_calls import valid_press_seq
 from .event_types import agent_event_key as agent_event_key
+
+
+def ring_press_seq(data: Mapping[str, Any]) -> int | None:
+    """Use the sequence carried by the native event, not a later call snapshot."""
+    payload = data.get("data")
+    return valid_press_seq(payload.get("press_seq")) if isinstance(payload, Mapping) else None
 
 
 def ring_media_closed(data: Mapping[str, Any], call_id: Any) -> bool:

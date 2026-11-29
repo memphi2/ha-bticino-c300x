@@ -1305,9 +1305,10 @@ def test_ring_capture_service_forwards_its_exact_target(monkeypatch) -> None:  #
                         lambda *_: types.SimpleNamespace(capture=capture))
     handlers = service_module._C300XServiceHandlers(_FakeHass([entry]))
     asyncio.run(handlers.async_capture_doorbell_call(
-        types.SimpleNamespace(data={"call_id": "0badc0de-7"})))
+        types.SimpleNamespace(data={"call_id": "0badc0de-7", "press_seq": 2})))
     assert capture.await_args.kwargs["unit_id"] == "21"
     assert capture.await_args.kwargs["call_id"] == "0badc0de-7"
+    assert capture.await_args.kwargs["press_seq"] == 2
 
 
 def test_capture_doorbell_call_service_uses_stored_runtime_data(monkeypatch) -> None:  # noqa: ANN001

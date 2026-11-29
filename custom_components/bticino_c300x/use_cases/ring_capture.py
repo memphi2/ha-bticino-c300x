@@ -57,6 +57,7 @@ class RingCaptureUseCase:
         capture_mode: str = "ring",
         unit_id: str | None = None,
         call_id: str | None = None,
+        press_seq: int | None = None,
         output_path: str | None = None,
         wav_output_dir: str | None = None,
         duration_seconds: int = 5,
@@ -68,6 +69,8 @@ class RingCaptureUseCase:
         if capture_mode not in {"ring", "on_demand"}:
             raise ValueError("Invalid C300X capture mode")
         on_demand = capture_mode == "on_demand"
+        if press_seq is not None and call_id is None:
+            raise service_validation_error("call_not_current", entry=self._entry)
         journal = get_journal(self._hass, self._entry.entry_id)
         visitor_id = journal.active if journal is not None and not on_demand else None
         if on_demand:
@@ -113,7 +116,7 @@ class RingCaptureUseCase:
                 if not on_demand:
                     self._ensure_ring_capture_runtime(runtime)
                     if unit_id is not None or call_id is not None:
-                        binding = await bind_ring_capture(self._entry, runtime, unit_id, call_id)
+                        binding = await bind_ring_capture(self._entry, runtime, unit_id, call_id, press_seq)
                         self._ensure_ring_capture_runtime(runtime)
                 if on_demand:
                     ensure_on_demand_capture_runtime(self._entry, runtime)

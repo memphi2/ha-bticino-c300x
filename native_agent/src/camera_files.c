@@ -63,13 +63,16 @@ int c300x_camera_files_read(int low, const char *settings_path, const char *crop
     return ok;
 }
 
-static int backup(const struct pending_file *file)
+static int backup(const struct pending_file *file, int require_low_preimage)
 {
     char path[C300X_MAX_PATH_LEN];
+    struct c300x_camera_values original;
 
-    return file->data == NULL || (c300x_device_file_backup_path(file->backup_name, path, sizeof(path))
+    if (file->data == NULL) return 1;
+    return c300x_device_file_backup_path(file->backup_name, path, sizeof(path))
         && c300x_device_file_backup_once(file->path, path)
-        && c300x_device_file_sync_parents(path));
+        && (!require_low_preimage || c300x_camera_files_read(1, path, NULL, &original))
+        && c300x_device_file_sync_parents(path);
 }
 
 int c300x_camera_files_write(int low, const struct c300x_camera_values *now,
@@ -95,7 +98,8 @@ int c300x_camera_files_write(int low, const struct c300x_camera_values *now,
     }
     if (ok) {
         *error = "backup_failed";
-        ok = c300x_device_file_mkdir_p(c300x_device_file_backup_dir()) && backup(&files[0]) && backup(&files[1]);
+        ok = c300x_device_file_mkdir_p(c300x_device_file_backup_dir())
+            && backup(&files[0], low) && backup(&files[1], 0);
     }
     if (ok) {
         *error = "remount_rw_failed";

@@ -206,18 +206,26 @@ class StreamSnapshots:
                     raise ValueError("Snapshot capture became stale during storage")
                 return item
 
-            item = cast(StoredSnapshot, await self.disk_job(store_current))
-            if not self.closed:
-                if origin is not None:
-                    identity = await self.disk_job(
-                        describe_snapshot, self.hass, self.entry.entry_id,
-                        item.name, content, options.retention_days,
-                    )
-                    if not identity or self.closed or (is_current is not None and not is_current()):
-                        raise ValueError("Scoped snapshot no longer matches acquisition")
-                    await self._finish_job(self.scoped_index.add("image", item.captured_at, origin, identity))
+            if origin is not None:
+                async def store_scoped() -> StoredSnapshot:
+                    item = cast(StoredSnapshot, await self.disk_job(store_current))
+                    try:
+                        identity = await self.disk_job(
+                            describe_snapshot, self.hass, self.entry.entry_id, item.name, content, options.retention_days,
+                        )
+                        if not identity or self.closed:
+                            raise ValueError("Scoped snapshot no longer matches acquisition")
+                        await self.scoped_index.add("image", item.captured_at, origin, identity, is_current=is_current)
+                    except (HomeAssistantError, OSError, ValueError):
+                        # Only this newly written scoped artifact belongs to the failed attempt.
+                        await self.hass.async_add_executor_job((self.store.root / item.name).unlink, True)
+                        raise
                     self.notify()
                     return item
+
+                return cast(StoredSnapshot, await self._finish_job(store_scoped()))
+            item = cast(StoredSnapshot, await self.disk_job(store_current))
+            if not self.closed:
                 image = await self.disk_job(
                     self.store.read, item.name, options.retention_days
                 )

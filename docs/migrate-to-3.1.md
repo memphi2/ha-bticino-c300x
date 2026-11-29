@@ -33,6 +33,10 @@ entrance-specific video, this includes the default unit even if it is the
 only one. The two entities can show the same physical camera; they do not
 provide two simultaneous streams.
 
+The separate **Last Visitor** image entity is no longer created. To see a
+saved still for an entrance, use that entrance's **Camera** entity or card.
+The preview stays blank until there is a still verified for that camera.
+
 ## Triggers and blueprints
 
 | Before | In 3.1 |

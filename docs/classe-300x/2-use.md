@@ -259,22 +259,25 @@ only.
 
 ### Camera Quality
 
-**Configure > Camera quality** sets picture size, bit rate and frame rate.
-**Saving restarts the station** (about a minute). Choose a time without a
-call, then open a new stream.
+Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
+there are separate **Camera quality (High)** and **Camera quality (Low)**
+settings. On **3.0.6** there is only **Camera quality**, which sets Low.
 
-On C300X firmware **1.7.19 and 2.0.2** the main setting adjusts High.
-Use **Configure > Camera quality (Low)** separately for fixed outdoor camera
-streams and other Low consumers, including the Door Entry app. Low offers the
-factory 400x288 and a 640x384 (5:3) option; it has its own bit rate and frame rate.
-On 3.0.6 there is only Low, in the main Camera quality menu.
+High is used when you start video manually on the station camera with
+**Camera resolution** set to **High**. Ring calls, fixed cameras and the
+Door Entry app use Low. Setting **Camera resolution** to **Low** also uses
+Low for manual station video. On 3.0.6 there is no resolution switch.
 
-<img src="../images/readme/ha-options-camera-quality-en.webp" alt="Camera quality settings: the values currently running, picture size 960x576, bit rate 3000 kbit/s, frame rate 24 fps and the recommended snapshot size box" width="320">
+Recommended starting values:
 
-| Firmware | Picture sizes | Bit rate | Frame rate |
+| Setting | Picture size | Bit rate | Frame rate |
 | --- | --- | --- | --- |
-| `1.7.x`, `2.0.2` | 688x480 (factory), 704x576 (full height), 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
-| `3.0.6` | 320x240 to 720x576 (factory 400x288) | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
+| **Camera quality (High)** | 960x576 when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
+| **Camera quality (Low)** | 640x384 | 180 kbit/s | 10 fps |
+| **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
+
+**Saving changed camera quality restarts the station** (about a minute).
+Choose a time without a call, then open a new stream.
 
 - Blurry or blocky: raise the bit rate. Grey blocks or stalls: lower it.
 - Jerky: raise the frame rate.
@@ -282,12 +285,8 @@ On 3.0.6 there is only Low, in the main Camera quality menu.
   for the exact media program of firmware `1.7.19` or `2.0.2`. The station
   keeps a backup of the original program; choosing another size restores it.
 - On `3.0.6` only the factory size is tested on a station.
-- When you change the size, tick **Use recommended snapshot size (800×480)**
-  so visitor images keep the display's shape.
-
-The **Camera resolution** select (not on `3.0.6`) switches between the
-**High** stream (default) and the **Low** stream (400x288) for the next
-stream.
+- When offered, tick **Use recommended snapshot size (800×480)** to keep
+  station snapshots in the display's shape.
 
 ## Sound
 
@@ -299,7 +298,7 @@ and firmware `3.0.6` uses PCMU from the factory.
 
 ### Door Level and Fine Adjustment
 
-Under **Configure > Video and audio**:
+Under **Configure > Video and audio > Live video and sound**:
 
 | Setting | Choices | Default |
 | --- | --- | --- |
@@ -320,13 +319,20 @@ use a negative fine adjustment.
 
 ## Visitor Images
 
-With **Save images** on (the default), a ring or live view schedules a
-snapshot. No dashboard has to be open. The station must still have a picture
-when the delay expires: a short call or an audio-only entrance may leave no
-image. The JPEG is saved in Home Assistant, not on the station. Browse it
-with the arrows on the card or under **Media > BTicino C300X/C100X Media**.
+With **Save images** on (the default), a ring or live view can save a snapshot
+even with no dashboard open. A short call or an audio-only entrance may
+leave no image. The JPEG is saved in Home Assistant, not on the station.
 
-**Configure > Visitor Snapshot**:
+Saved stills appear on the camera itself, not in a separate **Last Visitor**
+image entity. The idle **Doorbell camera** shows the station's latest saved
+preview. A fixed entrance or named camera shows a still only when it was
+verified for that exact camera. When no matching image exists, there is no
+saved preview rather than a picture from another camera.
+
+The card's photo and clip history is limited to the camera it can identify.
+Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
+
+**Configure > Video and audio > Visitor Snapshot**:
 
 | Setting | Default |
 | --- | --- |

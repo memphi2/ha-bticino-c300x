@@ -45,14 +45,18 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 ## Options
 
 **Configure** on the integration opens a menu. Each area saves on submit.
+Open **Video and audio** for the media settings below. **Back** returns to
+the main Configure menu. Camera quality and **Visitor Snapshot** require
+video to be on; the station determines which quality settings are available.
 
 | Area | Fields (default) | Writes to the station |
 | --- | --- | --- |
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
-| Video and audio | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
-| Visitor Snapshot (video on) | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
-| Camera quality (video on) | Picture size; bit rate; frame rate; Use recommended snapshot size (800×480). | Yes; the station restarts. |
-| Camera quality (Low; C300X 1.7.19 and 2.0.2) | Low picture size, bit rate and frame rate, separately from High. Also applies to the Door Entry app. | Yes; the station restarts. |
+| Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
+| Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for manually started station video when **Camera resolution** is **High**. | Yes; a changed setting restarts the station. |
+| Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for ring calls, fixed cameras, the Door Entry app and manual station video with **Camera resolution** set to **Low**. | Yes; a changed setting restarts the station. |
+| Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
+| Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
 | Devices and functions | View device names, functions and addresses. Configure manual actions separately. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). | Viewing inventory does not change the station. |
 | Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
@@ -161,7 +165,7 @@ Outdoor unit entities:
 | --- | --- | --- | --- |
 | Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
 | Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
-| Camera | camera | Fixed to this entrance; its preview is this entrance's saved visitor image. A station that supports entrance-specific video provides this entity on the default unit even when it is the only entrance. Live video requires support for the unit's exact address. | In test |
+| Camera | camera | Fixed to this entrance; shows a saved still only when it was verified for this entrance. A station that supports entrance-specific video provides this entity on the default unit even when it is the only entrance. Live video requires support for the unit's exact address. | In test |
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
@@ -171,14 +175,14 @@ Entities on configured equipment:
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
-| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. Video only, on demand; neither a call nor a lock. A device listing alone does not imply stream support. | In test |
+| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. Video only, on demand; neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
 
 Station entities:
 
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
-| Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the latest visitor image. | In test |
+| Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |

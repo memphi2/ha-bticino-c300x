@@ -70,6 +70,11 @@ The Classe 100X needs `3.0.0` or newer.
 
 ## Choose Options
 
+To change media settings later, open **Configure > Video and audio** on the
+integration. Choose **Live video and sound**, **Camera quality** for this
+model's Low stream, or **Visitor Snapshot** for saved images. **Back** returns
+to the main Configure menu.
+
 | Setting | Choose |
 | --- | --- |
 | **Door station video and audio** | On. |

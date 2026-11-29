@@ -140,6 +140,7 @@ async def _async_capture_to_output(
     )
     capture_id = uuid4().hex
     work_dir = await asyncio.to_thread(prepare_capture_directory, root, capture_id)
+    bound_start = None
     if on_demand:
         # OPTIONS only checks the listener. Media begins with FFmpeg's PLAY;
         # recheck admission after readiness/filesystem awaits, before that PLAY.
@@ -153,7 +154,7 @@ async def _async_capture_to_output(
             raise
     elif binding is not None:
         try:
-            await binding.confirm(entry, runtime)
+            bound_start = await binding.confirm(entry, runtime)
         except BaseException:
             await asyncio.to_thread(shutil.rmtree, work_dir, True)
             raise
@@ -239,8 +240,11 @@ async def _async_capture_to_output(
         metadata["unit_id"] = call.unit if bound and call is not None else None
         metadata["press_seq"] = press_seq if bound else None
         if binding is not None:
-            await binding.confirm(entry, runtime)
-            metadata.update(call_id=binding.call_id, unit_id=binding.unit, press_seq=binding.press_seq)
+            bound_end = await binding.confirm(entry, runtime)
+            unit = bound_end.unit if bound_end.attribution == "caller_frame" else None
+            if bound_start is not None and bound_start.attribution == "caller_frame" and bound_start.unit != unit:
+                unit = None
+            metadata.update(call_id=binding.call_id, unit_id=unit, press_seq=binding.press_seq)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)

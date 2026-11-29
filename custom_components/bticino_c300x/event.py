@@ -31,7 +31,7 @@ from .agent_contracts import Call, OutdoorUnit
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import C300XEntity, supports_capability
 from .entry_types import BticinoC300XConfigEntry
-from .event_payload import agent_event_key
+from .event_payload import agent_event_key, ring_press_seq
 from .stair_light import (
     STAIR_LIGHT_ON,
     bus_stair_light_address,
@@ -246,7 +246,8 @@ class C300XStationRingEventEntity(_RingEvent, C300XEntity):
     def _ring_attributes(self, key: str | None, data: Mapping[str, Any]) -> dict[str, Any] | None:
         if key != "doorbell_pressed":
             return None
-        return {"unit": data.get("unit")}
+        press = ring_press_seq(data)
+        return {"unit": data.get("unit"), **({"press_seq": press} if press is not None else {})}
 
 
 class C300XUnitDoorbellEventEntity(_RingEvent, C300XUnitEntity):
@@ -283,8 +284,9 @@ class C300XUnitDoorbellEventEntity(_RingEvent, C300XUnitEntity):
         return self._call_attributes(registry.call(data["call_id"]) if registry is not None else None)
 
     def _call_attributes(self, call: Call | None) -> dict[str, Any]:
-        return {
+        result = {
             "unit": self.unit_id,
             "unit_name": self._unit.name or None,
             "attribution": call.attribution if call is not None else None,
         }
+        return {**result, "press_seq": call.press_seq} if call is not None and call.press_seq is not None else result

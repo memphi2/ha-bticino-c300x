@@ -19,9 +19,9 @@ class RingCaptureBinding:
 
 
 async def bind_ring_capture(
-    entry: Any, runtime: Any, unit: str | None, call_id: str | None,
+    entry: Any, runtime: Any, unit: str | None, call_id: str | None, press_seq: int | None,
 ) -> RingCaptureBinding:
-    call = await _bind(entry, runtime, unit, call_id, None, wait=True)
+    call = await _bind(entry, runtime, unit, call_id, press_seq, wait=True)
     assert call.press_seq is not None
     return RingCaptureBinding(call.call_id, unit, call.press_seq)
 

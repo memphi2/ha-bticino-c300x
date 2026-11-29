@@ -17,10 +17,11 @@ from custom_components.bticino_c300x.const import EVENT_AGENT_EVENT_RECEIVED
 from custom_components.bticino_c300x.use_cases import ring_capture
 
 
-@pytest.mark.parametrize(("requested_unit", "requested_call", "accepted"), [
-    ("20", None, False), ("21", "00000001-1", False), ("21", "00000001-2", True),
+@pytest.mark.parametrize(("requested_unit", "requested_call", "press", "accepted"), [
+    ("20", None, None, False), ("21", "00000001-1", None, False),
+    ("21", "00000001-2", 1, False), ("21", "00000001-2", 3, True),
 ])
-def test_capture_keeps_the_selected_entrance_and_call(capture, requested_unit, requested_call, accepted):
+def test_capture_keeps_the_selected_entrance_and_call(capture, requested_unit, requested_call, press, accepted):
     use_case, entry, _, recording, status = capture
     api = entry.runtime_data.api
     current = SimpleNamespace(
@@ -36,11 +37,11 @@ def test_capture_keeps_the_selected_entrance_and_call(capture, requested_unit, r
     api.async_capture_ring_action = AsyncMock(side_effect=act)
     if not accepted:
         with pytest.raises(ServiceValidationError):
-            asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call))
+            asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call, press_seq=press))
         recording.assert_not_awaited()
         api.async_capture_ring_action.assert_not_awaited()
     else:
-        asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call))
+        asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call, press_seq=press))
         binding = recording.await_args.kwargs["binding"]
         assert (binding.call_id, binding.unit, binding.press_seq) == ("00000001-2", "21", 3)
         assert [awaited.args for awaited in api.async_capture_ring_action.await_args_list] == [

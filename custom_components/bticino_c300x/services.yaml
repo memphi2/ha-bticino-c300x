@@ -215,6 +215,14 @@ capture_doorbell_call:
       description: Optional ring call ID from the triggering event. The recording is rejected if the call is no longer current.
       selector:
         text:
+    press_seq:
+      name: Press sequence
+      description: Optional sequence from the triggering ring event. Requires the call ID and rejects a later press in the same call.
+      selector:
+        number:
+          min: 1
+          max: 2147483647
+          mode: box
     capture_mode:
       name: Capture mode
       description: Ring records an incoming call. On-demand starts a live recording without ringing and requires no other active camera or call.

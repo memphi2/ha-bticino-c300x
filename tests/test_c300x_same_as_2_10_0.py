@@ -379,6 +379,9 @@ ROUTES_ADDED = frozenset({
     # Named video source catalog and the prefix for /{id}/actions/activate.
     "/api/v1/cameras",
     "/api/v1/cameras/",
+    # Separate Low settings on dual-stream firmware and read-only equipment inventory.
+    "/api/v1/maintenance/camera-quality/low",
+    "/api/v1/station/inventory",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -504,6 +507,11 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
         hass = MagicMock()
         hass.data = {}
         await module.async_setup_entry(hass, _entry(document), _collector(found))
+        if platform == "camera":
+            for entity in found:
+                info = entity.device_info
+                identifiers = info["identifiers"] if type(info) is dict else info.identifiers
+                assert identifiers == {("bticino_c300x", "entry")}
         inventory[platform] = sorted(
             ([type(entity).__name__, *[_attribute(entity, name) for name in (
                 "unique_id", "translation_key", "entity_category",
@@ -513,9 +521,9 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
     return inventory
 
 
-# 3.1.0 (docs/dev/multi-outdoor-units.md): the station's doorbell camera,
-# doorbell event and door button moved to the outdoor unit devices (created
-# once the station names its units, so not in this inventory), the station got
+# 3.1.0 (docs/dev/multi-outdoor-units.md): fixed cameras, doorbell events and
+# door buttons belong to discovered outdoor units (not in this inventory).
+# The call-following camera keeps its legacy station role. The station got
 # the ring and the stair light event and its call state sensor, and the
 # doorbell state sensor and the agent event entity are gone.
 ADDED_IN_3_1_0 = {"event": [
@@ -526,13 +534,12 @@ ADDED_IN_3_1_0 = {"event": [
 ]}
 REMOVED_IN_3_1_0 = {
     "button": [["C300XDoorUnlockButton", "entry_door_unlock_front", "door_unlock", None, "True", None]],
-    # Only where the station offers doorbell video (not the last document).
-    "camera": [["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]],
     "event": [["C300XDeviceAgentEventEntity", "entry_agent_event", "agent_event", "diagnostic", "True", None],
               ["C300XDoorbellEventEntity", "entry_doorbell_event", "doorbell_event", None, "True", "doorbell"]],
     # Only where the station offers doorbell video (not the last document).
     "sensor": [["C300XDoorbellStateSensor", "entry_doorbell_state", "doorbell_state", None, "True", "enum"]],
 }
+STATION_CAMERA = ["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]
 
 
 def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool) -> dict[str, list]:
@@ -544,7 +551,7 @@ def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool) -> dict[s
     for platform, rows in REMOVED_IN_3_1_0.items():
         for row in rows:
             assert row not in inventory[platform]
-            if platform not in {"camera", "sensor"} or had_doorbell_state:
+            if platform != "sensor" or had_doorbell_state:
                 inventory[platform].append(row)
         inventory[platform].sort(key=json.dumps)
     return inventory
@@ -554,6 +561,9 @@ def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool) -> dict[s
 def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) -> None:
     documents = c300x_capability_documents(tmp_path, display_kind)
     for document, pin, count in zip(documents, ENTITIES_2_10_0, ENTITY_COUNTS_2_10_0, strict=True):
-        inventory = as_in_2_10_0(asyncio.run(entity_inventory(document)), count != 28)
+        had_doorbell_state = count != 28
+        actual = asyncio.run(entity_inventory(document))
+        assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
+        inventory = as_in_2_10_0(actual, had_doorbell_state)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

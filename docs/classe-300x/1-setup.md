@@ -15,9 +15,6 @@ Home Assistant.
 - Home Assistant and the station are in the same trusted local network.
 - SSH access on the station (next section).
 
-A Classe 300X2 (C3X2) is not supported yet: setup recognises it and installs
-nothing on it.
-
 ## Enable SSH on the Station
 
 The integration needs root access to the station over SSH. It cannot root a

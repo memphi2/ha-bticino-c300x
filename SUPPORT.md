@@ -8,8 +8,6 @@
   asks for a confirmation first. Features per model:
   [Models and features](docs/reference.md#models-and-features); setup:
   [Classe 100X](docs/classe-100x/1-setup.md).
-- **Classe 300X2 (C3X2):** not supported yet. Setup recognises it and
-  installs nothing on it.
 
 ## Supported Release Line
 

@@ -207,7 +207,8 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         call = registry.current_call if registry is not None else None
         if (registry is None or registry.unit(self.unit_id) is None or call is None
                 or call.call_id != call_id or call.unit != self.unit_id
-                or call.kind != "ring" or call.state != "ringing" or call.attribution != "caller_frame"):
+                or call.kind != "ring" or call.state != "ringing" or call.attribution != "caller_frame"
+                or call.press_seq != 1):
             return None
         return station_source_url(self._entry, f"/ring-preview/{call_id}/{self.unit_id}")
 

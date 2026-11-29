@@ -40,7 +40,32 @@ def _units(supported):
     ]})
 
 
-def test_ring_preview_uses_only_the_confirmed_unit_and_revokes_other_call(tmp_path):
+@pytest.mark.parametrize("press_seq", [None, 1, 2, True, "1"])
+def test_ring_preview_advertises_only_admissible_press(press_seq):
+    from custom_components.bticino_c300x._api_calls import normalize_call
+
+    registry = C300XCallRegistry()
+    registry.set_units(_units(False))
+    call_id = "abcdef01-1"
+    registry.calls[call_id] = normalize_call({
+        "call_id": call_id, "kind": "ring", "state": "ringing", "unit": "20",
+        "attribution": "caller_frame", "press_seq": press_seq,
+    })
+    entry = SimpleNamespace(
+        entry_id="entry", title="Front",
+        data={"station_id": "front", "agent_host": "front", "video_enabled": True}, options={},
+        runtime_data=SimpleNamespace(calls=registry, capabilities={"unit_stream": True, "ring_preview_scoped": True},
+                                     connection_state=SimpleNamespace(available=True)),
+    )
+    camera = C300XUnitCamera(entry, registry.units["20"])
+    expected = type(press_seq) is int and press_seq == 1
+    assert (camera.extra_state_attributes.get("ring_preview_call_id") == call_id) is expected
+    assert bool(camera._ring_preview_source(call_id)) is expected
+    assert bool(camera.supported_features) is expected
+
+
+@pytest.mark.parametrize("replacement", ["other_unit", "same_unit_repress"])
+def test_ring_preview_revokes_on_replacement(tmp_path, replacement):
     async def run():
         hass = await _hass(tmp_path)
         try:
@@ -49,7 +74,7 @@ def test_ring_preview_uses_only_the_confirmed_unit_and_revokes_other_call(tmp_pa
             registry = C300XCallRegistry()
             registry.set_units(_units(True))
             call_id = "abcdef01-1"
-            registry.calls[call_id] = Call(call_id, "ring", "ringing", "20", "caller_frame", None, None)
+            registry.calls[call_id] = Call(call_id, "ring", "ringing", "20", "caller_frame", None, None, press_seq=1)
             entry.runtime_data = SimpleNamespace(
                 calls=registry, capabilities={"unit_stream": True, "ring_preview_scoped": True},
                 connection_state=SimpleNamespace(available=True),
@@ -76,12 +101,15 @@ def test_ring_preview_uses_only_the_confirmed_unit_and_revokes_other_call(tmp_pa
             await front.async_ring_preview_offer(call_id, "sdp", "preview", send)
             send.assert_called_once_with(WebRTCAnswer("answer"))
             assert (await front.stream_source()).endswith("/outdoor-units/20/video")
-            registry.calls[call_id] = Call(call_id, "ring", "ringing", "21", "caller_frame", None, None)
+            unit, seq = ("21", 1) if replacement == "other_unit" else ("20", 2)
+            registry.calls[call_id] = Call(call_id, "ring", "ringing", unit, "caller_frame", None, None, press_seq=seq)
             front.async_write_ha_state = Mock()
             front._ring_state_changed()
             provider.async_close_session.assert_called_once_with("preview")
             messages[0](WebRTCAnswer("stale"))
             send.assert_called_once()
+            with pytest.raises(HomeAssistantError, match="Fixed camera unavailable"):
+                await front.async_ring_preview_offer(call_id, "sdp", "late", send)
         finally:
             await hass.async_stop()
 

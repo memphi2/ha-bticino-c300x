@@ -2361,6 +2361,28 @@ static void scoped_default_route(const char *test) {
     close(fd);
 }
 
+static void scoped_archive_evidence(const char *test) {
+    bool conf = strstr(test, "_conf_") != NULL;
+    const char *stream = conf ? "/outdoor-units/21/video" : "/outdoor-units/21_3/video";
+    const char *snapshot = conf ? "/api/v1/outdoor-units/21/video/snapshot" : "/api/v1/outdoor-units/21_3/video/snapshot";
+    char data[4096];
+    int fd;
+    if (!strcmp(test, "scoped_archive_changed")) {
+        fd = scoped_open(stream);
+        assert(rename("changed.xml", "doors.xml") == 0);
+        assert(rtsp_request(fd, "PLAY", stream, "") == 404);
+    } else if (!strcmp(test, "scoped_archive_learned") || !strcmp(test, "scoped_archive_conf_real")) {
+        fd = scoped_open(stream);
+        assert(calls_api_with_auth("GET", snapshot, "", data, sizeof(data), true) == 409);
+    } else {
+        fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", stream, "") == 404);
+        assert(calls_api_with_auth("GET", snapshot, "", data, sizeof(data), true) == 404);
+    }
+    close(fd);
+    assert(!atomic_load(&ondemand_invites));
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
@@ -2372,7 +2394,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "scoped_default_deny_override")) strcpy(config.video_sip_devaddr, "22");
     config.video_enabled = 1;
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
-    if (!strncmp(argv[1], "scoped_snapshot_", 16)) strcpy(config.api_token, "snapshot-test");
+    if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15))
+        strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {
         strcpy(config.video_rtsp_username, "user");
@@ -2468,6 +2491,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
+    else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);
     else if (!strncmp(argv[1], "scoped_default_", 15) || !strcmp(argv[1], "scoped_other_qualified"))

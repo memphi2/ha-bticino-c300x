@@ -100,6 +100,15 @@ const char *c300x_unit_stream_dial(const struct c300x_config *config, const stru
 {
     if (!config || !c300x_outdoor_unit_stream_supported(units, index, config->video_enabled)) return NULL;
     const struct c300x_outdoor_unit *unit = &units->items[index];
+    if (!strcmp(unit->source, "default")) {
+        char configured[C300X_UNIT_WHERE_LEN], declared[C300X_UNIT_WHERE_LEN];
+        c300x_unit_id_from_where(config->video_sip_devaddr, configured, sizeof(configured));
+        if (!strcmp(unit->id, configured)) return unit->where;
+        /* A different synthetic default must be a real conf.xml declaration. */
+        strcpy(declared, unit->id);
+        for (char *p = declared; *p; p++) if (*p == '_') *p = '#';
+        return c300x_media_devaddr_valid(declared) && declared_default(declared) ? unit->where : NULL;
+    }
     if (index != units->default_index || strcmp(unit->source, "archive") || !strchr(unit->where, '#')
         || strcmp(unit->id, unit->action_where)) return unit->where;
     const char *dial = config->video_sip_devaddr;

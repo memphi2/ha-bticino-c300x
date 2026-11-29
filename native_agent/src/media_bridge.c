@@ -22,6 +22,7 @@
 #include "media_sip.h"
 #include "media_sip_io.h"
 #include "media_sip_dialog.h"
+#include "scoped_snapshot.h"
 #include "sha256.h"
 #include "string_util.h"
 #include "time_util.h"
@@ -1813,6 +1814,17 @@ static bool ring_call_active_locked(const media_bridge_t *bridge) {
     return bridge->ring_call_active && !bridge->ring_call_stop;
 }
 
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation) {
+    unsigned char *copy = NULL;
+    pthread_mutex_lock(&g_bridge.mutex);
+    if (ring_call_active_locked(&g_bridge) && g_bridge.ring_media_active && !g_bridge.ring_stop) {
+        copy = c300x_scoped_snapshot_copy(g_bridge.ring_high_snapshot, c300x_monotonic_ms(), len);
+        if (copy) *generation = g_bridge.picture_session;
+    }
+    pthread_mutex_unlock(&g_bridge.mutex);
+    return copy;
+}
+
 static bool request_ring_answer_if_active(media_bridge_t *bridge) {
     bool active;
     long long deadline = c300x_monotonic_ms() + 2000;
@@ -2100,8 +2112,12 @@ static void ring_media_loop(
         }
 
         for (int i = 0, n; i < 32 && !remote_ended && (n = c300x_local_high_read(&high)) > 0; ++i) {
+            size_t offset;
             pthread_mutex_lock(&bridge->mutex);
             bool current = ring_call_active_locked(bridge) && !bridge->ring_stop;
+            if (current && c300x_rtp_payload_offset(high.packet, (size_t)n, &offset))
+                c300x_scoped_snapshot_feed(&bridge->ring_high_snapshot, high.packet, (size_t)n,
+                    offset, high.packet[1] & 128 ? c300x_monotonic_ms() : 0);
             pthread_mutex_unlock(&bridge->mutex);
             if (!current) break;
             high.packet[1] = (high.packet[1] & 128) | 96;
@@ -2165,6 +2181,9 @@ static void ring_media_loop(
             next_rtcp = now + 1000;
         }
     }
+    pthread_mutex_lock(&bridge->mutex);
+    c300x_scoped_snapshot_clear(&bridge->ring_high_snapshot);
+    pthread_mutex_unlock(&bridge->mutex);
     c300x_local_high_close(&high);
 }
 

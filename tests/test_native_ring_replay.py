@@ -169,7 +169,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout
-    if case.startswith("scoped_snapshot_") and shutil.which("ffmpeg"):
+    if (case.startswith("scoped_snapshot_") or case == "sip_high_ring") and shutil.which("ffmpeg"):
         frame = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", str(cwd / "snapshot.h264"), "-frames:v", "1",
              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

@@ -322,18 +322,28 @@ static void send_video(int port, int pt, unsigned char value) {
     send_video_payload(port, pt, 1, payload, sizeof(payload), value == 0xee);
 }
 
-static void send_local_high(int port, bool initial) {
-    const unsigned char key[] = {0x78, 0,2,0x67,0x91, 0,2,0x68,0x92, 0,2,0x65,0xb0};
-    const unsigned char video[] = {0x41,0xa0};
-    unsigned char sequence = initial ? 1 : 2;
-    unsigned char packet[12 + sizeof(key)] = {0x80, 0x80|96, 0, sequence, 0,0,0,sequence, 0,0,0,2};
-    size_t payload_len = initial ? sizeof(key) : sizeof(video);
-    memcpy(packet + 12, initial ? key : video, payload_len);
+/* A red 16x16 x264 frame; STAP-A carries its SPS, PPS and one IDR. */
+static const unsigned char red_idr[] = {
+    0x78, 0,21, 0x67,0x42,0xc0,0x0a,0xda,0x7b,0x01,0x10,0,0,3,0,0x10,0,0,3,0,0x28,0xf1,0x22,0x6a,
+    0,4, 0x68,0xce,0x0f,0xc8,
+    0,19, 0x65,0x88,0x84,0x3a,0x11,0x8a,0,0x02,0x18,0xf1,0xc0,0,0x40,0xf6,0x38,0,0x08,0x79,0x60,
+};
+
+static void send_local_high_packet(int port, unsigned char sequence, const unsigned char *payload, size_t payload_len) {
+    unsigned char packet[12 + sizeof(red_idr)] = {0x80, 0x80|96, 0, sequence, 0,0,0,sequence, 0,0,0,2};
+    assert(payload_len <= sizeof(red_idr));
+    memcpy(packet + 12, payload, payload_len);
     struct sockaddr_in to = {.sin_family=AF_INET, .sin_port=htons(port), .sin_addr.s_addr=htonl(INADDR_LOOPBACK)};
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
     size_t len = 12 + payload_len;
     assert(sendto(fd, packet, len, 0, (struct sockaddr *)&to, sizeof(to)) == (ssize_t)len);
     close(fd);
+}
+
+static void send_local_high(int port, bool initial) {
+    const unsigned char key[] = {0x78, 0,2,0x67,0x91, 0,2,0x68,0x92, 0,2,0x65,0xb0};
+    const unsigned char video[] = {0x41,0xa0};
+    send_local_high_packet(port, initial ? 1 : 2, initial ? key : video, initial ? sizeof(key) : sizeof(video));
 }
 
 bool __wrap_c300x_device_media_local_high(int port, bool attach) {
@@ -2176,6 +2186,10 @@ static void sip_high_outdoor(void) {
 }
 
 static void sip_high_ring(void) {
+    const char *route = "/api/v1/video/doorbell/snapshot/high";
+    char response[4096];
+    assert(calls_api_with_auth("GET", route, "", response, sizeof(response), false) == 401);
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 409);
     int fd;
     ring_starts(&fd);
     assert(atomic_load(&local_high_port) == 0);
@@ -2183,10 +2197,24 @@ static void sip_high_ring(void) {
     assert(low);
     send_video(low, 98, 0x21);
     expect_high_keyframe(fd);
+    send_local_high_packet(atomic_load(&local_high_port), 2, red_idr, sizeof(red_idr));
+    unsigned char frame[16 + sizeof(red_idr)];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 200);
+    assert(strstr(response, "Content-Type: video/h264\r\n"));
+    unsigned long generation = 0;
+    const char *header = strstr(response, "\r\nX-C300X-Video-Generation: ");
+    assert(header && sscanf(header, "\r\nX-C300X-Video-Generation: %lu", &generation) == 1 && generation);
+    const char *bytes = strstr(response, "\r\n\r\n");
+    assert(bytes && !memcmp(bytes + 4, "\0\0\0\1\x67", 5));
+    FILE *still = fopen("snapshot.h264", "wb");
+    assert(still && fwrite(bytes + 4, 1, 21 + 4 + 19 + 12, still) == 21 + 4 + 19 + 12);
+    fclose(still);
     assert(c300x_video_doorbell_call_answer(runtime->video));
     wait_ring_code(200, 1);
     station_send("BYE", 2, NULL);
     wait_high_detach();
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 409);
     close(fd);
 }
 
@@ -2556,7 +2584,8 @@ int main(int argc, char **argv) {
             ? C300X_SIP_HIGH_RING : C300X_SIP_HIGH_OUTDOOR;
     }
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
-    if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15))
+    if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
+        || !strcmp(argv[1], "sip_high_ring"))
         strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {

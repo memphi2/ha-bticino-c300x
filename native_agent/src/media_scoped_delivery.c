@@ -10,6 +10,30 @@ static bool snapshot_supported_path(const char *path) {
     return !strncmp(path, "/outdoor-units/", 15) || !strncmp(path, "/cameras/tvcc_", 14);
 }
 
+unsigned char *ring_high_snapshot_copy(media_bridge_t *b, size_t *len, unsigned long *generation) {
+    unsigned char *copy = NULL;
+    pthread_mutex_lock(&b->mutex);
+    if (b->ring_call_active && !b->ring_call_stop && b->ring_media_active && !b->ring_stop) {
+        copy = c300x_scoped_snapshot_copy(b->ring_high_snapshot, c300x_monotonic_ms(), len);
+        if (copy) *generation = b->picture_session;
+    }
+    pthread_mutex_unlock(&b->mutex);
+    return copy;
+}
+
+void ring_high_snapshot_feed_locked(media_bridge_t *b, const unsigned char *packet, size_t len) {
+    size_t offset;
+    if (c300x_rtp_payload_offset(packet, len, &offset))
+        c300x_scoped_snapshot_feed(&b->ring_high_snapshot, packet, len, offset,
+            packet[1] & 128 ? c300x_monotonic_ms() : 0);
+}
+
+void ring_high_snapshot_clear(media_bridge_t *b) {
+    pthread_mutex_lock(&b->mutex);
+    c300x_scoped_snapshot_clear(&b->ring_high_snapshot);
+    pthread_mutex_unlock(&b->mutex);
+}
+
 static bool admitted(const media_bridge_t *b, unsigned long owner, unsigned long generation) {
     return owner && b->scoped_owner == owner && b->media_generation == generation
         && !b->relay_stop && !b->sip_stop && !b->ondemand_media_stop

@@ -6,6 +6,7 @@ native_agent/test/ring_replay_test.c.
 """
 
 import hashlib
+import json
 import re
 import shutil
 import subprocess
@@ -196,5 +197,15 @@ def test_a_one_unit_station_gets_the_events_of_3_0_0(replay_binary):
     assert result.returncode == 0, result.stdout + result.stderr
     lines = [line for line in result.stdout.splitlines() if line.startswith("event ")]
     assert [line.split(" ", 2)[1] for line in lines] == SINGLE_UNIT_TYPES_3_0_0
-    digest = hashlib.sha256("".join(line + "\n" for line in lines).encode()).hexdigest()
+    bridges = [json.loads(line.split(" ", 2)[2]).get("video", {}).get("bridge", {}) for line in lines]
+    assert [bridge.get("max_clients") for bridge in bridges] == [1, 3, 3, None, None, 1]
+    assert [bridge.get("ring_preview_sharing") for bridge in bridges] == [
+        False, True, True, None, None, False,
+    ]
+    # Keep the 3.0.0 fingerprint intact except for the verified client limit.
+    legacy_lines = [
+        line.replace('"max_clients":3', '"max_clients":2', 1) if bridge.get("ring_preview_sharing") else line
+        for line, bridge in zip(lines, bridges, strict=True)
+    ]
+    digest = hashlib.sha256("".join(line + "\n" for line in legacy_lines).encode()).hexdigest()
     assert digest == SINGLE_UNIT_SHA256_3_0_0, "\n".join(lines)

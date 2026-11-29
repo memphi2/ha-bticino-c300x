@@ -263,6 +263,8 @@ Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
 there are separate **Camera quality (High)** and **Camera quality (Low)**
 settings. On **3.0.6** there is only **Camera quality**, which sets Low.
 
+![Video and audio menu in Home Assistant](../images/readme/ha-options-video-audio-en.webp)
+
 High is used when you start video manually on the station camera with
 **Camera resolution** set to **High**. Ring calls, fixed cameras and the
 Door Entry app use Low. Setting **Camera resolution** to **Low** also uses
@@ -275,6 +277,11 @@ Recommended starting values:
 | **Camera quality (High)** | 960x576 when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
 | **Camera quality (Low)** | 640x384 | 180 kbit/s | 10 fps |
 | **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
+
+See the [High settings](../images/readme/ha-options-camera-quality-high-en.webp)
+and [Low settings](../images/readme/ha-options-camera-quality-low-en.webp) on
+a test station. **Active** shows that station's saved values; **Starting
+point** shows the recommended values.
 
 **Saving changed camera quality restarts the station** (about a minute).
 Choose a time without a call, then open a new stream.

@@ -139,9 +139,11 @@ It also plays that entrance's sound. You can only listen: there is no
 microphone, and nothing you say reaches the door.
 Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
-It does not answer a call or open a lock. If the station cannot provide
-video, the camera can show its last saved picture. Opening an outdoor camera
-does not change the indoor station's camera selection.
+It does not answer a call or open a lock. Without an open view, the camera
+shows its own last saved picture wherever Home Assistant shows a camera
+picture: area and dashboard tiles, picture cards and the entity dialog. A
+camera without a saved picture of its own stays blank. Opening an outdoor
+camera does not change the indoor station's camera selection.
 
 Use **Station ring** on the indoor station to react immediately when a
 visitor rings at any outdoor entrance. Use **Floor bell** for the

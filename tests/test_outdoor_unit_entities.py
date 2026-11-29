@@ -401,7 +401,6 @@ def test_door_button_opens_its_own_unit() -> None:
 
 
 def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monkeypatch) -> None:
-    from aiohttp import web
     from homeassistant.components.camera import CameraImageView
     from homeassistant.components.http import KEY_AUTHENTICATED
     from test_stream_snapshot_store import jpeg
@@ -433,14 +432,13 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             saved = await manager.save(wanted, "own-camera", origin=MediaOrigin(unit_id="21"))
             await manager.save(jpeg((48, 32)), "other-camera", origin=MediaOrigin(unit_id="22_1"))
             await manager.save(jpeg((64, 48)), "station")
-            # HA's globally authenticated camera proxy must not serve scoped bytes.
+            # HA's own camera image path (room tiles, picture cards) serves this unit's still.
             request = type("Request", (dict,), {"query": {}})({KEY_AUTHENTICATED: True})
             proxy = CameraImageView(SimpleNamespace(get_entity=lambda _: camera))
-            with pytest.raises(web.HTTPInternalServerError):
-                await proxy.get(request, camera.entity_id)
+            assert (await proxy.get(request, camera.entity_id)).body == wanted
             await camera.async_added_to_hass()
             assert camera.extra_state_attributes["snapshot_latest"] == saved.name
-            assert f"/camera-still/{entry.entry_id}/{camera.entity_id}?" in camera.entity_picture
+            assert camera.entity_picture.startswith(f"/api/camera_proxy/{camera.entity_id}?token=")
             assert f"v={saved.name}" in camera.entity_picture
             connect.assert_called_once()
             assert connect.call_args.args[:2] == (hass, SIGNAL_SNAPSHOT_CHANGED)

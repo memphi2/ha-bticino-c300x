@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.entity_platform import EntityPlatform
 
 from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
+from custom_components.bticino_c300x.agent_contracts import Call
 from custom_components.bticino_c300x.call_registry import (
     SIGNAL_OUTDOOR_UNITS_CHANGED,
     C300XCallRegistry,
@@ -37,6 +38,54 @@ def _units(supported):
         {"id": "20", "where": "20#2", "default": True, "unit_stream_supported": supported},
         {"id": "21", "where": "21", "unit_stream_supported": True},
     ]})
+
+
+def test_ring_preview_uses_only_the_confirmed_unit_and_revokes_other_call(tmp_path):
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            entry = _entry(hass, {"station_id": "front", "agent_host": "front", "video_enabled": True}, 2)
+            entry._async_set_state(hass, ConfigEntryState.LOADED, None)
+            registry = C300XCallRegistry()
+            registry.set_units(_units(True))
+            call_id = "abcdef01-1"
+            registry.calls[call_id] = Call(call_id, "ring", "ringing", "20", "caller_frame", None, None)
+            entry.runtime_data = SimpleNamespace(
+                calls=registry, capabilities={"unit_stream": True, "ring_preview_scoped": True},
+                connection_state=SimpleNamespace(available=True),
+            )
+            front = C300XUnitCamera(entry, registry.units["20"])
+            side = C300XUnitCamera(entry, registry.units["21"])
+            front.hass = side.hass = hass
+            send = Mock()
+            messages = []
+
+            async def accept(camera, _sdp, session, deliver):
+                assert (await camera.stream_source()).endswith(f"/ring-preview/{call_id}/20")
+                assert session == "preview"
+                messages.append(deliver)
+                deliver(WebRTCAnswer("answer"))
+
+            provider = SimpleNamespace(
+                async_is_supported=lambda _url: True, async_handle_async_webrtc_offer=AsyncMock(side_effect=accept),
+                async_close_session=Mock(),
+            )
+            hass.data[DATA_WEBRTC_PROVIDERS] = [provider]
+            with pytest.raises(HomeAssistantError, match="Fixed camera unavailable"):
+                await side.async_ring_preview_offer(call_id, "sdp", "wrong", send)
+            await front.async_ring_preview_offer(call_id, "sdp", "preview", send)
+            send.assert_called_once_with(WebRTCAnswer("answer"))
+            assert (await front.stream_source()).endswith("/outdoor-units/20/video")
+            registry.calls[call_id] = Call(call_id, "ring", "ringing", "21", "caller_frame", None, None)
+            front.async_write_ha_state = Mock()
+            front._ring_state_changed()
+            provider.async_close_session.assert_called_once_with("preview")
+            messages[0](WebRTCAnswer("stale"))
+            send.assert_called_once()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
 
 
 @pytest.mark.parametrize("change", ["agent", "inventory", "disconnect", "transport", "rename_unit", "rename_named"])

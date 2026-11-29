@@ -630,6 +630,46 @@ test("an exact view echo before the station reports active keeps the existing ou
   } finally { outdoor.disconnectedCallback(); station.disconnectedCallback(); }
 });
 
+test("the ringing entrance previews independently without starting the other entrance", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?outside-ring-preview");
+  const Card = registry.get("c300x-doorbell-call-card");
+  const station = new Card(), ringing = new Card(), other = new Card();
+  const a = pinFixture(), b = pinFixture();
+  station.setConfig({mode:"auto"});
+  ringing.setConfig({entity:"camera.garten_camera"});
+  other.setConfig({entity:"camera.garage_camera"});
+  const call = {media_state:"ring_pending", media_primary_action:"answer_ring", video_owner:"ring",
+    call_id:"abcdef01-9", call_kind:"ring", call_state:"ringing", call_attribution:"pending"};
+  Object.assign(a.attrs, call);
+  Object.assign(b.attrs, call);
+  try {
+    // The outside browser must not wait for a card in the station browser.
+    ringing.hass = other.hass = b.h;
+    assert.equal(b.offers.length, 0);
+    for (const f of [a,b]) {
+      Object.assign(f.attrs, {call_unit:"21", call_attribution:"caller_frame"});
+      for (const id of ["camera.garten_camera","camera.garage_camera"]) {
+        f.h.states[id].attributes.ring_preview_call_id = call.call_id;
+      }
+    }
+    ringing.hass = other.hass = b.h;
+    await new Promise(setImmediate);
+    assert.deepEqual(b.offers.map(x=>x.offer), [{type:"bticino_c300x/ring_preview/webrtc/offer",
+      entity_id:"camera.garten_camera", call_id:call.call_id, offer:"offer"}]);
+    assert.equal(other._secondaryEl.textContent, "Idle");
+    assert.ok(!other._unitPlayer);
+    assert.equal(a.offers.length, 0);
+    station.hass = a.h;
+    await new Promise(setImmediate);
+    assert.deepEqual(a.offers.map(x=>x.offer.entity_id), [stationCamera]);
+    b.attrs.call_unit = "22";
+    ringing.hass = b.h;
+    assert.equal(ringing._unitPlayer, null);
+    assert.deepEqual(b.closed, ["camera.garten_camera"]);
+  } finally {station.disconnectedCallback(); ringing.disconnectedCallback(); other.disconnectedCallback();}
+});
+
 test("unit Play fails closed on unavailable, non-STREAM, ambiguous and stale fixed cameras", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-eligibility");

@@ -63,6 +63,8 @@ typedef struct {
     bool ring_answer_requested;
     bool ring_call_stop;
     bool ring_send_bye;
+    char ring_preview_path[72];
+    bool ring_preview_revoked;
     bool home_call_active;
     bool home_call_answered;
     bool home_call_rtp_proxy;

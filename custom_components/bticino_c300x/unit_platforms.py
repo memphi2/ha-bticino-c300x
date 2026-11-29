@@ -16,7 +16,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .agent_contracts import OutdoorUnit
 from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
-from .camera_media.ha_compat import CameraEntityFeature
+from .camera_media.ha_compat import CameraEntityFeature, WebRTCSendMessage
 from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
@@ -194,7 +194,30 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         registry = self._calls
         if registry is not None and (unit := registry.unit(self.unit_id)) is not None:
             attributes["bus_address"] = unit.where
+        call = registry.current_call if registry is not None else None
+        if call is not None and self._ring_preview_source(call.call_id):
+            attributes["ring_preview_call_id"] = call.call_id
         return attributes
+
+    def _ring_preview_source(self, call_id: str) -> str | None:
+        if (self._source_removed or not source_runtime_online(self._entry, self._runtime)
+                or self._runtime.capabilities.get("ring_preview_scoped") is not True):
+            return None
+        registry = self._calls
+        call = registry.current_call if registry is not None else None
+        if (registry is None or registry.unit(self.unit_id) is None or call is None
+                or call.call_id != call_id or call.unit != self.unit_id
+                or call.kind != "ring" or call.state != "ringing" or call.attribution != "caller_frame"):
+            return None
+        return station_source_url(self._entry, f"/ring-preview/{call_id}/{self.unit_id}")
+
+    async def async_ring_preview_offer(
+        self, call_id: str, offer: str, session_id: str, send_message: WebRTCSendMessage,
+    ) -> None:
+        """Attach without falling back to the fixed camera's on-demand source."""
+        await self._async_fixed_offer(
+            offer, session_id, send_message, lambda: self._ring_preview_source(call_id), save_still=False,
+        )
 
     def _source(self) -> str | None:
         if not source_runtime_online(self._entry, self._runtime):
@@ -207,13 +230,20 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     @property
     def supported_features(self) -> CameraEntityFeature:
-        return CameraEntityFeature.STREAM if self._live_source() else CameraEntityFeature(0)
+        call = self._calls.current_call if self._calls is not None else None
+        supported = self._live_source() or (call is not None and self._ring_preview_source(call.call_id))
+        return CameraEntityFeature.STREAM if supported else CameraEntityFeature(0)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._last_source = self._live_source()
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_AGENT_INFO_CHANGED, self._agent_info_changed))
-        self._listen_calls(self.async_write_ha_state)
+        self._listen_calls(self._ring_state_changed)
+
+    @callback
+    def _ring_state_changed(self) -> None:
+        self._close_retired_fixed_offers()
+        self.async_write_ha_state()
 
     @callback
     def _sync_source(self, entry_id: str) -> bool:
@@ -230,17 +260,22 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     @callback
     def _agent_info_changed(self, entry_id: str) -> None:
-        if self._sync_source(entry_id):
-            self.async_write_ha_state()
+        if entry_id == self._entry.entry_id:
+            self._sync_source(entry_id)
+            self._ring_state_changed()
 
     @callback
     def _inventory_changed(self, entry_id: str) -> None:
         self._sync_source(entry_id)
+        if entry_id == self._entry.entry_id:
+            self._close_retired_fixed_offers()
         super()._inventory_changed(entry_id)
 
     @callback
     def _handle_c300x_connection_state_changed(self, entry_id: str) -> None:
         self._sync_source(entry_id)
+        if entry_id == self._entry.entry_id:
+            self._close_retired_fixed_offers()
         super()._handle_c300x_connection_state_changed(entry_id)
 
     @property

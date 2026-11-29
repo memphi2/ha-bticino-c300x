@@ -1318,6 +1318,17 @@ client receives only video authenticated for its own SIP session, not
 packets from the shared relay or a previous viewer's keyframe cache.
 The scoped client releases its own session on teardown or disconnect.
 
+#### Outdoor ring preview
+
+With `capabilities.ring_preview_scoped: true`, use
+`rtsp://<agent>/ring-preview/<call_id>/<unit_id>` for a video-only preview of
+an already active unanswered ring. Admission requires the current ring and
+its confirmed caller, not a default attribution. DESCRIBE and PLAY cannot
+start another view. If the caller changes, another press invalidates that
+association, or the SIP dialog ends, the agent closes this preview. It
+does not rebind an ambiguous dialog to a different entrance. The station's
+ordinary ring stream is unchanged.
+
 #### Passive scoped snapshots
 
 Use these API-bearer authenticated GETs only when `capabilities.scoped_video_snapshot`

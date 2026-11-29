@@ -113,6 +113,8 @@ def test_async_setup_registers_frontend_services_and_websocket(
     debug_ws.async_register_debug_ws = lambda _hass: calls.append("debug-ws")
     camera = types.ModuleType("custom_components.bticino_c300x.camera")
     camera.async_register_home_call_ws = lambda _hass: calls.append("ws")
+    ring_preview_ws = types.ModuleType("custom_components.bticino_c300x.camera_media.ring_preview_ws")
+    ring_preview_ws.async_register_ring_preview_ws = lambda _hass: calls.append("ring-preview-ws")
     monkeypatch.setitem(
         sys.modules,
         "custom_components.bticino_c300x.blueprint_installer",
@@ -134,12 +136,13 @@ def test_async_setup_registers_frontend_services_and_websocket(
         debug_ws,
     )
     monkeypatch.setitem(sys.modules, "custom_components.bticino_c300x.camera", camera)
+    monkeypatch.setitem(sys.modules, ring_preview_ws.__name__, ring_preview_ws)
     hass = SimpleNamespace(data={})
 
     assert asyncio.run(integration.async_setup(hass, {})) is True
 
     assert hass.data[DOMAIN] == {}
-    assert calls == ["blueprints", "frontend", "services", "debug-ws", "ws"]
+    assert calls == ["blueprints", "frontend", "services", "debug-ws", "ws", "ring-preview-ws"]
 
 
 @pytest.mark.parametrize(

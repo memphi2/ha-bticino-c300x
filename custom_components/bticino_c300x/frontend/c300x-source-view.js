@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=551311d6fdba08ff";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=551311d6fdba08ff";
-import { mediaLocalize } from "./c300x-media-translations.js?v=551311d6fdba08ff";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=551311d6fdba08ff";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=551311d6fdba08ff";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=cce20724418d98ac";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=cce20724418d98ac";
+import { mediaLocalize } from "./c300x-media-translations.js?v=cce20724418d98ac";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=cce20724418d98ac";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=cce20724418d98ac";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -77,7 +77,8 @@ export function sourceView(card) {
     const picture = route ? card._snapshotUrl || "" : "";
     const action = unitAction(card, route);
     return {role, title: typeof card._config.name === "string" ? card._config.name : outdoor?.name || route?.title || card._label("unavailable"),
-      picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable", action};
+      picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable",
+      action, ringPreview: route?.ringPreview};
   }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
@@ -133,4 +134,10 @@ export function renderSource(card, view) {
   if (view.role === "unit") card._updateDeviceActionButtons();
   card._readinessEl.classList.toggle("hidden", true);
   card._cardMedia?.configure();
+  const preview = view.ringPreview;
+  const key = preview && JSON.stringify(preview);
+  if (key && !card._unitPlayer && card._lastUnitRingPreview !== key) {
+    card._lastUnitRingPreview = key;
+    void startUnitPlayer(card, preview);
+  }
 }

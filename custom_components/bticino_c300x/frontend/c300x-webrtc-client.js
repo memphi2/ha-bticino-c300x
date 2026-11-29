@@ -1,16 +1,17 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=551311d6fdba08ff";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=cce20724418d98ac";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=551311d6fdba08ff";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=cce20724418d98ac";
 
 export class C300XWebrtcClient {
   constructor({
-    getHass, getEntityId, isHomeCallMode, onClosed, onTrack, getPlayback, onPlaybackBlocked,
+    getHass, getEntityId, isHomeCallMode, onClosed, onTrack, getPlayback, onPlaybackBlocked, ringPreviewCallId,
   }) {
     this._getHass = getHass;
     this._getEntityId = getEntityId;
     this._isHomeCallMode = isHomeCallMode;
+    this._ringPreviewCallId = ringPreviewCallId;
     this._onClosed = onClosed;
     this._onTrack = onTrack;
     this._getPlayback = getPlayback || null;
@@ -286,6 +287,7 @@ export class C300XWebrtcClient {
             type: this._webrtcOfferCommand(),
             entity_id: this._getEntityId(),
             offer,
+            ...(this._ringPreviewCallId ? {call_id: this._ringPreviewCallId} : {}),
           },
           { resubscribe: false },
         )
@@ -448,6 +450,7 @@ export class C300XWebrtcClient {
   }
 
   _webrtcOfferCommand() {
+    if (this._ringPreviewCallId) return "bticino_c300x/ring_preview/webrtc/offer";
     return this._isHomeCallMode()
       ? "bticino_c300x/home_call/webrtc/offer"
       : "camera/webrtc/offer";

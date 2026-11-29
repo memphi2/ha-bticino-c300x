@@ -363,6 +363,11 @@ At most 1,000 images or 128 MiB per station are kept; the oldest go first.
 When an image fails, **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
 
+The station card and the card for the identified entrance can both show
+the incoming call, even in separate browsers. The entrance preview is
+video-only until you answer. It stops if the call ends or the station
+reports a different caller. Other entrance cards do not start playback.
+
 ## Recording a Ring
 
 The card does not record. Use the **BTicino Ring capture** blueprint:

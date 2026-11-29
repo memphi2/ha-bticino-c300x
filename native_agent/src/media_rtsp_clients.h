@@ -20,6 +20,7 @@ typedef struct {
     bool played;
     bool parked;
     bool source_bound;
+    bool ring_preview;
     bool transport_tcp;
     bool audio_enabled;
     bool recorder;
@@ -141,6 +142,7 @@ static inline bool c300x_rtsp_client_slots_compatible(
 static inline size_t c300x_rtsp_client_slots_send_targets(
     const rtsp_client_slot_t *slots,
     bool audio,
+    bool ring_video,
     rtsp_send_target_t *targets,
     size_t targets_len
 ) {
@@ -151,7 +153,7 @@ static inline size_t c300x_rtsp_client_slots_send_targets(
         if (!slot->active || slot->source_bound || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL) {
             continue;
         }
-        if (audio && !slot->audio_enabled) {
+        if ((audio && !slot->audio_enabled) || (slot->ring_preview && !ring_video)) {
             continue;
         }
         /* Retain the socket while the caller still holds the ownership lock.

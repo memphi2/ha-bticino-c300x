@@ -29,7 +29,10 @@ static void scoped_call_state(struct c300x_call_hub *hub)
 {
     if (!hub || !hub->video || !*hub->video) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
-    c300x_media_scoped_call_state(call != NULL, call && !call->view);
+    int confirmed = call && call->state == C300X_CALL_RINGING && call->press_seq == 1
+        && c300x_calls_confirmed_ring(&hub->calls, call->id, call->unit);
+    c300x_media_scoped_call_state(call != NULL, call && !call->view,
+                                 confirmed ? call->id : NULL, confirmed ? call->unit : NULL);
 }
 
 static void hub_emit(void *context, const char *type, const char *data)

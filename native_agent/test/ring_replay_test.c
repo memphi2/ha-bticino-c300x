@@ -782,7 +782,7 @@ static int calls_api(const char *method, const char *path, const char *body, cha
 /* Two units ring within a second (frames of a three-unit installation):
  * the station has one ring session, so there is one call; each caller
  * frame names the unit of that call, the last one counts. */
-static void two_units(void) {
+static void two_units(bool scoped_preview) {
     char data[4096], id[32], path[96];
     int preview;
     ring_starts(&preview);
@@ -793,6 +793,29 @@ static void two_units(void) {
     assert(strstr(data, "\"press_seq\":1"));
     assert(strstr(data, "\"unit\":\"21\"") && strstr(data, "\"attribution\":\"caller_frame\""));
     sscanf(strstr(data, "\"call_id\":\"") + 11, "%31[^\"]", id);
+    if (scoped_preview) {
+        snprintf(path, sizeof(path), "/ring-preview/%s/22", id);
+        int wrong = rtsp_open();
+        assert(rtsp_request(wrong, "DESCRIBE", path, "") == 404);
+        close(wrong);
+        snprintf(path, sizeof(path), "/ring-preview/%s/21", id);
+        int matching = rtsp_open();
+        assert(rtsp_play(matching, path) == 200);
+        bus("*8*1#1#4#21*11##");
+        bus("*8*9#1#4*22##");
+        wait_event("call.caller_identified", 2, NULL, 0);
+        wait_clients(1);
+        assert(rtsp_request(matching, "GET_PARAMETER", path, "") <= 0);
+        close(matching);
+        snprintf(path, sizeof(path), "/ring-preview/%s/22", id);
+        int ambiguous = rtsp_open();
+        assert(rtsp_request(ambiguous, "DESCRIBE", path, "") == 404);
+        close(ambiguous);
+        station_send("CANCEL", 1, NULL);
+        wait_ring_code(200, 1);
+        close(preview);
+        return;
+    }
     bus("*8*1#1#4#21*11##");
     bus("*8*9#1#4*22##");
     wait_event("call.caller_identified", 2, data, sizeof(data));
@@ -2067,7 +2090,7 @@ static void scoped_failed_play(const char *reason) {
         char byte;
         assert(recv(fd, &byte, 1, 0) == 0);
     } else {
-        if (!strcmp(reason, "scoped_busy")) c300x_media_scoped_call_state(true, false);
+        if (!strcmp(reason, "scoped_busy")) c300x_media_scoped_call_state(true, false, NULL, NULL);
         int code = rtsp_request(fd, "PLAY", path, "");
         /* Rollback of an established dialog can close the socket before the response. */
         assert(code == 503 || (code == -1 && atomic_load(&withhold_video)));
@@ -2462,7 +2485,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
-    else if (strcmp(argv[1], "two_units") == 0) two_units();
+    else if (strcmp(argv[1], "two_units") == 0) two_units(false);
+    else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
     else if (strcmp(argv[1], "lifecycle_station_answer_station_hangup") == 0) lifecycle_station_answer_station_hangup();

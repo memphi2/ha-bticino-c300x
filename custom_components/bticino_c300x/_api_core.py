@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any, cast
 
 from aiohttp import ClientError, ClientSession
@@ -154,6 +155,12 @@ class _C300XApiCore:
         *,
         max_bytes: int | None = None,
     ) -> tuple[bytes, str]:
+        content, _, headers = await self._request_media(method, path, extra_headers, max_bytes=max_bytes)
+        return content, headers.get("Content-Type", "application/octet-stream").partition(";")[0]
+
+    async def _request_media(
+        self, method: str, path: str, extra_headers: dict[str, str] | None = None, *, max_bytes: int | None = None,
+    ) -> tuple[bytes, int, Mapping[str, str]]:
         media_limit = (
             _MAX_MEDIA_RESPONSE_BYTES
             if max_bytes is None else min(max_bytes, _MAX_MEDIA_RESPONSE_BYTES)
@@ -185,17 +192,13 @@ class _C300XApiCore:
                         _decode_text(content, response.charset),
                         path,
                     )
-                content_type = response.headers.get(
-                    "Content-Type",
-                    "application/octet-stream",
-                )
+                return content, response.status, response.headers
         except TimeoutError as err:
             raise C300XAgentApiConnectionError(
                 "device-agent request timed out"
             ) from err
         except ClientError as err:
             raise C300XAgentApiConnectionError(str(err)) from err
-        return content, content_type.split(";", 1)[0]
 
     def _auth_headers(self, extra_headers: dict[str, str] | None) -> dict[str, str]:
         """Return the bearer auth headers merged with any caller headers."""

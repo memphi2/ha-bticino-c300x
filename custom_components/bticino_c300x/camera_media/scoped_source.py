@@ -3,28 +3,38 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from asyncio import Task
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.camera.webrtc import CameraWebRTCProvider, WebRTCMessage
+from homeassistant.components.camera.webrtc import (
+    DATA_WEBRTC_PROVIDERS,
+    CameraWebRTCProvider,
+    WebRTCAnswer,
+    WebRTCMessage,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from webrtc_models import RTCIceCandidateInit
 
+from ..config_snapshots import snapshot_options
 from ..media_history_scoped import Scope
 from ..scoped_camera_stills import (
     async_scoped_camera_image,
     scoped_camera_image_metadata,
 )
-from ..snapshots import SIGNAL_SNAPSHOT_CHANGED
+from ..scoped_media_index import MediaOrigin
+from ..snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .ha_compat import (
     WebRTCError,
     WebRTCSendMessage,
     async_get_supported_webrtc_provider,
 )
 from .ha_stream import ManagedStreamCamera
+from .scoped_snapshot import async_capture_scoped_snapshot
 
 if TYPE_CHECKING:
     from homeassistant.components.stream import Stream
@@ -46,7 +56,10 @@ def source_runtime_online(entry: BticinoC300XConfigEntry, runtime: BticinoC300XR
 class _Offer:
     provider: CameraWebRTCProvider | None = None
     ready: bool = False
+    answered: bool = False
+    accepted: bool = False
     candidates: list[RTCIceCandidateInit] = field(default_factory=list)
+    snapshot: Task[None] | None = None
 
 
 class ScopedSourceCamera(ManagedStreamCamera):
@@ -109,6 +122,9 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 if isinstance(message, WebRTCError):
                     self.close_webrtc_session(session_id)
                 send_message(message)
+                if isinstance(message, WebRTCAnswer) and message.answer and not offer.answered:
+                    offer.answered = True
+                    self._schedule_still(offer, current)
 
         completed = False
         try:
@@ -126,6 +142,9 @@ class ScopedSourceCamera(ManagedStreamCamera):
                         break
                     await provider.async_on_webrtc_candidate(session_id, candidate)
                 offer.candidates.clear()
+                if current():
+                    offer.accepted = True
+                    self._schedule_still(offer, current)
             completed = True
         finally:
             if not completed or not current():
@@ -134,6 +153,37 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 # A provider may have registered the session after close, while awaiting its offer.
                 if offer.provider is not None:
                     offer.provider.async_close_session(session_id)
+
+    @callback
+    def _schedule_still(self, offer: _Offer, offer_current: Callable[[], bool]) -> None:
+        if not offer.accepted or not offer.answered or offer.snapshot is not None:
+            return
+        entry, scope, provider = self._still_entry, self._still_scope, offer.provider
+        runtime = getattr(entry, "runtime_data", None)
+        manager = get_snapshots(self.hass, entry.entry_id)
+        if runtime is None or provider is None or manager is None or manager.entry is not entry:
+            return
+        api = runtime.api
+        origin = MediaOrigin(**{scope.key: scope.value})
+        if origin.fields() is None:
+            return
+
+        def current() -> bool:
+            return (
+                offer_current() and offer.provider is provider
+                and any(active is provider for active in self.hass.data.get(DATA_WEBRTC_PROVIDERS, ()))
+                and source_runtime_online(entry, runtime)
+                and runtime.api is api
+                and runtime.capabilities.get("scoped_video_snapshot") is True
+                and get_snapshots(self.hass, entry.entry_id) is manager
+                and not manager.closed and manager.enabled and not manager.capture.blocked
+            )
+
+        if current():
+            offer.snapshot = entry.async_create_background_task(
+                self.hass, async_capture_scoped_snapshot(manager, api, origin, snapshot_options(entry), current),
+                f"scoped_snapshot_{entry.entry_id}", eager_start=False,
+            )
 
     async def async_on_webrtc_candidate(self, session_id: str, candidate: RTCIceCandidateInit) -> None:
         if (offer := self._fixed_offers.get(session_id)) is None or self._live_source() is None:
@@ -145,7 +195,11 @@ class ScopedSourceCamera(ManagedStreamCamera):
 
     @callback
     def close_webrtc_session(self, session_id: str) -> None:
-        if (offer := self._fixed_offers.pop(session_id, None)) is not None and offer.provider is not None:
+        if (offer := self._fixed_offers.pop(session_id, None)) is None:
+            return
+        if offer.snapshot is not None:
+            offer.snapshot.cancel()
+        if offer.provider is not None:
             offer.provider.async_close_session(session_id)
 
     @callback

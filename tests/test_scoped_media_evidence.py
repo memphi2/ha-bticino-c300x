@@ -107,3 +107,32 @@ def test_station_poster_and_latest_alias_exclude_child_after_restart_without_ind
         await restored.async_shutdown()
 
     asyncio.run(run())
+
+
+def test_lost_scoped_offer_during_index_write_does_not_publish_or_remove_existing_image(tmp_path):
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        hass.config.media_dirs = {"local": str(tmp_path / "media")}
+        manager = StreamSnapshots(hass, SimpleNamespace(entry_id="one", data={}, options={}))
+        manager.notify = lambda: None
+        data = jpeg()
+        existing = await manager.save(data, "prior", origin=index.MediaOrigin(source_id="tvcc_23"))
+        records = manager.scoped_index.records()
+        current = True
+        save = manager.scoped_index.store.async_save
+
+        async def retire_after_write(value):
+            nonlocal current
+            await save(value)
+            current = False
+
+        manager.scoped_index.store.async_save = retire_after_write
+        with pytest.raises(ValueError, match="owner changed"):
+            await manager.save(data, "new", origin=index.MediaOrigin(unit_id="21"), is_current=lambda: current)
+        assert manager.scoped_index.records() == records
+        assert await manager.scoped_index.store.async_load() == records
+        assert list(manager.store.root.glob("*.jpg")) == [manager.store.root / existing.name]
+        assert manager.preview is None
+        await manager.async_shutdown()
+
+    asyncio.run(run())

@@ -132,6 +132,7 @@ class _FakeSession:
         response_body: bytes | None = None,
         content_type: str = "application/json",
         response_content_length: object = _CONTENT_LENGTH_AUTO,
+        response_headers: dict[str, str] | None = None,
     ) -> None:
         self.requests: list[dict[str, object]] = []
         self._response_text = response_text
@@ -139,16 +140,19 @@ class _FakeSession:
         self._response_body = response_body
         self._content_type = content_type
         self._response_content_length = response_content_length
+        self._response_headers = response_headers or {}
 
     def request(self, *args: object, **kwargs: object) -> _FakeResponse:
         self.requests.append({"args": args, "kwargs": kwargs})
-        return _FakeResponse(
+        response = _FakeResponse(
             status=self._response_status,
             text=self._response_text,
             body=self._response_body,
             content_type=self._content_type,
             content_length=self._response_content_length,
         )
+        response.headers.update(self._response_headers)
+        return response
 
 
 class _QueuedSession:
@@ -195,6 +199,48 @@ def test_snapshot_endpoint_rejects_oversized_response(content_length) -> None:
     api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
     with pytest.raises(C300XAgentApiResponseError, match="too large"):
         asyncio.run(api.async_doorbell_snapshot(688, 480))
+
+
+@pytest.mark.parametrize(("fields", "path"), [
+    ({"unit_id": "20_2"}, "/outdoor-units/20_2/video/snapshot"),
+    ({"source_id": "tvcc_41_2"}, "/cameras/tvcc_41_2/video/snapshot"),
+])
+def test_scoped_video_snapshot_uses_exact_authenticated_read_only_path(fields, path):
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+
+    session = _FakeSession(
+        response_body=b"idr", content_type="video/h264",
+        response_headers={"X-C300X-Video-Generation": "18446744073709551615"},
+    )
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
+    assert asyncio.run(api.async_scoped_video_snapshot(MediaOrigin(**fields))) == (b"idr", 2**64 - 1)
+    request, = session.requests
+    assert request["args"] == ("GET", f"http://agent.local:8080/api/v1{path}")
+    assert request["kwargs"]["headers"]["Authorization"] == "Bearer agent-token"
+    assert request["kwargs"]["allow_redirects"] is False
+
+
+@pytest.mark.parametrize(("status", "content_type", "generation", "body"), [
+    (200, "video/h264", "", b"idr"),
+    (200, "video/h264", "-7", b"idr"),
+    (200, "video/h264", "0", b"idr"),
+    (200, "video/h264", "18446744073709551616", b"idr"),
+    (200, "video/h264", "7", b""),
+    (200, "video/h264", "7", b"x" * (256 * 1024 + 1)),
+    (200, "image/jpeg", "7", b"idr"),
+    (206, "video/h264", "7", b"idr"),
+])
+def test_scoped_video_snapshot_rejects_untrusted_success(status, content_type, generation, body):
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+
+    session = _FakeSession(
+        response_status=status, response_body=body, content_type=content_type,
+        response_headers={"X-C300X-Video-Generation": generation}, response_content_length=None,
+    )
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
+    with pytest.raises(C300XAgentApiResponseError):
+        asyncio.run(api.async_scoped_video_snapshot(MediaOrigin(source_id="tvcc_41")))
+    assert len(session.requests) == 1
 
 
 def test_build_agent_base_url_defaults_to_http() -> None:

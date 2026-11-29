@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -94,14 +95,22 @@ class ScopedMediaIndex:
             records.append(record)
         self._records = sorted(records, key=lambda r: r["at"], reverse=True)
 
-    async def add(self, kind: str, at: float, origin: MediaOrigin, identity: dict[str, Any]) -> None:
+    async def add(
+        self, kind: str, at: float, origin: MediaOrigin, identity: dict[str, Any], *,
+        is_current: Callable[[], bool] | None = None,
+    ) -> None:
         fields = origin.fields()
         if fields is None or (record := _record({"kind": kind, "at": at, **fields, "identity": identity})) is None:
             raise ValueError("Invalid scoped media association")
         if any(item["kind"] == kind and item["identity"]["name"] == identity["name"] for item in self._records):
             raise ValueError("Cannot rebind an existing scoped artifact")
         records = sorted([record, *self._records], key=lambda r: r["at"], reverse=True)[:MAX_SCOPED_RECORDS]
+        if is_current is not None and not is_current():
+            raise ValueError("Scoped media owner is no longer current")
         await self.store.async_save(records)
+        if is_current is not None and not is_current():
+            await self.store.async_save(self._records)
+            raise ValueError("Scoped media owner changed during index write")
         self._records = records
 
     def records(self) -> list[dict[str, Any]]:

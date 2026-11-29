@@ -891,7 +891,7 @@
       },
       "camera_quality_high": {
         "title": "Camera quality (High)",
-        "description": "For the station camera when opened manually with High selected.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For the station camera when opened manually with High selected.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "For doorbell video, fixed outdoor cameras and the Door Entry app.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -921,7 +921,7 @@
       },
       "camera_quality": {
         "title": "Camera quality",
-        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\nActive: {running}. Saving changes restarts the station.",
+        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station.",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",

@@ -891,7 +891,7 @@
       },
       "camera_quality_high": {
         "title": "Calidad de la cámara (High)",
-        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Para el vídeo del timbre, las cámaras exteriores fijas y la aplicación Door Entry.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -921,7 +921,7 @@
       },
       "camera_quality": {
         "title": "Calidad de la cámara",
-        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
+        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación.",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",

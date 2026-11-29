@@ -891,7 +891,7 @@
       },
       "camera_quality_high": {
         "title": "Qualità della telecamera (High)",
-        "description": "Per la telecamera della stazione avviata manualmente con High selezionato.\n\n**Imstazione consigliata:** {recommended}\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Per la telecamera della stazione avviata manualmente con High selezionato.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -907,7 +907,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per il video del campanello, le telecamere esterne fisse e l’app Door Entry.\n\n**Imstazione consigliata:** {recommended}\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Per il video del campanello, le telecamere esterne fisse e l’app Door Entry.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -921,7 +921,7 @@
       },
       "camera_quality": {
         "title": "Qualità della telecamera",
-        "description": "Regola il flusso principale di questo dispositivo.\n\n**Impostazione consigliata:** {recommended}\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
+        "description": "Regola il flusso principale di questo dispositivo.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione.",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",

@@ -1,16 +1,8 @@
-#define _LARGEFILE64_SOURCE 1
 #include "station_inventory.h"
 
-#include <errno.h>
-#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
-#include <unistd.h>
 
 #include "archive_xml.h"
 #include "http_util.h"
@@ -138,46 +130,6 @@ static void end(void *ctx, const char *tag)
     (void)tag;
     if (s->depth == 2 || s->depth == 3) s->objects[s->depth - 2].kind = NULL;
     s->depth--;
-}
-
-#ifdef __arm__
-typedef struct stat64 file_stat;
-static int fd_stat(int fd, file_stat *st) { return (int)syscall(SYS_fstat64, fd, st); }
-#else
-typedef struct stat file_stat;
-static int fd_stat(int fd, file_stat *st) { return fstat(fd, st); }
-#endif
-
-char *c300x_station_verified_text(const char *path, size_t limit, size_t *length, const char **state)
-{
-    file_stat st, after;
-    char *xml = NULL;
-    *state = "unreadable";
-    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
-    if (fd < 0) { if (errno == ENOENT) *state = "missing"; return NULL; }
-    if (fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto done;
-    if ((unsigned long long)st.st_size > limit) { *state = "too_large"; goto done; }
-    size_t size = (size_t)st.st_size, used = 0;
-    xml = malloc(size + 1);
-    if (!xml) goto done;
-    while (used < size) {
-        ssize_t n = read(fd, xml + used, size - used);
-        if (n < 0 && errno == EINTR) continue;
-        if (n <= 0) break;
-        used += (size_t)n;
-    }
-    xml[used] = 0;
-    if (used == size && !fd_stat(fd, &after) && st.st_size == after.st_size &&
-            st.st_ctim.tv_sec == after.st_ctim.tv_sec && st.st_ctim.tv_nsec == after.st_ctim.tv_nsec) {
-        *length = size;
-        *state = "ok";
-    } else {
-        free(xml);
-        xml = NULL;
-    }
-done:
-    close(fd);
-    return xml;
 }
 
 static const char *read_inventory(struct inventory *s)

@@ -25,6 +25,9 @@ WRAPPED = (
 CASES = {
     "scoped_unknown": 0,
     "scoped_default_alias": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
+    **{f"scoped_archive_{kind}": 0 for kind in (
+        "comment", "cdata", "nested", "malformed", "nul", "changed", "learned", "conf_comment", "conf_real",
+    )},
     **{f"scoped_default_deny_{why}": 0 for why in (
         "sibling", "duplicate", "camera", "override", "seen", "conf", "missing", "partial", "overflow",
     )},
@@ -116,6 +119,28 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
+    if case.startswith("scoped_archive_"):
+        kind = case.removeprefix("scoped_archive_")
+        row = '<ist where="1#3" descr="Gate > path"/>'
+        commented = f"<!--{row}-->"
+        wrap = '<archive><obj cid="10050" dev="2">{}</obj></archive>'
+        replacement = {"cdata": f"<![CDATA[{row}]]>", "nested": f"<wrapper>{row}</wrapper>"}
+        archive = wrap.format(row if kind in {"changed", "malformed", "nul"} else replacement.get(kind, commented))
+        if kind == "malformed":
+            archive += "<trailing"
+        if kind == "nul":
+            archive += "\0junk"
+        (cwd / "doors.xml").write_text(archive)
+        (cwd / "changed.xml").write_text(wrap.format(commented))
+        if kind == "learned":
+            (cwd / "outdoor-units-seen").write_text("21_3 21#3\n")
+        if kind.startswith("conf_"):
+            default = "<p_default><dev>2</dev><address>1</address></p_default>"
+            if kind == "conf_comment":
+                default = f"<!--{default}-->"
+            (cwd / "station.xml").write_text(
+                f"<configuratore><setup><vdes><communication>{default}</communication></vdes></setup></configuratore>"
+            )
     if case.startswith("scoped_default_") or case == "scoped_other_qualified":
         default = "<p_default><dev>2</dev><address>0</address></p_default>"
         conf = f"<configuratore><setup><vdes><communication>{default}</communication></vdes></setup></configuratore>"

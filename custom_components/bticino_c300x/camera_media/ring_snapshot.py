@@ -70,6 +70,8 @@ async def async_ring_snapshot(
                 return None
             return cast(bytes, await manager.disk_job(scoped_jpeg, frame, options.size, _stamp(options)))
     except C300XAgentApiConnectionError as err:
+        if (err.http_status, err.agent_state) == (409, "ring_high_snapshot_unattributed"):
+            raise RingSnapshotChanged from err
         if (err.http_status, err.agent_state) == (409, "ring_high_snapshot_unavailable"):
             return None
         raise

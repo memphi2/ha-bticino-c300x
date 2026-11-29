@@ -31,7 +31,8 @@ static void scoped_call_state(struct c300x_call_hub *hub)
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
     int confirmed = call && call->state == C300X_CALL_RINGING && call->press_seq == 1
         && c300x_calls_confirmed_ring(&hub->calls, call->id, call->unit);
-    c300x_media_scoped_call_state(call != NULL, call && !call->view,
+    bool ring = call && !call->view;
+    c300x_media_scoped_call_state(call != NULL, ring ? call->id : NULL, ring ? call->press_seq : 0,
                                  confirmed ? call->id : NULL, confirmed ? call->unit : NULL);
 }
 

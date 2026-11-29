@@ -30,12 +30,14 @@ bool c300x_media_bridge_start(const struct c300x_config *config, struct c300x_vi
 }
 
 /* This bridge has no source-bound RTSP client to revoke. */
-void c300x_media_scoped_call_state(bool busy, bool ring, const char *preview_id, const char *preview_unit)
+void c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int press,
+                                  const char *preview_id, const char *preview_unit)
 {
     (void)preview_id;
     (void)preview_unit;
     (void)busy;
-    (void)ring;
+    (void)ring_id;
+    (void)press;
 }
 
 void c300x_media_scoped_view_seen(const char *where)
@@ -54,10 +56,11 @@ unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, 
     return NULL;
 }
 
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation)
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed)
 {
     (void)len;
     (void)generation;
+    *unattributed = false;
     return NULL;
 }
 

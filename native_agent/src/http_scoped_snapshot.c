@@ -31,9 +31,12 @@ static void ring_snapshot(int fd, const struct c300x_config *config)
     }
     size_t size;
     unsigned long generation;
-    unsigned char *body = c300x_media_ring_high_snapshot(&size, &generation);
+    bool unattributed;
+    unsigned char *body = c300x_media_ring_high_snapshot(&size, &generation, &unattributed);
     if (body) send_snapshot(fd, body, size, generation);
-    else c300x_http_send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"ring_high_snapshot_unavailable\"}\n");
+    else c300x_http_send_json(fd, 409, "Conflict", unattributed
+        ? "{\"ok\":false,\"error\":\"ring_high_snapshot_unattributed\"}\n"
+        : "{\"ok\":false,\"error\":\"ring_high_snapshot_unavailable\"}\n");
 }
 
 int c300x_http_scoped_snapshot(int fd, const struct c300x_config *config, const struct request *request)

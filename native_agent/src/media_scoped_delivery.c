@@ -4,16 +4,33 @@
 #include "scoped_snapshot.h"
 #include "time_util.h"
 #include <errno.h>
+#include <stdio.h>
 #include <string.h>
 
 static bool snapshot_supported_path(const char *path) {
     return !strncmp(path, "/outdoor-units/", 15) || !strncmp(path, "/cameras/tvcc_", 14);
 }
 
-unsigned char *ring_high_snapshot_copy(media_bridge_t *b, size_t *len, unsigned long *generation) {
+void ring_high_call_state_locked(media_bridge_t *b, const char *id, unsigned int press) {
+    const char *next = id ? id : "";
+    if (b->ring_call_active && !b->ring_high_snapshot_revoked
+        && (press > 1 || (b->ring_high_call_id[0]
+            && (strcmp(b->ring_high_call_id, next) || b->ring_high_press != press)))) {
+        /* High RTP has no press identity. A fresh IDR from this dialog cannot prove a new entrance. */
+        b->ring_high_snapshot_revoked = true;
+        c300x_scoped_snapshot_clear(&b->ring_high_snapshot);
+    }
+    snprintf(b->ring_high_call_id, sizeof(b->ring_high_call_id), "%s", next);
+    b->ring_high_press = press;
+}
+
+unsigned char *ring_high_snapshot_copy(media_bridge_t *b, size_t *len, unsigned long *generation,
+                                       bool *unattributed) {
     unsigned char *copy = NULL;
     pthread_mutex_lock(&b->mutex);
-    if (b->ring_call_active && !b->ring_call_stop && b->ring_media_active && !b->ring_stop) {
+    *unattributed = b->ring_high_press > 1 || b->ring_high_snapshot_revoked;
+    if (b->ring_call_active && !b->ring_call_stop && b->ring_media_active && !b->ring_stop
+        && b->ring_high_press == 1 && !*unattributed) {
         copy = c300x_scoped_snapshot_copy(b->ring_high_snapshot, c300x_monotonic_ms(), len);
         if (copy) *generation = b->picture_session;
     }
@@ -23,7 +40,8 @@ unsigned char *ring_high_snapshot_copy(media_bridge_t *b, size_t *len, unsigned 
 
 void ring_high_snapshot_feed_locked(media_bridge_t *b, const unsigned char *packet, size_t len) {
     size_t offset;
-    if (c300x_rtp_payload_offset(packet, len, &offset))
+    if (b->ring_high_press == 1 && !b->ring_high_snapshot_revoked
+        && c300x_rtp_payload_offset(packet, len, &offset))
         c300x_scoped_snapshot_feed(&b->ring_high_snapshot, packet, len, offset,
             packet[1] & 128 ? c300x_monotonic_ms() : 0);
 }

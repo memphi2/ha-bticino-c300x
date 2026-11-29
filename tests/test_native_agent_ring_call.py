@@ -836,7 +836,11 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     assert "#define RTSP_CLIENT_DRAIN_POLL_MS 50" in media_bridge
     assert "#define RTSP_TEARDOWN_CLOSE_WAIT_SECONDS 3" in media_bridge
     assert "rtsp_client_count_locked(bridge)" in rtsp_drain_body
-    assert "shutdown_all_rtsp_clients_locked(bridge);" in rtsp_drain_body
+    assert "c300x_rtsp_shutdown_except_retiring(bridge);" in rtsp_drain_body
+    preview = (ROOT / "native_agent/src/media_ring_preview.h").read_text()
+    drain = preview[preview.index("static inline void c300x_rtsp_shutdown_except_retiring") :]
+    assert "c300x_rtsp_writer_retired(slot->writer)" in drain
+    assert "if (!retiring) shutdown(fd, SHUT_RDWR);" in drain
     assert "shutdown_rtsp_clients_after_drain(&g_bridge);" in stop_ring_call_body
     assert "shutdown_rtsp_clients_after_drain(&g_bridge);" in stop_media_body
     assert "shutdown_all_rtsp_clients_locked(&g_bridge);" not in stop_media_body

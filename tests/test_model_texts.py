@@ -55,6 +55,20 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    "config/error/setup_video_quality_changed",
+    "config/error/setup_video_quality_failed",
+    "config/step/user_video_quality/data/use_recommended_high",
+    "config/step/user_video_quality/data/use_recommended_low",
+    "config/step/user_video_quality/description",
+    "config/step/user_video_quality/title",
+    "options/step/sip_video_high/data/outdoor_high",
+    "options/step/sip_video_high/data/ring_high",
+    "options/step/sip_video_high/data_description/outdoor_high",
+    "options/step/sip_video_high/data_description/ring_high",
+    "options/step/sip_video_high/description",
+    "options/step/sip_video_high/title",
+    "options/step/video_audio/menu_option_descriptions/sip_video_high",
+    "options/step/video_audio/menu_options/sip_video_high",
     "options/step/video_audio/description",
     "options/step/video_audio/menu_option_descriptions/init",
     "options/step/camera_quality_low/data_description/size",
@@ -381,6 +395,8 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    "issues/device_user_required/fix_flow/error/device_not_registered",
+    "options/error/camera_quality_restart_pending",
     "options/step/camera_quality/description",
     "selector/device_activation_flow_action/options/add",
     "selector/device_activation_flow_action/options/edit",
@@ -556,11 +572,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "e61e5c521a5b2a84e4dbe292382be392e17d08eb3237a5cec20675552db1f7a7",
-    "en": "e61e5c521a5b2a84e4dbe292382be392e17d08eb3237a5cec20675552db1f7a7",
-    "de": "2eb2a43e59f66c7440c7a90acce76c3406b3257eefdf0719b37e32ecb85a3277",
-    "it": "cdc7e7eaeb3b33e6c7e5a02131f7276cde046ac86403c024a3db301494d8792d",
-    "fr": "7ab8ea6e4466b8cc9385046edad98a6e2f8f80ff9636b99a05c0b225a0642bbe",
+    "base": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
+    "en": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
+    "de": "1bfbde91aef9a432e57daad35b752404a650a35f1e491d1cb53c59eead5c6273",
+    "it": "e049c7d1c72aa515fc1594b722215e97d89883d1a3ce5ecba1d28beaebb818a1",
+    "fr": "4ffb8e0702ef9b62e99beed612ad985c52481023bf511fef77400b91ed014a6e",
 }
 
 

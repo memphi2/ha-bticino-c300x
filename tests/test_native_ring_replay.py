@@ -55,6 +55,7 @@ CASES = {
     "call_id_lengths": 0, "pending_unit_video": 1, "boot_id_at_start": 0,
     "capture_answer_checks_press": 0,
     "capture_without_caller_frame": 0,
+    "ring_preview_teardown_after_cancel": 0,
     "pending_unit_repeat_press": 0,
     "display_answer_without_preview": 0, "app_answer_end_frame_first": 0,
     "display_answer_end_lost_call": 0, "answer_before_caller": 0,

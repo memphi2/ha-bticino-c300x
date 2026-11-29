@@ -8,8 +8,8 @@
   browsers. Other entrance cards stay idle.
 - On supported C300X units with firmware 1.7.19 or 2.0.2, choose High
   live video for rings or outdoor views. The indoor station can save a
-  High still during a ring. Outdoor cameras keep their own source for
-  saved images.
+  High still during a ring. Outdoor snapshots use the same feed as live
+  video and keep its aspect ratio.
 - See the aspect ratio for each camera resolution. Choose native 5:3
   High or Low sizes where offered. Setup offers suggested settings
   without changing saved values unless you select them. Saving in the

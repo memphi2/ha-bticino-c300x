@@ -96,7 +96,7 @@ def test_visitor_guide_says_where_each_snapshot_is_saved():
     assert "**Doorbell camera** on the indoor station" in guide
     assert "**Camera** on an outdoor unit" in guide
     assert "With High enabled for rings" in guide
-    assert "Enabling High for outdoor live video does not change its saved image source" in guide
+    assert "same feed as its live view" in guide
 
 
 def ice_rows():

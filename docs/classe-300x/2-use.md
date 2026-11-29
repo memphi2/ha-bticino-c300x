@@ -338,9 +338,12 @@ leave no image. The JPEG is saved in Home Assistant, not on the station.
 
 Saved stills appear on the camera itself, not in a separate **Last Visitor**
 image entity. The idle **Doorbell camera** shows the station's latest saved
-preview. A fixed entrance or named camera shows a still only when it was
-verified for that exact camera. When no matching image exists, there is no
-saved preview rather than a picture from another camera.
+preview. With **Save images** enabled, an open fixed-entrance or TVCC
+WebRTC view can save a still when a complete frame is available from
+that source. It never starts a separate stream to take the picture.
+An unanswered ring does not create a fixed-camera still; its snapshot
+belongs to the station archive. A fixed camera never substitutes a
+picture from another camera.
 
 The card's photo and clip history is limited to the camera it can identify.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.

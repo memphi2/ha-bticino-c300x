@@ -223,8 +223,13 @@ async def _async_capture_to_output(
         # Automation context for this ring, not provenance of the shared RTSP
         # pixels. Never put these values in the per-camera artifact index.
         call = registry.call(call_id) if registry is not None else None
-        metadata["call_id"] = call_id
-        metadata["unit_id"] = call.unit if call is not None else None
+        press_seq = current.press_seq if current is not None else None
+        bound = (call is not None and current is not None and press_seq is not None
+                 and call.press_seq == press_seq and call.attribution == "caller_frame"
+                 and (current.attribution != "caller_frame" or current.unit == call.unit))
+        metadata["call_id"] = call_id if bound else None
+        metadata["unit_id"] = call.unit if bound and call is not None else None
+        metadata["press_seq"] = press_seq if bound else None
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)

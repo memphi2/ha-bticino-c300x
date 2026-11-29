@@ -9,10 +9,11 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
+from .._api_calls import valid_call_id, valid_press_seq, valid_unit_id
 from ..exceptions import service_validation_error
 from ..ring_ai import async_run_wyoming_ring_analysis
 from ..ring_decision import async_evaluate_ring_analysis, async_mark_ring_capture_used
-from .device_actions import DeviceActionsUseCase
+from .common import raise_agent_command_failed
 
 
 class RingAnalysisUseCase:
@@ -74,17 +75,22 @@ class RingAnalysisUseCase:
         if entry is None:
             raise service_validation_error("entry_id_required")
         capture_entry_id = getattr(decision, "capture_entry_id", None)
-        if capture_entry_id and capture_entry_id != entry.entry_id:
+        if capture_entry_id != entry.entry_id:
             raise HomeAssistantError("C300X ring capture belongs to another device")
         # The door of the unit that rang, never of a unit that rings later.
-        call_id = getattr(decision, "capture_call_id", None)
-        rang = getattr(decision, "capture_unit_id", None)
-        if rang and unit_id and rang != unit_id:
+        call_id = valid_call_id(getattr(decision, "capture_call_id", None))
+        rang = valid_unit_id(getattr(decision, "capture_unit_id", None))
+        press = valid_press_seq(getattr(decision, "capture_press_seq", None))
+        if (getattr(decision, "capture_mode", None) != "ring" or call_id is None or rang is None
+                or press is None or press >= 2**31):
+            raise HomeAssistantError("C300X ring capture has no confirmed doorbell press")
+        if unit_id and rang != unit_id:
             raise HomeAssistantError("C300X ring capture belongs to another outdoor unit")
         if not await async_mark_ring_capture_used(
             self._hass,
             getattr(decision, "capture_id", None),
         ):
             return
-        # With the call id the agent opens only while that call is the unit's.
-        await DeviceActionsUseCase(self._hass, entry).unlock(rang or unit_id or "current", call_id)
+        await raise_agent_command_failed(
+            entry.runtime_data.api.async_unlock_recorded_ring(rang, call_id, press), entry=entry,
+        )

@@ -294,6 +294,14 @@ class _ApiMediaMixin(_C300XApiCore):
         ))
         return _ok_response(data)
 
+    async def async_unlock_recorded_ring(self, unit: str, call_id: str, press_seq: int) -> dict[str, Any]:
+        """Unlock only the same confirmed physical press as the recording."""
+        data = await self._request_json(
+            "POST", f"/api/v1/outdoor-units/{quote(unit, safe='')}/actions/unlock-recorded-ring",
+            json_data={"call_id": call_id, "press_seq": press_seq},
+        )
+        return _ok_response(data)
+
     async def async_capture_doorbell_call(self) -> dict[str, Any]:
         """Request a native doorbell ring-call capture."""
 

@@ -797,18 +797,21 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
 
     async def _evaluate(_hass: Any, **kwargs: Any) -> Any:
         calls.append(("evaluate", kwargs))
-        return types.SimpleNamespace(matched=True)
+        return types.SimpleNamespace(
+            matched=True, capture_entry_id=_FakeEntry.entry_id,
+            capture_mode="ring", capture_call_id="00000001-1", capture_unit_id="21", capture_press_seq=1,
+        )
 
-    async def _unlock(*args: Any, **kwargs: Any) -> None:
+    async def _unlock(*args: Any, **kwargs: Any) -> dict[str, bool]:
         calls.append(("unlock", {"args": args, **kwargs}))
+        return {"ok": True}
 
     monkeypatch.setattr(ring_analysis_use_cases, "async_run_wyoming_ring_analysis", _wyoming)
     monkeypatch.setattr(ring_analysis_use_cases, "async_mark_ring_capture_used", AsyncMock(return_value=True))
     monkeypatch.setattr(ring_analysis_use_cases, "async_evaluate_ring_analysis", _evaluate)
-    monkeypatch.setattr(device_action_use_cases, "async_unlock_door", _unlock)
 
     async def _run() -> None:
-        entry = _FakeEntry(_FakeRuntimeData(api=_FakeApi()))
+        entry = _FakeEntry(_FakeRuntimeData(api=types.SimpleNamespace(async_unlock_recorded_ring=_unlock)))
         hass = _FakeHass([entry])
 
         await async_setup_services(hass)  # type: ignore[arg-type]
@@ -862,8 +865,7 @@ def test_analysis_services_call_helpers(monkeypatch) -> None:  # noqa: ANN001
         },
     )
     assert calls[2][0] == "unlock"
-    # Without a unit target the agent opens the calling unit.
-    assert calls[2][1]["args"][2:] == ("current", None)
+    assert calls[2][1]["args"] == ("21", "00000001-1", 1)
 
 
 def test_evaluate_ring_analysis_does_not_unlock_without_match(monkeypatch) -> None:  # noqa: ANN001
@@ -962,12 +964,43 @@ def test_evaluate_ring_analysis_resolves_entry_only_after_match(monkeypatch) -> 
     ]
 
 
+@pytest.mark.parametrize("invalid", ["missing_call", "missing_unit", "missing_press", "on_demand", "foreign_entry"])
+def test_unbound_ring_capture_cannot_reserve_or_unlock(monkeypatch, invalid):
+    fields = {"matched": True, "capture_id": "capture-1", "capture_entry_id": "one", "capture_mode": "ring",
+              "capture_call_id": "00000001-1", "capture_unit_id": "21", "capture_press_seq": 1}
+    key, value = {
+        "missing_call": ("capture_call_id", None),
+        "missing_unit": ("capture_unit_id", None),
+        "missing_press": ("capture_press_seq", None),
+        "on_demand": ("capture_mode", "on_demand"),
+        "foreign_entry": ("capture_entry_id", "two"),
+    }[invalid]
+    fields[key] = value
+    reserve = AsyncMock(return_value=True)
+    legacy = AsyncMock()
+    guarded = AsyncMock()
+    entry = _FakeEntry(_FakeRuntimeData(api=types.SimpleNamespace(async_unlock_recorded_ring=guarded)), entry_id="one")
+    monkeypatch.setattr(ring_analysis_use_cases, "async_evaluate_ring_analysis", AsyncMock(
+        return_value=types.SimpleNamespace(**fields)))
+    monkeypatch.setattr(ring_analysis_use_cases, "async_mark_ring_capture_used", reserve)
+    monkeypatch.setattr(device_action_use_cases, "async_unlock_door", legacy)
+    with pytest.raises(HomeAssistantError):
+        asyncio.run(ring_analysis_use_cases.RingAnalysisUseCase(_FakeHass([entry])).evaluate(
+            unlock_on_match=True, unlock_entry=entry))
+    reserve.assert_not_awaited()
+    legacy.assert_not_awaited()
+    guarded.assert_not_awaited()
+
+
 def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> None:  # noqa: ANN001
     calls: list[tuple[str, dict[str, Any]]] = []
 
     async def _evaluate(_hass: Any, **kwargs: Any) -> Any:
         calls.append(("evaluate", kwargs))
-        return types.SimpleNamespace(matched=True, capture_id="capture-1")
+        return types.SimpleNamespace(
+            matched=True, capture_id="capture-1", capture_entry_id="one", capture_mode="ring",
+            capture_call_id="00000001-1", capture_unit_id="21", capture_press_seq=2,
+        )
 
     async def _unlock(*args: Any, **kwargs: Any) -> None:
         calls.append(("unlock", {"args": args, **kwargs}))
@@ -981,7 +1014,9 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
     monkeypatch.setattr(ring_analysis_use_cases, "async_mark_ring_capture_used", _mark)
 
     async def _run() -> None:
-        entry = _FakeEntry(_FakeRuntimeData(api=_FakeApi()))
+        api = _FakeApi()
+        api.async_unlock_recorded_ring = _unlock
+        entry = _FakeEntry(_FakeRuntimeData(api=api), entry_id="one")
         hass = _FakeHass([entry])
 
         await async_setup_services(hass)  # type: ignore[arg-type]
@@ -1010,7 +1045,7 @@ def test_evaluate_ring_analysis_reserves_capture_before_unlock(monkeypatch) -> N
         },
     )
     assert calls[1] == ("mark", {"capture_id": "capture-1"})
-    assert calls[2][0] == "unlock"
+    assert calls[2] == ("unlock", {"args": ("21", "00000001-1", 2)})
 
 
 def test_evaluate_ring_analysis_does_not_consume_capture_when_entry_is_missing(

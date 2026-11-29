@@ -624,14 +624,14 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
         const struct c300x_call *call = listed[index];
         if (!c300x_appendf(out, out_len, &used,
                 "%s{\"call_id\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"unit\":%s,\"attribution\":\"%s\","
-                "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s}",
+                "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s,\"press_seq\":%u}",
                 index > 0 ? "," : "", call->id, call->view ? "view" : "ring", state_name(call->state),
                 unit_json(call, unit, sizeof(unit)), call->attribution,
                 call->answered_by ? "\"" : "null", call->answered_by ? call->answered_by : "",
                 call->answered_by ? "\"" : "",
                 call->end_reason ? "\"" : "null", call->end_reason ? call->end_reason : "",
                 call->end_reason ? "\"" : "", now - call->started_ms,
-                c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false")) {
+                c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false", call->press_seq)) {
             return 0;
         }
     }

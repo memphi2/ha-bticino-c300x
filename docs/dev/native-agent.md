@@ -299,7 +299,7 @@ refreshes are one-shot and shared.
 
 ## Optional 960x576 High Video
 
-**Configure > Camera quality** offers an opt-in **960x576** high stream only for
+**Configure > Video and audio > Camera quality (High)** offers **960x576** only for
 the exact verified media executables of firmware **1.7.19** and **2.0.2**. The
 **688x480** and **704x576** choices keep their stock behaviour. Firmware 3.0.x
 and its low-stream path are unchanged. User view:

@@ -378,7 +378,7 @@ Every outdoor unit, also the only one:
 | Entity | Key | Notes |
 | --- | --- | --- |
 | `event` | `doorbell` | device class `doorbell`, event type `ring`; attributes `call_id`, `unit`, `unit_name`, `attribution`, `camera_entity_id` (the media camera). |
-| `camera` | `camera` | Fixed to this unit, with its own last visitor image. When `capabilities.unit_stream` is true the default unit gets a fixed camera even in a one-unit inventory. Live video also requires `unit_stream_supported: true` for that unit. |
+| `camera` | `camera` | Fixed to this unit; previews only a still verified for this camera. When `capabilities.unit_stream` is true the default unit gets a fixed camera even in a one-unit inventory. Live video also requires `unit_stream_supported: true` for that unit. |
 | `button` | `door` | Unlocks this unit (`outdoor-units/{unit_id}/actions/unlock`); attributes `lock_address` (the unit's `lock_where`) and `lock_name` (the name of the lock activation whose `unit` is this unit, else the name the agent reports for that address, else the unit's name), the same for every unit. The entity takes that lock name unless it is missing or the unit's own name; such a lock activation gets no station button. |
 | `event` | `door_event` | Event type `opened` on this unit's `door_unlock.started` (the agent names the unit of the lock address); attribute `call_id` while the unit has a call. |
 | `sensor` | `call` | `idle`, `ringing`, `answered`, `viewing`; attribute `call_id`. |

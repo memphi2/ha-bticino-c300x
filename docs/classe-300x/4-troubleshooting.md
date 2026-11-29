@@ -34,7 +34,7 @@ readiness again.
 ## Stream Shows No Picture
 
 1. **Door station video and audio** is on under **Configure > Video and
-   audio**.
+   audio > Live video and sound**.
 2. Media readiness is Ready, or Warning about forwarding only.
 3. No other viewer or recording uses the camera. Press **Stop doorbell
    video** on the device page, then try again.
@@ -72,8 +72,9 @@ station's call routing. The integration leaves it alone; report it.
 ## Sound Is Too Quiet or Too Loud
 
 Change **Door level** and **Fine adjustment (dB)** under **Configure > Video
-and audio** ([details](2-use.md#door-level-and-fine-adjustment)). For clearer
-sound set **Audio codec** to **PCMU**.
+and audio > Live video and sound**
+([details](2-use.md#door-level-and-fine-adjustment)). For clearer sound set
+**Audio codec** to **PCMU**.
 
 If the station restarts during a PCMU stream, set **Audio codec** back to
 **Speex** and report it.
@@ -82,13 +83,13 @@ If the station restarts during a PCMU stream, set **Audio codec** back to
 
 | Problem | Try |
 | --- | --- |
-| Blurry or blocky | Raise the bit rate under **Configure > Camera quality**. |
+| Blurry or blocky | Under **Configure > Video and audio**, raise the bit rate for the [stream in use](2-use.md#camera-quality). |
 | Grey blocks or stalls | Lower the bit rate. |
 | Jerky | Raise the frame rate. |
-| Top and bottom cut off | Choose 704x576. |
+| Top and bottom cut off on High | Try 704x576 in **Camera quality (High)**. |
 | 960x576 not offered | It needs the exact media program of `1.7.19` or `2.0.2`. Do not force it. |
 | No change after saving | The station must restart first. Wait, then open a new stream. |
-| Visitor image squeezed or with bars | Set **Visitor Snapshot** to 800 x 480 or 400 x 240. Old images stay as they are. |
+| Visitor image squeezed or with bars | Under **Configure > Video and audio > Visitor Snapshot**, try 800 x 480 or 400 x 240. Old images stay as they are. |
 
 ## Home Call Looks Connected Too Early
 

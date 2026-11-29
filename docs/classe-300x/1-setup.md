@@ -84,8 +84,13 @@ stay, and the station does not restart.
 
 ## Choose Options
 
-Setup now walks through the settings. Later you find them under
-**Configure** on the integration. Good choices for the start:
+Setup walks through the settings. To change media settings later, open
+**Configure > Video and audio** on the integration. **Live video and sound**
+contains the connection and sound settings; **Visitor Snapshot** sets up
+saved images. See [Camera quality](2-use.md#camera-quality) for the firmware
+choices. **Back** returns to the main Configure menu.
+
+Good choices for the start:
 
 | Setting | Choose |
 | --- | --- |
@@ -105,8 +110,6 @@ station-reported default entrance and its camera path when available.
 Start there. Ring once at each entrance and use other devices normally,
 then choose **Read inventory again**. Not all equipment appears from bus
 activity; you do not need to create a door for the default entrance.
-
-<img src="../images/readme/ha-options-video-audio-en.webp" alt="Video and audio settings with video on, access set up on the station, door level and the recommended connection paths" width="320">
 
 **Firmware `1.7.x` and `2.0.2`:** when setup installed the agent, its last
 dialog says that the station restarts once. As soon as no call or stream is

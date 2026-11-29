@@ -520,16 +520,18 @@ With more than one station, target the station or one of its entities.
 
 ## Stream Settings
 
-**Configure > Camera quality** sets picture size, bit rate and frame rate of the
-station's video stream. The settings are stored on the station, not in Home
-Assistant, and the form shows the saved values and the ones the device
-currently runs with. **Saving reboots the station** (allow about a minute);
-choose a time without a call or recording, then open a new stream.
+Under **Configure > Video and audio**, **Camera quality (High)** and
+**Camera quality (Low)** set the streams independently on dual-stream
+firmware. On Low-only firmware the form is **Camera quality**. Picture size,
+bit rate and frame rate are stored on the station; the form shows both the
+saved and running values. **Saving a change reboots the station** (allow
+about a minute); choose a time without a call or recording.
 
 
 | Firmware | Stream | Sizes | Bit rate | Frame rate |
 | --- | --- | --- | --- | --- |
-| 1.7.x, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
+| 1.7.19, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
+| 1.7.19, 2.0.2 | Low | 400x288 (factory), 640x384 | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
 | 3.0.6 | Low | 320x240 to 720x576, including the 5:3 sizes 480x288, 640x384 and 720x432 (factory 400x288) | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
 | Classe 100X 1.5.8 | Low | 352x288 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
 
@@ -543,9 +545,9 @@ unless you deliberately test another one
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
 
-The **Camera resolution** select picks the high (688x480 from the factory,
-default) or low (400x288) stream from the next stream on. Firmware 3.0.x and
-the Classe 100X always use the low stream and have no such select.
+The **Camera resolution** select picks High or Low for the next manual stream
+on the station camera. Ring calls, fixed cameras and the Door Entry app use
+Low regardless. Firmware 3.0.x and the Classe 100X have no such select.
 
 ## 960x576
 
@@ -566,19 +568,20 @@ detail.
 
 ## Snapshot Size
 
-Snapshots read the 800x480 display, not the stream, so 960x576 does not make
-them larger. When you change the stream size, tick **Use recommended snapshot
-size (800×480)** to keep the display proportions for future snapshots, or
-leave it unticked to keep your size. See [Automatic Images](#automatic-images).
+Station snapshots read the 800x480 display, so 960x576 does not make them
+larger. When offered, tick **Use recommended snapshot size (800×480)** to
+keep the display proportions for future station snapshots, or leave it
+unticked to keep your size. See [Automatic Images](#automatic-images).
 
 ## Automatic Images
 
-The device switch **Save images** (on by default) saves one image on every ring
-and every video stream started through HA, also with every dashboard closed.
-The agent reads the station's 800x480 display picture; HA encodes and stores
-the JPEG, and no image files are written to the C300X.
+The device switch **Save images** (on by default) enables still capture on
+ring and video sessions, even with every dashboard closed. The station
+preview comes from the station display. A still for a fixed entrance or
+named camera needs a verified source; a station preview is not evidence of
+one. Home Assistant stores the JPEGs; no image files are written to the station.
 
-**Configure > Visitor Snapshot** (offered while video is on):
+**Configure > Video and audio > Visitor Snapshot** (offered while video is on):
 
 | Setting | Default | Notes |
 | --- | --- | --- |
@@ -588,15 +591,17 @@ the JPEG, and no image files are written to the C300X.
 | Write date and time into the image | On | Drawn in the lower right corner. The card adds no second stamp. |
 
 
-The agent resizes the full frame without cropping; HA does not resize it again.
-A saved size such as 688x480 stays as it is; select 800x480 for the display
-proportions in future images. Existing images are never resized.
+For the station preview the agent resizes the full display frame without
+cropping. A selected size such as 688x480 stays as it is; select 800x480
+for the display proportions in future station previews. Existing images are
+never resized.
 
 Images are kept per device in `c300x/snapshots/<device-directory>/` under the HA
 media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at most
-**1,000 images or 128 MiB per device**, oldest removed first. The latest image
-is the preview of the camera entity and the card: a saved image, not live
-video, and absent until the first capture.
+**1,000 images or 128 MiB per device**, oldest removed first. The idle station
+camera and card use the latest station preview. A fixed or named camera's
+preview is the latest still verified for that camera, never a fallback to the
+station image. These are saved images, not live video.
 
 Turning **Save images** off stops new images and hides snapshots in the card,
 including the history. Clips and clip automations are not affected; existing

@@ -65,8 +65,10 @@ Home Assistant creates no entities for these.
   picture. The percentages are the station's day values. In the dark the
   station switches to its night values; the sliders then show the nearest
   10 % step.
-- **Configure > Camera quality** sets the low stream. **Saving restarts the
-  station.**
+- **Configure > Video and audio > Camera quality** sets Low, the only
+  stream. This is the stream for manual video, ring calls, fixed cameras
+  and the Door Entry app. Start with **640x480 at 800 kbit/s and 12 fps**.
+  **Saving changed quality settings restarts the station.**
 
 | Picture size | Bit rate | Frame rate |
 | --- | --- | --- |
@@ -80,9 +82,10 @@ level does not unmute the station or play a test tone. Both controls need
 the [activated display pages](3-display.md#activate-the-display-pages).
 
 **Door level** (Stock, +3, +6, +9, +12 dB) and **Fine adjustment (dB)**
-(-10 to +10) under **Configure > Video and audio** set the door sound in the
-live view, in calls and in recordings. On the Classe 100X the agent adds both
-in software; calls in the BTicino app are not affected.
+(-10 to +10) under **Configure > Video and audio > Live video and sound**
+set the door sound in the live view, in calls and in recordings. On the
+Classe 100X the agent adds both in software; calls in the BTicino app are
+not affected.
 
 ## Notifications
 

@@ -119,5 +119,3 @@ def test_confirmed_presses_survive_reload_but_legacy_unit_labels_are_not_evidenc
         assert restored.items()[0]["unit"] is None
 
     asyncio.run(run())
-
-

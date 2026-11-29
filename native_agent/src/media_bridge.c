@@ -369,10 +369,12 @@ unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, 
     return scoped_snapshot_copy(&g_bridge, path, where, dial, len, generation);
 }
 
-void c300x_media_scoped_call_state(bool busy, bool ring, const char *preview_id, const char *preview_unit) {
+void c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int press,
+                                  const char *preview_id, const char *preview_unit) {
     pthread_mutex_lock(&g_bridge.mutex);
     g_bridge.scoped_call_busy = busy;
-    if (ring) revoke_scoped_locked(&g_bridge);
+    if (ring_id) revoke_scoped_locked(&g_bridge);
+    ring_high_call_state_locked(&g_bridge, ring_id, press);
     c300x_ring_preview_publish(&g_bridge, preview_id, preview_unit);
     pthread_mutex_unlock(&g_bridge.mutex);
 }
@@ -1813,8 +1815,8 @@ static bool ring_call_active_locked(const media_bridge_t *bridge) {
     return bridge->ring_call_active && !bridge->ring_call_stop;
 }
 
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation) {
-    return ring_high_snapshot_copy(&g_bridge, len, generation);
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed) {
+    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed);
 }
 
 static bool request_ring_answer_if_active(media_bridge_t *bridge) {
@@ -2242,6 +2244,7 @@ static void handle_ring_invite(
     bridge->ring_target_video_port = c300x_media_sip_parse_sdp_media_port(invite, "\r\nm=video ", 9078);
     bridge->picture_session++;
     bridge->ring_call_active = true;
+    bridge->ring_high_snapshot_revoked = bridge->ring_high_press > 1;
     c300x_ring_preview_publish(bridge, NULL, NULL);
     bridge->ring_preview_revoked = false;
     revoke_scoped_locked(bridge);

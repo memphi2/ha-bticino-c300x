@@ -2293,6 +2293,15 @@ static void sip_high_ring(void) {
     FILE *still = fopen("snapshot.h264", "wb");
     assert(still && fwrite(bytes + 4, 1, 21 + 4 + 19 + 12, still) == 21 + 4 + 19 + 12);
     fclose(still);
+    atomic_fetch_add(&clock_offset, 1500);
+    bus("*8*1#1#4#22*11##");
+    wait_event("doorbell.pressed", 2, response, sizeof(response));
+    assert(strstr(response, "\"press_seq\":2"));
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 409);
+    assert(strstr(response, "ring_high_snapshot_unattributed"));
+    send_local_high_packet(atomic_load(&local_high_port), 3, red_idr, sizeof(red_idr));
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 409);
     assert(c300x_video_doorbell_call_answer(runtime->video));
     wait_ring_code(200, 1);
     station_send("BYE", 2, NULL);
@@ -2334,7 +2343,7 @@ static void scoped_failed_play(const char *reason) {
         char byte;
         assert(recv(fd, &byte, 1, 0) == 0);
     } else {
-        if (!strcmp(reason, "scoped_busy")) c300x_media_scoped_call_state(true, false, NULL, NULL);
+        if (!strcmp(reason, "scoped_busy")) c300x_media_scoped_call_state(true, NULL, 0, NULL, NULL);
         int code = rtsp_request(fd, "PLAY", path, "");
         /* Rollback of an established dialog can close the socket before the response. */
         assert(code == 503 || (code == -1 && atomic_load(&withhold_video)));

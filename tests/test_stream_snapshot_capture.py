@@ -137,6 +137,25 @@ def test_ring_high_snapshot_follows_the_same_live_generation(tmp_path, monkeypat
     asyncio.run(run())
 
 
+def test_unattributed_high_ring_never_falls_back_to_the_shared_framebuffer(tmp_path, monkeypatch):
+    async def run():
+        manager = setup(tmp_path, monkeypatch)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "sip_video_high": True}
+        api.async_ring_high_snapshot = AsyncMock(side_effect=C300XAgentApiConnectionError(
+            "unattributed", http_status=409, agent_state="ring_high_snapshot_unattributed",
+        ))
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        assert manager.latest is None
+        assert manager.capture.last_failure is None
+        api.async_ring_high_snapshot.assert_awaited_once()
+        api.async_doorbell_snapshot.assert_not_awaited()
+        manager.close()
+
+    asyncio.run(run())
+
+
 def test_capture_time_is_written_into_the_image_only_when_asked():
     plain = capture.framebuffer_jpeg(bmp(), "image/bmp")
     stamped = capture.framebuffer_jpeg(bmp(), "image/bmp", "2026-11-15 14:32:07")

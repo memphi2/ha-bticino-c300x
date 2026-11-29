@@ -2,6 +2,7 @@
 #define C300X_MEDIA_BRIDGE_STATE_H
 
 #include <pthread.h>
+#include "call_table.h"
 #include "media_rtsp_clients.h"
 #include "media_unit.h"
 #include "media_sip.h"
@@ -59,6 +60,9 @@ typedef struct {
     bool ring_call_active;
     bool ring_media_active;
     struct c300x_scoped_snapshot *ring_high_snapshot;
+    char ring_high_call_id[C300X_CALL_ID_LEN];
+    unsigned int ring_high_press;
+    bool ring_high_snapshot_revoked;
     bool ring_audio_active;
     bool ring_answered;
     bool ring_answer_requested;
@@ -177,7 +181,9 @@ void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
 void scoped_video_candidate(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                             unsigned char *packet, int len, bool local_high, bool output);
 void revoke_scoped_locked(media_bridge_t *bridge);
-unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation);
+unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation,
+                                       bool *unattributed);
+void ring_high_call_state_locked(media_bridge_t *bridge, const char *call_id, unsigned int press);
 void ring_high_snapshot_feed_locked(media_bridge_t *bridge, const unsigned char *packet, size_t len);
 void ring_high_snapshot_clear(media_bridge_t *bridge);
 unsigned char *scoped_snapshot_copy(media_bridge_t *bridge, const char *path, const char *where, const char *dial,

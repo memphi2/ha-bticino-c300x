@@ -176,18 +176,24 @@ def test_outdoor_still_preserves_native_aspect_without_upscaling():
     assert Image.open(BytesIO(scoped_jpeg(stock, (800, 480), None))).size == (400, 288)
     wide = _h264(640, 384)
     assert Image.open(BytesIO(scoped_jpeg(wide, (800, 480), None))).size == (640, 384)
-    # A dark frame is not itself a blank frame.
-    assert scoped_jpeg(_h264(400, 288, (12, 12, 12)), (800, 480), None)
+
+
+def test_outdoor_still_accepts_a_valid_completely_dark_frame():
+    from custom_components.bticino_c300x.camera_media.scoped_snapshot import scoped_jpeg
+
+    jpeg = scoped_jpeg(_h264(400, 288, (0, 0, 0)), (800, 480), None)
+    with Image.open(BytesIO(jpeg)) as image:
+        assert image.size == (400, 288)
+        assert image.convert("L").getextrema() == (0, 0)
 
 
 @pytest.mark.parametrize("final_generation", [7, 8])
-def test_empty_first_and_delayed_frame_do_not_replace_the_outdoor_still(monkeypatch, final_generation):
+def test_invalid_first_and_delayed_frame_do_not_replace_the_outdoor_still(monkeypatch, final_generation):
     from custom_components.bticino_c300x.camera_media import scoped_snapshot
     from custom_components.bticino_c300x.config_snapshots import SnapshotOptions
 
-    black = _h264(400, 288, (0, 0, 0))
     good = _h264(400, 288)
-    read = AsyncMock(side_effect=[(black, 7), (good, 7), (black, 7), (good, final_generation)])
+    read = AsyncMock(side_effect=[(b"broken", 7), (good, 7), (b"broken", 7), (good, final_generation)])
     wait = AsyncMock()
     monkeypatch.setattr(scoped_snapshot, "asyncio", SimpleNamespace(sleep=wait, timeout=asyncio.timeout))
 

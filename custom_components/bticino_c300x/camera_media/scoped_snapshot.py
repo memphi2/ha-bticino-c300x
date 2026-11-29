@@ -76,9 +76,6 @@ def scoped_jpeg(content: bytes, size: tuple[int, int], stamp: str | None) -> byt
             raise ValueError("Invalid H.264 snapshot frame")
         to_image: Callable[[], Image.Image] = frame.to_image
         image = to_image()
-        luma = image.convert("L").resize((32, 32), Image.Resampling.BOX).histogram()
-        if sum(luma[:6]) >= 1020:
-            raise ValueError("Blank video snapshot")
         image.thumbnail(size, Image.Resampling.LANCZOS)
         image.info.clear()
         if stamp is not None:

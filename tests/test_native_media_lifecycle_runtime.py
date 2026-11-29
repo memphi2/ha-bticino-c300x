@@ -21,7 +21,8 @@ def media_binaries(request, tmp_path_factory):
         "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711", "device_detect", "device_file_sync", "file_io",
         "root_mount", "media_gop_cache", "media_unit", "station_archive", "archive_xml",
         "media_default_route", "station_inventory", "station_inventory_schema",
-        "media_scoped", "media_scoped_setup", "media_scoped_delivery", "outdoor_units", "camera_catalog", "firmware_version",
+        "media_scoped", "media_scoped_setup", "media_scoped_delivery", "scoped_snapshot",
+        "outdoor_units", "camera_catalog", "firmware_version",
     ]
     for name, dependencies in (
         ("media_lifecycle", sources),

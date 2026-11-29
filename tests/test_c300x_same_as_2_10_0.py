@@ -382,6 +382,9 @@ ROUTES_ADDED = frozenset({
     # Separate Low settings on dual-stream firmware and read-only equipment inventory.
     "/api/v1/maintenance/camera-quality/low",
     "/api/v1/station/inventory",
+    # Optional High video for SIP rings and outdoor views, and passive ring stills.
+    "/api/v1/maintenance/sip-video-high",
+    "/api/v1/video/doorbell/snapshot/high",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -443,6 +446,7 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         # The fixture has no physical GPIO input. All baseline flags still match exactly.
         assert capabilities.pop("floor_bell") is False
         assert capabilities.pop("unit_stream") is capabilities["doorbell_video"]["supported"]
+        assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
         capabilities["call_events"] = False
     assert hashlib.sha256(

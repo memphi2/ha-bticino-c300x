@@ -800,7 +800,12 @@ static void two_units(bool scoped_preview) {
         close(wrong);
         snprintf(path, sizeof(path), "/ring-preview/%s/21", id);
         int matching = rtsp_open();
-        assert(rtsp_play(matching, path) == 200);
+        assert(rtsp_request(matching, "DESCRIBE", path, "") == 200);
+        char track[120], aggregate[120];
+        snprintf(track, sizeof(track), "%s/streamid=1", path);
+        snprintf(aggregate, sizeof(aggregate), "%s/", path);
+        assert(rtsp_request(matching, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        assert(rtsp_request(matching, "PLAY", aggregate, "") == 200);
         bus("*8*1#1#4#21*11##");
         bus("*8*9#1#4*22##");
         wait_event("call.caller_identified", 2, NULL, 0);

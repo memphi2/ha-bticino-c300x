@@ -139,17 +139,11 @@ class C300XStairLightButton(_StairLightStateButton):
         super().__init__(entry, "stair_light")
 
     def _stair_light_address(self) -> str | None:
+        """The user's address, else the one the agent reports it switches without one."""
         if address := user_stair_light_address(self._entry):
             return address
-        runtime = self._entry.runtime_data
-        capability = runtime.capabilities.get("stair_light")
-        if isinstance(capability, dict) and (address := bus_stair_light_address(capability.get("default_address"))):
-            return address
-        activations = getattr(runtime, "activations", {})
-        for item in activations.get("items", []):
-            if item.get("type") == "stair_light" and item.get("source") == "station":
-                return bus_stair_light_address(item.get("address"))
-        return None
+        capability = self._entry.runtime_data.capabilities.get("stair_light")
+        return bus_stair_light_address(capability.get("default_address")) if isinstance(capability, dict) else None
 
     async def async_press(self) -> None:
         """Activate the staircase light."""

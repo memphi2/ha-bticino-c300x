@@ -370,6 +370,12 @@ Important top-level fields:
   its padding, for example `344642`; empty where the station has none (C100X)
 - `device.firmware`: `<ver_webserver>` from the same XML file. A configured
   firmware value is only a fallback if the XML version cannot be read.
+- `capabilities.stair_light.default_address`: where the stair light is
+  switched when a request names no address, resolved as
+  `POST /api/v1/stair-light/actions/activate` resolves it: the configured
+  `device.stairLightDefaultAddress`, else the station's own address from
+  `conf.xml`; empty when there is neither. Home Assistant shows the light's
+  estimated state at this address.
 - `capabilities`. `touch_tone`, `display_alerts`, `display_bridge` and
   both `ringer.mute` and `ringer.volume` are reported on every C300X; on the C100X only once
   the display adapter was confirmed in its trial boot (see

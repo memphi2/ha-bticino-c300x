@@ -652,6 +652,22 @@ def test_the_station_has_one_stair_light_button() -> None:
     assert activations(alone) == {"station_stair_light": "mdi:lightbulb-on"}
 
 
+def test_the_stair_light_button_tracks_the_address_the_agent_switches() -> None:
+    # The agent reports where it switches the light without an address: its
+    # configured default, else the station's own. A discovered item is no source.
+    def address(options: dict[str, Any], reported: str) -> str | None:
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": reported}})
+        runtime.activations = {"items": [{"id": "station_stair_light", "type": "stair_light",  # type: ignore[attr-defined]
+                                          "address": "13", "source": "station"}]}
+        return C300XStairLightButton(_FakeEntry(options=options, runtime_data=runtime))._stair_light_address()
+
+    manual = {CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+              CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "01", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "02"}
+    assert address({}, "11") == "11"
+    assert address(manual, "11") == "12"
+    assert address({}, "") is None
+
+
 def test_activation_discovery_ignores_agent_failures() -> None:
     async def _run() -> None:
         for error in (

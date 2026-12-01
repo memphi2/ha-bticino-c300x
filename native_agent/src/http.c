@@ -5124,6 +5124,8 @@ static void api_capabilities(
     int activations_count = runtime != NULL ? c300x_activations_count(&activations) : 0;
     const struct c300x_device_profile profile = c300x_device_profile();
     char board[C300X_DEVICE_BOARD_LEN], article[C300X_DEVICE_ARTICLE_LEN];
+    char stair_light[C300X_MAX_ADDRESS_LEN];
+    (void)c300x_stair_light_address(config, stair_light, sizeof(stair_light));
     c300x_device_board(board, sizeof(board));
     c300x_device_article(article, sizeof(article));
     const struct c300x_capabilities_context context = {
@@ -5140,6 +5142,7 @@ static void api_capabilities(
         .picture_supported = picture == PICTURE_DIRECT || (runtime && c300x_gui_supports_picture(&runtime->ringer_control)),
         .device_firmware = firmware_value,
         .bundle_hash = bundle_hash,
+        .stair_light_address = stair_light,
         .maintenance_supported = maintenance_auth_available(config),
         .activations_count = activations_count,
         .device_codec_pcmu = video_status.device_codec_pcmu,

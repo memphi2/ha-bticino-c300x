@@ -13,6 +13,8 @@ struct c300x_capabilities_context {
     const char *article;
     const char *device_firmware;
     const char *bundle_hash;
+    /* "" without one: c300x_stair_light_address(). */
+    const char *stair_light_address;
     int maintenance_supported;
     int memo_led_present;
     int floor_bell;

@@ -188,6 +188,13 @@ def test_the_stair_light_route_uses_the_configured_address(lab: Lab) -> None:
 
     assert (status, body) == (200, {"ok": True, "address": "15"})
     assert_released_after_display_delay(lab.bus, "15")
+    assert reported_stair_light_address(lab) == "15"
+
+
+def reported_stair_light_address(lab: Lab) -> str:
+    status, body = lab.request("GET", "/api/v1/capabilities")
+    assert status == 200
+    return body["capabilities"]["stair_light"]["default_address"]
 
 
 @pytest.mark.parametrize("lab", [[]], indirect=True)
@@ -200,6 +207,7 @@ def test_without_a_configured_address_the_stair_light_is_not_at_a_fixed_one(lab:
 
     assert (status, body) == (503, {"ok": False, "error": "stair_light_address_unknown"})
     assert lab.bus.sent() == []
+    assert reported_stair_light_address(lab) == ""
 
 
 @pytest.fixture(scope="module")
@@ -229,10 +237,14 @@ def test_the_fixed_stair_light_address_of_a_3_0_file_gives_way_to_the_station_s(
     (tmp_path / "conf.xml").write_text(CONF_XML)
     with running(station_binary, tmp_path, [], "10", roots) as lab:
         stored = json.loads(lab.config_path.read_text())
+        reported = reported_stair_light_address(lab)
         status, body = lab.request("POST", "/api/v1/stair-light/actions/activate", {})
 
         assert (status, body) == (200, {"ok": True, "address": address})
         assert_released_after_display_delay(lab.bus, address)
+        # Home Assistant tracks the light at the address the agent reports;
+        # it is the WHERE of the frames the agent sends.
+        assert reported == address
     assert stored["device"]["stairLightDefaultAddress"] == ("" if roots else "10")
     assert "discoveryRoots" not in stored["activations"]
 

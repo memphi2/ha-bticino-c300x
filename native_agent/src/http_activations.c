@@ -184,6 +184,20 @@ static void activation_run(int client_fd, const struct c300x_activation_routes *
     reply(client_fd, 200, "OK", body);
 }
 
+int c300x_stair_light_address(const struct c300x_config *config, char *out, size_t out_len)
+{
+    c300x_copy_string(out, out_len, config->stair_light_default_address);
+    /* Not configured: the station's own address, as its display does. */
+    if (out[0] == '\0') {
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, out, out_len);
+    }
+    if (!address_valid(out)) {
+        out[0] = '\0';
+        return 0;
+    }
+    return 1;
+}
+
 /* Press, and release 100 ms later as the display does, on one bus session:
  * an agent stop finishes it (the release goes out), nothing is kept. */
 static void stair_light(int client_fd, const struct c300x_activation_routes *routes, const struct request *request)
@@ -199,11 +213,7 @@ static void stair_light(int client_fd, const struct c300x_activation_routes *rou
         reply(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_stair_light_address\"}\n");
         return;
     }
-    if (address[0] == '\0') {
-        c300x_copy_string(address, sizeof(address), routes->config->stair_light_default_address);
-    }
-    /* Not configured: the station's own address, as its display does. */
-    if (address[0] == '\0' && !c300x_station_own_where(C300X_CONF_XML_PATH, address, sizeof(address))) {
+    if (address[0] == '\0' && !c300x_stair_light_address(routes->config, address, sizeof(address))) {
         reply(client_fd, 503, "Service Unavailable", "{\"ok\":false,\"error\":\"stair_light_address_unknown\"}\n");
         return;
     }

@@ -19,6 +19,7 @@ int main(int argc, char **argv)
         .article = "344642",
         .device_firmware = "1.7.19\"test",
         .bundle_hash = "",
+        .stair_light_address = "0",
         .activations_count = 3,
         .ringer_min_volume = 0,
         .ringer_max_volume = 10,

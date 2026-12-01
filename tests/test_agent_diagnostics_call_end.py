@@ -339,3 +339,41 @@ def test_the_resync_marks_a_call_it_finds_and_reads_nothing_while_idle(tmp_path:
         assert harness.diagnostics.station_call_since is not None
 
     _run(tmp_path, test)
+
+
+
+def test_a_call_end_the_agent_cannot_be_read_for_still_re_renders_the_sensor(tmp_path: Path) -> None:
+    """No new snapshot after the call: the end of the call alone changes what is shown.
+
+    During the call, the snapshot read in it outranks the camera's newer idle
+    facts. Once the station is idle the facts lead again; when the agent
+    cannot be read then, only the re-render shows that.
+    """
+
+    async def test(harness: _Harness) -> None:
+        harness.station(3, "viewing")
+        harness.station(6, "conversation")
+        await async_refresh_agent_diagnostics(harness.hass, harness.entry)
+        publish_agent_media_facts(harness.hass, harness.entry, _IDLE_BRIDGE)
+        await harness.settle()
+        assert harness.sensor.native_value == "doorbell_call_active"
+        harness.written.clear()
+
+        async def unreachable() -> dict[str, Any]:
+            harness.api.reads += 1
+            raise C300XAgentApiError("agent unreachable")
+
+        harness.api.async_diagnostics = unreachable  # type: ignore[method-assign]
+        harness.station(0, "idle")
+        call_sync.async_apply_call_event(
+            harness.hass, harness.entry, "call_ended",
+            {"call_id": "0123abcd-1", "unit": "20", "kind": "view", "reason": "hangup"},
+        )
+        await harness.settle()
+
+        # One failed read after the call, no teardown reads for a read that failed.
+        assert harness.api.reads == 2
+        assert harness.written == ["idle"]
+        assert harness.sensor.native_value == "idle"
+
+    _run(tmp_path, test)

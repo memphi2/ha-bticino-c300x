@@ -145,7 +145,8 @@ void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long g
                          const unsigned char *packet, size_t len) {
     rtsp_send_target_t target = {.fd = -1};
     pthread_mutex_lock(&b->mutex);
-    /* Never a shared client: those are not source-bound and get owner 0 audio. */
+    /* Only the view's own client: a joined one gets the shared output, which
+     * scoped_audio_payload holds back as well while the view is not admitted. */
     for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS && admitted(b, owner, generation); ++i) {
         const rtsp_client_slot_t *s = &b->rtsp_clients[i];
         if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
@@ -176,10 +177,15 @@ static void send_scoped_audio(void *context, const unsigned char *packet, size_t
     scoped_audio_packet(t->bridge, t->owner, t->generation, packet, len);
 }
 
+/* False while the view is not admitted: its caller then sends no shared
+ * output either, as the view's video goes to no joined client then. */
 bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long generation,
                           const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker) {
     struct scoped_audio_target target = {b, owner, generation};
-    return c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
+    pthread_mutex_lock(&b->mutex);
+    bool live = admitted(b, owner, generation);
+    pthread_mutex_unlock(&b->mutex);
+    return live && c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
                                 send_scoped_audio, &target);
 }
 

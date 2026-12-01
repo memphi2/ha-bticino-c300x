@@ -514,3 +514,23 @@ def test_native_agent_device_media_stop_removes_only_owned_udp_clients() -> None
     assert "audio_rtp_port(config)" in stop_body
     assert "video_rtp_port(config)" in stop_body
     assert "c300x_device_media_stop(g_bridge.config);" in media_bridge
+
+
+def test_a_fixed_views_audio_reaches_joined_clients_only_while_admitted() -> None:
+    """A fixed view's audio goes to its joined clients through the shared
+    output. Like its video and its own client's audio, that output carries it
+    only while the view is admitted (current owner and generation, no stop,
+    ring or home call)."""
+
+    src = ROOT / "native_agent" / "src"
+    delivery = (src / "media_scoped_delivery.c").read_text(encoding="utf-8")
+    payload = delivery[delivery.index("bool scoped_audio_payload(") : delivery.index("void scoped_video_packet(")]
+    assert payload.index("bool live = admitted(b, owner, generation);") < payload.index("c300x_audio_out_send(")
+    assert "return live && c300x_audio_out_send(" in payload
+    media_bridge = (src / "media_bridge.c").read_text(encoding="utf-8")
+    forward = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload(") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet(")
+    ]
+    gate = "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
+    assert forward.index(gate) < forward.index("send_shared_audio")

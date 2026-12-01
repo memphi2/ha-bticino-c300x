@@ -13,6 +13,9 @@
 #ifndef C300X_CALLBACK_CA_FILE
 #define C300X_CALLBACK_CA_FILE "/etc/ssl/certs/ca-certificates.crt"
 #endif
+/* libcurl before 7.62 (7.58 and 7.61 on the stations) reports a host name or
+ * certificate date mismatch as 51; 7.62 merged it into 60. */
+#define C300X_CURLE_LEGACY_PEER_FAILED_VERIFICATION 51
 
 struct curl_api {
     CURLcode (*global_init)(long);
@@ -185,7 +188,8 @@ int c300x_https_post(
     *http_status = status;
     if (result != CURLE_OK) {
         *error = result == CURLE_OPERATION_TIMEDOUT ? "https_timeout"
-            : result == CURLE_PEER_FAILED_VERIFICATION ? "https_certificate_invalid"
+            : result == CURLE_PEER_FAILED_VERIFICATION
+                || (int)result == C300X_CURLE_LEGACY_PEER_FAILED_VERIFICATION ? "https_certificate_invalid"
             : result == CURLE_SSL_CACERT_BADFILE ? "https_ca_unavailable"
             : result == CURLE_WRITE_ERROR ? "https_response_too_large"
             : "https_transfer_failed";

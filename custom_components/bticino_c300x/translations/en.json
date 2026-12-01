@@ -892,7 +892,7 @@
         },
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
-          "video_resolution": "High or Low for live views and doorbell calls.",
+          "video_resolution": "High or Low for the station camera and doorbell calls.",
           "camera_quality_high": "For the views set to High under Video resolution: the station camera (Live view) and doorbell calls.",
           "camera_quality_low": "For all other views, including outdoor-unit cameras.",
           "camera_quality": "Sets the main stream on this device.",

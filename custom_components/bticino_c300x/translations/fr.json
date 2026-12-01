@@ -892,7 +892,7 @@
         },
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
-          "video_resolution": "High ou Low pour les vues en direct et les appels de sonnette.",
+          "video_resolution": "High ou Low pour la caméra de la station et les appels de sonnette.",
           "camera_quality_high": "Pour les vues réglées sur High dans Résolution vidéo : la caméra de la station (Vue en direct) et les appels de sonnette.",
           "camera_quality_low": "Pour toutes les autres vues, y compris les caméras des unités extérieures.",
           "camera_quality": "Règle le flux principal de cet appareil.",

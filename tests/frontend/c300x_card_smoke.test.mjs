@@ -621,45 +621,43 @@ test("default pin never substitutes the indoor station for a missing outdoor cam
   } finally { card.disconnectedCallback(); }
 });
 
-test("a start that joins a running view of its unit only listens: no microphone, no mute button", async () => {
+test("a unit card only listens beside a view the agent names as its unit's, and talks otherwise", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?unit-join-listens");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, attrs, peers} = pinFixture();
   const microphones = fakeMicrophones({granted: true});
-  const view = {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent",
-    call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "21", call_attribution: "caller_frame"};
+  const running = {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"};
+  const view = {call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "20",
+    call_attribution: "caller_frame"};
+  const start = async (unit, facts) => {
+    for (const key of [...Object.keys(running), ...Object.keys(view), "view_unit"]) delete attrs[key];
+    Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", video_owner: "idle"}, facts);
+    card.setConfig({entity: `camera.${unit}_camera`});
+    card.hass = h;
+    const asked = microphones.streams.length;
+    await card._actionButtonEl.dispatch("click");
+    card._mediaEl.lastChild.dispatch("playing");
+    const talks = microphones.streams.length > asked;
+    assert.equal(card._micButtonEl.classList.contains("hidden"), !talks);
+    assert.deepEqual(peers.at(-1).tracks.filter(t => t.kind === "audio").map(t => t.direction),
+      talks ? ["sendrecv"] : ["recvonly"]);
+    await card._actionButtonEl.dispatch("click");
+    return talks;
+  };
   try {
-    for (const joined of ["station_view", "live_view"]) {
-      if (joined === "station_view") Object.assign(attrs, view);
-      else h.states["camera.garten_camera"].attributes.live_view = true;
-      card.setConfig({entity: "camera.garten_camera"});
-      card.hass = h;
-      await card._actionButtonEl.dispatch("click");
-      assert.equal(microphones.streams.length, 0, joined);
-      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}]);
-      card._mediaEl.lastChild.dispatch("playing");
-      assert.equal(card._micButtonEl.classList.contains("hidden"), true, joined);
-      await card._actionButtonEl.dispatch("click");
-      for (const key of Object.keys(view)) delete attrs[key];
-      Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", video_owner: "idle"});
-    }
-    // The station card that joins a unit's fixed view also only listens.
-    const {joinsRunningView} = await import("../../custom_components/bticino_c300x/frontend/c300x-unit-route.js");
-    const station = new (registry.get("c300x-doorbell-call-card"))();
-    station.setConfig({entity: stationCamera});
-    Object.assign(attrs, view);
-    station.hass = h;
-    assert.equal(joinsRunningView(station, "media"), true);
-    h.states["camera.garten_camera"].attributes.live_view = false;
-    assert.equal(joinsRunningView(station, "media"), false, "a station view of the unit keeps the station's microphone");
-    h.states["camera.garten_camera"].attributes.live_view = true;
-    let asked = false, offered;
-    station._prepareMicrophone = async () => { asked = true; };
-    station._webrtc = {running: false, start: async (options) => { offered = options; }, close() {}};
-    await station._startTalkback();
-    assert.deepEqual([asked, offered?.microphoneStream ?? null], [false, null]);
-    station.disconnectedCallback();
+    // The reviewer's case: a running view without a call (a TVCC camera, or
+    // another unit's view just started) is no proof it shows the default unit.
+    assert.equal(await start("front", running), true, "unit 20 takes the view over and talks");
+    assert.equal(await start("front", {...running, view_unit: "21"}), true);
+    assert.equal(await start("garten", {...running, ...view, call_unit: "21"}), true, "a call is no proof either");
+    // The agent names the running view as unit 20's: the unit 20 card joins it and only listens.
+    assert.equal(await start("front", {...running, view_unit: "20"}), false);
+    assert.equal(await start("front", {...running, ...view, view_unit: "20"}), false);
+    assert.equal(await start("front", {media_state: "on_demand_starting", media_primary_action: "stop_stream",
+      video_owner: "agent", view_unit: "20"}), false);
+    // A stale name after the view ended counts for nothing.
+    assert.equal(await start("front", {view_unit: "20"}), true);
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 

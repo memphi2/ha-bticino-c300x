@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=12d8224564b9b66c";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=12d8224564b9b66c";
+} from "./c300x-entity-resolver.js?v=882881bff0a3ea2e";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=882881bff0a3ea2e";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -91,16 +91,17 @@ export function archiveScope(card, role, route) {
   return match ? {unit_id: unit} : null;
 }
 
+const onDemandRunning = a => a.video_owner === "agent" && ["on_demand_starting", "on_demand_active"].includes(a.media_state);
+
 // A start beside a view someone else started joins it and only listens:
-// the card asks for no microphone. role: the card's source role.
+// the card asks for no microphone. role: the card's source role. Only the
+// agent's own word on the running view counts (view_unit), never a guess
+// from the call or the default unit: a start of another view takes it over.
 export function joinsRunningView(card, role) {
   if (role === "unit") {
     const route = unitRoute(card);
-    if (!route) return false;
-    const a = route.attrs;
-    const running = a.video_owner === "agent" && ["on_demand_starting", "on_demand_active"].includes(a.media_state)
-      && (a.call_kind === "view" ? a.call_unit === route.unit : !a.call_kind && a.default_unit === route.unit);
-    return running || card._entitySnapshot(route.fixedId)?.attributes?.live_view === true;
+    return !!route && onDemandRunning(route.attrs) && validUnit(route.attrs.view_unit)
+      && route.attrs.view_unit === route.unit;
   }
   const a = card._cameraEntity()?.attributes || {};
   if (a.call_kind !== "view" || a.call_state !== "viewing" || !validUnit(a.call_unit)) return false;

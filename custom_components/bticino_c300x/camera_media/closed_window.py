@@ -23,6 +23,7 @@ CLOSED_WINDOW_BRIDGE_FACTS: Mapping[str, Any] = {
     "unanswered_ring_call": False,
     "call_active": False,
     "clients": 0,
+    "view": None,
 }
 
 

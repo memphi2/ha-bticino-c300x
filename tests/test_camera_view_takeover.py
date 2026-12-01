@@ -9,6 +9,9 @@ from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS, WebRTC
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+from custom_components.bticino_c300x.camera_media.closed_window import (
+    closed_window_bridge_status,
+)
 from custom_components.bticino_c300x.camera_media.rtsp_policy import (
     RtspAdmissionKind,
     RtspConsumer,
@@ -18,7 +21,9 @@ from custom_components.bticino_c300x.camera_media.rtsp_policy import (
 from custom_components.bticino_c300x.camera_media.view_takeover import (
     VIEW_TAKEN_OVER,
     note_activation,
+    running_view_attributes,
 )
+from custom_components.bticino_c300x.camera_units import StationCallCamera
 from custom_components.bticino_c300x.data import C300XRuntimeResources
 from custom_components.bticino_c300x.unit_platforms import C300XUnitCamera
 from tests.test_identity_migration_registries import _entry, _hass
@@ -118,3 +123,23 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
             await hass.async_stop()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(("view", "unit"), [
+    ({"source": "/outdoor-units/21/video", "fixed": True}, "21"),
+    ({"source": "/outdoor-units/20_1/video", "fixed": False}, "20_1"),
+    ({"source": "/cameras/tvcc_21_2/video", "fixed": True}, None),
+    ({"source": None, "fixed": False}, None),
+    ({"source": "/outdoor-units/21/video/x", "fixed": True}, None),
+    (None, None),
+    ("/outdoor-units/21/video", None),
+])
+def test_the_station_camera_names_the_unit_the_running_view_shows(view, unit) -> None:
+    """Cards join only a view the agent names as their unit's; a closed window forgets it."""
+
+    bridge = {"media_active": True, "view": view}
+    assert running_view_attributes(bridge) == {"view_unit": unit}
+    entry = SimpleNamespace(runtime_data=SimpleNamespace(calls=None), data={}, options={})
+    station = SimpleNamespace(hass=None, _entry=entry, _bridge_status=bridge)
+    assert StationCallCamera._call_attributes(station)["view_unit"] == unit
+    assert running_view_attributes(closed_window_bridge_status(bridge)) == {"view_unit": None}

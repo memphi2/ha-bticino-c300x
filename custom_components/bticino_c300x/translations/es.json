@@ -1762,7 +1762,7 @@
       "message": "El SSH del videoportero lo gestiona otra herramienta ({manager}). Actívalo o desactívalo con esa herramienta."
     },
     "unsupported_active_route": {
-      "message": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica; primero devuelve el videoportero a su enrutamiento de llamadas original."
+      "message": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; después añade de nuevo la integración e instala el agente nativo, y Home Assistant configurará el usuario multimedia."
     },
     "gui_function_patch_required": {
       "message": "Esta acción requiere el parche de pantalla del {model}. Activa y aplica primero el parche de pantalla en las opciones de la integración."
@@ -2000,7 +2000,7 @@
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
           "device_not_registered": "El {model} aún no se ha añadido en la app. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone.",
-          "unsupported_active_route": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica; primero devuelve el videoportero a su enrutamiento de llamadas original."
+          "unsupported_active_route": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; después añade de nuevo la integración e instala el agente nativo, y Home Assistant configurará el usuario multimedia."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."
@@ -2009,7 +2009,7 @@
     },
     "unsupported_active_route": {
       "title": "Otra herramienta ha cambiado el enrutamiento de llamadas del {model}",
-      "description": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant y el vídeo y las llamadas a través de Home Assistant no funcionan. Devuelve el videoportero a su enrutamiento de llamadas original, reinstalando su firmware o con la desinstalación propia de la otra herramienta. Después recarga la integración; Home Assistant podrá configurar entonces el usuario multimedia."
+      "description": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant y el vídeo y las llamadas a través de Home Assistant no funcionan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo: después añade de nuevo la integración y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
     },
     "media_setup_repair_required": {
       "title": "Comprobaciones de la configuración multimedia del {model} fallidas: {failed_checks}",
@@ -2022,7 +2022,7 @@
         },
         "error": {
           "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
-          "unsupported_active_route": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica; primero devuelve el videoportero a su enrutamiento de llamadas original."
+          "unsupported_active_route": "Otra herramienta ha cambiado el enrutamiento de llamadas del videoportero, por ejemplo BTicino Companion. No se ha escrito nada. Home Assistant no lo modifica. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; después añade de nuevo la integración e instala el agente nativo, y Home Assistant configurará el usuario multimedia."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."

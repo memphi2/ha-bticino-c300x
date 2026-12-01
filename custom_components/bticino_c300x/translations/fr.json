@@ -1762,7 +1762,7 @@
       "message": "Le SSH de la station est géré par un autre outil ({manager}). Activez-le ou désactivez-le avec cet outil."
     },
     "unsupported_active_route": {
-      "message": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas ; remettez d'abord la station sur son routage des appels d'origine."
+      "message": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; ajoutez ensuite de nouveau l'intégration et installez l'agent natif, puis Home Assistant configure l'utilisateur média."
     },
     "gui_function_patch_required": {
       "message": "Cette action nécessite le patch display {model}. Activez et appliquez d'abord le patch display dans les options de l'intégration."
@@ -2000,7 +2000,7 @@
         "error": {
           "device_user_setup_failed": "La configuration utilisateur appareil a échoué. Vérifiez l'accès maintenance et réessayez.",
           "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application, puis réessayez. Le renvoi peut ensuite rester sur Smartphone.",
-          "unsupported_active_route": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas ; remettez d'abord la station sur son routage des appels d'origine."
+          "unsupported_active_route": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; ajoutez ensuite de nouveau l'intégration et installez l'agent natif, puis Home Assistant configure l'utilisateur média."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."
@@ -2009,7 +2009,7 @@
     },
     "unsupported_active_route": {
       "title": "Le routage des appels du {model} a été modifié par un autre outil",
-      "description": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Home Assistant ne le modifie pas : l'utilisateur média Home Assistant ne peut donc pas être configuré, et la vidéo et les appels via Home Assistant ne fonctionnent pas. Remettez la station sur son routage des appels d'origine, en reflashant son firmware ou avec la désinstallation propre à l'autre outil. Rechargez ensuite l'intégration ; Home Assistant pourra alors configurer l'utilisateur média."
+      "description": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Home Assistant ne le modifie pas : l'utilisateur média Home Assistant ne peut donc pas être configuré, et la vidéo et les appels via Home Assistant ne fonctionnent pas. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine. Le reflashage supprime aussi l'agent de l'appareil : ajoutez ensuite de nouveau l'intégration et choisissez **Installer l'agent natif sur le {model}**. L'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média."
     },
     "media_setup_repair_required": {
       "title": "Échec des contrôles de configuration média {model} : {failed_checks}",
@@ -2022,7 +2022,7 @@
         },
         "error": {
           "media_setup_repair_failed": "La réparation de la configuration média a échoué. Vérifiez l'accès maintenance et réessayez.",
-          "unsupported_active_route": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas ; remettez d'abord la station sur son routage des appels d'origine."
+          "unsupported_active_route": "Le routage des appels de la station a été modifié par un autre outil, par exemple BTicino Companion. Rien n'a été écrit. Home Assistant ne le modifie pas. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; ajoutez ensuite de nouveau l'intégration et installez l'agent natif, puis Home Assistant configure l'utilisateur média."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."

@@ -1762,7 +1762,7 @@
       "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
     },
     "unsupported_active_route": {
-      "message": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
+      "message": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it. Only a reflash of the station's firmware brings back the stock call routing; afterwards add the integration again and install the native agent, then Home Assistant sets up the media user."
     },
     "gui_function_patch_required": {
       "message": "This action requires the {model} Display patch. Enable and apply the Display patch in the integration options first."
@@ -2000,7 +2000,7 @@
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
           "device_not_registered": "The {model} has not been added in the app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards.",
-          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
+          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it. Only a reflash of the station's firmware brings back the stock call routing; afterwards add the integration again and install the native agent, then Home Assistant sets up the media user."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
@@ -2009,7 +2009,7 @@
     },
     "unsupported_active_route": {
       "title": "{model} call routing was changed by another tool",
-      "description": "The station's call routing was changed by another tool, for example BTicino Companion. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and video and calls through Home Assistant do not work. Put the station back on its stock call routing, by reflashing its firmware or with the other tool's own removal. Then reload the integration; Home Assistant can set up the media user after that."
+      "description": "The station's call routing was changed by another tool, for example BTicino Companion. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and video and calls through Home Assistant do not work. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent: afterwards add the integration again and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
     },
     "media_setup_repair_required": {
       "title": "{model} media setup checks failed: {failed_checks}",
@@ -2022,7 +2022,7 @@
         },
         "error": {
           "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
-          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
+          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it. Only a reflash of the station's firmware brings back the stock call routing; afterwards add the integration again and install the native agent, then Home Assistant sets up the media user."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."

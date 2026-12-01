@@ -805,3 +805,41 @@ def test_a_door_unlock_takes_the_pending_image_at_once(tmp_path, monkeypatch, wh
         manager.close()
 
     asyncio.run(run())
+
+
+def test_an_unlock_read_keeps_the_agents_real_read_interval(tmp_path, monkeypatch):
+    """The agent counts 2 s from a read's arrival; a slow first request arrives late."""
+
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "RETRY_DELAY", 1)
+        loop = asyncio.get_running_loop()
+        arrivals, throttled = [], []
+
+        async def agent(*size):
+            # The readiness read takes 0.5 s to reach the agent, the next none.
+            await asyncio.sleep(0.5 if not arrivals else 0)
+            now = loop.time()
+            if arrivals and now - arrivals[-1] < 2:
+                throttled.append(now)
+                raise C300XAgentApiConnectionError("throttled", http_status=429, agent_state="snapshot_throttled")
+            arrivals.append(now)
+            return bmp(size), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = agent
+        event(manager, "doorbell_pressed")
+        for _ in range(100):
+            if arrivals:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        await asyncio.wait_for(drain(manager), 5)
+        assert throttled == []
+        assert len(arrivals) == 2 and arrivals[1] - arrivals[0] >= 2
+        assert arrivals[1] - unlocked < 2.5
+        assert manager.latest is not None
+        manager.close()
+
+    asyncio.run(run())

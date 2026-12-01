@@ -54,6 +54,9 @@ class StreamSnapshots:
         # The "Save images" switch of each device, by owner (see media_owner);
         # a device without a saved state saves.
         self.devices: dict[str, bool] = {}
+        # What the store holds, and each owner's latest turn of its switch.
+        self.stored_devices: dict[str, bool] = {}
+        self._turns: dict[str, int] = {}
         self.default_on = True
         self.settings = Store[dict[str, Any]](
             hass, 1, f"{DOMAIN}.snapshots.{entry.entry_id}",
@@ -116,6 +119,7 @@ class StreamSnapshots:
                 isinstance(key, str) and isinstance(value, bool) for key, value in devices.items()
             ):
                 self.devices = dict(devices)
+                self.stored_devices = dict(devices)
                 self.default_on = data.get("default") is not False
             else:
                 # A corrupt saved preference must not enable capture unexpectedly.
@@ -147,23 +151,33 @@ class StreamSnapshots:
             return
         # The new state holds at once, not only once it is written: a ring
         # during the write must not read the display for a device now off.
-        previous, devices = self.devices, {**self.devices, owner: enabled}
-        self.devices = devices
+        turn = self._turns[owner] = self._turns.get(owner, 0) + 1
+        self.devices = {**self.devices, owner: enabled}
         if not enabled and (owner == STATION or self.capture.owner() == owner):
             # The station takes every display image.
             self.capture.cancel()
         self.notify()
 
         async def persist() -> None:
+            # Exactly this turn on top of what is stored: a concurrent turn
+            # that is not written yet, or whose write failed, is not in it.
+            stored = {**self.stored_devices, owner: enabled}
             try:
                 await self.settings.async_save(
-                    {"devices": self.devices, **({} if self.default_on else {"default": False})}
+                    {"devices": stored, **({} if self.default_on else {"default": False})}
                 )
             except Exception:
-                if self.devices is devices:
-                    self.devices = previous
+                if self._turns.get(owner) == turn:
+                    # No later turn of this switch: back to what is stored.
+                    devices = dict(self.devices)
+                    if owner in self.stored_devices:
+                        devices[owner] = self.stored_devices[owner]
+                    else:
+                        devices.pop(owner, None)
+                    self.devices = devices
                     self.notify()
                 raise
+            self.stored_devices = stored
 
         async with self.lock:
             if self.closed:

@@ -244,3 +244,32 @@ def test_a_station_image_whose_attribution_failed_stays_the_stations(tmp_path, m
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("second", ["unit:21", "unit:20"])
+def test_concurrent_switch_turns_keep_memory_and_store_alike(tmp_path, monkeypatch, second):
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        stored = []
+
+        async def write(data):
+            if len(stored) == 1:
+                raise OSError("disk full")
+            stored.append(data["devices"])
+
+        manager.settings = SimpleNamespace(async_save=write)
+        # Both turns come in while an image is being stored.
+        await manager.lock.acquire()
+        first = asyncio.ensure_future(manager.async_set_saving("unit:20", False))
+        then = asyncio.ensure_future(manager.async_set_saving(second, second == "unit:20"))
+        await asyncio.sleep(0)
+        manager.lock.release()
+        await first
+        with pytest.raises(OSError):
+            await then
+        # The failed turn is undone in memory; nothing unwritten stays.
+        assert stored == [{"unit:20": False}]
+        assert manager.devices == stored[-1]
+        await manager.async_shutdown()
+
+    asyncio.run(run())

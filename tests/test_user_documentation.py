@@ -935,16 +935,21 @@ def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, n
 @pytest.mark.parametrize(
     ("model", "scope"),
     [
-        ("classe-300x", "not checked on the other firmwares"),
-        ("classe-100x", "not checked on the C100X"),
+        ("classe-300x", "the other firmwares are not checked"),
+        ("classe-100x", "the C100X is not checked"),
     ],
 )
 def test_the_public_dns_limit_names_where_it_was_proven(model, scope):
     """Only the C300X 1.7.19 resolver was read; the pages must not claim more."""
 
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
-    assert "may look names up in public DNS only (proven on the C300X with firmware 1.7.19" in text
-    assert scope in text
+    # The fixed DNS servers belong to the 1.7.19 proof, not to the unchecked firmware.
+    assert "may look names up in public DNS only. This is proven on the C300X" in text
+    assert (
+        "proven on the C300X with firmware 1.7.19, whose DNS servers are fixed, "
+        f"with no local DNS and no `.local` names; {scope}." in text
+    )
+    assert "there its DNS servers" not in text
     assert "looks names up in public DNS only" not in text
 
 

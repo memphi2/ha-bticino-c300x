@@ -34,11 +34,12 @@ DuckDNS name or split DNS) is not used automatically either. To use it, enter
 it by hand as **Address of Home Assistant for the C100X**: an address
 entered there is used exactly as entered.
 
-The station may look names up in public DNS only (proven on the C300X with firmware 1.7.19, not checked on the C100X:
-there its DNS servers are fixed, with no local DNS and no `.local` names). A
-public name is therefore the safe choice; it leads to your router's public
-address, which must forward it back to Home Assistant (NAT loopback). The message disappears once
-a usable address exists.
+The station may look names up in public DNS only. This is proven on the C300X
+with firmware 1.7.19, whose DNS servers are fixed, with no local DNS and no
+`.local` names; the C100X is not checked. A public name is therefore the safe
+choice; it leads to your router's public address, which must forward it back
+to Home Assistant (NAT loopback). The message disappears once a usable address
+exists.
 
 If Repairs shows **C100X cannot reach Home Assistant over https**, the
 station could not deliver to its `https://` address at all: the name was not

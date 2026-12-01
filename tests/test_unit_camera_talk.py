@@ -77,6 +77,12 @@ def test_unit_view_has_one_source_for_every_consumer(tmp_path, talk, unit, expec
             sources.append(await camera.stream_source())
             assert sources[0].startswith("rtsp://front:") and sources[0].endswith(expected)
             assert sources == [sources[0]] * 3
+            # An answered live view tells cards that a start beside it only listens.
+            assert camera.extra_state_attributes["live_view"] is True
+            camera.close_webrtc_session("talks")
+            assert camera.extra_state_attributes["live_view"] is True
+            camera.close_webrtc_session("listens")
+            assert "live_view" not in camera.extra_state_attributes
         finally:
             await hass.async_stop()
 
@@ -110,6 +116,7 @@ def test_ring_preview_stays_video_only_with_a_microphone(tmp_path):
             )]
             await camera.async_ring_preview_offer(call_id, MIC, "preview", Mock())
             assert sources == [sources[0]] and sources[0].endswith(f"/ring-preview/{call_id}/21")
+            assert "live_view" not in camera.extra_state_attributes
         finally:
             await hass.async_stop()
 

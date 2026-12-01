@@ -200,6 +200,9 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         registry = self._calls
         if registry is not None and (unit := registry.unit(self.unit_id)) is not None:
             attributes["bus_address"] = unit.where
+        if self._live_view:
+            # A start beside it joins this view and only listens; cards ask for no microphone.
+            attributes["live_view"] = True
         call = registry.current_call if registry is not None else None
         if call is not None and self._ring_preview_source(call.call_id):
             attributes["ring_preview_call_id"] = call.call_id

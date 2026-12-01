@@ -621,6 +621,48 @@ test("default pin never substitutes the indoor station for a missing outdoor cam
   } finally { card.disconnectedCallback(); }
 });
 
+test("a start that joins a running view of its unit only listens: no microphone, no mute button", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?unit-join-listens");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  const view = {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent",
+    call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "21", call_attribution: "caller_frame"};
+  try {
+    for (const joined of ["station_view", "live_view"]) {
+      if (joined === "station_view") Object.assign(attrs, view);
+      else h.states["camera.garten_camera"].attributes.live_view = true;
+      card.setConfig({entity: "camera.garten_camera"});
+      card.hass = h;
+      await card._actionButtonEl.dispatch("click");
+      assert.equal(microphones.streams.length, 0, joined);
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}]);
+      card._mediaEl.lastChild.dispatch("playing");
+      assert.equal(card._micButtonEl.classList.contains("hidden"), true, joined);
+      await card._actionButtonEl.dispatch("click");
+      for (const key of Object.keys(view)) delete attrs[key];
+      Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", video_owner: "idle"});
+    }
+    // The station card that joins a unit's fixed view also only listens.
+    const {joinsRunningView} = await import("../../custom_components/bticino_c300x/frontend/c300x-unit-route.js");
+    const station = new (registry.get("c300x-doorbell-call-card"))();
+    station.setConfig({entity: stationCamera});
+    Object.assign(attrs, view);
+    station.hass = h;
+    assert.equal(joinsRunningView(station, "media"), true);
+    h.states["camera.garten_camera"].attributes.live_view = false;
+    assert.equal(joinsRunningView(station, "media"), false, "a station view of the unit keeps the station's microphone");
+    h.states["camera.garten_camera"].attributes.live_view = true;
+    let asked = false, offered;
+    station._prepareMicrophone = async () => { asked = true; };
+    station._webrtc = {running: false, start: async (options) => { offered = options; }, close() {}};
+    await station._startTalkback();
+    assert.deepEqual([asked, offered?.microphoneStream ?? null], [false, null]);
+    station.disconnectedCallback();
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
 test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");

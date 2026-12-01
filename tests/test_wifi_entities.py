@@ -157,6 +157,33 @@ def test_switch_writes_the_setting_and_reports_a_failed_write() -> None:
     assert switch.available is False
 
 
+def test_switch_shows_a_setting_saved_while_the_worker_is_down() -> None:
+    """503 wifi_worker_unavailable: saved on the station and applied later."""
+
+    from custom_components.bticino_c300x.api import C300XAgentApi
+
+    client = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    try:
+        client._raise_for_agent_status(503, '{"ok":false,"error":"wifi_worker_unavailable"}', "/api/v1/wifi")
+    except C300XAgentApiError as err:
+        unavailable = err
+    entry, switch = _switch()
+    written: list[bool | None] = []
+    switch.async_write_ha_state = lambda: written.append(switch.is_on)  # type: ignore[method-assign]
+    asyncio.run(switch.async_update())
+    assert switch.is_on is True
+    entry.runtime_data.api.async_set_wifi_power_save.side_effect = unavailable
+    with pytest.raises(HomeAssistantError) as raised:
+        asyncio.run(switch.async_turn_off())
+    assert raised.value.translation_key == "wifi_power_save_pending"
+    assert switch.is_on is False and written == [False]
+    # Any other failure saved nothing: the switch keeps its state.
+    entry.runtime_data.api.async_set_wifi_power_save.side_effect = C300XAgentApiError("offline")
+    with pytest.raises(HomeAssistantError, match="could not be changed"):
+        asyncio.run(switch.async_turn_on())
+    assert switch.is_on is False and written == [False]
+
+
 def test_agent_update_keeps_the_saved_power_save_setting() -> None:
     template = device_installer._device_config_json(
         api_token="new-api", maintenance_token="new-maint", agent_port=8089

@@ -1884,6 +1884,9 @@
     },
     "unit_video_unsupported": {
       "message": "La estación no puede mostrar vídeo a petición de esta placa exterior."
+    },
+    "wifi_power_save_pending": {
+      "message": "El {model} ha guardado el ajuste de ahorro de energía Wi-Fi, pero aún no ha podido aplicarlo porque su proceso Wi-Fi no se ha iniciado. Lo aplica en cuanto el proceso esté en marcha."
     }
   },
   "issues": {

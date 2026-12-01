@@ -583,7 +583,7 @@ def test_bundled_card_handles_missing_microphone_without_breaking_stream() -> No
     source = CARD_SOURCE.read_text(encoding="utf-8")
     webrtc_source = CARD_WEBRTC_SOURCE.read_text(encoding="utf-8")
 
-    assert "async _prepareMicrophone()" in source
+    assert "async _prepareMicrophone(isCurrent)" in source
     assert 'this._label("microphone_required")' in source
     assert 'this._label("microphone_stream_only")' in source
     assert "this._notice" in source
@@ -725,7 +725,7 @@ def test_bundled_card_transitions_passive_preview_after_ring_answer() -> None:
     ]
     replace_block = source[
         source.index("async _replaceDoorbellWebrtcStream(") : source.index(
-            "  async _prepareMicrophone()",
+            "  async _prepareMicrophone(isCurrent)",
             source.index("async _replaceDoorbellWebrtcStream("),
         )
     ]

@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=b207f6d1af904661";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=b207f6d1af904661";
-import { mediaLocalize } from "./c300x-media-translations.js?v=b207f6d1af904661";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=b207f6d1af904661";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=b207f6d1af904661";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=bda61d907fd7a8b2";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=bda61d907fd7a8b2";
+import { mediaLocalize } from "./c300x-media-translations.js?v=bda61d907fd7a8b2";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=bda61d907fd7a8b2";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=bda61d907fd7a8b2";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -92,7 +92,7 @@ export function sourceView(card) {
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
   const soundBlocked = !!view.playback && card._soundBlocked();
-  card._secondaryEl.textContent = card._error || (soundBlocked ? card._label("tap_for_sound")
+  card._secondaryEl.textContent = card._error || card._notice || (soundBlocked ? card._label("tap_for_sound")
     : view.playback ? mediaLocalize(card._hass, view.playback)
     : view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable"));
   if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
@@ -127,6 +127,7 @@ export function renderSource(card, view) {
     el.classList.toggle("hidden", true);
   }
   card._deviceActionsEl.classList.toggle("hidden", true);
+  card._updateMicButton();
   if (card._detailsEl) {
     card._detailsEl.hidden = !view.hasDetails;
     card._detailsEl.disabled = !view.hasDetails;

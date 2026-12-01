@@ -1,5 +1,5 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=b207f6d1af904661";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=bda61d907fd7a8b2";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -7,6 +7,7 @@ export function stopUnitPlayer(card) {
   card._unitPlayer = null;
   clearTimeout(session.timer);
   session.client.close();
+  if (session.talks) card._releaseMicrophone();
   session.player.remove();
   card.style.removeProperty("--c300x-fixed-picture-ratio");
 }
@@ -27,6 +28,8 @@ export async function startUnitPlayer(card, stream) {
   player.autoplay = player.playsInline = true;
   const session = {key: JSON.stringify(stream), connection: card._hass.connection,
     auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player, ring: !!stream.callId};
+  // An outdoor unit's live view talks like the station's; a ring preview and a camera do not.
+  session.talks = !session.ring && card._sourceRole() === "unit";
   const current = () => {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;
@@ -68,7 +71,9 @@ export async function startUnitPlayer(card, stream) {
   card._mediaEl.append(player);
   card._updateState();
   try {
-    // The unit view only listens. A ring preview offer must stay video-only.
-    if (current()) await session.client.start({mediaElement: player, receiveAudio: !session.ring, attachOnFirstTrack: true});
+    if (session.talks && current()) await card._prepareMicrophone(current);
+    // A ring preview offer must stay video-only.
+    if (current()) await session.client.start({mediaElement: player, receiveAudio: !session.ring,
+      microphoneStream: session.talks ? card._micStream : null, attachOnFirstTrack: true});
   } catch { fail(); }
 }

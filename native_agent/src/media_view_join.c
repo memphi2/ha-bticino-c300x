@@ -23,10 +23,20 @@ bool c300x_view_for_path(const struct c300x_config *config, const char *bound, c
     return view_of(target, NULL, view);
 }
 
-int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view)
+int view_status_locked(const media_bridge_t *b, struct c300x_media_view *view, int *fixed)
 {
     if (!b->running || b->stop_in_progress || b->relay_stop || b->ring_call_active || b->home_call_started
         || b->home_call_active || (!b->media_active && !b->media_starting) || !b->view.dial[0]) return 0;
+    *view = b->view;
+    *fixed = b->scoped_owner != 0;
+    return 1;
+}
+
+int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view)
+{
+    struct c300x_media_view running;
+    int fixed;
+    if (!view_status_locked(b, &running, &fixed)) return 0;
     bool same = b->view.tvcc == view->tvcc && !strcmp(b->view.dial, view->dial);
     if (!same) return b->scoped_owner || bound ? C300X_VIEW_OTHER : 0;
     if (b->scoped_owner) return C300X_VIEW_JOIN_FIXED;

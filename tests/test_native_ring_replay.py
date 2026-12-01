@@ -210,9 +210,12 @@ def test_a_one_unit_station_gets_the_events_of_3_0_0(replay_binary):
     assert [bridge.get("ring_preview_sharing") for bridge in bridges] == [
         False, True, True, None, None, False,
     ]
-    # Keep the 3.0.0 fingerprint intact except for the verified client limit.
+    # A ring is no view a connection could join: bridge.view, new since 3.1.0, is null.
+    assert [bridge.get("view", "absent") for bridge in bridges] == [None, None, None, "absent", "absent", None]
+    # Keep the 3.0.0 fingerprint intact except for the verified client limit and the view.
     legacy_lines = [
-        line.replace('"max_clients":3', '"max_clients":2', 1) if bridge.get("ring_preview_sharing") else line
+        (line.replace('"max_clients":3', '"max_clients":2', 1) if bridge.get("ring_preview_sharing") else line)
+        .replace('"view":null,', "", 1)
         for line, bridge in zip(lines, bridges, strict=True)
     ]
     digest = hashlib.sha256("".join(line + "\n" for line in legacy_lines).encode()).hexdigest()

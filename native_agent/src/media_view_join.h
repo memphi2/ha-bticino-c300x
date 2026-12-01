@@ -18,6 +18,10 @@ bool c300x_view_for_path(const struct c300x_config *config, const char *bound, c
 #define C300X_VIEW_OTHER (-1)    /* A view of another source runs. */
 int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view);
 
+/* Whether a view runs that a connection could join or be refused by as
+ * another unit's; copies what it dials, *fixed: a fixed path owns it. */
+int view_status_locked(const media_bridge_t *b, struct c300x_media_view *view, int *fixed);
+
 /* Marks the registered slot as joined; fixed: it asked for a fixed path. */
 void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed);
 

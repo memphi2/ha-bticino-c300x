@@ -5256,6 +5256,7 @@ void c300x_media_bridge_status(const struct c300x_video *video, struct c300x_vid
     if (g_bridge.video == video) {
         status->bridge_running = g_bridge.running ? 1 : 0;
         status->unit_view_clients = view_unit_clients_locked(&g_bridge);
+        status->view_running = view_status_locked(&g_bridge, &status->view, &status->view_fixed);
         status->picture_session = g_bridge.picture_session;
         if (g_bridge.media_active && !g_bridge.stop_in_progress && !g_bridge.ring_call_active
             && !g_bridge.ring_media_active && !g_bridge.home_call_active && !g_bridge.home_call_started) {

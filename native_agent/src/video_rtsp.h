@@ -23,6 +23,9 @@ struct c300x_video_status {
     int clients;
     int max_clients;
     int unit_view_clients; /* Clients of a fixed unit or camera path among clients. */
+    int view_running; /* A view runs that a connection could join; view says what it dials. */
+    int view_fixed; /* A fixed path owns that view. */
+    struct c300x_media_view view;
     int media_starting;
     int stream_audio;
     int talkback_running;

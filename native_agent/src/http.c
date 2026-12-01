@@ -76,6 +76,7 @@
 #include "firewall_file.h"
 #include "detached_command.h"
 #include "http_origin.h"
+#include "media_view_source.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -5310,7 +5311,7 @@ static void handle_doorbell_video_get(
     struct agent_runtime *runtime
 )
 {
-    enum { VIDEO_STATUS_BODY_LEN = 12544 };
+    enum { VIDEO_STATUS_BODY_LEN = 12800 }; /* Room for bridge.view as well. */
     char *body = malloc(VIDEO_STATUS_BODY_LEN);
     struct c300x_video_status video_status = {0};
     int running = 0;
@@ -5356,7 +5357,7 @@ static void handle_doorbell_video_get(
     unsigned long long rtsp_rejected_clients = 0;
     unsigned long long rtsp_rejected_describes = 0;
     unsigned long long rtsp_play_failures = 0;
-    char audio_level_json[C300X_AUDIO_LEVEL_JSON_MAX];
+    char audio_level_json[C300X_AUDIO_LEVEL_JSON_MAX], view_json[256];
     unsigned long long bt_media_start_attempts = 0;
     unsigned long long bt_media_stop_attempts = 0;
     const char *last_rtp_at_json = "null";
@@ -5465,6 +5466,7 @@ static void handle_doorbell_video_get(
             && (bridge_media_active || call_active)
         )
     );
+    c300x_view_source_json(config, &video_status, view_json, sizeof(view_json));
     if (c300x_audio_level_json(audio_level_json, sizeof(audio_level_json)) == 0) {
         snprintf(audio_level_json, sizeof(audio_level_json), "null");
     }
@@ -5513,7 +5515,7 @@ static void handle_doorbell_video_get(
         "\"call_active\":%s,"
         "\"clients\":%d,"
         "\"max_clients\":%d,"
-        "\"unit_view_clients\":%d,"
+        "\"unit_view_clients\":%d,\"view\":%s,"
         "\"ring_preview_sharing\":%s,"
         "\"media_starting\":%s,"
         "\"audio_enabled\":%s,"
@@ -5585,7 +5587,7 @@ static void handle_doorbell_video_get(
         call_active ? "true" : "false",
         clients,
         max_clients,
-        video_status.unit_view_clients,
+        video_status.unit_view_clients, view_json,
         max_clients > 1 ? "true" : "false",
         media_starting ? "true" : "false",
         stream_audio ? "true" : "false",

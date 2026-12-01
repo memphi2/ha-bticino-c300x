@@ -56,8 +56,9 @@ readiness: `active_route`, diagnostics: `unsupported_active_route`), another
 tool, for example BTicino Companion, changed the station's call routing. The
 integration does not change it, so the media user cannot be set up. Only a
 reflash of the station's firmware brings back the stock call routing. A
-reflash also removes the agent: afterwards add the integration again and tick
-**Install native agent on the C300X**. The existing entry takes over the new
+reflash also removes the agent; SSH root access on the station is needed again
+to install it. Afterwards add the integration again and tick **Install native
+agent on the C300X**. The existing entry takes over the new
 agent, and Home Assistant then sets up the media user.
 
 ## Answer Fails

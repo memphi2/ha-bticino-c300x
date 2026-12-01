@@ -892,7 +892,7 @@
         },
         "menu_option_descriptions": {
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
-          "video_resolution": "High o Low para las vistas en directo y las llamadas del timbre.",
+          "video_resolution": "High o Low para la cámara de la estación y las llamadas del timbre.",
           "camera_quality_high": "Para las vistas en High en Resolución de vídeo: la cámara de la estación (Vista en directo) y las llamadas del timbre.",
           "camera_quality_low": "Para todas las demás vistas, también las cámaras de las unidades exteriores.",
           "camera_quality": "Ajusta el flujo principal de este dispositivo.",

@@ -186,3 +186,20 @@ def test_camera_quality_names_the_views_of_each_stream(path: Path) -> None:
     assert steps["camera_quality_low"]["description"].startswith(LOW_VIEWS[path.name] + " ")
     for key in ("camera_quality_high", "camera_quality_low"):
         assert "SIP" not in menu[key] and "SIP" not in steps[key]["description"]
+
+
+MENU = {
+    "strings.json": "High or Low for the station camera and doorbell calls.",
+    "en.json": "High or Low for the station camera and doorbell calls.",
+    "de.json": "High oder Low für die Stationskamera und Klingelrufe.",
+    "es.json": "High o Low para la cámara de la estación y las llamadas del timbre.",
+    "fr.json": "High ou Low pour la caméra de la station et les appels de sonnette.",
+    "it.json": "High o Low per la telecamera della stazione e le chiamate del campanello.",
+}
+
+
+@pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
+                         ids=lambda path: path.name)
+def test_the_menu_names_the_two_views_video_resolution_sets(path: Path) -> None:
+    steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
+    assert steps["video_audio"]["menu_option_descriptions"]["video_resolution"] == MENU[path.name]

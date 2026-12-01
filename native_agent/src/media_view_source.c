@@ -18,39 +18,42 @@ static int same_view(const struct c300x_media_view *view, const char *target, co
     return tvcc >= 0 && tvcc == view->tvcc && !strcmp(dial && dial[0] ? dial : where, view->dial);
 }
 
-static int unit_path(const struct c300x_config *config, const struct c300x_media_view *view, char *path, size_t len)
+/* Each fixed path that shows view counts; path keeps the first. */
+static int unit_paths(const struct c300x_config *config, const struct c300x_media_view *view, char *path, size_t len,
+                      int *found)
 {
     struct c300x_outdoor_units *units = calloc(1, sizeof(*units));
     char seen[C300X_UNIT_PATH_LEN];
-    int found = 0;
     if (!units) return 0;
     c300x_outdoor_units_load(units, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH,
                              config->video_sip_devaddr, config->lock_address);
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(units, seen);
-    for (int i = 0; i < units->count && !found; ++i) {
+    for (int i = 0; i < units->count; ++i) {
         const char *dial = c300x_unit_stream_dial(config, units, i);
-        found = dial && same_view(view, units->items[i].where, dial)
-            && snprintf(path, len, "/outdoor-units/%s/video", units->items[i].id) < (int)len;
+        if (dial && same_view(view, units->items[i].where, dial)
+            && (*found)++ == 0 && snprintf(path, len, "/outdoor-units/%s/video", units->items[i].id) >= (int)len)
+            ++*found; /* An id that does not fit names nothing. */
     }
     free(units);
-    return found;
+    return 1;
 }
 
-static int camera_path(const struct c300x_media_view *view, char *path, size_t len)
+static int camera_paths(const struct c300x_media_view *view, char *path, size_t len, int *found)
 {
     struct c300x_camera_catalog *catalog;
-    int found = 0;
-    if (!c300x_camera_firmware_supported() || !(catalog = calloc(1, sizeof(*catalog)))) return 0;
+    if (!c300x_camera_firmware_supported()) return 1;
+    if (!(catalog = calloc(1, sizeof(*catalog)))) return 0;
     if (c300x_camera_catalog_refresh(catalog, 1)) {
-        for (unsigned i = 0; i < catalog->count && !found; ++i) {
+        for (unsigned i = 0; i < catalog->count; ++i) {
             const struct c300x_camera_item *item = &catalog->items[i];
-            found = c300x_media_devaddr_valid(item->where) && same_view(view, item->id, NULL)
-                && snprintf(path, len, "/cameras/%s/video", item->id) < (int)len;
+            if (c300x_media_devaddr_valid(item->where) && same_view(view, item->id, NULL)
+                && (*found)++ == 0 && snprintf(path, len, "/cameras/%s/video", item->id) >= (int)len)
+                ++*found;
         }
     }
     free(catalog);
-    return found;
+    return 1;
 }
 
 int c300x_view_source_json(const struct c300x_config *config, const struct c300x_video_status *status,
@@ -60,7 +63,11 @@ int c300x_view_source_json(const struct c300x_config *config, const struct c300x
     if (!out || !out_len) return 0;
     snprintf(out, out_len, "null");
     if (!config || !status || !status->view_running || !config->video_enabled) return out_len >= 5;
-    if (unit_path(config, &status->view, path, sizeof(path)) || camera_path(&status->view, path, sizeof(path))) {
+    /* Never a guess: a view that more than one fixed path shows names none,
+     * so a start of any of them takes it over. */
+    int found = 0;
+    if (unit_paths(config, &status->view, path, sizeof(path), &found)
+        && camera_paths(&status->view, path, sizeof(path), &found) && found == 1) {
         c300x_json_escape_string(path, escaped, sizeof(escaped));
         snprintf(source, sizeof(source), "\"%s\"", escaped);
     }

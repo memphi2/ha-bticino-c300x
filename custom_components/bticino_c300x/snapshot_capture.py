@@ -107,6 +107,8 @@ class SnapshotCapture:
         # The call (and press) this capture was started for, when an event
         # named one. A capture that a ring joins later keeps none.
         self.bound_call: tuple[str, int | None] | None = None
+        # A view frame of the bound call's unit was seen during the capture.
+        self.frame_seen = False
         self.last_ring: str | None = None
         self.visitor_id: str | None = None
         self.unsubscribe: Any = None
@@ -165,12 +167,13 @@ class SnapshotCapture:
                 # waited: its frame need not show the call's unit.
                 self.bound_call = None
             self._request(call=call)
-            if where is not None and self.bound_call is not None and not _frame_shows(
-                self.manager.entry, self.bound_call, where,
-            ):
-                # A view frame of another address (a camera, another unit)
-                # under the same call: the display no longer shows its unit.
-                self.bound_call = None
+            if where is not None and self.bound_call is not None:
+                if _frame_shows(self.manager.entry, self.bound_call, where):
+                    self.frame_seen = True
+                else:
+                    # A view frame of another address (a camera, another unit)
+                    # under the same call: the display no longer shows its unit.
+                    self.bound_call = None
         elif key == "door_unlock_started" and self.hurry is not None:
             # The visitor is let in: take the pending image now, not after the delay.
             self.hurry.set()
@@ -201,6 +204,7 @@ class SnapshotCapture:
         self.identity = uuid4().hex
         self.visitor_id = visitor_id
         self.bound_call = call
+        self.frame_seen = False
         self.generation += 1
         if self.task is not None and not self.task.done():
             # Keep only the newest request while cancelled executor work drains.
@@ -268,9 +272,27 @@ class SnapshotCapture:
 
         if self.identity is None:
             return None
-        if (unit := capture_unit(self.manager.entry, self.bound_call)) is not None:
+        if (unit := self._unit()) is not None:
             return unit_owner(unit)
         return STATION if self.bound_call is None else None
+
+    def _unit(self) -> str | None:
+        """The unit the image shows, as far as the station proved it.
+
+        A view counts only once a frame of its unit was seen: HA's own
+        on-demand view starts without one, and the agent holds back the
+        station's view frames shortly after such a start, so a switch to a
+        camera there would go unseen.
+        """
+
+        unit = capture_unit(self.manager.entry, self.bound_call)
+        if unit is None or self.frame_seen:
+            return unit
+        from .call_sync import entry_call_registry
+
+        registry = entry_call_registry(self.manager.entry)
+        call = registry.call(self.bound_call[0]) if registry is not None and self.bound_call else None
+        return unit if call is not None and call.kind == "ring" else None
 
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
         """Skip the device read when the image would not be kept.
@@ -374,7 +396,7 @@ class SnapshotCapture:
                         if options.timestamp else None
                     )
                     image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
-                unit = capture_unit(self.manager.entry, self.bound_call)
+                unit = self._unit()
                 if not self._current(generation) or not self.manager.shows(station_image_owners(unit)):
                     return
                 stage = "save"

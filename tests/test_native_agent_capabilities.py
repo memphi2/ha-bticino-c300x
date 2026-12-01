@@ -30,6 +30,8 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
     assert len(documents) == 8
     for document in documents + c300_documents:
         caps = document["capabilities"]
+        # The resolved stair light address of the context, on the C100X as on the C300X.
+        assert caps["stair_light"] == {"supported": True, "default_address": "11"}
         assert caps["unit_stream"] is caps["doorbell_video"]["supported"]
         assert isinstance(caps["unit_stream"], bool)
         if caps["unit_stream"] and caps["auth"]["api_token_configured"]:

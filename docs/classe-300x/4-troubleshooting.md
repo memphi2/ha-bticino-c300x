@@ -26,6 +26,7 @@ The `failed_checks` attribute names what is missing:
 | `capabilities`, `rtsp`, `startup` | Run **C300X device agent update required** if Repairs offers it, else **C300X media setup checks failed**. |
 | `firewall`, `talkback_rtp` | Run **C300X media setup checks failed** in Repairs. |
 | `homeassistant_user`, `device_routing` | Run **C300X media user setup required** in Repairs. |
+| `active_route` | Nothing to run: Home Assistant does not change the station's call routing. Follow **C300X call routing was replaced by another tool** or **C300X call routing cannot be read** in Repairs ([below](#the-card-shows-stream-instead-of-answer)). |
 | `callback_url` | Fix the address of Home Assistant ([below](#events-or-display-pages-do-not-reach-home-assistant)). |
 
 After a Repair that changes the station, wait until it is done and check

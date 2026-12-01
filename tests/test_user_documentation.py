@@ -881,3 +881,30 @@ def test_the_events_example_uses_the_entity_id_home_assistant_generates():
     events = section("reference.md", "Events")
     ids = re.findall(r"entity_id: (event\.\S+)", events)
     assert ids and set(ids) == {entity_id}
+
+
+def test_every_failed_readiness_check_has_a_row_and_the_route_row_offers_no_fix():
+    """The failed_checks table names every check media readiness can report.
+
+    `active_route` has no fix in Repairs: its row reads the issue's text
+    instead of sending the user to run one.
+    """
+
+    from custom_components.bticino_c300x.media_readiness import (
+        MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS,
+    )
+    from custom_components.bticino_c300x.media_setup import ACTIVE_ROUTE_CHECK
+
+    readiness = section("classe-300x/4-troubleshooting.md", "Media Readiness")
+    table = readiness.split("The `failed_checks` attribute names what is missing:", 1)[1]
+    rows = {
+        name: line
+        for line in table.splitlines() if line.startswith("| `")
+        for name in re.findall(r"`([a-z_]+)`", line.split("|")[1])
+    }
+    for check in ("agent_reachable", *MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS, ACTIVE_ROUTE_CHECK, "callback_url"):
+        assert check in rows, check
+    route = rows[ACTIVE_ROUTE_CHECK]
+    assert "Run " not in route and "run the fix" not in route
+    assert "**C300X call routing was replaced by another tool**" in route
+    assert "**C300X call routing cannot be read**" in route

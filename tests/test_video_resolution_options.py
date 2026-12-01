@@ -159,3 +159,30 @@ def test_live_view_names_only_the_station_camera(path: Path) -> None:
     step = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]["video_resolution"]
     assert step["data_description"]["live_view"] == LIVE_VIEW[path.name]
     assert step["description"].endswith(" " + UNITS_LOW[path.name])
+
+
+# Camera quality (High) applies to the views set to High under Video
+# resolution; Camera quality (Low) to all others, outdoor-unit cameras included.
+LOW_VIEWS = {
+    "strings.json": "For all other views, including outdoor-unit cameras.",
+    "en.json": "For all other views, including outdoor-unit cameras.",
+    "de.json": "Für alle anderen Ansichten, auch die Kameras der Außenstellen.",
+    "es.json": "Para todas las demás vistas, también las cámaras de las unidades exteriores.",
+    "fr.json": "Pour toutes les autres vues, y compris les caméras des unités extérieures.",
+    "it.json": "Per tutte le altre viste, comprese le telecamere delle unità esterne.",
+}
+
+
+@pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
+                         ids=lambda path: path.name)
+def test_camera_quality_names_the_views_of_each_stream(path: Path) -> None:
+    steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
+    resolution = steps["video_resolution"]
+    menu = steps["video_audio"]["menu_option_descriptions"]
+    for high in (menu["camera_quality_high"], steps["camera_quality_high"]["description"].split("\n")[0]):
+        assert resolution["title"] in high and resolution["data"]["live_view"] in high
+        assert resolution["data"]["doorbell_calls"].lower() in high.lower()
+    assert menu["camera_quality_low"] == LOW_VIEWS[path.name]
+    assert steps["camera_quality_low"]["description"].startswith(LOW_VIEWS[path.name] + " ")
+    for key in ("camera_quality_high", "camera_quality_low"):
+        assert "SIP" not in menu[key] and "SIP" not in steps[key]["description"]

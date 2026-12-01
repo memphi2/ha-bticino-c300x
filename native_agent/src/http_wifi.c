@@ -39,10 +39,13 @@ int c300x_http_wifi_route(struct c300x_config *config, int fd, const struct requ
         c300x_http_send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_power_save\"}\n");
     } else if (!c300x_save_wifi_power_save(config, enabled, error, sizeof(error), &changed)) {
         c300x_http_send_json(fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
+    } else if (!c300x_wifi_request_power_save(enabled)) {
+        /* Saved and queued all the same: the next request that starts the
+         * worker, such as the regular check under false, applies it. */
+        c300x_http_send_json(fd, 503, "Service Unavailable", "{\"ok\":false,\"error\":\"wifi_worker_unavailable\"}\n");
     } else {
         /* The worker writes it; a failed write stays saved and the regular
          * check retries the off setting. */
-        c300x_wifi_request_power_save(enabled);
         c300x_wifi_snapshot(&link);
         send_status(fd, config, &link);
     }

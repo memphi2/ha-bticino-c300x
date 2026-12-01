@@ -938,7 +938,10 @@ the check while the setting is `false`.
 
 Errors: `400 invalid_power_save` (missing or not a boolean),
 `409 device_model_incompatible` (`device.model_check` is `mismatch`),
-`500 config_save_failed`, `405 method_not_allowed`.
+`500 config_save_failed`, `405 method_not_allowed`,
+`503 wifi_worker_unavailable` (the Wi-Fi worker thread could not be started;
+the setting is saved and the write runs once a later request starts the
+worker, with `false` at the next check).
 
 ### Announcements
 

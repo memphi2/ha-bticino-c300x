@@ -13,8 +13,10 @@
 void c300x_wifi_snapshot(struct c300x_wifi_link *link);
 /* Queues a fresh reading. */
 void c300x_wifi_request_read(void);
-/* Queues one power save write (1 on, 0 off), followed by a reading. */
-void c300x_wifi_request_power_save(int enabled);
+/* Queues one power save write (1 on, 0 off), followed by a reading.
+ * Returns 0 when the worker thread could not be started; the write then
+ * waits for the next request that starts it. */
+int c300x_wifi_request_power_save(int enabled);
 /* With wifi.powerSave false, queues a check at the system metrics sample
  * interval that turns power save off again whenever it finds it on, the
  * first one right at start. Returns the poll timeout in ms, -1 while the

@@ -136,23 +136,33 @@ class StreamSnapshots:
 
         if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
+        if self.closed:
+            raise ValueError("Stream images are closed")
+        if enabled == self.saves(owner):
+            return
+        # The new state holds at once, not only once it is written: a ring
+        # during the write must not read the display for a device now off.
+        previous, devices = self.devices, {**self.devices, owner: enabled}
+        self.devices = devices
         if not enabled and (owner == STATION or self.capture.owner() == owner):
             # The station takes every display image.
             self.capture.cancel()
+        self.notify()
+
+        async def persist() -> None:
+            try:
+                await self.settings.async_save(
+                    {"devices": self.devices, **({} if self.default_on else {"default": False})}
+                )
+            except Exception:
+                if self.devices is devices:
+                    self.devices = previous
+                    self.notify()
+                raise
+
         async with self.lock:
             if self.closed:
                 raise ValueError("Stream images are closed")
-            if enabled == self.saves(owner):
-                return
-            devices = {**self.devices, owner: enabled}
-
-            async def persist() -> None:
-                await self.settings.async_save(
-                    {"devices": devices, **({} if self.default_on else {"default": False})}
-                )
-                self.devices = devices
-                self.notify()
-
             await self._finish_job(persist())
 
     @property

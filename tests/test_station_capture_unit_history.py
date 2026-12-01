@@ -287,3 +287,40 @@ def test_a_ring_joining_a_view_capture_of_another_unit_leaves_it_unattributed(tm
         manager.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("write", ["slow", "failing"])
+def test_the_station_switch_holds_while_it_is_written(tmp_path, monkeypatch, caplog, write):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        written = asyncio.Event()
+
+        async def slow_write(data):
+            await written.wait()
+            if write == "failing":
+                raise OSError("disk full")
+
+        manager.settings = SimpleNamespace(async_save=slow_write)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        switching = asyncio.ensure_future(manager.async_set_saving("station", False))
+        await asyncio.sleep(0)
+        # Unit 20 rings while the switch state is still being written.
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"})
+        await drain(manager)
+        api.assert_not_called()
+        assert manager.capture.last_failure is None
+        assert "save_failed" not in caplog.text and not [r for r in caplog.records if r.levelname == "WARNING"]
+        written.set()
+        if write == "failing":
+            with pytest.raises(OSError):
+                await switching
+            # The switch stays as it was stored.
+            assert manager.saves("station")
+        else:
+            await switching
+            assert not manager.saves("station")
+        assert not manager.store.root.exists() or not list(manager.store.root.glob("*.jpg"))
+        manager.close()
+
+    asyncio.run(run())

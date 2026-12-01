@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Any, ClassVar
 
@@ -28,6 +29,7 @@ from .capabilities import (
     voice_memos_supported,
 )
 from .const import (
+    DOMAIN,
     EVENT_AGENT_EVENT_RECEIVED,
     SIGNAL_QML_PATCH_CHANGED,
 )
@@ -44,6 +46,7 @@ from .message_refresh import async_answering_machine_messages
 from .qml_patch import async_refresh_qml_patch_status
 from .stair_light import (
     STAIR_LIGHT_ON,
+    async_refresh_stair_light_capability,
     bus_stair_light_address,
     entry_stair_light_timer,
 )
@@ -110,10 +113,8 @@ class _StairLightStateButton(C300XEntity, ButtonEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
-        if (
-            (timer := entry_stair_light_timer(self._entry)) is not None
-            and self._stair_light_address() is not None
-        ):
+        # Also without an address yet: the Stair light button can learn it later.
+        if (timer := entry_stair_light_timer(self._entry)) is not None:
             self.async_on_remove(timer.subscribe(self._stair_light_changed))
 
     @callback
@@ -137,6 +138,24 @@ class C300XStairLightButton(_StairLightStateButton):
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "stair_light")
+        self._address_read: asyncio.Task[None] | None = None
+
+    @callback
+    def _stair_light_changed(self, address: str, on: bool) -> None:
+        # An agent that started before the station wrote conf.xml reported no
+        # address; a press shows the station is up, so ask where it switches now.
+        reading = self._address_read is not None and not self._address_read.done()
+        if on and not reading and self._stair_light_address() is None:
+            self._address_read = self._entry.async_create_background_task(
+                self.hass, self._async_read_address(), f"{DOMAIN}_stair_light_address_{self._entry.entry_id}",
+            )
+        super()._stair_light_changed(address, on)
+
+    async def _async_read_address(self) -> None:
+        runtime = self._entry.runtime_data
+        await async_refresh_stair_light_capability(runtime.api, runtime.capabilities)
+        if self._stair_light_address() is not None:
+            self.async_write_ha_state()
 
     def _stair_light_address(self) -> str | None:
         """The user's address, else the one the agent reports it switches without one."""

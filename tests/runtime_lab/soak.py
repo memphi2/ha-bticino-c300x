@@ -36,6 +36,21 @@ def snapshot(lab):
     }
 
 
+async def settle_config_entry_save(lab):
+    """Write HA's own pending config-entry save before a sample.
+
+    Setup and unload schedule it with a 1 s delay. Until it runs, its timer
+    and its final-write listener count; whether a sample sees them depends on
+    timing only, so samples are taken with nothing pending.
+    """
+
+    # HA has no public flush; these are its own Store internals.
+    store = lab.hass.config_entries._store
+    if store._data is not None:
+        await store._async_handle_write_data()
+    await lab.settle()
+
+
 async def run(root: Path, cycles: int):
     tracemalloc.start()
     try:
@@ -83,6 +98,7 @@ async def run(root: Path, cycles: int):
                 requests = sum(lab.agent.requests.values()) - requests_before
                 assert requests <= 30, f"Unexpected request amplification: {requests}"
                 if index >= 2:
+                    await settle_config_entry_save(lab)
                     sample = snapshot(lab)
                     sample["requests"] = requests
                     samples.append(sample)

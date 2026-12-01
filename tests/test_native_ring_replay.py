@@ -51,7 +51,7 @@ CASES = {
     "sip_high_ring": 0, "sip_high_outdoor": 1,
     "ring_answer_three_rtsp_clients": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
-    "lifecycle_ondemand_view": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
+    "lifecycle_ondemand_view": 1, "live_quality_kept": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
     "call_id_lengths": 0, "pending_unit_video": 1, "boot_id_at_start": 0,
     "capture_answer_checks_press": 0,
     "capture_without_caller_frame": 0,

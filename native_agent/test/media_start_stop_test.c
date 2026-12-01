@@ -64,11 +64,12 @@ static int test_connect(int fd, const struct sockaddr *address, socklen_t size) 
     assert(send(peer, response, strlen(response), 0) == (ssize_t)strlen(response));
     return 0;
 }
-bool c300x_device_media_takeover(const struct c300x_config *config, c300x_device_media_video_wait_fn wait, void *context) {
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality, c300x_device_media_video_wait_fn wait, void *context) { (void)quality;
     (void)config; (void)wait; (void)context; assert(!"cancelled setup must not take over device"); return false;
 }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
-bool c300x_device_media_start(const struct c300x_config *config) {
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality;
     (void)config; assert(!"cancelled setup must not renew media"); return false;
 }
 int c300x_device_user_media_identity(const char *hint, struct c300x_device_user_identity *identity) {

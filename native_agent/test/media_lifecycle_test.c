@@ -71,13 +71,14 @@ static atomic_bool wait_for_stop;
 static atomic_bool fail_create;
 
 /* Keep device dependencies out of this executable, even on a failing test. */
-bool c300x_device_media_takeover(const struct c300x_config *config, c300x_device_media_video_wait_fn wait, void *context) {
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality, c300x_device_media_video_wait_fn wait, void *context) { (void)quality;
     (void)config; (void)wait; (void)context;
     assert(!"unexpected device media start");
     return false;
 }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
-bool c300x_device_media_start(const struct c300x_config *config) {
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality;
     (void)config;
     assert(pthread_equal(pthread_self(), g_bridge.sip_thread));
     atomic_fetch_add(&renewals, 1);

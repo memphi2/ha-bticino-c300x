@@ -22,9 +22,10 @@ static int test_accept(int fd, struct sockaddr *address, socklen_t *size) {
     return accept(fd, address, size);
 }
 
-bool c300x_device_media_takeover(const struct c300x_config *config, c300x_device_media_video_wait_fn wait, void *context) { (void)config; (void)wait; (void)context; return false; }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
-bool c300x_device_media_start(const struct c300x_config *config) { (void)config; return true; }
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality, c300x_device_media_video_wait_fn wait, void *context) { (void)quality; (void)config; (void)wait; (void)context; return false; }
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality; (void)config; return true; }
 int c300x_device_user_media_identity(const char *hint, struct c300x_device_user_identity *identity) {
     (void)hint; (void)identity;
     return 0;

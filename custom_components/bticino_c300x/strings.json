@@ -1427,6 +1427,8 @@
       "audio_codec_busy": "The {model} is busy with another maintenance task, for example an update or a restart. Nothing was changed; try again when it has finished.",
       "audio_codec_blocked": "The {model} does not allow this audio codec change for the device model it detected. Nothing was changed.",
       "audio_codec_write_failed": "The {model} could not write its audio codec files. It did not restart and keeps the codec in use; open this setting again to see which codec the files hold.",
+      "maintenance_key_rejected": "The {model} rejected the saved maintenance key. Enter the current key under Connection to the {model} in these options, or in the re-authentication Home Assistant shows under Settings > Devices & services.",
+      "access_key_rejected": "The {model} rejected the saved access key. Enter the current key under Connection to the {model} in these options.",
       "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
       "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",

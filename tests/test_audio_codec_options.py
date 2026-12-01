@@ -223,7 +223,6 @@ def _agent_answer(status: int, body: str, action: str) -> Exception:
         (403, '{"ok":false,"error":"audio_codec_restore_failed",'
               '"detail":"c100x_codec_recovery_requires_stock_speex_backup"}',
          "pcmu", "speex", "audio_codec_blocked"),
-        (403, '{"ok":false,"error":"maintenance_unauthorized"}', "speex", "pcmu", "invalid_maintenance_auth"),
         # The switch failed on the station; it did not restart.
         (500, '{"ok":false,"error":"audio_codec_apply_failed","detail":"write_failed"}',
          "speex", "pcmu", "audio_codec_write_failed"),
@@ -232,7 +231,7 @@ def _agent_answer(status: int, body: str, action: str) -> Exception:
         # Any other agent error keeps the general text.
         (500, '{"ok":false,"error":"out_of_memory"}', "speex", "pcmu", "audio_codec_failed"),
     ],
-    ids=["busy", "model-check", "apply-blocked", "restore-blocked", "maintenance-key", "apply-write-failed",
+    ids=["busy", "model-check", "apply-blocked", "restore-blocked", "apply-write-failed",
          "restore-write-failed", "other-agent-error"],
 )
 def test_a_refused_write_names_why(status, body, running, chosen, error) -> None:

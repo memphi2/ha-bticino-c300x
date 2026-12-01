@@ -558,8 +558,9 @@ unit, so it could show another entrance. The app and named cameras use Low
 regardless. The agent offers the
 setting only where the camera sends both streams on (firmware 1.7.19 and
 2.0.2); firmware 3.0.x and the Classe 100X have none. The former Camera
-resolution select and the Advanced: High video over SIP switches are gone;
-their values are not carried over.
+resolution select wrote the same key, so **Live view** keeps its value. The
+Advanced: High video over SIP switches (`video.av.sipHighModes`) are gone and
+their values are dropped.
 
 ## 960x576
 

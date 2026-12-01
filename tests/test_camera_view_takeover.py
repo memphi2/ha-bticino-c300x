@@ -135,11 +135,14 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
     ("/outdoor-units/21/video", None),
 ])
 def test_the_station_camera_names_the_unit_the_running_view_shows(view, unit) -> None:
-    """Cards join only a view the agent names as their unit's; a closed window forgets it."""
+    """Cards join only a view the agent names: a unit card its unit's, a station card a fixed one.
+    A closed window forgets it."""
 
     bridge = {"media_active": True, "view": view}
-    assert running_view_attributes(bridge) == {"view_unit": unit}
+    fixed = isinstance(view, dict) and view["fixed"]
+    assert running_view_attributes(bridge) == {"view_unit": unit, "view_fixed": fixed}
     entry = SimpleNamespace(runtime_data=SimpleNamespace(calls=None), data={}, options={})
     station = SimpleNamespace(hass=None, _entry=entry, _bridge_status=bridge)
     assert StationCallCamera._call_attributes(station)["view_unit"] == unit
-    assert running_view_attributes(closed_window_bridge_status(bridge)) == {"view_unit": None}
+    assert StationCallCamera._call_attributes(station)["view_fixed"] is fixed
+    assert running_view_attributes(closed_window_bridge_status(bridge)) == {"view_unit": None, "view_fixed": False}

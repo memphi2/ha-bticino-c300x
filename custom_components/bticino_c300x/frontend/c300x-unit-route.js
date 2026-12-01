@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=882881bff0a3ea2e";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=882881bff0a3ea2e";
+} from "./c300x-entity-resolver.js?v=cac397fcfe4d6e9a";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=cac397fcfe4d6e9a";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -103,11 +103,9 @@ export function joinsRunningView(card, role) {
     return !!route && onDemandRunning(route.attrs) && validUnit(route.attrs.view_unit)
       && route.attrs.view_unit === route.unit;
   }
+  // A station path joins a view a fixed path owns, a unit's or a camera's.
   const a = card._cameraEntity()?.attributes || {};
-  if (a.call_kind !== "view" || a.call_state !== "viewing" || !validUnit(a.call_unit)) return false;
-  const cameras = stationCameras(card._hass, {...card._config, entity: card._resolvedCameraEntityId()});
-  const unit = cameras && fixedUnits(cameras.fixed, id => card._entitySnapshot(id)).find(u => u.unit === a.call_unit);
-  return !!unit && card._entitySnapshot(unit.id)?.attributes?.live_view === true;
+  return onDemandRunning(a) && a.view_fixed === true;
 }
 
 export function unitRoute(card, config = card._config) {

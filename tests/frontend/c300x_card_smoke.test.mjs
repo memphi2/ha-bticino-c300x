@@ -661,6 +661,36 @@ test("a unit card only listens beside a view the agent names as its unit's, and 
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
+test("a station card only listens beside a view a fixed path owns, a camera's too", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-join-listens");
+  const {h, attrs} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  const start = async facts => {
+    for (const key of ["view_unit", "view_fixed", "call_kind", "call_unit"]) delete attrs[key];
+    Object.assign(attrs, {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"}, facts);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    let asked = false, offered;
+    card._prepareMicrophone = async () => { asked = true; card._micStream = {getTracks: () => []}; };
+    card._webrtc = {running: false, start: async options => { offered = options; }, close() {}};
+    await card._startTalkback();
+    card.disconnectedCallback();
+    assert.equal(asked, !!offered?.microphoneStream);
+    return asked;
+  };
+  try {
+    // A TVCC camera's fixed view: no call, no unit; the station path joins it as a guest.
+    assert.equal(await start({view_fixed: true}), false);
+    assert.equal(await start({view_fixed: true, view_unit: "21", call_kind: "view", call_unit: "21"}), false);
+    // The station path's own view, or none: the station card talks.
+    assert.equal(await start({view_fixed: false, view_unit: "20"}), true);
+    assert.equal(await start({media_state: "idle", media_primary_action: "start_stream", video_owner: "idle",
+      view_fixed: true}), true, "a stale fact after the view counts for nothing");
+  } finally { microphones.restore(); }
+});
+
 test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");

@@ -226,3 +226,21 @@ def test_a_still_update_with_a_full_index_does_not_recompute_it(tmp_path, monkey
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+def test_a_station_image_whose_attribution_failed_stays_the_stations(tmp_path, monkeypatch):
+    from custom_components.bticino_c300x import snapshots
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        # The unit association cannot be recorded (the file changed meanwhile).
+        monkeypatch.setattr(snapshots, "describe_snapshot", lambda *args: None)
+        await manager.save(jpeg(), "display-of-20", unit="20")
+        assert await names(manager, view, request, unit_id="20") == 0
+        await manager.async_set_saving("unit:20", False)
+        # Preview and history agree: the image is the station's only.
+        assert manager.preview is not None
+        assert await names(manager, view, request) == 1
+        await manager.async_shutdown()
+
+    asyncio.run(run())

@@ -31,6 +31,7 @@ from .api_errors import (
     C300XStationBusyError,
     C300XUnitVideoUnsupportedError,
     C300XUnknownUnitError,
+    C300XUnsupportedActiveRouteError,
 )
 from .const import (
     HEADER_MAINTENANCE_TOKEN,
@@ -254,6 +255,10 @@ class _C300XApiCore:
                 )
             if _agent_error_field(text, "detail") == "device_domain_missing":
                 raise C300XDeviceNotRegisteredError(_http_error_text(status, text))
+            if _agent_error_field(text, "detail") == "unsupported_active_route":
+                raise C300XUnsupportedActiveRouteError(
+                    _http_error_text(status, text), http_status=status,
+                    agent_state="unsupported_active_route")
             if status == 409 and _agent_error_field(text, "error") == "station_busy":
                 raise C300XStationBusyError(_http_error_text(status, text))
             if status == 409 and _agent_error_field(text, "error") == "call_not_current":

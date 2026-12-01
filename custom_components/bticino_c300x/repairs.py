@@ -28,7 +28,11 @@ from .agent_update_followup import (
     followup_unconfirmed,
 )
 from .api import C300XAgentApiError
-from .api_errors import C300XAgentApiUnsupportedError, C300XAgentUpdateError
+from .api_errors import (
+    C300XAgentApiUnsupportedError,
+    C300XAgentUpdateError,
+    C300XUnsupportedActiveRouteError,
+)
 from .c100x_display_activation import async_renew_c100x_display_after_update
 from .callback_url import async_suggest_callback_base_url
 from .callback_url import (
@@ -219,6 +223,12 @@ class MediaSetupRepairFlow(RepairsFlow):
             )
         try:
             repaired = await _async_repair_media_setup(self.hass, entry)
+        except C300XUnsupportedActiveRouteError:
+            return self.async_show_form(
+                step_id="confirm",
+                errors={"base": "unsupported_active_route"},
+                description_placeholders=placeholders,
+            )
         except C300XAgentApiError:
             return self.async_show_form(
                 step_id="confirm",

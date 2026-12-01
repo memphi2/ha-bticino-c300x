@@ -13,7 +13,7 @@ applies to the Classe 100X as well.
 | Message | Meaning | Do this |
 | --- | --- | --- |
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
-| `unsupported_active_route` | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up on this station. |
+| Repairs: **C100X call routing was changed by another tool** (`unsupported_active_route`) | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up until the station is back on its stock call routing (reflash its firmware, or use the other tool's own removal). Then reload the integration. |
 
 ## Display Pages
 

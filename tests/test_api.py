@@ -4452,3 +4452,15 @@ def test_a_unit_answers_only_its_own_current_call() -> None:
             asyncio.run(api.async_hangup_doorbell_call(unit=unit))
         assert raised.value.current_call_id == "0badc0de-2"
         assert len(session.requests) == 1
+
+
+def test_a_foreign_active_route_is_named_instead_of_a_generic_setup_failure() -> None:
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
+
+    # The body http_device_user.c sends when route.conf belongs to another tool.
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"unsupported_active_route"}\n'
+    api = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XAgentApiConnectionError) as raised:
+        api._raise_for_agent_status(500, body, "/api/v1/maintenance/device-user/actions/ensure-homeassistant")
+    assert type(raised.value).__name__ == "C300XUnsupportedActiveRouteError"
+    assert raised.value.agent_state == "unsupported_active_route"

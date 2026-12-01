@@ -55,6 +55,15 @@ class C300XDeviceNotRegisteredError(C300XAgentApiConnectionError):
     """
 
 
+class C300XUnsupportedActiveRouteError(C300XAgentApiConnectionError):
+    """The agent refused the media-user setup: `unsupported_active_route`.
+
+    The station's active SIP route is not one of its stock route links; another
+    tool (BTicino Companion, for example) changed it. The agent writes nothing
+    to a route it does not own, so no retry can succeed.
+    """
+
+
 class C300XStationBusyError(C300XAgentApiConnectionError):
     """The agent answered `409 station_busy`: a call or stream is running.
 

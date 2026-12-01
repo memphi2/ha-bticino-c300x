@@ -1761,6 +1761,9 @@
     "ssh_managed_externally": {
       "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
     },
+    "unsupported_active_route": {
+      "message": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
+    },
     "gui_function_patch_required": {
       "message": "This action requires the {model} Display patch. Enable and apply the Display patch in the integration options first."
     },
@@ -1996,12 +1999,17 @@
         },
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
-          "device_not_registered": "The {model} has not been added in the app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards."
+          "device_not_registered": "The {model} has not been added in the app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards.",
+          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
         }
       }
+    },
+    "unsupported_active_route": {
+      "title": "{model} call routing was changed by another tool",
+      "description": "The station's call routing was changed by another tool, for example BTicino Companion. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and video and calls through Home Assistant do not work. Put the station back on its stock call routing, by reflashing its firmware or with the other tool's own removal. Then reload the integration; Home Assistant can set up the media user after that."
     },
     "media_setup_repair_required": {
       "title": "{model} media setup checks failed: {failed_checks}",
@@ -2013,7 +2021,8 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry."
+          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
+          "unsupported_active_route": "The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. Home Assistant does not change it; put the station back on its stock call routing first."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."

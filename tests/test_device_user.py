@@ -97,3 +97,21 @@ def test_device_user_status_helpers_keep_single_truth() -> None:
     assert device_user_bootstrap_satisfied(unavailable) is False
     assert device_user_bootstrap_needed(unavailable) is False
     assert device_user_repair_reason(unavailable) is None
+
+
+def test_a_foreign_active_route_is_neither_bootstrapped_nor_offered_as_repair() -> None:
+    """The agent refuses a route.conf another tool owns: nothing to write or repair."""
+
+    status = {
+        "available": True,
+        "supported": False,
+        "domain_present": True,
+        "homeassistant_user_present": False,
+        "media_identity_available": False,
+        "routes_consistent": False,
+        "error": "unsupported_active_route",
+    }
+
+    assert device_user_bootstrap_needed(status) is False
+    assert device_user_repair_reason(status) is None
+    assert device_user_ready(status) is False

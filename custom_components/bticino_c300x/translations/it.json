@@ -1761,6 +1761,9 @@
     "ssh_managed_externally": {
       "message": "L'SSH della stazione è gestito da un altro strumento ({manager}). Attivalo o disattivalo con quello strumento."
     },
+    "unsupported_active_route": {
+      "message": "Il routing delle chiamate della stazione è stato modificato da un altro strumento, ad esempio BTicino Companion. Non è stato scritto nulla. Home Assistant non lo modifica; riporta prima la stazione al routing delle chiamate originale."
+    },
     "gui_function_patch_required": {
       "message": "Questa azione richiede la patch display {model}. Abilita e applica prima il patch display nelle opzioni dell'integrazione."
     },
@@ -1996,12 +1999,17 @@
         },
         "error": {
           "device_user_setup_failed": "Configurazione utente dispositivo non riuscita. Controlla l'accesso manutenzione e riprova.",
-          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app, poi riprova. In seguito l'inoltro può restare su Smartphone."
+          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app, poi riprova. In seguito l'inoltro può restare su Smartphone.",
+          "unsupported_active_route": "Il routing delle chiamate della stazione è stato modificato da un altro strumento, ad esempio BTicino Companion. Non è stato scritto nulla. Home Assistant non lo modifica; riporta prima la stazione al routing delle chiamate originale."
         },
         "abort": {
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."
         }
       }
+    },
+    "unsupported_active_route": {
+      "title": "Il routing delle chiamate del {model} è stato modificato da un altro strumento",
+      "description": "Il routing delle chiamate della stazione è stato modificato da un altro strumento, ad esempio BTicino Companion. Home Assistant non lo modifica, quindi l'utente media di Home Assistant non può essere configurato e video e chiamate tramite Home Assistant non funzionano. Riporta la stazione al routing delle chiamate originale, reinstallando il firmware oppure con la rimozione prevista dall'altro strumento. Poi ricarica l'integrazione; dopo Home Assistant potrà configurare l'utente media."
     },
     "media_setup_repair_required": {
       "title": "Controlli configurazione media {model} falliti: {failed_checks}",
@@ -2013,7 +2021,8 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "Riparazione configurazione media non riuscita. Controlla l'accesso manutenzione e riprova."
+          "media_setup_repair_failed": "Riparazione configurazione media non riuscita. Controlla l'accesso manutenzione e riprova.",
+          "unsupported_active_route": "Il routing delle chiamate della stazione è stato modificato da un altro strumento, ad esempio BTicino Companion. Non è stato scritto nulla. Home Assistant non lo modifica; riporta prima la stazione al routing delle chiamate originale."
         },
         "abort": {
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."

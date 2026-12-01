@@ -9,6 +9,8 @@ from homeassistant.core import HomeAssistant
 
 from .entry_types import BticinoC300XConfigEntry
 
+UNSUPPORTED_ACTIVE_ROUTE = "unsupported_active_route"
+
 
 def homeassistant_account_label(hass: HomeAssistant) -> str:
     """Return the display label written to the C300X account list."""
@@ -26,10 +28,24 @@ def device_user_status_available(status: Mapping[str, Any]) -> bool:
     return status.get("available") is not False and status.get("status_available") is not False
 
 
+def device_user_route_foreign(status: Mapping[str, Any]) -> bool:
+    """Return true when another tool owns the station's active SIP route.
+
+    The agent reports `unsupported_active_route` when route.conf is not one of
+    the vendor route links (BTicino Companion, for example). It refuses the
+    media-user setup then, so no Home Assistant repair can create the user.
+    """
+
+    return (
+        device_user_status_available(status)
+        and status.get("error") == UNSUPPORTED_ACTIVE_ROUTE
+    )
+
+
 def device_user_bootstrap_needed(status: Mapping[str, Any]) -> bool:
     """Return true for a hard missing media-user/routing status."""
 
-    if not device_user_status_available(status):
+    if not device_user_status_available(status) or device_user_route_foreign(status):
         return False
     if status.get("homeassistant_user_present") is False:
         return True
@@ -82,9 +98,12 @@ def device_user_ready(status: Mapping[str, Any]) -> bool | None:
 
 
 def device_user_repair_reason(status: Mapping[str, Any]) -> str | None:
-    """Return the stable repair reason for a broken media-user status."""
+    """Return the stable reason for a media-user status the setup can repair.
 
-    if not device_user_status_available(status):
+    None for a foreign active route as well: the setup refuses that station.
+    """
+
+    if not device_user_status_available(status) or device_user_route_foreign(status):
         return None
     if status.get("homeassistant_user_present") is False:
         return "homeassistant_user_missing"

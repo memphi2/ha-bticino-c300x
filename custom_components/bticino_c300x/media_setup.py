@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .capabilities import maintenance_action_is_advertised
+from .device_user import UNSUPPORTED_ACTIVE_ROUTE
 
 DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset({"homeassistant_user", "device_routing"})
 NON_DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset(
@@ -16,6 +17,12 @@ NON_DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset(
         "rtsp",
         "talkback_rtp",
     }
+)
+# Readiness check that replaces homeassistant_user and device_routing when
+# another tool owns the active SIP route: no media-user setup can repair it.
+ACTIVE_ROUTE_CHECK = "active_route"
+FOREIGN_ROUTE_SELF_TEST_REASONS = frozenset(
+    {UNSUPPORTED_ACTIVE_ROUTE, "not_checked_unsupported_active_route"}
 )
 OPTIONAL_IPV6_REASONS = frozenset(
     {
@@ -48,6 +55,12 @@ SELF_TEST_REASON_TEXT = {
         "the dedicated Home Assistant media user has not been created yet"
     ),
     "device_user_status_unavailable": "the device's media-user setup status could not be verified",
+    UNSUPPORTED_ACTIVE_ROUTE: (
+        "another tool changed the station's call routing, for example BTicino Companion"
+    ),
+    "not_checked_unsupported_active_route": (
+        "not checked, another tool changed the station's call routing"
+    ),
     "homeassistant_routes_inconsistent": (
         "the Home Assistant media-user route files are inconsistent"
     ),
@@ -134,8 +147,22 @@ def self_test_failure_is_optional_ipv6_only(
     return firewall.get("reason") in OPTIONAL_IPV6_REASONS
 
 
+def self_test_route_foreign(checks: Mapping[str, Any]) -> bool:
+    """Return true when the self-test found an active route another tool owns."""
+
+    check = checks.get("homeassistant_user")
+    return (
+        isinstance(check, Mapping)
+        and check.get("ok") is False
+        and check.get("reason") == UNSUPPORTED_ACTIVE_ROUTE
+    )
+
+
 def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSummary:
-    """Return failed self-test checks, readable reasons, and deduplicated actions."""
+    """Return failed self-test checks, readable reasons, and deduplicated actions.
+
+    A foreign active route has its own Repairs issue and is left out here.
+    """
 
     failed: list[str] = []
     reasons: list[str] = []
@@ -147,6 +174,8 @@ def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSum
         reason = check.get("reason")
         reason_text = reason if isinstance(reason, str) else ""
         if self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks):
+            continue
+        if reason_text in FOREIGN_ROUTE_SELF_TEST_REASONS:
             continue
         failed.append(check_name)
         if reason_text:
@@ -215,6 +244,8 @@ def media_readiness_action(
         return "update_or_reconfigure_device_agent"
     if "firewall" in failed or "talkback_rtp" in failed or "rtsp" in failed:
         return "apply_firewall_or_update_device_agent"
+    if ACTIVE_ROUTE_CHECK in failed:
+        return "restore_stock_call_routing"
     if "homeassistant_user" in failed or "device_routing" in failed:
         return "run_homeassistant_media_user_setup"
     if "callback_url" in failed:

@@ -911,7 +911,8 @@ every fact is `null`.
 - `power_save`: the kernel's current state for the interface.
 - `signal_dbm`: the averaged signal where the driver gives one, else the last
   one; `tx_bitrate_mbps` and `rx_bitrate_mbps`: the last link rates;
-  `frequency_mhz`: the channel's centre frequency.
+  `frequency_mhz`: the frequency of the primary (control) channel, not the
+  centre of a wider channel.
 
 A value the kernel does not give, or every value when the interface cannot be
 read, is `null`. Network names, addresses and interface names are never read
@@ -925,9 +926,9 @@ Body: `{"power_save": false}` or `{"power_save": true}`.
 
 Saves `wifi.powerSave` in the agent config and queues the write on the Wi-Fi
 worker. With `false` the agent turns power save off now, at every start, and
-again whenever
-its check (at the system metrics sample interval, also when metrics are
-disabled) finds it on, for example after the driver was loaded again. With
+again whenever its check (at the system metrics sample interval, also when
+metrics are disabled) finds it on, for example after the driver was loaded
+again. With
 `true` it turns power save on once and then leaves the kernel alone; an agent
 start with this setting writes nothing. Nothing is written to the station's
 own network configuration. The answer is the same object as `GET`, with the

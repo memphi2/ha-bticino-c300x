@@ -48,7 +48,8 @@ struct c300x_config {
     int allow_lan;
     int display_bridge_enabled;
     int display_feedback_enabled;
-    /* 1 leaves the kernel's Wi-Fi power save alone; 0 keeps it off. */
+    /* 0 keeps the kernel's Wi-Fi power save off. 1 is stock: a change to 1
+     * turns it on once, after that and at start nothing is written. */
     int wifi_power_save;
     char config_path[C300X_MAX_PATH_LEN];
     char device_model[C300X_MAX_MODEL_LEN];

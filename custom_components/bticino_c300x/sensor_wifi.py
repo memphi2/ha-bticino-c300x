@@ -11,7 +11,7 @@ from .system_metrics import metrics_are_fresh
 
 
 def wifi_band(frequency_mhz: object) -> str | None:
-    """Name the band of a channel's centre frequency."""
+    """Name the band of the primary channel's frequency."""
 
     if isinstance(frequency_mhz, bool) or not isinstance(frequency_mhz, int):
         return None

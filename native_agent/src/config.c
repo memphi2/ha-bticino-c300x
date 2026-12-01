@@ -1886,6 +1886,7 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(allow_lan)
         && C300X_EQ_INT(display_bridge_enabled)
         && C300X_EQ_INT(display_feedback_enabled)
+        && C300X_EQ_INT(wifi_power_save)
         && C300X_EQ_STR(device_model)
         && C300X_EQ_STR(station_id)
         && C300X_EQ_STR(device_firmware)

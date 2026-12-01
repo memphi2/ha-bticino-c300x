@@ -373,3 +373,24 @@ def test_a_view_frame_during_a_ring_capture_drops_the_ringing_unit(tmp_path, mon
         manager.close()
 
     asyncio.run(run())
+
+
+def test_an_on_demand_view_without_a_frame_stays_unattributed(tmp_path, monkeypatch):
+    """The agent holds back the station's view frames for 3.5 s after HA starts a view.
+
+    A switch to a TVCC there reaches HA neither as a frame nor as a call
+    event, so a view that no frame confirmed proves no unit.
+    """
+
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        watched = "0badc0de-2"
+        send(manager, registry, "call_view_started", watched, "20", {}, "1")
+        # Only the agent's own event of HA's view; the station's frames are held back.
+        send(manager, registry, "doorbell_view_requested", watched, "20", {}, "2")
+        await drain(manager)
+        assert len(await listing(view, request)) == 1
+        assert await listing(view, request, unit_id="20") == []
+        manager.close()
+
+    asyncio.run(run())

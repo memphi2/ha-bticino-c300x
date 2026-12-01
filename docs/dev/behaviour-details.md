@@ -610,7 +610,11 @@ camera and card use the latest station preview. A station image of a ring
 or view counts for the outdoor unit the station named for that call by its
 caller or view frame, while that call is still the station's current ring or
 view when the image is stored; a switch to another view or camera during the
-capture, or an unnamed unit, leaves it the station's. An outdoor
+capture, or an unnamed unit, leaves it the station's. A view counts only once
+the station's view frame of that unit was seen: an image of Home Assistant's
+own on-demand view stays the station's, because the agent holds back the
+station's view frames shortly after such a start (the unit camera keeps its
+own stills). An outdoor
 unit's camera shows the newest of its own verified stills and the station
 images attributed to it, by capture time; never an unattributed station image
 or one of another unit. A TVCC or named camera shows only stills verified for

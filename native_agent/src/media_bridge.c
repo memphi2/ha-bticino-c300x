@@ -2000,7 +2000,7 @@ static void ring_media_loop(
     char message[SIP_BUFFER_SIZE];
     bool remote_ended = false;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
-    bool local_high = c300x_local_high_enabled(bridge->config, C300X_SIP_HIGH_RING);
+    bool local_high = c300x_local_high_enabled(bridge->config, C300X_LOCAL_HIGH_RING);
 
     while (!remote_ended) {
         bool stop;
@@ -3206,7 +3206,7 @@ static void *ondemand_media_thread(void *arg) {
     pthread_mutex_lock(&bridge->mutex);
     memcpy(audio_key, bridge->ondemand_audio_srtp_key, sizeof(audio_key));
     unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;
-    bool local_high = owner && c300x_local_high_enabled(bridge->config, C300X_SIP_HIGH_OUTDOOR)
+    bool local_high = owner && c300x_local_high_enabled(bridge->config, C300X_LOCAL_HIGH_LIVE)
         && !strncmp(bridge->scoped_snapshot_path, "/outdoor-units/", 15);
     memcpy(video_key, bridge->ondemand_video_srtp_key, sizeof(video_key));
     memcpy(audio_in_key, bridge->ondemand_audio_srtp_in_key, sizeof(audio_in_key));

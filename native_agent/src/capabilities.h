@@ -22,7 +22,8 @@ struct c300x_capabilities_context {
     int device_codec_pcmu;
     int camera_resolution_fixed;
     int camera_quality_dual;
-    int sip_video_high;
+    /* High or Low can be chosen per view: c300x_local_high_supported(). */
+    int video_resolution;
     /* Key beep, alerts, bridge, ringer mute: c300x_device_display_features(). */
     int display_features;
     int announcements_supported;

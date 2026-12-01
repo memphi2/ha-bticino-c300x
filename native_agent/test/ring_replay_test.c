@@ -2765,11 +2765,11 @@ int main(int argc, char **argv) {
     c300x_default_config(&config);
     if (!strcmp(argv[1], "scoped_default_deny_override")) strcpy(config.video_sip_devaddr, "22");
     config.video_enabled = 1;
-    if (!strncmp(argv[1], "sip_high_", 9)) {
-        strcpy(config.device_firmware, "1.7.19");
-        config.video_av_sip_high = !strcmp(argv[1], "sip_high_ring")
-            ? C300X_SIP_HIGH_RING : C300X_SIP_HIGH_OUTDOOR;
-    }
+    /* The identity is a 1.7.19 station, whose views default to High; only the
+     * High cases keep their view on High. */
+    config.video_av_high_resolution = !strcmp(argv[1], "sip_high_outdoor");
+    config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring");
+    if (!strncmp(argv[1], "sip_high_", 9)) strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strncmp(argv[1], "sip_high_", 9))

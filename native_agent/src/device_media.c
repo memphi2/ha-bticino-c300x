@@ -147,7 +147,7 @@ bool c300x_device_media_start(const struct c300x_config *config) {
     }
     char command[128];
     char reply[128] = {0};
-    int quality = config->video_av_high_resolution ? 0 : 1;
+    int quality = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? 0 : 1;
     snprintf(
         command,
         sizeof(command),
@@ -178,7 +178,7 @@ void c300x_device_media_stop(const struct c300x_config *config) {
 
     char command[128];
     char reply[128] = {0};
-    int quality = config->video_av_high_resolution ? 0 : 1;
+    int quality = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? 0 : 1;
 
     snprintf(
         command,
@@ -214,7 +214,7 @@ bool c300x_device_media_takeover(const struct c300x_config *config,
     }
     char command[128];
     char reply[128];
-    int quality = config->video_av_high_resolution ? 0 : 1;
+    int quality = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? 0 : 1;
     bool accepted = false;
     int video = 0;
     long long deadline = now + DEVICE_MEDIA_VIDEO_TIMEOUT_MS;

@@ -42,12 +42,14 @@ def config_probe(tmp_path_factory):
     def run(
         *, qt5: bool, high_resolution: bool | None = None, display_patch: bool = False,
         save: bool | None = None, c100x_display: bool = False, names_itself: str | None = None,
+        video: bool = False, firmware: str | None = None, ring: bool | None = None,
+        extra_av: dict | None = None,
     ) -> dict:
         marker.unlink(missing_ok=True)
         c100x.unlink(missing_ok=True)
         named.unlink(missing_ok=True)
         model = names_itself or ("C100X" if c100x_display else "C300X")
-        version = "1.5.8" if c100x_display else "3.0.6" if qt5 else "1.7.19"
+        version = firmware or ("1.5.8" if c100x_display else "3.0.6" if qt5 else "1.7.19")
         named.write_text(
             f"<root><webserver_type>{model}</webserver_type><ver_webserver>{version}</ver_webserver></root>\n",
             encoding="utf-8",
@@ -60,6 +62,8 @@ def config_probe(tmp_path_factory):
         config["video"]["av"].pop("highResolution", None)
         if high_resolution is not None:
             config["video"]["av"]["highResolution"] = high_resolution
+        config["video"]["av"].update(extra_av or {})
+        config["video"]["enabled"] = video
         if display_patch:
             config["maintenance"]["adminToken"] = "admin"
             config["maintenance"]["qmlPatch"] = {"enabled": True, "script": "/data/qml_patch.sh"}
@@ -67,9 +71,13 @@ def config_probe(tmp_path_factory):
         path = folder / "config.json"
         path.write_text(json.dumps(config), encoding="utf-8")
         command = [str(binary), str(path)] + ([] if save is None else [str(int(save))])
+        command += [] if ring is None else [str(int(ring))]
         result = subprocess.run(command, check=True, capture_output=True, text=True)
         answer = json.loads(result.stdout)
-        answer["stored"] = json.loads(path.read_text(encoding="utf-8"))["video"]["av"].get("highResolution")
+        stored = json.loads(path.read_text(encoding="utf-8"))["video"]["av"]
+        answer["stored"] = stored.get("highResolution")
+        answer["stored_ring"] = stored.get("ringHighResolution")
+        answer["stored_av"] = stored
         return answer
 
     return run
@@ -196,13 +204,60 @@ def test_the_script_profile_block_reads_the_station_like_the_agent(tmp_path, nam
         assert result.stdout.strip() == expected, shell
 
 
-def test_the_agent_offers_the_camera_resolution_except_on_a_qt5_display():
+def test_the_agent_offers_the_video_resolution_only_with_both_streams():
     http = (NATIVE / "src/http.c").read_text(encoding="utf-8")
     capabilities = (NATIVE / "src/capabilities.c").read_text(encoding="utf-8")
     assert ".camera_resolution_fixed = c300x_device_camera_resolution_fixed()," in http
+    assert ".video_resolution = c300x_local_high_supported(config)," in http
     assert ".display_kind = c300x_display_kind_name(profile.display)," in http
-    assert '\\"camera_resolution\\":%s,\\"camera_quality\\":%s' in capabilities
-    assert "config->video_enabled && !context->camera_resolution_fixed" in capabilities
+    assert '\\"video_resolution\\":%s,\\"camera_quality\\":%s' in capabilities
+    assert "config->video_enabled && context->video_resolution" in capabilities
+    assert "camera_resolution\\\"" not in capabilities and "sip_video_high" not in capabilities
+    assert "/api/v1/maintenance/video-resolution" in http
+    assert "/api/v1/maintenance/camera-resolution" not in http and "sip-video-high" not in http
+
+
+@pytest.mark.parametrize(("firmware", "qt5", "c100x_display", "both"), [
+    ("1.7.19", False, False, True),
+    ("2.0.2", False, False, True),
+    ("3.0.6", True, False, False),
+    ("1.5.8", False, True, False),
+], ids=["1.7.19", "2.0.2", "3.0.6", "c100x-1.5.8"])
+def test_live_views_and_doorbell_calls_default_to_high_where_both_streams_exist(
+    config_probe, firmware, qt5, c100x_display, both,
+):
+    answer = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True)
+    # Nothing saved: the defaults decide. Where the camera sends only its Low
+    # stream, no view can use High.
+    assert answer["ring_high_resolution"] == 1
+    assert (answer["live_local_high"], answer["ring_local_high"]) == (int(both), int(both))
+    assert answer["high_resolution"] == int(not (qt5 or c100x_display))
+    # Without video there is no High view either.
+    off = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=False)
+    assert (off["live_local_high"], off["ring_local_high"]) == (0, 0)
+
+
+def test_the_live_view_setting_owns_the_station_camera_and_the_outdoor_unit_views(config_probe):
+    low = config_probe(qt5=False, video=True, high_resolution=True, save=False, ring=True)
+    assert (low["saved"], low["changed"], low["high_resolution"], low["live_local_high"]) == (1, 1, 0, 0)
+    assert (low["ring_high_resolution"], low["ring_local_high"]) == (1, 1)
+    assert (low["stored"], low["stored_ring"]) == (False, None)
+    ring_low = config_probe(qt5=False, video=True, save=True, ring=False)
+    assert (ring_low["saved"], ring_low["changed"], ring_low["live_local_high"], ring_low["ring_local_high"]) == (1, 1, 1, 0)
+    assert (ring_low["stored"], ring_low["stored_ring"]) == (True, False)
+    back = config_probe(qt5=False, video=True, extra_av={"ringHighResolution": False}, save=True, ring=True)
+    assert (back["saved"], back["changed"], back["ring_local_high"], back["stored_ring"]) == (1, 1, 1, None)
+    same = config_probe(qt5=False, video=True, save=True, ring=True)
+    assert (same["saved"], same["changed"]) == (1, 0)
+
+
+def test_the_removed_sip_high_modes_are_not_carried_over(config_probe):
+    # The former per-view switches (off by default) are not migrated: the
+    # station's views follow the two settings, High unless chosen otherwise.
+    answer = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 0})
+    assert (answer["live_local_high"], answer["ring_local_high"]) == (1, 1)
+    saved = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 3}, save=False, ring=True)
+    assert saved["changed"] == 1 and "sipHighModes" not in saved["stored_av"]
 
 
 def test_the_agent_offers_the_display_patch_on_both_displays(config_probe):

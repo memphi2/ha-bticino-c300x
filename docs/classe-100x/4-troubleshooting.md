@@ -38,8 +38,9 @@ The station may look names up in public DNS only. This is proven on the C300X
 with firmware 1.7.19, whose DNS servers are fixed, with no local DNS and no
 `.local` names; the C100X is not checked. A public name is therefore the safe
 choice; it leads to your router's public address, which must forward it back
-to Home Assistant (NAT loopback). The message disappears once a usable address
-exists.
+to Home Assistant (NAT loopback). Once a usable address exists, the message
+disappears at the next check, within about five minutes, or at once after
+reloading the integration.
 
 If Repairs shows **C100X cannot reach Home Assistant over https**, the
 station could not deliver to its `https://` address at all: the name was not

@@ -91,6 +91,11 @@ def authorize_history(request: web.Request, entry_id: str, scope: Scope | None) 
 type Proofs = dict[tuple[str, str], dict[str, Any]]
 
 
+def _display_image(name: str) -> bool:
+    match = _FILE_NAME.fullmatch(name)
+    return match is None or not match["scoped"]
+
+
 def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
     """Detach identities on the event loop and reject contradictory file ownership."""
     if not isinstance(raw, list) or len(raw) > _MAX_PROOFS:
@@ -108,7 +113,9 @@ def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
         at = row.get("at")
         if (len(owners) != 1 or not _valid_scope(owners[0], row[owners[0]])
                 or (type(at) is not int and type(at) is not float) or not 0 < at <= time.time() + CLOCK_TOLERANCE
-                or (kind == "video" and "changed_ns" not in identity)):
+                or (kind == "video" and "changed_ns" not in identity)
+                or (kind == "image" and owners[0] == "source_id" and _display_image(identity["name"]))):
+            # A station display image belongs to the station or a unit, never to a camera source.
             disputed.add(key)
             continue
         identity["signature"] = list(identity["signature"])

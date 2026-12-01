@@ -606,11 +606,13 @@ never resized.
 Images are kept per device in `c300x/snapshots/<device-directory>/` under the HA
 media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at most
 **1,000 images or 128 MiB per device**, oldest removed first. The idle station
-camera and card use the latest station preview. A fixed or named camera's
-preview is the latest still verified for that camera, never a fallback to the
-station image. A station image of a ring or view counts for the outdoor unit
-the station named for that call by its caller or view frame; without a named
-unit it stays the station's. These are saved images, not live video.
+camera and card use the latest station preview. A station image of a ring
+or view counts for the outdoor unit the station named for that call by its
+caller or view frame; without a named unit it stays the station's. An outdoor
+unit's camera shows the newest of its own verified stills and the station
+images attributed to it, by capture time; never an unattributed station image
+or one of another unit. A TVCC or named camera shows only stills verified for
+that camera, never a station image. These are saved images, not live video.
 
 Turning a device's **Save images** off stops its new images and hides its
 saved ones in the station preview, the camera's still and the card's history.

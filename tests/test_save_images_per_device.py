@@ -131,3 +131,42 @@ def test_every_device_with_a_camera_gets_a_config_switch(monkeypatch):
     for switch in (station, accessory, unit_switch):
         assert switch.entity_category is EntityCategory.CONFIG
     assert accessory.device_info["identifiers"] == {("bticino_c300x", "c300x-0123456789ab:accessory:tvcc:21#2")}
+
+
+def test_a_unit_camera_shows_its_newest_image_and_a_source_never_a_display_image(tmp_path, monkeypatch):
+    """The right picture in the right window: by capture time, by attribution."""
+    from custom_components.bticino_c300x.snapshot_identity import describe_snapshot
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        unit = Scope("unit_id", "20")
+
+        async def saved(*args, **kwargs):
+            await asyncio.sleep(0.01)
+            return await manager.save(*args, **kwargs)
+
+        await saved(jpeg(), "still-of-20", origin=MediaOrigin(unit_id="20"))
+        display = await saved(jpeg(), "display-of-20", unit="20")
+        # The station's display image of unit 20's ring is newer: it wins.
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, unit)["snapshot_latest"] == display.name
+        still = await saved(jpeg(), "later-still-of-20", origin=MediaOrigin(unit_id="20"))
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, unit)["snapshot_latest"] == still.name
+        # Unattributed and other units' display images never show for unit 20.
+        await saved(jpeg(), "plain-display")
+        await saved(jpeg(), "display-of-21", unit="21")
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, unit)["snapshot_latest"] == still.name
+        assert await names(manager, view, request, unit_id="20") == 3
+
+        # A display image associated with a camera source is refused there.
+        camera = Scope("source_id", "tvcc_21_2")
+        plain = await saved(jpeg(), "display-for-camera")
+        identity = describe_snapshot(manager.hass, "one", plain.name, (manager.store.root / plain.name).read_bytes(), 14)
+        await manager.scoped_index.add("image", plain.captured_at, MediaOrigin(source_id="tvcc_21_2"), identity)
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, camera) == {}
+        assert await names(manager, view, request, source_id="tvcc_21_2") == 0
+        own = await saved(jpeg(), "camera-still", origin=MediaOrigin(source_id="tvcc_21_2"))
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, camera)["snapshot_latest"] == own.name
+        assert await names(manager, view, request, source_id="tvcc_21_2") == 1
+        await manager.async_shutdown()
+
+    asyncio.run(run())

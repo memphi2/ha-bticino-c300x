@@ -1359,10 +1359,11 @@ dialog is still being set up:
   stops it.
 - A station path (`/doorbell`, `/doorbell-video`) joins a fixed path's
   running view when the station path shows that source: the unit selected
-  by the last activation or by that fixed view, else the default unit. It
-  gets the SDP above (no backchannel) and the view's door audio and video,
-  each numbered on its own and starting at a keyframe, and is closed when
-  that view ends, also when its fixed client leaves.
+  by the last activation or by that fixed view, else the default unit.
+  `/doorbell` gets the SDP above (no backchannel) and the view's door audio
+  and video, `/doorbell-video` its video-only SDP and the video; each is
+  numbered on its own and starts at a keyframe. It is closed when that view
+  ends, also when its fixed client leaves.
 - Another connection to a fixed path whose view runs joins that view the
   same way, for example a second consumer of the same outdoor unit, and is
   closed when the view ends.

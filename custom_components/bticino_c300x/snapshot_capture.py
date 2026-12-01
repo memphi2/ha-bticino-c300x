@@ -248,6 +248,15 @@ class SnapshotCapture:
         return (generation == self.generation and not self.blocked
                 and not self.manager.closed and self._supported())
 
+    def owner(self) -> str | None:
+        """The device the capture under way belongs to; None while not known yet."""
+
+        if self.identity is None:
+            return None
+        if (unit := capture_unit(self.manager.entry, self.bound_call)) is not None:
+            return unit_owner(unit)
+        return STATION if self.bound_call is None else None
+
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
         """Skip the device read when the device the image would belong to does not save.
 

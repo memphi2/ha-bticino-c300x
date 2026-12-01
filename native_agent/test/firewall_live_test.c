@@ -425,6 +425,45 @@ int main(void)
         g_table.hook_entry[NF_INET_LOCAL_IN] = g_table.hook_entry[NF_INET_FORWARD];
         run(CASE("hook_after_underflow"));
 
+        /* The INPUT policy ACCEPT is the first entry: each table below reads
+         * "off" if its one bounds check is missing. */
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        {
+            uint16_t beyond = 0xFFF8;
+
+            memcpy(g_table.data + (families[i] == AF_INET6
+                ? offsetof(struct ip6t_entry, next_offset)
+                : offsetof(struct ipt_entry, next_offset)), &beyond, sizeof(beyond));
+        }
+        run(CASE("next_offset_beyond_table"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        {
+            uint16_t at;
+            uint16_t size = 200;
+            unsigned char *target = first_target(&at);
+
+            memcpy(target + offsetof(struct xt_entry_target, u.user.target_size), &size, sizeof(size));
+        }
+        run(CASE("target_size_beyond_entry"));
+
+        /* A named target smaller than its own header: reads "on" without
+         * the header size check, which the standard-target size check
+         * does not cover on this path. */
+        begin_table(families[i]);
+        (void)add_entry("REJECT", 0, 0, (int)sizeof(int));
+        end_table(ACCEPT);
+        {
+            uint16_t at;
+            uint16_t size = 8;
+            unsigned char *target = first_target(&at);
+
+            memcpy(target + offsetof(struct xt_entry_target, u.user.target_size), &size, sizeof(size));
+        }
+        run(CASE("named_target_below_header_size"));
+
         begin_table(families[i]);
         g_table.underflow[NF_INET_LOCAL_IN] = add_entry("LOG", 0, 0, 8);
         g_reported_size = g_table.size;

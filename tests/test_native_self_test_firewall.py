@@ -258,6 +258,9 @@ EXPECTED_LIVE = {
     "short_standard_target": "unknown",
     "unterminated_target_name": "unknown",
     "hook_after_underflow": "unknown",
+    "next_offset_beyond_table": "unknown",
+    "target_size_beyond_entry": "unknown",
+    "named_target_below_header_size": "unknown",
     "named_policy": "unknown",
 }
 

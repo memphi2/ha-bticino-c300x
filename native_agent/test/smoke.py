@@ -1392,8 +1392,10 @@ def run_smoke(
             assert_json_field(diagnostics, "last_write_reason", "apply")
             self_test = api_get(api_port, "/api/v1/self-test")
             assert_json_field(self_test["checks"]["firewall"], "ok", True)
-            # The IPv6 script lacks the block; the verdict then rests on the
-            # kernel's IPv6 filter, which only root can read.
+            # The IPv6 script lacks the block and filters nothing; the
+            # verdict then rests on the kernel's IPv6 filter, which only root
+            # can read.
+            assert_json_field(self_test["checks"]["firewall"], "ipv6_script_filter", "off")
             ipv6_reason = {
                 "off": "media_ports_open",
                 "on": "media_ports_open_ipv6_optional_missing",

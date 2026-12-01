@@ -20,17 +20,25 @@ async def async_rejected_key_errors(
     the agent really rejects counts, otherwise the step's own ``fallback``
     stays. A rejected maintenance key also asks for a new one, as a service
     call does; a rejected access key makes the connection ask for it.
-    ``api`` is the client the step used: the entry may be unloaded meanwhile,
-    and then its key is no longer the one in use.
+
+    ``api`` is the client the step used. Each runtime builds its own client
+    and no key changes in place, so when the entry no longer runs with that
+    client (unloaded or reloaded meanwhile) its key is not the one in use:
+    the step keeps its own error, without a key check or a reauth. The same
+    holds when that happens during the key check.
     """
 
     entry = flow._config_entry
-    if api is None or getattr(entry, "runtime_data", None) is None:
+    if api is None or not _in_use(entry, api):
         return {"base": fallback}
     failure = await async_classify_runtime_auth_error(api, err)
-    if not isinstance(failure, C300XAgentApiAuthError):
+    if not isinstance(failure, C300XAgentApiAuthError) or not _in_use(entry, api):
         return {"base": fallback}
     if failure.maintenance:
         async_request_maintenance_reauth(flow.hass, entry)
         return {"base": "maintenance_key_rejected"}
     return {"base": "access_key_rejected"}
+
+
+def _in_use(entry: Any, api: Any) -> bool:
+    return getattr(getattr(entry, "runtime_data", None), "api", None) is api

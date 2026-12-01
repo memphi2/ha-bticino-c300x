@@ -37,6 +37,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);
         snprintf(b->scoped_unit_dial, sizeof(b->scoped_unit_dial), "%s", v->unit_dial);
         b->media_starting = true;
+        view_dialed_locked(b, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         b->relay_stop = false;
         b->ondemand_video_seen = false;
         c300x_media_session_guard_clear(&b->ondemand_guard);

@@ -33,8 +33,9 @@ bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *ur
 /* The X-C300X-Refusal reason of a refused connection. */
 const char *view_refusal_locked(const media_bridge_t *b, int join);
 
-/* A dialog dials view: what joins compare with until it stops. */
-void view_dialed(media_bridge_t *b, const char *dial, int tvcc);
+/* The view's dialog dials view: what joins compare with until it stops.
+ * Set when the view starts, before any connection can see it starting. */
+void view_dialed_locked(media_bridge_t *b, const char *dial, int tvcc);
 
 /* Unparked clients of a fixed path: in their own view, joined to the station
  * path's or to their unit's fixed view. */

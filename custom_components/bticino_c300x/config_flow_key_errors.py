@@ -12,7 +12,7 @@ from .runtime_auth import (
 
 
 async def async_rejected_key_errors(
-    flow: Any, err: C300XAgentApiAuthError, fallback: str,
+    flow: Any, api: Any, err: C300XAgentApiAuthError, fallback: str,
 ) -> dict[str, str]:
     """Name the rejected key and where it is entered again.
 
@@ -20,10 +20,14 @@ async def async_rejected_key_errors(
     the agent really rejects counts, otherwise the step's own ``fallback``
     stays. A rejected maintenance key also asks for a new one, as a service
     call does; a rejected access key makes the connection ask for it.
+    ``api`` is the client the step used: the entry may be unloaded meanwhile,
+    and then its key is no longer the one in use.
     """
 
     entry = flow._config_entry
-    failure = await async_classify_runtime_auth_error(entry.runtime_data.api, err)
+    if api is None or getattr(entry, "runtime_data", None) is None:
+        return {"base": fallback}
+    failure = await async_classify_runtime_auth_error(api, err)
     if not isinstance(failure, C300XAgentApiAuthError):
         return {"base": fallback}
     if failure.maintenance:

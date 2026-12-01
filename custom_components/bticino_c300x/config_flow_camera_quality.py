@@ -169,7 +169,7 @@ class CameraQualityOptionsStep:
                 raise C300XAgentApiError("invalid SIP video settings")
             values = {key: saved[key] for key in SIP_HIGH_FIELDS}
         except C300XAgentApiAuthError as err:
-            errors = await async_rejected_key_errors(self, err, "cannot_connect")
+            errors = await async_rejected_key_errors(self, api, err, "cannot_connect")
         except C300XAgentApiError:
             errors["base"] = "cannot_connect"
         if user_input is not None and not errors and all(type(user_input.get(key)) is bool for key in SIP_HIGH_FIELDS):
@@ -180,7 +180,7 @@ class CameraQualityOptionsStep:
                     if result.get("ok") is not True or any(result.get(key) is not value for key, value in wanted.items()):
                         raise C300XAgentApiError("SIP video settings not saved")
             except C300XAgentApiAuthError as err:
-                errors = await async_rejected_key_errors(self, err, "camera_quality_failed")
+                errors = await async_rejected_key_errors(self, api, err, "camera_quality_failed")
                 values = wanted
             except C300XAgentApiError:
                 errors["base"] = "camera_quality_failed"
@@ -229,7 +229,7 @@ class CameraQualityOptionsStep:
                 raise C300XAgentApiError("not connected")
             status = await api.async_camera_quality(**stream_args)
         except C300XAgentApiAuthError as err:
-            problem, status = (await async_rejected_key_errors(self, err, "cannot_connect"))["base"], {}
+            problem, status = (await async_rejected_key_errors(self, api, err, "cannot_connect"))["base"], {}
         except C300XAgentApiError:
             problem, status = "cannot_connect", {}
         if not problem and (
@@ -261,7 +261,7 @@ class CameraQualityOptionsStep:
                 try:
                     result = await api.async_camera_quality(**stream_args, **changes)
                 except C300XAgentApiAuthError as err:
-                    errors = await async_rejected_key_errors(self, err, "camera_quality_failed")
+                    errors = await async_rejected_key_errors(self, api, err, "camera_quality_failed")
                 except C300XAgentApiError:
                     errors["base"] = "camera_quality_failed"
                 else:

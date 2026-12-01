@@ -96,7 +96,7 @@ class AudioCodecOptionsStep:
                 raise C300XAgentApiError("not connected")
             status = await api.async_audio_codec_status()
         except C300XAgentApiAuthError as err:
-            problem = (await async_rejected_key_errors(self, err, "cannot_connect"))["base"]
+            problem = (await async_rejected_key_errors(self, api, err, "cannot_connect"))["base"]
         except C300XAgentApiError:
             problem = "cannot_connect"
         if not problem and status.get("supported") is not True:
@@ -131,7 +131,7 @@ class AudioCodecOptionsStep:
                     else:
                         result = await api.async_restore_audio_codec()
                 except C300XAgentApiAuthError as err:
-                    errors = await async_rejected_key_errors(self, err, "audio_codec_failed")
+                    errors = await async_rejected_key_errors(self, api, err, "audio_codec_failed")
                 except C300XAgentApiError as err:
                     errors = _write_errors(err)
                 else:

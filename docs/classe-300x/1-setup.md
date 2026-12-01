@@ -192,8 +192,8 @@ everything later, see
 
 Use the same setup steps as for `1.7.x` and `2.0.2`. On this firmware:
 
-- The camera sends only its low-resolution stream. There is no **Camera
-  resolution** select and no 960x576 picture.
+- The camera sends only its low-resolution stream. There is no **Video
+  resolution** setting and no 960x576 picture.
 - **Audio codec** is already PCMU from the factory.
 - Picture controls may only work during a Ring Call until the station has set
   the contrast once after a start.

@@ -354,29 +354,16 @@ class _ApiMediaMixin(_C300XApiCore):
         )
         return _ok_response(data)
 
-    async def async_camera_resolution(
-        self, *, high_resolution: bool | None = None
+    async def async_video_resolution(
+        self, *, live_high: bool | None = None, ring_high: bool | None = None,
     ) -> dict[str, Any]:
-        """Read the camera resolution, or set it for the next stream."""
-
-        return cast(
-            "dict[str, Any]",
-            await self._request_json(
-                "GET" if high_resolution is None else "POST",
-                "/api/v1/maintenance/camera-resolution",
-                json_data=None if high_resolution is None else {"high_resolution": high_resolution},
-                extra_headers=self._maintenance_headers(),
-            ),
-        )
-
-    async def async_sip_video_high(
-        self, options: dict[str, bool] | None = None,
-    ) -> dict[str, Any]:
-        """Read or select High video for the next SIP sessions."""
+        """Read High or Low for live views and doorbell calls, or save both."""
+        if (live_high is None) != (ring_high is None):
+            raise ValueError("Save the live view and the doorbell calls together")
         return cast("dict[str, Any]", await self._request_json(
-            "GET" if options is None else "POST",
-            "/api/v1/maintenance/sip-video-high",
-            json_data=options,
+            "GET" if live_high is None else "POST",
+            "/api/v1/maintenance/video-resolution",
+            json_data=None if live_high is None else {"live_high": live_high, "ring_high": ring_high},
             extra_headers=self._maintenance_headers(),
         ))
 

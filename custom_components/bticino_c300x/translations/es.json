@@ -883,34 +883,34 @@
         "title": "Vídeo y audio",
         "menu_options": {
           "features": "Vídeo y sonido en directo",
+          "video_resolution": "Resolución de vídeo",
           "camera_quality_high": "Calidad de la cámara (High)",
           "camera_quality_low": "Calidad de la cámara (Low)",
           "camera_quality": "Calidad de la cámara",
-          "sip_video_high": "Avanzado: vídeo High por SIP",
           "visitor_snapshot": "Instantánea del visitante",
           "init": "Volver"
         },
         "menu_option_descriptions": {
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "video_resolution": "High o Low para las vistas en directo y las llamadas del timbre.",
           "camera_quality_high": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.",
           "camera_quality_low": "Para las vistas SIP de HA sin vídeo High.",
-          "sip_video_high": "Elige dónde usa Home Assistant el flujo High.",
           "camera_quality": "Ajusta el flujo principal de este dispositivo.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "init": "Volver a los ajustes."
         },
         "description": "Flujos, volumen e instantáneas."
       },
-      "sip_video_high": {
-        "title": "Avanzado: vídeo High por SIP",
-        "description": "Usa el flujo High para el vídeo en directo. El audio SIP no cambia. Se aplica al siguiente flujo. El flujo High sigue la cámara activa de la estación.",
+      "video_resolution": {
+        "title": "Resolución de vídeo",
+        "description": "High es la imagen grande de la cámara, Low la pequeña. Un cambio se aplica al siguiente flujo, sin reinicio. En High, la imagen de una unidad exterior sigue la cámara que muestra la estación; para una vista que debe quedarse en una entrada, elige Low.",
         "data": {
-          "ring_high": "Vídeo High en llamadas del timbre",
-          "outdoor_high": "Vídeo High en cámaras de unidades exteriores"
+          "live_view": "Vista en directo",
+          "doorbell_calls": "Llamadas del timbre"
         },
         "data_description": {
-          "ring_high": "Usa High para el vídeo en directo durante una llamada del timbre.",
-          "outdoor_high": "Usa High al abrir una cámara exterior fija."
+          "live_view": "La cámara de la estación y las cámaras de las unidades exteriores que abres en Home Assistant.",
+          "doorbell_calls": "La imagen en directo mientras un visitante llama."
         }
       },
       "camera_quality_high": {
@@ -1571,13 +1571,6 @@
         "state": {
           "speex": "Speex",
           "pcmu": "PCMU"
-        }
-      },
-      "camera_resolution": {
-        "name": "Resolución de la cámara",
-        "state": {
-          "high": "Alta",
-          "low": "Baja"
         }
       }
     },
@@ -2281,6 +2274,12 @@
         "custom_meter": "Contador personalizado",
         "firmware_class": "Tipo",
         "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     }
   },

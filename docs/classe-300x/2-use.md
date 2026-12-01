@@ -267,13 +267,18 @@ settings. On **3.0.6** there is only **Camera quality**, which sets Low.
 Each resolution shows the ratio of the encoded pixels. For High, choose the
 recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
+On 1.7.19 and 2.0.2, **Video resolution** chooses High or Low for each kind
+of view. Both are High by default; a change applies to the next stream
+without a restart. On 3.0.6 every view uses Low.
+
 | What you open | Which quality it uses |
 | --- | --- |
-| **Doorbell camera**, started manually | The **Camera resolution** setting. On 3.0.6 it always uses Low. |
-| A ring call or an outdoor camera in Home Assistant | Low by default. On 1.7.19 and 2.0.2, choose **Advanced: High video over SIP** to use High for either view. This applies to the next stream without a restart. |
+| **Doorbell camera** started manually, or an outdoor unit's **Camera** | **Live view** |
+| The live picture of a ring call | **Doorbell calls** |
 
-The app also uses Low. For a view that must stay on one entrance, keep that
-outdoor camera on Low: the High feed follows the station's active camera.
+The app always uses Low. On High, an outdoor unit's picture follows the
+camera the station is showing. For a view that must stay on one entrance,
+set **Live view** to Low.
 
 Recommended starting values:
 
@@ -341,7 +346,7 @@ JPEGs. It does not open a separate stream to take a picture.
 
 | Where you look | When a snapshot is saved |
 | --- | --- |
-| **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With High enabled for rings, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
+| **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With **Doorbell calls** on High, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
 | **Camera** on an outdoor unit, or a TVCC camera | Opening the camera can save a preview from the same feed as its live view. A ring alone does not save an image here. |
 
 The configured delay starts when the first decodable frame is ready. A short

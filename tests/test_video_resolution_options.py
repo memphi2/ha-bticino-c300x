@@ -1,0 +1,137 @@
+"""Video resolution: High or Low for live views and doorbell calls, saved on the station."""
+
+import asyncio
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from custom_components.bticino_c300x.api import C300XAgentApiError
+from custom_components.bticino_c300x.const import CONF_VIDEO_ENABLED
+from tests.test_api import _maintenance_api, _QueuedSession
+from tests.test_config_flow_helpers import _options_flow
+from tests.test_options_display_menu import _entry
+
+INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
+
+
+def _station(api: object, *, offered: bool = True, video: bool = True) -> SimpleNamespace:
+    entry = _entry()
+    entry.data[CONF_VIDEO_ENABLED] = video
+    maintenance = {"supported": True, "camera_quality": True}
+    if offered:
+        maintenance["video_resolution"] = True
+    entry.runtime_data = SimpleNamespace(api=api, capabilities={"maintenance": maintenance})
+    return entry
+
+
+def test_only_a_station_with_both_streams_offers_the_video_resolution() -> None:
+    async def exercise() -> None:
+        menu = (await _options_flow(_station(None)).async_step_video_audio())["menu_options"]
+        assert menu[:2] == ["features", "video_resolution"]
+        for entry in (_station(None, offered=False), _station(None, video=False)):
+            flow = _options_flow(entry)
+            assert "video_resolution" not in (await flow.async_step_video_audio())["menu_options"]
+            # Reached anyway (an old link): back to the menu, nothing read.
+            assert (await flow.async_step_video_resolution())["step_id"] == "video_audio"
+        # The former High video over SIP area is gone.
+        assert not hasattr(_options_flow(_station(None)), "async_step_sip_video_high")
+
+    asyncio.run(exercise())
+
+
+def test_the_form_shows_the_stations_choice_and_saves_both_views() -> None:
+    async def exercise() -> None:
+        saved = {"ok": True, "live_high": True, "ring_high": False}
+        api = SimpleNamespace(async_video_resolution=AsyncMock(side_effect=[
+            saved, saved, {"ok": True, "live_high": False, "ring_high": True},
+        ]))
+        entry = _station(api)
+        flow = _options_flow(entry)
+        form = await flow.async_step_video_resolution()
+        assert form["step_id"] == "video_resolution"
+        assert form["data_schema"]({}) == {"live_view": "high", "doorbell_calls": "low"}
+        result = await flow.async_step_video_resolution({"live_view": "low", "doorbell_calls": "high"})
+        assert result["step_id"] == "video_audio"
+        api.async_video_resolution.assert_awaited_with(live_high=False, ring_high=True)
+        # The station holds the values; the entry keeps none.
+        assert not entry.options
+
+    asyncio.run(exercise())
+
+
+def test_an_unchanged_choice_writes_nothing() -> None:
+    async def exercise() -> None:
+        api = SimpleNamespace(async_video_resolution=AsyncMock(
+            return_value={"ok": True, "live_high": True, "ring_high": True},
+        ))
+        result = await _options_flow(_station(api)).async_step_video_resolution(
+            {"live_view": "high", "doorbell_calls": "high"},
+        )
+        assert result["step_id"] == "video_audio"
+        api.async_video_resolution.assert_awaited_once_with()
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("answer", [
+    C300XAgentApiError("write failed"),
+    {"ok": True, "live_high": True, "ring_high": True},
+], ids=["refused", "not-taken"])
+def test_a_failed_save_keeps_the_choice_on_the_form(answer) -> None:
+    async def exercise() -> None:
+        api = SimpleNamespace(async_video_resolution=AsyncMock(side_effect=[
+            {"ok": True, "live_high": True, "ring_high": True}, answer,
+        ]))
+        result = await _options_flow(_station(api)).async_step_video_resolution(
+            {"live_view": "low", "doorbell_calls": "high"},
+        )
+        assert result["errors"] == {"base": "camera_quality_failed"}
+        assert result["data_schema"]({}) == {"live_view": "low", "doorbell_calls": "high"}
+
+    asyncio.run(exercise())
+
+
+def test_an_unreachable_station_says_so_and_returns_to_the_menu() -> None:
+    async def exercise() -> None:
+        api = SimpleNamespace(async_video_resolution=AsyncMock(side_effect=C300XAgentApiError("offline")))
+        flow = _options_flow(_station(api))
+        form = await flow.async_step_video_resolution()
+        assert form["errors"] == {"base": "cannot_connect"}
+        assert form["data_schema"]({}) == {}
+        assert (await flow.async_step_video_resolution({}))["step_id"] == "video_audio"
+        # A choice sent while the station is away stays on the form.
+        kept = await flow.async_step_video_resolution({"live_view": "low", "doorbell_calls": "low"})
+        assert kept["errors"] == {"base": "cannot_connect"}
+        assert kept["data_schema"]({}) == {"live_view": "low", "doorbell_calls": "low"}
+
+    asyncio.run(exercise())
+
+
+def test_the_api_reads_and_saves_both_views_together() -> None:
+    body = '{"ok": true, "live_high": false, "ring_high": true}'
+    session = _QueuedSession([(200, body), (200, body)])
+    api = _maintenance_api(session)
+    assert asyncio.run(api.async_video_resolution()) == json.loads(body)
+    assert asyncio.run(api.async_video_resolution(live_high=False, ring_high=True)) == json.loads(body)
+    read, save = session.requests
+    assert read["args"] == ("GET", "http://agent.local:8080/api/v1/maintenance/video-resolution")
+    assert save["args"] == ("POST", "http://agent.local:8080/api/v1/maintenance/video-resolution")
+    assert save["kwargs"]["json"] == {"live_high": False, "ring_high": True}
+    with pytest.raises(ValueError):
+        asyncio.run(api.async_video_resolution(live_high=True))
+
+
+@pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
+                         ids=lambda path: path.name)
+def test_every_language_names_the_video_resolution(path: Path) -> None:
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    step = texts["options"]["step"]["video_resolution"]
+    assert step["title"] and step["description"]
+    for field in ("live_view", "doorbell_calls"):
+        assert step["data"][field] and step["data_description"][field]
+    assert set(texts["selector"]["video_resolution"]["options"]) == {"high", "low"}
+    assert "sip_video_high" not in texts["options"]["step"]
+    assert "camera_resolution" not in texts["entity"]["select"]

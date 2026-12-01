@@ -24,7 +24,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Forwarding select | Yes | In test |
 | Picture controls | Yes; tested on `1.7.19` | In test |
 | Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
-| Camera resolution select, 960x576 | `1.7.x` and `2.0.2`; 960x576 on `1.7.19` and `2.0.2` only | No |
+| Video resolution, 960x576 | `1.7.19` and `2.0.2` | No |
 | Visitor images, ring recordings | Yes | In test |
 | Audio codec select | Yes; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
@@ -53,9 +53,9 @@ video to be on; the station determines which quality settings are available.
 | --- | --- | --- |
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
 | Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
-| Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for manually started station video when **Camera resolution** is **High**. | Yes; a changed setting restarts the station. |
+| Video and audio > Video resolution (C300X 1.7.19 and 2.0.2) | **Live view** (High): the station camera and the outdoor-unit cameras. **Doorbell calls** (High): the live picture of a ring call. On High, an outdoor unit's picture follows the station's active camera. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
+| Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for the views set to High under **Video resolution**. | Yes; a changed setting restarts the station. |
 | Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for the app and Home Assistant views using Low. | Yes; a changed setting restarts the station. |
-| Video and audio > Advanced: High video over SIP (C300X 1.7.19 and 2.0.2) | Independent High feed switches for ring calls and outdoor-unit live views (both off by default). The High feed follows the station's active camera. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
 | Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
 | Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
 | Devices and functions | View device names, functions and addresses. Configure manual actions separately. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). | Viewing inventory does not change the station. |
@@ -166,7 +166,7 @@ Outdoor unit entities:
 | --- | --- | --- | --- |
 | Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
 | Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
-| Camera | camera | Requests this entrance's video and sound (listen only) and shows only its saved still. It can exist on the default unit even when it is the only entrance. For a fixed live view, leave outdoor video on Low; the optional High feed follows the station's active camera. | Experimental |
+| Camera | camera | Requests this entrance's video and sound (listen only) and shows only its saved still. It can exist on the default unit even when it is the only entrance. For a view that must stay on this entrance, set **Live view** under Video resolution to Low: on High the picture follows the station's active camera. | Experimental |
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
@@ -194,7 +194,6 @@ Station entities:
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
-| Camera resolution | select | High or Low. Not on `3.0.6`. | No |
 | Audio codec | select | Speex or PCMU; a change restarts the station. | No |
 | Ringer volume | number | `0` to `10`. | In test |
 | Ringer mute | switch | | After the display activation |

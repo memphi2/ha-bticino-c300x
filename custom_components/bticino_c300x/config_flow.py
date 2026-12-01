@@ -139,6 +139,7 @@ from .config_flow_speech import SpeechOptionsStep
 from .config_flow_tiles import TileForm as _TileForm
 from .config_flow_tiles import async_tile_entity_fields as _async_tile_entity_fields
 from .config_flow_tiles import async_tile_form as _async_tile_form
+from .config_flow_video_resolution import VideoResolutionOptionsStep
 from .config_flow_video_setup import VideoQualityWizardStep
 from .config_schemas import (
     reconfigure_connection_schema as _reconfigure_connection_schema,
@@ -1250,8 +1251,8 @@ class BticinoC300XConfigFlow(
 
 
 class BticinoC300XOptionsFlow(
-    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, SpeechOptionsStep, DisplayMenuSteps,
-    OptionsMenuSteps, DevicesSteps, config_entries.OptionsFlow,
+    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, VideoResolutionOptionsStep,
+    SpeechOptionsStep, DisplayMenuSteps, OptionsMenuSteps, DevicesSteps, config_entries.OptionsFlow,
 ):
     """Handle C300X options.
 

@@ -19,6 +19,7 @@ from .callback_target import (
     callback_target_is_supported,
     clean_callback_host,
 )
+from .config_flow_video_resolution import video_resolution_offered
 from .const import (
     CONF_ACTIONS,
     CONF_AGENT_HOST,
@@ -721,7 +722,20 @@ async def _async_video_bridge_diagnostics(
         "door_level_db": door_audio_level_db(entry),
         "fine_gain_db": audio_fine_gain_db(entry),
     }
+    result["video_resolution"] = await _async_video_resolution_diagnostics(entry, api)
     return result
+
+
+async def _async_video_resolution_diagnostics(entry: BticinoC300XConfigEntry, api: Any) -> dict[str, Any] | None:
+    """Which views use High: only the station holds the setting."""
+
+    if not video_resolution_offered(entry):
+        return None
+    try:
+        answer = await api.async_video_resolution()
+    except Exception as err:  # noqa: BLE001 - diagnostics must survive an offline agent
+        return {"error": type(err).__name__}
+    return {key: answer.get(key) for key in ("live_high", "ring_high") if isinstance(answer.get(key), bool)}
 
 
 def _media_readiness_diagnostics(

@@ -883,34 +883,34 @@
         "title": "Video e audio",
         "menu_options": {
           "features": "Video e audio in diretta",
+          "video_resolution": "Risoluzione video",
           "camera_quality_high": "Qualità della telecamera (High)",
           "camera_quality_low": "Qualità della telecamera (Low)",
           "camera_quality": "Qualità della telecamera",
-          "sip_video_high": "Avanzato: video High via SIP",
           "visitor_snapshot": "Istantanea visitatore",
           "init": "Indietro"
         },
         "menu_option_descriptions": {
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
+          "video_resolution": "High o Low per le viste in diretta e le chiamate del campanello.",
           "camera_quality_high": "Per la telecamera della stazione avviata manualmente con High selezionato.",
           "camera_quality_low": "Per le viste SIP di HA senza video High.",
-          "sip_video_high": "Scegli dove Home Assistant usa il flusso High.",
           "camera_quality": "Regola il flusso principale di questo dispositivo.",
           "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
           "init": "Torna alle impostazioni."
         },
         "description": "Flussi, volume e istantanee."
       },
-      "sip_video_high": {
-        "title": "Avanzato: video High via SIP",
-        "description": "Usa il flusso High per il video in diretta. L’audio SIP non cambia. Si applica dal prossimo flusso. Il flusso High segue la telecamera attiva della stazione.",
+      "video_resolution": {
+        "title": "Risoluzione video",
+        "description": "High è l’immagine grande della telecamera, Low quella piccola. Una modifica vale dal prossimo flusso, senza riavvio. Con High, l’immagine di un’unità esterna segue la telecamera che la stazione mostra; per una vista che deve restare su un ingresso, scegli Low.",
         "data": {
-          "ring_high": "Video High per le chiamate del campanello",
-          "outdoor_high": "Video High per le telecamere delle unità esterne"
+          "live_view": "Vista in diretta",
+          "doorbell_calls": "Chiamate del campanello"
         },
         "data_description": {
-          "ring_high": "Usa High per la diretta durante una chiamata del campanello.",
-          "outdoor_high": "Usa High quando si apre una telecamera esterna fissa."
+          "live_view": "La telecamera della stazione e le telecamere delle unità esterne aperte in Home Assistant.",
+          "doorbell_calls": "L’immagine in diretta mentre un visitatore suona."
         }
       },
       "camera_quality_high": {
@@ -1571,13 +1571,6 @@
         "state": {
           "speex": "Speex",
           "pcmu": "PCMU"
-        }
-      },
-      "camera_resolution": {
-        "name": "Risoluzione della telecamera",
-        "state": {
-          "high": "Alta",
-          "low": "Bassa"
         }
       }
     },
@@ -2281,6 +2274,12 @@
         "custom_meter": "Contatore personalizzato",
         "firmware_class": "Tipo",
         "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     }
   },

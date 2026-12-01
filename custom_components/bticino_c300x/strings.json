@@ -883,34 +883,34 @@
         "title": "Video and audio",
         "menu_options": {
           "features": "Live video and sound",
+          "video_resolution": "Video resolution",
           "camera_quality_high": "Camera quality (High)",
           "camera_quality_low": "Camera quality (Low)",
           "camera_quality": "Camera quality",
-          "sip_video_high": "Advanced: High video over SIP",
           "visitor_snapshot": "Visitor Snapshot",
           "init": "Back"
         },
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "video_resolution": "High or Low for live views and doorbell calls.",
           "camera_quality_high": "For the station camera when opened manually with High selected.",
           "camera_quality_low": "For HA SIP views without High enabled.",
-          "sip_video_high": "Choose where Home Assistant uses the High video feed.",
           "camera_quality": "Sets the main stream on this device.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "init": "Back to settings."
         },
         "description": "Streams, volume and snapshots."
       },
-      "sip_video_high": {
-        "title": "Advanced: High video over SIP",
-        "description": "Use the High feed for live video. SIP audio is unchanged. Changes apply to the next stream. The High feed follows the station’s active camera.",
+      "video_resolution": {
+        "title": "Video resolution",
+        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart. On High, an outdoor unit's picture follows the camera the station is showing; for a view that must stay on one entrance, choose Low.",
         "data": {
-          "ring_high": "High video for doorbell calls",
-          "outdoor_high": "High video for outdoor-unit cameras"
+          "live_view": "Live view",
+          "doorbell_calls": "Doorbell calls"
         },
         "data_description": {
-          "ring_high": "Uses High video for the live view during a doorbell call.",
-          "outdoor_high": "Uses High video when opening a fixed outdoor camera."
+          "live_view": "The station camera and the outdoor-unit cameras you open in Home Assistant.",
+          "doorbell_calls": "The live picture while a visitor rings."
         }
       },
       "camera_quality_high": {
@@ -1571,13 +1571,6 @@
         "state": {
           "speex": "Speex",
           "pcmu": "PCMU"
-        }
-      },
-      "camera_resolution": {
-        "name": "Camera resolution",
-        "state": {
-          "high": "High",
-          "low": "Low"
         }
       }
     },
@@ -2281,6 +2274,12 @@
         "custom_meter": "Custom meter",
         "firmware_class": "Type",
         "firmware_variant": "Variant"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     }
   },

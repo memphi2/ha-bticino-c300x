@@ -28,6 +28,7 @@ from .camera_quality_profiles import (
     recommended_camera_quality,
 )
 from .capabilities import entry_maintenance_action_is_advertised
+from .config_flow_video_resolution import video_resolution_offered
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
     CONF_SNAPSHOT_WIDTH,
@@ -41,7 +42,6 @@ BITRATE = "bitrate_kbps"
 FPS = "fps"
 SIZE = "size"
 USE_SNAPSHOT_SIZE = "use_recommended_snapshot_size"
-SIP_HIGH_FIELDS = ("ring_high", "outdoor_high")
 
 
 def camera_quality_offered(entry: Any, *, low: bool = False) -> bool:
@@ -130,14 +130,15 @@ class CameraQualityOptionsStep:
         entry = self._config_entry
         menu = ["features"]
         if entry_video_enabled(entry):
+            if video_resolution_offered(entry):
+                menu.append("video_resolution")
             if camera_quality_offered(entry):
                 dual = camera_quality_offered(entry, low=True)
-                high = dual or entry_maintenance_action_is_advertised(entry, "camera_resolution")
+                # "(High)" where the station also has Low or a choice between them.
+                high = dual or video_resolution_offered(entry)
                 menu.append("camera_quality_high" if high else "camera_quality")
                 if dual:
                     menu.append("camera_quality_low")
-            if entry_maintenance_action_is_advertised(entry, "sip_video_high"):
-                menu.append("sip_video_high")
             menu.append("visitor_snapshot")
         return cast(ConfigFlowResult, self.async_show_menu(step_id="video_audio", menu_options=[*menu, "init"]))
 
@@ -145,43 +146,6 @@ class CameraQualityOptionsStep:
         if getattr(self, "_return_step", "init") == "video_audio":
             return cast(ConfigFlowResult, await self.async_step_video_audio())
         return cast(ConfigFlowResult, await self.async_step_init())
-
-    async def async_step_sip_video_high(
-        self: Any, user_input: dict[str, Any] | None = None,
-    ) -> ConfigFlowResult:
-        """Choose the SIP views that use the station's High video branch."""
-        entry = self._config_entry
-        if not entry_video_enabled(entry) or not entry_maintenance_action_is_advertised(entry, "sip_video_high"):
-            return cast(ConfigFlowResult, await self.async_step_video_audio())
-        api = getattr(getattr(entry, "runtime_data", None), "api", None)
-        values: dict[str, bool] = {}
-        errors: dict[str, str] = {}
-        try:
-            if api is None:
-                raise C300XAgentApiError("not connected")
-            saved = await api.async_sip_video_high()
-            if saved.get("ok") is not True or any(type(saved.get(key)) is not bool for key in SIP_HIGH_FIELDS):
-                raise C300XAgentApiError("invalid SIP video settings")
-            values = {key: saved[key] for key in SIP_HIGH_FIELDS}
-        except C300XAgentApiError:
-            errors["base"] = "cannot_connect"
-        if user_input is not None and not errors and all(type(user_input.get(key)) is bool for key in SIP_HIGH_FIELDS):
-            wanted = {key: user_input[key] for key in SIP_HIGH_FIELDS}
-            try:
-                if wanted != values:
-                    result = await api.async_sip_video_high(wanted)
-                    if result.get("ok") is not True or any(result.get(key) is not value for key, value in wanted.items()):
-                        raise C300XAgentApiError("SIP video settings not saved")
-            except C300XAgentApiError:
-                errors["base"] = "camera_quality_failed"
-                values = wanted
-            else:
-                return cast(ConfigFlowResult, await self.async_step_video_audio())
-        return cast(ConfigFlowResult, self.async_show_form(
-            step_id="sip_video_high",
-            data_schema=vol.Schema({vol.Required(key, default=value): bool for key, value in values.items()}),
-            errors=errors,
-        ))
 
     async def async_step_camera_quality(
         self: Any,

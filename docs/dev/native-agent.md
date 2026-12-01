@@ -150,7 +150,9 @@ override is empty.
   to HTTP. A missing or unsuitable curl build needs a device-library update.
 - A failed HTTPS delivery sets the subscription's `last_delivery.error` to a
   fixed identifier: `https_certificate_invalid` (chain, host name or dates;
-  curl 60, and 51 of libcurl before 7.62 as on 1.7.19, 2.0.2 and C100X 1.5.8),
+  curl 60, and 51, which libcurl before 7.62 returns for a host name mismatch;
+  the firmware images ship libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on
+  C300X 3.0.6 and 7.61.0 on C100X 1.5.8),
   `https_ca_unavailable`, `https_timeout`, `https_response_too_large`,
   `https_http_status`, `https_transfer_failed`. HA raises its certificate
   Repairs issue on the first one and its "cannot reach Home Assistant over

@@ -925,5 +925,39 @@ def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, n
 
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
     assert f"**{name} cannot reach Home Assistant over https**" in text
-    assert "public DNS only (proven on the 1.7.19 firmware)" in text
+    assert "may look names up in public DNS only" in text
     assert "NAT loopback" in text
+
+
+@pytest.mark.parametrize(
+    ("model", "scope"),
+    [
+        ("classe-300x", "not checked on the other firmwares"),
+        ("classe-100x", "not checked on the C100X"),
+    ],
+)
+def test_the_public_dns_limit_names_where_it_was_proven(model, scope):
+    """Only the C300X 1.7.19 resolver was read; the pages must not claim more."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert "may look names up in public DNS only (proven on the C300X with firmware 1.7.19" in text
+    assert scope in text
+    assert "looks names up in public DNS only" not in text
+
+
+def test_the_callback_issue_texts_name_where_the_public_dns_limit_was_proven():
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        issues = json.loads(path.read_text(encoding="utf-8"))["issues"]
+        for key in ("callback_address_unavailable", "callback_https_unreachable"):
+            text = issues[key]["description"]
+            assert "C300X" in text and "1.7.19" in text, (path.name, key)
+
+
+def test_the_agent_page_names_the_libcurl_versions_read_from_the_firmware_images():
+    """https_client.c maps 51 for libcurl before 7.62; the page names the shipped versions."""
+
+    text = " ".join((DOCS / "dev" / "native-agent.md").read_text(encoding="utf-8").split())
+    assert "libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on C300X 3.0.6 and 7.61.0 on C100X 1.5.8" in text

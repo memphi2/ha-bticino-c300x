@@ -891,6 +891,9 @@ def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(mode
     assert f"**{name} does not trust Home Assistant's certificate**" in text
     assert "local `http://` address" in text
     assert "public certificate authority" in text
+    # The agent forgets its last delivery when it restarts.
+    assert "After a restart of the agent on the station, this message and the" in text
+    assert "disappear until the next failed delivery shows them again" in text
 
 
 @pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])

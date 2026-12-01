@@ -1426,6 +1426,7 @@
       "audio_codec_failed": "Die {model} hat den Audio-Codec nicht umgestellt. Prüfe die Verbindung und versuche es erneut.",
       "audio_codec_busy": "Der {model} führt gerade eine andere Wartungsaufgabe aus, zum Beispiel ein Update oder einen Neustart. Es wurde nichts geändert; versuche es erneut, wenn sie abgeschlossen ist.",
       "audio_codec_blocked": "Der {model} lässt diese Umstellung des Audio-Codecs für das erkannte Gerätemodell nicht zu. Es wurde nichts geändert.",
+      "audio_codec_write_failed": "Der {model} konnte seine Audio-Codec-Dateien nicht schreiben. Er wurde nicht neu gestartet und behält den aktiven Codec; öffne diese Einstellung erneut, um zu sehen, welchen Codec die Dateien enthalten.",
       "audio_codec_unsupported": "Diese {model} bietet die Einstellung des Audio-Codecs nicht an.",
       "audio_codec_restart_pending": "Gespeichert, aber die Station wurde nicht neu gestartet. Starte die Station neu, um den neuen Audio-Codec zu verwenden (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",

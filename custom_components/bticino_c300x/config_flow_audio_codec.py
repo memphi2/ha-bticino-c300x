@@ -49,6 +49,11 @@ _BLOCKED = frozenset({
     (403, "audio_codec_apply_failed"),
     (403, "audio_codec_restore_failed"),
 })
+# The switch itself failed: before its first write (nothing changed), on the
+# second file (the first gets its old content back), or when the read-back
+# after both writes disagrees (the files may hold the new codec). The agent
+# restarts the station in none of these cases.
+_WRITE_FAILED = frozenset({(500, "audio_codec_apply_failed"), (500, "audio_codec_restore_failed")})
 
 
 def _write_errors(err: C300XAgentApiError) -> dict[str, str]:
@@ -62,6 +67,8 @@ def _write_errors(err: C300XAgentApiError) -> dict[str, str]:
         return {"base": "audio_codec_busy"}
     if answer in _BLOCKED:
         return {"base": "audio_codec_blocked"}
+    if answer in _WRITE_FAILED:
+        return {"base": "audio_codec_write_failed"}
     return {"base": "audio_codec_failed"}
 
 

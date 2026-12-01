@@ -881,3 +881,16 @@ def test_the_events_example_uses_the_entity_id_home_assistant_generates():
     events = section("reference.md", "Events")
     ids = re.findall(r"entity_id: (event\.\S+)", events)
     assert ids and set(ids) == {entity_id}
+
+
+def test_video_resolution_notes_say_which_old_values_remain():
+    """Live view reads the key the Camera resolution select wrote; the SIP switches are gone."""
+
+    text = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    config = (ROOT / "native_agent/src/config.c").read_text(encoding="utf-8")
+    assert '"video", "av", "highResolution"' in config
+    assert "sipHighModes" not in config
+    assert "**Live view** (`video.av.highResolution`)" in text
+    assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text
+    assert "(`video.av.sipHighModes`) are gone and their values are dropped." in text
+    assert "not carried over" not in text

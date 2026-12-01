@@ -483,7 +483,11 @@ Check scope:
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
   readiness. It does not send RTP packets.
 - `homeassistant_user`: reads Flexisip user and route files and reports whether
-  a usable media identity is available.
+  a usable media identity is available. An active route that is not one of the
+  vendor route links (`supported: false`) fails it with
+  `unsupported_active_route` before any other reason, and `device_routing` with
+  `not_checked_unsupported_active_route`: ensure refuses such a station, so no
+  media-user setup can repair it.
 - `device_routing`: reads local media routing setup and display setup status. It
   does not apply or restore setup changes.
 - `startup`: checks whether the agent init script and rc link are present.

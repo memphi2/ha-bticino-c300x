@@ -23,7 +23,8 @@ _VISIT = re.compile(r"[0-9a-f]{32}")
 
 @dataclass(frozen=True, slots=True)
 class MediaOrigin:
-    """Set by the source-bound acquisition path, never populated from a call lookup."""
+    """Set at acquisition: by a source-bound capture, or by a station capture
+    for the unit the station named for the call that capture was started for."""
 
     unit_id: str | None = None
     source_id: str | None = None

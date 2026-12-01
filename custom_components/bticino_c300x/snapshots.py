@@ -172,12 +172,15 @@ class StreamSnapshots:
     async def save(
         self, content: bytes, session: str, *, is_current: Callable[[], bool] | None = None,
         writing: Callable[[], None] | None = None, origin: MediaOrigin | None = None,
+        unit: str | None = None,
     ) -> StoredSnapshot:
         """Store one image per capture identity without device I/O.
 
         ``writing`` is called once the store is about to write. Up to then the
         caller only waits and may give up; from then on the executor work runs
         to its end whatever the caller does, so its result is the outcome.
+        ``unit`` is the outdoor unit a station capture shows: the image stays
+        the station's and is also listed in that unit's history.
         """
 
         async with self.lock:
@@ -228,6 +231,8 @@ class StreamSnapshots:
 
                 return cast(StoredSnapshot, await self._finish_job(store_scoped()))
             item = cast(StoredSnapshot, await self.disk_job(store_current))
+            if unit is not None and not self.closed:
+                await self._finish_job(self._attribute(item, content, unit, options.retention_days))
             if not self.closed:
                 image = await self.disk_job(
                     self.store.read, item.name, options.retention_days
@@ -237,6 +242,17 @@ class StreamSnapshots:
                     self.image = image
                     self.notify()
             return item
+
+    async def _attribute(self, item: StoredSnapshot, content: bytes, unit: str, days: int) -> None:
+        """Prove a stored station capture for its unit; it stays the station's either way."""
+
+        try:
+            identity = await self.disk_job(describe_snapshot, self.hass, self.entry.entry_id, item.name, content, days)
+            if not identity or self.closed:
+                raise ValueError("Station capture no longer matches its acquisition")
+            await self.scoped_index.add("image", item.captured_at, MediaOrigin(unit_id=unit), identity)
+        except (HomeAssistantError, OSError, ValueError):
+            _LOGGER.debug("C300X station image not listed for its outdoor unit", exc_info=True)
 
     def notify(self) -> None:
         if not self.closed:

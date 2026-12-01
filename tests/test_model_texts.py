@@ -395,6 +395,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "options/step/audio_codec/data/audio_codec",
     "options/step/audio_codec/data_description/audio_codec",
     "options/error/audio_codec_failed",
+    "options/error/audio_codec_busy",
+    "options/error/audio_codec_blocked",
     "options/error/audio_codec_unsupported",
     "options/error/audio_codec_restart_pending",
     "selector/audio_codec/options/speex",

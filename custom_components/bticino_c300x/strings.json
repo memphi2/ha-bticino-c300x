@@ -1424,6 +1424,8 @@
       "camera_quality_out_of_range": "Outside what the device takes for this stream; only the value saved on the device may stay as it is.",
       "camera_quality_restart_pending": "Saved, but the device did not restart. Restart the station to apply the new values (about 1 minute).",
       "audio_codec_failed": "The {model} did not switch its audio codec. Check the connection and try again.",
+      "audio_codec_busy": "The {model} is busy with another maintenance task, for example an update or a restart. Nothing was changed; try again when it has finished.",
+      "audio_codec_blocked": "The {model} does not allow this audio codec change for the device model it detected. Nothing was changed.",
       "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
       "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",

@@ -224,6 +224,10 @@ class _C300XApiCore:
                 "ringer_gui_header_required",
             ):
                 raise C300XAgentApiResponseError("device agent denied this operation")
+            if code in ("audio_codec_apply_failed", "audio_codec_restore_failed"):
+                # The key was taken; the switch refuses the model the agent detected.
+                raise C300XAgentApiConnectionError(
+                    _http_error_text(status, text), http_status=status, agent_state=code)
             raise C300XAgentApiAuthError(
                 maintenance=code == "maintenance_unauthorized"
                 or path.startswith("/api/v1/maintenance/")

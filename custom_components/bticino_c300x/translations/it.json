@@ -1424,6 +1424,8 @@
       "camera_quality_out_of_range": "Fuori da ciò che il dispositivo accetta per questo flusso; solo il valore salvato sul dispositivo può restare così.",
       "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Riavvia la stazione per applicare i nuovi valori (circa 1 minuto).",
       "audio_codec_failed": "Il {model} non ha cambiato il codec audio. Controlla la connessione e riprova.",
+      "audio_codec_busy": "Il {model} sta eseguendo un'altra operazione di manutenzione, ad esempio un aggiornamento o un riavvio. Non è stato modificato nulla; riprova al termine.",
+      "audio_codec_blocked": "Il {model} non consente questo cambio di codec audio per il modello di dispositivo rilevato. Non è stato modificato nulla.",
       "audio_codec_unsupported": "Questo {model} non offre l'impostazione del codec audio.",
       "audio_codec_restart_pending": "Salvato, ma la stazione non si è riavviata. Riavvia la stazione per usare il nuovo codec audio (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",

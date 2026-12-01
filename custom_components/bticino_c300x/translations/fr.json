@@ -1424,6 +1424,8 @@
       "camera_quality_out_of_range": "En dehors de ce que l'appareil accepte pour ce flux ; seule la valeur enregistrée sur l'appareil peut rester telle quelle.",
       "camera_quality_restart_pending": "Enregistré, mais l'appareil n'a pas redémarré. Redémarrez la station pour appliquer les nouvelles valeurs (environ 1 minute).",
       "audio_codec_failed": "Le {model} n'a pas changé son codec audio. Vérifiez la connexion et réessayez.",
+      "audio_codec_busy": "Le {model} exécute une autre tâche de maintenance, par exemple une mise à jour ou un redémarrage. Rien n'a été modifié ; réessayez une fois celle-ci terminée.",
+      "audio_codec_blocked": "Le {model} n'autorise pas ce changement de codec audio pour le modèle d'appareil qu'il a détecté. Rien n'a été modifié.",
       "audio_codec_unsupported": "Ce {model} ne propose pas le réglage du codec audio.",
       "audio_codec_restart_pending": "Enregistré, mais la station n'a pas redémarré. Redémarrez la station pour utiliser le nouveau codec audio (environ 1 minute).",
       "tts_engine_missing": "Cette entité de synthèse vocale n'existe pas.",

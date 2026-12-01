@@ -19,6 +19,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import C300XAgentApiError
+from .api_errors import C300XAgentApiAuthError
 from .audio_codec_cache import CODECS, note_audio_codec_status
 from .capabilities import entry_maintenance_action_is_advertised
 from .device_profile import entry_profile
@@ -39,6 +40,29 @@ def audio_codec_offered(entry: Any) -> bool:
 
 def _codec(value: Any) -> str | None:
     return value if value in CODECS else None
+
+
+# The agent refuses the switch for the model it detected (its model check, or
+# the codec switch on a C100X); nothing is written.
+_BLOCKED = frozenset({
+    (409, "device_model_incompatible"),
+    (403, "audio_codec_apply_failed"),
+    (403, "audio_codec_restore_failed"),
+})
+
+
+def _write_errors(err: C300XAgentApiError) -> dict[str, str]:
+    """The form errors for a codec write the agent did not do."""
+
+    if isinstance(err, C300XAgentApiAuthError):
+        return {"base": "invalid_maintenance_auth" if err.maintenance else "invalid_auth"}
+    answer = (getattr(err, "http_status", None), getattr(err, "agent_state", None))
+    if answer == (409, "maintenance_busy"):
+        # Another maintenance job runs; the agent took nothing.
+        return {"base": "audio_codec_busy"}
+    if answer in _BLOCKED:
+        return {"base": "audio_codec_blocked"}
+    return {"base": "audio_codec_failed"}
 
 
 def _schema(default: str | None) -> vol.Schema:
@@ -98,8 +122,8 @@ class AudioCodecOptionsStep:
                         result = await api.async_apply_audio_codec()
                     else:
                         result = await api.async_restore_audio_codec()
-                except C300XAgentApiError:
-                    errors["base"] = "audio_codec_failed"
+                except C300XAgentApiError as err:
+                    errors = _write_errors(err)
                 else:
                     note_audio_codec_status(entry, result)
                     # Written, but no restart (turned off in the agent, or it failed).

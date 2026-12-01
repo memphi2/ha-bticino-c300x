@@ -11,7 +11,8 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x import select as select_platform
-from custom_components.bticino_c300x.api import C300XAgentApiError
+from custom_components.bticino_c300x.api import C300XAgentApi, C300XAgentApiError
+from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
@@ -33,7 +34,7 @@ class _CodecApi:
     """The agent's codec routes: the files hold one codec, the station runs another until it restarts."""
 
     def __init__(self, *, running: str = "speex", configured: str | None = None, reboots: bool = True,
-                 fail_read: bool = False, fail_write: bool = False) -> None:
+                 fail_read: bool = False, fail_write: bool | Exception = False) -> None:
         self.running = running
         self.configured = configured or running
         self.reboots = reboots
@@ -52,6 +53,8 @@ class _CodecApi:
 
     async def _write(self, action: str, codec: str, reboot: bool) -> dict[str, Any]:
         self.writes.append((action, reboot))
+        if isinstance(self.fail_write, Exception):
+            raise self.fail_write
         if self.fail_write:
             raise C300XAgentApiError("device agent returned HTTP 500: audio_codec_apply_failed")
         self.configured = codec
@@ -196,6 +199,52 @@ def test_a_failed_write_keeps_the_form_with_the_choice() -> None:
     assert form["data_schema"]({}) == {"audio_codec": "pcmu"}
 
 
+def _agent_answer(status: int, body: str, action: str) -> Exception:
+    """The exception the API client raises for this answer of the agent."""
+
+    api = C300XAgentApi(object(), "http://agent.local:8091", "token")  # type: ignore[arg-type]
+    try:
+        api._raise_for_agent_status(status, body, f"/api/v1/maintenance/audio-codec/actions/{action}")
+    except C300XAgentApiError as err:
+        return err
+    raise AssertionError("no error raised")
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "running", "chosen", "error"),
+    [
+        # Another maintenance job runs (update, restart, SSH): rejected before any write.
+        (409, '{"ok":false,"error":"maintenance_busy"}', "speex", "pcmu", "audio_codec_busy"),
+        # The agent's model check does not match: no maintenance write at all.
+        (409, '{"ok":false,"error":"device_model_incompatible"}', "speex", "pcmu", "audio_codec_blocked"),
+        # The switch refuses the model the agent detected, after the key was taken.
+        (403, '{"ok":false,"error":"audio_codec_apply_failed","detail":"c100x_test_build_codec_apply_blocked"}',
+         "speex", "pcmu", "audio_codec_blocked"),
+        (403, '{"ok":false,"error":"audio_codec_restore_failed",'
+              '"detail":"c100x_codec_recovery_requires_stock_speex_backup"}',
+         "pcmu", "speex", "audio_codec_blocked"),
+        (403, '{"ok":false,"error":"maintenance_unauthorized"}', "speex", "pcmu", "invalid_maintenance_auth"),
+        # The files could not be written.
+        (500, '{"ok":false,"error":"audio_codec_apply_failed","detail":"write_failed"}',
+         "speex", "pcmu", "audio_codec_failed"),
+    ],
+    ids=["busy", "model-check", "apply-blocked", "restore-blocked", "maintenance-key", "write-failed"],
+)
+def test_a_refused_write_names_why(status, body, running, chosen, error) -> None:
+    action = "apply" if chosen == "pcmu" else "restore"
+    api = _CodecApi(running=running, fail_write=_agent_answer(status, body, action))
+    form = _step(_entry(api=api), {"audio_codec": chosen})
+    assert form["errors"] == {"base": error}
+    assert form["data_schema"]({}) == {"audio_codec": chosen}
+    assert api.writes == [(action, True)]
+
+
+def test_an_unreachable_agent_on_write_asks_to_check_the_connection() -> None:
+    api = _CodecApi(fail_write=C300XAgentApiConnectionError("Cannot connect to host agent.local:8091"))
+    form = _step(_entry(api=api), {"audio_codec": "pcmu"})
+    assert form["errors"] == {"base": "audio_codec_failed"}
+
+
 def test_a_write_without_a_restart_says_the_codec_waits_for_the_next_one() -> None:
     api = _CodecApi(reboots=False)
     entry = _entry(api=api)
@@ -251,7 +300,8 @@ def test_every_language_has_the_setting_and_no_select(name) -> None:
     step = options["step"]["audio_codec"]
     assert step["title"] and "{running}" in step["description"]
     assert step["data"]["audio_codec"] and step["data_description"]["audio_codec"]
-    for key in ("audio_codec_failed", "audio_codec_unsupported", "audio_codec_restart_pending"):
+    for key in ("audio_codec_failed", "audio_codec_busy", "audio_codec_blocked", "audio_codec_unsupported",
+                "audio_codec_restart_pending"):
         assert options["error"][key]
     assert set(texts["selector"]["audio_codec"]["options"]) == {"speex", "pcmu"}
     assert "audio_codec" not in texts["entity"]["select"]

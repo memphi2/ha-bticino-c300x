@@ -1,0 +1,407 @@
+/* The live filter check against a fake kernel: socket() and getsockopt()
+ * are wrapped and answer IPT_SO_GET_INFO / IPT_SO_GET_ENTRIES (and the
+ * IPv6 pair) with filter tables laid out as the kernel copies them out,
+ * built from the same uapi structs. Prints "case=state" per case. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <unistd.h>
+
+#include <linux/netfilter_ipv4/ip_tables.h>
+#include <linux/netfilter_ipv6/ip6_tables.h>
+#include <linux/netfilter/xt_tcpudp.h>
+
+#include "../src/firewall_live.h"
+
+#define TABLE_MAX 16384
+
+struct fake_table {
+    unsigned char data[TABLE_MAX];
+    unsigned int size;
+    unsigned int valid_hooks;
+    unsigned int hook_entry[NF_INET_NUMHOOKS];
+    unsigned int underflow[NF_INET_NUMHOOKS];
+    unsigned int entries;
+};
+
+static struct fake_table g_table;
+static int g_family;
+static int g_socket_errno;
+static int g_info_errno;
+static int g_entries_errno;
+static int g_eagain_left;
+static unsigned int g_reported_size;
+static int g_last_fd = -1;
+static int g_bad_call;
+
+int __real_socket(int domain, int type, int protocol);
+int __real_getsockopt(int fd, int level, int optname, void *optval, socklen_t *optlen);
+
+int __wrap_socket(int domain, int type, int protocol)
+{
+    if (domain != g_family || (type & SOCK_RAW) != SOCK_RAW || (type & SOCK_CLOEXEC) == 0
+        || protocol != IPPROTO_RAW) {
+        g_bad_call = 1;
+    }
+    if (g_socket_errno != 0) {
+        errno = g_socket_errno;
+        return -1;
+    }
+    g_last_fd = open("/dev/null", O_RDONLY | O_CLOEXEC);
+    return g_last_fd;
+}
+
+int __wrap_getsockopt(int fd, int level, int optname, void *optval, socklen_t *optlen)
+{
+    int v6 = g_family == AF_INET6;
+    size_t entries_header = v6 ? sizeof(struct ip6t_get_entries) : sizeof(struct ipt_get_entries);
+    size_t entries_start = v6
+        ? offsetof(struct ip6t_get_entries, entrytable)
+        : offsetof(struct ipt_get_entries, entrytable);
+
+    if (fd != g_last_fd || level != (v6 ? IPPROTO_IPV6 : IPPROTO_IP)) {
+        g_bad_call = 1;
+        errno = EINVAL;
+        return -1;
+    }
+    if (optname == (v6 ? IP6T_SO_GET_INFO : IPT_SO_GET_INFO)) {
+        struct ipt_getinfo info;
+
+        if (g_info_errno != 0) {
+            errno = g_info_errno;
+            return -1;
+        }
+        /* Same layout for both families. */
+        if (*optlen != sizeof(info) || sizeof(struct ip6t_getinfo) != sizeof(info)) {
+            g_bad_call = 1;
+            errno = EINVAL;
+            return -1;
+        }
+        memcpy(&info, optval, sizeof(info));
+        if (strcmp(info.name, "filter") != 0) {
+            errno = ENOENT;
+            return -1;
+        }
+        info.valid_hooks = g_table.valid_hooks;
+        memcpy(info.hook_entry, g_table.hook_entry, sizeof(info.hook_entry));
+        memcpy(info.underflow, g_table.underflow, sizeof(info.underflow));
+        info.num_entries = g_table.entries;
+        info.size = g_reported_size;
+        memcpy(optval, &info, sizeof(info));
+        return 0;
+    }
+    if (optname == (v6 ? IP6T_SO_GET_ENTRIES : IPT_SO_GET_ENTRIES)) {
+        struct ipt_get_entries get;
+
+        if (g_entries_errno != 0) {
+            errno = g_entries_errno;
+            return -1;
+        }
+        memcpy(&get, optval, sizeof(get.name) + sizeof(get.size));
+        /* The reader keeps its own cap and never asks for more. */
+        if (get.size > 256U * 1024U) {
+            g_bad_call = 1;
+        }
+        /* The kernel's own checks. */
+        if (*optlen != entries_header + get.size || strcmp(get.name, "filter") != 0) {
+            g_bad_call = 1;
+            errno = EINVAL;
+            return -1;
+        }
+        if (g_eagain_left > 0 || get.size != g_table.size) {
+            g_eagain_left--;
+            errno = EAGAIN;
+            return -1;
+        }
+        memcpy((unsigned char *)optval + entries_start, g_table.data, g_table.size);
+        return 0;
+    }
+    g_bad_call = 1;
+    errno = ENOPROTOOPT;
+    return -1;
+}
+
+static size_t entry_head(void)
+{
+    return g_family == AF_INET6 ? XT_ALIGN(sizeof(struct ip6t_entry)) : XT_ALIGN(sizeof(struct ipt_entry));
+}
+
+/* One entry: optional tcp dport match, then the target. */
+static unsigned int add_entry(const char *target, int verdict, int dport, int target_extra)
+{
+    unsigned char *entry = g_table.data + g_table.size;
+    size_t offset = entry_head();
+    size_t target_size;
+    struct xt_entry_target header;
+    unsigned int at = g_table.size;
+    uint16_t target_offset;
+    uint16_t next_offset;
+
+    if (dport > 0) {
+        struct xt_entry_match match;
+        struct xt_tcp tcp;
+        size_t match_size = XT_ALIGN(sizeof(match) + sizeof(tcp));
+
+        memset(&match, 0, sizeof(match));
+        memset(&tcp, 0, sizeof(tcp));
+        match.u.user.match_size = (uint16_t)match_size;
+        strcpy(match.u.user.name, "tcp");
+        tcp.spts[1] = 0xFFFF;
+        tcp.dpts[0] = tcp.dpts[1] = (uint16_t)dport;
+        memcpy(entry + offset, &match, sizeof(match));
+        memcpy(entry + offset + sizeof(match), &tcp, sizeof(tcp));
+        offset += match_size;
+    }
+    target_size = target[0] == '\0'
+        ? XT_ALIGN(sizeof(struct xt_standard_target))
+        : XT_ALIGN(sizeof(header) + (size_t)target_extra);
+    memset(&header, 0, sizeof(header));
+    header.u.user.target_size = (uint16_t)target_size;
+    strcpy(header.u.user.name, target);
+    memcpy(entry + offset, &header, sizeof(header));
+    if (target[0] == '\0') {
+        memcpy(entry + offset + offsetof(struct xt_standard_target, verdict), &verdict, sizeof(verdict));
+    }
+    target_offset = (uint16_t)offset;
+    next_offset = (uint16_t)(offset + target_size);
+    if (g_family == AF_INET6) {
+        memcpy(entry + offsetof(struct ip6t_entry, target_offset), &target_offset, sizeof(target_offset));
+        memcpy(entry + offsetof(struct ip6t_entry, next_offset), &next_offset, sizeof(next_offset));
+    } else {
+        memcpy(entry + offsetof(struct ipt_entry, target_offset), &target_offset, sizeof(target_offset));
+        memcpy(entry + offsetof(struct ipt_entry, next_offset), &next_offset, sizeof(next_offset));
+    }
+    g_table.size += next_offset;
+    g_table.entries++;
+    return at;
+}
+
+#define ACCEPT (-NF_ACCEPT - 1)
+#define DROP (-NF_DROP - 1)
+
+static void begin_table(int family)
+{
+    memset(&g_table, 0, sizeof(g_table));
+    g_family = family;
+    g_socket_errno = 0;
+    g_info_errno = 0;
+    g_entries_errno = 0;
+    g_eagain_left = 0;
+    g_table.valid_hooks = (1U << NF_INET_LOCAL_IN) | (1U << NF_INET_FORWARD) | (1U << NF_INET_LOCAL_OUT);
+    g_table.hook_entry[NF_INET_LOCAL_IN] = 0;
+}
+
+/* INPUT policy, FORWARD DROP, OUTPUT ACCEPT and the closing ERROR entry,
+ * as iptables-restore leaves the vendor table. */
+static void end_table(int input_policy)
+{
+    g_table.underflow[NF_INET_LOCAL_IN] = add_entry("", input_policy, 0, 0);
+    g_table.hook_entry[NF_INET_FORWARD] = g_table.underflow[NF_INET_FORWARD] = add_entry("", DROP, 0, 0);
+    g_table.hook_entry[NF_INET_LOCAL_OUT] = g_table.underflow[NF_INET_LOCAL_OUT] = add_entry("", ACCEPT, 0, 0);
+    (void)add_entry("ERROR", 0, 0, XT_FUNCTION_MAXNAMELEN);
+    g_reported_size = g_table.size;
+}
+
+static unsigned char *first_target(uint16_t *target_offset)
+{
+    memcpy(target_offset, g_table.data + (g_family == AF_INET6
+        ? offsetof(struct ip6t_entry, target_offset)
+        : offsetof(struct ipt_entry, target_offset)), sizeof(*target_offset));
+    return g_table.data + *target_offset;
+}
+
+static int fd_closed(void)
+{
+    return g_last_fd < 0 || (fcntl(g_last_fd, F_GETFD) == -1 && errno == EBADF);
+}
+
+static void run(const char *name)
+{
+    enum c300x_input_filter result = c300x_firewall_live_input(g_family);
+
+    printf("%s=%s%s%s\n", name, c300x_input_filter_name(result),
+           fd_closed() ? "" : ",fd_leak", g_bad_call ? ",bad_call" : "");
+    g_last_fd = -1;
+    g_bad_call = 0;
+}
+
+static void vendor_rules(void)
+{
+    static const int ports[] = {22, 5061, 20000, 40005, 49152};
+
+    (void)add_entry("", ACCEPT, 0, 0);
+    (void)add_entry("", DROP, 0, 0);
+    for (size_t i = 0; i < sizeof(ports) / sizeof(ports[0]); i++) {
+        (void)add_entry("", ACCEPT, ports[i], 0);
+    }
+}
+
+int main(void)
+{
+    int families[] = {AF_INET, AF_INET6};
+
+    for (size_t i = 0; i < 2; i++) {
+        const char *prefix = families[i] == AF_INET6 ? "v6_" : "v4_";
+        char name[64];
+
+#define CASE(label) (snprintf(name, sizeof(name), "%s%s", prefix, label), name)
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        run(CASE("firewall_off"));
+
+        begin_table(families[i]);
+        (void)add_entry("", ACCEPT, 8080, 0);
+        (void)add_entry("", ACCEPT, 6554, 0);
+        (void)add_entry("", XT_RETURN, 0, 0);
+        end_table(ACCEPT);
+        run(CASE("accept_rules_only"));
+
+        begin_table(families[i]);
+        vendor_rules();
+        end_table(DROP);
+        run(CASE("vendor_filter"));
+
+        begin_table(families[i]);
+        (void)add_entry("", ACCEPT, 22, 0);
+        end_table(DROP);
+        run(CASE("drop_policy_only"));
+
+        begin_table(families[i]);
+        vendor_rules();
+        end_table(ACCEPT);
+        run(CASE("accept_policy_drop_rule"));
+
+        begin_table(families[i]);
+        (void)add_entry("REJECT", 0, 21, (int)sizeof(int));
+        end_table(ACCEPT);
+        run(CASE("accept_policy_reject_rule"));
+
+        begin_table(families[i]);
+        (void)add_entry("", 0, 0, 0);
+        end_table(ACCEPT);
+        run(CASE("accept_policy_jump"));
+
+        begin_table(families[i]);
+        g_info_errno = ENOENT;
+        run(CASE("no_filter_table"));
+
+        begin_table(families[i]);
+        g_info_errno = ENOPROTOOPT;
+        run(CASE("no_iptables_in_kernel"));
+
+        begin_table(families[i]);
+        g_socket_errno = EPERM;
+        run(CASE("no_raw_socket"));
+
+        begin_table(families[i]);
+        g_info_errno = EPERM;
+        run(CASE("info_refused"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_entries_errno = EFAULT;
+        run(CASE("entries_refused"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_eagain_left = 1;
+        run(CASE("table_changed_once"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_eagain_left = 100;
+        run(CASE("table_keeps_changing"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_reported_size = 300U * 1024U;
+        run(CASE("table_too_large"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_table.valid_hooks &= ~(1U << NF_INET_LOCAL_IN);
+        run(CASE("no_input_hook"));
+
+        begin_table(families[i]);
+        (void)add_entry("", ACCEPT, 0, 0);
+        end_table(ACCEPT);
+        memset(g_table.data + (families[i] == AF_INET6
+            ? offsetof(struct ip6t_entry, next_offset)
+            : offsetof(struct ipt_entry, next_offset)), 0, sizeof(uint16_t));
+        run(CASE("zero_next_offset"));
+
+        begin_table(families[i]);
+        (void)add_entry("", ACCEPT, 0, 0);
+        end_table(ACCEPT);
+        g_table.underflow[NF_INET_LOCAL_IN] += 8;
+        run(CASE("underflow_between_entries"));
+
+        /* Each malformed table below reads as "on" if its one guard is
+         * missing: the bytes behind it hold a DROP or a named target. */
+        begin_table(families[i]);
+        (void)add_entry("", DROP, 0, 0);
+        end_table(ACCEPT);
+        {
+            uint16_t at;
+            uint16_t moved = 8;
+            unsigned char *target = first_target(&at);
+
+            memmove(g_table.data + moved, target, XT_ALIGN(sizeof(struct xt_standard_target)));
+            memcpy(g_table.data + (families[i] == AF_INET6
+                ? offsetof(struct ip6t_entry, target_offset)
+                : offsetof(struct ipt_entry, target_offset)), &moved, sizeof(moved));
+        }
+        run(CASE("target_inside_entry_header"));
+
+        begin_table(families[i]);
+        (void)add_entry("", DROP, 0, 0);
+        end_table(ACCEPT);
+        {
+            uint16_t at;
+            uint16_t size = (uint16_t)sizeof(struct xt_entry_target);
+            unsigned char *target = first_target(&at);
+
+            memcpy(target + offsetof(struct xt_entry_target, u.user.target_size), &size, sizeof(size));
+        }
+        run(CASE("short_standard_target"));
+
+        begin_table(families[i]);
+        (void)add_entry("REJECT", 0, 0, (int)sizeof(int));
+        end_table(ACCEPT);
+        {
+            uint16_t at;
+            unsigned char *target = first_target(&at);
+
+            memset(target + offsetof(struct xt_entry_target, u.user.name), 'A',
+                   sizeof(((struct xt_entry_target *)0)->u.user.name));
+        }
+        run(CASE("unterminated_target_name"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        g_table.hook_entry[NF_INET_LOCAL_IN] = g_table.hook_entry[NF_INET_FORWARD];
+        run(CASE("hook_after_underflow"));
+
+        begin_table(families[i]);
+        g_table.underflow[NF_INET_LOCAL_IN] = add_entry("LOG", 0, 0, 8);
+        g_reported_size = g_table.size;
+        run(CASE("named_policy"));
+#undef CASE
+    }
+    {
+        unsigned char tiny[8] = {0};
+
+        printf("classify_short_table=%s\n", c300x_input_filter_name(
+            c300x_firewall_classify_input(AF_INET, tiny, sizeof(tiny), 0, 0)));
+        printf("classify_underflow_outside=%s\n", c300x_input_filter_name(
+            c300x_firewall_classify_input(AF_INET, tiny, sizeof(tiny), 0, 8)));
+        printf("classify_bad_family=%s\n", c300x_input_filter_name(
+            c300x_firewall_classify_input(AF_UNIX, tiny, sizeof(tiny), 0, 0)));
+    }
+    return 0;
+}

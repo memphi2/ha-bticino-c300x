@@ -66,6 +66,8 @@
 #include "ui_status.h"
 #include "ui_events.h"
 #include "touch_tone.h"
+#include "http_wifi.h"
+#include "wifi_power_save.h"
 #include "setting_state.h"
 #include "display_alerts.h"
 #include "video_audio_settings.h"
@@ -8379,6 +8381,7 @@ static void handle_api_request(
         || c300x_http_service_commands_route(&runtime->maintenance, client_fd, config, request,
             c300x_run_detached_command)
         || c300x_http_announce_route(&runtime->announce, client_fd, request)
+        || c300x_http_wifi_route(config, client_fd, request)
         || c100x_display_route(&runtime->c100x_activation, client_fd, config, request)) {
         return;
     }
@@ -9375,6 +9378,7 @@ int c300x_run(struct c300x_config *config)
             c300x_ui_events_timeout_ms(&runtime->ui_events, now)
         );
         poll_timeout_ms = min_timeout_ms(poll_timeout_ms, c300x_call_hub_timeout_ms(&runtime->calls));
+        poll_timeout_ms = min_timeout_ms(poll_timeout_ms, c300x_wifi_power_save_tick(config, c300x_monotonic_ms()));
         runtime->loop_iterations++;
         runtime->last_poll_timeout_ms = poll_timeout_ms;
         runtime->last_poll_count = (int)poll_count;

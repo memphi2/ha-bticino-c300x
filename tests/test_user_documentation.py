@@ -900,6 +900,23 @@ def test_each_troubleshooting_page_explains_the_missing_https_address_issue(mode
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
     assert f"**{name} has no local https address for Home Assistant**" in text
     assert "internal URL" in text
+    # An internal URL on the external host is never derived; a manual entry is.
+    assert "same host name as the external URL" in text
+    assert f"by hand as **Address of Home Assistant for the {name}**" in text
+    assert "used exactly as entered" in text
+
+
+def test_the_address_issue_names_the_manual_way_for_an_internal_url_on_the_external_host():
+    """callback_url treats an internal URL on the external host as no URL (DuckDNS, split DNS)."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert "DuckDNS" in text, path.name
 
 
 @pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])

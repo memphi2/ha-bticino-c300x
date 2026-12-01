@@ -2085,6 +2085,10 @@
         }
       }
     },
+    "callback_certificate_untrusted": {
+      "title": "El {model} no confía en el certificado de Home Assistant",
+      "description": "El {model} de {entry_title} ha rechazado el certificado de la dirección https que usa para Home Assistant, por lo que las llamadas y otros eventos no llegan. El {model} nunca acepta un certificado autofirmado ni ningún otro certificado no fiable. Introduce una dirección http local de Home Assistant, por ejemplo http://192.0.2.10:8123, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}, o da a Home Assistant un certificado de una autoridad de certificación pública que sea válido para el nombre de host de esa dirección. Una hora incorrecta en el {model} tiene el mismo efecto. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
+    },
     "outdoor_units_breaking_change": {
       "title": "Evento de llamada y abrepuertas en la placa exterior predeterminada",
       "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre la placa exterior predeterminada en Home Assistant.\n2. Revisa tus automatizaciones y blueprints. Si hace falta, vuelve a seleccionar el evento de llamada de la placa. Consulta la guía de migración a 3.1 para sustituir filtros de eventos y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."

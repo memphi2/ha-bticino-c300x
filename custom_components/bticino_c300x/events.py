@@ -280,6 +280,9 @@ class _AgentEventRegistration:
                 events=registration_events,
             )
             self._check_active()
+            _record_callback_delivery(
+                self._connection_state, subscriptions, self._subscription_id
+            )
             self._schedule_renewal()
         else:
             self._registration_stage = "subscription_cleanup"
@@ -636,6 +639,27 @@ async def _remove_inactive_subscriptions(
         subscription_id = _subscription_id({"subscription": subscription})
         if subscription_id:
             await api.async_delete_event_subscription(subscription_id)
+
+
+def _record_callback_delivery(
+    connection_state: C300XConnectionState,
+    subscriptions: dict[str, Any],
+    subscription_id: str | None,
+) -> None:
+    """Keep the agent's last delivery error for this webhook until one succeeds."""
+
+    for subscription in _subscriptions(subscriptions):
+        if subscription_id is None or subscription.get("id") != subscription_id:
+            continue
+        delivery = subscription.get("last_delivery")
+        if not isinstance(delivery, dict):
+            return
+        error = delivery.get("error")
+        if delivery.get("ok") is True:
+            connection_state.event_subscription_delivery_error = None
+        elif isinstance(error, str) and error:
+            connection_state.event_subscription_delivery_error = error
+        return
 
 
 def _subscriptions(response: dict[str, Any]) -> list[dict[str, Any]]:

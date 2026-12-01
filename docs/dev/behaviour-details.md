@@ -203,7 +203,11 @@ Assistant keeps the generated webhook path and token.
 
 HTTPS needs a trusted certificate matching the hostname, a correct device clock
 and working DNS. The hostname is never replaced with an IP address, and a
-certificate failure never falls back to unencrypted HTTP. Switching between
+certificate failure never falls back to unencrypted HTTP. When the agent
+reports a rejected certificate for its last delivery, Repairs shows **C300X
+does not trust Home Assistant's certificate** (no fix button) until a delivery
+succeeds; Home Assistant reads the delivery result at each subscription renewal,
+about every five minutes. Switching between
 HTTP and HTTPS restarts only the agent, not the device or its GUI, and waits
 while a call, stream or media teardown is active. Home Assistant itself still
 reaches the agent over plain local HTTP.

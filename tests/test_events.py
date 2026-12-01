@@ -160,6 +160,7 @@ class _FakeConnectionState:
     event_subscription_last_success_at: Any = None
     event_subscription_last_failure_at: Any = None
     event_subscription_last_error: str | None = None
+    event_subscription_delivery_error: str | None = None
     last_connection_error: str | None = None
     last_reconnect_reason: str | None = None
     next_reconnect_delay_seconds: int | None = None
@@ -1448,3 +1449,59 @@ def test_derived_https_internal_url_enables_agent_tls_without_an_override(
     assert api.subscription_calls == [
         ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
     ]
+
+
+def _delivery(ok: bool, error: str) -> dict[str, Any]:
+    return {
+        "id": "sub-a",
+        "callback_url": "https://ha.lan.example:8123/webhook/event-hook",
+        "token_fingerprint": event_token_fingerprint("event-token"),
+        "events": ["agent.restarted"],
+        "last_delivery": {"ok": ok, "event_type": "system.metrics_changed",
+                          "delivered_at": "", "http_status": 0, "error": error},
+    }
+
+
+def test_renewal_keeps_an_untrusted_certificate_until_a_delivery_succeeds(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha.lan.example:8123/webhook/{key}",
+    )
+    api = _FakeApi(
+        [],
+        subscription_lists=[
+            [_delivery(False, "https_certificate_invalid")],
+            [_delivery(False, "")],
+            [_delivery(True, "")],
+        ],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState()
+    seen: list[str | None] = []
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+        seen.append(state.event_subscription_delivery_error)
+        for _ in range(2):
+            renewal = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
+            assert len(renewal) == 1
+            await renewal[0].callback()
+            seen.append(state.event_subscription_delivery_error)
+
+    asyncio.run(_run())
+
+    assert api.subscription_calls == []
+    assert seen == ["https_certificate_invalid", "https_certificate_invalid", None]

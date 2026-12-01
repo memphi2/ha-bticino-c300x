@@ -148,6 +148,12 @@ override is empty.
   `/etc/ssl/certs/ca-certificates.crt`; the device clock must be correct.
   Redirects and environment proxies are disabled; HTTPS errors never fall back
   to HTTP. A missing or unsuitable curl build needs a device-library update.
+- A failed HTTPS delivery sets the subscription's `last_delivery.error` to a
+  fixed identifier: `https_certificate_invalid` (chain, host name or dates;
+  curl 60, and 51 of libcurl before 7.62 as on 1.7.19, 2.0.2 and C100X 1.5.8),
+  `https_ca_unavailable`, `https_timeout`, `https_response_too_large`,
+  `https_http_status`, `https_transfer_failed`. HA raises its certificate
+  Repairs issue on the first one and clears it on `ok`.
 - Connections are not pooled. Device CPU and memory cost of HTTPS has not been
   measured.
 - Switching mode writes the setting once and restarts only the agent. Active

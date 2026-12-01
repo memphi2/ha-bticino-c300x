@@ -5,8 +5,9 @@
  *   reload     present: the driver comes back with power save on and a new
  *              interface index, then the file is removed
  *   malformed  present: station replies carry attributes with broken lengths
- *   slow       present: every request blocks the sender for 1.5 s, as a
- *              driver waiting on a wedged chip does inside sendmsg() */
+ *   slow       present: every request blocks the sender for 1.5 s and
+ *              then for as long as the file stays, as a driver waiting on a
+ *              wedged chip does inside sendmsg() */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -273,7 +274,10 @@ ssize_t send(int fd, const void *data, size_t len, int flags)
 {
     ssize_t (*original)(int, const void *, size_t, int) =
         (ssize_t (*)(int, const void *, size_t, int))dlsym(RTLD_NEXT, "send");
-    if (is_client(fd, 0) && flag("slow", 0)) usleep(1500000);
+    if (is_client(fd, 0) && flag("slow", 0)) {
+        usleep(1500000);
+        while (flag("slow", 0)) usleep(50000);
+    }
     return original(fd, data, len, flags);
 }
 

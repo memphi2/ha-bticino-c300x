@@ -394,6 +394,10 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/abort/reinstall_station_unreadable",
     # The entry that setup installs for was removed while it ran (3.1.0).
     "config/abort/reinstall_entry_removed",
+    # The agent_missing form of a setup at the address of an entry names that entry (3.1.0).
+    "config/step/agent_missing_entry/data/bootstrap_install_agent",
+    "config/step/agent_missing_entry/description",
+    "config/step/agent_missing_entry/title",
     # A call routing another tool replaced, or one the agent cannot read, is
     # named as such instead of a media-user repair (3.1.0).
     "exceptions/foreign_active_route/message",

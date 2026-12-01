@@ -23,6 +23,13 @@
           "bootstrap_install_agent": "Install native agent on the {model}"
         }
       },
+      "agent_missing_entry": {
+        "title": "Native agent not found",
+        "description": "Home Assistant could not reach the {model} native agent at this address. The address belongs to {name}, so the agent is installed for that entry. The install needs SSH root access on the station. Before anything is written, Home Assistant checks over SSH that this is the station of {name}; another station gets nothing. The entry keeps its devices and entities and uses the new agent. Without the install the setup ends and nothing is changed.",
+        "data": {
+          "bootstrap_install_agent": "Install native agent on the {model}"
+        }
+      },
       "bootstrap_install": {
         "title": "Install native {model} agent",
         "description": "Home Assistant logs in with the factory login of the {model} first. Enter the SSH user and password, or a private key, only if the device refused it; left empty, the factory login is tried again. This writes the native agent, a configuration with generated keys, the startup script, and display support files to the {model} through SSH. SSH credentials and keys are used only for this install step and are not stored.",

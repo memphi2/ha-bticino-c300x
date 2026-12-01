@@ -881,3 +881,13 @@ def test_the_events_example_uses_the_entity_id_home_assistant_generates():
     events = section("reference.md", "Events")
     ids = re.findall(r"entity_id: (event\.\S+)", events)
     assert ids and set(ids) == {entity_id}
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(model, name):
+    """callback_certificate_untrusted is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} does not trust Home Assistant's certificate**" in text
+    assert "local `http://` address" in text
+    assert "public certificate authority" in text

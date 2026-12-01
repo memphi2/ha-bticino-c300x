@@ -53,6 +53,9 @@ class C300XSnapshotView(HomeAssistantView):
             content = manager.preview
             if manager.latest is not None:
                 headers["X-Bticino-Snapshot-Id"] = manager.latest.name
+        elif not manager.image_shown(image_id):
+            # A device whose "Save images" switch is off shows none of its images.
+            raise web.HTTPNotFound()
         elif manager.latest is not None and image_id == manager.latest.name and manager.image is not None:
             # Named archives remain readable with saving disabled. Share the
             # retained cache across cards without contending with disk work.
@@ -71,7 +74,7 @@ class C300XSnapshotView(HomeAssistantView):
                     raise web.HTTPNotFound() from err
             # A disk read can outlive its camera permission or its entry.
             current_entry, current_manager, _ = self._authorize(request, entry_id, POLICY_READ)
-            if current_entry is not entry or current_manager is not manager:
+            if current_entry is not entry or current_manager is not manager or not manager.image_shown(image_id):
                 raise web.HTTPNotFound()
         if content is None:
             raise web.HTTPNotFound()

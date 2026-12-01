@@ -38,7 +38,10 @@ class C300XVisitorJournalView(C300XSnapshotView):
         journal = manager.journal
         if journal is None or journal.closed:
             raise web.HTTPNotFound()
-        items = journal.items()
+        # A device whose "Save images" switch is off shows none of its images.
+        originals = journal.items()
+        items = [item if item["snapshot"] is None or manager.image_shown(item["snapshot"]["name"])
+                 else {**item, "snapshot": None} for item in originals]
         if visit_id is None:
             return web.json_response({"visits": [{
                 "id": item["id"], "at": item["at"], "outcome": item["outcome"],
@@ -73,7 +76,9 @@ class C300XVisitorJournalView(C300XSnapshotView):
                 content = None
         # Permission/lifecycle/retention can change while the executor was running.
         self._authorize(request, entry_id, POLICY_READ)
-        if journal.closed or item not in journal.items() or content is None:
+        original = next(current for current in originals if current["id"] == visit_id)
+        if (journal.closed or original not in journal.items() or content is None
+                or (kind == "image" and not manager.image_shown(item["snapshot"]["name"]))):
             raise web.HTTPNotFound()
         response = (
             web.Response(body=content, content_type="image/jpeg") if kind == "image"

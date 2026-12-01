@@ -135,6 +135,11 @@ class StreamSnapshots:
 
         return all(self.saves(owner) for owner in owners)
 
+    def image_shown(self, name: str) -> bool:
+        """Whether a stored image may be shown anywhere: every switch it needs is on."""
+
+        return self.shows(indexed_image_owners(self.entry, self.scoped_index, name))
+
     async def async_set_saving(self, owner: str, enabled: bool) -> None:
         """Persist and publish one device's switch without reloading the entry.
 

@@ -418,6 +418,9 @@ def _connection_diagnostics(runtime: Any | None) -> dict[str, Any] | None:
             "last_error": _safe_error_summary(
                 getattr(state, "event_subscription_last_error", None)
             ),
+            "last_delivery_error": _safe_error_summary(
+                getattr(state, "event_subscription_delivery_error", None)
+            ),
         },
     }
 

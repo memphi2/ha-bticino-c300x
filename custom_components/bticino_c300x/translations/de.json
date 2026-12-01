@@ -2085,6 +2085,10 @@
         }
       }
     },
+    "callback_certificate_untrusted": {
+      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Entweder unter Konfigurieren > Verbindung zum {model} eine lokale http-Adresse von Home Assistant, zum Beispiel http://192.0.2.10:8123, als Adresse von Home Assistant für den {model} eintragen, oder Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle geben, das für den Hostnamen dieser Adresse gilt. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
     "outdoor_units_breaking_change": {
       "title": "Klingelereignis und Türöffner jetzt bei der Außenstelle",
       "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne die Standard-Außenstelle in Home Assistant.\n2. Prüfe deine Automatisierungen und Blueprints. Wähle bei Bedarf das Klingelereignis der Außenstelle neu aus. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."

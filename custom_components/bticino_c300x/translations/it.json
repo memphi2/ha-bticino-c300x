@@ -2085,6 +2085,10 @@
         }
       }
     },
+    "callback_certificate_untrusted": {
+      "title": "Il {model} non si fida del certificato di Home Assistant",
+      "description": "Il {model} di {entry_title} ha rifiutato il certificato dell'indirizzo https che usa per Home Assistant, quindi chiamate e altri eventi non arrivano. Il {model} non accetta mai un certificato autofirmato o comunque non attendibile. Inserisci un indirizzo http locale di Home Assistant, per esempio http://192.0.2.10:8123, come Indirizzo di Home Assistant per il {model} in Configura > Connessione al {model}, oppure dai a Home Assistant un certificato di un'autorità di certificazione pubblica valido per il nome host di quell'indirizzo. Un orario errato sul {model} ha lo stesso effetto. Questo messaggio scompare non appena il {model} consegna di nuovo gli eventi."
+    },
     "outdoor_units_breaking_change": {
       "title": "Evento campanello e apertura porta sul posto esterno predefinito",
       "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri il posto esterno predefinito in Home Assistant.\n2. Controlla le automazioni e i blueprint. Se necessario, seleziona di nuovo l’evento campanello del posto esterno. Consulta la guida alla migrazione alla versione 3.1 per sostituire i vecchi filtri degli eventi e le azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."

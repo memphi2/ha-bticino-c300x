@@ -39,6 +39,7 @@ from custom_components.bticino_c300x.media_setup import (
 from custom_components.bticino_c300x.repair_issues import (
     AGENT_CAPABILITY_MISMATCH_ISSUE,
     ALL_REPAIR_ISSUES,
+    CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
     DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
     DEVICE_AGENT_STARTUP_DISABLED_ISSUE,
     DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE,
@@ -1557,6 +1558,59 @@ def test_unsupported_callback_url_creates_repair_issue() -> None:
     assert issue["translation_key"] == UNSUPPORTED_CALLBACK_URL_ISSUE
     assert issue["translation_placeholders"]["scheme"] == "https"
     assert issue["translation_placeholders"]["host_type"] == "mdns"
+
+
+def _https_delivery_state(error: str | None, url: str) -> C300XConnectionState:
+    connection_state = C300XConnectionState()
+    connection_state.mark_event_subscription_success(
+        "sub-1", 1, url, datetime(2026, 6, 2, tzinfo=UTC)
+    )
+    connection_state.event_subscription_delivery_error = error
+    return connection_state
+
+
+def test_untrusted_callback_certificate_creates_error_issue_without_fix() -> None:
+    issue_id = repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1")
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(
+                "https_certificate_invalid", "https://ha.lan.example:8123/api/webhook/x"
+            ),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[issue_id]
+    assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
+    assert issue["is_fixable"] is False
+    assert issue["translation_key"] == CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE
+    assert repair_issue_id(UNSUPPORTED_CALLBACK_URL_ISSUE, "entry-1") not in CREATED_ISSUES
+
+
+@pytest.mark.parametrize(
+    ("error", "url"),
+    [
+        (None, "https://ha.lan.example:8123/api/webhook/x"),
+        ("https_timeout", "https://ha.lan.example:8123/api/webhook/x"),
+        ("https_certificate_invalid", "http://192.0.2.10:8123/api/webhook/x"),
+    ],
+)
+def test_untrusted_callback_certificate_issue_clears_otherwise(error, url) -> None:
+    issue_id = repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1")
+    CREATED_ISSUES[issue_id] = {}
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(error, url),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert issue_id not in CREATED_ISSUES
+    assert issue_id in DELETED_ISSUES
 
 
 def test_clean_callback_url_clears_repair_issue() -> None:

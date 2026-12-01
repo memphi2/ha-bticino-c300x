@@ -154,6 +154,20 @@ never the external or Home Assistant Cloud address. If that URL starts with
 `https://`, the station uses HTTPS automatically after a restart of its
 service.
 
+If Repairs shows **C300X does not trust Home Assistant's certificate**, the
+station rejected the certificate of that `https://` address, and rings and
+events do not arrive. The station never accepts a self-signed or otherwise
+untrusted certificate. Either:
+
+- enter a local `http://` address, for example `http://192.0.2.10:8123`, as
+  **Address of Home Assistant for the C300X** under **Configure > Connection
+  to the C300X**, or
+- give Home Assistant a certificate from a public certificate authority that
+  is valid for the host name in that address (not for its IP address).
+
+A wrong clock on the station has the same effect. The message disappears once
+the station delivers events again, at the latest about five minutes later.
+
 ## Display Problems
 
 | Problem | Do this |

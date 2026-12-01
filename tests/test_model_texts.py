@@ -387,6 +387,9 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",
     "entity/button/activation_stair_light/name",
+    # The station does not trust HA's certificate of an https callback.
+    "issues/callback_certificate_untrusted/description",
+    "issues/callback_certificate_untrusted/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

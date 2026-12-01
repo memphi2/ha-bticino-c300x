@@ -35,14 +35,17 @@ def _registry():
     return registry
 
 
-@pytest.mark.parametrize(("offer", "talk", "unit", "expected"), [
-    (MIC, True, "21", "/outdoor-units/21/video#backchannel=1"),
-    (MIC, True, "20", "/outdoor-units/20/video#backchannel=1"),
-    (LISTEN, True, "21", "/outdoor-units/21/video"),
-    (MIC, False, "21", "/outdoor-units/21/video"),
-    (MIC, None, "21", "/outdoor-units/21/video"),
+@pytest.mark.parametrize(("talk", "unit", "expected"), [
+    (True, "21", "/outdoor-units/21/video#backchannel=1"),
+    (True, "20", "/outdoor-units/20/video#backchannel=1"),
+    (False, "21", "/outdoor-units/21/video"),
+    (None, "21", "/outdoor-units/21/video"),
 ])
-def test_unit_view_offer_with_microphone_opens_the_backchannel(tmp_path, offer, talk, unit, expected):
+def test_unit_view_has_one_source_for_every_consumer(tmp_path, talk, unit, expected):
+    """go2rtc keeps one producer per URL: offers with and without a microphone,
+    and HA's own stream source (preload), must name the same URL, else go2rtc
+    opens a second connection to the agent's fixed path of this unit."""
+
     async def run():
         hass = await _hass(tmp_path)
         try:
@@ -67,12 +70,13 @@ def test_unit_view_offer_with_microphone_opens_the_backchannel(tmp_path, offer, 
                 async_is_supported=lambda _url: True, async_handle_async_webrtc_offer=AsyncMock(side_effect=accept),
                 async_close_session=Mock(),
             )]
-            send = Mock()
-            await camera.async_handle_async_webrtc_offer(offer, "live", send)
-            send.assert_called_once_with(WebRTCAnswer("answer"))
+            for session, offer in (("talks", MIC), ("listens", LISTEN)):
+                send = Mock()
+                await camera.async_handle_async_webrtc_offer(offer, session, send)
+                send.assert_called_once_with(WebRTCAnswer("answer"))
+            sources.append(await camera.stream_source())
             assert sources[0].startswith("rtsp://front:") and sources[0].endswith(expected)
-            # Outside the offer, the entity's own source never names the backchannel.
-            assert (await camera.stream_source()).endswith(f"/outdoor-units/{unit}/video")
+            assert sources == [sources[0]] * 3
         finally:
             await hass.async_stop()
 

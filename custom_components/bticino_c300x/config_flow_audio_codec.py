@@ -22,6 +22,7 @@ from .api import C300XAgentApiError
 from .api_errors import C300XAgentApiAuthError
 from .audio_codec_cache import CODECS, note_audio_codec_status
 from .capabilities import entry_maintenance_action_is_advertised
+from .config_flow_key_errors import async_rejected_key_errors
 from .device_profile import entry_profile
 from .install_pcmu import async_drop_install_pcmu
 from .schema_compat import vol
@@ -59,8 +60,6 @@ _WRITE_FAILED = frozenset({(500, "audio_codec_apply_failed"), (500, "audio_codec
 def _write_errors(err: C300XAgentApiError) -> dict[str, str]:
     """The form errors for a codec write the agent did not do."""
 
-    if isinstance(err, C300XAgentApiAuthError):
-        return {"base": "invalid_maintenance_auth" if err.maintenance else "invalid_auth"}
     answer = (getattr(err, "http_status", None), getattr(err, "agent_state", None))
     if answer == (409, "maintenance_busy"):
         # Another maintenance job runs; the agent took nothing.
@@ -96,6 +95,8 @@ class AudioCodecOptionsStep:
             if api is None:
                 raise C300XAgentApiError("not connected")
             status = await api.async_audio_codec_status()
+        except C300XAgentApiAuthError as err:
+            problem = (await async_rejected_key_errors(self, err, "cannot_connect"))["base"]
         except C300XAgentApiError:
             problem = "cannot_connect"
         if not problem and status.get("supported") is not True:
@@ -129,6 +130,8 @@ class AudioCodecOptionsStep:
                         result = await api.async_apply_audio_codec()
                     else:
                         result = await api.async_restore_audio_codec()
+                except C300XAgentApiAuthError as err:
+                    errors = await async_rejected_key_errors(self, err, "audio_codec_failed")
                 except C300XAgentApiError as err:
                     errors = _write_errors(err)
                 else:

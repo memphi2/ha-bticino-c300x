@@ -21,6 +21,7 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import C300XAgentApiError
+from .api_errors import C300XAgentApiAuthError
 from .camera_dimensions import camera_size_label
 from .camera_quality_profiles import (
     camera_quality_label,
@@ -29,6 +30,7 @@ from .camera_quality_profiles import (
 )
 from .capabilities import entry_maintenance_action_is_advertised
 from .config_flow_audio_codec import audio_codec_offered
+from .config_flow_key_errors import async_rejected_key_errors
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
     CONF_SNAPSHOT_WIDTH,
@@ -166,6 +168,8 @@ class CameraQualityOptionsStep:
             if saved.get("ok") is not True or any(type(saved.get(key)) is not bool for key in SIP_HIGH_FIELDS):
                 raise C300XAgentApiError("invalid SIP video settings")
             values = {key: saved[key] for key in SIP_HIGH_FIELDS}
+        except C300XAgentApiAuthError as err:
+            errors = await async_rejected_key_errors(self, err, "cannot_connect")
         except C300XAgentApiError:
             errors["base"] = "cannot_connect"
         if user_input is not None and not errors and all(type(user_input.get(key)) is bool for key in SIP_HIGH_FIELDS):
@@ -175,6 +179,9 @@ class CameraQualityOptionsStep:
                     result = await api.async_sip_video_high(wanted)
                     if result.get("ok") is not True or any(result.get(key) is not value for key, value in wanted.items()):
                         raise C300XAgentApiError("SIP video settings not saved")
+            except C300XAgentApiAuthError as err:
+                errors = await async_rejected_key_errors(self, err, "camera_quality_failed")
+                values = wanted
             except C300XAgentApiError:
                 errors["base"] = "camera_quality_failed"
                 values = wanted
@@ -221,6 +228,8 @@ class CameraQualityOptionsStep:
             if api is None:
                 raise C300XAgentApiError("not connected")
             status = await api.async_camera_quality(**stream_args)
+        except C300XAgentApiAuthError as err:
+            problem, status = (await async_rejected_key_errors(self, err, "cannot_connect"))["base"], {}
         except C300XAgentApiError:
             problem, status = "cannot_connect", {}
         if not problem and (
@@ -251,6 +260,8 @@ class CameraQualityOptionsStep:
             if not errors and changes:
                 try:
                     result = await api.async_camera_quality(**stream_args, **changes)
+                except C300XAgentApiAuthError as err:
+                    errors = await async_rejected_key_errors(self, err, "camera_quality_failed")
                 except C300XAgentApiError:
                     errors["base"] = "camera_quality_failed"
                 else:

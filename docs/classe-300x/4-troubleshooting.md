@@ -51,8 +51,12 @@ The card shows **Answer** only for a real ring call.
 2. Ring again after changing it.
 3. Media readiness shows no `homeassistant_user` or `device_routing` failure.
 
-If the diagnostics show `unsupported_active_route`, another tool changed the
-station's call routing. The integration leaves it alone; report it.
+If Repairs shows **C300X call routing was changed by another tool** (media
+readiness: `active_route`, diagnostics: `unsupported_active_route`), another
+tool, for example BTicino Companion, changed the station's call routing. The
+integration does not change it, so the media user cannot be set up. Put the
+station back on its stock call routing (reflash its firmware, or use the other
+tool's own removal), then reload the integration.
 
 ## Answer Fails
 

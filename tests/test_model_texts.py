@@ -387,6 +387,12 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",
     "entity/button/activation_stair_light/name",
+    # A station whose call routing another tool changed is named as such (3.1.0).
+    "exceptions/unsupported_active_route/message",
+    "issues/device_user_required/fix_flow/error/unsupported_active_route",
+    "issues/media_setup_repair_required/fix_flow/error/unsupported_active_route",
+    "issues/unsupported_active_route/description",
+    "issues/unsupported_active_route/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

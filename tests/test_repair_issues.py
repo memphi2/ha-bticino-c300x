@@ -1718,3 +1718,95 @@ def test_unprovisioned_forwarding_is_not_offered_as_a_fixable_repair() -> None:
     async_sync_entry_repair_issues(FakeHass(), entry)
 
     assert CREATED_ISSUES == {}
+
+
+def _foreign_route_entry(*, firewall_ok: bool) -> FakeEntry:
+    """A station whose route.conf another tool owns, as the agent reports it."""
+
+    from custom_components.bticino_c300x.api import normalize_device_user_status
+
+    return FakeEntry(
+        data={CONF_VIDEO_ENABLED: True},
+        runtime_data=FakeRuntimeData(
+            connection_state=types.SimpleNamespace(
+                available=True,
+                event_subscription_last_success_at=datetime(2026, 6, 2, tzinfo=UTC),
+            ),
+            capabilities={
+                "doorbell_video": {"supported": True},
+                "doorbell_call": {"supported": True},
+                "maintenance": {"supported": True, "firewall_apply": True, "device_user_ensure": True},
+            },
+            device_user_status=normalize_device_user_status({
+                "ok": True, "status_available": True, "supported": False,
+                "domain_present": True, "device_user_present": True,
+                "homeassistant_user_present": False, "media_identity_available": False,
+                "routes_consistent": False, "route_conf_is_symlink": False,
+                "error": "unsupported_active_route",
+            }),
+            self_test_status=normalize_self_test({
+                "ok": False,
+                "checks": {
+                    "capabilities": {"ok": True, "reason": "ok"},
+                    "firewall": {"ok": firewall_ok, "reason": "media_ports_open"
+                                 if firewall_ok else "ipv4_media_ports_missing"},
+                    "rtsp": {"ok": True, "reason": "rtsp_ready"},
+                    "talkback_rtp": {"ok": True, "reason": "talkback_rtp_ready"},
+                    "homeassistant_user": {
+                        "ok": False, "reason": "unsupported_active_route", "supported": False,
+                        "homeassistant_user_present": False, "error": "unsupported_active_route",
+                    },
+                    "device_routing": {"ok": False, "reason": "not_checked_unsupported_active_route"},
+                    "startup": {"ok": True, "reason": "startup_link_ok"},
+                },
+            }),
+        ),
+    )
+
+
+def test_a_foreign_active_route_raises_one_clear_issue_and_no_media_user_repair() -> None:
+    entry = _foreign_route_entry(firewall_ok=True)
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[repair_issue_id("unsupported_active_route", entry.entry_id)]
+    assert issue["is_fixable"] is False
+    assert issue["severity"] == "error"
+    assert issue["translation_key"] == "unsupported_active_route"
+    # None of these sends the user to a media-user setup that the agent refuses.
+    for misleading in (
+        DEVICE_USER_REQUIRED_ISSUE,
+        MEDIA_SETUP_REPAIR_REQUIRED_ISSUE,
+        DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
+    ):
+        assert repair_issue_id(misleading, entry.entry_id) not in CREATED_ISSUES
+    readiness = repair_issues.media_readiness(entry)
+    assert readiness["failed_checks"] == ["active_route"]
+    assert readiness["recommended_action"] == "restore_stock_call_routing"
+
+
+def test_a_foreign_active_route_leaves_other_media_repairs_without_the_media_user() -> None:
+    entry = _foreign_route_entry(firewall_ok=False)
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert repair_issue_id("unsupported_active_route", entry.entry_id) in CREATED_ISSUES
+    media = CREATED_ISSUES[repair_issue_id(MEDIA_SETUP_REPAIR_REQUIRED_ISSUE, entry.entry_id)]
+    assert media["translation_placeholders"]["fixable_checks"] == "firewall"
+    self_test = CREATED_ISSUES[repair_issue_id(DEVICE_AGENT_SELF_TEST_FAILED_ISSUE, entry.entry_id)]
+    assert self_test["translation_placeholders"]["failed_checks"] == "firewall"
+    assert "media-user setup" not in self_test["translation_placeholders"]["actions"]
+    assert repair_issue_id(DEVICE_USER_REQUIRED_ISSUE, entry.entry_id) not in CREATED_ISSUES
+
+
+def test_the_foreign_route_issue_clears_once_the_stock_route_is_back() -> None:
+    entry = _foreign_route_entry(firewall_ok=True)
+    async_sync_entry_repair_issues(FakeHass(), entry)
+    entry.runtime_data.device_user_status = {"homeassistant_user_present": False, "available": True}
+    entry.runtime_data.self_test_status = {}
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert repair_issue_id("unsupported_active_route", entry.entry_id) not in CREATED_ISSUES
+    # Unloading the entry clears it with the other issues.
+    assert "unsupported_active_route" in ALL_REPAIR_ISSUES

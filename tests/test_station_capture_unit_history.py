@@ -324,3 +324,52 @@ def test_the_station_switch_holds_while_it_is_written(tmp_path, monkeypatch, cap
         manager.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("then", ["same_unit", "other_unit"])
+def test_a_view_frame_is_checked_against_the_unit_of_its_call(tmp_path, monkeypatch, then):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        watched = "0badc0de-2"
+        send(manager, registry, "call_view_started", watched, "20", {}, "1")
+        # HA's own on-demand view: the agent's event carries no frame.
+        send(manager, registry, "doorbell_view_requested", watched, "20", {}, "2")
+        await asyncio.sleep(0)
+        where = "20" if then == "same_unit" else "21#2"
+        send(manager, registry, "doorbell_view_requested", watched, "20", {"raw": f"*8*1#5#4#{where}*11##"}, "3")
+        gate.set()
+        await drain(manager)
+        assert len(await listing(view, request, unit_id="20")) == (1 if then == "same_unit" else 0)
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_a_view_frame_during_a_ring_capture_drops_the_ringing_unit(tmp_path, monkeypatch):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"})
+        await asyncio.sleep(0)
+        # The agent names the ring (current over a view); the frame shows a camera.
+        send(manager, registry, "doorbell_view_requested", CALL, "20", {"raw": "*8*1#5#4#21#2*11##"}, "5")
+        gate.set()
+        await drain(manager)
+        assert await listing(view, request, unit_id="20") == []
+        manager.close()
+
+    asyncio.run(run())

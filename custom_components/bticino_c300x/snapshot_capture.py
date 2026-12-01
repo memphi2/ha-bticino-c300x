@@ -107,8 +107,6 @@ class SnapshotCapture:
         # The call (and press) this capture was started for, when an event
         # named one. A capture that a ring joins later keeps none.
         self.bound_call: tuple[str, int | None] | None = None
-        # The address of the view frame that started the capture, if one did.
-        self.view_where: str | None = None
         self.last_ring: str | None = None
         self.visitor_id: str | None = None
         self.unsubscribe: Any = None
@@ -160,16 +158,19 @@ class SnapshotCapture:
             self._request(visitor, _bound(event.data, ring_press_seq(event.data)))
         elif key == "doorbell_view_requested":
             call, where = _bound(event.data, None), _view_where(event.data)
-            if self.identity is not None and (
-                (call or (None,))[0] != (self.bound_call or (None,))[0]
-                or (where is not None and where != self.view_where)
+            if self.identity is not None and self.bound_call is not None and (
+                call is None or call[0] != self.bound_call[0]
             ):
-                # The station switched to another view or camera while the
-                # capture waited: its frame need not show the call's unit.
+                # The station switched to another view while the capture
+                # waited: its frame need not show the call's unit.
                 self.bound_call = None
             self._request(call=call)
-            if self.identity is not None and self.view_where is None and self.bound_call == call:
-                self.view_where = where
+            if where is not None and self.bound_call is not None and not _frame_shows(
+                self.manager.entry, self.bound_call, where,
+            ):
+                # A view frame of another address (a camera, another unit)
+                # under the same call: the display no longer shows its unit.
+                self.bound_call = None
         elif key == "door_unlock_started" and self.hurry is not None:
             # The visitor is let in: take the pending image now, not after the delay.
             self.hurry.set()
@@ -247,7 +248,6 @@ class SnapshotCapture:
         self.ring_seen = False
         self.ring_call = None
         self.bound_call = None
-        self.view_where = None
         self.pending = None
         if self.task is not None and not self.task.done():
             self.task.cancel()
@@ -443,6 +443,25 @@ def _view_where(data: Any) -> str | None:
     if not isinstance(raw, str) or not raw.startswith(_VIEW_FRAME):
         return None
     return raw[len(_VIEW_FRAME):].partition("*")[0] or None
+
+
+def _frame_shows(entry: Any, bound: tuple[str, int | None], where: str) -> bool:
+    """Whether a view frame's address is the unit of the bound call.
+
+    A unit's id is its address with '_' for '#'; a unit the station named
+    may also be known by its address or its unqualified action address.
+    """
+
+    from .call_sync import entry_call_registry
+
+    registry = entry_call_registry(entry)
+    call = registry.call(bound[0]) if registry is not None else None
+    if call is None or call.unit is None:
+        return False
+    unit = registry.unit(call.unit) if registry is not None else None
+    return where.replace("#", "_") == call.unit or (
+        unit is not None and where in (unit.where, unit.action_where)
+    )
 
 
 def capture_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None:

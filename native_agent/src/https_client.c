@@ -13,8 +13,8 @@
 #ifndef C300X_CALLBACK_CA_FILE
 #define C300X_CALLBACK_CA_FILE "/etc/ssl/certs/ca-certificates.crt"
 #endif
-/* libcurl before 7.62 (7.58 and 7.61 on the stations) reports a host name or
- * certificate date mismatch as 51; 7.62 merged it into 60. */
+/* libcurl before 7.62 (7.58 and 7.61 on the stations) reports a host name
+ * mismatch as 51; 7.62 merged 51 into 60. */
 #define C300X_CURLE_LEGACY_PEER_FAILED_VERIFICATION 51
 
 struct curl_api {

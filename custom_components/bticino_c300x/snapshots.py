@@ -51,12 +51,13 @@ class StreamSnapshots:
         self.store = SnapshotStore(hass, entry.entry_id)
         self.scoped_index = ScopedMediaIndex(hass, entry.entry_id)
         self.lock = asyncio.Lock()
-        # The "Save images" switch of each device, by owner (see media_owner);
-        # a device without a saved state saves.
+        # The "Save images" switch of each device, by owner (see media_owner),
+        # as stored; a device without a saved state saves.
         self.devices: dict[str, bool] = {}
-        # What the store holds, and each owner's latest turn of its switch.
-        self.stored_devices: dict[str, bool] = {}
-        self._turns: dict[str, int] = {}
+        # Devices with a turn to off under way: no display read starts for
+        # them meanwhile, whether the turn is written or not. Counted, as
+        # turns overlap.
+        self.pausing: dict[str, int] = {}
         self.default_on = True
         self.settings = Store[dict[str, Any]](
             hass, 1, f"{DOMAIN}.snapshots.{entry.entry_id}",
@@ -119,7 +120,6 @@ class StreamSnapshots:
                 isinstance(key, str) and isinstance(value, bool) for key, value in devices.items()
             ):
                 self.devices = dict(devices)
-                self.stored_devices = dict(devices)
                 self.default_on = data.get("default") is not False
             else:
                 # A corrupt saved preference must not enable capture unexpectedly.
@@ -129,6 +129,11 @@ class StreamSnapshots:
         """Whether the device ``owner`` saves images and shows the ones it has."""
 
         return not self.closed and self.devices.get(owner, self.default_on)
+
+    def reads(self, owner: str) -> bool:
+        """Whether a display read may start for the device ``owner``."""
+
+        return self.saves(owner) and not self.pausing.get(owner)
 
     def shows(self, owners: tuple[str, ...]) -> bool:
         """Whether every switch an image needs is on (see media_owner)."""
@@ -143,64 +148,48 @@ class StreamSnapshots:
     async def async_set_saving(self, owner: str, enabled: bool) -> None:
         """Persist and publish one device's switch without reloading the entry.
 
-        Only a station capture under way that already belongs to this device
-        ends; any other goes on and is stored only while its own device
-        saves, which save() checks.
+        The whole turn runs under the lock: the store is written first, then
+        the switch changes in memory, so both always say the same. A turn
+        cancelled before its write, or whose write fails, changes neither; one
+        whose write has begun completes. A capture whose store waits for the
+        lock meanwhile sees the new state there.
+
+        A turn to off pauses the device's display reads at once, until it
+        ends: a ring while it waits or writes must not read the display for a
+        device being switched off. Only a station capture under way that
+        belongs to this device ends; any other goes on and is stored only
+        while its own device saves, which save() checks.
         """
 
         if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
-        if self.closed:
-            raise ValueError("Stream images are closed")
-        if enabled == self.saves(owner):
-            return
-        # The new state holds at once, not only once it is written: a ring
-        # during the write must not read the display for a device now off.
-        turn = self._turns[owner] = self._turns.get(owner, 0) + 1
-        self.devices = {**self.devices, owner: enabled}
-        if not enabled and (owner == STATION or self.capture.owner() == owner):
-            # The station takes every display image.
-            self.capture.cancel()
-        self.notify()
 
-        async def persist() -> None:
-            # Exactly this turn on top of what is stored: a concurrent turn
-            # that is not written yet, or whose write failed, is not in it.
-            stored = {**self.stored_devices, owner: enabled}
-            try:
-                await self.settings.async_save(
-                    {"devices": stored, **({} if self.default_on else {"default": False})}
-                )
-            except Exception:
-                self._undo_turn(owner, turn)
-                raise
-            self.stored_devices = stored
+        async def turn() -> None:
+            devices = {**self.devices, owner: enabled}
+            await self.settings.async_save(
+                {"devices": devices, **({} if self.default_on else {"default": False})}
+            )
+            self.devices = devices
+            self.notify()
 
-        writing = False
+        pause = not enabled and not self.closed and self.saves(owner)
+        if pause:
+            self.pausing[owner] = self.pausing.get(owner, 0) + 1
+            if owner == STATION or self.capture.owner() == owner:
+                # The station takes every display image.
+                self.capture.cancel()
         try:
             async with self.lock:
                 if self.closed:
                     raise ValueError("Stream images are closed")
-                writing = True
-                await self._finish_job(persist())
-        except BaseException:
-            if not writing:
-                # Cancelled or refused before the write began: nothing was stored.
-                self._undo_turn(owner, turn)
-            raise
-
-    def _undo_turn(self, owner: str, turn: int) -> None:
-        """Set a switch back to what is stored, unless a later turn of it came in."""
-
-        if self._turns.get(owner) != turn:
-            return
-        devices = dict(self.devices)
-        if owner in self.stored_devices:
-            devices[owner] = self.stored_devices[owner]
-        else:
-            devices.pop(owner, None)
-        self.devices = devices
-        self.notify()
+                if enabled != self.saves(owner):
+                    await self._finish_job(turn())
+        finally:
+            if pause:
+                if (left := self.pausing[owner] - 1) > 0:
+                    self.pausing[owner] = left
+                else:
+                    del self.pausing[owner]
 
     @property
     def preview(self) -> bytes | None:

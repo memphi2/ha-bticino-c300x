@@ -172,6 +172,23 @@ must therefore be public; it leads to your router's public address, which must
 forward it back to Home Assistant (NAT loopback). The message disappears once
 a usable address exists.
 
+If Repairs shows **C300X cannot reach Home Assistant over https**, the
+station could not deliver to its `https://` address at all: the name was not
+found, no connection came up or Home Assistant did not answer. Rings and
+events do not arrive. The station looks names up in public DNS only (proven on
+the 1.7.19 firmware), so a name known only in your network does not work, and
+a public name needs NAT loopback on your router. Either:
+
+- if Home Assistant also answers on `http://` in your network, enter its
+  local `http://` address, for example `http://192.0.2.10:8123`, as **Address
+  of Home Assistant for the C300X** under **Configure > Connection to the
+  C300X**, or
+- use a public host name with a valid certificate that reaches Home Assistant
+  from the station.
+
+The message disappears once the station delivers events again, at the latest
+about five minutes later.
+
 If Repairs shows **C300X does not trust Home Assistant's certificate**, the
 station rejected the certificate of that `https://` address, and rings and
 events do not arrive. The station never accepts a self-signed or otherwise

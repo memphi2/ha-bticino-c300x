@@ -65,6 +65,10 @@ CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY = "callback_certificate_untrusted_http
 CALLBACK_ADDRESS_UNAVAILABLE_ISSUE = "callback_address_unavailable"
 # The agent's identifier for a failed certificate check of an HTTPS callback.
 _CALLBACK_CERTIFICATE_INVALID = "https_certificate_invalid"
+CALLBACK_HTTPS_UNREACHABLE_ISSUE = "callback_https_unreachable"
+# The agent's identifiers for an https delivery that reached no server:
+# name lookup, connection or TLS handshake (transfer), or no answer in time.
+_CALLBACK_HTTPS_UNREACHABLE_ERRORS = frozenset({"https_transfer_failed", "https_timeout"})
 DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE = "device_core_qml_hook_required"
 # The core hook issue while an update or install owes display steps.
 DEVICE_DISPLAY_FOLLOWUP_TRANSLATION = "device_display_followup_pending"
@@ -90,6 +94,7 @@ ALL_REPAIR_ISSUES = frozenset(
         UNSUPPORTED_CALLBACK_URL_ISSUE,
         CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
         CALLBACK_ADDRESS_UNAVAILABLE_ISSUE,
+        CALLBACK_HTTPS_UNREACHABLE_ISSUE,
         DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE,
         DEVICE_DISPLAY_UNSUPPORTED_ISSUE,
         DEVICE_QML_TRANSACTION_STUCK_ISSUE,
@@ -127,6 +132,7 @@ def async_sync_entry_repair_issues(
     _sync_unsupported_callback_url_issue(hass, entry)
     _sync_callback_certificate_issue(hass, entry)
     _sync_callback_address_issue(hass, entry)
+    _sync_callback_unreachable_issue(hass, entry)
     _sync_device_core_qml_hook_issue(hass, entry)
     _sync_device_qml_transaction_issue(hass, entry)
     _sync_device_user_issue(hass, entry)
@@ -464,6 +470,26 @@ def _sync_callback_certificate_issue(
             if ha_serves_only_https(hass)
             else None
         ),
+    )
+
+
+def _sync_callback_unreachable_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    if (
+        getattr(state, "event_subscription_callback_scheme", None) != "https"
+        or getattr(state, "event_subscription_delivery_error", None)
+        not in _CALLBACK_HTTPS_UNREACHABLE_ERRORS
+    ):
+        async_delete_repair_issue(hass, entry.entry_id, CALLBACK_HTTPS_UNREACHABLE_ISSUE)
+        return
+    _create_issue(
+        hass,
+        entry,
+        CALLBACK_HTTPS_UNREACHABLE_ISSUE,
+        severity=ir.IssueSeverity.ERROR,
     )
 
 

@@ -900,3 +900,13 @@ def test_each_troubleshooting_page_explains_the_missing_https_address_issue(mode
     text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
     assert f"**{name} has no local https address for Home Assistant**" in text
     assert "internal URL" in text
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, name):
+    """callback_https_unreachable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} cannot reach Home Assistant over https**" in text
+    assert "public DNS only (proven on the 1.7.19 firmware)" in text
+    assert "NAT loopback" in text

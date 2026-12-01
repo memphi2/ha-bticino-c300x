@@ -19,6 +19,9 @@ from .discovery import discovery_matches_entry
 
 # The installer's refusal of a station that is not the entry's.
 WRONG_STATION = "wrong_device"
+# The installer's refusal when the entry's station must be proven and its
+# facts could not be read or name no station.
+STATION_UNREADABLE = "station_identity_unreadable"
 _PREFIX = "c300x-"
 # The agent's name when the station gives it neither a MAC address nor a host name.
 _FALLBACK = "c300x-agent"
@@ -64,6 +67,22 @@ def read_station_names(run: Callable[[str], str]) -> StationNames:
         elif kind == "host":
             host = _host_name(value.strip())
     return StationNames(frozenset(macs), host)
+
+
+def station_matches(entry_unique_id: str | None, names: StationNames) -> bool | None:
+    """True when the station is proven to be the entry's, False when proven another.
+
+    None when it cannot be told: an entry without a station name, or
+    station facts that could not be read.
+    """
+
+    expected = str(entry_unique_id or "")
+    candidates = set(names.macs) | ({names.host} if names.host else set())
+    if expected and any(discovery_matches_entry(name, expected) for name in candidates) and not (
+        expected == DOMAIN or expected.startswith(f"{DOMAIN}:") or discovery_matches_entry(_FALLBACK, expected)
+    ):
+        return True
+    return False if station_is_another(expected, names) else None
 
 
 def station_is_another(entry_unique_id: str | None, names: StationNames) -> bool:

@@ -18,7 +18,10 @@ from custom_components.bticino_c300x import (
     config_flow_agent,
     discovery_move,
 )
-from custom_components.bticino_c300x.api_errors import C300XAgentApiAuthError
+from custom_components.bticino_c300x.api_errors import (
+    C300XAgentApiAuthError,
+    C300XAgentApiError,
+)
 from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
 from custom_components.bticino_c300x.config_flow_identity import (
     stable_unique_id_from_setup_data,
@@ -33,7 +36,12 @@ from custom_components.bticino_c300x.const import (
     CONF_REINSTALL_AGENT,
 )
 from custom_components.bticino_c300x.device_installer import C300XDeviceInstallError
+from custom_components.bticino_c300x.device_ssh_login import SSH_UNREACHABLE
 from custom_components.bticino_c300x.discovery_move import identity_proof
+from custom_components.bticino_c300x.station_identity import (
+    STATION_UNREADABLE,
+    WRONG_STATION,
+)
 
 DEVICE = "c300x-0003504a1b2c"
 STATION = stable_unique_id_from_setup_data({"device_id": DEVICE})
@@ -275,7 +283,7 @@ def test_a_reinstall_without_an_owed_display_step_leaves_the_record_alone(monkey
     _assert_entry_has_the_new_keys(flow, existing, keys)
 
 
-def _setup_at_the_entry_address(monkeypatch, entries, probes):
+def _setup_at_the_entry_address(monkeypatch, entries, probes, installer=None):
     """A new setup typed with the address an existing entry has; the agent probe answers ``probes``."""
     flow = BticinoC300XConfigFlow()
     hass = station_flow_harness.hass(entries)
@@ -284,45 +292,98 @@ def _setup_at_the_entry_address(monkeypatch, entries, probes):
     registry.async_schedule_reload = Mock(side_effect=registry.async_schedule_reload)
     station_flow_harness.attach(flow, hass)
 
-    async def adopt(*, api_token: str = "") -> None:
-        flow._setup_unique_id = STATION
+    async def no_read(*, api_token: str = "") -> None:
+        pytest.fail("the reinstall for the entry depends on no read of the new agent")
 
-    flow._async_adopt_agent_unique_id = adopt
-    installer = AsyncMock(return_value=_INSTALLED)
+    flow._async_adopt_agent_unique_id = no_read
+    installer = installer or AsyncMock(return_value=_INSTALLED)
     probe = AsyncMock(side_effect=probes)
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
     monkeypatch.setattr(config_flow, "_async_probe_agent", probe)
     monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
-    monkeypatch.setattr(config_flow_agent, "async_agent_setup_data", AsyncMock())
+    monkeypatch.setattr(config_flow_agent, "async_agent_setup_data", AsyncMock(side_effect=C300XAgentApiError()))
     return flow, installer, probe
 
 
 _AT_THE_ENTRY = {"name": "Door", CONF_AGENT_HOST: "station.example", CONF_AGENT_PORT: 8080}
 
 
-@pytest.mark.parametrize("unique_id", [STATION, "bticino_c300x:station.example:8080"])
-def test_a_reflashed_station_at_the_entry_address_gets_its_agent_through_the_setup(monkeypatch, unique_id):
+def _install_for_the_entry(flow):
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
+    return asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+
+
+def test_a_reflashed_station_at_the_entry_address_gets_its_agent_through_the_setup(monkeypatch):
     """A reflash removed the agent: the setup at the same address installs it for the entry.
 
-    The Repairs text for a call routing another tool changed sends the user
-    exactly this way: add the integration again, install the native agent.
+    The station's agent port may time out (the stock firewall drops it) or
+    refuse: the probe finds no agent either way. The install proves over
+    SSH, before it writes, that the station is the entry's; the entry gets
+    the keys without any read of the new agent.
     """
-    existing = _entry(unique_id, "station.example")
-    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing", "reachable"])
-    _Network(monkeypatch, {"station.example": "192.0.2.10"},
-             {("192.0.2.10", 8080): lambda: (DEVICE, installer.await_args.kwargs["api_token"])})
+    existing = _entry(STATION, "station.example")
+    flow, installer, probes = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
 
-    result = asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
-    assert result["step_id"] == "agent_missing"
-    result = asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    result = _install_for_the_entry(flow)
     installer.assert_awaited_once()
+    request = installer.await_args.args[0]
+    assert (request.station_id, request.require_station, request.c100x_confirmed) == (STATION, True, True)
     keys = installer.await_args.kwargs
     assert result["type"] == "abort" and result["reason"] == "reinstall_entry_updated"
     assert existing.data[CONF_AGENT_TOKEN] == keys["api_token"]
     assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
     assert existing.unique_id == STATION
     assert flow.hass.config_entries.async_schedule_reload.call_args_list[-1].args == (existing.entry_id,)
+    assert probes.await_count == 1
+
+
+@pytest.mark.parametrize(("reason", "abort"), [
+    (WRONG_STATION, "address_of_another_station"),
+    (SSH_UNREACHABLE, "reinstall_ssh_unreachable"),
+    (STATION_UNREADABLE, "reinstall_station_unreadable"),
+])
+def test_an_install_for_the_entry_that_stops_before_writing_names_why(monkeypatch, reason, abort):
+    existing = _entry(STATION, "station.example")
+    before = (dict(existing.data), dict(existing.options), existing.unique_id)
+    installer = AsyncMock(side_effect=C300XDeviceInstallError(reason))
+    flow, _, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"], installer)
+    result = _install_for_the_entry(flow)
+    assert (result["type"], result["reason"]) == ("abort", abort)
+    assert result["description_placeholders"]["name"] == "Door"
+    assert (existing.data, existing.options, existing.unique_id) == before
+    assert flow.hass.config_entries.entries == [existing]
+
+
+def test_keys_a_failed_install_for_the_entry_wrote_go_to_that_entry(monkeypatch):
+    """Written after the station was proven: no read of the new agent is needed."""
+    existing = _entry(STATION, "station.example")
+    failure = C300XDeviceInstallError("device_install_verify_failed")
+    failure.keys_written = True
+    flow, installer, _ = _setup_at_the_entry_address(
+        monkeypatch, [existing], ["missing"], AsyncMock(side_effect=[failure, _INSTALLED]),
+    )
+    result = _install_for_the_entry(flow)
+    keys = installer.await_args.kwargs
+    assert result["step_id"] == "bootstrap_install"
+    assert result["errors"] == {"base": "device_install_verify_failed"}
+    assert existing.data[CONF_AGENT_TOKEN] == keys["api_token"]
+    # The retry writes the same keys and ends at the entry.
+    result = asyncio.run(flow.async_step_bootstrap_install({}))
+    assert installer.await_args.kwargs == keys
+    assert result["reason"] == "reinstall_entry_updated"
+    assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
+
+
+def test_an_entry_under_its_address_is_not_reinstalled_by_a_new_setup(monkeypatch):
+    """Its station has no name to prove: the setup stays already configured."""
+    existing = _entry("bticino_c300x:station.example:8080", "station.example")
+    existing.source = "user"
+    flow, installer, probes = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
+    with pytest.raises(AbortFlow, match="already_configured"):
+        asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    installer.assert_not_called()
+    probes.assert_not_called()
 
 
 def test_a_setup_at_the_entry_address_without_the_install_stays_already_configured(monkeypatch):

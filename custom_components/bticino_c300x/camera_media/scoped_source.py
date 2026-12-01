@@ -5,10 +5,11 @@ from __future__ import annotations
 from abc import abstractmethod
 from asyncio import Task
 from collections.abc import Callable
+from contextlib import suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from homeassistant.components.camera.webrtc import (
     DATA_WEBRTC_PROVIDERS,
@@ -37,6 +38,8 @@ from .ha_compat import (
 )
 from .ha_stream import ManagedStreamCamera
 from .scoped_snapshot import async_capture_scoped_snapshot
+from .session_lifecycle import closed_notice
+from .view_takeover import async_take_view
 
 if TYPE_CHECKING:
     from homeassistant.components.stream import Stream
@@ -57,6 +60,7 @@ def source_runtime_online(entry: BticinoC300XConfigEntry, runtime: BticinoC300XR
 @dataclass
 class _Offer:
     current: Callable[[], bool] | None = None
+    send: WebRTCSendMessage | None = None
     provider: CameraWebRTCProvider | None = None
     ready: bool = False
     answered: bool = False
@@ -86,6 +90,15 @@ class ScopedSourceCamera(ManagedStreamCamera):
         await super().async_added_to_hass()
         self._still_metadata = scoped_camera_image_metadata(self.hass, self._still_entry, self._still_scope)
         self.async_on_remove(async_dispatcher_connect(self.hass, SIGNAL_SNAPSHOT_CHANGED, self._refresh_still))
+        resources = getattr(getattr(self._still_entry, "runtime_data", None), "resources", None)
+        closers = getattr(resources, "fixed_view_closers", None)
+        if isinstance(closers, dict):
+            closers[self] = self._close_taken_over
+
+            def forget() -> None:
+                closers.pop(self, None)
+
+            self.async_on_remove(forget)
 
     @callback
     def _refresh_still(self, entry_id: str) -> None:
@@ -142,7 +155,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
         source = source_for_offer()
         if source is None or session_id in self._fixed_offers or len(self._fixed_offers) >= 8:
             raise HomeAssistantError("Fixed camera unavailable")
-        offer = self._fixed_offers[session_id] = _Offer()
+        offer = self._fixed_offers[session_id] = _Offer(send=send_message)
 
         def current() -> bool:
             return self._fixed_offers.get(session_id) is offer and source_for_offer() == source
@@ -162,6 +175,11 @@ class ScopedSourceCamera(ManagedStreamCamera):
 
         completed = False
         try:
+            # The station shows one view: a live view of another unit ends; one of this unit is joined.
+            if urlsplit(source).path.endswith("/video"):
+                await async_take_view(self._still_entry.runtime_data, source, self)
+                if not current():
+                    return
             provider = await async_get_supported_webrtc_provider(self.hass, source)
             if not current():
                 return
@@ -240,6 +258,14 @@ class ScopedSourceCamera(ManagedStreamCamera):
             offer.snapshot.cancel()
         if offer.provider is not None:
             offer.provider.async_close_session(session_id)
+
+    @callback
+    def _close_taken_over(self, reason: str) -> None:
+        for session_id, offer in tuple(self._fixed_offers.items()):
+            if offer.send is not None:
+                with suppress(Exception):
+                    offer.send(closed_notice(reason))
+            self.close_webrtc_session(session_id)
 
     @callback
     def _close_fixed_offers(self) -> None:

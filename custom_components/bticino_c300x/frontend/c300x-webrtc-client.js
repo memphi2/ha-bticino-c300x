@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=cd41ef4719895bf9";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=b207f6d1af904661";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=cd41ef4719895bf9";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=b207f6d1af904661";
 
 export class C300XWebrtcClient {
   constructor({

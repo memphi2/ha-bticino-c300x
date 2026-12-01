@@ -114,9 +114,13 @@ def rtsp_resource_snapshot_from_status(
     """Build an RTSP policy snapshot from normalized native-agent video status."""
 
     bridge = _mapping_or_empty(status.get("bridge") if status is not None else None)
+    clients = _optional_int(bridge.get("clients"))
+    if clients is not None:
+        # A fixed camera's client is no station consumer: the station path joins its view.
+        clients = max(0, clients - (_optional_int(bridge.get("unit_view_clients")) or 0))
     return RtspResourceSnapshot(
         owner=rtsp_session_owner_from_status(status),
-        rtsp_clients=_optional_int(bridge.get("clients")),
+        rtsp_clients=clients,
         local_sessions=local_sessions,
         max_clients=_optional_int(bridge.get("max_clients")) or 1,
         external_media_active=bool(

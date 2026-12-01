@@ -223,9 +223,11 @@ class C300XRuntimeResources:
     display_bridge_registration_pending: bool = False
     unregister_display_bridge_updates: Callable[[], None] | None = None
     close_display_notifications: Callable[[], None] | None = None
-    prepare_doorbell_video_stop: Callable[[], Awaitable[None]] | None = None
+    prepare_doorbell_video_stop: Callable[..., Awaitable[None]] | None = None
     prepare_home_call_stop: Callable[[], Awaitable[None]] | None = None
     media_session_count: Callable[[], int] | None = None
+    # Each open fixed camera's close, with the reason its viewers are told.
+    fixed_view_closers: dict[object, Callable[[str], None]] = field(default_factory=dict)
     on_demand_capture_active: bool = False
     on_demand_capture_task: Task[Any] | None = None
     ring_capture_task: Task[Any] | None = None

@@ -925,10 +925,10 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 await self._runtime_data.api.async_stop_doorbell_video()
         self._runtime_data.resources.media_session_count = None
 
-    async def async_prepare_doorbell_video_stop(self) -> None:
+    async def async_prepare_doorbell_video_stop(self, reason: str = "doorbell_video_stopped") -> None:
         """Close HA-owned doorbell media before an explicit agent stop."""
         await self._webrtc_sessions.stop_owner(
-            self._runtime_data.resources, "doorbell", "doorbell_video_stopped",
+            self._runtime_data.resources, "doorbell", reason,
             self._async_close_webrtc_session,
             drain=self._async_wait_for_provider_rtsp_clients_to_drain,
         )

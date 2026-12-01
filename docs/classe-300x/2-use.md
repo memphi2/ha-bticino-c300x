@@ -131,7 +131,9 @@ picture you request:
 
 If the front door is the only physical entrance and supports entrance-specific
 video, both entities can show the same front-door picture. They do not
-represent two physical cameras or two simultaneous streams.
+represent two physical cameras. The station shows one entrance at a time:
+both can be open together while they show the same entrance, and starting
+another entrance ends the running view; its card then says so.
 
 A fixed camera requests video from its own address, on demand over
 WebRTC, both in Home Assistant's camera view and on its BTicino card.

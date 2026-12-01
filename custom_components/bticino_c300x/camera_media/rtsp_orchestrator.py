@@ -21,6 +21,7 @@ from .rtsp_policy import (
 )
 from .rtsp_probe import async_probe_rtsp_url
 from .state_machine import MediaState, MediaStateOutput
+from .view_takeover import note_activation
 
 CALL_MEDIA_STATES = {
     MediaState.RING_PENDING,
@@ -178,9 +179,8 @@ class CameraRtspOrchestrator:
                     self._owner._entry,
                     status=status,
                 )
-            await self._owner._entry.runtime_data.api.async_activate_doorbell_video(
-                audio=audio
-            )
+            runtime = self._owner._entry.runtime_data
+            note_activation(runtime, await runtime.api.async_activate_doorbell_video(audio=audio))
         except Exception:  # noqa: BLE001 - refresh status before re-raising API failure
             with suppress(Exception):
                 await self._owner._async_refresh_video_status()

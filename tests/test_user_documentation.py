@@ -961,3 +961,25 @@ def test_the_agent_page_names_the_libcurl_versions_read_from_the_firmware_images
 
     text = " ".join((DOCS / "dev" / "native-agent.md").read_text(encoding="utf-8").split())
     assert "libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on C300X 3.0.6 and 7.61.0 on C100X 1.5.8" in text
+
+
+def test_the_callback_field_help_excludes_an_https_internal_url_with_an_ip_address():
+    """callback_url never derives an https internal URL with an IP host; the help must not promise it."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for step in (
+            data["config"]["step"]["user"],
+            data["config"]["step"]["reconfigure"],
+            data["options"]["step"]["connection"],
+        ):
+            assert "IP" in step["data_description"]["callback_base_url"], path.name
+    for page, phrase in (
+        ("4-troubleshooting.md", "`https://` and names a host, not an IP address"),
+        ("1-setup.md", "`https://` with a host name (an `https://` address with an IP address is not used)"),
+    ):
+        text = " ".join((DOCS / "classe-300x" / page).read_text(encoding="utf-8").split())
+        assert phrase in text, page

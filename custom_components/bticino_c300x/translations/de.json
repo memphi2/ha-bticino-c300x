@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "IP-Adresse oder Hostname deines {model}.",
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant (seine interne URL, nie die externe oder die Cloud-Adresse); beginnt sie mit https, wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant (seine interne URL, nie die externe oder die Cloud-Adresse); beginnt sie mit https, wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant (seine interne URL, nie die externe oder die Cloud-Adresse); beginnt sie mit https, wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "features": {

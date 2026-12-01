@@ -400,6 +400,8 @@ ADDED_SINCE_2_10_0 = frozenset({
 CHANGED_SINCE_2_10_0 = frozenset({
     "issues/device_user_required/fix_flow/error/device_not_registered",
     "options/error/camera_quality_restart_pending",
+    # German names the station "der {model}" in the save error too (3.1.0).
+    "options/error/camera_quality_failed",
     "options/step/camera_quality/description",
     "selector/device_activation_flow_action/options/add",
     "selector/device_activation_flow_action/options/edit",
@@ -579,11 +581,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "bc2a8284a54cb8c5e982b198a409759776b5a8a6097196f2bf04c19c008695ca",
-    "en": "bc2a8284a54cb8c5e982b198a409759776b5a8a6097196f2bf04c19c008695ca",
-    "de": "e49667ab143d50edd47ae49eeb6ef298494c21ad7664869cbe3f9743e2fd4ba5",
-    "it": "b3d3a3702e34b5096521563bf77757bb09cf4f9c95522b030998bfb855298abc",
-    "fr": "b03d6b73fe5bf3f69595bb964842029408eaaf6b5fbab050a793343ff1faeb06",
+    "base": "0102bc39c9a2e4a1ee89f4184d19d963dcb07489777ee7f96eb8a3fce760e1e9",
+    "en": "0102bc39c9a2e4a1ee89f4184d19d963dcb07489777ee7f96eb8a3fce760e1e9",
+    "de": "e44411099aba8cda6844d29c93d18f25bba6abfa7c74ba3c0ed9ca1a4fac4891",
+    "it": "7b2e629408bbf4ea6b67d365dd16ea27753cfafa19f736376a4c6ab2e2df859c",
+    "fr": "5d45d995761cab062bfcffb63489c3080d4f70e5d665518d5e9c19e1bdca28fd",
 }
 
 

@@ -88,14 +88,14 @@ def test_camera_roles_are_listed_on_their_own_device_pages():
     assert "| Doorbell camera |" not in entrances
     assert "| Doorbell camera |" in station
     fixed = next(row for row in entrances.splitlines() if row.startswith("| Camera |"))
-    assert "only entrance" in fixed and "outdoor video on Low" in fixed
+    assert "only entrance" in fixed and "always uses the Low stream" in fixed
 
 
 def test_visitor_guide_says_where_each_snapshot_is_saved():
     guide = flat(section("classe-300x/2-use.md", "Visitor Images"))
     assert "**Doorbell camera** on the indoor station" in guide
     assert "**Camera** on an outdoor unit" in guide
-    assert "With High enabled for rings" in guide
+    assert "With **Doorbell calls** on High" in guide
     assert "same feed as its live view" in guide
 
 

@@ -15,7 +15,7 @@ Everything here is **in test** in
 | --- | --- | --- |
 | Card, live video, Ring Call, Home Call, talking | Yes | As on the Classe 300X: [card and calls](../classe-300x/2-use.md#doorbell-card) |
 | Forwarding select | Yes | [Forwarding](../classe-300x/2-use.md#video-ring-calls-and-home-calls) |
-| Outdoor units as devices, door contact, station call state | Yes | [Outdoor units](../classe-300x/2-use.md#station-and-outdoor-units) |
+| Outdoor units as devices (Doorbell ring event, Door event, Call sensor, door button, Camera, door contact); Station ring, Stair light event, Station call state | Yes | [Outdoor units](../classe-300x/2-use.md#station-and-outdoor-units) |
 | Configured cameras and intercoms as devices | When independently addressable | Find them below the indoor station in the integration's **Devices** list. A listing does not add a stream or call action. [Devices and functions](../reference.md#which-functions-appear) |
 | Wired apartment doorbell | When the agent detects its input | Select **Floor bell** on the indoor station. This is separate from an outdoor unit's ring. |
 | Door unlock, stair light, activations | Yes | [Activations](../classe-300x/2-use.md#door-stair-light-and-activations) |
@@ -26,7 +26,7 @@ Everything here is **in test** in
 | Ringer volume | After the display activation | [Sound](#sound) |
 | Ringer mute, touch tone | After the display activation | [3. Station display](3-display.md) |
 | Display pages and display notices | After the display activation | [3. Station display](3-display.md) |
-| Blueprints | Yes, except speech | [Blueprints](../classe-300x/2-use.md#blueprints) |
+| Blueprints | Yes, except speech; the calendar reminder needs the display activation | [Blueprints](../classe-300x/2-use.md#blueprints) |
 
 For calls, use **Doorbell camera** on the indoor station. It follows the
 entrance that rings; starting video without a ring shows the default
@@ -41,8 +41,8 @@ the picture. For a confirmed call from that entrance, use **Answer** and
 **Hang Up** instead. For other sources, choose a [named TVCC or other station
 camera](../classe-300x/2-use.md#separate-cameras-and-tvcc). These views
 use the station's low stream; the name alone does not prove a camera is wired.
-For a timed stair light, set **Stair light on time** to match the
-installation. The card highlights the light after a press; this estimates
+For a timed stair light, set **Stair light on time** under **Configure >
+Devices and functions > Stair light address** to match the installation. The card highlights the light after a press; this estimates
 how long it is on, without changing the light's timer.
 
 ## What Does Not Work
@@ -73,7 +73,7 @@ Home Assistant creates no entities for these.
 
 | Picture size | Bit rate | Frame rate |
 | --- | --- | --- |
-| 352x288 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
+| 320x240 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
 
 These are selectable limits, not a guarantee that the maximum resolution,
 bit rate and frame rate can all be reached at the same time.

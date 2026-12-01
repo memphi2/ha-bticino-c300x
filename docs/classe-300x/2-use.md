@@ -204,11 +204,11 @@ own:
 1. Open **Configure > Devices and functions**. The overview shows names,
    functions and addresses reported by the station. Looking at the list
    does not start a camera, call an intercom or operate a lock.
-2. Choose **Edit manual functions**, then **Add an activation**. Enter an **ID**, a **Name**, the **Type**
+2. Choose **Edit manual functions**, then **Add a function**. Enter an **ID**, a **Name**, the **Type**
    (**Door lock**, **Actuator** or **Stair light**) and the **Address**
    (OpenWebNet `where` value). An actuator is what the station's display
    calls "Generic"; it is pressed and released like a door lock.
-3. Finish editing, then choose **Continue** on the overview.
+3. Choose **Back to overview**, then **Continue** under **Next step** to save.
 
 A manual activation of the same type at the same address replaces the
 station's activation. It does not replace a different function at that
@@ -217,7 +217,7 @@ it does not guarantee a playable stream or a callable intercom in HA.
 Use **Read inventory again** after changing the station configuration.
 
 **Stair light address:** **Automatic** switches the stair light at the
-station's own address, as its display does. **Manual (P and N)** sets only
+station's own address, as its display does. **Manual** sets only
 the stair light's address, from its P and N numbers (0-99 each); the
 station's own activations are listed in both modes. At most 16 activations
 are possible.
@@ -279,17 +279,17 @@ Recommended starting values:
 
 | Setting | Picture size | Bit rate | Frame rate |
 | --- | --- | --- | --- |
-| **Camera quality (High)** | 960x576 (5:3) when offered; otherwise 688x480 | 800 kbit/s | 15 fps |
+| **Camera quality (High)** | 960x576 (5:3) when offered, else 800x480 (5:3), else 688x480 | 800 kbit/s | 15 fps |
 | **Camera quality (Low)** | 640x384 (5:3) | 180 kbit/s | 10 fps |
 | **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
 
 **Active** shows the stream settings in effect; the fields show the saved
 values. The form also lists the factory resolution, bit rate and frame rate.
 
-The Low form allows up to 2,000 kbit/s and 25 fps. Its largest offered size
-is 640x384 on 1.7.19 and 2.0.2, and 720x576 on 3.0.6. These are selectable
-limits, not a guarantee that every combination runs at the requested
-resolution, bit rate and frame rate.
+The Low form (on 3.0.6: **Camera quality**) allows up to 2,000 kbit/s and
+25 fps. Its largest offered size is 640x384 on 1.7.19 and 2.0.2, and 720x576
+on 3.0.6. These are selectable limits, not a guarantee that every
+combination runs at the requested resolution, bit rate and frame rate.
 
 **Saving changed camera quality restarts the station** (about a minute).
 Choose a time without a call, then open a new stream.

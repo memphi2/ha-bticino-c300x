@@ -53,6 +53,10 @@ The guide has five steps per model:
 | 4 | [Troubleshooting](docs/classe-300x/4-troubleshooting.md) | [Troubleshooting](docs/classe-100x/4-troubleshooting.md) |
 | 5 | [Update and removal](docs/classe-300x/5-update-and-removal.md) | [Update and removal](docs/classe-100x/5-update-and-removal.md) |
 
+Updating from 3.0.x? Make a Home Assistant backup first and follow the
+[3.1 migration guide](docs/migrate-to-3.1.md): automations made from the
+ring blueprints need their **Doorbell** input selected again.
+
 ## Features
 
 - **Door calls:** the station card follows the current call. See who rang,
@@ -61,6 +65,10 @@ The guide has five steps per model:
   [card for an individual entrance](docs/classe-300x/2-use.md#pinned-entrances)
   when you want to open its camera directly. Video starts on request,
   not when you open the dashboard.
+- **Outdoor units and station devices:** every outdoor unit is its own
+  device with its ring event, door button, call sensor and camera;
+  configured cameras and intercoms appear below the station. Events for the
+  station ring, the floor bell, the doors and the stair light.
 - **Locks and lights:** use the station's stair light and the named locks or
   actuators configured for the installation.
 - **Visitor history:** when **Save images** is on and a picture is available,

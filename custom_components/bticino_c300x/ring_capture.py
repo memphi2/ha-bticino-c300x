@@ -229,8 +229,9 @@ async def _async_capture_to_output(
         )
         metadata["entry_id"] = entry.entry_id
         metadata["captured_at"] = captured_at
-        # Automation context for this ring, not provenance of the shared RTSP
-        # pixels. Never put these values in the per-camera artifact index.
+        # The ring this clip recorded, for automations. Its unit, named by the
+        # caller frame of the recorded press, also lists the clip in that
+        # unit's history; no unit when the station did not name one.
         call = registry.call(call_id) if registry is not None else None
         press_seq = current.press_seq if current is not None else None
         bound = (call is not None and current is not None and press_seq is not None

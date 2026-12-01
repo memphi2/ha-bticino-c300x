@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
 from ._api_calls import valid_call_id, valid_unit_id
@@ -202,6 +203,8 @@ class VisitorJournal:
                     if self.closed or manager.closed or manager.journal is not self:
                         return
                     clip = await manager.disk_job(describe_clip, self.hass, metadata)
+                    if clip and not self.closed and not manager.closed:
+                        await _attribute_clip(manager, clip, metadata)
             else:
                 clip = await self.hass.async_add_executor_job(describe_clip, self.hass, metadata)
         except (KeyError, OSError, TypeError, ValueError):
@@ -283,6 +286,23 @@ class VisitorJournal:
             await self.store.async_save(self._saved_payload())
         except OSError:
             _LOGGER.warning("Could not persist C300X visitor journal", exc_info=True)
+
+
+async def _attribute_clip(manager: Any, clip: dict[str, Any], metadata: Mapping[str, Any]) -> None:
+    """List a ring recording also under the unit the capture bound it to.
+
+    The ring capture names a unit only for the press it recorded and only
+    when the station named that unit by its caller frame. Under the lock.
+    """
+    unit, at = valid_unit_id(metadata.get("unit_id")), metadata.get("captured_at")
+    if metadata.get("capture_mode") != "ring" or unit is None or type(at) not in (int, float):
+        return
+    from .scoped_media_index import MediaOrigin
+
+    try:
+        await manager.scoped_index.add("video", at, MediaOrigin(unit_id=unit), clip)
+    except (HomeAssistantError, OSError, ValueError):
+        _LOGGER.debug("C300X recording not listed for its outdoor unit", exc_info=True)
 
 
 def _validated_record(raw: Any) -> dict[str, Any] | None:

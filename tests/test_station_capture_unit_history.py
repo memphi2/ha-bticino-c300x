@@ -144,3 +144,32 @@ def test_ring_recording_is_listed_under_the_unit_it_was_bound_to(tmp_path, monke
         assert len(await listing(view, request)) == 3
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("switched", ["unit:99", "unit:20"])
+def test_switching_off_another_device_keeps_the_capture_under_way(tmp_path, monkeypatch, switched):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"})
+        await asyncio.sleep(0)
+        await manager.async_set_saving(switched, False)
+        gate.set()
+        await drain(manager)
+        # Only the switch of the unit whose ring it is decides.
+        stored = len(list(manager.store.root.glob("*.jpg"))) if manager.store.root.exists() else 0
+        if switched == "unit:99":
+            assert stored == 1
+            assert len(await listing(view, request, unit_id="20")) == 1
+        else:
+            assert stored == 0 and manager.capture.last_failure is None
+        manager.close()
+
+    asyncio.run(run())

@@ -122,12 +122,16 @@ class StreamSnapshots:
         return not self.closed and self.devices.get(owner, self.default_on)
 
     async def async_set_saving(self, owner: str, enabled: bool) -> None:
-        """Persist and publish one device's switch without reloading the entry."""
+        """Persist and publish one device's switch without reloading the entry.
+
+        Only a station capture under way that already belongs to this device
+        ends; any other goes on and is stored only while its own device
+        saves, which save() checks.
+        """
 
         if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
-        if not enabled and (owner == STATION or owner.startswith("unit:")):
-            # A station capture under way may be this device's image.
+        if not enabled and self.capture.owner() == owner:
             self.capture.cancel()
         async with self.lock:
             if self.closed:

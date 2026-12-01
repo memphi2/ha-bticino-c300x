@@ -1322,16 +1322,28 @@ The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 
 DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
-(`streamid=1`), and no backchannel track. SETUP uses interleaved TCP, once
-per track; the two channel pairs must not overlap (`461`). The video track
-is required, audio is optional. Any other track or a refused SETUP ends the
-connection. PLAY rechecks the target and starts a listen-only view on an
-idle station: the door audio of that dialog goes to the client, nothing goes
-back to the station, and the view has no microphone. It does not answer a
-ring or open a lock. The client receives only audio and video authenticated
-for its own SIP session, not a previous viewer's keyframe cache. A client
-that did not set up the audio track receives video only. The scoped client
-releases its own session on teardown or disconnect.
+(`streamid=1`). For `/outdoor-units/<id>/video`, and when
+`capabilities.unit_stream_talk` is true, it also lists the station path's
+backchannel track (`streamid=2`, `a=sendonly`, PCMA or PCMU 8000 Hz). A
+camera path (`/cameras/<id>/video`) has none: the station does not take
+audio into a TVCC view, and a camera has no speaker. SETUP uses
+interleaved TCP, once per track; the channel pairs must not overlap
+(`461`). The video track is required, the audio tracks are optional. Any
+other track or a refused SETUP ends the connection. PLAY rechecks the
+target and starts a view on an idle station: the door audio of that dialog
+goes to the client. It does not answer a ring or open a lock. The client
+receives only audio and video authenticated for its own SIP session, not a
+previous viewer's keyframe cache. A client that did not set up the audio
+track receives video only. The scoped client releases its own session on
+teardown or disconnect.
+
+The client that starts an outdoor unit's view talks to that unit the way
+the station path's client does: the RTP it sends on the backchannel
+channel after PLAY goes, in the station's configured codec (Speex or
+PCMU), into the view's own SIP dialog; while it sends nothing, the dialog
+carries silence, as the station path's view does. The view's dialog never
+takes the microphone of a ring call: a ring ends the view first, and a
+camera's view sends no audio.
 
 The station has one on-demand view at a time. A connection that needs the
 view already running joins it instead of starting another; the view's SIP
@@ -1349,7 +1361,8 @@ would:
   each numbered on its own and starting at a keyframe, and is closed when
   that view ends, also when its fixed client leaves.
 - A joined client's SETUP of a backchannel track answers `461`; the
-  connection goes on.
+  connection goes on. Only the client that started the view talks; a
+  client that joins listens.
 
 A connection that needs another source while a view runs is refused at its
 first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
@@ -1548,7 +1561,9 @@ reaching the row limit also marks the response truncated.
 Several outdoor units per station: units, calls, timing and identities are
 specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
-`capabilities.calls`.
+`capabilities.calls`; `capabilities.unit_stream` and
+`capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
+are true with configured video.
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),

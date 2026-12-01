@@ -188,6 +188,9 @@ void scoped_audio_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
 bool scoped_audio_payload(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                           const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker);
 void revoke_scoped_locked(media_bridge_t *bridge);
+/* Owner 0 (the station path's view), or an outdoor unit's fixed view while it is current:
+ * only then may the dialog take the shared talk queue. */
+bool scoped_talk_locked(const media_bridge_t *bridge, unsigned long owner, unsigned long generation);
 unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation,
                                        bool *unattributed);
 void ring_high_call_state_locked(media_bridge_t *bridge, const char *call_id, unsigned int press);

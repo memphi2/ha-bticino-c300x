@@ -1,6 +1,7 @@
 #include "media_bridge_state.h"
 #include "media_audio.h"
 #include "media_gop_cache.h"
+#include "media_scoped.h"
 #include "scoped_snapshot.h"
 #include "time_util.h"
 #include <errno.h>
@@ -56,6 +57,10 @@ static bool admitted(const media_bridge_t *b, unsigned long owner, unsigned long
     return owner && b->scoped_owner == owner && b->media_generation == generation
         && !b->relay_stop && !b->sip_stop && !b->ondemand_media_stop
         && !b->ring_call_active && !b->home_call_started;
+}
+
+bool scoped_talk_locked(const media_bridge_t *b, unsigned long owner, unsigned long generation) {
+    return !owner || (admitted(b, owner, generation) && c300x_scoped_talk_path(b->scoped_snapshot_path));
 }
 
 unsigned char *scoped_snapshot_copy(media_bridge_t *b, const char *path, const char *where, const char *dial,

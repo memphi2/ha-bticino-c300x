@@ -42,8 +42,9 @@ settings, **Ringer volume**, **Ringer mute** and **Touch tone**.
    Home Assistant turns on **Home Assistant pages on the display** and offers
    **Display pages** and **Display tiles** under **Configure > Display**.
 
-If the new display does not start, the station goes back to its original
-display at the next start and Repairs shows **C100X display pages were rolled
+If the new display does not start, the agent restarts the station once more
+when it is idle, the station comes back with its original display, and
+Repairs shows **C100X display pages were rolled
 back** ([what to do](4-troubleshooting.md)).
 
 ## Set Up Pages and Tiles
@@ -55,7 +56,8 @@ are set up as on the Classe 300X:
 [Energy](../classe-300x/3-display.md#energy-page),
 [Agenda, Leave home and Situations](../classe-300x/3-display.md#agenda-leave-home-and-situations).
 
-Alarmo is set under **Configure > Display > Alarmo**.
+Alarmo is set under **Configure > Alarmo**, after the activation under
+**Configure > Display > Alarmo**.
 
 ## Use the Pages with the Keys
 

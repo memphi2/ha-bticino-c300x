@@ -47,6 +47,10 @@ login.
 
 ### Going Back to 2.10.0 or Older
 
+No release before 3.1 can load the 3.1 entry either: restore the Home
+Assistant backup made before the update, as
+[above](#going-back-from-31-to-30x).
+
 A **Door level** above Stock replaces the station's audio script and also
 makes calls in the BTicino app louder. Set it to **Stock**, or remove the
 agent, before you pick the older release and run the agent update Repair
@@ -78,8 +82,8 @@ Setup creates two keys: the **Access key** for daily use and the
 
 ## Maintenance Switches and Buttons
 
-These entities on the device page change the station. **SSH**, **Agent
-noAuth**, **Agent noAuth maintenance** and **Remove device agent** are
+These entities on the device page change the station. All of them except
+**Reboot**, **Restart device agent** and **Reload device display** are
 disabled by default; enable them only when you need them.
 
 | Entity | Use |
@@ -93,7 +97,9 @@ disabled by default; enable them only when you need them.
 | **Reboot**, **Restart device agent**, **Reload device display** | Restart the station, the agent or the display. |
 | **Remove device agent** | See [below](#remove-the-device-agent). |
 
-Home Assistant's own start never changes anything on the station.
+Starting Home Assistant only applies your saved settings to the station
+again (door level, media user, a pending display setting) and, after a new
+installation on `1.7.x` or `2.0.2`, the one PCMU switch with its restart.
 
 ## Remove the Integration
 

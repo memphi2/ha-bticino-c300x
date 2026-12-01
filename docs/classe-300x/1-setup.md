@@ -48,6 +48,7 @@ the station; you do it at your own risk and without warranty.
 
 | Field | What to enter |
 | --- | --- |
+| **Name** | Keep the suggestion, or give the station its own name. |
 | **Address of the C300X/C100X** | The station's IP address. Give it a fixed address (DHCP reservation) in your router. |
 | **Port** | `8091`. |
 | **Address of Home Assistant for the C300X/C100X (optional)** | Leave empty. |
@@ -102,7 +103,7 @@ Good choices for the start:
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. Talking in the card does not need it. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual action](2-use.md#door-stair-light-and-activations) if needed. |
+| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual function](2-use.md#door-stair-light-and-activations) if needed. |
 | **Home Assistant pages on the display** | On (the default); the next step picks the pages ([station display](3-display.md)). |
 | **Alarm (Alarmo)** | Leave empty. |
 
@@ -128,7 +129,7 @@ why.
 3. On the device page, press **Reload device display**.
 
 The hook tells Home Assistant when the station display ends a video session.
-The current hook also lets the station confirm changes to **Ringer volume**
+The hook also lets the station confirm changes to **Ringer volume**
 and **Ringer mute**.
 
 ## Check Media Readiness

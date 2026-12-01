@@ -11,10 +11,16 @@ back to its original state.
 1. Install the update offered by Marketplace or HACS. Restart Home Assistant
    if it asks you to.
 2. Open **Settings > Repairs** and run **C100X device agent update
-   required**.
-3. Check **Media readiness**.
-4. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)
+   required**. It updates the agent and its display files with the saved
+   maintenance key; no SSH is needed.
+3. If Repairs offers **Add the C100X Lovelace card**, run it. If the card
+   still looks old, reload the browser page without cache.
+4. Check **Media readiness**.
+5. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)
    to check automations and blueprints, then ignore the migration notice in Repairs.
+
+Updating the integration alone does not change the station: always run the
+agent update Repair.
 
 If the display pages are active and the update brings newer pages, the
 station reboots once after about two minutes of idle time, never during a
@@ -26,7 +32,9 @@ refuse any other. Never go back to a release older than the joint Classe
 release on a Classe 100X.
 
 Keys, maintenance switches, going back from 3.1 to 3.0.x and the integration
-removal work as on the Classe 300X:
+removal work as on the Classe 300X, except that the Classe 100X has no
+**Reload device display** and has **Activate display pages** and **Restore
+original display** instead:
 [Classe 300X update and removal](../classe-300x/5-update-and-removal.md).
 
 ## Go Back to the Original Station

@@ -1,7 +1,8 @@
 # Update to 3.1: doorbells and outdoor units
 
-Use this guide when moving from 3.0.x to 3.1. If you already use 3.1, only
-check the camera locations and action targets in steps 1 and 2.
+Use this guide when moving from 3.0.x to 3.1. Make a Home Assistant backup
+before the update: 3.0.x cannot load the updated entry, so going back needs
+it ([going back](classe-300x/5-update-and-removal.md#going-back-from-31-to-30x)).
 
 1. In Home Assistant, open **Settings > Repairs** and run the device agent
    update. Then open your BTicino station and its default outdoor unit.
@@ -9,11 +10,16 @@ check the camera locations and action targets in steps 1 and 2.
    event** and **Door unlock** button are on the default outdoor unit.
    **These three entities keep their IDs and history.** A card that uses
    the existing camera entity ID does not need a new one.
-2. Check automations and blueprints that use a BTicino device, ring trigger
-   or action. If an action should target one entrance, select that outdoor
-   unit, not the station's **Doorbell camera**. Reselect the unit's ring
-   event where needed. Use the mappings below if you used a removed action,
-   event or attribute.
+2. **Open every automation made from a BTicino ring blueprint**
+   (**Doorbell notification**, **Ring Call Android phone alert**, **Ring
+   Call iOS phone alert**, **Ring capture**, **Ring capture and Wyoming
+   transcription**) and select its **Doorbell** input: the outdoor unit's
+   **Doorbell ring event**, or the station's **Station ring** for every
+   ring. **These automations do not run until you do.** Then check the
+   other automations that use a BTicino device, ring trigger or action. If
+   an action should target one entrance, select that outdoor unit, not the
+   station's **Doorbell camera**. Use the mappings below if you used a
+   removed action, event or attribute.
 3. Test the automations you changed, including which entrance the door action
    opens. Then ignore the migration notice in **Repairs**.
 4. Before setting up dashboard cards, ring once at each outdoor entrance.
@@ -31,9 +37,9 @@ entrance-specific video, this includes the default unit even if it is the
 only one. The two entities can show the same physical camera; they do not
 provide two simultaneous streams.
 
-The separate **Last Visitor** image entity is no longer created. To see a
-saved still for an entrance, use that entrance's **Camera** entity or card.
-The preview stays blank until there is a still verified for that camera.
+To see a saved still for an entrance, use that entrance's **Camera** entity
+or card. The preview stays blank until there is a still verified for that
+camera.
 
 ## Triggers and blueprints
 
@@ -42,7 +48,7 @@ The preview stays blank until there is a still verified for that camera.
 | **Doorbell state** sensor | Use the outdoor unit's **Call** sensor. |
 | **Device event** entity | Use the unit's **Door** event, the station's **Stair light** event, or the Home Assistant bus event `bticino_c300x_agent_event_received`. |
 | `bticino_c300x_action_received` | This bus event is gone. Observe the entity that was switched or use the **Door** and **Stair light** events. |
-| Ring blueprint's **Doorbell** input | Reselect the outdoor unit's **Doorbell ring event**. Use the station's **Station ring** if it should trigger immediately for any entrance. |
+| Ring blueprints' **Door station** input | Replaced by the **Doorbell** input. Select the outdoor unit's **Doorbell ring event**, or the station's **Station ring** to trigger at once for any entrance. The automation does not run until you do. |
 | **BTicino Calendar display reminder** | Select the **Door station** device instead of an entry ID. |
 | **BTicino strict phrase decision** | Select the **Door** device (station or outdoor unit) instead of an entry ID. The `lock_id` input is gone. |
 
@@ -72,7 +78,8 @@ the caller, up to 1 s after the ring. Use **Station ring** for the earliest
 trigger. The unit event no longer carries `event_key`, `event`,
 `video_available` or the other station event fields (for example `entry_id`,
 `event_at` and `event_label_*`). It carries `call_id`, `unit`,
-`unit_name` and `attribution`; `last_ring_at` and `camera_entity_id` stay.
+`unit_name`, `attribution` and `press_seq`; `last_ring_at` and
+`camera_entity_id` stay.
 
 ## Actions
 
@@ -101,7 +108,7 @@ See the [current actions](reference.md#actions) and
   from the station itself. The activation buttons' `source` attribute shows
   whether the activation comes from `config` or the `station`.
 - **Automatic** stair light now switches at the station's own address
-  instead of address `10`. **Manual (P and N)** still uses the chosen
+  instead of address `10`. **Manual** (P and N) still uses the chosen
   address. Use the station's **Stair light** button in place of the old
   extra button for the manual activation.
 - A lock activation at the same lock address as an outdoor unit now appears

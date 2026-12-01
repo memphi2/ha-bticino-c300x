@@ -48,16 +48,18 @@ The Classe 100X needs `3.0.0` or newer.
 
 **Home Assistant 2026.10:**
 
-1. Open **HACS** and search for **BTicino C300X/C100X**.
+1. Open **HACS** and search for **BTicino C300X/C100X**. If nothing is found,
+   refresh the HACS catalog.
 2. Download it and restart Home Assistant.
 
 ## Add the Station
 
 1. Go to **Settings > Devices & services > Add integration** and choose
    **BTicino C300X/C100X**.
-2. Enter **Address of the C300X/C100X** (the station's IP address; give it a
-   fixed address in your router) and **Port** `8091`. Leave **Address of Home
-   Assistant for the C300X/C100X (optional)** empty.
+2. Keep the suggested **Name** or enter your own. Enter **Address of the
+   C300X/C100X** (the station's IP address; give it a fixed address in your
+   router) and **Port** `8091`. Leave **Address of Home Assistant for the
+   C300X/C100X (optional)** empty.
 3. The dialog **Native agent not found** appears. Tick **Install native agent
    on the C300X/C100X** and submit.
 4. Home Assistant logs in with the station's factory login (checked against
@@ -68,10 +70,16 @@ The Classe 100X needs `3.0.0` or newer.
    support** and submit. Nothing is changed on the station before this.
 6. Wait until the installation is done. The SSH login is not stored.
 
+**An agent is already installed:** setup asks for its **Access key** and
+**Maintenance key**. If you do not have them, tick **I do not have the keys:
+reinstall the agent**. Home Assistant then installs the agent again over SSH
+with new keys, after the same confirmation of the experimental support.
+
 ## Choose Options
 
 Video is enabled by default. If the station offers camera quality, setup shows
-the recommended Low settings; saving them does not restart the station.
+the recommended Low settings; saving them does not restart the station, so
+they take effect at its next restart.
 To change media settings later, open **Configure > Video and audio** on the
 integration. Choose **Live video and sound**, **Camera quality** for this
 model's Low stream, or **Visitor Snapshot** for saved images. **Back** returns
@@ -86,7 +94,7 @@ to the main Configure menu.
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Devices and functions** | Review the names, functions and addresses from the station. You do not need to add detected devices manually. |
+| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual function](../classe-300x/2-use.md#door-stair-light-and-activations) if needed. |
 | **Alarmo** | Leave empty. |
 
 If the station archive is empty, start with the default entrance and
@@ -136,6 +144,7 @@ missing picture is not by itself a failed ring.
 | 4 | Press **Stream** in the card. | Picture and sound; the stream ends cleanly. |
 | 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Sound in both directions; picture if the entrance provides video. **Hang Up** ends the call. |
 | 6 | Move the picture sliders in the card. | The picture changes. |
+| 7 | Press **Call Home** in the card, then end the call. | The station display rings; sound in both directions. |
 
 Also check that the station's own keys and the BTicino app still work.
 

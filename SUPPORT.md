@@ -11,7 +11,7 @@
 
 ## Supported Release Line
 
-- `3.1.x`: [version history](CHANGELOG.md)
+- `3.1.x`: next stable (3.1.0): every outdoor unit as its own device, a camera per entrance and the station's own devices and functions; includes 3.0.0 ([version history](CHANGELOG.md))
 - `3.0.x`: current stable (3.0.0): one package for the Classe 300X and the Classe 100X (Classe 100X experimental, checked offline only); includes 2.10.0
 - `2.10.x`: previous stable; upgrade to 3.0.x for maintenance fixes
 - `2.9.x`: no longer maintained; upgrade to 3.0.x
@@ -40,6 +40,7 @@ A native-agent rebuild is required when any of these paths change:
 
 - `native_agent/src`
 - `native_agent/scripts`
+- `native_agent/qt5`
 - `native_agent/VERSION`
 - `native_agent/Makefile`
 - `native_agent/config.example.json`

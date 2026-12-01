@@ -530,10 +530,10 @@ about a minute); choose a time without a call or recording.
 
 | Firmware | Stream | Sizes | Bit rate | Frame rate |
 | --- | --- | --- | --- | --- |
-| 1.7.19, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
-| 1.7.19, 2.0.2 | Low | 400x288 (factory), 640x384 | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
+| 1.7.19, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 800x480 and 960x576 (5:3) | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
+| 1.7.19, 2.0.2 | Low | 400x288 (factory), 480x288, 640x384 | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
 | 3.0.6 | Low | 320x240 to 720x576, including the 5:3 sizes 480x288, 640x384 and 720x432 (factory 400x288) | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
-| Classe 100X 1.5.8 | Low | 352x288 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
+| Classe 100X 1.5.8 | Low | 320x240 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
 
 On 3.0.6 only the factory size is tested on a device. The 5:3 sizes match the
 display's ratio, not its pixel count, and do not change its picture. Only the

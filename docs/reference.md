@@ -29,7 +29,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Audio codec select | Yes; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
 | Fine adjustment | Yes | In test |
-| Ringer volume | Yes | In test |
+| Ringer volume | Yes | In test; after the display activation |
 | Ringer mute | Yes | In test; after the display activation |
 | Answering machine, video messages, voice memos | Yes | No |
 | Text memos | Yes | No |
@@ -58,7 +58,7 @@ video to be on; the station determines which quality settings are available.
 | Video and audio > Advanced: High video over SIP (C300X 1.7.19 and 2.0.2) | Independent High feed switches for ring calls and outdoor-unit live views (both off by default). The High feed follows the station's active camera. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
 | Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
 | Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
-| Devices and functions | View device names, functions and addresses. Configure manual actions separately. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). | Viewing inventory does not change the station. |
+| Devices and functions | View device names, functions and addresses. **Edit manual functions** adds your own. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). Changes are saved with **Continue** on the overview. | Viewing inventory does not change the station. |
 | Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
 | Display > Display pages, Display tiles | Pages, their entities, weather and tile sizes. | No; the display asks Home Assistant. |
@@ -206,12 +206,18 @@ Station entities:
 | Display patch | switch | Display pages on or off. | No |
 | API firewall patch, IPv6 firewall patch | switch | No IPv6 switch on `3.0.6`. | In test |
 | Native MQTT bridge, Legacy MQTT bridge | switch | Local MQTT. | In test |
-| Stair light, one per activation | button | **Stair light** switches the station's stair light; a stair light activation at another address has a button of its own. The lock of an outdoor unit is that unit's **Door unlock**, not an activation of the station. An item of the station without a name there is named by its type and address, for example **Actuator 25**. An activation has the attributes `activation_id`, `activation_type`, `address_mode`, `address`, `source` (`config` or `station`) and `unit`. | In test |
+| Stair light, one per activation | button | **Stair light** switches the station's stair light; a stair light activation at another address has a button of its own. The lock of an outdoor unit is that unit's **Door unlock**, not an activation of the station. An item of the station without a name there is named by its type and address, for example **Actuator 25**. An activation of the station at the address of a configured device is on that device. An activation has the attributes `activation_id`, `activation_type`, `address_mode`, `address`, `source` (`config` or `station`) and `unit`. | In test |
 | Stop doorbell video | button | Ends a stream. | In test |
 | Reboot, Restart device agent, Remove device agent | button | Maintenance. | In test |
 | Reload device display | button | Restarts the station's display. | No |
 | Activate display pages, Restore original display | button | Display pages on or off with one reboot. | Classe 100X only |
 | Delete latest video message, text memo, voice memo | button | Need the Display patch. | No |
+
+Disabled by default: **Device agent diagnostics**, **Device load**, **Device
+memory**, **Home Assistant media user**, **SSH**, **Agent noAuth**, **Agent
+noAuth maintenance**, **Agent mDNS discovery**, **API firewall patch**,
+**IPv6 firewall patch**, **Native MQTT bridge**, **Legacy MQTT bridge** and
+**Remove device agent**.
 
 ## Actions
 
@@ -220,7 +226,8 @@ and the call-bound `unlock_call`, they
 take a target: one station or one outdoor unit, as a device or one of its
 entities. With one station the target can be left out; with more than one it
 is required. A station target means the unit of the current call, else the
-default unit. Areas, floors, labels and `all` are refused.
+default unit. Areas, floors, labels, `all` and the devices of configured
+equipment (or their entities) are refused.
 
 | Action | Does | Main fields |
 | --- | --- | --- |
@@ -266,8 +273,8 @@ in the station archive. This does not change the HA media browser's permissions.
 ## Notify Fields
 
 The Notify action exists while **Home Assistant pages on the display** is on.
-The first station uses `notify.bticino_c300x`; a station named **Front door**
-gets `notify.bticino_c300x_front_door`. Do not set `target`.
+A station with the default name uses `notify.bticino_c300x`; a station named
+**Front door** gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 | Field in `data` | Values |
 | --- | --- |
@@ -295,7 +302,7 @@ gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 | `capture_mode` | Starts from | Call |
 | --- | --- | --- |
-| `ring` (default) | A ringing Ring Call. | With `include_audio` or `announcement_path` the call is answered first. |
+| `ring` (default) | A ringing Ring Call. | With `include_audio` (on by default) or `announcement_path` the call is answered first. |
 | `on_demand` | No ring; the camera must be free. | Never answers or hangs up. |
 
 ```yaml
@@ -338,7 +345,7 @@ The **Speaker** attribute `last_result`:
 | Value | Meaning |
 | --- | --- |
 | `played`, `stopped` | Finished, or stopped with **Stop**. |
-| `preempted` | Ended by a door call. |
+| `preempted` | Ended by a door call or a camera view. |
 | `device_busy` | Not started: the station was using its speaker. |
 | `not_played` | The agent did not take the sound. |
 | `sound_path_failed`, `play_failed` | The station could not switch on the speaker or play. |
@@ -367,9 +374,9 @@ actions:
 
 | Event entity | Fires | Attributes |
 | --- | --- | --- |
-| Station ring | `ring` when any outdoor entrance calls. | `call_id`, `last_ring_at`, `camera_entity_id` |
+| Station ring | `ring` when any outdoor entrance calls. | `call_id`, `unit` (empty until the station names the caller), `press_seq`, `last_ring_at`, `camera_entity_id` |
 | Floor bell | `ring` once per press of the wired floor bell, not on release. | No call or outdoor unit |
-| Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `last_ring_at`, `camera_entity_id` |
+| Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `press_seq`, `last_ring_at`, `camera_entity_id` |
 | Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
 | Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
 
@@ -377,7 +384,8 @@ For a notification at the apartment door, select the indoor station's
 **Floor bell** event, not an outdoor unit's **Doorbell ring event**.
 There is no call to answer or video to record for this input.
 
-Set **Stair light on time** under **Activations** to match your installation's
+Set **Stair light on time** under **Configure > Devices and functions > Stair
+light address** to match your installation's
 light timer (1 to 3600 seconds; 0 is the default). Presses from the station,
 app or Home Assistant restart the estimate for that address only. The
 corresponding button exposes `stair_light_on` when its address is known.
@@ -388,7 +396,8 @@ command. Reloading the integration clears active estimates.
 
 `attribution` is `caller_frame` when the station named the unit, or
 `default_fallback` when it did not within one second and the default unit
-was assumed.
+was assumed. `press_seq` counts the visitor's presses within one call,
+starting at 1.
 
 Home Assistant also fires `bticino_c300x_agent_event_received` for every
 station event, with `event_type` (a key from the table below), `entry_id`,
@@ -399,6 +408,7 @@ device.
 | `event_type` | When |
 | --- | --- |
 | `doorbell_pressed` | Someone rang. |
+| `floor_bell_pressed` | The wired floor bell was pressed; no call and no outdoor unit. |
 | `call_caller_identified` | The station named the unit that rings. |
 | `call_answered`, `call_view_started`, `call_ended` | A call was answered (`data.answered_by`: `ha`, `station` or `answering_machine`), a view started, a call ended (`data.reason`: `hangup`, `media_closed`, `superseded`, `station_idle` or `timeout`). |
 | `station_call_state` | The station's own call state changed (`data.state`, `data.code`). |

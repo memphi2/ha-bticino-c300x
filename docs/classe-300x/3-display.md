@@ -32,7 +32,7 @@ The **Display patch** switch on the device page does the same.
 
 | Field | Meaning |
 | --- | --- |
-| **Home Assistant pages on the display** | On adds the pages. Off restores the original display and forgets the page and tile settings (the Alarmo settings stay). |
+| **Home Assistant pages on the display** | On adds the pages. Off restores the original display and forgets the weather, page, tile and action settings (the Alarmo settings stay). |
 | **Keep the page open on screen standby** | Off (default): the pages go back to the home page when the screen sleeps. On: they stay open. |
 | **Page navigation** | **Favourites bar** (default) or **Arrows (previous / next)**. |
 | **Home page buttons** | Where **Alarm** and **Home Assistant** sit. **Stock view (when needed, also stacked)** (default): each button appears only when it has something to open, among the station's own buttons. **Fixed side by side**: both keep two fixed places after **Settings**. A change restarts the display once. |
@@ -140,9 +140,9 @@ water are not shown.
   lights and up to eight **Actions**. An action runs only after a second tap
   on **Confirm**. **Show Alarmo readiness** adds a button to the Alarm page;
   it never arms the alarm by itself.
-- **Situations:** turn on **Show Situations** and pick up to 24 entities. The
-  page lists only open doors and windows, open garage doors, lights that are
-  on and to-do lists with open items.
+- **Situations:** turn on **Show Situations** and pick up to 24 entities of
+  each kind. The page lists only open doors and windows, open garage doors,
+  lights that are on and to-do lists with open items.
 
 An entity that is unknown or unavailable is never counted as closed or off.
 

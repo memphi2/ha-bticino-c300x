@@ -15,6 +15,22 @@ applies to the Classe 100X as well.
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
 | `unsupported_active_route` | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up on this station. |
 
+## Home Assistant's Certificate
+
+If Repairs shows **C100X does not trust Home Assistant's certificate**, the
+station rejected the certificate of the `https://` address it uses for Home
+Assistant, and rings and events do not arrive. The station never accepts a
+self-signed or otherwise untrusted certificate. Either:
+
+- enter a local `http://` address, for example `http://192.0.2.10:8123`, as
+  **Address of Home Assistant for the C100X** under **Configure > Connection
+  to the C100X**, or
+- give Home Assistant a certificate from a public certificate authority that
+  is valid for the host name in that address (not for its IP address).
+
+A wrong clock on the station has the same effect. The message disappears once
+the station delivers events again, at the latest about five minutes later.
+
 ## Display Pages
 
 | Problem | Do this |

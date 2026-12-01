@@ -10,6 +10,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ._api_calls import normalize_station_state, valid_press_seq, valid_unit_id
+from .agent_diagnostics import (
+    note_station_call_state,
+    schedule_agent_diagnostics_refresh,
+)
 from .api_errors import C300XAgentApiError
 from .call_registry import (
     SIGNAL_CALLS_CHANGED,
@@ -192,6 +196,9 @@ def async_apply_call_event(
         # The station's own call state; the agent ends and answers calls with it.
         registry.station_state = normalize_station_state(data)
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
+        note_station_call_state(hass, entry)
+    if event_type == "call_ended":
+        schedule_agent_diagnostics_refresh(hass, entry)
     if event_type in DOOR_EVENT_STATES:
         _apply_door_event(hass, entry, registry, valid_unit_id(data.get("unit")), DOOR_EVENT_STATES[event_type])
     call = registry.apply_event(event_type, data) if event_type in CALL_EVENT_TYPES else None

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api import (
@@ -14,8 +15,10 @@ from .api import (
     C300XAgentApiResponseError,
     normalize_agent_diagnostics,
 )
+from .call_registry import C300XCallRegistry
 from .capabilities import diagnostics_supported
-from .const import SIGNAL_AGENT_DIAGNOSTICS_CHANGED
+from .const import DOMAIN, SIGNAL_AGENT_DIAGNOSTICS_CHANGED
+from .data import C300XRuntimeDiagnostics
 from .entry_types import BticinoC300XConfigEntry
 
 _WRITE_DIAGNOSTIC_KEYS = (
@@ -45,6 +48,29 @@ _MEDIA_DIAGNOSTIC_KEYS = (
     "home_call_running",
     "home_call_active",
 )
+# The snapshot keys that say something about media; a snapshot without any
+# of them answered (a write-only push) knows nothing about a call.
+AGENT_VIDEO_DIAGNOSTIC_KEYS = (
+    "video_running",
+    "video_rtsp_server_running",
+    "video_media_starting",
+    "video_call_active",
+    "video_clients",
+    "video_bridge_running",
+    "video_bridge_media_active",
+    "video_bridge_stop_in_progress",
+    "video_bridge_open_fds",
+    "video_bridge_active_threads",
+    "ring_receiver_running",
+    "ring_registered",
+    "ring_call_active",
+    "ring_media_active",
+    "home_call_running",
+    "home_call_active",
+)
+# A call that ends leaves the agent tearing its media down for a moment, and
+# the station's idle and the call's end arrive together: one read after both.
+_CALL_END_REFRESH_DELAY_SECONDS = 2.0
 _UI_EVENT_DIAGNOSTIC_KEYS = (
     "ui_event_waiters",
     "ui_event_waiter_capacity",
@@ -60,22 +86,32 @@ def publish_agent_media_facts(
     """Publish the camera's live media view for diagnostics consumers.
 
     The agent pushes ``agent.diagnostics_changed`` only from writes, and its
-    payload carries write counters only -- nothing ever refreshes the media
-    half of the stored diagnostics snapshot when a call starts or ends. The
+    payload carries write counters only -- the media half of the stored
+    snapshot is read again only on a renewal and once after a call ends. The
     camera already keeps an event- and status-fed bridge view, so mirroring it
-    here keeps the diagnostics sensor honest without a single extra request to
-    the device.
+    here keeps the diagnostics sensor honest while a call starts and runs
+    without an extra request to the device.
     """
 
     runtime_data = getattr(entry, "runtime_data", None)
     if runtime_data is None or not isinstance(bridge, Mapping):
         return None
     facts = _media_facts_from_bridge(bridge)
+    snapshot_was_shown = _snapshot_media_shown(runtime_data)
     # Stamp on every observation, not only on change: the timestamp says when
     # this view was last confirmed, and a call that stays active must not age
     # out behind an unrelated snapshot refresh.
     runtime_data.diagnostics.agent_media_facts_updated_at = datetime.now(UTC)
     if facts == runtime_data.diagnostics.agent_media_facts:
+        # Unchanged facts can still take over from a snapshot they were older
+        # than; without a re-render the snapshot's call would stay on screen
+        # until the next one.
+        if (
+            snapshot_was_shown
+            and not _snapshot_media_shown(runtime_data)
+            and isinstance(hass, HomeAssistant)
+        ):
+            async_dispatcher_send(hass, SIGNAL_AGENT_DIAGNOSTICS_CHANGED, entry.entry_id)
         return facts
     runtime_data.diagnostics.agent_media_facts = facts
     if isinstance(hass, HomeAssistant):
@@ -151,6 +187,149 @@ def _media_facts_from_bridge(bridge: Mapping[str, Any]) -> dict[str, Any]:
         ),
         "video_media_owner": owner_name,
     }
+
+
+def diagnostics_with_live_media(entry: BticinoC300XConfigEntry) -> Mapping[str, Any]:
+    """Return the diagnostics snapshot with newer live media facts on top.
+
+    The snapshot is only refetched on setup, subscription renewal, call ends
+    and agent writes, so on its own it reports the media state of some
+    unrelated earlier moment -- a finished call stays "active", a running one
+    stays "idle". The camera's live view fixes that, but it must not win
+    unconditionally: the camera does not poll and ignores agent restarts, so
+    its view can itself go stale, and an authoritative refresh has to be able
+    to correct the media half. Newest source wins.
+    """
+
+    runtime_data = entry.runtime_data
+    diagnostics = runtime_data.diagnostics.agent_diagnostics
+    media_facts = runtime_data.diagnostics.agent_media_facts
+    if not diagnostics or not media_facts:
+        # Without a snapshot the entity still reports "diagnostics not
+        # loaded"; media facts refine a snapshot, they do not replace one.
+        return diagnostics
+    if _snapshot_media_shown(runtime_data):
+        return diagnostics
+    return {**dict(diagnostics), **dict(media_facts)}
+
+
+def _snapshot_media_shown(runtime_data: Any) -> bool:
+    """Return true when the snapshot's media half is the one to show.
+
+    The camera's facts follow the main camera only: a unit view the card
+    plays through the agent marks the agent's call active without a single
+    event for the camera. So idle facts do not override a snapshot read
+    during the call the station still reports -- that snapshot saw the view.
+    """
+
+    state: C300XRuntimeDiagnostics = runtime_data.diagnostics
+    snapshot_at = state.agent_diagnostics_updated_at
+    if not state.agent_media_facts or not _snapshot_answers_media(state.agent_diagnostics):
+        return False
+    if _is_outdated(state.agent_media_facts_updated_at, snapshot_at):
+        return True
+    registry = getattr(runtime_data, "calls", None)
+    station = registry.station_state if isinstance(registry, C300XCallRegistry) else None
+    call_since = state.station_call_since
+    return (
+        station is not None
+        and station.code != 0
+        and call_since is not None
+        and snapshot_at is not None
+        and snapshot_at >= call_since
+        and _media_facts_idle(state.agent_media_facts)
+    )
+
+
+def _snapshot_answers_media(diagnostics: Mapping[str, Any]) -> bool:
+    """Return true when a diagnostics snapshot actually reports a media state.
+
+    The agent pushes agent.diagnostics_changed from writes only, with write
+    counters and nothing else, and that payload replaces the whole stored
+    snapshot -- every media field normalizes to None while the timestamp is
+    refreshed. Such a snapshot is newer without knowing anything about media,
+    so letting it win the tiebreak would report an active call as idle.
+    """
+
+    return any(diagnostics.get(key) is not None for key in AGENT_VIDEO_DIAGNOSTIC_KEYS)
+
+
+def _media_facts_idle(facts: Mapping[str, Any]) -> bool:
+    return facts.get("video_media_owner") in (None, "", "idle") and not any(
+        value for key, value in facts.items() if key != "video_media_owner"
+    )
+
+
+def _is_outdated(value: datetime | None, other: datetime | None) -> bool:
+    """Return true when a timestamped source is older than the one to compare."""
+
+    if value is None:
+        return other is not None
+    return other is not None and other > value
+
+
+@callback
+def note_station_call_state(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+    """Follow the station's call state after the registry stored it.
+
+    The start of a call bounds which snapshot may speak for it; its end is
+    when the snapshot goes stale, so it is read again once.
+    """
+
+    runtime_data = getattr(entry, "runtime_data", None)
+    registry = getattr(runtime_data, "calls", None)
+    station = registry.station_state if isinstance(registry, C300XCallRegistry) else None
+    state = getattr(runtime_data, "diagnostics", None)
+    if station is None or not isinstance(state, C300XRuntimeDiagnostics):
+        return
+    if station.code != 0:
+        if state.station_call_since is None:
+            state.station_call_since = datetime.now(UTC)
+        return
+    state.station_call_since = None
+    schedule_agent_diagnostics_refresh(hass, entry)
+
+
+@callback
+def schedule_agent_diagnostics_refresh(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    """Read the diagnostics once, after the events of a call end settle."""
+
+    runtime_data = getattr(entry, "runtime_data", None)
+    state = getattr(runtime_data, "diagnostics", None)
+    if (
+        runtime_data is None
+        or not isinstance(state, C300XRuntimeDiagnostics)
+        or not diagnostics_supported(runtime_data.capabilities)
+    ):
+        return
+    state.agent_diagnostics_refresh_revision += 1
+    if state.agent_diagnostics_refresh_scheduled:
+        return
+    state.agent_diagnostics_refresh_scheduled = True
+
+    async def run() -> None:
+        try:
+            seen = -1
+            while seen != state.agent_diagnostics_refresh_revision:
+                seen = state.agent_diagnostics_refresh_revision
+                await asyncio.sleep(_CALL_END_REFRESH_DELAY_SECONDS)
+        finally:
+            state.agent_diagnostics_refresh_scheduled = False
+        if getattr(entry, "runtime_data", None) is not runtime_data:
+            return
+        if await async_refresh_agent_diagnostics(hass, entry) is None and (
+            getattr(entry, "runtime_data", None) is runtime_data
+            and not getattr(getattr(runtime_data, "resources", None), "closed", False)
+        ):
+            # No new snapshot: the call's end alone may change what is shown.
+            async_dispatcher_send(hass, SIGNAL_AGENT_DIAGNOSTICS_CHANGED, entry.entry_id)
+
+    entry.async_create_background_task(
+        hass, run(), f"{DOMAIN}_diagnostics_after_call_{entry.entry_id}", eager_start=False
+    )
 
 
 async def async_refresh_agent_diagnostics(

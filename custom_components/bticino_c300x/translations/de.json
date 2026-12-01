@@ -1885,6 +1885,9 @@
     "unit_video_unsupported": {
       "message": "Die Station kann von dieser Außenstelle kein Video auf Anfrage zeigen."
     },
+    "wifi_power_save_failed": {
+      "message": "Der {model} hat die Änderung der Einstellung für WLAN-Energiesparen nicht bestätigt. Prüfe die Verbindung und versuche es erneut."
+    },
     "wifi_power_save_pending": {
       "message": "Der {model} hat die Einstellung für WLAN-Energiesparen gespeichert, konnte sie aber noch nicht anwenden, weil sein WLAN-Prozess nicht gestartet ist. Er wendet sie an, sobald der Prozess läuft."
     }

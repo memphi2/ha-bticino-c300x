@@ -149,8 +149,9 @@ def test_switch_writes_the_setting_and_reports_a_failed_write() -> None:
     entry.runtime_data.api.async_set_wifi_power_save.assert_awaited_with(False)
     assert switch.is_on is False
     entry.runtime_data.api.async_set_wifi_power_save.side_effect = C300XAgentApiError("offline")
-    with pytest.raises(HomeAssistantError, match="Wi-Fi power save"):
+    with pytest.raises(HomeAssistantError) as raised:
         asyncio.run(switch.async_turn_on())
+    assert raised.value.translation_key == "wifi_power_save_failed"
     assert switch.is_on is False
     entry.runtime_data.api.async_wifi_status.side_effect = C300XAgentApiError("offline")
     asyncio.run(switch.async_update())
@@ -179,8 +180,9 @@ def test_switch_shows_a_setting_saved_while_the_worker_is_down() -> None:
     assert switch.is_on is False and written == [False]
     # Any other failure saved nothing: the switch keeps its state.
     entry.runtime_data.api.async_set_wifi_power_save.side_effect = C300XAgentApiError("offline")
-    with pytest.raises(HomeAssistantError, match="could not be changed"):
+    with pytest.raises(HomeAssistantError) as failed:
         asyncio.run(switch.async_turn_on())
+    assert failed.value.translation_key == "wifi_power_save_failed"
     assert switch.is_on is False and written == [False]
 
 

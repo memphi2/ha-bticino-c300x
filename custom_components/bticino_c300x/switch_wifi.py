@@ -4,7 +4,6 @@ from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
-from homeassistant.exceptions import HomeAssistantError
 
 from .api_errors import C300XAgentApiError
 from .entity import C300XEntity
@@ -59,7 +58,7 @@ class C300XWifiPowerSaveSwitch(C300XEntity, SwitchEntity):
                 self._attr_is_on = enabled
                 self.async_write_ha_state()
                 raise home_assistant_error("wifi_power_save_pending", entry=self._entry) from err
-            raise HomeAssistantError("Wi-Fi power save could not be changed on the station.") from err
+            raise home_assistant_error("wifi_power_save_failed", entry=self._entry) from err
         self._state_generation += 1
         self._apply(status)
         self.async_write_ha_state()

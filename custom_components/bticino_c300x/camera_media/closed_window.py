@@ -1,4 +1,4 @@
-"""Camera facts after the agent reports the doorbell media window closed."""
+"""Doorbell media window facts in the camera's cumulative bridge view."""
 
 from __future__ import annotations
 
@@ -30,6 +30,26 @@ def closed_window_bridge_status(bridge_status: Mapping[str, Any]) -> dict[str, A
     """Return the cached bridge view with the closed window's facts reset."""
 
     return {**bridge_status, **CLOSED_WINDOW_BRIDGE_FACTS}
+
+
+def event_bridge_status(
+    bridge_status: Mapping[str, Any], event_bridge: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return the cached bridge view updated by one push event's bridge.
+
+    The window facts describe the current media window as a whole, but a push
+    event carries only part of them: call_active, media_active, media_starting
+    and stop_in_progress come from the status endpoint alone. A window fact the
+    event leaves out belongs to an earlier window or status read, so it is
+    dropped (unknown) instead of being kept as the live value.
+    """
+
+    kept = {
+        key: value
+        for key, value in bridge_status.items()
+        if key not in CLOSED_WINDOW_BRIDGE_FACTS
+    }
+    return {**kept, **event_bridge}
 
 
 def external_media_outlives_close(data: Mapping[str, Any]) -> bool:

@@ -1578,16 +1578,20 @@ def test_https_only_home_assistant_without_a_host_name_keeps_the_agent_callback(
             state,
         )
         await _drain_hass_tasks(hass)
+        # Event delivery alone fails: the agent answers and stays available.
         assert state.event_subscription_no_local_address is True
+        assert state.available is True and state.connection_state == "connected"
+        assert state.next_reconnect_delay_seconds is None
+        assert _active_scheduled_delays() == [events_module._SUBSCRIPTION_REFRESH_SECONDS]
+        assert api.list_calls == 1
         assert api.configure_calls == [] and api.restart_calls == []
-        assert api.subscription_calls == [] and api.list_calls == 0
+        assert api.subscription_calls == []
         internal.append("https://ha.lan.example:8123")
-        for _ in range(2):
-            retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS) or (
-                _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS * 2)
-            )
-            assert len(retry) == 1
-            await retry[0].callback()
+        renewal = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
+        await renewal[0].callback()
+        retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS)
+        assert len(retry) == 1
+        await retry[0].callback()
 
     asyncio.run(_run())
 

@@ -5448,7 +5448,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             mark_rtsp_connection_authenticated(&g_bridge, fd);
         }
         ever_authenticated = true;
-        const char *bound = joined == C300X_VIEW_JOIN_SHARED ? NULL : c300x_scoped_path(uri);
+        const char *bound = joined ? NULL : c300x_scoped_path(uri);
         const char *ring_path = c300x_ring_preview_path(uri);
         if (ring_path || ring_preview) {
             pthread_mutex_lock(&g_bridge.mutex);
@@ -5480,8 +5480,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             );
             if (accepted && join > 0) {
                 joined = join;
-                g_bridge.rtsp_clients[slot_index].unit_view = join == C300X_VIEW_JOIN_SHARED;
-                g_bridge.rtsp_clients[slot_index].view_guest = join == C300X_VIEW_JOIN_FIXED;
+                view_joined_locked(&g_bridge, slot_index, join, bound != NULL);
                 bound = NULL;
             } else if (accepted && bound) {
                 rtsp_client_slot_t *s = &g_bridge.rtsp_clients[slot_index];
@@ -5522,9 +5521,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
         rtsp_note_request(&g_bridge, method);
 
         if (strcmp(method, "DESCRIBE") == 0) {
-            bool wants_audio = joined == C300X_VIEW_JOIN_SHARED
-                || (strstr(uri, "/doorbell") != NULL && strstr(uri, "/doorbell-video") == NULL && strstr(uri, "/doorbell-recorder") == NULL);
             pthread_mutex_lock(&g_bridge.mutex);
+            bool wants_audio = view_wants_audio_locked(&g_bridge, joined, uri);
             bool ring_audio = ring_call_active_locked(&g_bridge);
             bool home_call_audio = home_call_active_locked(&g_bridge);
             bool shared_client = rtsp_client_count_locked(&g_bridge) > 1;

@@ -2758,9 +2758,10 @@ static void expect_unit_clients(int unit, int all) {
     assert(s.unit_view_clients == unit && s.clients == all);
 }
 
-/* A unit's fixed view runs; the station path of the same unit joins it:
- * one INVITE, both get its video and their own continuous audio, and the
- * station client ends with the view. Another unit is refused meanwhile. */
+/* A unit's fixed view runs; the station path of the same unit and a second
+ * consumer of the unit's own path join it: one INVITE, all get its video and
+ * their own continuous audio, and the joined clients end with the view.
+ * Another unit is refused meanwhile. */
 static void scoped_join_fixed(void) {
     const char *unit = "/outdoor-units/20/video";
     unsigned char byte;
@@ -2772,18 +2773,23 @@ static void scoped_join_fixed(void) {
     expect_log("I20");
     int station = rtsp_open();
     join_play(station, "/doorbell", true);
+    int second = rtsp_open();
+    join_play(second, unit, true);
     assert(atomic_load(&ondemand_invites) == 1);
-    expect_unit_clients(1, 2);
-    int both[] = {owner, station};
-    expect_audio_run(both, 2, 0x60, 4);
+    expect_unit_clients(2, 3);
+    int all[] = {owner, station, second};
+    expect_audio_run(all, 3, 0x60, 4);
     send_video(atomic_load(&scoped_port), 98, 0x21);
     expect_video(owner, 0x21);
     expect_video(station, 0x21);
+    expect_video(second, 0x21);
     expect_view_other_unit();
     close(owner);
     wait_byes(1);
     assert(recv(station, &byte, 1, 0) == 0);
+    assert(recv(second, &byte, 1, 0) == 0);
     close(station);
+    close(second);
     wait_clients(0);
 }
 

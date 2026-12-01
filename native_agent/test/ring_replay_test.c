@@ -215,6 +215,16 @@ void __wrap_c300x_media_gop_reset(enum c300x_media_gop_source source) {
 }
 /* 1: the next PLAY answer waits after it is sent (2) until the case sets 0. */
 static atomic_int hold_play;
+/* 1: the next view start waits (2) after it shows as starting, until reset. */
+static atomic_int hold_starting;
+void __real_c300x_video_bridge_media_starting(struct c300x_video *video);
+void __wrap_c300x_video_bridge_media_starting(struct c300x_video *video) {
+    __real_c300x_video_bridge_media_starting(video);
+    int armed = 1;
+    if (!atomic_compare_exchange_strong(&hold_starting, &armed, 2)) return;
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&hold_starting) == 2 && __real_c300x_monotonic_ms() < deadline) usleep(5000);
+}
 static atomic_int disconnected;
 void __real_c300x_video_bridge_client_disconnected(struct c300x_video *);
 void __wrap_c300x_video_bridge_client_disconnected(struct c300x_video *video) {
@@ -2867,6 +2877,41 @@ static void scoped_join_video_only(void) {
     c300x_video_stop(runtime->video);
 }
 
+/* A view is known by its unit from its first moment: while its dialog is
+ * still being set up, a connection for another unit is refused with the reason. */
+static void scoped_join_starting(void) {
+    char setup[256], answer[1024] = "";
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int station = rtsp_open();
+    assert(rtsp_request(station, "DESCRIBE", "/doorbell", "Accept: application/sdp\r\n") == 200);
+    assert(rtsp_request(station, "SETUP", "/doorbell/streamid=1", "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    atomic_store(&hold_starting, 1);
+    int length = snprintf(setup, sizeof(setup), "PLAY rtsp://127.0.0.1:%u/doorbell RTSP/1.0\r\nCSeq: 900\r\n\r\n",
+                          rtsp_port);
+    assert(c300x_media_sip_send_all(station, setup, (size_t)length) > 0);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&hold_starting) != 2) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
+    expect_view_other_unit();
+    atomic_store(&hold_starting, 0);
+    size_t used = 0;
+    while (!strstr(answer, "\r\n\r\n")) {
+        ssize_t n = recv(station, answer + used, sizeof(answer) - used - 1, 0);
+        assert(n > 0);
+        used += (size_t)n;
+        answer[used] = '\0';
+    }
+    assert(!strncmp(answer, "RTSP/1.0 200", 12));
+    wait_invites(1);
+    close(station);
+    wait_byes(1);
+    wait_clients(0);
+}
+
 /* The station path's view runs; the same unit's fixed path joins it and
  * keeps it after the station client leaves. An explicit start of another
  * unit ends it, and says so. */
@@ -3174,6 +3219,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
     else if (strcmp(argv[1], "scoped_takeover_parked") == 0) scoped_takeover_parked();
     else if (strcmp(argv[1], "scoped_join_video_only") == 0) scoped_join_video_only();
+    else if (strcmp(argv[1], "scoped_join_starting") == 0) scoped_join_starting();
     else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);

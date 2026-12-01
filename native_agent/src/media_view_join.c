@@ -68,12 +68,10 @@ const char *view_refusal_locked(const media_bridge_t *b, int join)
         ? "client_capacity" : "view_busy";
 }
 
-void view_dialed(media_bridge_t *b, const char *dial, int tvcc)
+void view_dialed_locked(media_bridge_t *b, const char *dial, int tvcc)
 {
-    pthread_mutex_lock(&b->mutex);
     snprintf(b->view.dial, sizeof(b->view.dial), "%s", dial);
     b->view.tvcc = tvcc;
-    pthread_mutex_unlock(&b->mutex);
 }
 
 int view_unit_clients_locked(const media_bridge_t *b)

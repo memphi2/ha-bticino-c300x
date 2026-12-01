@@ -3328,7 +3328,6 @@ static void *ondemand_media_thread(void *arg) {
 
 static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
     const bool scoped = bridge->scoped_owner != 0; /* Session lifecycle is held by caller. */
-    view_dialed(bridge, devaddr, tvcc);
     int video_port = MEDIA_VIDEO_RTP_PORT;
     char domain[128];
     char domain_hint[128] = "";
@@ -4802,12 +4801,14 @@ static bool start_media_session(media_bridge_t *bridge) {
         pthread_mutex_unlock(&media_lifecycle_mutex);
         return false;
     }
-    pthread_mutex_unlock(&bridge->mutex);
-    c300x_video_bridge_media_starting(bridge->video);
-
+    /* A connection that sees the view starting already knows its unit. */
     char target[C300X_MEDIA_TARGET_LEN], devaddr[C300X_MEDIA_DEVADDR_LEN];
     c300x_media_unit_begin(bridge->config->video_sip_devaddr, target, sizeof(target));
     int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
+    if (tvcc >= 0) view_dialed_locked(bridge, devaddr, tvcc);
+    pthread_mutex_unlock(&bridge->mutex);
+    c300x_video_bridge_media_starting(bridge->video);
+
     if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
         char sip_error[64];
         snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s",

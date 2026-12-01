@@ -1348,7 +1348,8 @@ camera's view sends no audio.
 The station has one on-demand view at a time. A connection that needs the
 view already running joins it instead of starting another; the view's SIP
 dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection
-would:
+would. The view's source counts from the moment it starts, also while its
+dialog is still being set up:
 
 - A fixed path joins the station path's running view of its source with
   the SDP above (no backchannel): the door audio and video of that view,

@@ -312,8 +312,8 @@ _AT_THE_ENTRY = {"name": "Door", CONF_AGENT_HOST: "station.example", CONF_AGENT_
 
 
 def _install_for_the_entry(flow):
-    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
-    return asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing_entry"
+    return asyncio.run(flow.async_step_agent_missing_entry({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
 
 
 def test_a_reflashed_station_at_the_entry_address_gets_its_agent_through_the_setup(monkeypatch):
@@ -359,14 +359,58 @@ def test_an_install_for_the_entry_that_stops_before_writing_names_why(monkeypatc
     assert flow.hass.config_entries.entries == [existing]
 
 
+def test_the_install_form_for_the_entry_names_it_and_what_the_install_does(monkeypatch):
+    existing = _entry(STATION, "station.example", title="Front door")
+    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
+    form = asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    assert (form["type"], form["step_id"]) == ("form", "agent_missing_entry")
+    assert form["description_placeholders"]["name"] == "Front door"
+    assert set(form["data_schema"].schema) == {config_flow.CONF_BOOTSTRAP_INSTALL_AGENT}
+    installer.assert_not_called()
+
+
+def test_a_new_setup_without_an_agent_keeps_the_general_form(monkeypatch):
+    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [], ["missing"])
+    form = asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    assert (form["type"], form["step_id"]) == ("form", "agent_missing")
+    assert "name" not in form["description_placeholders"]
+
+
+# What each language says the install for the entry needs and does.
+_ENTRY_INSTALL_TEXT = {
+    "strings.json": ("SSH root access", "Before anything is written", "keeps its devices"),
+    "translations/en.json": ("SSH root access", "Before anything is written", "keeps its devices"),
+    "translations/de.json": ("SSH-Root-Zugriff", "Bevor etwas geschrieben wird", "behält seine Geräte"),
+    "translations/es.json": ("acceso root por SSH", "Antes de escribir nada", "conserva sus dispositivos"),
+    "translations/fr.json": ("accès root SSH", "Avant toute écriture", "garde ses appareils"),
+    "translations/it.json": ("accesso root SSH", "Prima di scrivere qualsiasi cosa", "mantiene i suoi dispositivi"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_ENTRY_INSTALL_TEXT))
+def test_the_install_form_for_the_entry_says_what_install_does(name):
+    """Continuing without the install only ends the setup: no text offers a manual agent."""
+    steps = json.loads((_TEXTS / name).read_text(encoding="utf-8"))["config"]["step"]
+    step = steps["agent_missing_entry"]
+    assert step["data"] == steps["agent_missing"]["data"]
+    text = step["description"]
+    assert "{name}" in text and "{model}" in text
+    for part in _ENTRY_INSTALL_TEXT[name]:
+        assert part in text, part
+    lowered = text.lower()
+    # The general form's way to a manually installed agent does not apply,
+    # and no rooting tool is named.
+    assert not any(word in lowered for word in ("manual", "manuell", "manuel", "tool", "werkzeug", "outil", "herramienta", "strumento"))
+
+
 def test_a_setup_whose_entry_was_removed_while_its_form_was_open_installs_nothing(monkeypatch):
     """The install was for that entry only: no new setup, no Classe 100X confirmation taken over."""
     existing = _entry(STATION, "station.example")
     flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
-    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing_entry"
     asyncio.run(flow.hass.config_entries.async_remove(existing.entry_id))
     with pytest.raises(AbortFlow, match="reinstall_entry_removed"):
-        asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+        asyncio.run(flow.async_step_agent_missing_entry({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
     installer.assert_not_called()
     assert flow._c100x_confirmed is False
 
@@ -416,8 +460,8 @@ def test_an_entry_under_its_address_is_not_reinstalled_by_a_new_setup(monkeypatc
 def test_a_setup_at_the_entry_address_without_the_install_stays_already_configured(monkeypatch):
     existing = _entry(STATION, "station.example")
     flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
-    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
-    result = asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: False}))
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing_entry"
+    result = asyncio.run(flow.async_step_agent_missing_entry({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: False}))
     assert result["type"] == "abort" and result["reason"] == "already_configured"
     installer.assert_not_called()
 

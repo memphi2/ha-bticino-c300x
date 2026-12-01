@@ -323,7 +323,7 @@ class BticinoC300XConfigFlow(
             return await self.async_step_user()
 
         # Ends the setup when the entry it installs for was removed meanwhile.
-        self._setup_reinstall_target()
+        entry = self._setup_reinstall_target()
         if user_input is not None:
             if bool(user_input.get(CONF_BOOTSTRAP_INSTALL_AGENT, True)):
                 self._factory_login_tried = False
@@ -334,11 +334,26 @@ class BticinoC300XConfigFlow(
             self._setup_agent_needs_token = False
             return await self.async_step_agent_auth()
 
+        if entry is not None:
+            # The install is for that entry: its own text names it.
+            return self.async_show_form(
+                step_id="agent_missing_entry",
+                data_schema=_agent_missing_schema(),
+                description_placeholders={"name": str(entry.title or "")},
+            )
         return self.async_show_form(
             step_id="agent_missing",
             data_schema=_agent_missing_schema(),
             errors={},
         )
+
+    async def async_step_agent_missing_entry(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        """The agent_missing choice for the entry at the setup's address."""
+
+        return await self.async_step_agent_missing(user_input)
 
     async def async_step_bootstrap_install(
         self,

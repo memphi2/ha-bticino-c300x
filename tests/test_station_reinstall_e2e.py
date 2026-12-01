@@ -350,8 +350,8 @@ def _reflash(station: Station) -> None:
 async def _readd_with_install(ha: HA) -> dict[str, Any]:
     flow = ha.flow()
     result = await ha.step(flow, "user", {"name": "Door", CONF_AGENT_HOST: IP, CONF_AGENT_PORT: PORT})
-    assert result["step_id"] == "agent_missing"
-    return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    assert result["step_id"] == "agent_missing_entry"
+    return await ha.wizard(flow, await ha.step(flow, "agent_missing_entry", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
 
 
 @pytest.mark.parametrize("firmware", FIRMWARES)

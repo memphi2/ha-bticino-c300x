@@ -23,6 +23,13 @@
           "bootstrap_install_agent": "Installer l'agent natif sur le {model}"
         }
       },
+      "agent_missing_entry": {
+        "title": "Agent natif introuvable",
+        "description": "Home Assistant n'a pas pu joindre l'agent natif {model} à cette adresse. L'adresse appartient à {name} : l'agent est donc installé pour cette entrée. L'installation nécessite un accès root SSH à la station. Avant toute écriture, Home Assistant vérifie en SSH qu'il s'agit bien de la station de {name} ; une autre station ne reçoit rien. L'entrée garde ses appareils et ses entités et utilise le nouvel agent. Sans l'installation, la configuration s'arrête et rien n'est modifié.",
+        "data": {
+          "bootstrap_install_agent": "Installer l'agent natif sur le {model}"
+        }
+      },
       "bootstrap_install": {
         "title": "Installer l'agent {model} natif",
         "description": "Home Assistant se connecte d'abord avec l'identifiant d'usine du {model}. Saisissez l'utilisateur et le mot de passe SSH, ou une clé privée, seulement si l'appareil l'a refusé ; laissés vides, l'identifiant d'usine est réessayé. Cette étape écrit l'agent natif, une configuration avec des clés générées, le script de démarrage et les fichiers de support display sur le {model} via SSH. Les identifiants SSH et les clés ne sont utilisés que pour cette installation et ne sont pas stockés.",

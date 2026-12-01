@@ -161,6 +161,7 @@ class _FakeConnectionState:
     event_subscription_last_failure_at: Any = None
     event_subscription_last_error: str | None = None
     event_subscription_delivery_error: str | None = None
+    event_subscription_no_local_address: bool = False
     last_connection_error: str | None = None
     last_reconnect_reason: str | None = None
     next_reconnect_delay_seconds: int | None = None
@@ -1544,3 +1545,54 @@ def test_new_https_subscription_clears_a_rejected_certificate_at_once(
         "https://ha-new.lan.example:8123/webhook/event-hook"
     ]
     assert state.event_subscription_delivery_error is None
+
+
+def test_https_only_home_assistant_without_a_host_name_keeps_the_agent_callback(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+    from homeassistant.helpers.network import NoURLAvailableError
+
+    internal: list[str] = []
+
+    def generate(_hass: Any, key: str, **_kwargs: Any) -> str:
+        if not internal:
+            raise NoURLAvailableError
+        return f"{internal[0]}/webhook/{key}"
+
+    monkeypatch.setattr(webhook, "async_generate_url", generate)
+    api = _TlsApi([{"subscription": {"id": "sub-a"}}])
+    hass = _FakeHass()
+    hass.config = types.SimpleNamespace(  # type: ignore[attr-defined]
+        external_url=None, api=types.SimpleNamespace(use_ssl=True, port=8123)
+    )
+    state = _FakeConnectionState()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=False, active=False),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+        assert state.event_subscription_no_local_address is True
+        assert api.configure_calls == [] and api.restart_calls == []
+        assert api.subscription_calls == [] and api.list_calls == 0
+        internal.append("https://ha.lan.example:8123")
+        for _ in range(2):
+            retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS) or (
+                _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS * 2)
+            )
+            assert len(retry) == 1
+            await retry[0].callback()
+
+    asyncio.run(_run())
+
+    assert state.event_subscription_no_local_address is False
+    assert api.configure_calls == [True]
+    assert api.subscription_calls == [
+        ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
+    ]

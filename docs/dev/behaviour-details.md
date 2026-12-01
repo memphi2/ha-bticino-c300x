@@ -183,9 +183,14 @@ and other `.local` names, loopback, unspecified and link-local addresses, and
 public or remote-only URLs. With the field empty, the integration uses only
 Home Assistant's internal URL, never its external or Home Assistant Cloud
 address; an internal URL with the same host as the external URL, or a
-`nabu.casa` host, is ignored. Without a usable internal URL it uses Home
-Assistant's own address on the route to the C300X, with `https://` when Home
-Assistant serves HTTPS itself. For an `http://` URL, Home Assistant replaces a
+`nabu.casa` host, is ignored, and so is an `https://` internal URL with an IP
+address as host (a certificate names a host; the agent is never switched to
+TLS for an IP). Without a usable internal URL it uses Home Assistant's own
+`http://` address on the route to the C300X. When Home Assistant serves HTTPS
+itself it has no `http://` address: the agent then keeps its callback
+unchanged, nothing is suggested, and Repairs shows **C300X has no local https
+address for Home Assistant** until the override or the internal URL names a
+host. A manually entered address is always used as entered. For an `http://` URL, Home Assistant replaces a
 `.local`, loopback or link-local host with its own address on the route to the
 C300X. When the URL still cannot work, Repairs shows **C300X callback URL is
 not usable by the device agent** with a suggested value.

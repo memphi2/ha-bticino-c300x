@@ -15,7 +15,25 @@ applies to the Classe 100X as well.
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
 | `unsupported_active_route` | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up on this station. |
 
-## Home Assistant's Certificate
+## Home Assistant's Address and Certificate
+
+If Repairs shows **C100X has no local https address for Home Assistant**,
+Home Assistant answers only on `https://` (it serves its own certificate) and
+the station knows no local address with a host name for it. An `https://`
+address with an IP address fails the certificate check, and the external or
+Home Assistant Cloud address is never used. Either:
+
+- enter Home Assistant's address with a host name its certificate is valid
+  for, for example `https://ha.example.com:8123`, as **Address of Home
+  Assistant for the C100X** under **Configure > Connection to the C100X**, or
+- set Home Assistant's internal URL (**Settings > System > Network**) to such
+  a host name.
+
+The station looks names up in public DNS only (proven on the 1.7.19 firmware:
+its DNS servers are fixed, with no local DNS and no `.local` names). The name
+must therefore be public; it leads to your router's public address, which must
+forward it back to Home Assistant (NAT loopback). The message disappears once
+a usable address exists.
 
 If Repairs shows **C100X does not trust Home Assistant's certificate**, the
 station rejected the certificate of the `https://` address it uses for Home
@@ -27,6 +45,9 @@ self-signed or otherwise untrusted certificate. Either:
   to the C100X**, or
 - give Home Assistant a certificate from a public certificate authority that
   is valid for the host name in that address (not for its IP address).
+
+If Home Assistant answers only on `https://`, there is no local `http://`
+address: use the certificate and a host name, not an IP address.
 
 A wrong clock on the station has the same effect. The message disappears once
 the station delivers events again, at the latest about five minutes later.

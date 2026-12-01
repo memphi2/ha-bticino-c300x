@@ -891,3 +891,12 @@ def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(mode
     assert f"**{name} does not trust Home Assistant's certificate**" in text
     assert "local `http://` address" in text
     assert "public certificate authority" in text
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_missing_https_address_issue(model, name):
+    """callback_address_unavailable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} has no local https address for Home Assistant**" in text
+    assert "internal URL" in text

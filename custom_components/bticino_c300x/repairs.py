@@ -30,7 +30,7 @@ from .agent_update_followup import (
 from .api import C300XAgentApiError
 from .api_errors import C300XAgentApiUnsupportedError, C300XAgentUpdateError
 from .c100x_display_activation import async_renew_c100x_display_after_update
-from .callback_url import async_suggest_callback_base_url
+from .callback_url import async_suggest_callback_base_url, ha_serves_only_https
 from .callback_url import (
     validated_callback_base_url as _validated_callback_base_url,
 )
@@ -400,7 +400,11 @@ class CallbackUrlRepairFlow(RepairsFlow):
             ),
             errors=errors,
             description_placeholders={
-                "suggested_callback_base_url": suggested or "http://HA_LOCAL_IP:8123",
+                "suggested_callback_base_url": suggested or (
+                    "https://HA_HOST_NAME:8123"
+                    if ha_serves_only_https(self.hass)
+                    else "http://HA_LOCAL_IP:8123"
+                ),
             },
         )
 

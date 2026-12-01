@@ -2087,7 +2087,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Klingelereignis und Türöffner jetzt bei der Außenstelle",
-      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne die Standard-Außenstelle in Home Assistant.\n2. Prüfe deine Automatisierungen und Blueprints. Wähle bei Bedarf das Klingelereignis der Außenstelle neu aus. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
+      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture, Ring capture and Wyoming transcription) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },
   "selector": {

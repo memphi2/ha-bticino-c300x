@@ -762,7 +762,7 @@
       "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
       "reauth_successful": "The credentials were updated.",
       "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
-      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. Remove that entry first, then add this station.",
+      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
       "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
       "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
       "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",

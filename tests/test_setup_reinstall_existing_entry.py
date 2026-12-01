@@ -5,7 +5,9 @@ station of an existing entry, that entry gets the new keys; nothing is lost.
 """
 
 import asyncio
+import json
 import socket
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -429,3 +431,34 @@ def test_a_station_whose_agent_answers_at_the_entry_address_stays_already_config
     installer.assert_not_called()
     assert probes.await_count == 1
     flow.hass.config_entries.async_update_entry.assert_not_called()
+
+
+_TEXTS = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
+# How each language names the Reconfigure action of an entry, and the removal
+# it allows only for a replaced station.
+_ANOTHER_STATION_WAY_OUT = {
+    "strings.json": ("**Reconfigure**", "Remove that entry only if its station was replaced."),
+    "translations/en.json": ("**Reconfigure**", "Remove that entry only if its station was replaced."),
+    "translations/de.json": ("**Neu konfigurieren**", "Entferne den Eintrag nur, wenn seine Station ersetzt wurde."),
+    "translations/es.json": ("**Reconfigurar**", "Elimina esa entrada solo si su estación se ha sustituido."),
+    "translations/fr.json": ("**Reconfigurer**", "Ne supprimez cette entrée que si sa station a été remplacée."),
+    "translations/it.json": ("**Riconfigura**", "Rimuovi quella voce solo se la sua stazione è stata sostituita."),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_ANOTHER_STATION_WAY_OUT))
+def test_another_station_at_the_entry_address_points_to_reconfigure_before_any_removal(name):
+    """Two stations are supported: the entry's station may only have moved (DHCP).
+
+    The text sends the user to Reconfigure on that entry for a new address and
+    allows the removal only for a replaced station; it never asks to remove
+    the entry outright.
+    """
+    text = json.loads((_TEXTS / name).read_text(encoding="utf-8"))["config"]["abort"]["address_of_another_station"]
+    reconfigure, removal = _ANOTHER_STATION_WAY_OUT[name]
+    assert "{name}" in text and "{model}" in text
+    assert reconfigure in text and removal in text
+    assert text.index(reconfigure) < text.index(removal)
+    if name.endswith("de.json"):
+        # The model is "der {model}"; the user is addressed with "du".
+        assert "der {model} von {name}" in text and " Sie " not in text and "trag sie" in text

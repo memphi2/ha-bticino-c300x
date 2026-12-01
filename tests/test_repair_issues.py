@@ -1867,9 +1867,10 @@ def test_only_a_foreign_route_file_tells_to_reflash(language: str) -> None:
     if language in {"strings", "en"}:
         assert all("reflash" in text for text in foreign)
         assert not any("reflash" in text or "another tool" in text for text in unknown)
-        # The impact as it is: ring calls do not reach Home Assistant.
+        # Only what is proven: the agent does not read a route it does not own,
+        # so the impact is that it can no longer be managed or checked.
         for text in (issues["foreign_active_route"]["description"], issues["unsupported_active_route"]["description"]):
-            assert "ring calls are not routed to Home Assistant" in text
-            assert "video and calls" not in text
+            assert "can no longer manage the call routing or check that ring calls reach it" in text
+            assert "not routed" not in text and "video and calls" not in text
         # The way out the setup supports: the same address, the agent install.
         assert "with the station's address" in issues["foreign_active_route"]["description"]

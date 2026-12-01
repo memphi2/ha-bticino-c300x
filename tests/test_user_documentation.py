@@ -908,3 +908,13 @@ def test_every_failed_readiness_check_has_a_row_and_the_route_row_offers_no_fix(
     assert "Run " not in route and "run the fix" not in route
     assert "**C300X call routing was replaced by another tool**" in route
     assert "**C300X call routing cannot be read**" in route
+
+
+@pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
+def test_a_refused_call_routing_is_described_by_what_is_proven(page):
+    """The agent does not read a route it does not own: no claim about where rings go."""
+
+    text = flat((DOCS / page).read_text(encoding="utf-8"))
+    assert "foreign_active_route" in text and "unsupported_active_route" in text
+    assert "not routed" not in text
+    assert text.count("can no longer manage the call routing or check that ring calls reach Home Assistant") == 2

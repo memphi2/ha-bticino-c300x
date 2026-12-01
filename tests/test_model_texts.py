@@ -392,6 +392,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/abort/address_of_another_station",
     "config/abort/reinstall_ssh_unreachable",
     "config/abort/reinstall_station_unreadable",
+    # The entry that setup installs for was removed while it ran (3.1.0).
+    "config/abort/reinstall_entry_removed",
     # A call routing another tool replaced, or one the agent cannot read, is
     # named as such instead of a media-user repair (3.1.0).
     "exceptions/foreign_active_route/message",

@@ -22,7 +22,7 @@ def test_index_is_bounded_immutable_and_fails_closed_on_bad_disk_records(tmp_pat
         owner = index.ScopedMediaIndex(hass, "one")
         owner.store = AsyncMock()
         unit = index.MediaOrigin(unit_id="21")
-        monkeypatch.setattr(index, "MAX_SCOPED_RECORDS", 2)
+        monkeypatch.setattr(index, "MAX_SCOPED", {"image": 2, "video": 2})
         for i in range(3):
             identity = {**CLIP, "name": CLIP["name"].replace("a" * 32, f"{i:032x}")}
             await owner.add("video", i + 1, unit, identity)
@@ -134,5 +134,50 @@ def test_lost_scoped_offer_during_index_write_does_not_publish_or_remove_existin
         assert list(manager.store.root.glob("*.jpg")) == [manager.store.root / existing.name]
         assert manager.preview is None
         await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_attributions_of_kept_files_are_not_pushed_out_by_newer_ones(tmp_path):
+    """A busy door: more associations than the old 256, images and clips mixed."""
+    import time
+
+    from custom_components.bticino_c300x.media_history_scoped import (
+        Scope,
+        scoped_proofs,
+    )
+    from custom_components.bticino_c300x.media_owner import image_owners
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        owner = index.ScopedMediaIndex(hass, "one")
+        owner.store = AsyncMock()
+        unit = index.MediaOrigin(unit_id="21")
+        now = time.time()
+        expired = {"name": f"c300x-{int((now - 20 * 86400) * 1000):013d}-{'f' * 32}.jpg",
+                   "signature": [1, 2, 3, 4], "sha256": "e" * 64}
+        await owner.add("image", now - 20 * 86400, unit, expired)
+        for i in range(400):
+            at = now - 400 + i
+            image = {"name": f"c300x-{int(at * 1000):013d}-{i:032x}.jpg", "signature": [1, 2, 3, 4], "sha256": "e" * 64}
+            await owner.add("image", at, unit, image)
+            clip = {**CLIP, "name": CLIP["name"].replace("a" * 32, f"{i:032x}")}
+            await owner.add("video", at, unit, clip)
+        records = owner.records()
+        assert len([r for r in records if r["kind"] == "image"]) == 401
+        assert len([r for r in records if r["kind"] == "video"]) == 400
+        # An expired association proves nothing and goes with the next write.
+        await owner.add("video", now, unit, {**CLIP, "name": CLIP["name"].replace("a" * 32, "b" * 32)}, retention_days=14)
+        records = owner.records()
+        assert expired["name"] not in {r["identity"]["name"] for r in records}
+        assert len(records) == 801
+        proofs = scoped_proofs(records, Scope("unit_id", "21"))
+        assert len(proofs) == 801
+        oldest = min((r for r in records if r["kind"] == "image"), key=lambda r: r["at"])
+        assert image_owners(None, records)[oldest["identity"]["name"]] == "unit:21"
+        # What was saved loads again in full.
+        owner.store.async_load.return_value = owner.store.async_save.call_args.args[0]
+        await owner.load()
+        assert len(owner.records()) == 801
 
     asyncio.run(run())

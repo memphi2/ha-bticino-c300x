@@ -250,7 +250,10 @@ class StreamSnapshots:
                         )
                         if not identity or self.closed:
                             raise ValueError("Scoped snapshot no longer matches acquisition")
-                        await self.scoped_index.add("image", item.captured_at, origin, identity, is_current=is_current)
+                        await self.scoped_index.add(
+                            "image", item.captured_at, origin, identity, is_current=is_current,
+                            retention_days=options.retention_days,
+                        )
                     except (HomeAssistantError, OSError, ValueError):
                         # Only this newly written scoped artifact belongs to the failed attempt.
                         await self.hass.async_add_executor_job((self.store.root / item.name).unlink, True)
@@ -280,7 +283,9 @@ class StreamSnapshots:
             identity = await self.disk_job(describe_snapshot, self.hass, self.entry.entry_id, item.name, content, days)
             if not identity or self.closed:
                 raise ValueError("Station capture no longer matches its acquisition")
-            await self.scoped_index.add("image", item.captured_at, MediaOrigin(unit_id=unit), identity)
+            await self.scoped_index.add(
+                "image", item.captured_at, MediaOrigin(unit_id=unit), identity, retention_days=days,
+            )
         except (HomeAssistantError, OSError, ValueError):
             _LOGGER.debug("C300X station image not listed for its outdoor unit", exc_info=True)
 

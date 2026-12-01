@@ -300,7 +300,10 @@ async def _attribute_clip(manager: Any, clip: dict[str, Any], metadata: Mapping[
     from .scoped_media_index import MediaOrigin
 
     try:
-        await manager.scoped_index.add("video", at, MediaOrigin(unit_id=unit), clip)
+        await manager.scoped_index.add(
+            "video", at, MediaOrigin(unit_id=unit), clip,
+            retention_days=snapshot_options(manager.entry).retention_days,
+        )
     except (HomeAssistantError, OSError, ValueError):
         _LOGGER.debug("C300X recording not listed for its outdoor unit", exc_info=True)
 

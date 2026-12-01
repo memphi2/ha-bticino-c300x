@@ -23,13 +23,14 @@ from .identity import (
 )
 from .media import runtime_entry
 from .media_history import _item
+from .scoped_media_index import MAX_SCOPED_RECORDS
 from .snapshot_identity import _signature, valid_snapshot
 from .snapshot_store import _FILE_NAME, SnapshotStore
 from .snapshots import get_snapshots
 from .visitor_journal_media import _path, describe_clip, valid_clip
 
 _ADDRESS = re.compile(r"[0-9]+(?:_[0-9]+)*")
-_MAX_PROOFS = 256
+_MAX_PROOFS = MAX_SCOPED_RECORDS
 
 
 class Scope(NamedTuple):

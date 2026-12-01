@@ -73,6 +73,9 @@ address: use the certificate and a host name, not an IP address.
 
 A wrong clock on the station has the same effect. The message disappears once
 the station delivers events again, at the latest about five minutes later.
+After a restart of the agent on the station, this message and the "cannot
+reach Home Assistant over https" message disappear until the next failed
+delivery shows them again.
 
 ## Display Pages
 

@@ -285,7 +285,7 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;" in admission
     assert (
         "bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view) "
-        "&& (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0))) && register_rtsp_client_locked("
+        "&& (!bound || view_fixed_room_locked(&g_bridge, &evicted_clients)))) && register_rtsp_client_locked("
     ) in admission
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("

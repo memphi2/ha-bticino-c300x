@@ -41,6 +41,14 @@ void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed)
     s->fixed_guest = s->view_guest && fixed;
 }
 
+bool view_fixed_room_locked(media_bridge_t *b, int *evicted)
+{
+    if (!b->media_active && !b->media_starting && !b->stop_in_progress && !b->ring_call_active
+        && !b->home_call_started && !b->home_call_active && !c300x_rtsp_client_slots_active_count(b->rtsp_clients))
+        while (c300x_rtsp_client_slots_evict_parked(b->rtsp_clients)) ++*evicted;
+    return c300x_rtsp_client_slots_physical_count(b->rtsp_clients) == 0;
+}
+
 bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri)
 {
     (void)b;

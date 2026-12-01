@@ -21,6 +21,11 @@ int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_med
 /* Marks the registered slot as joined; fixed: it asked for a fixed path. */
 void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed);
 
+/* Whether a fixed path may start its own view: no client is left. On an idle
+ * station the clients an explicit stop parked belong to the ended view and
+ * end here; evicted counts them. */
+bool view_fixed_room_locked(media_bridge_t *b, int *evicted);
+
 /* Whether a connection's DESCRIBE offers the door audio. */
 bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri);
 

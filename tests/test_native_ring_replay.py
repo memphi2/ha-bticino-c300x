@@ -43,6 +43,7 @@ CASES = {
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_audio": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "scoped_join_fixed": 1, "scoped_join_shared": 1,
+    "scoped_takeover_parked": 2,
     "scoped_snapshot_gate": 2, "scoped_snapshot_tvcc": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,
@@ -125,6 +126,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_join_shared", "scoped_snapshot_gate",
+                "scoped_takeover_parked",
                 "sip_high_outdoor"}:
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"

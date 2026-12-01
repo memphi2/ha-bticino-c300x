@@ -451,7 +451,7 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "send_media_audio_silence_payload_type(" in ondemand_media_body
     assert "talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE)" in ondemand_media_body
     assert "unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation, NULL)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation)" in ondemand_media_body
     # Scoped audio reaches only its own view's slot; shared clients get owner 0.
     assert "(void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, owner, generation);" in drain_body
     payload_body = media_bridge[
@@ -465,10 +465,10 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "!s->source_bound || s->video_id != owner" in delivery
     assert "s->played && s->scoped_audio" in delivery
     assert "slot->source_bound" in rtsp_clients[rtsp_clients.index("c300x_rtsp_client_slots_send_targets("):]
-    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0)" in ondemand_media_body
     assert (
         "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,"
-        " owner, generation, local_high ? &high : NULL)"
+        " owner, generation)"
     ) in " ".join(ondemand_media_body.split())
     assert "ondemand_talkback_recent_locked(bridge, now)" in ondemand_media_body
     assert "forward_ondemand_talkback_packet" in media_bridge

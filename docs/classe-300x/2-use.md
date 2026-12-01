@@ -273,12 +273,11 @@ without a restart. On 3.0.6 every view uses Low.
 
 | What you open | Which quality it uses |
 | --- | --- |
-| **Doorbell camera** started manually, or an outdoor unit's **Camera** | **Live view** |
+| **Doorbell camera** started manually | **Live view** |
 | The live picture of a ring call | **Doorbell calls** |
+| An outdoor unit's **Camera** | Always Low |
 
-The app always uses Low. On High, an outdoor unit's picture follows the
-camera the station is showing. For a view that must stay on one entrance,
-set **Live view** to Low.
+The app always uses Low.
 
 Recommended starting values:
 

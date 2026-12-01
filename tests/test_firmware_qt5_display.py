@@ -228,22 +228,22 @@ def test_live_views_and_doorbell_calls_default_to_high_where_both_streams_exist(
 ):
     answer = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True)
     # Nothing saved: the defaults decide. Where the camera sends only its Low
-    # stream, no view can use High.
+    # stream, no view can use High (camera_quality 0 is the High branch).
     assert answer["ring_high_resolution"] == 1
-    assert (answer["live_local_high"], answer["ring_local_high"]) == (int(both), int(both))
+    assert (answer["camera_quality"], answer["ring_local_high"]) == (int(not both), int(both))
     assert answer["high_resolution"] == int(not (qt5 or c100x_display))
-    # Without video there is no High view either.
+    # Without video no doorbell call reads the local High stream either.
     off = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=False)
-    assert (off["live_local_high"], off["ring_local_high"]) == (0, 0)
+    assert off["ring_local_high"] == 0
 
 
-def test_the_live_view_setting_owns_the_station_camera_and_the_outdoor_unit_views(config_probe):
+def test_live_view_sets_the_station_camera_and_doorbell_calls_their_own_picture(config_probe):
     low = config_probe(qt5=False, video=True, high_resolution=True, save=False, ring=True)
-    assert (low["saved"], low["changed"], low["high_resolution"], low["live_local_high"]) == (1, 1, 0, 0)
+    assert (low["saved"], low["changed"], low["high_resolution"], low["camera_quality"]) == (1, 1, 0, 1)
     assert (low["ring_high_resolution"], low["ring_local_high"]) == (1, 1)
     assert (low["stored"], low["stored_ring"]) == (False, None)
     ring_low = config_probe(qt5=False, video=True, save=True, ring=False)
-    assert (ring_low["saved"], ring_low["changed"], ring_low["live_local_high"], ring_low["ring_local_high"]) == (1, 1, 1, 0)
+    assert (ring_low["saved"], ring_low["changed"], ring_low["camera_quality"], ring_low["ring_local_high"]) == (1, 1, 0, 0)
     assert (ring_low["stored"], ring_low["stored_ring"]) == (True, False)
     back = config_probe(qt5=False, video=True, extra_av={"ringHighResolution": False}, save=True, ring=True)
     assert (back["saved"], back["changed"], back["ring_local_high"], back["stored_ring"]) == (1, 1, 1, None)
@@ -255,7 +255,7 @@ def test_the_removed_sip_high_modes_are_not_carried_over(config_probe):
     # The former per-view switches (off by default) are not migrated: the
     # station's views follow the two settings, High unless chosen otherwise.
     answer = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 0})
-    assert (answer["live_local_high"], answer["ring_local_high"]) == (1, 1)
+    assert (answer["camera_quality"], answer["ring_local_high"]) == (0, 1)
     saved = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 3}, save=False, ring=True)
     assert saved["changed"] == 1 and "sipHighModes" not in saved["stored_av"]
 

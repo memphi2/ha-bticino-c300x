@@ -19,9 +19,9 @@ int main(int argc, char **argv)
         int ring = argc == 4 ? atoi(argv[3]) : config.video_av_ring_high_resolution;
         saved = c300x_save_video_resolution(&config, atoi(argv[2]), ring, error, sizeof(error), &changed);
     }
-    printf("{\"ring_high_resolution\":%d,\"live_local_high\":%d,\"ring_local_high\":%d,",
-        config.video_av_ring_high_resolution, c300x_local_high_enabled(&config, C300X_LOCAL_HIGH_LIVE),
-        c300x_local_high_enabled(&config, C300X_LOCAL_HIGH_RING));
+    printf("{\"ring_high_resolution\":%d,\"camera_quality\":%d,\"ring_local_high\":%d,",
+        config.video_av_ring_high_resolution, c300x_local_high_camera_quality(&config),
+        c300x_local_high_ring_enabled(&config));
     printf("\"high_resolution\":%d,\"resolution_fixed\":%d,\"files_patchable\":%d,"
         "\"model\":\"%s\",\"display_kind\":\"%s\",\"display_patch\":%d,\"gui_reload\":%d,"
         "\"restartable\":%d,\"saved\":%d,\"changed\":%d,\"profile\":[%d,%d,%d]}\n",

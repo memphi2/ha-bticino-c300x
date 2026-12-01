@@ -31,7 +31,8 @@ MAX_FRAMEBUFFER_PIXELS = 800 * 480
 MAX_FRAMEBUFFER_BYTES = 54 + MAX_FRAMEBUFFER_PIXELS * 3
 CAPTURE_TIMEOUT = 12
 RETRY_DELAY = 1
-# The agent reads the display at most once per 2 s, counted from a read's start.
+# The agent reads the display at most once per 2 s, counted from when a read
+# arrived there; HA counts from the answer, which comes no earlier.
 READ_INTERVAL = 2.1
 MAX_ATTEMPTS = 3
 
@@ -277,12 +278,22 @@ class SnapshotCapture:
     async def _read_frame(
         self, generation: int, size: tuple[int, int], limit: asyncio.Timeout, *, probe: bool = False,
     ) -> tuple[bytes, str] | None:
+        loop = asyncio.get_running_loop()
         for attempt in range(MAX_ATTEMPTS):
             if not self._current(generation):
                 return None
+            throttled = False
             try:
-                self.read_at = asyncio.get_running_loop().time()
-                frame = await self.manager.entry.runtime_data.api.async_doorbell_snapshot(*size)
+                try:
+                    frame = await self.manager.entry.runtime_data.api.async_doorbell_snapshot(*size)
+                except C300XAgentApiConnectionError as err:
+                    throttled = err.http_status == 429
+                    raise
+                finally:
+                    # The agent counts its interval from when a read arrived,
+                    # which is no later than its answer; a refused read does not count.
+                    if not throttled:
+                        self.read_at = loop.time()
                 if probe and self._current(generation) and not limit.expired():
                     await self.manager.disk_job(framebuffer_jpeg, *frame)
                 return frame
@@ -295,7 +306,10 @@ class SnapshotCapture:
                 if not retry or attempt == MAX_ATTEMPTS - 1 or limit.expired():
                     raise
             # The two-second agent throttle also applies after the readiness read.
-            await asyncio.sleep(RETRY_DELAY)
+            wait: float = RETRY_DELAY
+            if throttled:
+                wait = max(wait, READ_INTERVAL if self.read_at is None else self.read_at + READ_INTERVAL - loop.time())
+            await asyncio.sleep(wait)
         return None
 
     async def _capture(self, generation: int, identity: str) -> None:

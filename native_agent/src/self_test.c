@@ -3,6 +3,7 @@
 #include "device_user.h"
 #include "device_routing.h"
 #include "firewall_live.h"
+#include "firewall_script.h"
 #include "firmware_version.h"
 #include "string_util.h"
 #include "http_util.h"
@@ -179,22 +180,32 @@ static const char *firewall_state_for(
     return "patched";
 }
 
-/* Whether the media ports get through: our block in the boot script, or
- * no filtering of incoming traffic at all. A filtering firewall whose script
- * lacks the block is missing them; anything not readable is not a finding.
- * 1 open, 0 missing, -1 unknown. */
-static int media_ports_state(const char *script_state, enum c300x_input_filter filter)
+/* Whether the media ports get through, now and after the next boot: our
+ * block in the boot script opens them. Without it, a script that filters
+ * input closes them again at boot whatever the kernel holds now; with no
+ * script, or one that filters nothing, the kernel's filter table decides.
+ * Anything not readable is not a finding. 1 open, 0 missing, -1 unknown. */
+static int media_ports_state(
+    const char *script_state,
+    enum c300x_input_filter script,
+    enum c300x_input_filter live
+)
 {
-    if (strcmp(script_state, "patched") == 0 || filter == C300X_INPUT_FILTER_OFF) {
+    if (strcmp(script_state, "patched") == 0) {
         return 1;
     }
-    if (filter == C300X_INPUT_FILTER_ON
-        && (strcmp(script_state, "original") == 0
-            || strcmp(script_state, "missing") == 0
-            || strcmp(script_state, "partial") == 0)) {
-        return 0;
+    if (strcmp(script_state, "original") != 0
+        && strcmp(script_state, "partial") != 0
+        && strcmp(script_state, "missing") != 0) {
+        return -1;
     }
-    return -1;
+    if (script != C300X_INPUT_FILTER_OFF) {
+        return script == C300X_INPUT_FILTER_ON ? 0 : -1;
+    }
+    if (live == C300X_INPUT_FILTER_UNKNOWN) {
+        return -1;
+    }
+    return live == C300X_INPUT_FILTER_OFF;
 }
 
 static const char *read_firewall_state(
@@ -203,18 +214,22 @@ static const char *read_firewall_state(
     const char *end_marker,
     char *state,
     size_t state_len,
-    int *exists
+    int *exists,
+    enum c300x_input_filter *script
 )
 {
     char *content = calloc(1, C300X_SELF_TEST_FILE_MAX);
     const char *result = "read_failed";
 
+    *script = C300X_INPUT_FILTER_UNKNOWN;
     if (content == NULL) {
         c300x_copy_string(state, state_len, "out_of_memory");
         return state;
     }
     if (read_text_file(path, content, C300X_SELF_TEST_FILE_MAX, exists)) {
         result = firewall_state_for(content, exists != NULL ? *exists : 0, begin_marker, end_marker);
+        /* No script: nothing filters at boot. */
+        *script = exists != NULL && *exists ? c300x_firewall_script_input(content) : C300X_INPUT_FILTER_OFF;
     }
     c300x_copy_string(state, state_len, result);
     free(content);
@@ -246,6 +261,9 @@ int c300x_self_test_json(
     int ipv6_firewall_ok = 1;
     const char *ipv4_filter = "not_checked";
     const char *ipv6_filter = "not_checked";
+    enum c300x_input_filter ipv4_script = C300X_INPUT_FILTER_UNKNOWN;
+    enum c300x_input_filter ipv6_script = C300X_INPUT_FILTER_UNKNOWN;
+    int ipv6_script_read = 0;
     int rtsp_ok = 1;
     int talkback_ok = 1;
     int user_ok = 1;
@@ -273,7 +291,8 @@ int c300x_self_test_json(
         C300X_SELF_TEST_FIREWALL_END,
         ipv4_state,
         sizeof(ipv4_state),
-        &ipv4_exists
+        &ipv4_exists,
+        &ipv4_script
     );
     if (config->maintenance_ipv6_firewall_enabled) {
         read_firewall_state(
@@ -282,8 +301,10 @@ int c300x_self_test_json(
             C300X_SELF_TEST_IPV6_FIREWALL_END,
             ipv6_state,
             sizeof(ipv6_state),
-            &ipv6_exists
+            &ipv6_exists,
+            &ipv6_script
         );
+        ipv6_script_read = 1;
     } else {
         c300x_copy_string(ipv6_state, sizeof(ipv6_state), "disabled");
     }
@@ -292,11 +313,11 @@ int c300x_self_test_json(
         enum c300x_input_filter filter = c300x_firewall_live_input(AF_INET);
 
         ipv4_filter = c300x_input_filter_name(filter);
-        ipv4_firewall_ok = media_ports_state(ipv4_state, filter);
+        ipv4_firewall_ok = media_ports_state(ipv4_state, ipv4_script, filter);
         if (config->maintenance_ipv6_firewall_enabled) {
             filter = c300x_firewall_live_input(AF_INET6);
             ipv6_filter = c300x_input_filter_name(filter);
-            ipv6_firewall_ok = media_ports_state(ipv6_state, filter);
+            ipv6_firewall_ok = media_ports_state(ipv6_state, ipv6_script, filter);
         }
         /* IPv6 stays optional: it only changes the reason. */
         firewall_ok = ipv4_firewall_ok;
@@ -394,7 +415,8 @@ int c300x_self_test_json(
         "\"ok\":%s,\"checks\":{"
         "\"capabilities\":{\"ok\":%s,\"reason\":\"%s\",\"api_version\":\"%s\",\"agent_version\":\"%s\"},"
         "\"firewall\":{\"ok\":%s,\"reason\":\"%s\",\"ipv4_state\":\"%s\",\"ipv4_exists\":%s,"
-        "\"ipv4_filter\":\"%s\",\"ipv6_state\":\"%s\",\"ipv6_exists\":%s,\"ipv6_filter\":\"%s\","
+        "\"ipv4_script_filter\":\"%s\",\"ipv4_filter\":\"%s\",\"ipv6_state\":\"%s\",\"ipv6_exists\":%s,"
+        "\"ipv6_script_filter\":\"%s\",\"ipv6_filter\":\"%s\","
         "\"ipv6_enabled\":%s,\"rtsp_port\":%u,\"talkback_rtp_port\":%u},"
         "\"rtsp\":{\"ok\":%s,\"reason\":\"%s\",\"enabled\":%s,\"running\":%s,\"bridge_running\":%s,"
         "\"clients\":%d,\"max_clients\":%d},"
@@ -426,9 +448,11 @@ int c300x_self_test_json(
         firewall_reason,
         ipv4_state,
         bool_json(ipv4_exists),
+        c300x_input_filter_name(ipv4_script),
         ipv4_filter,
         ipv6_state,
         bool_json(ipv6_exists),
+        ipv6_script_read ? c300x_input_filter_name(ipv6_script) : "not_checked",
         ipv6_filter,
         bool_json(config->maintenance_ipv6_firewall_enabled),
         config->video_rtsp_port,

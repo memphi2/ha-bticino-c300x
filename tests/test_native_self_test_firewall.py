@@ -1,11 +1,13 @@
-"""The self-test counts the media ports as open when nothing filters input.
+"""The self-test's firewall verdict holds now and after the next boot.
 
 A station whose firewall was switched off (INPUT policy ACCEPT, no dropping
 rule) has every port open, but the self-test only looked for the managed
 block in the boot script and reported ``ipv4_media_ports_missing``, sending
 the user to the firewall while live view failed for another reason. The
-kernel's filter table now decides whether the script matters; a state that
-cannot be read is reported as unknown, never as missing.
+verdict now follows the boot script where it filters (it closes the ports
+again at the next boot, whatever the kernel holds now) and the kernel's
+filter table where no script filters. A state that cannot be read is
+reported as unknown, never as missing.
 """
 
 from __future__ import annotations
@@ -23,25 +25,80 @@ BASE_FLAGS = [
     "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
     "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
 ]
-PATCHED = (
-    "#!/bin/sh\niptables -P INPUT DROP\n"
-    "# c300x-native-agent firewall begin\n# c300x-native-agent firewall end\n"
+BEGIN = "# c300x-native-agent firewall begin\n"
+END = "# c300x-native-agent firewall end\n"
+# Shaped like the vendor scripts of 1.7.19, 2.0.2, 3.0.6 and C100X 1.5.8.
+VENDOR = (
+    "#!/bin/bash\niptables -F INPUT\n"
+    "iptables -A INPUT -i wlan0 -m conntrack --ctstate INVALID -j DROP\n"
+    "for i in 22 5061 20000; do\n"
+    "\tiptables -A INPUT -p tcp -m tcp --dport $i -j ACCEPT\n"
+    "done\n"
+    "iptables -P INPUT DROP\niptables -F FORWARD\niptables -P FORWARD DROP\n"
+    "iptables -P OUTPUT ACCEPT\n"
 )
-PATCHED_V6 = (
-    "#!/bin/sh\nip6tables -P INPUT DROP\n"
-    "# c300x-native-agent ipv6 firewall begin\n# c300x-native-agent ipv6 firewall end\n"
+ACCEPTING = (
+    "#!/bin/sh\niptables -F INPUT\niptables -P INPUT ACCEPT\n"
+    "iptables -A INPUT -p tcp --dport 22 -j ACCEPT\n"
+    "iptables -P FORWARD DROP\niptables -A FORWARD -j DROP\n"
 )
-ORIGINAL = "#!/bin/bash\niptables -F INPUT\niptables -P INPUT DROP\n"
-PARTIAL = ORIGINAL + "# c300x-native-agent firewall begin\n"
+SCRIPTS = {
+    "patched": VENDOR + BEGIN + END,
+    "vendor": VENDOR,
+    "partial": VENDOR + BEGIN,
+    "reject-rule": "#!/bin/sh\niptables -A INPUT -p tcp --dport 21 -j REJECT\n",
+    "accepting": ACCEPTING,
+    "partial-accepting": ACCEPTING + BEGIN,
+    "no-script": None,
+    "unreadable": "<directory>",
+    # The vendor scripts are mode 0100 on all four firmwares: only root, as
+    # the agent runs, reads them.
+    "exec-only": "<exec-only>",
+    "restore": "#!/bin/sh\niptables-restore < /etc/iptables/iptables.rules\n",
+    "variable-policy": "#!/bin/sh\niptables -P INPUT $POLICY\n",
+}
+# What the boot script decides; "live" hands the verdict to the kernel.
+SCRIPT_VERDICT = {
+    "patched": "open",
+    "vendor": "missing",
+    "partial": "missing",
+    "reject-rule": "missing",
+    "accepting": "live",
+    "partial-accepting": "live",
+    "no-script": "live",
+    "unreadable": "unknown",
+    "exec-only": "missing" if os.geteuid() == 0 else "unknown",
+    "restore": "unknown",
+    "variable-policy": "unknown",
+}
+SCRIPT_FILTER = {
+    "patched": "on", "vendor": "on", "partial": "on", "reject-rule": "on",
+    "accepting": "off", "partial-accepting": "off", "no-script": "off",
+    "unreadable": "unknown", "exec-only": "on" if os.geteuid() == 0 else "unknown",
+    "restore": "unknown", "variable-policy": "unknown",
+}
+LIVE_VERDICT = {"off": "open", "on": "missing", "unknown": "unknown"}
+IPV4 = {
+    "open": (True, "media_ports_open", "talkback_rtp_ready"),
+    "missing": (False, "ipv4_media_ports_missing", "talkback_rtp_firewall_missing"),
+    "unknown": (None, "ipv4_media_ports_unknown", "talkback_rtp_firewall_unknown"),
+}
+IPV6 = {
+    "open": "media_ports_open",
+    "missing": "media_ports_open_ipv6_optional_missing",
+    "unknown": "media_ports_open_ipv6_optional_unknown",
+}
 
 
-def _build_self_test(tmp_path: Path) -> Path:
-    binary = tmp_path / "self-test-firewall"
+@pytest.fixture(scope="module")
+def self_test_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    binary = tmp_path_factory.mktemp("self-test-firewall") / "self-test-firewall"
     subprocess.run(
         [
             "gcc", *BASE_FLAGS,
             str(NATIVE / "test/self_test_firewall_test.c"),
             str(NATIVE / "src/self_test.c"),
+            str(NATIVE / "src/firewall_script.c"),
             str(NATIVE / "src/firmware_version.c"),
             str(NATIVE / "src/file_io.c"),
             str(NATIVE / "src/string_util.c"),
@@ -57,45 +114,28 @@ def _script(tmp_path: Path, name: str, content: str | None) -> Path:
     path = tmp_path / name
     if content == "<directory>":
         path.mkdir()
+    elif content == "<exec-only>":
+        path.write_text(VENDOR, encoding="utf-8")
+        path.chmod(0o100)
     elif content is not None:
         path.write_text(content, encoding="utf-8")
     return path
 
 
-@pytest.mark.parametrize(
-    ("script", "live", "ok", "reason", "talkback"),
-    [
-        # Firewall switched off at runtime, vendor script still on disk.
-        (ORIGINAL, "off", True, "media_ports_open", "talkback_rtp_ready"),
-        # Firewall script removed, nothing loaded at boot.
-        (None, "off", True, "media_ports_open", "talkback_rtp_ready"),
-        ("<directory>", "off", True, "media_ports_open", "talkback_rtp_ready"),
-        # Filtering firewall without the managed block.
-        (ORIGINAL, "on", False, "ipv4_media_ports_missing", "talkback_rtp_firewall_missing"),
-        (None, "on", False, "ipv4_media_ports_missing", "talkback_rtp_firewall_missing"),
-        (PARTIAL, "on", False, "ipv4_media_ports_missing", "talkback_rtp_firewall_missing"),
-        # Filtering firewall with the managed block.
-        (PATCHED, "on", True, "media_ports_open", "talkback_rtp_ready"),
-        (PATCHED, "unknown", True, "media_ports_open", "talkback_rtp_ready"),
-        # Unreadable: no finding either way.
-        (ORIGINAL, "unknown", None, "ipv4_media_ports_unknown", "talkback_rtp_firewall_unknown"),
-        ("<directory>", "on", None, "ipv4_media_ports_unknown", "talkback_rtp_firewall_unknown"),
-    ],
-    ids=[
-        "off-vendor-script", "off-no-script", "off-unreadable-script",
-        "filtering-original", "filtering-no-script", "filtering-partial",
-        "filtering-patched", "patched-live-unknown",
-        "live-unknown", "script-unreadable",
-    ],
-)
-def test_self_test_media_ports_follow_the_live_filter(
-    tmp_path: Path, script: str | None, live: str, ok: bool | None, reason: str, talkback: str
+def _expected(script: str, live: str) -> str:
+    verdict = SCRIPT_VERDICT[script]
+    return LIVE_VERDICT[live] if verdict == "live" else verdict
+
+
+@pytest.mark.parametrize("live", ["off", "on", "unknown"])
+@pytest.mark.parametrize("script", list(SCRIPTS))
+def test_self_test_ipv4_media_ports_hold_after_the_next_boot(
+    self_test_binary: Path, tmp_path: Path, script: str, live: str
 ) -> None:
-    binary = _build_self_test(tmp_path)
-    ipv4 = _script(tmp_path, "iptables", script)
+    ipv4 = _script(tmp_path, "iptables", SCRIPTS[script])
 
     result = subprocess.run(
-        [str(binary), str(ipv4), str(tmp_path / "iptables6"), "0"],
+        [str(self_test_binary), str(ipv4), str(tmp_path / "iptables6"), "0"],
         check=True, capture_output=True, text=True,
         env={**os.environ, "C300X_TEST_FILTER4": live, "C300X_TEST_FILTER6": "on"},
     )
@@ -103,46 +143,93 @@ def test_self_test_media_ports_follow_the_live_filter(
     payload = json.loads(result.stdout)
     checks = payload["self_test"]["checks"]
     firewall = checks["firewall"]
+    ok, reason, talkback = IPV4[_expected(script, live)]
     assert (firewall["ok"], firewall["reason"]) == (ok, reason)
-    assert firewall["ipv4_filter"] == live
-    assert firewall["ipv6_filter"] == "not_checked"
-    assert payload["live_reads"] == 1
     assert (checks["talkback_rtp"]["ok"], checks["talkback_rtp"]["reason"]) == (ok, talkback)
+    assert firewall["ipv4_filter"] == live
+    assert firewall["ipv4_script_filter"] == SCRIPT_FILTER[script]
+    assert (firewall["ipv6_filter"], firewall["ipv6_script_filter"]) == ("not_checked", "not_checked")
+    assert payload["live_reads"] == 1
     # Media user, routing, RTSP and startup are fine: the firewall decides.
     assert payload["self_test"]["ok"] is (ok is True)
 
 
-@pytest.mark.parametrize(
-    ("script", "live", "reason"),
-    [
-        (None, "off", "media_ports_open"),
-        ("<original>", "off", "media_ports_open"),
-        ("<original>", "on", "media_ports_open_ipv6_optional_missing"),
-        ("<original>", "unknown", "media_ports_open_ipv6_optional_unknown"),
-        ("<patched>", "on", "media_ports_open"),
-    ],
-)
-def test_self_test_optional_ipv6_follows_the_live_filter(
-    tmp_path: Path, script: str | None, live: str, reason: str
+@pytest.mark.parametrize("live", ["off", "on", "unknown"])
+@pytest.mark.parametrize("script", list(SCRIPTS))
+def test_self_test_optional_ipv6_holds_after_the_next_boot(
+    self_test_binary: Path, tmp_path: Path, script: str, live: str
 ) -> None:
-    binary = _build_self_test(tmp_path)
-    ipv4 = _script(tmp_path, "iptables", PATCHED)
-    contents = {"<original>": ORIGINAL.replace("iptables", "ip6tables"), "<patched>": PATCHED_V6}
-    content = contents.get(script or "")
+    ipv4 = _script(tmp_path, "iptables", SCRIPTS["patched"])
+    content = SCRIPTS[script]
+    if content is not None and not content.startswith("<"):
+        content = content.replace("iptables", "ip6tables").replace(
+            "c300x-native-agent firewall", "c300x-native-agent ipv6 firewall"
+        )
     ipv6 = _script(tmp_path, "iptables6", content)
 
     result = subprocess.run(
-        [str(binary), str(ipv4), str(ipv6), "1"],
+        [str(self_test_binary), str(ipv4), str(ipv6), "1"],
         check=True, capture_output=True, text=True,
-        env={**os.environ, "C300X_TEST_FILTER4": "on", "C300X_TEST_FILTER6": live},
+        env={**os.environ, "C300X_TEST_FILTER4": "unknown", "C300X_TEST_FILTER6": live},
     )
 
     payload = json.loads(result.stdout)
     firewall = payload["self_test"]["checks"]["firewall"]
-    assert (firewall["ok"], firewall["reason"]) == (True, reason)
+    assert (firewall["ok"], firewall["reason"]) == (True, IPV6[_expected(script, live)])
     assert firewall["ipv6_filter"] == live
+    assert firewall["ipv6_script_filter"] == SCRIPT_FILTER[script]
     assert payload["live_reads"] == 2
     assert payload["self_test"]["ok"] is True
+
+
+SCRIPT_WORDS = {
+    "": "off",
+    "# iptables -P INPUT DROP\n": "off",
+    "iptables -P INPUT DROP # closes the rest\n": "on",
+    "iptables -P INPUT \"DROP\"\n": "on",
+    "iptables --policy INPUT DROP\n": "on",
+    "$IPT -P INPUT DROP\n": "on",
+    "iptables -P INPUT ACCEPT\n": "off",
+    "iptables -P FORWARD DROP\n": "off",
+    "iptables -P $CHAIN DROP\n": "on",
+    "iptables -P INPUT $POLICY\n": "unknown",
+    "iptables -A INPUT \\\n    -p tcp --dport 23 -j DROP\n": "on",
+    "for i in 1 2; do iptables -A INPUT -p tcp --dport $i -j DROP; done\n": "on",
+    "true && iptables -I INPUT 1 -j REJECT\n": "on",
+    "iptables -A INPUT -p tcp --dport 22 --jump DROP\n": "on",
+    "iptables -A blocklist -s 198.51.100.1 -j DROP\n": "on",
+    "iptables -A OUTPUT -j DROP\niptables -A FORWARD -j REJECT\n": "off",
+    "iptables -A INPUT -j LOG\niptables -A INPUT -j ACCEPT\n": "off",
+    "iptables -A INPUT -j $TARGET\n": "unknown",
+    "iptables -t nat -A PREROUTING -p tcp -j DNAT --to 1.2.3.4\n": "off",
+    "ip6tables-restore < /etc/iptables/ip6tables.rules\n": "unknown",
+    "iptables -A INPUT" + " -m x" * 40 + " -j ACCEPT\n": "unknown",
+    "iptables -A INPUT -j $TARGET\niptables -P INPUT DROP\n": "on",
+}
+
+
+def test_boot_script_filter_reads_the_shell_text(tmp_path: Path) -> None:
+    binary = tmp_path / "firewall-script"
+    subprocess.run(
+        [
+            "gcc", *BASE_FLAGS, "-pedantic", "-fsanitize=address,undefined",
+            "-fno-sanitize-recover=all",
+            str(NATIVE / "test/firewall_script_test.c"),
+            str(NATIVE / "src/firewall_script.c"),
+            str(NATIVE / "src/firewall_live.c"),
+            "-o", str(binary),
+        ],
+        check=True, capture_output=True, text=True,
+    )
+
+    answers = {
+        script: subprocess.run(
+            [str(binary)], input=script, check=True, capture_output=True, text=True
+        ).stdout.strip()
+        for script in SCRIPT_WORDS
+    }
+
+    assert answers == SCRIPT_WORDS
 
 
 EXPECTED_LIVE = {

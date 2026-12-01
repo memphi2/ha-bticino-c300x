@@ -382,7 +382,8 @@ actions:
 
 For a notification at the apartment door, select the indoor station's
 **Floor bell** event, not an outdoor unit's **Doorbell ring event**.
-There is no call to answer or video to record for this input.
+There is no call to answer or video to record for this input, so of the ring
+blueprints only **BTicino Doorbell notification** works with it.
 
 Set **Stair light on time** under **Configure > Devices and functions > Stair
 light address** to match your installation's

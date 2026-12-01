@@ -460,7 +460,9 @@ the station's **Station ring** event instead: it fires at once with every
 ring, the unit's event as soon as the station names the caller (about 0.3 s,
 at most 1 s). The calendar reminder takes the station device. The strict
 phrase decision takes the station, which opens the door of the unit that
-called, or one outdoor unit.
+called, or one outdoor unit. The **Floor bell** event of the indoor station
+works only with the doorbell notification: it starts no call, so the phone
+alerts have nothing to answer and the ring captures nothing to record.
 
 The phone alerts need **Forwarding** on **Home Assistant** and the Home
 Assistant Companion app on the phone. **Answer** opens the dashboard with the

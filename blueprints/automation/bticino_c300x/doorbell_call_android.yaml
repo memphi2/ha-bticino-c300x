@@ -6,7 +6,7 @@ blueprint:
   input:
     doorbell_event:
       name: Doorbell
-      description: The doorbell event of the outdoor unit to react to. For the fastest reaction pick the station's ring event instead; it fires at once, without the outdoor unit's name.
+      description: The doorbell event of the outdoor unit to react to. For the fastest reaction pick the station's ring event instead; it fires at once, without the outdoor unit's name. Not the indoor station's Floor bell event; the floor bell starts no call, so there is nothing to answer.
       selector:
         entity:
           filter:

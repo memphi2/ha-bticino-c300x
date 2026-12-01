@@ -829,3 +829,30 @@ def test_doorbell_blueprint_runs_for_a_ring_not_for_a_reload(tmp_path: Path, fil
             await hass.async_stop(force=True)
 
     asyncio.run(run())
+
+
+def test_call_blueprints_say_the_floor_bell_cannot_be_used() -> None:
+    """The Floor bell starts no call: nothing to answer, nothing to record.
+
+    Home Assistant's entity filter cannot tell it from the units' doorbell
+    events (same device class), so the input says it in words.
+    """
+
+    needs_a_call = {
+        "doorbell_call_android.yaml": "nothing to answer",
+        "doorbell_call_ios.yaml": "nothing to answer",
+        "ring_capture.yaml": "nothing to record",
+        "ring_capture_wyoming.yaml": "nothing to record",
+    }
+    for directory in (BLUEPRINT_DIR, PACKAGED_BLUEPRINT_DIR):
+        for path in directory.glob("*.yaml"):
+            blueprint = yaml.load(path.read_text(encoding="utf-8"), Loader=BlueprintLoader)["blueprint"]
+            field = blueprint.get("input", {}).get("doorbell_event")
+            if field is None:
+                continue
+            text = field["description"]
+            if path.name in needs_a_call:
+                assert "Floor bell" in text and needs_a_call[path.name] in text, path
+            else:
+                assert "Floor bell" not in text, path
+    assert {path.name for path in BLUEPRINT_DIR.glob("*.yaml")} >= set(needs_a_call)

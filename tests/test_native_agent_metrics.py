@@ -201,7 +201,8 @@ def test_native_agent_self_test_keeps_device_routing_independent_from_qml_label(
         encoding="utf-8"
     )
     block = text.split(
-        "if (user_status.status_available && user_status.homeassistant_user_present)",
+        "if (user_status.status_available && user_status.supported\n"
+        "            && user_status.homeassistant_user_present)",
         maxsplit=1,
     )[1].split("if (!agent_init_script_present)", maxsplit=1)[0]
 

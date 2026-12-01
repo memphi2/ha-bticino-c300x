@@ -95,7 +95,7 @@ void c300x_wifi_request_read(void)
     pthread_mutex_unlock(&lock);
 }
 
-void c300x_wifi_request_power_save(int enabled)
+int c300x_wifi_request_power_save(int enabled)
 {
     pthread_mutex_lock(&lock);
     start_locked();
@@ -103,7 +103,9 @@ void c300x_wifi_request_power_save(int enabled)
     /* A queued check must not undo a write back to the stock setting. */
     if (enabled) want_enforce = 0;
     pthread_cond_signal(&wake);
+    int running = started;
     pthread_mutex_unlock(&lock);
+    return running;
 }
 
 int c300x_wifi_power_save_tick(const struct c300x_config *config, long long now_ms)

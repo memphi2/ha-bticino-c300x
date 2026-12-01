@@ -7,7 +7,9 @@
  *   malformed  present: station replies carry attributes with broken lengths
  *   slow       present: every request blocks the sender for 1.5 s and
  *              then for as long as the file stays, as a driver waiting on a
- *              wedged chip does inside sendmsg() */
+ *              wedged chip does inside sendmsg()
+ *   nothread   present: a thread with a 128 KiB stack, which only the
+ *              agent's Wi-Fi worker asks for, cannot be created */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -279,6 +281,14 @@ ssize_t send(int fd, const void *data, size_t len, int flags)
         while (flag("slow", 0)) usleep(50000);
     }
     return original(fd, data, len, flags);
+}
+
+int pthread_attr_setstacksize(pthread_attr_t *attr, size_t size)
+{
+    int (*original)(pthread_attr_t *, size_t) =
+        (int (*)(pthread_attr_t *, size_t))dlsym(RTLD_NEXT, "pthread_attr_setstacksize");
+    if (size == 128 * 1024 && flag("nothread", 0)) return EAGAIN;
+    return original(attr, size);
 }
 
 int close(int fd)

@@ -227,3 +227,19 @@ def test_stock_setting_drops_a_check_queued_while_the_worker_was_busy(lab):
     time.sleep(2)
     assert lab.sets() == ["0", "1"]
     assert request(lab.api, headers=AUTH)[1]["power_save"] is True
+
+
+def test_a_worker_that_cannot_start_fails_the_write_but_keeps_the_setting(lab):
+    lab.stop()
+    (lab.state / "nothread").touch()
+    lab.start()
+    status, body = request(lab.api, "POST", json.dumps({"power_save": False}), POST_HEADERS)
+    assert (status, body) == (503, {"ok": False, "error": "wifi_worker_unavailable"})
+    assert json.loads(lab.path.read_text())["wifi"] == {"powerSave": False}
+    assert "wifi: worker could not start" in lab.log.read_text()
+    assert lab.sets() == []
+
+    # The regular check starts the worker once it can and applies the setting.
+    (lab.state / "nothread").unlink()
+    assert wait_for(lambda: lab.sets() == ["0"])
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["power_save"] is False)

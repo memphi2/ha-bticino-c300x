@@ -71,7 +71,7 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch auf dem Smartphone angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Videoqualität",
-        "description": "Gespeichert → empfohlen für diese Station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nDie App nutzt ebenfalls Low. Wähle, was gespeichert wird. Starte die Station nach der Einrichtung neu, um Änderungen zu übernehmen (etwa 1 Minute).",
+        "description": "Gespeichert → empfohlen für diese Station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nDie App des Herstellers nutzt ebenfalls Low. Wähle, was gespeichert wird. Starte die Station nach der Einrichtung neu, um Änderungen zu übernehmen (etwa 1 Minute).",
         "data": {
           "use_recommended_high": "Empfohlene High-Werte speichern",
           "use_recommended_low": "Empfohlene Low-Werte speichern"
@@ -184,7 +184,7 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch auf dem Smartphone angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
@@ -855,7 +855,7 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch auf dem Smartphone angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App des Herstellers nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -1996,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
-          "device_not_registered": "Die {model} wurde noch nicht in der App angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
+          "device_not_registered": "Die {model} wurde noch nicht in der App des Herstellers angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App des Herstellers an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."

@@ -357,6 +357,10 @@ class _AgentEventRegistration:
         self._check_active()
         state = self._connection_state
         state.event_subscription_no_local_address = True
+        # No callback is in use: no certificate or reachability issue beside it.
+        state.event_subscription_callback_scheme = None
+        state.event_subscription_callback_host_type = None
+        state.event_subscription_delivery_error = None
         state.mark_event_subscription_failure(datetime.now(UTC), compact_error_text(err))
         state.authentication_failed = False
         state.mark_connected()

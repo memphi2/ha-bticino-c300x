@@ -1600,3 +1600,59 @@ def test_https_only_home_assistant_without_a_host_name_keeps_the_agent_callback(
     assert api.subscription_calls == [
         ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
     ]
+
+
+def test_missing_local_address_replaces_the_https_delivery_issues(monkeypatch) -> None:
+    from homeassistant.components import webhook
+    from homeassistant.helpers.network import NoURLAvailableError
+
+    from custom_components.bticino_c300x import repair_issues
+    from custom_components.bticino_c300x.data import C300XConnectionState
+
+    def generate(*_args: Any, **_kwargs: Any) -> str:
+        raise NoURLAvailableError
+
+    created: dict[str, Any] = {}
+    monkeypatch.setattr(webhook, "async_generate_url", generate)
+    monkeypatch.setattr(
+        repair_issues.ir, "async_create_issue", lambda **kw: created.__setitem__(kw["issue_id"], kw)
+    )
+    monkeypatch.setattr(
+        repair_issues.ir, "async_delete_issue", lambda **kw: created.pop(kw["issue_id"], None)
+    )
+    hass = _FakeHass()
+    hass.config = types.SimpleNamespace(  # type: ignore[attr-defined]
+        external_url=None, api=types.SimpleNamespace(use_ssl=True, port=8123)
+    )
+    state = C300XConnectionState()
+    state.mark_event_subscription_attempt(
+        "https://ha.old.example:8123/webhook/event-hook", 1, None  # type: ignore[arg-type]
+    )
+    state.event_subscription_delivery_error = "https_certificate_invalid"
+    entry = _FakeEntry()
+    entry.runtime_data = types.SimpleNamespace(  # type: ignore[attr-defined]
+        connection_state=state, capabilities={"https_callbacks": True},
+    )
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass, entry, _TlsApi([]),  # type: ignore[arg-type]
+            _https_capabilities(configured=True, active=True), state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+    for sync in (
+        repair_issues._sync_callback_certificate_issue,
+        repair_issues._sync_callback_unreachable_issue,
+        repair_issues._sync_callback_address_issue,
+    ):
+        sync(hass, entry)  # type: ignore[arg-type]
+
+    assert state.event_subscription_callback_scheme is None
+    assert state.event_subscription_delivery_error is None
+    issues = {issue_id.removesuffix("_entry-1") for issue_id in created}
+    assert "callback_address_unavailable" in issues
+    assert "callback_certificate_untrusted" not in issues
+    assert "callback_https_unreachable" not in issues

@@ -29,6 +29,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     ok = available && c300x_media_unit_claim(v->target);
     if (ok) {
         b->scoped_owner = v->owner;
+        c300x_audio_out_reset(&b->scoped_audio_out);
         b->scoped_snapshot_generation = v->generation;
         strcpy(b->scoped_snapshot_path, v->path);
         snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);

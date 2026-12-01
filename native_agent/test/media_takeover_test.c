@@ -12,6 +12,10 @@
 #undef _POSIX_C_SOURCE
 #include "../src/media_bridge.c"
 
+static uint32_t load_be32(const unsigned char *in) {
+    return (uint32_t)in[0] << 24 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 8 | in[3];
+}
+
 #define FRAME_US 66667
 #define IDR_EVERY 15
 #define IDR_PARTS 60

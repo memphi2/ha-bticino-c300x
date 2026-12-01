@@ -918,3 +918,16 @@ def test_a_refused_call_routing_is_described_by_what_is_proven(page):
     assert "foreign_active_route" in text and "unsupported_active_route" in text
     assert "not routed" not in text
     assert text.count("can no longer manage the call routing or check that ring calls reach Home Assistant") == 2
+
+
+def test_the_developer_pages_name_the_refusal_the_agent_reports():
+    """A regular route.conf is foreign_active_route (device_user.c), not unsupported_active_route."""
+
+    test = flat((DOCS / "dev/c100x-device-test.md").read_text(encoding="utf-8"))
+    assert "regular file (another tool replaced the link, for example Companion) is refused with `foreign_active_route`" in test
+    assert "or a route that cannot be read, with `unsupported_active_route`" in test
+    details = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
+    assert "a regular file, for example one BTicino Companion wrote (`foreign_active_route`)" in details
+    # The field report's station has a regular route.conf.
+    report = flat((DOCS / "dev/c100x-field-report.md").read_text(encoding="utf-8"))
+    assert "The expected self-test result is `foreign_active_route`" in report

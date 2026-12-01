@@ -273,25 +273,38 @@ def _is_outdated(value: datetime | None, other: datetime | None) -> bool:
 
 
 @callback
-def note_station_call_state(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+def note_station_call_state(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+    *,
+    from_event: bool = True,
+) -> None:
     """Follow the station's call state after the registry stored it.
 
-    The start of a call bounds which snapshot may speak for it; its end is
-    when the snapshot goes stale, so it is read again once.
+    Every place that stores the state calls this: the event, the calls
+    resync and an agent restart (state unknown). The start of a call bounds
+    which snapshot may speak for it; its end is when the snapshot goes
+    stale, so it is read again once. A resync finds the idle state on every
+    renewal, so only one that ends a call seen here reads again.
     """
 
     runtime_data = getattr(entry, "runtime_data", None)
     registry = getattr(runtime_data, "calls", None)
     station = registry.station_state if isinstance(registry, C300XCallRegistry) else None
     state = getattr(runtime_data, "diagnostics", None)
-    if station is None or not isinstance(state, C300XRuntimeDiagnostics):
+    if not isinstance(state, C300XRuntimeDiagnostics):
+        return
+    if station is None:
+        state.station_call_since = None
         return
     if station.code != 0:
         if state.station_call_since is None:
             state.station_call_since = datetime.now(UTC)
         return
+    in_call = state.station_call_since is not None
     state.station_call_since = None
-    schedule_agent_diagnostics_refresh(hass, entry)
+    if from_event or in_call:
+        schedule_agent_diagnostics_refresh(hass, entry)
 
 
 @callback

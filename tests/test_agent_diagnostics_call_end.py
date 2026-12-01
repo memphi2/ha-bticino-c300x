@@ -25,6 +25,7 @@ from custom_components.bticino_c300x.agent_diagnostics import (
     async_refresh_agent_diagnostics,
     publish_agent_media_facts,
 )
+from custom_components.bticino_c300x.api_errors import C300XAgentApiError
 from custom_components.bticino_c300x.const import SIGNAL_AGENT_DIAGNOSTICS_CHANGED
 from custom_components.bticino_c300x.data import (
     BticinoC300XRuntimeData,
@@ -68,6 +69,15 @@ class _Api:
         if self.queued:
             return dict(self.queued.pop(0))
         return dict(self.payload)
+
+    # The calls resync: what the agent reports as the station's call state.
+    station: dict[str, Any] = {"code": 0, "state": "idle"}
+
+    async def async_calls(self) -> Any:
+        return normalize_calls({"calls": [], "station_state": self.station})
+
+    async def async_outdoor_units(self) -> Any:
+        raise C300XAgentApiError("not part of this test")
 
 
 class _Harness:
@@ -268,5 +278,64 @@ def test_a_new_call_stops_the_teardown_reads(
 
         # The read after the end, none for the teardown of a ringing station.
         assert harness.api.reads == 2
+
+    _run(tmp_path, test)
+
+
+async def _snapshot_between_calls_then_ring(harness: _Harness) -> None:
+    """A unit-view snapshot from before the next call, then that call rings."""
+
+    await harness.unit_view_snapshot_after_idle_facts()
+    harness.diagnostics.agent_diagnostics_updated_at = datetime.now(UTC) - timedelta(seconds=10)
+    harness.station(2, "ringing")
+    publish_agent_media_facts(harness.hass, harness.entry, _IDLE_BRIDGE)
+    await harness.settle()
+
+
+def test_a_call_end_seen_by_the_resync_starts_the_next_call_afresh(tmp_path: Path) -> None:
+    async def test(harness: _Harness) -> None:
+        harness.station(3, "viewing")
+        harness.diagnostics.station_call_since = datetime.now(UTC) - timedelta(seconds=60)
+        # The idle callback was lost; the resync finds the station idle.
+        await call_sync.async_refresh_calls(harness.hass, harness.entry)
+        await harness.settle()
+
+        assert harness.diagnostics.station_call_since is None
+        assert harness.api.reads == 1
+
+        await _snapshot_between_calls_then_ring(harness)
+        assert harness.written == ["idle"]
+
+    _run(tmp_path, test)
+
+
+def test_an_agent_restart_forgets_the_start_of_the_call(tmp_path: Path) -> None:
+    async def test(harness: _Harness) -> None:
+        harness.station(6, "conversation")
+        harness.diagnostics.station_call_since = datetime.now(UTC) - timedelta(seconds=60)
+        harness.api.station = {"code": 2, "state": "ringing"}
+        call_sync.async_apply_call_event(harness.hass, harness.entry, "agent_restarted", {})
+
+        assert harness.diagnostics.station_call_since is None
+
+        await harness.settle()
+        harness.api.station = {"code": 0, "state": "idle"}
+        await _snapshot_between_calls_then_ring(harness)
+        assert harness.written == ["idle"]
+
+    _run(tmp_path, test)
+
+
+def test_the_resync_marks_a_call_it_finds_and_reads_nothing_while_idle(tmp_path: Path) -> None:
+    async def test(harness: _Harness) -> None:
+        await call_sync.async_refresh_calls(harness.hass, harness.entry)
+        await harness.settle()
+        # Every renewal resyncs: an idle station that was idle reads nothing.
+        assert harness.api.reads == 0
+
+        harness.api.station = {"code": 6, "state": "conversation"}
+        await call_sync.async_refresh_calls(harness.hass, harness.entry)
+
+        assert harness.diagnostics.station_call_since is not None
 
     _run(tmp_path, test)

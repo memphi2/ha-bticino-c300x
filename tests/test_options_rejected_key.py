@@ -74,16 +74,43 @@ STEPS = {
 }
 
 
-def _run(step: str, error: Exception, key_check_rejects: bool) -> tuple[dict[str, Any], list[Any]]:
+CALLS = ("async_audio_codec_status", "async_apply_audio_codec", "async_restore_audio_codec",
+         "async_camera_quality", "async_sip_video_high")
+
+
+def _unload_on_failure(entry: Any) -> None:
+    """The entry is unloaded while the failing request runs."""
+
+    api = entry.runtime_data.api
+    for name in CALLS:
+        call = getattr(api, name, None)
+        if call is None:
+            continue
+
+        async def failing(*args: Any, _call: Any = call, **kwargs: Any) -> Any:
+            try:
+                return await _call(*args, **kwargs)
+            except C300XAgentApiAuthError:
+                del entry.runtime_data
+                raise
+
+        setattr(api, name, failing)
+
+
+def _run(step: str, error: Exception, key_check_rejects: bool, *,
+         unload: bool = False) -> tuple[dict[str, Any], list[Any]]:
     build, on_write, _ = STEPS[step]
     entry, open_step, user_input = build(error, on_write=on_write)
+    if unload:
+        _unload_on_failure(entry)
 
     async def check_key() -> dict[str, Any]:
         if key_check_rejects:
             raise C300XAgentApiAuthError(maintenance=True)
         return {"ok": True}
 
-    entry.runtime_data.api.async_validate_maintenance_auth = check_key
+    api = entry.runtime_data.api
+    api.async_validate_maintenance_auth = check_key
     reauths: list[Any] = []
     entry.async_start_reauth = lambda hass, data=None: reauths.append(data)
     return asyncio.run(open_step(user_input)), reauths
@@ -109,4 +136,11 @@ def test_maintenance_that_is_not_permitted_keeps_the_steps_own_text(step) -> Non
 def test_a_rejected_access_key_is_named(step) -> None:
     form, reauths = _run(step, C300XAgentApiAuthError(), key_check_rejects=True)
     assert form["errors"] == {"base": "access_key_rejected"}
+    assert reauths == []
+
+
+@pytest.mark.parametrize("step", list(STEPS))
+def test_an_entry_unloaded_meanwhile_keeps_the_steps_own_text(step) -> None:
+    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True, unload=True)
+    assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []

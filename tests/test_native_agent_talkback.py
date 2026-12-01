@@ -380,8 +380,8 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert "MEDIA_VIDEO_RTCP_PORT 28773" in media_bridge
     assert "generate_sdes_key(audio_key_raw" in setup_body
     assert "memcpy(bridge->ondemand_audio_srtp_key, audio_key_raw" in setup_body
-    assert "c300x_device_media_takeover(bridge->config, wait_for_ondemand_video, &video_wait)" in media_bridge
-    assert "c300x_device_media_start(bridge->config)" in media_bridge
+    assert "c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)" in media_bridge
+    assert "c300x_device_media_start(bridge->config, quality)" in media_bridge
     assert '"*7*300#127#0#0#1#%d#%d*##"' in device_media
     takeover_body = device_media[
         device_media.index("bool c300x_device_media_takeover") :
@@ -503,9 +503,9 @@ def test_native_agent_device_media_stop_removes_only_owned_udp_clients() -> None
         device_media.index("bool c300x_device_media_takeover")
     ]
 
-    assert "void c300x_device_media_stop(const struct c300x_config *config);" in header
+    assert "void c300x_device_media_stop(const struct c300x_config *config, int quality);" in header
     assert '"*7*0*##"' not in stop_body
     assert stop_body.count('"*7*301#127#0#0#1#%d#') == 2
     assert "audio_rtp_port(config)" in stop_body
     assert "video_rtp_port(config)" in stop_body
-    assert "c300x_device_media_stop(g_bridge.config);" in media_bridge
+    assert "c300x_device_media_stop(g_bridge.config, media_quality);" in media_bridge

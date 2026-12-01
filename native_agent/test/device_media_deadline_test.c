@@ -168,7 +168,7 @@ static void takeover(void) {
     static const char audio[] = "*7*300#127#0#0#1#5000#2*##";
     struct c300x_config config = {0};
     config.video_rtp_port_start = 5000;
-    bool started = c300x_device_media_takeover(&config, fake_wait, &waits);
+    bool started = c300x_device_media_takeover(&config, 1, fake_wait, &waits);
     assert(opened == command_count && closed == opened);
     for (int index = 0; index < command_count - 1; index++) assert(strcmp(commands[index], video) == 0);
     switch (scenario) {
@@ -200,7 +200,7 @@ static void takeover(void) {
     default:
         assert(!"unknown takeover scenario");
     }
-    assert(c300x_device_media_takeover(&config, NULL, &waits) == false);
+    assert(c300x_device_media_takeover(&config, 1, NULL, &waits) == false);
 }
 
 int main(int argc, char **argv) {
@@ -225,9 +225,8 @@ int main(int argc, char **argv) {
     }
     struct c300x_config config = {0};
     config.video_rtp_port_start = 5000;
-    config.video_av_high_resolution = 1;
-    assert(c300x_device_media_start(&config));
-    c300x_device_media_stop(&config);
+    assert(c300x_device_media_start(&config, 0));
+    c300x_device_media_stop(&config, 0);
     assert(command_count == 4 && opened == 4 && closed == 4);
     assert(strcmp(commands[0], "*7*300#127#0#0#1#5002#0*##") == 0);
     assert(strcmp(commands[1], "*7*300#127#0#0#1#5000#2*##") == 0);
@@ -236,9 +235,8 @@ int main(int argc, char **argv) {
     assert(elapsed == 4 * 300 + 300);
     /* C300X 3.0.x and C100X: the low stream (#1) is the one bt_av_media sends on. */
     command_count = 0;
-    config.video_av_high_resolution = 0;
-    assert(c300x_device_media_start(&config));
-    c300x_device_media_stop(&config);
+    assert(c300x_device_media_start(&config, 1));
+    c300x_device_media_stop(&config, 1);
     assert(strcmp(commands[0], "*7*300#127#0#0#1#5002#1*##") == 0);
     assert(strcmp(commands[3], "*7*301#127#0#0#1#5002#1*##") == 0);
     return 0;

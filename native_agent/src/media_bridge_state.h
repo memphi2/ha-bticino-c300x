@@ -78,6 +78,8 @@ typedef struct {
     bool media_starting;
     /* The on-demand relay has read the station's first video packet. */
     bool ondemand_video_seen;
+    /* The station branch the on-demand view took over; renew and stop use it. */
+    int ondemand_quality;
     bool stop_in_progress;
     unsigned long media_generation;
     unsigned long scoped_owner;

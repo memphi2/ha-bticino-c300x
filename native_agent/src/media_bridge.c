@@ -2527,8 +2527,9 @@ static void *sip_monitor_thread(void *arg) {
         if (now >= next_device_media_renew) {
             pthread_mutex_lock(&bridge->mutex);
             bool renew = bridge->media_active && !bridge->sip_stop && !bridge->scoped_owner;
+            int quality = bridge->ondemand_quality;
             pthread_mutex_unlock(&bridge->mutex);
-            if (renew) (void)c300x_device_media_start(bridge->config);
+            if (renew) (void)c300x_device_media_start(bridge->config, quality);
             next_device_media_renew = now + ((long long)MEDIA_RENEW_SECONDS * 1000LL);
         }
         int n = read_message_poll(fd, message, sizeof(message), 1);
@@ -4895,8 +4896,10 @@ static bool start_media_session(media_bridge_t *bridge) {
     /* The station streams from the first media command on: read it from then
      * on, so the cache holds the whole first IDR, the takeover sees the stream
      * arrive and nothing piles up in the socket. */
+    int quality = c300x_local_high_camera_quality(bridge->config);
     pthread_mutex_lock(&bridge->mutex);
     bridge->ondemand_video_seen = false;
+    bridge->ondemand_quality = quality;
     bridge->relay_started = pthread_create(&bridge->relay_thread, NULL, rtp_relay_thread, bridge) == 0;
     bool started = bridge->relay_started;
     pthread_mutex_unlock(&bridge->mutex);
@@ -4905,7 +4908,7 @@ static bool start_media_session(media_bridge_t *bridge) {
         goto failed;
     }
     ondemand_video_wait_t video_wait = {bridge, generation};
-    if (!c300x_device_media_takeover(bridge->config, wait_for_ondemand_video, &video_wait)) {
+    if (!c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)) {
         if (!media_start_cancelled(bridge, generation)) {
             c300x_video_bridge_set_error(bridge->video, "media_takeover_failed");
         }
@@ -4915,7 +4918,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->media_generation != generation) {
         pthread_mutex_unlock(&bridge->mutex);
-        c300x_device_media_stop(bridge->config);
+        c300x_device_media_stop(bridge->config, quality);
         goto failed;
     }
     bridge->media_active = true;
@@ -5028,6 +5031,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     /* A start that fails or is cancelled during the takeover stops the
      * device media itself, or never had it. */
     send_media_stop = !g_bridge.scoped_owner && (g_bridge.media_active || (g_bridge.relay_started && !g_bridge.media_starting));
+    int media_quality = g_bridge.ondemand_quality;
     relay_started = g_bridge.relay_started;
     sip_monitor_started = g_bridge.sip_monitor_joinable;
     ondemand_media_started = g_bridge.ondemand_media_joinable;
@@ -5088,7 +5092,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
         close(sip_fd);
     }
     if (send_media_stop) {
-        c300x_device_media_stop(g_bridge.config);
+        c300x_device_media_stop(g_bridge.config, media_quality);
     }
 
     pthread_mutex_lock(&g_bridge.mutex);

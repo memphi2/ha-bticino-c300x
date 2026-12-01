@@ -40,9 +40,24 @@ int __wrap_c300x_device_user_media_identity(const char *hint, struct c300x_devic
     snprintf(identity->to_aor, sizeof(identity->to_aor), "c300x@test.local");
     return 1;
 }
-bool __wrap_c300x_device_media_takeover(const struct c300x_config *config, c300x_device_media_video_wait_fn wait, void *context) { (void)config; (void)wait; (void)context; return true; }
-bool __wrap_c300x_device_media_start(const struct c300x_config *config) { (void)config; return true; }
-void __wrap_c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
+/* The station branch each media command of the station-camera view used. */
+static atomic_int takeover_quality = -1, renew_quality = -1, stop_quality = -1, renewals, media_stops;
+bool __wrap_c300x_device_media_takeover(const struct c300x_config *config, int quality, c300x_device_media_video_wait_fn wait, void *context) {
+    (void)config; (void)wait; (void)context;
+    atomic_store(&takeover_quality, quality);
+    return true;
+}
+bool __wrap_c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)config;
+    atomic_store(&renew_quality, quality);
+    atomic_fetch_add(&renewals, 1);
+    return true;
+}
+void __wrap_c300x_device_media_stop(const struct c300x_config *config, int quality) {
+    (void)config;
+    atomic_store(&stop_quality, quality);
+    atomic_fetch_add(&media_stops, 1);
+}
 int __wrap_c300x_audio_codec_device_is_pcmu(void) { return 1; }
 
 static atomic_llong clock_offset;
@@ -1149,6 +1164,29 @@ static void lifecycle_ondemand_view(void) {
     assert(strstr(data, id) && strstr(data, "\"kind\":\"view\",\"reason\":\"media_closed\""));
     close(fd);
     assert_current("");
+}
+
+/* Live view changed from High to Low while the station camera is open: the
+ * 20 s renew and the stop keep the branch the view started on, so the
+ * station never streams both branches to one port or keeps the old one. */
+static void live_quality_kept(void) {
+    char data[4096];
+    atomic_store(&station_busy, 0);
+    assert(c300x_video_activate(runtime->video, 1, NULL));
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 200);
+    bus("*8*1#5#4#20*11##");
+    wait_event("call.view_started", 1, data, sizeof(data));
+    assert(atomic_load(&takeover_quality) == 0);
+    __atomic_store_n(&runtime->config->video_av_high_resolution, 0, __ATOMIC_RELAXED);
+    atomic_store(&clock_offset, 21000);
+    for (int i = 0; i < 300 && atomic_load(&renewals) == 0; ++i) usleep(10000);
+    assert(atomic_load(&renewals) > 0 && atomic_load(&renew_quality) == 0);
+    c300x_video_stop(runtime->video);
+    wait_byes(1);
+    for (int i = 0; i < 300 && atomic_load(&media_stops) == 0; ++i) usleep(10000);
+    assert(atomic_load(&media_stops) == 1 && atomic_load(&stop_quality) == 0);
+    close(fd);
 }
 
 /* A ring with no RTSP client on the ring preview. */
@@ -2767,9 +2805,9 @@ int main(int argc, char **argv) {
     config.video_enabled = 1;
     /* The identity is a 1.7.19 station, whose views default to High; only the
      * High cases keep their view on High. */
-    config.video_av_high_resolution = !strcmp(argv[1], "sip_high_outdoor");
+    config.video_av_high_resolution = !strcmp(argv[1], "sip_high_outdoor") || !strcmp(argv[1], "live_quality_kept");
     config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring");
-    if (!strncmp(argv[1], "sip_high_", 9)) strcpy(config.device_firmware, "1.7.19");
+    if (!strncmp(argv[1], "sip_high_", 9) || !strcmp(argv[1], "live_quality_kept")) strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strncmp(argv[1], "sip_high_", 9))
@@ -2850,6 +2888,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "lifecycle_station_answer_station_hangup") == 0) lifecycle_station_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ha_answer_station_hangup") == 0) lifecycle_ha_answer_station_hangup();
     else if (strcmp(argv[1], "lifecycle_ondemand_view") == 0) lifecycle_ondemand_view();
+    else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();

@@ -24,6 +24,10 @@ bool c300x_local_high_enabled(const struct c300x_config *c, enum c300x_local_hig
     return __atomic_load_n(high, __ATOMIC_RELAXED) && c300x_local_high_supported(c);
 }
 
+int c300x_local_high_camera_quality(const struct c300x_config *c) {
+    return __atomic_load_n(&c->video_av_high_resolution, __ATOMIC_RELAXED) ? 0 : 1;
+}
+
 static void *attach_high(void *arg) {
     struct c300x_local_high *h = arg;
     atomic_store(&h->reply, c300x_device_media_local_high(h->port, true) ? 1 : -1);

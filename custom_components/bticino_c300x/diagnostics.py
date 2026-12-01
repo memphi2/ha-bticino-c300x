@@ -916,6 +916,12 @@ def _safe_system_metrics(runtime: Any | None) -> dict[str, Any] | None:
             "memory_usage_percent",
             "temperature_c",
             "temperature_source",
+            "wifi_connected",
+            "wifi_power_save",
+            "wifi_signal_dbm",
+            "wifi_tx_bitrate_mbps",
+            "wifi_rx_bitrate_mbps",
+            "wifi_frequency_mhz",
         )
     }
 

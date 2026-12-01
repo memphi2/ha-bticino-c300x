@@ -1643,6 +1643,19 @@
       "device_temperature": {
         "name": "Gerätetemperatur"
       },
+      "wifi_signal": {
+        "name": "WLAN-Signal"
+      },
+      "wifi_link_rate": {
+        "name": "WLAN-Verbindungsrate"
+      },
+      "wifi_power_save_state": {
+        "name": "WLAN-Energiesparen (Zustand)",
+        "state": {
+          "on": "Ein",
+          "off": "Aus"
+        }
+      },
       "voicemail_messages": {
         "name": "Video-Nachrichten"
       },
@@ -1682,6 +1695,9 @@
       },
       "touch_tone": {
         "name": "Tastenton"
+      },
+      "wifi_power_save": {
+        "name": "WLAN-Energiesparen"
       },
       "ringer_mute": {
         "name": "Klingel stummschalten"

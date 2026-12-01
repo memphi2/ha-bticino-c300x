@@ -214,6 +214,42 @@ def normalize_activations(data: Any) -> dict[str, Any]:
     }
 
 
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def wifi_facts(data: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+    """The Wi-Fi link facts; anything unexpected reads as unknown."""
+
+    def flag(key: str) -> bool | None:
+        value = data.get(prefix + key)
+        return value if isinstance(value, bool) else None
+
+    signal = _number(data.get(prefix + "signal_dbm"))
+    frequency = _number(data.get(prefix + "frequency_mhz"))
+    return {
+        prefix + "connected": flag("connected"),
+        prefix + "power_save": flag("power_save"),
+        prefix + "signal_dbm": int(signal) if signal is not None else None,
+        prefix + "tx_bitrate_mbps": _number(data.get(prefix + "tx_bitrate_mbps")),
+        prefix + "rx_bitrate_mbps": _number(data.get(prefix + "rx_bitrate_mbps")),
+        prefix + "frequency_mhz": int(frequency) if frequency is not None else None,
+    }
+
+
+def normalize_wifi(data: Any) -> dict[str, Any]:
+    """Normalize ``GET`` and ``POST /api/v1/wifi``."""
+
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        raise C300XAgentApiResponseError("Invalid Wi-Fi response")
+    setting = data.get("power_save_setting")
+    if not isinstance(setting, bool):
+        raise C300XAgentApiResponseError("Missing Wi-Fi power save setting")
+    return {"power_save_setting": setting, **wifi_facts(data)}
+
+
 def normalize_system_metrics(data: Any) -> dict[str, Any]:
     """Normalize device-agent system metric responses."""
 
@@ -234,6 +270,7 @@ def normalize_system_metrics(data: Any) -> dict[str, Any]:
         "memory_usage_percent": _optional_float(data.get("memory_usage_percent")),
         "temperature_c": _optional_float(data.get("temperature_c")),
         "temperature_source": data.get("temperature_source"),
+        **wifi_facts(data, "wifi_"),
         "raw": data,
     }
     metadata_keys = (

@@ -24,6 +24,7 @@ Everything here is **in test** in
 | Camera quality | Low stream only | [below](#picture) |
 | Door level, fine adjustment | Yes, in software | [below](#sound) |
 | Ringer volume | After the display activation | [Sound](#sound) |
+| Wi-Fi sensors, Wi-Fi power save | In test | [Wi-Fi](../classe-300x/2-use.md#wi-fi) |
 | Ringer mute, touch tone | After the display activation | [3. Station display](3-display.md) |
 | Display pages and display notices | After the display activation | [3. Station display](3-display.md) |
 | Blueprints | Yes, except speech | [Blueprints](../classe-300x/2-use.md#blueprints) |

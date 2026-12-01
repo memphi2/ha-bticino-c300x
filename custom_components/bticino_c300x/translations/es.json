@@ -1643,6 +1643,19 @@
       "device_temperature": {
         "name": "Temperatura del dispositivo"
       },
+      "wifi_signal": {
+        "name": "Señal Wi-Fi"
+      },
+      "wifi_link_rate": {
+        "name": "Velocidad del enlace Wi-Fi"
+      },
+      "wifi_power_save_state": {
+        "name": "Ahorro de energía Wi-Fi (estado)",
+        "state": {
+          "on": "Activado",
+          "off": "Desactivado"
+        }
+      },
       "voicemail_messages": {
         "name": "Mensajes de vídeo"
       },
@@ -1682,6 +1695,9 @@
       },
       "touch_tone": {
         "name": "Tono de teclas"
+      },
+      "wifi_power_save": {
+        "name": "Ahorro de energía Wi-Fi"
       },
       "ringer_mute": {
         "name": "Silenciar timbre"

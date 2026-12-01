@@ -76,7 +76,8 @@ int main(void)
     binary = tmp_path / "metrics_cpu"
     subprocess.run(
         ["gcc", "-D_GNU_SOURCE", "-std=c11", "-Wall", "-Wextra", "-Werror",
-         "-I", str(src), str(source), str(src / "string_util.c"), "-o", str(binary)],
+         "-I", str(src), str(source), str(src / "string_util.c"), str(src / "wifi_nl80211.c"),
+         "-o", str(binary)],
         check=True,
     )
     subprocess.run([str(binary)], check=True)

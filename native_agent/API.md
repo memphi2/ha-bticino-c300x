@@ -213,6 +213,8 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/smartphone-forwarding` | API | Changes forwarding mode. |
 | `GET` | `/api/v1/ringer` | API | Reads ringer mute and volume state. |
 | `POST` | `/api/v1/ringer` | API | Changes ringer mute state or volume. |
+| `GET` | `/api/v1/wifi` | API | Reads the Wi-Fi link and the power save setting. |
+| `POST` | `/api/v1/wifi` | API | Saves and applies the Wi-Fi power save setting. |
 | `GET` | `/api/v1/announcements` | API | Reads whether a sound is playing and how the last one ended. |
 | `POST` | `/api/v1/announcements/audio` | API | Writes one piece of the sound file to play. |
 | `POST` | `/api/v1/announcements/actions/play` | API | Plays the sound file over the device speaker. |
@@ -376,6 +378,8 @@ Important top-level fields:
   [C100X display activation](#c100x-display-activation)).
   `maintenance.gui_reload` is not offered on the C100X, whose display program
   the agent does not restart.
+  `wifi` is `{"supported":true,"power_save":true}` on every station: the
+  Wi-Fi facts in the system metrics and [`/api/v1/wifi`](#get-apiv1wifi).
 
 ### `GET /api/v1/state`
 
@@ -438,6 +442,13 @@ deliveries remain pending until a subsequent regular sample is acknowledged;
 only the newest snapshot is sent. Home Assistant rejects out-of-order snapshots
 and expires the cache after the heartbeat plus two sample intervals. No periodic
 Home Assistant polling is required.
+
+Each sample also reads the Wi-Fi link through nl80211 (a few netlink messages,
+no program start): `wifi_connected`, `wifi_power_save`, `wifi_signal_dbm`,
+`wifi_tx_bitrate_mbps`, `wifi_rx_bitrate_mbps` and `wifi_frequency_mhz`, with
+the meaning given at [`GET /api/v1/wifi`](#get-apiv1wifi). A change of
+`wifi_connected` or `wifi_power_save` triggers a push at that sample; signal and
+bit rates ride along with the next push.
 
 ## Self-Test
 
@@ -873,6 +884,51 @@ on the `0..10` scale. The firmware treats `0` as muted. OpenWebNet `41` stores
 the same UI value in tens, so the agent maps raw code `20` to API/UI volume
 `2`, raw code `10` to API/UI volume `1`, and raw code `0` to API/UI volume
 `0`.
+
+### `GET /api/v1/wifi`
+
+Authentication: normal API token.
+
+Side effects: none. Reads the client interface (station mode), its access
+point's station entry and the power save state through the kernel's nl80211
+netlink family.
+
+```json
+{"ok":true,"power_save_setting":true,"connected":true,"power_save":true,
+ "signal_dbm":-61,"tx_bitrate_mbps":86.6,"rx_bitrate_mbps":65.0,"frequency_mhz":2437}
+```
+
+- `power_save_setting`: the saved setting, `true` = stock (the kernel's power
+  save is left alone), `false` = the agent keeps power save off.
+- `connected`: an access point is associated.
+- `power_save`: the kernel's current state for the interface.
+- `signal_dbm`: the averaged signal where the driver gives one, else the last
+  one; `tx_bitrate_mbps` and `rx_bitrate_mbps`: the last link rates;
+  `frequency_mhz`: the channel's centre frequency.
+
+A value the kernel does not give, or every value when the interface cannot be
+read, is `null`. Network names, addresses and interface names are never read
+into the agent.
+
+### `POST /api/v1/wifi`
+
+Authentication: normal API token.
+
+Body: `{"power_save": false}` or `{"power_save": true}`.
+
+Saves `wifi.powerSave` in the agent config and applies it at once. With
+`false` the agent turns power save off now, at every start, and again whenever
+its check (at the system metrics sample interval, also when metrics are
+disabled) finds it on, for example after the driver was loaded again. With
+`true` it turns power save on once and then leaves the kernel alone; an agent
+start with this setting writes nothing. Nothing is written to the station's
+own network configuration. The answer is the same object as `GET`; a write the
+kernel did not take shows in `power_save` and is retried by the check while
+the setting is `false`.
+
+Errors: `400 invalid_power_save` (missing or not a boolean),
+`409 device_model_incompatible` (`device.model_check` is `mismatch`),
+`500 config_save_failed`, `405 method_not_allowed`.
 
 ### Announcements
 

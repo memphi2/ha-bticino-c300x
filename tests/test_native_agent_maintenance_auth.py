@@ -90,6 +90,15 @@ def test_setup_page_marks_save_as_bootstrap_completion() -> None:
     assert "if(d.maintenance_token!==undefined)" not in page_body
 
 
+def test_the_setup_page_leaves_the_stair_light_address_to_home_assistant() -> None:
+    # Home Assistant sets it from its entry: a value typed here would not
+    # last, and an empty or failed load would clear it on save.
+    page_body = (ROOT / "native_agent" / "src" / "http_setup_page.c").read_text(encoding="utf-8")
+    assert "stairLightDefaultAddress" not in page_body
+    assert "stair_light_default_address" not in page_body
+    assert "Stair light</label>" not in page_body
+
+
 def test_setup_page_is_only_served_during_no_auth_bootstrap() -> None:
     text = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
     route_body = text.split(

@@ -104,6 +104,8 @@ This allows first setup through `/setup` or Home Assistant. Once tokens are
 configured, setup completion closes `api.noAuth` and noAuth maintenance access.
 The setup page never returns token values; it only reports configured flags and
 non-secret fingerprints.
+It has no stair light address: Home Assistant owns it (see
+[`POST /api/v1/maintenance/auth`](#post-apiv1maintenanceauth)).
 
 ## Common Response Rules
 

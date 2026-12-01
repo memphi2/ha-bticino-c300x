@@ -1142,7 +1142,10 @@ async def _async_configure_display_bridge(
 ) -> None:
     """Register the HA display-bridge webhook with the running device agent."""
 
-    from .callback_url import async_generate_agent_callback_url
+    from .callback_url import (
+        NoLocalCallbackAddressError,
+        async_generate_agent_callback_url,
+    )
 
     runtime_data = entry.runtime_data
     resources = getattr(runtime_data, "resources", None)
@@ -1166,15 +1169,24 @@ async def _async_configure_display_bridge(
         return
     if resources is not None:
         resources.display_bridge_registration_pending = True
-    webhook_url = (
-        await async_generate_agent_callback_url(
-            hass,
-            entry,
-            entry.data[CONF_WEBHOOK_ID],
+    try:
+        webhook_url = (
+            await async_generate_agent_callback_url(
+                hass,
+                entry,
+                entry.data[CONF_WEBHOOK_ID],
+            )
+            if enabled
+            else ""
         )
-        if enabled
-        else ""
-    )
+    except NoLocalCallbackAddressError as err:
+        # The event registration raises the Repairs issue and registers the
+        # bridge once an address exists; the startup steps after this go on.
+        check_active()
+        runtime_data.diagnostics.display_bridge_diagnostics.mark_failure(
+            compact_error_text(err), datetime.now(UTC)
+        )
+        return
     shared_secret = entry.data.get(CONF_SHARED_SECRET, "") if enabled else ""
     check_active()
     runtime_data.display_image_base_url = image_tile_base_url(webhook_url)

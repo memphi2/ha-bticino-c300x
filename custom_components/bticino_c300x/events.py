@@ -246,10 +246,9 @@ class _AgentEventRegistration:
                 self._entry,
                 self._entry.data[CONF_EVENT_WEBHOOK_ID],
             )
-        except NoLocalCallbackAddressError:
-            # The agent keeps its callback; the Repairs issue says what to set.
-            self._connection_state.event_subscription_no_local_address = True
-            raise
+        except NoLocalCallbackAddressError as err:
+            await self._handle_no_local_address(err)
+            return
         self._connection_state.event_subscription_no_local_address = False
         self._check_active()
         token = self._entry.data[CONF_EVENT_WEBHOOK_TOKEN]
@@ -345,6 +344,26 @@ class _AgentEventRegistration:
         except Exception as err:  # noqa: BLE001 - the call mirror is not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration call sync failed: %s", compact_error_text(err))
+
+    async def _handle_no_local_address(self, err: NoLocalCallbackAddressError) -> None:
+        """Event delivery alone fails: the agent keeps its callback and stays available.
+
+        The subscription list only proves the agent answers; its errors take the
+        normal failure path. The renewal cadence retries the address.
+        """
+
+        self._registration_stage = "event_subscription_list"
+        await self._api.async_list_event_subscriptions()
+        self._check_active()
+        state = self._connection_state
+        state.event_subscription_no_local_address = True
+        state.mark_event_subscription_failure(datetime.now(UTC), compact_error_text(err))
+        state.authentication_failed = False
+        state.mark_connected()
+        self._retry_delay_seconds = _REGISTRATION_RETRY_SECONDS
+        _LOGGER.debug("C300X event registration has no local address: %s", err)
+        self._send_connection_state_changed()
+        self._schedule_renewal()
 
     async def _handle_runtime_registration_created(self) -> None:
         """Refresh runtime-only agent features after a new agent subscription."""

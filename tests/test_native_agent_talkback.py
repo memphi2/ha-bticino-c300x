@@ -443,7 +443,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "bridge->ondemand_audio_srtp_in_key" in send_sip_setup_body
     assert "bridge->ondemand_video_srtp_in_key" in send_sip_setup_body
     assert "media_srtp_init_inbound(&srtp, audio_in_key, video_in_key)" in ondemand_media_body
-    assert "if (!owner) bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    # Only the station path's view or an outdoor unit's current fixed view takes the talk queue.
+    assert "if (scoped_talk_locked(bridge, owner, generation)) bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    assert "bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)" in ondemand_media_body
     assert 'c300x_video_bridge_set_error(bridge->video, "ondemand_media_no_fds")' in ondemand_media_body
     assert ondemand_media_body.index("if (max_fd < 0)") < ondemand_media_body.index(
         "select(max_fd + 1"

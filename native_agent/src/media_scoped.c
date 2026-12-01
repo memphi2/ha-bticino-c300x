@@ -40,6 +40,11 @@ int c300x_scoped_ports(int *rtp, int *rtcp)
     return 0;
 }
 
+int c300x_scoped_talk_path(const char *path)
+{
+    return path && !strncmp(path, UNITS, sizeof(UNITS)-1);
+}
+
 int c300x_scoped_invite_reply(const char *response, const char *call_id)
 {
     char id[160], seq[40];
@@ -145,23 +150,24 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial)) {
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
-        /* Listen only: the dialog's door audio, no backchannel track. */
-        sdp = C300X_SCOPED_SDP;
+        sdp = c300x_scoped_talk_path(path) ? C300X_SCOPED_TALK_SDP : C300X_SCOPED_SDP;
         code = 200;
     } else if (path && v->path[0] && !strncmp(v->path, path, strlen(v->path))) {
         const char *tail = path + strlen(v->path);
         int aggregate = !*tail || !strcmp(tail, "/");
-        int track = !strcmp(tail, "/streamid=1") ? 1 : !strcmp(tail, "/streamid=0") ? 2 : 0;
+        int track = !strcmp(tail, "/streamid=1") ? 1 : !strcmp(tail, "/streamid=0") ? 2
+            : !strcmp(tail, "/streamid=2") && c300x_scoped_talk_path(v->path) ? 4 : 0;
         if (!strcmp(method, "SETUP") && track && !(v->setup & track) && !v->playing) {
             code = 461;
-            int channel = parse_interleaved_channel(transport);
-            int other = track == 1 ? v->audio_channel : v->channel;
-            if (strstr(transport, "RTP/AVP/TCP") && channel >= 0 && channel <= 254
-                && (!(v->setup & (3 ^ track)) || abs(channel - other) >= 2)) {
+            int channel = parse_interleaved_channel(transport), apart = 1;
+            int *channels[] = {&v->channel, &v->audio_channel, &v->back_channel};
+            for (int i = 0; i < 3; ++i)
+                if ((v->setup & (1 << i)) && abs(channel - *channels[i]) < 2) apart = 0;
+            if (strstr(transport, "RTP/AVP/TCP") && channel >= 0 && channel <= 254 && apart) {
                 snprintf(headers, sizeof(headers), "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d\r\n"
                          "Session: u%lu;timeout=60\r\n", channel, channel+1, v->owner);
                 v->setup |= track;
-                *(track == 1 ? &v->channel : &v->audio_channel) = channel;
+                *channels[track >> 1] = channel;
                 code = 200;
             }
         } else if (aggregate && v->setup) {
@@ -192,6 +198,10 @@ bool c300x_scoped_mark_played(const struct c300x_scoped_view *v, media_bridge_t 
         s->video_interleaved_channel = v->channel;
         s->audio_interleaved_channel = v->audio_channel;
         s->scoped_audio = (v->setup & 2) != 0;
+        /* The view's owner talks like a station path client; interleaved frames are read only after this. */
+        s->transport_tcp = true;
+        s->backchannel_enabled = (v->setup & 4) != 0;
+        s->backchannel_interleaved_channel = s->backchannel_enabled ? v->back_channel : -1;
         s->played = true;
     }
     pthread_mutex_unlock(&b->mutex);

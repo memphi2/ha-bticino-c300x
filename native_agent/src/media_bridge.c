@@ -3180,8 +3180,8 @@ static void *ondemand_media_thread(void *arg) {
 
     pthread_mutex_lock(&bridge->mutex);
     bridge->ondemand_last_talkback_ms = 0;
-    /* A video-only dialog must never consume the ring's microphone queue. */
-    if (!owner) bridge->ondemand_srtp_state = &srtp;
+    /* A camera's or a revoked view's dialog never consumes the ring's microphone queue. */
+    if (scoped_talk_locked(bridge, owner, generation)) bridge->ondemand_srtp_state = &srtp;
     pthread_mutex_unlock(&bridge->mutex);
 
     while (true) {
@@ -3262,7 +3262,7 @@ static void *ondemand_media_thread(void *arg) {
         }
         if (next_audio_rtp == 0 || now >= next_audio_rtp) {
             pthread_mutex_lock(&bridge->mutex);
-            if (bridge->ondemand_srtp_state == &srtp) {
+            if (bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)) {
                 if (!send_queued_talkback_payload_locked(
                     bridge,
                     audio_rtp_fd,

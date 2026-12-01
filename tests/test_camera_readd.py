@@ -28,7 +28,7 @@ def test_camera_removed_and_added_again_accepts_webrtc_offers(monkeypatch) -> No
         camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
         captures: list[tuple[str, str]] = []
         manager = SimpleNamespace(
-            enabled=True, latest=None, preview=None,
+            saves=lambda owner: True, latest=None, preview=None,
             capture_requested=lambda key: captures.append(("start", key)),
             capture_ended=lambda key: captures.append(("end", key)),
         )

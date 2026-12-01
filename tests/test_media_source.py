@@ -376,7 +376,7 @@ def archive(tmp_path, monkeypatch):
     manager._jobs = set()
     manager._cancel_retention = None
     manager.closed = False
-    manager.enabled = True
+    manager.devices, manager.default_on = {}, True
     hass.data = {DOMAIN: {"stream_snapshots": {entry.entry_id: manager}}}
     manager.store.root.mkdir(parents=True)
 
@@ -405,7 +405,7 @@ def archive(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("enabled", [True, False])
 def test_snapshot_archive_browse_and_resolve_even_when_capture_off(archive, enabled):
-    archive.manager.enabled = enabled
+    archive.manager.default_on = enabled
 
     async def check():
         root = await archive.source.async_browse_media(_item(None))

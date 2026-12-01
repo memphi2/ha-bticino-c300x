@@ -575,8 +575,13 @@ unticked to keep your size. See [Automatic Images](#automatic-images).
 
 ## Automatic Images
 
-The device switch **Save images** (on by default) enables still capture on
-ring and video sessions, even with every dashboard closed. The station
+Each device with a camera has a **Save images** switch (on by default): the
+station, every outdoor unit and every VDE or TVCC camera device. It enables
+still capture on ring and video sessions, even with every dashboard closed.
+An image belongs to the device whose camera took it; a station image of a
+ring or view belongs to the outdoor unit the station named for that call,
+else to the station. A camera without a device of its own follows the
+station's switch. The station
 preview comes from the station display. A still for a fixed entrance or
 named camera needs a verified source; a station preview is not evidence of
 one. Home Assistant stores the JPEGs; no image files are written to the station.
@@ -605,12 +610,13 @@ station image. A station image of a ring or view counts for the outdoor unit
 the station named for that call by its caller or view frame; without a named
 unit it stays the station's. These are saved images, not live video.
 
-Turning **Save images** off stops new images and hides snapshots in the card,
-including the history. Clips and clip automations are not affected; existing
-images stay until they expire.
+Turning a device's **Save images** off stops its new images and hides its
+saved ones in the station preview, the camera's still and the card's history.
+Clips and clip automations are not affected; existing images stay until they
+expire.
 
 When an image cannot be taken, the last one stays, HA logs a warning once per
-cause, and **Save images** shows the cause as **Last failure** (attribute
+cause, and the station's **Save images** shows the cause as **Last failure** (attribute
 `last_failure`) until the next image succeeds; after a success the attribute
 is absent. The entity shows the text in your language, automations and
 templates read the code:

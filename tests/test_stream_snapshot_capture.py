@@ -286,8 +286,8 @@ def test_quick_close_and_disable_reenable_never_restart_old_capture(tmp_path, mo
             manager.close()
             manager.hass.bus.async_listen.return_value.assert_called_once()
         else:
-            await manager.async_set_enabled(False)
-            await manager.async_set_enabled(True)
+            await manager.async_set_saving("station", False)
+            await manager.async_set_saving("station", True)
         await drain(manager)
         manager.entry.runtime_data.api.async_doorbell_snapshot.assert_not_called()
         assert manager.capture.pending is None

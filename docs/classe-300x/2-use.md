@@ -336,8 +336,15 @@ use a negative fine adjustment.
 
 ## Visitor Images
 
-With **Save images** on (the default), Home Assistant stores snapshots as
-JPEGs. It does not open a separate stream to take a picture.
+Home Assistant stores snapshots as JPEGs. It does not open a separate
+stream to take a picture. The station, every outdoor unit and every camera
+device has its own **Save images** switch (on by default). An image belongs
+to the device whose camera took it; the station's image of a ring or view
+belongs to the outdoor unit the station named for that call, else to the
+station. A TVCC camera without a device of its own follows the station's
+switch. Off stops saving for that device and hides its saved images from
+the preview, the camera's still and the card's history; the files stay
+until they expire.
 
 | Where you look | When a snapshot is saved |
 | --- | --- |
@@ -364,7 +371,7 @@ Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
 | **Write date and time into the image** | On |
 
 At most 1,000 images or 128 MiB per station are kept; the oldest go first.
-When an image fails, **Save images** shows the cause as **Last failure**
+When an image fails, the station's **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
 
 The station card and the card for the identified entrance can both show

@@ -170,6 +170,7 @@ Outdoor unit entities:
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
+| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views. Off also hides the ones already saved; the files stay until they expire. | Experimental |
 
 Entities on configured equipment:
 
@@ -177,6 +178,7 @@ Entities on configured equipment:
 | --- | --- | --- | --- |
 | Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
 | Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
+| Save images | switch | Configuration, on the device of a VDE or TVCC camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
 
 Station entities:
 
@@ -200,7 +202,7 @@ Station entities:
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
 | Answering machine | switch | | No |
-| Save images | switch | Visitor images; attribute `last_failure`. | In test |
+| Save images | switch | Configuration. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved. Attribute `last_failure`. | In test |
 | Home Assistant media user | switch | Station access for video and calls. | In test |
 | SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | In test |
 | Display patch | switch | Display pages on or off. | No |
@@ -318,8 +320,8 @@ gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 ## Visitor Image Failures
 
-The **Save images** switch shows the cause of the last failed image as
-**Last failure** (attribute `last_failure`):
+The station's **Save images** switch shows the cause of the last failed
+image as **Last failure** (attribute `last_failure`):
 
 | Code | Shown as |
 | --- | --- |

@@ -17,6 +17,7 @@ from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
 from .const import DOMAIN
+from .media_owner import STATION, image_owners, scope_owner, unit_owner
 from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
 from .snapshot_identity import describe_snapshot
@@ -45,12 +46,16 @@ class StreamSnapshots:
         self.store = SnapshotStore(hass, entry.entry_id)
         self.scoped_index = ScopedMediaIndex(hass, entry.entry_id)
         self.lock = asyncio.Lock()
-        self.enabled = True
-        self.settings = Store[dict[str, bool]](
+        # The "Save images" switch of each device, by owner (see media_owner);
+        # a device without a saved state saves.
+        self.devices: dict[str, bool] = {}
+        self.default_on = True
+        self.settings = Store[dict[str, Any]](
             hass, 1, f"{DOMAIN}.snapshots.{entry.entry_id}",
             private=True, atomic_writes=True,
         )
         self.latest: StoredSnapshot | None = None
+        self.latest_owner = STATION
         self.image: bytes | None = None
         self.closed = False
         self.journal: VisitorJournal | None = None
@@ -99,41 +104,53 @@ class StreamSnapshots:
 
         async with self.lock:
             data = await self.settings.async_load()
-            if data is not None:
-                enabled = data.get("enabled") if isinstance(data, dict) else None
+            if data is None:
+                return
+            devices = data.get("devices", {}) if isinstance(data, dict) else None
+            if isinstance(devices, dict) and all(
+                isinstance(key, str) and isinstance(value, bool) for key, value in devices.items()
+            ):
+                self.devices = dict(devices)
+                self.default_on = data.get("default") is not False
+            else:
                 # A corrupt saved preference must not enable capture unexpectedly.
-                self.enabled = enabled if isinstance(enabled, bool) else False
+                self.default_on = False
 
-    async def async_set_enabled(self, enabled: bool) -> None:
-        """Persist and publish a switch update without reloading the entry."""
+    def saves(self, owner: str) -> bool:
+        """Whether the device ``owner`` saves images and shows the ones it has."""
 
-        if not isinstance(enabled, bool):
+        return not self.closed and self.devices.get(owner, self.default_on)
+
+    async def async_set_saving(self, owner: str, enabled: bool) -> None:
+        """Persist and publish one device's switch without reloading the entry."""
+
+        if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
-        if not enabled:
-            self.capture.blocked = True
+        if not enabled and (owner == STATION or owner.startswith("unit:")):
+            # A station capture under way may be this device's image.
             self.capture.cancel()
-        try:
-            async with self.lock:
-                if self.closed:
-                    raise ValueError("Stream images are closed")
-                if enabled == self.enabled:
-                    return
+        async with self.lock:
+            if self.closed:
+                raise ValueError("Stream images are closed")
+            if enabled == self.saves(owner):
+                return
+            devices = {**self.devices, owner: enabled}
 
-                async def persist() -> None:
-                    await self.settings.async_save({"enabled": enabled})
-                    self.enabled = enabled
-                    self.notify()
+            async def persist() -> None:
+                await self.settings.async_save(
+                    {"devices": devices, **({} if self.default_on else {"default": False})}
+                )
+                self.devices = devices
+                self.notify()
 
-                await self._finish_job(persist())
-        finally:
-            self.capture.blocked = self.closed or not self.enabled
+            await self._finish_job(persist())
 
     @property
     def preview(self) -> bytes | None:
         """Never return a disabled or expired image, even between cleanup ticks."""
 
         options = snapshot_options(self.entry)
-        if (self.closed or not self.enabled or self.latest is None
+        if (self.closed or not self.saves(self.latest_owner) or self.latest is None
                 or self.latest.captured_at <= time.time() - options.retention_days * 86400):
             return None
         return self.image
@@ -153,6 +170,9 @@ class StreamSnapshots:
                 if self.closed:
                     return
                 latest = next((item for item in items if item.station_preview), None)
+                if latest is not None:
+                    # A station image of a unit's call shows while that unit saves.
+                    self.latest_owner = image_owners(self.entry, self.scoped_index.records()).get(latest.name, STATION)
                 if latest != self.latest:
                     self.image = (
                         await self.disk_job(
@@ -183,16 +203,21 @@ class StreamSnapshots:
         the station's and is also listed in that unit's history.
         """
 
+        fields = origin.fields() if origin is not None else None
+        owner = (
+            scope_owner(self.entry, *next(iter(fields.items()))) if fields
+            else unit_owner(unit) if unit is not None else STATION
+        )
         async with self.lock:
             options = snapshot_options(self.entry)
-            if self.closed or not self.enabled or (is_current is not None and not is_current()):
+            if not self.saves(owner) or (is_current is not None and not is_current()):
                 raise ValueError("Stream images are disabled")
             if writing is not None:
                 writing()
             def store_current() -> StoredSnapshot:
                 # Executor jobs may wait behind unrelated HA work. Recheck at
                 # execution time, not just when submitting the job.
-                if self.closed or not self.enabled or (is_current is not None and not is_current()):
+                if not self.saves(owner) or (is_current is not None and not is_current()):
                     raise ValueError("Snapshot capture is no longer current")
                 previous = (
                     {item.name for item in self.store.items(options.retention_days)}
@@ -239,6 +264,7 @@ class StreamSnapshots:
                 )
                 if not self.closed and (is_current is None or is_current()):
                     self.latest = item
+                    self.latest_owner = owner
                     self.image = image
                     self.notify()
             return item

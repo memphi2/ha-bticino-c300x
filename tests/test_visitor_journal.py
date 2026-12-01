@@ -68,7 +68,7 @@ def test_snapshot_only_changes_invalidate_without_persisting_journal(tmp_path, m
         elif operation == "save":
             await manager.save(jpeg(), "on-demand")
         elif operation == "switch":
-            await manager.async_set_enabled(False)
+            await manager.async_set_saving("station", False)
         else:
             manager.store.save(jpeg(), "existing", 14)
             await manager.refresh()

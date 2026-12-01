@@ -113,10 +113,10 @@ def test_camera_proxy_serves_only_the_cameras_own_current_still(tmp_path):
                 await body(gate, authenticated=True)
             gate._source_removed = False
 
-            manager.enabled = False
+            manager.default_on = False
             with pytest.raises(web.HTTPInternalServerError):
                 await body(gate, authenticated=True)
-            manager.enabled = True
+            manager.default_on = True
             assert await body(gate, authenticated=True) == image
         finally:
             for mgr in managers.values():

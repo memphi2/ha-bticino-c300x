@@ -470,18 +470,42 @@ Response shape:
 }
 ```
 
-Each check must include `ok` and `reason`. Additional fields are diagnostic and
-must not contain tokens, SIP secrets, webhook URLs, or raw file contents.
+Each check must include `ok` and `reason`; `ok` is `null` when the check could
+not be made. Additional fields are diagnostic and must not contain tokens, SIP
+secrets, webhook URLs, or raw file contents.
 
 Check scope:
 
 - `capabilities`: verifies the running agent can report contract metadata.
 - `firewall`: reads configured IPv4/IPv6 firewall scripts and checks for the
-  managed media-port blocks. It does not run iptables or ip6tables.
+  managed media-port blocks, and reads the kernel's IPv4/IPv6 `filter` table
+  (the query `iptables -S` makes; it does not run iptables or ip6tables and
+  adds, removes or changes no rule). As with `iptables -S`, the kernel
+  registers its empty filter table (all policies `ACCEPT`) on this first query
+  if nothing has used iptables since boot; that lets the same traffic through.
+  The media ports count as open when the
+  script carries the managed block or when nothing filters incoming traffic:
+  no filter table, or an `INPUT` chain with policy `ACCEPT` and only `ACCEPT`
+  or `RETURN` rules. `ipv4_filter` and `ipv6_filter` report that reading:
+  `off` (nothing filters), `on` (a `DROP` policy, or a rule that drops,
+  rejects, logs or jumps), `unknown` (not readable) or `not_checked`
+  (video off, or IPv6 off in the config). Reasons:
+  - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
+    the IPv6 firewall is enabled in the config.
+  - `ipv4_media_ports_missing` (`ok: false`): a filtering IPv4 firewall whose
+    script lacks the managed block (missing, original or partial script).
+  - `ipv4_media_ports_unknown` (`ok: null`): neither the script nor the kernel
+    shows the ports open, and one of them could not be read. Not a finding;
+    the top-level `ok` is `false` until the check passes.
+  - `media_ports_open_ipv6_optional_missing` /
+    `media_ports_open_ipv6_optional_unknown` (`ok: true`): IPv4 is open; the
+    optional IPv6 ports are missing or could not be read in the same sense.
 - `rtsp`: reads in-process video bridge state. It does not activate media and
   does not open a client connection.
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
-  readiness. It does not send RTP packets.
+  readiness. It does not send RTP packets. It follows the IPv4 `firewall`
+  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`)
+  or `talkback_rtp_firewall_unknown` (`ok: null`).
 - `homeassistant_user`: reads Flexisip user and route files and reports whether
   a usable media identity is available.
 - `device_routing`: reads local media routing setup and display setup status. It

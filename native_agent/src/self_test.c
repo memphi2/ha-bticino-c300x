@@ -2,12 +2,14 @@
 
 #include "device_user.h"
 #include "device_routing.h"
+#include "firewall_live.h"
 #include "firmware_version.h"
 #include "string_util.h"
 #include "http_util.h"
 
 #include <errno.h>
 #include <limits.h>
+#include <netinet/in.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -177,6 +179,24 @@ static const char *firewall_state_for(
     return "patched";
 }
 
+/* Whether the media ports get through: our block in the boot script, or
+ * no filtering of incoming traffic at all. A filtering firewall whose script
+ * lacks the block is missing them; anything not readable is not a finding.
+ * 1 open, 0 missing, -1 unknown. */
+static int media_ports_state(const char *script_state, enum c300x_input_filter filter)
+{
+    if (strcmp(script_state, "patched") == 0 || filter == C300X_INPUT_FILTER_OFF) {
+        return 1;
+    }
+    if (filter == C300X_INPUT_FILTER_ON
+        && (strcmp(script_state, "original") == 0
+            || strcmp(script_state, "missing") == 0
+            || strcmp(script_state, "partial") == 0)) {
+        return 0;
+    }
+    return -1;
+}
+
 static const char *read_firewall_state(
     const char *path,
     const char *begin_marker,
@@ -224,6 +244,8 @@ int c300x_self_test_json(
     int firewall_ok = 1;
     int ipv4_firewall_ok = 1;
     int ipv6_firewall_ok = 1;
+    const char *ipv4_filter = "not_checked";
+    const char *ipv6_filter = "not_checked";
     int rtsp_ok = 1;
     int talkback_ok = 1;
     int user_ok = 1;
@@ -267,14 +289,25 @@ int c300x_self_test_json(
     }
 
     if (video_enabled) {
-        ipv4_firewall_ok = strcmp(ipv4_state, "patched") == 0;
-        ipv6_firewall_ok = !config->maintenance_ipv6_firewall_enabled
-            || strcmp(ipv6_state, "patched") == 0;
+        enum c300x_input_filter filter = c300x_firewall_live_input(AF_INET);
+
+        ipv4_filter = c300x_input_filter_name(filter);
+        ipv4_firewall_ok = media_ports_state(ipv4_state, filter);
+        if (config->maintenance_ipv6_firewall_enabled) {
+            filter = c300x_firewall_live_input(AF_INET6);
+            ipv6_filter = c300x_input_filter_name(filter);
+            ipv6_firewall_ok = media_ports_state(ipv6_state, filter);
+        }
+        /* IPv6 stays optional: it only changes the reason. */
         firewall_ok = ipv4_firewall_ok;
-        if (!ipv4_firewall_ok) {
+        if (ipv4_firewall_ok == 0) {
             firewall_reason = "ipv4_media_ports_missing";
-        } else if (!ipv6_firewall_ok) {
+        } else if (ipv4_firewall_ok < 0) {
+            firewall_reason = "ipv4_media_ports_unknown";
+        } else if (ipv6_firewall_ok == 0) {
             firewall_reason = "media_ports_open_ipv6_optional_missing";
+        } else if (ipv6_firewall_ok < 0) {
+            firewall_reason = "media_ports_open_ipv6_optional_unknown";
         } else {
             firewall_reason = "media_ports_open";
         }
@@ -292,8 +325,14 @@ int c300x_self_test_json(
             rtsp_reason = "rtsp_ready";
         }
 
-        talkback_ok = firewall_ok && C300X_TALKBACK_RTP_PORT > 0;
-        talkback_reason = talkback_ok ? "talkback_rtp_ready" : "talkback_rtp_firewall_missing";
+        talkback_ok = C300X_TALKBACK_RTP_PORT > 0 ? firewall_ok : 0;
+        if (talkback_ok > 0) {
+            talkback_reason = "talkback_rtp_ready";
+        } else if (talkback_ok < 0) {
+            talkback_reason = "talkback_rtp_firewall_unknown";
+        } else {
+            talkback_reason = "talkback_rtp_firewall_missing";
+        }
 
         if (!c300x_device_user_read_status(&user_status)) {
             user_ok = 0;
@@ -355,7 +394,8 @@ int c300x_self_test_json(
         "\"ok\":%s,\"checks\":{"
         "\"capabilities\":{\"ok\":%s,\"reason\":\"%s\",\"api_version\":\"%s\",\"agent_version\":\"%s\"},"
         "\"firewall\":{\"ok\":%s,\"reason\":\"%s\",\"ipv4_state\":\"%s\",\"ipv4_exists\":%s,"
-        "\"ipv6_state\":\"%s\",\"ipv6_exists\":%s,\"ipv6_enabled\":%s,\"rtsp_port\":%u,\"talkback_rtp_port\":%u},"
+        "\"ipv4_filter\":\"%s\",\"ipv6_state\":\"%s\",\"ipv6_exists\":%s,\"ipv6_filter\":\"%s\","
+        "\"ipv6_enabled\":%s,\"rtsp_port\":%u,\"talkback_rtp_port\":%u},"
         "\"rtsp\":{\"ok\":%s,\"reason\":\"%s\",\"enabled\":%s,\"running\":%s,\"bridge_running\":%s,"
         "\"clients\":%d,\"max_clients\":%d},"
         "\"talkback_rtp\":{\"ok\":%s,\"reason\":\"%s\",\"port\":%u},"
@@ -371,9 +411,9 @@ int c300x_self_test_json(
         firmware_json,
         bool_json(
             capabilities_ok
-            && firewall_ok
+            && firewall_ok > 0
             && rtsp_ok
-            && talkback_ok
+            && talkback_ok > 0
             && user_ok != 0
             && device_routing_ok != 0
             && startup_ok
@@ -382,12 +422,14 @@ int c300x_self_test_json(
         capabilities_ok ? "ok" : "config_missing",
         C300X_SELF_TEST_API_VERSION,
         C300X_NATIVE_AGENT_VERSION,
-        bool_json(firewall_ok),
+        check_json(firewall_ok),
         firewall_reason,
         ipv4_state,
         bool_json(ipv4_exists),
+        ipv4_filter,
         ipv6_state,
         bool_json(ipv6_exists),
+        ipv6_filter,
         bool_json(config->maintenance_ipv6_firewall_enabled),
         config->video_rtsp_port,
         C300X_TALKBACK_RTP_PORT,
@@ -398,7 +440,7 @@ int c300x_self_test_json(
         bool_json(video_status != NULL && video_status->bridge_running),
         video_status != NULL ? video_status->clients : 0,
         video_status != NULL ? video_status->max_clients : 0,
-        bool_json(talkback_ok),
+        check_json(talkback_ok),
         talkback_reason,
         C300X_TALKBACK_RTP_PORT,
         check_json(user_ok),

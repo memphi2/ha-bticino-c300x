@@ -459,9 +459,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
         media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
     ]
     assert (
-        "if (owner) scoped_audio_packet(bridge, owner, generation, out, 12 + take);\n"
-        "        else forward_rtsp_packet(bridge, out, (int)(12 + take), true);"
+        "if (owner) return scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker);"
     ) in payload_body
+    assert "send_shared_audio, bridge);" in payload_body
     assert "!s->source_bound || s->video_id != owner" in delivery
     assert "s->played && s->scoped_audio" in delivery
     assert "slot->source_bound" in rtsp_clients[rtsp_clients.index("c300x_rtsp_client_slots_send_targets("):]

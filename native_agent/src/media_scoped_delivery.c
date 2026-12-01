@@ -148,6 +148,23 @@ void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long g
     }
 }
 
+struct scoped_audio_target {
+    media_bridge_t *bridge;
+    unsigned long owner, generation;
+};
+
+static void send_scoped_audio(void *context, const unsigned char *packet, size_t len) {
+    const struct scoped_audio_target *t = context;
+    scoped_audio_packet(t->bridge, t->owner, t->generation, packet, len);
+}
+
+bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long generation,
+                          const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker) {
+    struct scoped_audio_target target = {b, owner, generation};
+    return c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
+                                send_scoped_audio, &target);
+}
+
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len) {
     scoped_video_candidate(b, owner, generation, packet, len, false, true);

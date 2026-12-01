@@ -2562,6 +2562,10 @@ static void wait_disconnects(int count) {
     }
 }
 
+static uint32_t rtp_timestamp(const unsigned char *rtp) {
+    return (uint32_t)rtp[4] << 24 | (uint32_t)rtp[5] << 16 | (uint32_t)rtp[6] << 8 | rtp[7];
+}
+
 static void send_audio(unsigned char value) {
     unsigned char payload[40];
     memset(payload, value, sizeof(payload));
@@ -2591,6 +2595,7 @@ static void scoped_audio(void) {
     assert(frame[0] == '$' && frame[1] == 0 && frame[2] == 0 && frame[3] == 12 + 40);
     assert(frame[4] == 0x80 && (frame[5] & 0x7f) == 0);
     for (size_t i = 16; i < sizeof(frame); ++i) assert(frame[i] == 0x5a);
+    assert(rtp_timestamp(frame + 4) == 1); /* The view's output starts at its source's. */
     send_video(atomic_load(&scoped_port), 98, 0x21);
     expect_video(fd, 0x21);
     close(fd);
@@ -2606,10 +2611,16 @@ static void scoped_audio(void) {
         wait_disconnects(refused + 2);
     }
 
+    /* The next view's audio is numbered from its own start, not on from the last view's. */
     fd = scoped_open(path);
+    snprintf(track, sizeof(track), "%s/streamid=0", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
     assert(rtsp_request(fd, "PLAY", path, "") == 200);
     assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
     send_audio(0x5b);
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[1] == 0 && frame[16] == 0x5b);
+    assert(rtp_timestamp(frame + 4) == 1);
     send_video(atomic_load(&scoped_port), 98, 0x22);
     expect_video(fd, 0x22);
     close(fd);

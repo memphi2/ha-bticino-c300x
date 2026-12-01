@@ -88,7 +88,6 @@
 #define RING_VIDEO_RTP_PORT 16718
 #define RING_VIDEO_RTCP_PORT 16719
 #define RING_AUDIO_PAYLOAD_TYPE 96
-#define RTSP_AUDIO_PAYLOAD_TYPE 0
 #define RTSP_BACKCHANNEL_STREAM_ID 2
 #define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8
 #define RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE 0
@@ -110,7 +109,6 @@ static void fill_random_bytes(unsigned char *out, size_t len);
 static void secure_zero(void *ptr, size_t len);
 static void store_be16(unsigned char *out, uint16_t value);
 static uint16_t load_be16(const unsigned char *in);
-static uint32_t load_be32(const unsigned char *in);
 static void store_be32(unsigned char *out, uint32_t value);
 
 static int video_rtp_port(const struct c300x_config *config) {
@@ -1064,9 +1062,7 @@ static void reset_backchannel_talkback_locked(media_bridge_t *bridge) {
     bridge->talkback_pcm_seq_initialized = false;
     bridge->talkback_pcm_next_seq = 0;
     bridge->talkback_backchannel_generation++;
-    bridge->rtsp_audio_out_initialized = false;
-    bridge->rtsp_audio_out_seq = 0;
-    bridge->rtsp_audio_out_timestamp = 0;
+    c300x_audio_out_reset(&bridge->rtsp_audio_out);
 }
 
 static bool queue_talkback_payload_locked(
@@ -1619,36 +1615,11 @@ static unsigned char talkback_output_payload_type(
         : speex_payload_type;
 }
 
-static bool next_rtsp_audio_output_timestamp(
-    media_bridge_t *bridge,
-    const unsigned char *source_packet,
-    size_t sample_count,
-    uint16_t *sequence,
-    uint32_t *timestamp
-) {
-    if (
-        bridge == NULL
-        || source_packet == NULL
-        || sample_count == 0
-        || sequence == NULL
-        || timestamp == NULL
-    ) {
-        return false;
-    }
-
-    pthread_mutex_lock(&bridge->mutex);
-    if (!bridge->rtsp_audio_out_initialized) {
-        bridge->rtsp_audio_out_seq = load_be16(source_packet + 2);
-        bridge->rtsp_audio_out_timestamp = load_be32(source_packet + 4);
-        bridge->rtsp_audio_out_initialized = true;
-    }
-    *sequence = bridge->rtsp_audio_out_seq++;
-    *timestamp = bridge->rtsp_audio_out_timestamp;
-    bridge->rtsp_audio_out_timestamp += (uint32_t)sample_count;
-    pthread_mutex_unlock(&bridge->mutex);
-    return true;
+static void send_shared_audio(void *bridge, const unsigned char *packet, size_t len) {
+    forward_rtsp_packet(bridge, packet, (int)len, true);
 }
 
+/* Owner 0: the shared output; else that fixed view's own output. */
 static bool forward_rtsp_audio_pcmu_payload(
     media_bridge_t *bridge,
     const unsigned char *source_packet,
@@ -1658,44 +1629,9 @@ static bool forward_rtsp_audio_pcmu_payload(
     unsigned long owner,
     unsigned long generation
 ) {
-    unsigned char out[12 + RTSP_AUDIO_FRAME_SAMPLES];
-    size_t offset = 0;
-
-    if (
-        bridge == NULL
-        || source_packet == NULL
-        || payload == NULL
-        || payload_len == 0
-    ) {
-        return false;
-    }
-
-    while (offset < payload_len) {
-        uint16_t sequence;
-        uint32_t timestamp;
-        size_t take = payload_len - offset;
-        if (take > RTSP_AUDIO_FRAME_SAMPLES) {
-            take = RTSP_AUDIO_FRAME_SAMPLES;
-        }
-        if (!next_rtsp_audio_output_timestamp(bridge, source_packet, take, &sequence, &timestamp)) {
-            return false;
-        }
-
-        memset(out, 0, sizeof(out));
-        out[0] = 0x80;
-        out[1] = (unsigned char)(
-            ((offset + take >= payload_len && marker) ? 0x80 : 0)
-            | RTSP_AUDIO_PAYLOAD_TYPE
-        );
-        store_be16(out + 2, sequence);
-        store_be32(out + 4, timestamp);
-        memcpy(out + 8, source_packet + 8, 4);
-        memcpy(out + 12, payload + offset, take);
-        if (owner) scoped_audio_packet(bridge, owner, generation, out, 12 + take);
-        else forward_rtsp_packet(bridge, out, (int)(12 + take), true);
-        offset += take;
-    }
-    return true;
+    if (owner) return scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker);
+    return c300x_audio_out_send(&bridge->rtsp_audio_out, &bridge->mutex, source_packet, payload, payload_len,
+                                marker, send_shared_audio, bridge);
 }
 
 /* Every codec leaves as PCMU with the door level and fine adjustment
@@ -2606,13 +2542,6 @@ static void store_be16(unsigned char *out, uint16_t value) {
 
 static uint16_t load_be16(const unsigned char *in) {
     return (uint16_t)(((uint16_t)in[0] << 8) | in[1]);
-}
-
-static uint32_t load_be32(const unsigned char *in) {
-    return ((uint32_t)in[0] << 24)
-        | ((uint32_t)in[1] << 16)
-        | ((uint32_t)in[2] << 8)
-        | (uint32_t)in[3];
 }
 
 static void store_be32(unsigned char *out, uint32_t value) {

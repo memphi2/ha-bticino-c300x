@@ -50,3 +50,39 @@ def frame_shows_unit(entry: Any, unit_id: str | None, where: str) -> bool:
 
     registry = entry_call_registry(entry)
     return unit_id is not None and registry is not None and frame_unit(registry, where) == unit_id
+
+
+class ViewFrameWatch:
+    """The view frames the station sends while a recording runs."""
+
+    _MAX = 16
+
+    def __init__(self, hass: Any, entry_id: str) -> None:
+        from .const import EVENT_AGENT_EVENT_RECEIVED
+
+        self.entry_id = entry_id
+        self.wheres: set[str] = set()
+        self.overflow = False
+        bus = getattr(hass, "bus", None)
+        self._unsubscribe = bus.async_listen(EVENT_AGENT_EVENT_RECEIVED, self._event) if bus is not None else None
+
+    def _event(self, event: Any) -> None:
+        from .event_payload import agent_event_key
+
+        if event.data.get("entry_id") != self.entry_id or agent_event_key(event.data) != "doorbell_view_requested":
+            return
+        if (where := view_frame_where(event.data)) is not None:
+            if len(self.wheres) >= self._MAX and where not in self.wheres:
+                self.overflow = True
+            else:
+                self.wheres.add(where)
+
+    def close(self) -> None:
+        if self._unsubscribe is not None:
+            self._unsubscribe()
+            self._unsubscribe = None
+
+    def contradicts(self, entry: Any, unit_id: str | None) -> bool:
+        """Whether the display showed something else than this unit meanwhile."""
+
+        return self.overflow or any(not frame_shows_unit(entry, unit_id, where) for where in self.wheres)

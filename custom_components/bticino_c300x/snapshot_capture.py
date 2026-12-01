@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Mapping
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -22,6 +21,7 @@ from .entity import entry_video_enabled, supports_capability
 from .event_payload import agent_event_key, ring_media_closed, ring_press_seq
 from .media_owner import STATION, station_image_owners, unit_owner
 from .snapshot_store import MAX_SNAPSHOT_BYTES
+from .view_frames import frame_shows_unit, view_frame_where
 
 if TYPE_CHECKING:
     from .snapshots import StreamSnapshots
@@ -159,7 +159,7 @@ class SnapshotCapture:
             self.ring_call = event.data.get("call_id")
             self._request(visitor, _bound(event.data, ring_press_seq(event.data)))
         elif key == "doorbell_view_requested":
-            call, where = _bound(event.data, None), _view_where(event.data)
+            call, where = _bound(event.data, None), view_frame_where(event.data)
             if self.identity is not None and self.bound_call is not None and (
                 call is None or call[0] != self.bound_call[0]
             ):
@@ -449,41 +449,19 @@ class SnapshotCapture:
             self.manager.notify()
 
 
-_VIEW_FRAME = "*8*1#5#4#"
-
-
 def _bound(data: Any, press_seq: int | None) -> tuple[str, int | None] | None:
     call_id = data.get("call_id")
     return (call_id, press_seq) if isinstance(call_id, str) else None
 
 
-def _view_where(data: Any) -> str | None:
-    """The address a view frame (*8*1#5#4#<where>*...##) shows; None for other frames."""
-
-    payload = data.get("data")
-    raw = payload.get("raw") if isinstance(payload, Mapping) else None
-    if not isinstance(raw, str) or not raw.startswith(_VIEW_FRAME):
-        return None
-    return raw[len(_VIEW_FRAME):].partition("*")[0] or None
-
-
 def _frame_shows(entry: Any, bound: tuple[str, int | None], where: str) -> bool:
-    """Whether a view frame's address is the unit of the bound call.
-
-    A unit's id is its address with '_' for '#'; a unit the station named
-    may also be known by its address or its unqualified action address.
-    """
+    """Whether a view frame shows the unit of the bound call."""
 
     from .call_sync import entry_call_registry
 
     registry = entry_call_registry(entry)
     call = registry.call(bound[0]) if registry is not None else None
-    if call is None or call.unit is None:
-        return False
-    unit = registry.unit(call.unit) if registry is not None else None
-    return where.replace("#", "_") == call.unit or (
-        unit is not None and where in (unit.where, unit.action_where)
-    )
+    return call is not None and frame_shows_unit(entry, call.unit, where)
 
 
 def capture_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None:

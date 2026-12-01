@@ -387,3 +387,41 @@ def test_an_on_demand_view_without_a_frame_stays_unattributed(tmp_path, monkeypa
         manager.close()
 
     asyncio.run(run())
+
+
+def units(registry, *rows, default):
+    from custom_components.bticino_c300x.agent_contracts import OutdoorUnit
+
+    registry.units = {
+        unit_id: OutdoorUnit(id=unit_id, where=where, action_where=where.partition("#")[0], lock_where="",
+                             name=unit_id, source="archive", default=unit_id == default, door=None)
+        for unit_id, where in rows
+    }
+    registry.default_unit = default
+
+
+@pytest.mark.parametrize(("where", "kept"), [("20", False), ("20#2", True), ("20#1", False)])
+def test_a_plain_view_frame_names_the_unit_the_agent_picks(tmp_path, monkeypatch, where, kept):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        # A plain frame is the default unit's to the agent, not every unit at that address.
+        units(registry, ("20", "20#1"), ("20_2", "20#2"), default="20")
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20_2", "attribution": "caller_frame"})
+        await asyncio.sleep(0)
+        send(manager, registry, "doorbell_view_requested", CALL, "20_2", {"raw": f"*8*1#5#4#{where}*11##"}, "5")
+        gate.set()
+        await drain(manager)
+        assert manager.latest is not None
+        owners = {(r.get("unit_id"), r["identity"]["name"]) for r in manager.scoped_index.records()}
+        assert owners == ({("20_2", manager.latest.name)} if kept else set())
+        manager.close()
+
+    asyncio.run(run())

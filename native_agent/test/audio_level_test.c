@@ -51,8 +51,9 @@ static void put(const char *name, const char *text, mode_t mode)
     FILE *fp;
     path_of(path, sizeof(path), name);
     fp = fopen(path, "w");
-    assert(fp != NULL && fputs(text, fp) >= 0 && fclose(fp) == 0);
-    assert(chmod(path, mode) == 0);
+    assert(fp != NULL && fputs(text, fp) >= 0);
+    assert(fchmod(fileno(fp), mode) == 0);
+    assert(fclose(fp) == 0);
 }
 
 static char *get(const char *name)

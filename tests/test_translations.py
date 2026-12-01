@@ -1113,3 +1113,21 @@ def test_italian_names_a_ring_with_one_word() -> None:
     assert unit == station == "Suono"
     assert events["ring"]["name"].startswith(station)
     assert "squillo" not in (TRANSLATIONS / "it.json").read_text(encoding="utf-8").lower()
+
+
+def test_ssh_and_display_leftover_texts_name_no_root_tool_and_no_old_agent() -> None:
+    # Setup texts name no rooting tool and no image building (only that SSH
+    # root access is needed), and no text describes agents of old releases.
+    forbidden = re.compile(
+        r"root tool|Root-Tool|outil root|strumento di root|herramienta de root"
+        r"|\bimage\b|\bImage\b|\bimmagine\b|\bimagen\b"
+        r"|\b[Aa]gent[e]? (?:\d+\.\d+|von)|2\.9\.0",
+    )
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        data = _load_json(path)
+        texts = [data["issues"]["device_qml_transaction_stuck"]["description"]]
+        for errors in (data["config"]["error"], data["issues"]["device_agent_update_required"]["fix_flow"]["error"]):
+            texts += [errors["ssh_unreachable"], errors["ssh_password_login_disabled"]]
+        for text in texts:
+            assert not forbidden.search(text), (path.name, text)
+        assert "SSH" in texts[1] and "root" in texts[1].casefold(), path.name

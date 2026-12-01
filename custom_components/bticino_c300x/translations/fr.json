@@ -804,8 +804,8 @@
       "ssh_login_refused": "Le {model} a refusé la connexion SSH. Saisissez l'utilisateur et le mot de passe SSH de l'appareil.",
       "invalid_ssh_key": "La clé privée n'a pas pu être lue. Collez la clé entière avec ses lignes BEGIN et END, et sa phrase secrète si elle en a une.",
       "ssh_user_not_root": "Cet utilisateur SSH n'a pas les droits root. Connectez-vous en tant que root ou root2, pas bticino2.",
-      "ssh_unreachable": "Le {model} ne répond pas en SSH (port 22). SSH est désactivé ou bloqué sur la station ; vérifiez l'adresse et que l'outil root a activé SSH.",
-      "ssh_password_login_disabled": "Le {model} n'accepte pas de connexion par mot de passe, seulement des clés SSH. Collez la clé privée configurée par l'outil root, ou construisez l'image avec une connexion par mot de passe.",
+      "ssh_unreachable": "Le {model} ne répond pas en SSH (port 22). L'intégration a besoin d'un accès root SSH à la station : vérifiez l'adresse et que SSH est activé sur la station et joignable depuis Home Assistant.",
+      "ssh_password_login_disabled": "Le {model} n'accepte pas de connexion par mot de passe, seulement des clés SSH. Collez la clé privée de la connexion root de la station, ou activez la connexion par mot de passe pour root sur la station.",
       "installer_firewall_hook_unsupported": "Impossible de vérifier le script de pare-feu en toute sécurité. Installation arrêtée avant toute modification. Vérifiez le type et les permissions du fichier, sans créer de script de substitution.",
       "firewall_hook_changed": "Le script de démarrage du pare-feu du {model} (/etc/network/if-pre-up.d/iptables) a été modifié par autre chose après l'ajout des ports de l'agent ; l'original sauvegardé ne correspond plus. Le script n'a pas été modifié. Restaurez-le, ou retirez-en le bloc de l'agent, puis réessayez.",
       "device_model_incompatible": "Ce paquet ne prend pas en charge cette station, ou le modèle de la station n'a pas pu être confirmé. Aucun fichier de l'appareil n'a été remplacé.",
@@ -1913,8 +1913,8 @@
           "ssh_login_refused": "Le {model} a refusé la connexion SSH. Saisissez l'utilisateur et le mot de passe SSH de l'appareil.",
           "invalid_ssh_key": "La clé privée n'a pas pu être lue. Collez la clé entière avec ses lignes BEGIN et END, et sa phrase secrète si elle en a une.",
           "ssh_user_not_root": "Cet utilisateur SSH n'a pas les droits root. Connectez-vous en tant que root ou root2, pas bticino2.",
-          "ssh_unreachable": "Le {model} ne répond pas en SSH (port 22). SSH est désactivé ou bloqué sur la station ; vérifiez l'adresse et que l'outil root a activé SSH.",
-          "ssh_password_login_disabled": "Le {model} n'accepte pas de connexion par mot de passe, seulement des clés SSH. Collez la clé privée configurée par l'outil root, ou construisez l'image avec une connexion par mot de passe.",
+          "ssh_unreachable": "Le {model} ne répond pas en SSH (port 22). L'intégration a besoin d'un accès root SSH à la station : vérifiez l'adresse et que SSH est activé sur la station et joignable depuis Home Assistant.",
+          "ssh_password_login_disabled": "Le {model} n'accepte pas de connexion par mot de passe, seulement des clés SSH. Collez la clé privée de la connexion root de la station, ou activez la connexion par mot de passe pour root sur la station.",
           "firewall_hook_changed": "Le script de démarrage du pare-feu du {model} (/etc/network/if-pre-up.d/iptables) a été modifié par autre chose après l'ajout des ports de l'agent ; l'original sauvegardé ne correspond plus. Le script n'a pas été modifié. Restaurez-le, ou retirez-en le bloc de l'agent, puis réessayez.",
           "not_a_bticino_station": "L'appareil à cette adresse n'est pas une station BTicino. Rien n'y a été écrit. Vérifiez l'adresse.",
           "c3x2_not_supported": "Cette station est une Classe 300X2. Elle est reconnue, mais pas encore prise en charge. Rien n'y a été installé ni écrit.",
@@ -1983,7 +1983,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "Écriture de l'écran {model} inachevée",
-      "description": "Une écriture du correctif d'écran sur {entry_title} a été interrompue (coupure de courant, plantage ou arrêt forcé) et l'agent de l'appareil n'a pas pu la terminer seul. Les fichiers de l'écran sont restés tels quels ; rien n'est perdu : les fichiers d'avant cette écriture sont conservés sur l'appareil dans un dossier caché `.c300x-qml-transaction.*` dans /home/bticino/bin/gui/skins/default.\n\nQue faire : vérifiez l'écran du {model}. S'il fonctionne, appliquez de nouveau le correctif d'écran depuis l'intégration (désactivez-le puis réactivez-le) : tous les fichiers de l'écran sont reconstruits à partir des sauvegardes d'origine. Si l'avertissement reste, redémarrez le {model} pour que l'agent réessaie au démarrage. Un reste de l'agent 2.9.0 ou plus ancien n'est jamais restauré automatiquement : une fois l'écran fonctionnel, supprimez ce dossier par SSH (voir Troubleshooting, Display problems, dans la documentation)."
+      "description": "Une écriture du correctif d'écran sur {entry_title} a été interrompue (coupure de courant, plantage ou arrêt forcé) et l'agent de l'appareil n'a pas pu la terminer seul. Les fichiers de l'écran sont restés tels quels ; rien n'est perdu : les fichiers d'avant cette écriture sont conservés sur l'appareil dans un dossier caché `.c300x-qml-transaction.*` dans /home/bticino/bin/gui/skins/default.\n\nQue faire : vérifiez l'écran du {model}. S'il fonctionne, appliquez de nouveau le correctif d'écran depuis l'intégration (désactivez-le puis réactivez-le) : tous les fichiers de l'écran sont reconstruits à partir des sauvegardes d'origine. Si l'avertissement reste, redémarrez le {model} pour que l'agent réessaie au démarrage. S'il reste encore, l'agent ne peut pas restaurer ce dossier sans risque et n'y touche pas : une fois l'écran fonctionnel, supprimez ce dossier par SSH (voir Troubleshooting, Display problems, dans la documentation)."
     },
     "device_user_required": {
       "title": "Configuration utilisateur média {model} requise",

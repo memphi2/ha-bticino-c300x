@@ -765,6 +765,7 @@
       "address_of_another_station": "Esta dirección lleva ahora a otra estación distinta de la configurada como {name}. No se ha escrito nada en ella y esa entrada no se ha cambiado. Elimina primero esa entrada y después añade esta estación.",
       "reinstall_ssh_unreachable": "La estación de esta dirección no responde por SSH. La instalación del agente para {name} necesita acceso root por SSH a la estación. No se ha escrito nada y la entrada no se ha cambiado. Comprueba que la estación está encendida y accesible por SSH, y después añade de nuevo la integración.",
       "reinstall_station_unreadable": "La estación de esta dirección no se ha podido identificar por SSH, así que no se sabe si es la estación configurada como {name}. No se ha escrito nada y la entrada no se ha cambiado. Inténtalo de nuevo; si persiste, notifícalo.",
+      "reinstall_entry_removed": "La entrada para la que esta configuración instalaba el agente se ha eliminado entretanto, así que la configuración ha terminado sin crear ninguna entrada. Para configurar la estación como una entrada nueva, añade de nuevo la integración.",
       "station_entry_updated": "Esta estación ya está configurada como {name}. Esa entrada usa ahora estas claves y esta dirección; no se ha creado una segunda entrada.",
       "unsupported_display": "Este dispositivo no admite páginas de pantalla de Home Assistant ni notificaciones en pantalla. Los diseños guardados no se han cambiado."
     },

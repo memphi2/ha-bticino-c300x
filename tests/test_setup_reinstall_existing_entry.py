@@ -329,6 +329,8 @@ def test_a_reflashed_station_at_the_entry_address_gets_its_agent_through_the_set
     installer.assert_awaited_once()
     request = installer.await_args.args[0]
     assert (request.station_id, request.require_station, request.c100x_confirmed) == (STATION, True, True)
+    # The confirmation of the entry's setup holds for its station only, not for the flow.
+    assert flow._c100x_confirmed is False
     keys = installer.await_args.kwargs
     assert result["type"] == "abort" and result["reason"] == "reinstall_entry_updated"
     assert existing.data[CONF_AGENT_TOKEN] == keys["api_token"]
@@ -353,6 +355,29 @@ def test_an_install_for_the_entry_that_stops_before_writing_names_why(monkeypatc
     assert result["description_placeholders"]["name"] == "Door"
     assert (existing.data, existing.options, existing.unique_id) == before
     assert flow.hass.config_entries.entries == [existing]
+
+
+def test_a_setup_whose_entry_was_removed_while_its_form_was_open_installs_nothing(monkeypatch):
+    """The install was for that entry only: no new setup, no Classe 100X confirmation taken over."""
+    existing = _entry(STATION, "station.example")
+    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
+    asyncio.run(flow.hass.config_entries.async_remove(existing.entry_id))
+    with pytest.raises(AbortFlow, match="reinstall_entry_removed"):
+        asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    installer.assert_not_called()
+    assert flow._c100x_confirmed is False
+
+
+def test_a_retry_after_the_entry_was_removed_installs_nothing(monkeypatch):
+    existing = _entry(STATION, "station.example")
+    installer = AsyncMock(side_effect=[C300XDeviceInstallError("ssh_login_refused"), _INSTALLED])
+    flow, _, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"], installer)
+    assert _install_for_the_entry(flow)["errors"] == {"base": "ssh_login_refused"}
+    asyncio.run(flow.hass.config_entries.async_remove(existing.entry_id))
+    with pytest.raises(AbortFlow, match="reinstall_entry_removed"):
+        asyncio.run(flow.async_step_bootstrap_install({}))
+    assert installer.await_count == 1
 
 
 def test_keys_a_failed_install_for_the_entry_wrote_go_to_that_entry(monkeypatch):

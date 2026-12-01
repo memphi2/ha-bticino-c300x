@@ -17,6 +17,7 @@ from typing import Any, cast
 
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlowResult
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 
 from . import config_flow_agent
 from .api_errors import C300XAgentApiError
@@ -44,6 +45,8 @@ KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
 # A setup with keys that work reached the station of an older entry.
 KEYS_ENTRY_UPDATED = "station_entry_updated"
+# The entry the setup installs the agent for was removed while it ran.
+REINSTALL_ENTRY_REMOVED = "reinstall_entry_removed"
 # How an install for the entry at the setup's address ended before it wrote
 # anything: another station there, no SSH, or a station it cannot identify.
 REINSTALL_REFUSALS = {
@@ -174,16 +177,34 @@ class StationEntrySteps:
     _setup_reinstall_entry: str | None = None
 
     def _setup_reinstall_target(self: Any) -> Any | None:
+        """The entry this setup installs the agent for, None for a new setup.
+
+        When that entry was removed while the setup ran, the setup ends: it
+        does not go on as a new setup, which would have to ask what the
+        entry's setup once confirmed.
+        """
+
         entry_id = self._setup_reinstall_entry
-        return None if entry_id is None else self.hass.config_entries.async_get_entry(entry_id)
+        if entry_id is None:
+            return None
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None:
+            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+        return entry
 
     def _setup_install_scope(self: Any) -> dict[str, Any]:
-        """The station an install must reach: the reinstalled entry's, else any."""
+        """The station an install must reach: the reinstalled entry's, else any.
+
+        The entry's station was accepted at the entry's setup, a Classe 100X
+        with its experimental support confirmed: an install proven to reach
+        that station needs no second confirmation. A new setup confirms it
+        itself.
+        """
 
         entry = self._setup_reinstall_target()
         if entry is None:
-            return {}
-        return {"station_id": str(entry.unique_id or ""), "require_station": True}
+            return {"c100x_confirmed": self._c100x_confirmed}
+        return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
 
     def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:
         """End the setup when the install for the entry stopped before any write."""

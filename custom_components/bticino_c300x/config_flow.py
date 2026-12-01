@@ -322,6 +322,8 @@ class BticinoC300XConfigFlow(
         if not self._setup_connection:
             return await self.async_step_user()
 
+        # Ends the setup when the entry it installs for was removed meanwhile.
+        self._setup_reinstall_target()
         if user_input is not None:
             if bool(user_input.get(CONF_BOOTSTRAP_INSTALL_AGENT, True)):
                 self._factory_login_tried = False
@@ -360,7 +362,6 @@ class BticinoC300XConfigFlow(
                     self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
                 ),
                 apply_gui_patch=False,
-                c100x_confirmed=self._c100x_confirmed,
                 **self._setup_install_scope(),
             )
             try:
@@ -465,8 +466,6 @@ class BticinoC300XConfigFlow(
                 and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):
                 self._setup_reinstall_entry = duplicate.entry_id
-                # The entry exists: its station was accepted at its setup.
-                self._c100x_confirmed = True
                 return
         self._abort_if_unique_id_configured()
         if duplicate is not None:

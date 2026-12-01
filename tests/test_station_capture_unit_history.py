@@ -258,3 +258,32 @@ def test_a_view_switch_during_the_capture_drops_the_units_attribution(tmp_path, 
         manager.close()
 
     asyncio.run(run())
+
+
+def test_a_ring_joining_a_view_capture_of_another_unit_leaves_it_unattributed(tmp_path, monkeypatch):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        watched = "0badc0de-2"
+        send(manager, registry, "call_view_started", watched, "21", {}, "1")
+        send(manager, registry, "doorbell_view_requested", watched, "21", {"raw": "*8*1#5#4#21*11##"}, "2")
+        await asyncio.sleep(0)
+        assert manager.capture.bound_call == (watched, None)
+        # Unit 20 rings while the frame of unit 21's view is being read.
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"})
+        assert manager.capture.bound_call is None
+        gate.set()
+        await drain(manager)
+        assert len(await listing(view, request)) == 1
+        assert await listing(view, request, unit_id="20") == []
+        assert await listing(view, request, unit_id="21") == []
+        manager.close()
+
+    asyncio.run(run())

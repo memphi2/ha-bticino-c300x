@@ -762,6 +762,9 @@
       "reauth_another_station": "Cette adresse mène désormais à une autre station. Rien n'a été modifié, ni sur elle ni dans l'entrée enregistrée.",
       "reauth_successful": "Les identifiants ont été mis à jour.",
       "reinstall_entry_updated": "L'agent a été réinstallé sur une station déjà configurée sous le nom {name}. Cette entrée utilise désormais les nouvelles clés et cette adresse ; aucune deuxième entrée n'a été créée.",
+      "address_of_another_station": "Cette adresse mène désormais à une autre station que celle configurée sous {name}. Rien n'y a été écrit et cette entrée n'a pas été modifiée. Supprimez d'abord cette entrée, puis ajoutez cette station.",
+      "reinstall_ssh_unreachable": "La station à cette adresse ne répond pas en SSH. L'installation de l'agent pour {name} nécessite un accès root SSH à la station. Rien n'a été écrit et l'entrée n'a pas été modifiée. Vérifiez que la station est allumée et joignable en SSH, puis ajoutez de nouveau l'intégration.",
+      "reinstall_station_unreadable": "La station à cette adresse n'a pas pu être identifiée en SSH : on ne sait donc pas s'il s'agit de la station configurée sous {name}. Rien n'a été écrit et l'entrée n'a pas été modifiée. Réessayez ; si cela persiste, signalez-le.",
       "station_entry_updated": "Cette station est déjà configurée sous le nom {name}. Cette entrée utilise désormais ces clés et cette adresse ; aucune deuxième entrée n'a été créée.",
       "unsupported_display": "Cet appareil ne prend pas en charge les pages Home Assistant ni les notifications sur son ecran. Les dispositions enregistrees sont conservees."
     },

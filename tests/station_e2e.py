@@ -152,6 +152,8 @@ class Station:
     accounts: dict[str, Account] = field(default_factory=dict)
     logins: list[tuple[str, str, bool]] = field(default_factory=list)
     commands: list[str] = field(default_factory=list)
+    # The station is on, but its SSH port does not answer.
+    ssh_down: bool = False
 
     @property
     def profile(self) -> dict[str, Any]:
@@ -260,6 +262,12 @@ class Station:
             elif path.is_file():
                 seen[name] = (hashlib.sha256(path.read_bytes()).hexdigest(), oct(path.stat().st_mode))
         return seen
+
+    def drops_unanswered_ports(self) -> bool:
+        """The stock firewall hook (INPUT DROP) is in place: a port nothing listens on times out."""
+
+        hook = self.path("/etc/network/if-pre-up.d/iptables")
+        return hook.exists() and "-P INPUT DROP" in hook.read_text()
 
     def fail_next(self, step: str) -> None:
         (self.state / f"fail-{step}").write_text("")
@@ -403,6 +411,8 @@ class _Call:
         answer = None if station is None else station.answer(
             self._method, parts.path, self._headers, self._body, (station.ip, port),
         )
+        if answer is None and station is not None and station.drops_unanswered_ports():
+            raise TimeoutError("dropped")
         if answer is None:
             raise aiohttp.ClientConnectionError("connection refused")
         return _Response(*answer)
@@ -526,6 +536,8 @@ def _asyncssh(network: Network) -> types.ModuleType:
         station = network.stations.get(network.resolve(host) or "")
         if station is None:
             raise ConnectionRefusedError(errno.ECONNREFUSED, "refused")
+        if station.ssh_down:
+            raise TimeoutError("no answer")
         user = str(options.get("username") or "")
         account = station.accounts.get(user)
         keys = [key.text for key in options.get("client_keys") or []]

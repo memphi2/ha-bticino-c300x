@@ -762,6 +762,9 @@
       "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
       "reauth_successful": "The credentials were updated.",
       "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
+      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. Remove that entry first, then add this station.",
+      "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
+      "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
       "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
     },

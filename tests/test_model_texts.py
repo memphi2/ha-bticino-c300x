@@ -387,6 +387,11 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",
     "entity/button/activation_stair_light/name",
+    # A setup that installs the agent for the entry at its address ended
+    # before any write (3.1.0).
+    "config/abort/address_of_another_station",
+    "config/abort/reinstall_ssh_unreachable",
+    "config/abort/reinstall_station_unreadable",
     # A call routing another tool replaced, or one the agent cannot read, is
     # named as such instead of a media-user repair (3.1.0).
     "exceptions/foreign_active_route/message",

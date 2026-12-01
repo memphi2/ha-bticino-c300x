@@ -106,6 +106,7 @@ from .config_flow_identity import (
 from .config_flow_identity import (
     entry_connection_matches_discovery as _entry_connection_matches_discovery,
 )
+from .config_flow_identity import entry_uses_manual_setup_unique_id
 from .config_flow_identity import manual_setup_unique_id as _manual_setup_unique_id
 from .config_flow_identity import reconfigure_unique_id as _reconfigure_unique_id
 from .config_flow_identity import (
@@ -255,7 +256,7 @@ class BticinoC300XConfigFlow(
         self._setup_bootstrapped = False
         # The existing entry at this address whose station lost its agent:
         # this setup installs the agent for it (see the duplicate check).
-        self._setup_reinstall_entry: str | None = None
+        self._setup_reinstall_entry = None
         self._setup_pending_features: dict[str, Any] | None = None
         self._setup_feature_data: dict[str, Any] = {}
         self._setup_dashboard_input: dict[str, Any] = {}
@@ -360,6 +361,7 @@ class BticinoC300XConfigFlow(
                 ),
                 apply_gui_patch=False,
                 c100x_confirmed=self._c100x_confirmed,
+                **self._setup_install_scope(),
             )
             try:
                 await async_ensure_installer_dependencies(self.hass)
@@ -373,6 +375,8 @@ class BticinoC300XConfigFlow(
                     return await self._async_ask_c100x_opt_in("install", user_input)
                 errors["base"] = err.reason
                 await self._async_keep_written_keys(err, api_token, maintenance_token)
+                if done := self._setup_reinstall_refused(err):
+                    return done
             else:
                 if getattr(install_result, "display_pending", False):
                     # The core display step failed on the Qt 5 display: the
@@ -381,6 +385,11 @@ class BticinoC300XConfigFlow(
                 else:
                     # A later install in this flow did what an earlier one owed.
                     self._setup_connection.pop(CONF_DISPLAY_FOLLOWUP_PENDING, None)
+                if done := await self._async_hand_keys_to_reinstalled_entry(
+                    api_token, maintenance_token,
+                    display_pending=bool(getattr(install_result, "display_pending", False)),
+                ):
+                    return done
                 self._setup_connection[CONF_AGENT_TOKEN] = api_token
                 self._setup_connection[CONF_MAINTENANCE_TOKEN] = maintenance_token
                 self._setup_bootstrapped = True
@@ -426,10 +435,12 @@ class BticinoC300XConfigFlow(
     ) -> None:
         """Abort duplicate manual setup before any device mutation can run.
 
-        An entry at this address whose station answers no agent (a reflash
-        removed it) is no duplicate when asked: the setup goes on to the agent
-        install, and the install hands the new keys to that entry. A station
-        whose agent answers, even with an auth error, is already configured.
+        An entry under its station's identity at this address whose station
+        answers no agent (a reflash removed it, or its firewall drops the
+        port) is no duplicate when asked: the setup goes on to the agent
+        install for that entry, which first proves over SSH that the station
+        is the entry's. A station whose agent answers, even with an auth
+        error, is already configured, and so is an entry under its address.
         """
 
         unique_id = _manual_setup_unique_id(self._setup_connection)
@@ -446,10 +457,16 @@ class BticinoC300XConfigFlow(
         if duplicate is not None:
             if self._setup_reinstall_entry is not None and duplicate.entry_id == self._setup_reinstall_entry:
                 return
-            if reinstall_if_agent_missing and await _async_probe_agent(
-                self.hass, self._setup_connection,
-            ) == "missing":
+            if (
+                reinstall_if_agent_missing
+                # Only an entry under its station's identity: the install
+                # proves over SSH that it reached that station.
+                and not entry_uses_manual_setup_unique_id(duplicate)
+                and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
+            ):
                 self._setup_reinstall_entry = duplicate.entry_id
+                # The entry exists: its station was accepted at its setup.
+                self._c100x_confirmed = True
                 return
         self._abort_if_unique_id_configured()
         if duplicate is not None:

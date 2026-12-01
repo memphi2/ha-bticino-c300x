@@ -335,36 +335,79 @@ def test_adding_a_station_whose_entry_has_its_address_stops_before_any_install(n
     _nothing_written(station, files)
 
 
+# What a reflash leaves: no agent, no configuration, no startup script, and
+# the stock firewall hook, which drops every port the vendor does not open.
+STOCK_FIREWALL_HOOK = "#!/bin/sh\n# Firmware rules\niptables -P INPUT DROP\n"
+
+
+def _reflash(station: Station) -> None:
+    station.run_init("stop")
+    for name in (f"{AGENT_DIR}/config.json", "/etc/rc5.d/S40c300x-native-agent", "/etc/init.d/c300x-native-agent"):
+        station.path(name).unlink()
+    station.write("/etc/network/if-pre-up.d/iptables", STOCK_FIREWALL_HOOK, mode=0o755)
+
+
+async def _readd_with_install(ha: HA) -> dict[str, Any]:
+    flow = ha.flow()
+    result = await ha.step(flow, "user", {"name": "Door", CONF_AGENT_HOST: IP, CONF_AGENT_PORT: PORT})
+    assert result["step_id"] == "agent_missing"
+    return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+
+
 @pytest.mark.parametrize("firmware", FIRMWARES)
 def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that_entry(network, tmp_path, firmware):
     """A reflash removed the agent: adding the integration again installs it, the entry takes over.
 
     This is the way back the Repairs issue for a call routing another tool
-    changed names.
+    replaced names. The agent port times out behind the stock firewall; the
+    install proves over SSH that the station is the entry's before it writes.
     """
 
     station = _station(network, tmp_path, firmware)
-    # The reflash: no agent, no configuration, no startup script.
-    station.run_init("stop")
-    for name in (f"{AGENT_DIR}/config.json", "/etc/rc5.d/S40c300x-native-agent", "/etc/init.d/c300x-native-agent"):
-        station.path(name).unlink()
+    _reflash(station)
     entry = _saved_entry(UNIQUE_ID, IP)
     ha = HA([entry])
     ha.station = station
 
-    async def run() -> dict[str, Any]:
-        flow = ha.flow()
-        result = await ha.step(flow, "user", {"name": "Door", CONF_AGENT_HOST: IP, CONF_AGENT_PORT: PORT})
-        assert result["step_id"] == "agent_missing"
-        return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
-
-    result = asyncio.run(run())
+    result = asyncio.run(_readd_with_install(ha))
     assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
     assert ha.entries == [entry]
     _assert_entry_holds_the_station_keys(entry, station)
     assert entry.data["shared_secret"] == "kept"
     assert ha.registry.reloaded == [entry.entry_id]
     _assert_keys_only_to(network, IP)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_another_reflashed_station_at_the_address_of_an_entry_gets_nothing(network, tmp_path, firmware):
+    station = _station(network, tmp_path, firmware, device_id="c300x-0003504affff")
+    _reflash(station)
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+
+    result = asyncio.run(_readd_with_install(ha))
+    assert (result["type"], result["reason"]) == ("abort", "address_of_another_station")
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    assert station.files() == files and station.loaded() is None
+    _assert_keys_only_to(network)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_without_ssh_ends_with_the_reason(network, tmp_path, firmware):
+    station = _station(network, tmp_path, firmware)
+    _reflash(station)
+    station.ssh_down = True
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+
+    result = asyncio.run(_readd_with_install(ha))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_ssh_unreachable")
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    assert station.files() == files
 
 
 # 3. HA still has the entry, the keys are lost: reauth reinstalls them.

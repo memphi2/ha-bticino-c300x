@@ -34,14 +34,23 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
+from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import async_identity_proven, async_ipv4_addresses
 from .entry_config import entry_config_value
+from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
 # A setup with keys that work reached the station of an older entry.
 KEYS_ENTRY_UPDATED = "station_entry_updated"
+# How an install for the entry at the setup's address ended before it wrote
+# anything: another station there, no SSH, or a station it cannot identify.
+REINSTALL_REFUSALS = {
+    WRONG_STATION: "address_of_another_station",
+    SSH_UNREACHABLE: "reinstall_ssh_unreachable",
+    STATION_UNREADABLE: "reinstall_station_unreadable",
+}
 
 
 async def async_station_entry(
@@ -159,6 +168,54 @@ class StationEntrySteps:
     # The existing entry that got those keys (and the setup's address) then.
     # It is the station this setup installs, not a duplicate: the retry runs.
     _setup_keys_entry: str | None = None
+    # The entry at this setup's address whose station answers no agent (a
+    # reflash removed it). The install is for that entry: it proves over SSH,
+    # before any write, that the station is the entry's.
+    _setup_reinstall_entry: str | None = None
+
+    def _setup_reinstall_target(self: Any) -> Any | None:
+        entry_id = self._setup_reinstall_entry
+        return None if entry_id is None else self.hass.config_entries.async_get_entry(entry_id)
+
+    def _setup_install_scope(self: Any) -> dict[str, Any]:
+        """The station an install must reach: the reinstalled entry's, else any."""
+
+        entry = self._setup_reinstall_target()
+        if entry is None:
+            return {}
+        return {"station_id": str(entry.unique_id or ""), "require_station": True}
+
+    def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:
+        """End the setup when the install for the entry stopped before any write."""
+
+        entry = self._setup_reinstall_target()
+        reason = REINSTALL_REFUSALS.get(getattr(err, "reason", ""))
+        if entry is None or reason is None:
+            return None
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=reason, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+        ))
+
+    async def _async_hand_keys_to_reinstalled_entry(
+        self: Any, api_token: str, maintenance_token: str, *, display_pending: bool,
+    ) -> ConfigFlowResult | None:
+        """Give the entry the keys its station now holds and end the setup.
+
+        The install proved the station is the entry's before it wrote, so no
+        read of the new agent decides this.
+        """
+
+        entry = self._setup_reinstall_target()
+        if entry is None:
+            return None
+        connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
+        await async_hand_keys_to_entry(
+            self.hass, entry, connection, unique_id=None, display_pending=display_pending,
+        )
+        self._setup_keys_entry = entry.entry_id
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=ENTRY_UPDATED, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+        ))
 
     def _setup_install_endpoint(self: Any) -> tuple[str, int]:
         connection = self._setup_connection
@@ -185,6 +242,10 @@ class StationEntrySteps:
         if not getattr(err, "keys_written", False):
             return
         self._setup_written_keys = (*self._setup_install_endpoint(), api_token, maintenance_token)
+        if self._setup_reinstall_target() is not None:
+            # Written after the station was proven to be the entry's.
+            await self._async_hand_keys_to_reinstalled_entry(api_token, maintenance_token, display_pending=False)
+            return
         connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
         try:
             setup = await config_flow_agent.async_agent_setup_data(self.hass, connection, api_token=api_token)

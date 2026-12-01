@@ -108,13 +108,16 @@ def _unload_on_failure(entry: Any, reload: bool = False) -> None:
 
 
 def _run(step: str, error: Exception, key_check_rejects: bool, *, unload: bool = False,
-         reload: bool = False, reload_in_check: bool = False) -> tuple[dict[str, Any], list[Any]]:
+         reload: bool = False, reload_in_check: bool = False) -> tuple[dict[str, Any], list[Any], list[str]]:
     build, on_write, _ = STEPS[step]
     entry, open_step, user_input = build(error, on_write=on_write)
     if unload or reload:
         _unload_on_failure(entry, reload)
 
+    checks: list[str] = []
+
     async def check_key() -> dict[str, Any]:
+        checks.append("old client")
         if reload_in_check:
             entry.runtime_data = _reload()
         if key_check_rejects:
@@ -125,12 +128,12 @@ def _run(step: str, error: Exception, key_check_rejects: bool, *, unload: bool =
     api.async_validate_maintenance_auth = check_key
     reauths: list[Any] = []
     entry.async_start_reauth = lambda hass, data=None: reauths.append(data)
-    return asyncio.run(open_step(user_input)), reauths
+    return asyncio.run(open_step(user_input)), reauths, checks
 
 
 @pytest.mark.parametrize("step", list(STEPS))
 def test_a_rejected_maintenance_key_is_named_and_asked_for_again(step) -> None:
-    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True)
+    form, reauths, _ = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True)
     assert form["errors"] == {"base": "maintenance_key_rejected"}
     assert reauths == [{REAUTH_MAINTENANCE: True}]
 
@@ -139,23 +142,26 @@ def test_a_rejected_maintenance_key_is_named_and_asked_for_again(step) -> None:
 def test_maintenance_that_is_not_permitted_keeps_the_steps_own_text(step) -> None:
     """A maintenance 403 whose key the station accepts is no key problem."""
 
-    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=False)
+    form, reauths, _ = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=False)
     assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []
 
 
 @pytest.mark.parametrize("step", list(STEPS))
 def test_a_rejected_access_key_is_named(step) -> None:
-    form, reauths = _run(step, C300XAgentApiAuthError(), key_check_rejects=True)
+    form, reauths, _ = _run(step, C300XAgentApiAuthError(), key_check_rejects=True)
     assert form["errors"] == {"base": "access_key_rejected"}
     assert reauths == []
 
 
 @pytest.mark.parametrize("step", list(STEPS))
 def test_an_entry_unloaded_meanwhile_keeps_the_steps_own_text(step) -> None:
-    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True, unload=True)
+    form, reauths, checks = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True,
+                                 unload=True)
     assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []
+    # The old client's key is never checked.
+    assert checks == []
 
 
 def _client_error(status: int, body: str, path: str) -> C300XAgentApiAuthError:
@@ -170,7 +176,7 @@ def _client_error(status: int, body: str, path: str) -> C300XAgentApiAuthError:
 def test_the_agents_403_for_a_wrong_maintenance_key_reaches_the_form_as_such() -> None:
     error = _client_error(403, '{"ok":false,"error":"maintenance_unauthorized"}',
                           "/api/v1/maintenance/audio-codec/actions/apply")
-    form, reauths = _run("codec-write", error, key_check_rejects=True)
+    form, reauths, _ = _run("codec-write", error, key_check_rejects=True)
     assert form["errors"] == {"base": "maintenance_key_rejected"}
     assert reauths == [{REAUTH_MAINTENANCE: True}]
 
@@ -192,14 +198,18 @@ def test_a_rejected_access_key_never_checks_the_maintenance_key(step) -> None:
 def test_an_entry_reloaded_meanwhile_keeps_the_steps_own_text(step) -> None:
     """The old client's key is no longer in use: no key check, no reauth."""
 
-    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True, reload=True)
+    form, reauths, checks = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True,
+                                 reload=True)
     assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []
+    # The old client's key is never checked.
+    assert checks == []
 
 
 @pytest.mark.parametrize("step", list(STEPS))
 def test_an_entry_reloaded_during_the_key_check_starts_no_reauth(step) -> None:
-    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True,
-                         reload_in_check=True)
+    form, reauths, checks = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True,
+                                 reload_in_check=True)
     assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []
+    assert checks == ["old client"]

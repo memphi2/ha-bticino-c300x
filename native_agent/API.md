@@ -1861,6 +1861,12 @@ Common request fields:
 }
 ```
 
+`stairLightDefaultAddress` replaces the configured address when it is given;
+`""` clears it, so the stair light is at the station's own address again.
+When its entry is set up with the agent reachable (also after every options
+save), Home Assistant sends it if it differs from the entry's: the address of
+**Stair light address** Manual, or `""` for Automatic.
+
 Validation examples:
 
 - `invalid_api_port`

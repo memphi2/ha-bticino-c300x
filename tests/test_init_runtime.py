@@ -714,7 +714,7 @@ def test_device_user_and_activation_config_helpers() -> None:
 
 
 def test_configure_device_activations_updates_only_when_needed() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -748,7 +748,7 @@ def test_configure_device_activations_updates_only_when_needed() -> None:
 
 
 def test_entry_activation_config_includes_additional_activation_items() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -798,7 +798,7 @@ _MANUAL_STAIR_LIGHT_21 = {
 def test_an_existing_manual_entry_reads_the_station_s_items_after_its_next_sync() -> None:
     """Manual sets only the stair light's address; before 3.1 it switched the station's items off."""
 
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
@@ -824,19 +824,21 @@ def test_an_existing_manual_entry_reads_the_station_s_items_after_its_next_sync(
 
 @pytest.mark.parametrize("mode", [DEVICE_ACTIVATION_MODE_AUTO, DEVICE_ACTIVATION_MODE_MANUAL])
 def test_configure_device_activations_leaves_an_agent_that_matches(mode: str) -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: mode,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "01",
         }
     )
+    manual = mode == DEVICE_ACTIVATION_MODE_MANUAL
     api = _ActivationApi(
         {
             "activations_enabled": True,
             "activations_auto_discover": True,
+            "stair_light_default_address": "21" if manual else "",
         },
-        items=[_MANUAL_STAIR_LIGHT_21] if mode == DEVICE_ACTIVATION_MODE_MANUAL else [],
+        items=[_MANUAL_STAIR_LIGHT_21] if manual else [],
     )
 
     asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
@@ -844,10 +846,37 @@ def test_configure_device_activations_leaves_an_agent_that_matches(mode: str) ->
     assert api.configured == []
 
 
+@pytest.mark.parametrize(("options", "address", "switched"), [
+    ({CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO}, "", "11"),
+    ({CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+      CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "03", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "04"}, "34", "34"),
+])
+def test_the_agent_s_stair_light_address_follows_the_entry(
+    options: dict[str, Any], address: str, switched: str,
+) -> None:
+    """Installed in Manual at 21, then saved as Automatic or at another address: no reinstall."""
+
+    entry = _activation_entry(options=options)
+    entry.runtime_data.capabilities["stair_light"]["default_address"] = "21"
+    items = [] if address == "" else [{**_MANUAL_STAIR_LIGHT_21, "address": address}]
+    api = _ActivationApi(
+        {"activations_enabled": True, "activations_auto_discover": True, "stair_light_default_address": "21"},
+        items=items,
+    )
+
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+
+    assert api.stair_light_addresses == [address]
+    # The capabilities were read before the sync; the button follows the new address.
+    assert entry.runtime_data.capabilities["stair_light"]["default_address"] == switched
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+    assert api.stair_light_addresses == [address]
+
+
 def test_configure_device_activations_keeps_automatic_as_it_was() -> None:
     """Automatic reads the station's items and sends no stair-light item of its own."""
 
-    entry = _entry(options={CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO})
+    entry = _activation_entry(options={CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO})
     api = _ActivationApi(
         {
             "activations_enabled": True,
@@ -862,7 +891,7 @@ def test_configure_device_activations_keeps_automatic_as_it_was() -> None:
 
 
 def test_configure_device_activations_ignores_agent_errors() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -1986,6 +2015,14 @@ def _entry(
     )
 
 
+def _activation_entry(*, options: dict[str, Any]) -> SimpleNamespace:
+    """An entry set up with the capabilities its agent answered before the sync."""
+
+    entry = _entry(options=options)
+    entry.runtime_data = SimpleNamespace(capabilities={"stair_light": {"supported": True, "default_address": ""}})
+    return entry
+
+
 def _hass_with_config_updates() -> tuple[SimpleNamespace, list[dict[str, Any]]]:
     updates: list[dict[str, Any]] = []
 
@@ -2017,11 +2054,17 @@ class _ActivationApi:
         self._items = list(items or [])
         self._error = error
         self.configured: list[tuple[bool, bool, list[dict[str, Any]]]] = []
+        self.stair_light_addresses: list[str] = []
 
     async def async_auth_config_status(self) -> dict[str, Any]:
         if self._error is not None:
             raise self._error("unsupported")
         return self._status
+
+    async def async_validate_setup(self) -> dict[str, Any]:
+        # The agent at dev 1, address 1 switches its own address without one configured.
+        address = self._status.get("stair_light_default_address") or "11"
+        return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
 
     async def async_activations(self) -> dict[str, Any]:
         if self._error is not None:
@@ -2034,12 +2077,15 @@ class _ActivationApi:
         enabled: bool,
         auto_discover: bool,
         items: list[dict[str, Any]],
+        stair_light_address: str,
     ) -> None:
         self.configured.append((enabled, auto_discover, items))
+        self.stair_light_addresses.append(stair_light_address)
         self._status.update(
             {
                 "activations_enabled": enabled,
                 "activations_auto_discover": auto_discover,
+                "stair_light_default_address": stair_light_address,
             }
         )
         self._items = list(items)

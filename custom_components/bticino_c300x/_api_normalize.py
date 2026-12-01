@@ -463,6 +463,9 @@ def normalize_auth_config_status(data: Any) -> AuthConfigStatus:
         activations_enabled=_optional_bool(data.get("activations_enabled")),
         activations_auto_discover=_optional_bool(data.get("activations_auto_discover")),
         https_callbacks_configured=_optional_bool(data.get("https_callbacks_configured")),
+        stair_light_default_address=(
+            address if isinstance(address := data.get("stair_light_default_address"), str) else None
+        ),
     )
 
 

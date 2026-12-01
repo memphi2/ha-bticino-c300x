@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -116,3 +117,30 @@ def test_station_capture_without_a_named_unit_stays_unattributed(tmp_path, monke
 
     asyncio.run(run())
 
+
+async def recording(manager, number, mode, unit):
+    path = manager.store.root.parent.parent / f"doorbell_20261116_120000_{number:032x}.mp4"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"completed video")
+    await manager.journal.attach_clip(None, {
+        "output_path": str(path), "entry_id": "one", "capture_mode": mode,
+        "captured_at": time.time() - 10, "unit_id": unit,
+    })
+    return path
+
+
+def test_ring_recording_is_listed_under_the_unit_it_was_bound_to(tmp_path, monkeypatch):
+    async def run():
+        manager, _, request, view = station(tmp_path, monkeypatch)
+        manager.scoped_index.store = SimpleNamespace(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
+        bound = await recording(manager, 1, "ring", "20")
+        # No unit named for the press, or an on-demand view: no unit history.
+        await recording(manager, 2, "ring", None)
+        await recording(manager, 3, "on_demand", "20")
+        [item] = await listing(view, request, unit_id="20")
+        assert item["kind"] == "video"
+        assert (await view.get(request, "one", item["id"])).body == bound.read_bytes()
+        assert await listing(view, request, unit_id="21") == []
+        assert len(await listing(view, request)) == 3
+
+    asyncio.run(run())

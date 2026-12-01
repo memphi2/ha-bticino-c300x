@@ -350,6 +350,8 @@ the aspect ratio of the selected feed. If you need the picture tied to a
 specific entrance, keep outdoor video on Low.
 
 The card's photo and clip history is limited to the camera it can identify.
+A ring recording is also listed for the outdoor unit the station named for
+that ring.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
 
 **Configure > Video and audio > Visitor Snapshot**:

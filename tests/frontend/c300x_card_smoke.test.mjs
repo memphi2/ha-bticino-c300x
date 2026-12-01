@@ -3471,6 +3471,23 @@ test("the card picker names no model", async () => {
   assert.doesNotMatch(`${entry.name} ${entry.description}`, /C[13]00X/);
 });
 
+test("the card picker keeps the array of other cards and lists ours once", async () => {
+  installFakeDom();
+  // Home Assistant's picker holds the first window.customCards array.
+  const pickerCards = [
+    { type: "mushroom-light-card", name: "Mushroom light" },
+    { type: "c300x-doorbell-call-card", name: "earlier load" },
+  ];
+  globalThis.window.customCards = pickerCards;
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?picker-array");
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card-metadata.js?picker-array");
+  globalThis.window.customCards.push({ type: "bubble-card", name: "Bubble" });
+  assert.equal(globalThis.window.customCards, pickerCards);
+  assert.deepEqual(pickerCards.map((card) => card.type),
+    ["mushroom-light-card", "c300x-doorbell-call-card", "bubble-card"]);
+  assert.equal(pickerCards[1].name, "BTicino Doorbell Call Card");
+});
+
 test("the title names the calling outdoor unit while its call rings or is answered", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?calling-unit-title");

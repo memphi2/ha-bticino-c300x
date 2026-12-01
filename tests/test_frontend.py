@@ -561,7 +561,7 @@ def test_picker_metadata_is_split_from_card_custom_element_module() -> None:
     source = CARD_SOURCE.read_text(encoding="utf-8")
     metadata_source = CARD_METADATA_SOURCE.read_text(encoding="utf-8")
 
-    assert "window.customCards.push" in metadata_source
+    assert "c300xCustomCards.push({" in metadata_source
     assert "preview: false" in metadata_source
     assert "doorbell_state_entity: entityId" not in metadata_source
     assert "home_call_entity: entityId" not in metadata_source
@@ -574,7 +574,7 @@ def test_picker_metadata_is_split_from_card_custom_element_module() -> None:
     assert "getEntitySuggestion: c300xMetadataEntitySuggestion" in metadata_source
     assert "customElements.define" not in metadata_source
     assert "extends HTMLElement" not in metadata_source
-    assert "window.customCards.push" in source
+    assert "c300xCustomCards.push({" in source
     assert "preview: false" in source
     assert 'customElements.define(C300X_CARD_TAG, C300XDoorbellCallCard)' in source
 

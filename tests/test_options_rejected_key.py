@@ -79,8 +79,14 @@ CALLS = ("async_audio_codec_status", "async_apply_audio_codec", "async_restore_a
          "async_camera_quality", "async_sip_video_high")
 
 
-def _unload_on_failure(entry: Any) -> None:
-    """The entry is unloaded while the failing request runs."""
+def _reload() -> SimpleNamespace:
+    """A new runtime with a new client, whose key the station accepts."""
+
+    return SimpleNamespace(api=SimpleNamespace(async_validate_maintenance_auth=AsyncMock(return_value={"ok": True})))
+
+
+def _unload_on_failure(entry: Any, reload: bool = False) -> None:
+    """The entry is unloaded, or reloaded, while the failing request runs."""
 
     api = entry.runtime_data.api
     for name in CALLS:
@@ -92,20 +98,25 @@ def _unload_on_failure(entry: Any) -> None:
             try:
                 return await _call(*args, **kwargs)
             except C300XAgentApiAuthError:
-                del entry.runtime_data
+                if reload:
+                    entry.runtime_data = _reload()
+                else:
+                    del entry.runtime_data
                 raise
 
         setattr(api, name, failing)
 
 
-def _run(step: str, error: Exception, key_check_rejects: bool, *,
-         unload: bool = False) -> tuple[dict[str, Any], list[Any]]:
+def _run(step: str, error: Exception, key_check_rejects: bool, *, unload: bool = False,
+         reload: bool = False, reload_in_check: bool = False) -> tuple[dict[str, Any], list[Any]]:
     build, on_write, _ = STEPS[step]
     entry, open_step, user_input = build(error, on_write=on_write)
-    if unload:
-        _unload_on_failure(entry)
+    if unload or reload:
+        _unload_on_failure(entry, reload)
 
     async def check_key() -> dict[str, Any]:
+        if reload_in_check:
+            entry.runtime_data = _reload()
         if key_check_rejects:
             raise C300XAgentApiAuthError(maintenance=True)
         return {"ok": True}
@@ -175,3 +186,20 @@ def test_a_rejected_access_key_never_checks_the_maintenance_key(step) -> None:
     form = asyncio.run(open_step(user_input))
     assert form["errors"] == {"base": "access_key_rejected"}
     check.assert_not_awaited()
+
+
+@pytest.mark.parametrize("step", list(STEPS))
+def test_an_entry_reloaded_meanwhile_keeps_the_steps_own_text(step) -> None:
+    """The old client's key is no longer in use: no key check, no reauth."""
+
+    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True, reload=True)
+    assert form["errors"] == {"base": STEPS[step][2]}
+    assert reauths == []
+
+
+@pytest.mark.parametrize("step", list(STEPS))
+def test_an_entry_reloaded_during_the_key_check_starts_no_reauth(step) -> None:
+    form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True,
+                         reload_in_check=True)
+    assert form["errors"] == {"base": STEPS[step][2]}
+    assert reauths == []

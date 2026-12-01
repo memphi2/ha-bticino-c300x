@@ -24,7 +24,6 @@ from .camera_media.ha_compat import (
 from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
-from .camera_media.sdp import offer_can_send_microphone
 from .capabilities import locks_for_capabilities
 from .const import CONF_NATIVE_TWO_WAY_AUDIO, SIGNAL_AGENT_INFO_CHANGED
 from .entry_config import entry_config_value
@@ -239,9 +238,14 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     def _talks(self) -> bool:
         return self._runtime.capabilities.get("unit_stream_talk") is True and self._live_source() is not None
 
-    def _offer_talks(self, offer_sdp: str, source: str) -> bool:
-        """The live view talks like the station camera; a ring preview stays video-only."""
-        return source == self._live_source() and self._talks() and offer_can_send_microphone(offer_sdp)
+    def _stream_url(self, source: str) -> str:
+        """The live view offers the backchannel to every consumer, whatever its offer.
+
+        go2rtc keeps one producer per source URL; a second URL for the same unit
+        would open a second connection to the agent's fixed path. A ring preview
+        stays video-only.
+        """
+        return f"{source}#backchannel=1" if source == self._live_source() and self._talks() else source
 
     @callback
     def _refresh_talk(self) -> None:

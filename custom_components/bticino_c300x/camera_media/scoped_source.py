@@ -135,9 +135,12 @@ class ScopedSourceCamera(ManagedStreamCamera):
 
     async def stream_source(self) -> str | None:
         context = _OFFER_SOURCE.get()
-        if context is not None and context[0] is self:
-            return context[1]()
-        return self._live_source()
+        source = context[1]() if context is not None and context[0] is self else self._live_source()
+        return self._stream_url(source) if source else None
+
+    def _stream_url(self, source: str) -> str:
+        """The URL every consumer opens for source, whatever its offer: one producer per source."""
+        return source
 
     async def async_create_stream(self) -> Stream | None:
         """Do not create a PyAV worker for HA stream requests or preload."""
@@ -147,10 +150,6 @@ class ScopedSourceCamera(ManagedStreamCamera):
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage,
     ) -> None:
         await self._async_fixed_offer(offer_sdp, session_id, send_message, self._live_source)
-
-    def _offer_talks(self, offer_sdp: str, source: str) -> bool:
-        """Whether this offer's microphone goes to the source's backchannel."""
-        return False
 
     async def _async_fixed_offer(
         self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage,
@@ -190,12 +189,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
             if provider is None:
                 raise HomeAssistantError("No Home Assistant WebRTC provider is available for this camera")
             offer.provider = provider
-            stream_for_offer = source_for_offer
-            if self._offer_talks(offer_sdp, source):
-                # As on the station path: the agent's backchannel track carries the browser's microphone.
-                def stream_for_offer() -> str | None:
-                    return f"{live}#backchannel=1" if (live := source_for_offer()) else None
-            token = _OFFER_SOURCE.set((self, stream_for_offer))
+            token = _OFFER_SOURCE.set((self, source_for_offer))
             try:
                 await provider.async_handle_async_webrtc_offer(self, offer_sdp, session_id, deliver)
             finally:

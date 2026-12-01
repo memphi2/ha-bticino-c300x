@@ -50,13 +50,23 @@ _IDLE = {**_BASE, "video_call_active": False}
 _IDLE_BRIDGE = {"media_owner": "idle", "clients": 0}
 
 
+# The agent a moment after a call: the call is over, its RTSP client is still
+# being closed.
+_TEARDOWN = {**_IDLE, "video_clients": 1}
+_STOPPING = {**_IDLE, "video_bridge_stop_in_progress": True}
+
+
 class _Api:
     def __init__(self, payload: dict[str, Any]) -> None:
         self.payload = payload
         self.reads = 0
+        # Answers for the next reads, before payload takes over again.
+        self.queued: list[dict[str, Any]] = []
 
     async def async_diagnostics(self) -> dict[str, Any]:
         self.reads += 1
+        if self.queued:
+            return dict(self.queued.pop(0))
         return dict(self.payload)
 
 
@@ -115,6 +125,7 @@ class _Harness:
 def _no_repair_sync(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *_: None)
     monkeypatch.setattr(agent_diagnostics, "_CALL_END_REFRESH_DELAY_SECONDS", 0)
+    monkeypatch.setattr(agent_diagnostics, "_CALL_END_SETTLE_DELAYS_SECONDS", (0, 0), raising=False)
 
 
 def _run(tmp_path: Path, test: Any) -> None:
@@ -196,5 +207,66 @@ def test_a_snapshot_from_before_the_call_does_not_speak_for_it(tmp_path: Path) -
         await harness.settle()
 
         assert harness.written == ["idle"]
+
+    _run(tmp_path, test)
+
+
+async def _end_call(
+    harness: _Harness, payload: dict[str, Any], queued: list[dict[str, Any]]
+) -> None:
+    harness.station(3, "viewing")
+    harness.station(6, "conversation")
+    await harness.unit_view_snapshot_after_idle_facts()
+    harness.api.payload = payload
+    harness.api.queued = queued
+    harness.station(0, "idle")
+    call_sync.async_apply_call_event(
+        harness.hass, harness.entry, "call_ended",
+        {"call_id": "0123abcd-1", "unit": "20", "kind": "view", "reason": "hangup"},
+    )
+    await harness.settle()
+
+
+def test_a_read_that_still_sees_the_teardown_is_read_again_until_idle(tmp_path: Path) -> None:
+    async def test(harness: _Harness) -> None:
+        await _end_call(harness, _IDLE, [_TEARDOWN, _STOPPING])
+
+        assert harness.api.reads == 4
+        assert harness.sensor.native_value == "idle"
+        assert harness.written[-1] == "idle"
+
+    _run(tmp_path, test)
+
+
+def test_a_teardown_that_does_not_settle_is_read_a_bounded_number_of_times(tmp_path: Path) -> None:
+    async def test(harness: _Harness) -> None:
+        await _end_call(harness, _TEARDOWN, [])
+
+        # One read for the unit view, then at most three after the call.
+        assert harness.api.reads == 4
+        assert harness.sensor.native_value == "rtsp_busy"
+
+    _run(tmp_path, test)
+
+
+def test_a_new_call_stops_the_teardown_reads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def test(harness: _Harness) -> None:
+        await harness.unit_view_snapshot_after_idle_facts()
+        harness.api.payload = _TEARDOWN
+        original = agent_diagnostics.async_refresh_agent_diagnostics
+
+        async def read_then_ring(hass: HomeAssistant, entry: Any) -> Any:
+            result = await original(hass, entry)
+            harness.station(2, "ringing")
+            return result
+
+        monkeypatch.setattr(agent_diagnostics, "async_refresh_agent_diagnostics", read_then_ring)
+        harness.station(0, "idle")
+        await harness.settle()
+
+        # The read after the end, none for the teardown of a ringing station.
+        assert harness.api.reads == 2
 
     _run(tmp_path, test)

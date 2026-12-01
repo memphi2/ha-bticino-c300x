@@ -137,7 +137,7 @@ missing picture is not by itself a failed ring.
 | 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Sound in both directions; picture if the entrance provides video. **Hang Up** ends the call. |
 | 6 | Move the picture sliders in the card. | The picture changes. |
 
-Also check that the station's own keys and the BTicino app still work.
+Also check that the station's own keys and calls on a smartphone still work.
 
 Report each step as pass, fail or not tested in
 [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51), with the

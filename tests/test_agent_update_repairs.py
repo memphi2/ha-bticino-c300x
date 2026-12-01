@@ -3265,7 +3265,7 @@ def test_update_mqtt_migration_waits_for_a_busy_agent(monkeypatch) -> None:
 def test_device_user_repair_asks_to_add_an_unregistered_device_in_the_app(
     monkeypatch, cause
 ) -> None:
-    """A device never added in the Door Entry app has no SIP domain yet."""
+    """A device never added in the manufacturer's app has no SIP domain yet."""
 
     import custom_components.bticino_c300x.repair_flows_device_user as device_user_flow
     from custom_components.bticino_c300x.api_errors import C300XDeviceNotRegisteredError

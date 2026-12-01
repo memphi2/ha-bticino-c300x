@@ -668,6 +668,71 @@ def test_the_stair_light_button_tracks_the_address_the_agent_switches() -> None:
     assert address({}, "") is None
 
 
+def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Its agent started before the station wrote conf.xml and reported none.
+    from custom_components.bticino_c300x import entity as base_entity
+
+    class _Timer:
+        def __init__(self) -> None:
+            self.targets: list[Any] = []
+            self.lit: set[str] = set()
+
+        def subscribe(self, target: Any) -> Any:
+            self.targets.append(target)
+            return lambda: None
+
+        def is_on(self, address: str) -> bool:
+            return address in self.lit
+
+        def pulse(self, address: str) -> None:
+            self.lit.add(address)
+            for target in self.targets:
+                target(address, True)
+
+    class _Api:
+        reads = 0
+
+        async def async_validate_setup(self) -> dict[str, Any]:
+            # conf.xml is written only between the first and the second read.
+            self.reads += 1
+            address = "" if self.reads == 1 else "11"
+            return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
+
+    async def _run() -> None:
+        timer, api = _Timer(), _Api()
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": ""}})
+        runtime.api = api  # type: ignore[assignment]
+        runtime.event_state = types.SimpleNamespace(stair_light_timer=timer)  # type: ignore[attr-defined]
+        entry = _FakeEntry(runtime_data=runtime)
+        tasks: list[asyncio.Task[None]] = []
+        # Started eagerly, as Home Assistant does: a read may end before it is stored.
+        entry.async_create_background_task = (  # type: ignore[attr-defined]
+            lambda _hass, coro, _name: tasks.append(asyncio.Task(coro, loop=asyncio.get_running_loop(), eager_start=True)) or tasks[-1]
+        )
+        monkeypatch.setattr(base_entity, "async_dispatcher_connect", lambda *_args: lambda: None)
+        light = C300XStairLightButton(entry)  # type: ignore[arg-type]
+        light.hass = _FakeHass()  # type: ignore[assignment]
+        writes: list[dict[str, Any] | None] = []
+        light.async_write_ha_state = lambda: writes.append(light.extra_state_attributes)  # type: ignore[method-assign]
+        await light.async_added_to_hass()
+        assert light.extra_state_attributes is None
+
+        timer.pulse("11")
+        await asyncio.gather(*tasks)
+        assert (api.reads, light.extra_state_attributes) == (1, None)
+
+        timer.pulse("11")
+        await asyncio.gather(*tasks)
+        assert api.reads == 2
+        assert light.extra_state_attributes == {"stair_light_on": True}
+        assert writes[-1] == {"stair_light_on": True}
+        # Known now: later presses read nothing again.
+        timer.pulse("11")
+        assert len(tasks) == 2
+
+    asyncio.run(_run())
+
+
 def test_activation_discovery_ignores_agent_failures() -> None:
     async def _run() -> None:
         for error in (

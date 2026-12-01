@@ -2016,11 +2016,11 @@
     },
     "foreign_active_route": {
       "title": "{model} call routing was replaced by another tool",
-      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up and ring calls are not routed to Home Assistant. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
     },
     "unsupported_active_route": {
       "title": "{model} call routing cannot be read",
-      "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up and ring calls are not routed to Home Assistant. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
+      "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
     },
     "media_setup_repair_required": {
       "title": "{model} media setup checks failed: {failed_checks}",

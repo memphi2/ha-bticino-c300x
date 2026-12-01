@@ -55,8 +55,9 @@ The card shows **Answer** only for a real ring call.
 If Repairs shows **C300X call routing was replaced by another tool** (media
 readiness: `active_route`, diagnostics: `foreign_active_route`), another tool,
 for example BTicino Companion, replaced the station's call routing file. The
-integration does not change it, so the media user cannot be set up and ring
-calls are not routed to Home Assistant. Only a reflash of the station's
+integration does not change it, so the media user cannot be set up, and the
+integration can no longer manage the call routing or check that ring calls
+reach Home Assistant. Only a reflash of the station's
 firmware brings back the stock call routing. A reflash also removes the agent;
 SSH root access on the station is needed again to install it. Afterwards add
 the integration again with the station's address and tick **Install native
@@ -66,7 +67,8 @@ Assistant then sets up the media user.
 If Repairs shows **C300X call routing cannot be read** (media readiness:
 `active_route`, diagnostics: `unsupported_active_route`), the agent cannot read
 the station's call routing or finds one it does not know. The media user cannot
-be set up and ring calls are not routed to Home Assistant. If it stays, report
+be set up, and the integration can no longer manage the call routing or check
+that ring calls reach Home Assistant. If it stays, report
 it with the agent diagnostics.
 
 ## Answer Fails

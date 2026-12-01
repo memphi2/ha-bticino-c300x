@@ -1130,20 +1130,28 @@ static int remove_route_target(
 
 enum active_route_mode {
     ACTIVE_ROUTE_UNKNOWN,
+    ACTIVE_ROUTE_FOREIGN_FILE,
     ACTIVE_ROUTE_MISSING,
     ACTIVE_ROUTE_INTERNAL,
     ACTIVE_ROUTE_EXTERNAL
 };
 
+#define ACTIVE_ROUTE_REFUSED(mode) ((mode) == ACTIVE_ROUTE_UNKNOWN || (mode) == ACTIVE_ROUTE_FOREIGN_FILE)
+
 /* Only the vendor's two link modes have defined update semantics. A regular
  * route.conf may belong to Companion; even identical contents do not transfer
- * ownership to this agent. Never replace it or infer a forwarding mode. */
+ * ownership to this agent. Never replace it or infer a forwarding mode. Only
+ * a regular file is the proven work of another tool (foreign_active_route);
+ * a route that cannot be read or links elsewhere is unknown. */
 static enum active_route_mode active_route_mode(void)
 {
     char link[C300X_MAX_PATH_LEN];
     C300X_DEVICE_USER_STAT_STRUCT st;
     if (device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &st) != 0) {
         return errno == ENOENT ? ACTIVE_ROUTE_MISSING : ACTIVE_ROUTE_UNKNOWN;
+    }
+    if (S_ISREG(st.st_mode)) {
+        return ACTIVE_ROUTE_FOREIGN_FILE;
     }
     if (!S_ISLNK(st.st_mode)) {
         return ACTIVE_ROUTE_UNKNOWN;
@@ -1163,6 +1171,11 @@ static enum active_route_mode active_route_mode(void)
     return ACTIVE_ROUTE_UNKNOWN;
 }
 
+static const char *active_route_refusal(enum active_route_mode mode)
+{
+    return mode == ACTIVE_ROUTE_FOREIGN_FILE ? "foreign_active_route" : "unsupported_active_route";
+}
+
 static int read_status_from_buffers(
     const struct file_buffer *users,
     const struct file_buffer *accounts,
@@ -1179,9 +1192,9 @@ static int read_status_from_buffers(
 
     memset(status, 0, sizeof(*status));
     status->status_available = 1;
-    status->supported = active_mode != ACTIVE_ROUTE_UNKNOWN;
+    status->supported = !ACTIVE_ROUTE_REFUSED(active_mode);
     if (!status->supported) {
-        c300x_copy_string(status->error, sizeof(status->error), "unsupported_active_route");
+        c300x_copy_string(status->error, sizeof(status->error), active_route_refusal(active_mode));
     }
     status->route_conf_is_symlink = route_conf_symlink;
     status->writable_files_present = users->exists && route_int->exists && route_ext->exists;
@@ -1376,8 +1389,9 @@ int c300x_device_user_ensure_homeassistant(
     memset(&route_int, 0, sizeof(route_int));
     memset(&route_ext, 0, sizeof(route_ext));
     memset(&route_conf, 0, sizeof(route_conf));
-    if (active_route_mode() == ACTIVE_ROUTE_UNKNOWN) {
-        set_error(error, error_len, "unsupported_active_route");
+    enum active_route_mode active_mode = active_route_mode();
+    if (ACTIVE_ROUTE_REFUSED(active_mode)) {
+        set_error(error, error_len, active_route_refusal(active_mode));
         goto cleanup;
     }
     if (

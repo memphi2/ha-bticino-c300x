@@ -387,9 +387,15 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",
     "entity/button/activation_stair_light/name",
-    # A station whose call routing another tool changed is named as such (3.1.0).
+    # A call routing another tool replaced, or one the agent cannot read, is
+    # named as such instead of a media-user repair (3.1.0).
+    "exceptions/foreign_active_route/message",
     "exceptions/unsupported_active_route/message",
+    "issues/device_user_required/fix_flow/error/foreign_active_route",
     "issues/device_user_required/fix_flow/error/unsupported_active_route",
+    "issues/foreign_active_route/description",
+    "issues/foreign_active_route/title",
+    "issues/media_setup_repair_required/fix_flow/error/foreign_active_route",
     "issues/media_setup_repair_required/fix_flow/error/unsupported_active_route",
     "issues/unsupported_active_route/description",
     "issues/unsupported_active_route/title",

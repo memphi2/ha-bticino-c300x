@@ -6,8 +6,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .api_errors import (
+    ACTIVE_ROUTE_REFUSALS,
+    FOREIGN_ACTIVE_ROUTE,
+    UNSUPPORTED_ACTIVE_ROUTE,
+)
 from .capabilities import maintenance_action_is_advertised
-from .device_user import UNSUPPORTED_ACTIVE_ROUTE
 
 DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset({"homeassistant_user", "device_routing"})
 NON_DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset(
@@ -19,10 +23,10 @@ NON_DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset(
     }
 )
 # Readiness check that replaces homeassistant_user and device_routing when
-# another tool owns the active SIP route: no media-user setup can repair it.
+# the agent refuses the active SIP route: no media-user setup can repair it.
 ACTIVE_ROUTE_CHECK = "active_route"
-FOREIGN_ROUTE_SELF_TEST_REASONS = frozenset(
-    {UNSUPPORTED_ACTIVE_ROUTE, "not_checked_unsupported_active_route"}
+ACTIVE_ROUTE_SELF_TEST_REASONS = frozenset(
+    {*ACTIVE_ROUTE_REFUSALS, *(f"not_checked_{reason}" for reason in ACTIVE_ROUTE_REFUSALS)}
 )
 OPTIONAL_IPV6_REASONS = frozenset(
     {
@@ -55,11 +59,17 @@ SELF_TEST_REASON_TEXT = {
         "the dedicated Home Assistant media user has not been created yet"
     ),
     "device_user_status_unavailable": "the device's media-user setup status could not be verified",
+    FOREIGN_ACTIVE_ROUTE: (
+        "another tool replaced the station's call routing file, for example BTicino Companion"
+    ),
+    "not_checked_foreign_active_route": (
+        "not checked, another tool replaced the station's call routing file"
+    ),
     UNSUPPORTED_ACTIVE_ROUTE: (
-        "another tool changed the station's call routing, for example BTicino Companion"
+        "the station's call routing cannot be read or is not a stock call routing"
     ),
     "not_checked_unsupported_active_route": (
-        "not checked, another tool changed the station's call routing"
+        "not checked, the station's call routing cannot be read"
     ),
     "homeassistant_routes_inconsistent": (
         "the Home Assistant media-user route files are inconsistent"
@@ -147,21 +157,20 @@ def self_test_failure_is_optional_ipv6_only(
     return firewall.get("reason") in OPTIONAL_IPV6_REASONS
 
 
-def self_test_route_foreign(checks: Mapping[str, Any]) -> bool:
-    """Return true when the self-test found an active route another tool owns."""
+def self_test_route_refusal(checks: Mapping[str, Any]) -> str | None:
+    """Return why the self-test found an active route the agent refuses, if it did."""
 
     check = checks.get("homeassistant_user")
-    return (
-        isinstance(check, Mapping)
-        and check.get("ok") is False
-        and check.get("reason") == UNSUPPORTED_ACTIVE_ROUTE
-    )
+    if not isinstance(check, Mapping) or check.get("ok") is not False:
+        return None
+    reason = check.get("reason")
+    return str(reason) if reason in ACTIVE_ROUTE_REFUSALS else None
 
 
 def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSummary:
     """Return failed self-test checks, readable reasons, and deduplicated actions.
 
-    A foreign active route has its own Repairs issue and is left out here.
+    A refused active route has its own Repairs issue and is left out here.
     """
 
     failed: list[str] = []
@@ -175,7 +184,7 @@ def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSum
         reason_text = reason if isinstance(reason, str) else ""
         if self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks):
             continue
-        if reason_text in FOREIGN_ROUTE_SELF_TEST_REASONS:
+        if reason_text in ACTIVE_ROUTE_SELF_TEST_REASONS:
             continue
         failed.append(check_name)
         if reason_text:

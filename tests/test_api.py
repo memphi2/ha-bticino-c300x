@@ -4454,13 +4454,15 @@ def test_a_unit_answers_only_its_own_current_call() -> None:
         assert len(session.requests) == 1
 
 
-def test_a_foreign_active_route_is_named_instead_of_a_generic_setup_failure() -> None:
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_a_foreign_active_route_is_named_instead_of_a_generic_setup_failure(refusal: str) -> None:
     from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
 
-    # The body http_device_user.c sends when route.conf belongs to another tool.
-    body = '{"ok":false,"error":"device_user_update_failed","detail":"unsupported_active_route"}\n'
+    # The body http_device_user.c sends when the agent refuses route.conf.
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}\n'
     api = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
     with pytest.raises(C300XAgentApiConnectionError) as raised:
         api._raise_for_agent_status(500, body, "/api/v1/maintenance/device-user/actions/ensure-homeassistant")
     assert type(raised.value).__name__ == "C300XUnsupportedActiveRouteError"
-    assert raised.value.agent_state == "unsupported_active_route"
+    assert raised.value.agent_state == refusal
+    assert raised.value.refusal == refusal  # type: ignore[attr-defined]

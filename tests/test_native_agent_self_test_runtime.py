@@ -25,9 +25,11 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
         ("unreadable_users", "device_user_status_unavailable", False),
         # route.conf owned by another tool (BTicino Companion): setup refuses
         # it, so the self-test must not send the user to the media-user setup.
-        ("foreign_route", "unsupported_active_route", False),
-        ("foreign_route_with_ha_user", "unsupported_active_route", False),
-        ("foreign_route_on_c100x", "unsupported_active_route", False),
+        ("foreign_route", "foreign_active_route", False),
+        ("foreign_route_with_ha_user", "foreign_active_route", False),
+        ("foreign_route_on_c100x", "foreign_active_route", False),
+        # A link to a file the agent does not know proves no foreign tool.
+        ("foreign_route_unknown_link", "unsupported_active_route", False),
     ],
 )
 def test_native_self_test_evaluates_media_setup_not_literal_device_user(
@@ -72,7 +74,10 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     paths["FLEXISIP_ROUTE_EXT_FILE"].write_text(
         route if case == "ha_in_external_route" else "", encoding="utf-8"
     )
-    if foreign:
+    if case == "foreign_route_unknown_link":
+        (tmp_path / "companion.conf").write_text(route, encoding="utf-8")
+        paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(tmp_path / "companion.conf")
+    elif foreign:
         paths["FLEXISIP_ROUTE_ACTIVE_FILE"].write_text(route, encoding="utf-8")
     else:
         paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(paths["FLEXISIP_ROUTE_INT_FILE"])
@@ -140,17 +145,17 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
         assert status["checks"]["device_routing"]["reason"] == "device_routing_missing"
     if foreign:
         assert user["supported"] is False
-        assert user["error"] == "unsupported_active_route"
+        assert user["error"] == user_reason
         routing = status["checks"]["device_routing"]
-        assert (routing["ok"], routing["reason"]) == (False, "not_checked_unsupported_active_route")
+        assert (routing["ok"], routing["reason"]) == (False, f"not_checked_{user_reason}")
         # The refusal is shared code: every firmware family reports it alike.
         for firmware in ("1.5.8", "1.7.19", "2.0.2", "3.0.6"):
             answer = subprocess.run(
                 [str(binary), str(firewall), "1", firmware], check=True, capture_output=True, text=True,
             )
             checks = json.loads(answer.stdout)["self_test"]["checks"]
-            assert checks["homeassistant_user"]["reason"] == "unsupported_active_route", firmware
-            assert checks["device_routing"]["reason"] == "not_checked_unsupported_active_route", firmware
+            assert checks["homeassistant_user"]["reason"] == user_reason, firmware
+            assert checks["device_routing"]["reason"] == f"not_checked_{user_reason}", firmware
     for path, original in originals.items():
         assert (path.read_bytes(), path.stat().st_mtime_ns) == original
     if case == "no_device_user":

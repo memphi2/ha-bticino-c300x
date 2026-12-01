@@ -545,9 +545,18 @@ unless you deliberately test another one
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
 
-The **Camera resolution** select picks High or Low for the next manual stream
-on the station camera. Ring calls, fixed cameras and the app use
-Low regardless. Firmware 3.0.x and the Classe 100X have no such select.
+**Video resolution** has two settings, both High by default, saved on the
+station and applied from the next stream: **Live view** (`video.av.highResolution`)
+picks the stream of the station camera started manually and of the
+outdoor-unit views; **Doorbell calls** (`video.av.ringHighResolution`) that of
+a ring call's live picture. A SIP view on High adds the agent as a receiver of
+the station's local High stream, which follows the station's active camera;
+when it does not arrive within about 2 s, the view keeps the dialog's Low
+video. The app and named cameras use Low regardless. The agent offers the
+setting only where the camera sends both streams on (firmware 1.7.19 and
+2.0.2); firmware 3.0.x and the Classe 100X have none. The former Camera
+resolution select and the Advanced: High video over SIP switches are gone;
+their values are not carried over.
 
 ## 960x576
 

@@ -54,7 +54,7 @@ how long it is on, without changing the light's timer.
 - **Text memos:** not offered, neither in Home Assistant nor on the display.
 - **Audio codec select:** the station's audio stays Speex. The agent converts
   it, so the browser still gets PCMU.
-- **Camera resolution select and 960x576.**
+- **Video resolution and 960x576.**
 - **Message LED**, **home page buttons**, **Reload device display**.
 
 Home Assistant creates no entities for these.

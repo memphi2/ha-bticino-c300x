@@ -61,14 +61,17 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/step/user_video_quality/data/use_recommended_low",
     "config/step/user_video_quality/description",
     "config/step/user_video_quality/title",
-    "options/step/sip_video_high/data/outdoor_high",
-    "options/step/sip_video_high/data/ring_high",
-    "options/step/sip_video_high/data_description/outdoor_high",
-    "options/step/sip_video_high/data_description/ring_high",
-    "options/step/sip_video_high/description",
-    "options/step/sip_video_high/title",
-    "options/step/video_audio/menu_option_descriptions/sip_video_high",
-    "options/step/video_audio/menu_options/sip_video_high",
+    # Video resolution: High or Low for live views and doorbell calls (3.1.0).
+    "options/step/video_resolution/data/doorbell_calls",
+    "options/step/video_resolution/data/live_view",
+    "options/step/video_resolution/data_description/doorbell_calls",
+    "options/step/video_resolution/data_description/live_view",
+    "options/step/video_resolution/description",
+    "options/step/video_resolution/title",
+    "options/step/video_audio/menu_option_descriptions/video_resolution",
+    "options/step/video_audio/menu_options/video_resolution",
+    "selector/video_resolution/options/high",
+    "selector/video_resolution/options/low",
     "options/step/video_audio/description",
     "options/step/video_audio/menu_option_descriptions/init",
     "options/step/camera_quality_low/data_description/size",
@@ -567,16 +570,20 @@ REMOVED_SINCE_2_10_0 = frozenset({
     "services/camera_picture/fields/entry_id/name",
     # The activation type "light" is now "actuator" (3.1.0).
     "selector/device_activation_item_type/options/light",
+    # The camera resolution select became the Video resolution setting (3.1.0).
+    "entity/select/camera_resolution/name",
+    "entity/select/camera_resolution/state/high",
+    "entity/select/camera_resolution/state/low",
 })
 # sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "en": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "de": "1bfbde91aef9a432e57daad35b752404a650a35f1e491d1cb53c59eead5c6273",
-    "it": "e049c7d1c72aa515fc1594b722215e97d89883d1a3ce5ecba1d28beaebb818a1",
-    "fr": "4ffb8e0702ef9b62e99beed612ad985c52481023bf511fef77400b91ed014a6e",
+    "base": "bc2a8284a54cb8c5e982b198a409759776b5a8a6097196f2bf04c19c008695ca",
+    "en": "bc2a8284a54cb8c5e982b198a409759776b5a8a6097196f2bf04c19c008695ca",
+    "de": "e49667ab143d50edd47ae49eeb6ef298494c21ad7664869cbe3f9743e2fd4ba5",
+    "it": "b3d3a3702e34b5096521563bf77757bb09cf4f9c95522b030998bfb855298abc",
+    "fr": "b03d6b73fe5bf3f69595bb964842029408eaaf6b5fbab050a793343ff1faeb06",
 }
 
 

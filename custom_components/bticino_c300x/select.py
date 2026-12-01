@@ -38,7 +38,6 @@ from .event_payload import agent_event_key
 from .exceptions import home_assistant_error
 from .forwarding import coerce_forwarding_mode_state, forwarding_state_from_value
 from .install_pcmu import async_drop_install_pcmu
-from .select_camera_resolution import C300XCameraResolutionSelect
 
 if TYPE_CHECKING:
     from homeassistant.core import Event
@@ -75,8 +74,6 @@ async def async_setup_entry(
         entities.append(C300XSmartphoneForwardingModeSelect(entry))
     if _audio_codec_select_allowed(entry):
         entities.append(C300XAudioCodecSelect(entry))
-    if entry_maintenance_action_is_advertised(entry, "camera_resolution"):
-        entities.append(C300XCameraResolutionSelect(entry))
     if entities:
         await _async_refresh_initial_states(entities)
         async_add_entities(entities)

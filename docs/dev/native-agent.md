@@ -484,8 +484,8 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   pages, the restart and recovery paths are offline only. Process presence is
   not proof of QML readiness or watchdog safety.
 - Its vendor media process forwards only the low-resolution stream. The camera
-  is fixed to that stream (`video.av.highResolution: false`) and the Camera
-  resolution entity is not offered. Camera quality sets the low stream
+  is fixed to that stream (`video.av.highResolution: false`) and the Video
+  resolution setting is not offered. Camera quality sets the low stream
   (`BitrateRtpL`, `FpsRtpL`, `WidthLow`, `HeightLow`); sizes other than the
   factory 400x288 are untested on a 3.0.6 device. The Low sizes 320x240,
   480x288, 640x384 and 720x432 come through configuration only, without a

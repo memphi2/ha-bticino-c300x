@@ -883,34 +883,34 @@
         "title": "Video und Audio",
         "menu_options": {
           "features": "Livebild und Ton",
+          "video_resolution": "Videoauflösung",
           "camera_quality_high": "Kameraqualität (High)",
           "camera_quality_low": "Kameraqualität (Low)",
           "camera_quality": "Kameraqualität",
-          "sip_video_high": "Erweitert: High-Video über SIP",
           "visitor_snapshot": "Besucher-Snapshot",
           "init": "Zurück"
         },
         "menu_option_descriptions": {
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
+          "video_resolution": "High oder Low für Live-Ansichten und Klingelrufe.",
           "camera_quality_high": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.",
           "camera_quality_low": "Für HA-SIP-Ansichten ohne aktiviertes High-Video.",
-          "sip_video_high": "Wähle, wo Home Assistant den High-Stream nutzt.",
           "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "init": "Zurück zu den Einstellungen."
         },
         "description": "Streams, Lautstärke und Schnappschüsse."
       },
-      "sip_video_high": {
-        "title": "Erweitert: High-Video über SIP",
-        "description": "Nutzt den High-Stream fürs Livebild. Der SIP-Ton bleibt unverändert. Gilt ab dem nächsten Stream. Der High-Stream folgt der aktiven Kamera der Station.",
+      "video_resolution": {
+        "title": "Videoauflösung",
+        "description": "High ist das große Bild der Kamera, Low das kleine. Eine Änderung gilt ab dem nächsten Stream, ohne Neustart. Bei High folgt das Bild einer Außenstelle der Kamera, die die Station gerade zeigt; für eine Ansicht, die bei einem Eingang bleiben muss, Low wählen.",
         "data": {
-          "ring_high": "High-Video bei Klingelrufen",
-          "outdoor_high": "High-Video für Außenstellenkameras"
+          "live_view": "Live-Ansicht",
+          "doorbell_calls": "Klingelrufe"
         },
         "data_description": {
-          "ring_high": "Nutzt High für das Livebild beim Klingeln.",
-          "outdoor_high": "Nutzt High beim Öffnen einer festen Außenstellenkamera."
+          "live_view": "Die Stationskamera und die Kameras der Außenstellen, die du in Home Assistant öffnest.",
+          "doorbell_calls": "Das Livebild, während ein Besucher klingelt."
         }
       },
       "camera_quality_high": {
@@ -1571,13 +1571,6 @@
         "state": {
           "speex": "Speex",
           "pcmu": "PCMU"
-        }
-      },
-      "camera_resolution": {
-        "name": "Kamera-Auflösung",
-        "state": {
-          "high": "Hoch",
-          "low": "Niedrig"
         }
       }
     },
@@ -2281,6 +2274,12 @@
         "custom_meter": "Benutzerdefinierter Zähler",
         "firmware_class": "Typ",
         "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     }
   },

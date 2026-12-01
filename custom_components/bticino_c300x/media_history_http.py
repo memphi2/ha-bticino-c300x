@@ -17,18 +17,11 @@ from .media_history_scoped import (
     authorize_history,
     request_scope,
     scoped_inventory,
-    scoped_proofs,
 )
-from .media_owner import STATION, image_owners, scope_owner
+from .media_owner import indexed_image_owners, scope_owner
 
 _ID = re.compile(r"[0-9a-f]{64}\Z", re.ASCII)
 _HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
-
-
-def _scoped_media_items(hass: Any, entry_id: str) -> object:
-    from .scoped_media_index import scoped_media_items
-
-    return scoped_media_items(hass, entry_id)
 
 
 class C300XMediaHistoryView(HomeAssistantView):
@@ -61,9 +54,8 @@ class C300XMediaHistoryView(HomeAssistantView):
                 raise web.HTTPNotFound()
             now = time.time()
             days = snapshot_options(entry).retention_days
-            records = _scoped_media_items(manager.hass, entry_id)
-            proofs = scoped_proofs(records, scope) if scope else {}
-            owners = image_owners(entry, records if isinstance(records, list) else [])
+            index = manager.scoped_index
+            proofs = index.scope_proofs(scope.key, scope.value) if scope else {}
             current_videos = {} if scope else {
                 record["clip"]["name"]: record for record in video_records(journal)
             }
@@ -71,7 +63,7 @@ class C300XMediaHistoryView(HomeAssistantView):
             for item in items:
                 if (not now - days * 86400 < item["at"] <= now + CLOCK_TOLERANCE
                         or (item["kind"] == "image"
-                            and not manager.shows(owners.get(item["identity"]["name"], (STATION,))))
+                            and not manager.shows(indexed_image_owners(entry, index, item["identity"]["name"])))
                         or (scope and item["record"] != proofs.get((item["kind"], item["identity"]["name"])))
                         or (not scope and item["kind"] == "video" and item["record"] !=
                             current_videos.get(item["identity"]["name"]))):
@@ -88,7 +80,7 @@ class C300XMediaHistoryView(HomeAssistantView):
                         inventory, manager.hass, entry_id, True, days, video_records(journal),
                     )
                 else:
-                    proofs = scoped_proofs(_scoped_media_items(manager.hass, entry_id), scope)
+                    proofs = manager.scoped_index.scope_proofs(scope.key, scope.value)
                     items = []
                     if proofs:
                         items = await manager.disk_job(

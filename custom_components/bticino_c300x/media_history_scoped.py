@@ -96,13 +96,11 @@ def _display_image(name: str) -> bool:
     return match is None or not match["scoped"]
 
 
-def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
-    """Detach identities on the event loop and reject contradictory file ownership."""
-    return proofs_by_scope(raw).get((scope.key, scope.value), {})
-
-
 def proofs_by_scope(raw: Any) -> dict[tuple[str, str], Proofs]:
-    """Every scope's proofs from one pass over the index (see scoped_proofs)."""
+    """Every scope's proofs from one pass over the index.
+
+    Identities are detached; a file with contradictory owners proves nothing.
+    """
     if not isinstance(raw, list) or len(raw) > _MAX_PROOFS:
         return {}
     checked: Proofs = {}

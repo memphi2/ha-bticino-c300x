@@ -142,11 +142,7 @@ def test_attributions_of_kept_files_are_not_pushed_out_by_newer_ones(tmp_path):
     """A busy door: more associations than the old 256, images and clips mixed."""
     import time
 
-    from custom_components.bticino_c300x.media_history_scoped import (
-        Scope,
-        scoped_proofs,
-    )
-    from custom_components.bticino_c300x.media_owner import image_owners
+    from custom_components.bticino_c300x.media_owner import indexed_image_owners
 
     async def run():
         hass = HomeAssistant(str(tmp_path))
@@ -171,10 +167,10 @@ def test_attributions_of_kept_files_are_not_pushed_out_by_newer_ones(tmp_path):
         records = owner.records()
         assert expired["name"] not in {r["identity"]["name"] for r in records}
         assert len(records) == 801
-        proofs = scoped_proofs(records, Scope("unit_id", "21"))
+        proofs = owner.scope_proofs("unit_id", "21")
         assert len(proofs) == 801
         oldest = min((r for r in records if r["kind"] == "image"), key=lambda r: r["at"])
-        assert image_owners(None, records)[oldest["identity"]["name"]] == ("station", "unit:21")
+        assert indexed_image_owners(None, owner, oldest["identity"]["name"]) == ("station", "unit:21")
         # What was saved loads again in full.
         owner.store.async_load.return_value = owner.store.async_save.call_args.args[0]
         await owner.load()

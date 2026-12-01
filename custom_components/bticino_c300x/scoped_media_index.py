@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, NamedTuple
 
 from homeassistant.helpers.storage import Store
 
@@ -75,6 +75,33 @@ def _record(raw: Any) -> dict[str, Any] | None:
     return {"kind": kind, "at": float(at), **origin, "identity": deepcopy(identity)}
 
 
+class _Derived(NamedTuple):
+    proofs: dict[tuple[str, str], dict[tuple[str, str], dict[str, Any]]]
+    images: dict[tuple[str, str], list[dict[str, Any]]]
+    scopes: dict[str, tuple[str, str]]
+
+
+def derive(raw: Any) -> _Derived:
+    """Each scope's proofs and images, and each image's scope, in one pass."""
+    from .media_history_scoped import proofs_by_scope
+
+    proofs = proofs_by_scope(raw)
+    images = {
+        scope: sorted((proof for proof in rows.values() if proof["kind"] == "image"),
+                      key=lambda proof: proof["at"], reverse=True)
+        for scope, rows in proofs.items()
+    }
+    scopes: dict[str, tuple[str, str]] = {}
+    for row in raw if isinstance(raw, list) else ():
+        identity = row.get("identity") if isinstance(row, dict) else None
+        name = identity.get("name") if isinstance(identity, dict) else None
+        key = "unit_id" if isinstance(row, dict) and "unit_id" in row else "source_id"
+        if isinstance(name, str) and row.get("kind") == "image" and isinstance(row.get(key), str):
+            # The newest association of a name counts, as the index keeps them.
+            scopes.setdefault(name, (key, row[key]))
+    return _Derived(proofs, images, scopes)
+
+
 def _store(hass: Any, entry_id: str) -> Store[list[dict[str, Any]]]:
     return Store(hass, 1, f"{DOMAIN}.scoped_media.{entry_id}", private=True, atomic_writes=True)
 
@@ -85,39 +112,32 @@ class ScopedMediaIndex:
     def __init__(self, hass: Any, entry_id: str) -> None:
         self.store = _store(hass, entry_id)
         self._records: list[dict[str, Any]] = []
-        # Derived once per change, not per still request or camera update.
-        self._derived: tuple[dict[tuple[str, str], list[dict[str, Any]]], dict[str, tuple[str, str]]] | None = None
+        # Derived once per change, not per still request, camera update or history request.
+        self._derived: _Derived | None = None
 
     def _set(self, records: list[dict[str, Any]]) -> None:
         self._records = records
         self._derived = None
 
-    def _derive(self) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], dict[str, tuple[str, str]]]:
+    def _derive(self) -> _Derived:
         if self._derived is None:
-            from .media_history_scoped import proofs_by_scope
-
-            images = {
-                scope: sorted((proof for proof in proofs.values() if proof["kind"] == "image"),
-                              key=lambda proof: proof["at"], reverse=True)
-                for scope, proofs in proofs_by_scope(self._records).items()
-            }
-            scopes = {
-                row["identity"]["name"]: ("unit_id", row["unit_id"]) if "unit_id" in row
-                else ("source_id", row["source_id"])
-                for row in reversed(self._records) if row["kind"] == "image"
-            }
-            self._derived = (images, scopes)
+            self._derived = derive(self._records)
         return self._derived
+
+    def scope_proofs(self, key: str, value: str) -> dict[tuple[str, str], dict[str, Any]]:
+        """This scope's proven images and recordings. Shared: read only."""
+
+        return self._derive().proofs.get((key, value), {})
 
     def scope_images(self, key: str, value: str) -> list[dict[str, Any]]:
         """This scope's proven images, newest first. Shared: read only."""
 
-        return self._derive()[0].get((key, value), [])
+        return self._derive().images.get((key, value), [])
 
     def image_scope(self, name: str) -> tuple[str, str] | None:
         """The scope an image file is associated with, if any."""
 
-        return self._derive()[1].get(name)
+        return self._derive().scopes.get(name)
 
     async def load(self) -> None:
         raw = await self.store.async_load()
@@ -163,16 +183,6 @@ class ScopedMediaIndex:
 
     def records(self) -> list[dict[str, Any]]:
         return deepcopy(self._records)
-
-
-def scoped_media_items(hass: Any, entry_id: str) -> list[dict[str, Any]]:
-    """Synchronous metadata snapshot. File identity, TTL and read access remain reader checks."""
-    from .snapshots import get_snapshots
-
-    owner = get_snapshots(hass, entry_id)
-    if owner is None or owner.closed:
-        return []
-    return owner.scoped_index.records()
 
 
 async def async_remove_scoped_index(hass: Any, entry_id: str) -> None:

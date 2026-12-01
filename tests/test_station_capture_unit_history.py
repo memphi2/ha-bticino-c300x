@@ -12,7 +12,6 @@ from test_media_history_scoped import scoped
 from test_stream_snapshot_capture import bmp, drain
 from test_stream_snapshot_store import jpeg
 
-from custom_components.bticino_c300x import media_history_http as http
 from custom_components.bticino_c300x import snapshot_capture as capture
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 
@@ -21,8 +20,8 @@ CALL = "0badc0de-1"
 
 def station(tmp_path, monkeypatch):
     manager, _, _, request, view = scoped(tmp_path, monkeypatch)
-    # The real index of the live manager, not a stand-in list.
-    monkeypatch.setattr(http, "_scoped_media_items", _real_items)
+    # The live manager's own index, not the fixture's stand-in list.
+    monkeypatch.delattr(manager.scoped_index, "_derive")
     registry = C300XCallRegistry()
     manager.entry.data["video_enabled"] = True
     manager.entry.runtime_data = SimpleNamespace(
@@ -34,12 +33,6 @@ def station(tmp_path, monkeypatch):
     ))
     request["hass_user"].permissions.check_entity.side_effect = lambda *_: True
     return manager, registry, request, view
-
-
-def _real_items(hass, entry_id):
-    from custom_components.bticino_c300x.scoped_media_index import scoped_media_items
-
-    return scoped_media_items(hass, entry_id)
 
 
 def fire(manager, registry, key, data, *, call_event=True, seq="1"):

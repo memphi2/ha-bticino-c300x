@@ -29,6 +29,11 @@ Home Assistant Cloud address is never used. Either:
 - set Home Assistant's internal URL (**Settings > System > Network**) to such
   a host name.
 
+An internal URL with the same host name as the external URL (for example a
+DuckDNS name or split DNS) is not used automatically either. To use it, enter
+it by hand as **Address of Home Assistant for the C100X**: an address
+entered there is used exactly as entered.
+
 The station looks names up in public DNS only (proven on the 1.7.19 firmware:
 its DNS servers are fixed, with no local DNS and no `.local` names). The name
 must therefore be public; it leads to your router's public address, which must

@@ -1,5 +1,6 @@
 #include "event_payload.h"
 
+#include "json_util.h"
 #include "string_util.h"
 
 #include <stdio.h>
@@ -7,78 +8,6 @@
 
 #define C300X_EVENT_PATH_JSON_LEN ((C300X_MAX_PATH_LEN * 6) + 1)
 #define C300X_EVENT_JSON_QUOTED_LEN(value_len) (((value_len) * 6) + 3)
-
-static size_t event_json_escape_string(const char *value, char *out, size_t out_len)
-{
-    size_t used = 0;
-
-    if (out_len == 0) {
-        return 0;
-    }
-    for (const unsigned char *cursor = (const unsigned char *)(value != NULL ? value : ""); *cursor != '\0'; cursor++) {
-        const char *escape = NULL;
-        switch (*cursor) {
-            case '"':
-                escape = "\\\"";
-                break;
-            case '\\':
-                escape = "\\\\";
-                break;
-            case '\b':
-                escape = "\\b";
-                break;
-            case '\f':
-                escape = "\\f";
-                break;
-            case '\n':
-                escape = "\\n";
-                break;
-            case '\r':
-                escape = "\\r";
-                break;
-            case '\t':
-                escape = "\\t";
-                break;
-            default:
-                break;
-        }
-        if (escape != NULL) {
-            if (!c300x_appendf(out, out_len, &used, "%s", escape)) {
-                return used;
-            }
-        } else if (*cursor < 0x20) {
-            if (!c300x_appendf(out, out_len, &used, "\\u%04x", *cursor)) {
-                return used;
-            }
-        } else if (used + 1 < out_len) {
-            out[used++] = (char)*cursor;
-            out[used] = '\0';
-        } else {
-            return used;
-        }
-    }
-    out[used] = '\0';
-    return used;
-}
-
-static const char *event_json_string(const char *value, char *out, size_t out_len)
-{
-    size_t used;
-
-    if (out == NULL || out_len < 3) {
-        return "\"\"";
-    }
-    out[0] = '"';
-    used = event_json_escape_string(value != NULL ? value : "", out + 1, out_len - 2);
-    if (used + 2 >= out_len) {
-        out[out_len - 2] = '"';
-        out[out_len - 1] = '\0';
-    } else {
-        out[used + 1] = '"';
-        out[used + 2] = '\0';
-    }
-    return out;
-}
 
 int c300x_event_payload_needs_doorbell_state(const char *event_type)
 {
@@ -153,11 +82,11 @@ static int build_doorbell_event_video_json(
     );
     window_available = config->video_enabled && available;
     external_media_active = status.external_media_active && !available;
-    event_json_escape_string(config->video_rtsp_video_path, stream_path, sizeof(stream_path));
-    event_json_escape_string(config->video_rtsp_path, audio_stream_path, sizeof(audio_stream_path));
-    event_json_escape_string(config->video_rtsp_recorder_path, recorder_stream_path, sizeof(recorder_stream_path));
-    event_json_string(ring_owner ? "ring" : status.media_owner, media_owner_json, sizeof(media_owner_json));
-    event_json_string(status.external_owner, external_owner_json, sizeof(external_owner_json));
+    c300x_json_escape_string(config->video_rtsp_video_path, stream_path, sizeof(stream_path));
+    c300x_json_escape_string(config->video_rtsp_path, audio_stream_path, sizeof(audio_stream_path));
+    c300x_json_escape_string(config->video_rtsp_recorder_path, recorder_stream_path, sizeof(recorder_stream_path));
+    c300x_json_string(ring_owner ? "ring" : status.media_owner, media_owner_json, sizeof(media_owner_json));
+    c300x_json_string(status.external_owner, external_owner_json, sizeof(external_owner_json));
     written = snprintf(
         out,
         out_len,
@@ -229,7 +158,7 @@ int c300x_event_payload_build_doorbell_state(
     if (out == NULL || out_len == 0) {
         return 0;
     }
-    event_json_string(
+    c300x_json_string(
         doorbell_state_for_event(event_type),
         doorbell_state_json,
         sizeof(doorbell_state_json)

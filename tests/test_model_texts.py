@@ -447,6 +447,11 @@ CHANGED_SINCE_2_10_0 = frozenset({
     "options/error/invalid_device_activations",
     "options/step/dashboard_alarm/data_description/alarm_page_entity_id",
     "selector/device_activation_item_type/options/stair_light",
+    # An empty callback address uses HA's internal URL, and https automatically.
+    "config/step/user/data_description/callback_base_url",
+    "config/step/reconfigure/data_description/callback_base_url",
+    "options/step/connection/data_description/callback_base_url",
+    "issues/unsupported_callback_url/fix_flow/step/configure/description",
 })
 # Texts of 2.10.0 that are gone: 3.1.0 removed the agent event entity, the
 # doorbell state sensor, the station's door button (each unit has its own) and
@@ -572,11 +577,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "en": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "de": "1bfbde91aef9a432e57daad35b752404a650a35f1e491d1cb53c59eead5c6273",
-    "it": "e049c7d1c72aa515fc1594b722215e97d89883d1a3ce5ecba1d28beaebb818a1",
-    "fr": "4ffb8e0702ef9b62e99beed612ad985c52481023bf511fef77400b91ed014a6e",
+    "base": "6b85f8bf90bfbbefd876014845a844479404f23c473bacd11b5fdfb64f51c80f",
+    "en": "6b85f8bf90bfbbefd876014845a844479404f23c473bacd11b5fdfb64f51c80f",
+    "de": "368002c8b8c9a3b6eeb2a8a6eddbdfa38919e1196c847125edb6d3d1305ac053",
+    "it": "973642d8d89d6cd5e07f8999c84741fd0d085385a69167e465b2c998151b3471",
+    "fr": "ffcdc6e92577eef0958f9b7c74044168c1225c6bedead8bb4e201f5aad71329c",
 }
 
 

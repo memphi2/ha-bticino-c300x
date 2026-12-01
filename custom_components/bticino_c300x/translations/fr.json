@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "Adresse IP ou nom d'hôte de votre {model}.",
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant (son URL interne, jamais l'adresse externe ou cloud) ; si elle commence par https, https est utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
           "agent_token": "Clé avec laquelle Home Assistant se connecte au {model}. Elle a été créée à l'installation. Laisser vide pour conserver la clé enregistrée.",
           "maintenance_token": "Clé distincte pour la maintenance : mises à jour, modifications de l'écran et redémarrages. Laisser vide pour conserver la clé enregistrée.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant (son URL interne, jamais l'adresse externe ou cloud) ; si elle commence par https, https est utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
           "agent_token": "Clé avec laquelle Home Assistant se connecte au {model}. Elle a été créée à l'installation. Laisser vide pour conserver la clé enregistrée.",
           "maintenance_token": "Clé distincte pour la maintenance : mises à jour, modifications de l'écran et redémarrages. Laisser vide pour conserver la clé enregistrée.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant (son URL interne, jamais l'adresse externe ou cloud) ; si elle commence par https, https est utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "features": {
@@ -2071,7 +2071,7 @@
         "step": {
           "configure": {
             "title": "Configurer l'URL callback locale",
-            "description": "Saisir une URL de base de Home Assistant accessible depuis le {model}. HTTP laisse TLS désactivé. HTTPS active TLS explicitement et nécessite un agent à jour et un certificat de confiance correspondant au nom d'hôte. Le passage HTTP/HTTPS redémarre uniquement l'agent lorsque les médias sont inactifs. HTTPS augmente la charge de l'appareil. En cas d'échec, vérifier le DNS et l'heure de l'appareil.\n\nValeur suggérée : {suggested_callback_base_url}",
+            "description": "Saisir une URL de base de Home Assistant accessible depuis le {model}. HTTP laisse TLS désactivé. HTTPS active TLS et nécessite un agent à jour et un certificat de confiance correspondant au nom d'hôte. Le passage HTTP/HTTPS redémarre uniquement l'agent lorsque les médias sont inactifs. HTTPS augmente la charge de l'appareil. En cas d'échec, vérifier le DNS et l'heure de l'appareil.\n\nValeur suggérée : {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL de base des callbacks (HTTP ou HTTPS)"
             }

@@ -1,4 +1,4 @@
-"""Opt in to agent TLS through the callback override, without HTTP idle work."""
+"""Follow the callback URL's scheme with agent TLS, without HTTP idle work."""
 
 from __future__ import annotations
 
@@ -7,9 +7,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from .api import C300XAgentApi, C300XAgentApiError, C300XAgentApiUnsupportedError
-from .const import CONF_CALLBACK_BASE_URL
-from .entry_config import entry_config_value
-from .entry_types import BticinoC300XConfigEntry
 
 _TRANSPORT_KEYS = (
     "https_callbacks",
@@ -24,12 +21,10 @@ class CallbackTransport:
 
     def __init__(
         self,
-        entry: BticinoC300XConfigEntry,
         api: C300XAgentApi,
         capabilities: dict[str, Any],
     ) -> None:
-        override = str(entry_config_value(entry, CONF_CALLBACK_BASE_URL, "") or "")
-        self._enabled = urlsplit(override.strip()).scheme.lower() == "https"
+        self._enabled: bool | None = None
         self._api = api
         self._capabilities = capabilities
         self._ready = False
@@ -42,14 +37,16 @@ class CallbackTransport:
         """Return whether a completed mode change needs bridge registration."""
 
         async with self._lock:
-            changed = await self._async_prepare()
-            if urlsplit(callback_url).scheme == "https" and not self._enabled:
-                raise C300XAgentApiError(
-                    "HTTPS callbacks require an explicit HTTPS callback base URL override"
-                )
-            return changed
+            # The URL is derived per registration; HA's internal URL can change.
+            enabled = urlsplit(callback_url).scheme.lower() == "https"
+            if enabled != self._enabled:
+                self._enabled = enabled
+                self._ready = False
+                self._restart_requested = False
+                self._changed = False
+            return await self._async_prepare(enabled)
 
-    async def _async_prepare(self) -> bool:
+    async def _async_prepare(self, enabled: bool) -> bool:
         if self._ready:
             return False
         if self._refresh_required:
@@ -60,7 +57,7 @@ class CallbackTransport:
 
         capabilities = self._capabilities
         if capabilities.get("https_callbacks_configurable") is not True:
-            if self._enabled:
+            if enabled:
                 raise C300XAgentApiUnsupportedError(
                     "Update the C300X agent to enable optional HTTPS callbacks"
                 )
@@ -69,15 +66,15 @@ class CallbackTransport:
 
         configured = capabilities.get("https_callbacks_configured") is True
         active = capabilities.get("https_callbacks_enabled") is True
-        if configured != self._enabled:
+        if configured != enabled:
             self._refresh_required = True
-            status = await self._api.async_configure_callback_https(self._enabled)
-            if status.get("https_callbacks_configured") is not self._enabled:
+            status = await self._api.async_configure_callback_https(enabled)
+            if status.get("https_callbacks_configured") is not enabled:
                 raise C300XAgentApiError("Agent did not confirm callback HTTPS configuration")
-            capabilities["https_callbacks_configured"] = self._enabled
+            capabilities["https_callbacks_configured"] = enabled
             self._changed = True
 
-        if active != self._enabled:
+        if active != enabled:
             self._refresh_required = True
             self._changed = True
             if not self._restart_requested:
@@ -85,7 +82,7 @@ class CallbackTransport:
                 self._restart_requested = True
             raise C300XAgentApiError("Callback transport change is awaiting agent restart")
 
-        if self._enabled and capabilities.get("https_callbacks") is not True:
+        if enabled and capabilities.get("https_callbacks") is not True:
             raise C300XAgentApiError("HTTPS callbacks are unavailable on the device")
         self._ready = True
         return self._changed

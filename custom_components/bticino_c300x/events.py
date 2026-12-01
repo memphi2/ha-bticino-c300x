@@ -144,7 +144,7 @@ class _AgentEventRegistration:
         self._entry = entry
         self._api = api
         self._capabilities = capabilities
-        self._callback_transport = CallbackTransport(entry, api, capabilities)
+        self._callback_transport = CallbackTransport(api, capabilities)
         self._connection_state = connection_state
         self._on_runtime_registration_created = on_runtime_registration_created
         self._subscription_id: str | None = None

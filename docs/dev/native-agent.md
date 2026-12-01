@@ -137,7 +137,9 @@ Key sections:
 User-side setup (HTTP or HTTPS, which addresses to avoid, the override field) is
 in [Callback URL](behaviour-details.md#callback-url). The integration
 overrides only the callback base URL; the webhook path and shared secret stay.
-HA derives the agent's internal `callbacks.httpsEnabled` from the override.
+HA derives the agent's internal `callbacks.httpsEnabled` from the scheme of the
+callback URL in use: the override, or the internal URL HA derives when the
+override is empty.
 
 - The HTTP transport neither loads nor initialises libcurl/TLS.
 - With HTTPS enabled, the agent advertises `https_callbacks` when the device has

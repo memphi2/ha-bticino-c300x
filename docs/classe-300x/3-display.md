@@ -99,8 +99,10 @@ opening a lock needs a second tap ("Sure?").
 
 **Picture tiles:** a camera or image entity shows a still picture that
 refreshes (a camera about every five minutes). Picture tiles need the
-station to reach Home Assistant over `http://`, which is the default. With an
-`https://` **Address of Home Assistant for the C300X** they are left out.
+station to reach Home Assistant over `http://`. When the station reaches it
+over `https://` (an `https://` **Address of Home Assistant for the C300X**, or
+that field empty and an `https://` internal URL in Home Assistant) they are
+left out; enter a local `http://` address there to keep them.
 
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.

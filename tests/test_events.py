@@ -340,8 +340,9 @@ def test_async_start_agent_event_registration_reuses_ram_subscription() -> None:
         (
             "event-hook",
             {
-                "allow_external": False,
                 "allow_internal": True,
+                "allow_external": False,
+                "allow_ip": True,
                 "prefer_external": False,
             },
         )
@@ -1381,3 +1382,69 @@ def test_registry_filter_looks_the_entity_up_because_the_event_names_only_the_en
     assert affects("switch.c300x_mine") is True
     # A removed entity is no longer registered and cannot be ruled out.
     assert affects("switch.gone", "remove") is True
+
+
+class _TlsApi(_FakeApi):
+    def __init__(self, responses: list[Any]) -> None:
+        super().__init__(responses)
+        self.configure_calls: list[bool] = []
+        self.restart_calls: list[bool] = []
+        self.active = False
+
+    async def async_configure_callback_https(self, enabled: bool) -> dict[str, Any]:
+        self.configure_calls.append(enabled)
+        return {"https_callbacks_configured": enabled}
+
+    async def async_restart_agent(self, *, only_if_idle: bool) -> dict[str, Any]:
+        self.restart_calls.append(only_if_idle)
+        self.active = True
+        return {}
+
+    async def async_validate_setup(self) -> dict[str, Any]:
+        return {"capabilities": _https_capabilities(configured=True, active=self.active)}
+
+
+def _https_capabilities(*, configured: bool, active: bool) -> dict[str, Any]:
+    return {
+        "https_callbacks_configurable": True,
+        "https_callbacks_configured": configured,
+        "https_callbacks_enabled": active,
+        "https_callbacks": active,
+    }
+
+
+def test_derived_https_internal_url_enables_agent_tls_without_an_override(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha.lan.example:8123/webhook/{key}",
+    )
+    api = _TlsApi([{"subscription": {"id": "sub-a"}}])
+    hass = _FakeHass()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=False, active=False),
+            _FakeConnectionState(),
+        )
+        await _drain_hass_tasks(hass)
+        assert api.subscription_calls == []
+        retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS)
+        assert len(retry) == 1
+        await retry[0].callback()
+
+    asyncio.run(_run())
+
+    assert api.configure_calls == [True]
+    assert api.restart_calls == [True]
+    assert api.subscription_calls == [
+        ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
+    ]

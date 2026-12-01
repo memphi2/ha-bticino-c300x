@@ -180,7 +180,12 @@ browser microphone does not need HTTPS callbacks.
 
 The URL must be reachable from the C300X directly. Avoid `homeassistant.local`
 and other `.local` names, loopback, unspecified and link-local addresses, and
-public or remote-only URLs. For an `http://` URL, Home Assistant replaces a
+public or remote-only URLs. With the field empty, the integration uses only
+Home Assistant's internal URL, never its external or Home Assistant Cloud
+address; an internal URL with the same host as the external URL, or a
+`nabu.casa` host, is ignored. Without a usable internal URL it uses Home
+Assistant's own address on the route to the C300X, with `https://` when Home
+Assistant serves HTTPS itself. For an `http://` URL, Home Assistant replaces a
 `.local`, loopback or link-local host with its own address on the route to the
 C300X. When the URL still cannot work, Repairs shows **C300X callback URL is
 not usable by the device agent** with a suggested value.
@@ -192,7 +197,7 @@ Assistant keeps the generated webhook path and token.
 
 | Address field | Transport |
 | --- | --- |
-| Empty | The address Home Assistant knows for itself; no HTTPS. |
+| Empty | Home Assistant's internal URL as above; HTTPS when that URL is `https://`. |
 | `http://` | Lightweight HTTP, also when browsers use an HTTPS reverse proxy in front of Home Assistant. |
 | `https://` | TLS for events and display callbacks; adds TLS work on the C300X. |
 

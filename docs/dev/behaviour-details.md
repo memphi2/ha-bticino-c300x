@@ -601,7 +601,9 @@ media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at m
 **1,000 images or 128 MiB per device**, oldest removed first. The idle station
 camera and card use the latest station preview. A fixed or named camera's
 preview is the latest still verified for that camera, never a fallback to the
-station image. These are saved images, not live video.
+station image. A station image of a ring or view counts for the outdoor unit
+the station named for that call by its caller or view frame; without a named
+unit it stays the station's. These are saved images, not live video.
 
 Turning **Save images** off stops new images and hides snapshots in the card,
 including the history. Clips and clip automations are not affected; existing

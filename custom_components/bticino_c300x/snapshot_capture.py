@@ -18,7 +18,7 @@ from .capabilities import entry_maintenance_action_is_advertised
 from .config_snapshots import snapshot_options
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import entry_video_enabled, supports_capability
-from .event_payload import agent_event_key, ring_media_closed
+from .event_payload import agent_event_key, ring_media_closed, ring_press_seq
 from .snapshot_store import MAX_SNAPSHOT_BYTES
 
 if TYPE_CHECKING:
@@ -99,6 +99,9 @@ class SnapshotCapture:
         self.ring_seen = False
         # The call of the ring this cycle belongs to, when the agent named it.
         self.ring_call: str | None = None
+        # The call (and press) this capture was started for, when an event
+        # named one. A capture that a ring joins later keeps none.
+        self.bound_call: tuple[str, int | None] | None = None
         self.last_ring: str | None = None
         self.visitor_id: str | None = None
         self.unsubscribe: Any = None
@@ -136,14 +139,17 @@ class SnapshotCapture:
             from .visitor_journal import visit_id
 
             visitor = visit_id(event.data)
-            if self.identity is not None and self.visitor_id is None:
-                # An image already requested for an open stream belongs to this ring.
-                self.visitor_id = visitor
+            if self.identity is not None:
+                if self.visitor_id is None:
+                    # An image already requested for an open stream belongs to this ring.
+                    self.visitor_id = visitor
+                # Whether its frame shows this ring's unit is not known.
+                self.bound_call = None
             self.ring_seen = True
             self.ring_call = event.data.get("call_id")
-            self._request(visitor)
+            self._request(visitor, _bound(event.data, ring_press_seq(event.data)))
         elif key == "doorbell_view_requested":
-            self._request()
+            self._request(call=_bound(event.data, None))
 
     @callback
     def capture_requested(self, session_key: str) -> None:
@@ -162,12 +168,15 @@ class SnapshotCapture:
         if session_key == self.stream_key:
             self.cancel()
 
-    def _request(self, visitor_id: str | None = None) -> None:
+    def _request(
+        self, visitor_id: str | None = None, call: tuple[str, int | None] | None = None,
+    ) -> None:
         if (self.blocked or self.manager.closed or not self.manager.enabled
                 or not self._supported() or self.identity is not None):
             return
         self.identity = uuid4().hex
         self.visitor_id = visitor_id
+        self.bound_call = call
         self.generation += 1
         if self.task is not None and not self.task.done():
             # Keep only the newest request while cancelled executor work drains.
@@ -195,6 +204,7 @@ class SnapshotCapture:
         self.stream_key = None
         self.ring_seen = False
         self.ring_call = None
+        self.bound_call = None
         self.pending = None
         if self.task is not None and not self.task.done():
             self.task.cancel()
@@ -298,7 +308,7 @@ class SnapshotCapture:
 
                 item = await self.manager.save(
                     image, identity, is_current=lambda: self._current(generation),
-                    writing=writing,
+                    writing=writing, unit=capture_unit(self.manager.entry, self.bound_call),
                 )
             stage = "stored"
             self._failed(None)
@@ -333,6 +343,29 @@ class SnapshotCapture:
         if cause != self.last_failure:
             self.last_failure = cause
             self.manager.notify()
+
+
+def _bound(data: Any, press_seq: int | None) -> tuple[str, int | None] | None:
+    call_id = data.get("call_id")
+    return (call_id, press_seq) if isinstance(call_id, str) else None
+
+
+def capture_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None:
+    """The outdoor unit of the call a station capture was started for.
+
+    Only a unit the station named by its caller or view frame, for that call
+    and that press, counts; a pending or default-fallback call gives none.
+    """
+
+    from ._api_calls import valid_unit_id
+    from .call_sync import entry_call_registry
+
+    registry = entry_call_registry(entry) if bound is not None else None
+    call = registry.call(bound[0]) if registry is not None and bound is not None else None
+    if (call is None or bound is None or call.attribution != "caller_frame"
+            or call.press_seq != bound[1]):
+        return None
+    return valid_unit_id(call.unit)
 
 
 def snapshot_failure_cause(err: BaseException) -> str:

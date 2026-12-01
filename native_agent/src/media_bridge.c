@@ -5471,7 +5471,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);
             int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;
             bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view)
-                && (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0))) && register_rtsp_client_locked(
+                && (!bound || view_fixed_room_locked(&g_bridge, &evicted_clients)))) && register_rtsp_client_locked(
                 &g_bridge,
                 fd,
                 writer,

@@ -1367,6 +1367,9 @@ would:
   connection goes on. Only the client that started the view talks; a
   client that joins listens.
 
+A fixed path that starts its own view on an idle station ends the station
+path clients that an explicit stop parked: they belonged to the ended view.
+
 A connection that needs another source while a view runs is refused at its
 first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
 `bridge.last_rtsp_reject_reason` reads `view_other_unit`. Only an explicit

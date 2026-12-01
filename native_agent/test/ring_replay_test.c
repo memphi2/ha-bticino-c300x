@@ -2793,6 +2793,43 @@ static void scoped_join_fixed(void) {
     wait_clients(0);
 }
 
+static void station_play(int fd, const char *path, bool audio) {
+    char track[64];
+    assert(rtsp_request(fd, "DESCRIBE", path, "Accept: application/sdp\r\n") == 200);
+    if (audio) {
+        snprintf(track, sizeof(track), "%s/streamid=0", path);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    }
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+}
+
+/* Home Assistant takes the station path's view of unit 20 over for unit 21:
+ * it stops the view, which parks the station client, and opens 21's fixed
+ * path. That path starts its own view and ends the parked client. */
+static void scoped_takeover_parked(void) {
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int station = rtsp_open();
+    station_play(station, "/doorbell", true);
+    wait_invites(1);
+    c300x_video_stop(runtime->video);
+    wait_byes(1);
+    int fixed = rtsp_open();
+    join_play(fixed, "/outdoor-units/21/video", false);
+    expect_log("I20 B G I21");
+    assert(recv(station, &byte, 1, 0) == 0);
+    close(station);
+    expect_unit_clients(1, 1);
+    close(fixed);
+    wait_byes(2);
+    wait_clients(0);
+}
+
 /* The station path's view runs; the same unit's fixed path joins it and
  * keeps it after the station client leaves. An explicit start of another
  * unit ends it, and says so. */
@@ -3098,6 +3135,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
+    else if (strcmp(argv[1], "scoped_takeover_parked") == 0) scoped_takeover_parked();
     else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);

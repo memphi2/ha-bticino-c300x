@@ -19,6 +19,7 @@ from uuid import uuid4
 
 from homeassistant.exceptions import HomeAssistantError
 
+from .audio_codec_cache import cached_audio_codec, remember_audio_codec
 from .call_sync import entry_call_registry
 from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
@@ -294,13 +295,6 @@ def _normalized_audio_codec(value: Any) -> str | None:
     return None
 
 
-def _record_talkback_codec(entry: Any, codec: str) -> None:
-    try:
-        entry.runtime_data.event_state.audio_codec = codec
-    except Exception:  # noqa: BLE001
-        return
-
-
 def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
     bridge = optional_mapping(status.get("bridge"))
     for value in (
@@ -317,18 +311,11 @@ def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _cached_talkback_codec(entry: Any) -> str | None:
-    try:
-        return _normalized_audio_codec(entry.runtime_data.event_state.audio_codec)
-    except Exception:  # noqa: BLE001
-        return None
-
-
 async def _async_talkback_codec_is_pcmu(
     entry: Any,
     status: Mapping[str, Any],
 ) -> bool:
-    codec = _status_talkback_codec(status) or _cached_talkback_codec(entry)
+    codec = _status_talkback_codec(status) or cached_audio_codec(entry)
     if codec is None:
         api = getattr(getattr(entry, "runtime_data", None), "api", None)
         status_fn = getattr(api, "async_audio_codec_status", None)
@@ -346,7 +333,7 @@ async def _async_talkback_codec_is_pcmu(
             )
     if codec is None:
         raise HomeAssistantError("C300X talkback codec is unknown")
-    _record_talkback_codec(entry, codec)
+    remember_audio_codec(entry, codec)
     return codec == "pcmu"
 
 

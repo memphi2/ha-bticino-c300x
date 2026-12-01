@@ -184,10 +184,7 @@ class C300XEventState:
     video_window_available: bool = False
     video_stream_path: str | None = None
     smartphone_forwarding_mode: str | None = None
-    # Last codec the audio_codec select resolved as running on the device
-    # (speex|pcmu). Durable across entity unavailability so consumers -- e.g.
-    # ring-capture talkback -- can pick the matching RTP payload even during an
-    # agent-connection blip. None until the select first resolves it.
+    # The codec the station runs (speex|pcmu), owned by audio_codec_cache.
     audio_codec: str | None = None
     ringer_muted: bool | None = None
     ringer_volume: int | None = None

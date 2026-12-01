@@ -20,7 +20,7 @@ import {
 } from "../../custom_components/bticino_c300x/frontend/c300x-entity-resolver.js";
 
 // A select of the same device, to cover a domain other than sensor and button.
-const AUDIO_CODEC_KEY = "audio_codec";
+const FORWARDING_KEY = "smartphone_forwarding_mode";
 // The 2.x entity ids: a name, never a role.
 const OLD_CAMERA_OBJECT_ID = "bticino_c300x_doorbell_camera";
 const OLD_READINESS_OBJECT_ID = "bticino_c300x_media_readiness";
@@ -433,7 +433,7 @@ function displayHass(device) {
     devices[`${id}-unit`] = {...devices[id], via_device_id: id};
     for (const [domain, key] of [
       ["camera", "doorbell_camera"], ["sensor", "media_readiness"],
-      ["select", "audio_codec"], ["button", "door"], ["button", "stair_light"],
+      ["select", "smartphone_forwarding_mode"], ["button", "door"], ["button", "stair_light"],
     ]) {
       const entityId = `${domain}.${id}_${key}`;
       entities[entityId] = { platform: C300X_PLATFORM, device_id: key === "door" ? `${id}-unit` : id, translation_key: key };
@@ -454,7 +454,7 @@ for (const [name, device] of [
     assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "front-entry"), config.entity);
     assert.equal(c300xEntryId(state, config, config.entity), "front-entry");
     assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY), "sensor.front_media_readiness");
-    assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_KEY), "select.front_audio_codec");
+    assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), "select.front_smartphone_forwarding_mode");
     assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door");
     assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "button.front_stair_light");
 
@@ -470,7 +470,7 @@ test("same-device lookups do not need an owner but service routing requires an u
     const state = displayHass(device);
     const config = { entity: "camera.front_doorbell_camera" };
     assert.equal(c300xEntryId(state, config, config.entity), "");
-    assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_KEY), "select.front_audio_codec");
+    assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), "select.front_smartphone_forwarding_mode");
     assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door");
     assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "front-entry" }, "door_unlock"), "");
   }
@@ -481,10 +481,10 @@ test("missing related entities never resolve to another device, even with the sa
   state.devices.other.config_entry_id = "front-entry";
   const config = { entity: "camera.front_doorbell_camera" };
   delete state.states["sensor.front_media_readiness"];
-  delete state.states["select.front_audio_codec"];
+  delete state.states["select.front_smartphone_forwarding_mode"];
   delete state.states["button.front_door"];
   assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY), undefined);
-  assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_KEY), undefined);
+  assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), undefined);
   assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "");
   assert.equal(c300xResolveEntity(state, { entry_id: "missing" }, "camera", C300X_CAMERA_KEY), "");
   delete state.entities[config.entity];

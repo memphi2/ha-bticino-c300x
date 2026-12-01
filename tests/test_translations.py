@@ -559,7 +559,7 @@ def test_options_menu_names_and_explains_every_area() -> None:
             "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm", "init",
         },
         "video_audio": {
-            "features", "camera_quality", "camera_quality_high", "camera_quality_low", "sip_video_high",
+            "features", "audio_codec", "camera_quality", "camera_quality_high", "camera_quality_low", "sip_video_high",
             "visitor_snapshot", "init",
         },
     }

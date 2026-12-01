@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x import ring_capture as ring_capture_module
+from custom_components.bticino_c300x.audio_codec_cache import cached_audio_codec
 from custom_components.bticino_c300x.camera_media.capture_binding import (
     RingCaptureBinding,
 )
@@ -36,7 +37,6 @@ from custom_components.bticino_c300x.ring_capture import (
     _async_run_ffmpeg_command,
     _async_talkback_codec_is_pcmu,
     _async_wait_rtsp_ready,
-    _cached_talkback_codec,
     _capture_frame_offsets,
     _capture_media_dirs,
     _capture_metadata_path,
@@ -1320,10 +1320,10 @@ def _entry_with_codec(codec: str | None) -> Any:
 
 
 def test_cached_talkback_codec_survives_missing_runtime_state() -> None:
-    assert _cached_talkback_codec(types.SimpleNamespace(runtime_data=object())) is None
-    assert _cached_talkback_codec(object()) is None
-    assert _cached_talkback_codec(_entry_with_codec("pcmu")) == "pcmu"
-    assert _cached_talkback_codec(_entry_with_codec(None)) is None
+    assert cached_audio_codec(types.SimpleNamespace(runtime_data=object())) is None
+    assert cached_audio_codec(object()) is None
+    assert cached_audio_codec(_entry_with_codec("pcmu")) == "pcmu"
+    assert cached_audio_codec(_entry_with_codec(None)) is None
 
 
 def test_talkback_codec_is_pcmu_reads_native_status_before_cache() -> None:

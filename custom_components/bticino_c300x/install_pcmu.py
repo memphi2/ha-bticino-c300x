@@ -19,7 +19,7 @@ for it, at its end:
   program that the media-user setup replaced starts with that restart as
   well.
 - The mark stays until the restart was asked for, and every look and
-  request asks for it first: a codec the user chooses with the select
+  request asks for it first: a codec the user chooses in the settings
   meanwhile drops it, and the switch then writes and restarts nothing.
 - A write that fails leaves the station on Speex and restarts nothing. The
   mark goes once the restart was asked for, so no later start restarts the
@@ -37,11 +37,11 @@ from typing import Any, cast
 
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .api_errors import C300XAgentApiError
+from .audio_codec_cache import note_audio_codec_status
 from .capabilities import entry_maintenance_action_is_advertised
-from .const import CONF_INSTALL_PCMU_PENDING, DOMAIN, SIGNAL_AUDIO_CODEC_STATUS
+from .const import CONF_INSTALL_PCMU_PENDING, DOMAIN
 from .device_profile import entry_profile, reported_model, setup_profile
 from .entry_locks import entry_lock
 from .error_text import compact_error_text
@@ -127,14 +127,14 @@ async def async_switch_install_pcmu(
             async_drop_install_pcmu(hass, entry)
             return
         try:
-            await _async_switch(hass, entry, entry.runtime_data.api, poll_seconds)
+            await _async_switch(entry, entry.runtime_data.api, poll_seconds)
         except _CodecChosen:
             _LOGGER.info("C300X keeps the audio codec chosen meanwhile; it does not restart for PCMU")
             return
         async_drop_install_pcmu(hass, entry)
 
 
-async def _async_switch(hass: HomeAssistant, entry: Any, api: Any, poll_seconds: float) -> None:
+async def _async_switch(entry: Any, api: Any, poll_seconds: float) -> None:
     """Write, then ask for the restart; whatever way it returns, the mark is no longer owed."""
 
     from .agent_update import async_retry_update_maintenance_busy
@@ -155,7 +155,7 @@ async def _async_switch(hass: HomeAssistant, entry: Any, api: Any, poll_seconds:
     if not isinstance(status, Mapping):
         _LOGGER.warning("C300X stays on Speex: the agent did not answer the PCMU switch")
         return
-    async_dispatcher_send(hass, SIGNAL_AUDIO_CODEC_STATUS, entry.entry_id, status)
+    note_audio_codec_status(entry, status)
     if status.get("configured_state", status.get("state")) != "pcmu":
         _LOGGER.warning(
             "C300X stays on Speex: the agent reports the codec %s after the PCMU switch",

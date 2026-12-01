@@ -11,6 +11,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any, cast
 
 from .api_errors import C300XAgentApiError
+from .audio_codec_cache import forget_audio_codec
 from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_SYSTEM_METRICS_CHANGED
 
 if TYPE_CHECKING:
@@ -131,6 +132,7 @@ def apply_system_metrics(
         runtime.diagnostics.agent_restart_count = (
             getattr(runtime.diagnostics, "agent_restart_count", 0) + 1
         )
+        forget_audio_codec(entry)
 
     now = monotonic()
     interval = metrics.get("sample_interval_seconds") or 30

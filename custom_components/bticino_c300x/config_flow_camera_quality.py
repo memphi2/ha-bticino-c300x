@@ -28,6 +28,7 @@ from .camera_quality_profiles import (
     recommended_camera_quality,
 )
 from .capabilities import entry_maintenance_action_is_advertised
+from .config_flow_audio_codec import audio_codec_offered
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
     CONF_SNAPSHOT_WIDTH,
@@ -129,6 +130,8 @@ class CameraQualityOptionsStep:
         self._return_step = "video_audio"
         entry = self._config_entry
         menu = ["features"]
+        if audio_codec_offered(entry):
+            menu.append("audio_codec")
         if entry_video_enabled(entry):
             if camera_quality_offered(entry):
                 dual = camera_quality_offered(entry, low=True)

@@ -52,8 +52,8 @@ how long it is on, without changing the light's timer.
 - **Answering machine, video messages, voice memos:** the firmware switches
   the answering machine off on this station.
 - **Text memos:** not offered, neither in Home Assistant nor on the display.
-- **Audio codec select:** the station's audio stays Speex. The agent converts
-  it, so the browser still gets PCMU.
+- **Audio codec setting:** the station's audio stays Speex. The agent
+  converts it, so the browser still gets PCMU.
 - **Camera resolution select and 960x576.**
 - **Message LED**, **home page buttons**, **Reload device display**.
 

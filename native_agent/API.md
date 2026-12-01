@@ -501,8 +501,9 @@ Check scope:
   current table does not count then. Its text cannot decide when it loads
   rules with `iptables-restore` or takes a policy or target from a shell
   variable. The kernel's table is `off` when it has no filter table, or an
-  `INPUT` chain with policy `ACCEPT` and only `ACCEPT` or `RETURN` rules; `on`
-  for a `DROP` policy or a rule that drops, rejects, logs or jumps.
+  `INPUT` chain with policy `ACCEPT` and only `ACCEPT`, `RETURN` and target-less
+  (counting) rules; `on` for a `DROP` policy or a rule that drops, rejects,
+  logs or jumps to another chain.
   `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
   `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`
   (video off, or IPv6 off in the config). Reasons:

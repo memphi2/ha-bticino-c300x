@@ -63,6 +63,7 @@ struct c300x_video {
     char last_rtp_at[40];
     char last_media_started_at[40];
     char last_error[128];
+    char last_error_at[40];
     long long last_doorbell_pressed_ms;
     int event_read_fd;
     int event_write_fd;
@@ -83,6 +84,14 @@ static void utc_now(char *out, size_t out_len)
     gettimeofday(&now, NULL);
     gmtime_r(&now.tv_sec, &tm_utc);
     strftime(out, out_len, "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
+}
+
+/* The time tells a support reader whether the code belongs to the attempt in
+ * question: nothing clears it until a later start succeeds. */
+static void set_error_locked(struct c300x_video *video, const char *code)
+{
+    snprintf(video->last_error, sizeof(video->last_error), "%s", code);
+    utc_now(video->last_error_at, sizeof(video->last_error_at));
 }
 
 static int external_media_active_locked(struct c300x_video *video)
@@ -155,7 +164,7 @@ static int refuse_ondemand_start_locked(struct c300x_video *video)
     if (reason == NULL) {
         return 0;
     }
-    snprintf(video->last_error, sizeof(video->last_error), "%s", reason);
+    set_error_locked(video, reason);
     snprintf(video->last_block_reason, sizeof(video->last_block_reason), "%s", reason);
     return 1;
 }
@@ -183,7 +192,7 @@ static int c300x_video_ensure_running(struct c300x_video *video)
         pthread_mutex_lock(&video->mutex);
         video->media_starting = 0;
         if (video->last_error[0] == '\0') {
-            c300x_copy_string(video->last_error, sizeof(video->last_error), "media_bridge_start_failed");
+            set_error_locked(video, "media_bridge_start_failed");
         }
         pthread_mutex_unlock(&video->mutex);
         return 0;
@@ -373,7 +382,7 @@ int c300x_video_home_call_start(struct c300x_video *video, int duration_seconds)
     }
     pthread_mutex_lock(&video->mutex);
     if (external_media_active_locked(video)) {
-        snprintf(video->last_error, sizeof(video->last_error), "%s", "external_session_active");
+        set_error_locked(video, "external_session_active");
         snprintf(video->last_block_reason, sizeof(video->last_block_reason), "%s", "external_session_active");
         pthread_mutex_unlock(&video->mutex);
         return 0;
@@ -382,7 +391,7 @@ int c300x_video_home_call_start(struct c300x_video *video, int duration_seconds)
     if (!c300x_media_home_call_start(video->config, video, duration_seconds)) {
         pthread_mutex_lock(&video->mutex);
         if (video->last_error[0] == '\0') {
-            snprintf(video->last_error, sizeof(video->last_error), "%s", "home_call_start_failed");
+            set_error_locked(video, "home_call_start_failed");
         }
         pthread_mutex_unlock(&video->mutex);
         return 0;
@@ -488,6 +497,8 @@ void c300x_video_status(struct c300x_video *video, struct c300x_video_status *st
         video->last_media_started_at
     );
     snprintf(status->last_error, sizeof(status->last_error), "%s", video->last_error);
+    snprintf(status->last_error_at, sizeof(status->last_error_at), "%s",
+             video->last_error[0] != '\0' ? video->last_error_at : "");
     pthread_mutex_unlock((pthread_mutex_t *)&video->mutex);
     c300x_media_bridge_status(video, status);
     if (status->ring_call_active) {
@@ -693,7 +704,7 @@ void c300x_video_bridge_set_error(struct c300x_video *video, const char *message
         return;
     }
     pthread_mutex_lock(&video->mutex);
-    snprintf(video->last_error, sizeof(video->last_error), "%s", message != NULL ? message : "error");
+    set_error_locked(video, message != NULL ? message : "error");
     pthread_mutex_unlock(&video->mutex);
 }
 

@@ -172,3 +172,47 @@ def test_every_registration_pass_reads_units_and_calls_again(monkeypatch):
     asyncio.run(worker._register())
     assert resync.await_count == 2
     worker.unregister()
+
+
+@pytest.mark.parametrize("key_rejected", [True, False])
+def test_missing_local_address_keeps_a_rejected_maintenance_key(monkeypatch, key_rejected):
+    """The no-local-address path marks the station connected only after the same key check."""
+
+    from homeassistant.components import webhook
+    from homeassistant.helpers.network import NoURLAvailableError
+
+    from custom_components.bticino_c300x.runtime_auth import async_request_reauth
+
+    def generate(*_args, **_kwargs):
+        raise NoURLAvailableError
+
+    monkeypatch.setattr(webhook, "async_generate_url", generate)
+    api = _FakeApi([], subscriptions=[])
+    api.async_validate_maintenance_auth = AsyncMock(
+        side_effect=C300XAgentApiAuthError(maintenance=True) if key_rejected else None,
+        return_value={"maintenance_enabled": True},
+    )
+    worker = registration(api)
+    worker._hass.config = SimpleNamespace(
+        external_url=None, api=SimpleNamespace(use_ssl=True, port=8123)
+    )
+    state = worker._connection_state
+    async_request_reauth(
+        worker._hass, worker._entry, state, C300XAgentApiAuthError(maintenance=True)
+    )
+    worker._entry.async_start_reauth.reset_mock()
+
+    asyncio.run(worker._register())
+
+    if key_rejected:
+        assert state.authentication_failed is True
+        assert state.available is False
+        assert api.list_calls == 0
+        worker._entry.async_start_reauth.assert_called_once_with(worker._hass)
+        assert _active_scheduled_delays() == []
+    else:
+        assert state.authentication_failed is False
+        assert state.available is True
+        assert state.event_subscription_no_local_address is True
+        worker.unregister()
+    api.async_validate_maintenance_auth.assert_awaited()

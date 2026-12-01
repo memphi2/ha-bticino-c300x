@@ -264,12 +264,7 @@ class _AgentEventRegistration:
             datetime.now(UTC),
         )
         self._registration_stage = "callback_transport"
-        if (
-            getattr(self._connection_state, "authentication_failed", False)
-            and self._connection_state.last_reconnect_reason == "maintenance_auth"
-        ):
-            await self._api.async_validate_maintenance_auth()
-            self._check_active()
+        await self._async_check_rejected_maintenance_key()
         transport_changed = await self._callback_transport.async_prepare(base_url)
         self._check_active()
         if registration_events:
@@ -345,6 +340,16 @@ class _AgentEventRegistration:
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration call sync failed: %s", compact_error_text(err))
 
+    async def _async_check_rejected_maintenance_key(self) -> None:
+        """Raise the auth error again while a rejected maintenance key is still in place."""
+
+        if (
+            getattr(self._connection_state, "authentication_failed", False)
+            and self._connection_state.last_reconnect_reason == "maintenance_auth"
+        ):
+            await self._api.async_validate_maintenance_auth()
+            self._check_active()
+
     async def _handle_no_local_address(self, err: NoLocalCallbackAddressError) -> None:
         """Event delivery alone fails: the agent keeps its callback and stays available.
 
@@ -352,6 +357,9 @@ class _AgentEventRegistration:
         normal failure path. The renewal cadence retries the address.
         """
 
+        self._registration_stage = "callback_transport"
+        # Clearing the auth failure below needs the same proof as a registration.
+        await self._async_check_rejected_maintenance_key()
         self._registration_stage = "event_subscription_list"
         await self._api.async_list_event_subscriptions()
         self._check_active()

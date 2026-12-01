@@ -42,6 +42,8 @@ readiness again.
 5. On a network with VLANs or IPv6, try another
    [connection path](../reference.md#connection-paths-for-the-live-picture),
    then close the stream and open it again.
+6. If it still fails, the station camera's `last_media_error` attribute and
+   the diagnostics file show the step the start failed at; add it to a report.
 
 ## The Card Shows Stream Instead of Answer
 

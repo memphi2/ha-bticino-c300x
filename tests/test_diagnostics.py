@@ -1017,8 +1017,9 @@ def test_diagnostics_carry_the_bridge_counters_issue_44_needs() -> None:
     assert section["rtsp_play_requests"] == 0
     assert section["rtp_packets"] == 0
     assert section["bt_media_start_attempts"] == 0
-    # The error text stays out; only that there is one.
-    assert section["last_error_present"] is True
+    # Free text is not a code: it stays out.
+    assert section["last_error"] is None
+    assert section["last_error_at"] is None
     assert "/dev/video0" not in json.dumps(section)
 
 

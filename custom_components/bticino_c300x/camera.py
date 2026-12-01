@@ -25,6 +25,10 @@ from .agent_diagnostics import publish_agent_media_facts
 from .agent_restart import note_status_reconciled, reconcile_due
 from .camera_media import webrtc_debug as _webrtc_debug
 from .camera_media.background_tasks import CameraBackgroundTasks
+from .camera_media.bridge_attributes import (
+    DOORBELL_UNRECORDED_ATTRIBUTES,
+    doorbell_bridge_attributes,
+)
 from .camera_media.closed_window import (
     closed_window_bridge_status,
     external_media_outlives_close,
@@ -202,7 +206,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
     _attr_should_poll = False
     _attr_supported_features = CameraEntityFeature.STREAM
     _attr_translation_key = "doorbell_camera"
-    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at"})
+    _unrecorded_attributes = DOORBELL_UNRECORDED_ATTRIBUTES
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         Camera.__init__(self)
@@ -268,8 +272,6 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose compact user-facing media state without bridge internals."""
 
-        picture_supported = self._bridge_status.get("picture_controls_supported") is True
-        shared_picture = self._bridge_status.get("picture_controls_scope") == "ring_and_on_demand"
         return {
             **snapshot_attributes(self.hass, self._entry), **self._call_attributes(),
             "media_state": self._last_media_state.value,
@@ -280,8 +282,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
             "external_owner": self._external_owner,
             "last_video_block_reason": self._last_video_block_reason,
             "talkback_supported": self._talkback_supported(),
-            "picture_controls_supported": picture_supported,
-            "picture_controls_scope": ("ring_and_on_demand" if shared_picture else "ring") if picture_supported else None,
+            **doorbell_bridge_attributes(self._bridge_status),
             **media_user_attribute(self._entry),
         }
 

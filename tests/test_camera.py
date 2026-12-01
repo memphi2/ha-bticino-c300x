@@ -610,6 +610,8 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         "last_video_block_reason": "external_session_active",
         "picture_controls_supported": False,
         "picture_controls_scope": None,
+        "last_media_error": None,
+        "last_media_error_at": None,
             "talkback_supported": True,
             "media_user": {
                 "account": "homeassistant",

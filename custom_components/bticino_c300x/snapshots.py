@@ -17,7 +17,12 @@ from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
 from .const import DOMAIN
-from .media_owner import STATION, image_owners, scope_owner, station_image_owners
+from .media_owner import (
+    STATION,
+    indexed_image_owners,
+    scope_owner,
+    station_image_owners,
+)
 from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
 from .snapshot_identity import describe_snapshot
@@ -192,8 +197,7 @@ class StreamSnapshots:
                 latest = next((item for item in items if item.station_preview), None)
                 if latest is not None:
                     # A station image of a unit's call shows while that unit saves.
-                    self.latest_owners = image_owners(self.entry, self.scoped_index.records()).get(
-                        latest.name, (STATION,))
+                    self.latest_owners = indexed_image_owners(self.entry, self.scoped_index, latest.name)
                 if latest != self.latest:
                     self.image = (
                         await self.disk_job(

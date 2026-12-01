@@ -98,6 +98,11 @@ def _display_image(name: str) -> bool:
 
 def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
     """Detach identities on the event loop and reject contradictory file ownership."""
+    return proofs_by_scope(raw).get((scope.key, scope.value), {})
+
+
+def proofs_by_scope(raw: Any) -> dict[tuple[str, str], Proofs]:
+    """Every scope's proofs from one pass over the index (see scoped_proofs)."""
     if not isinstance(raw, list) or len(raw) > _MAX_PROOFS:
         return {}
     checked: Proofs = {}
@@ -122,7 +127,12 @@ def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
         proof = {"kind": kind, owners[0]: row[owners[0]], "at": at, "identity": identity}
         if checked.setdefault(key, proof) != proof:
             disputed.add(key)
-    return {k: v for k, v in checked.items() if k not in disputed and v.get(scope.key) == scope.value}
+    scopes: dict[tuple[str, str], Proofs] = {}
+    for key, proof in checked.items():
+        if key not in disputed:
+            field = "unit_id" if "unit_id" in proof else "source_id"
+            scopes.setdefault((field, proof[field]), {})[key] = proof
+    return scopes
 
 
 def scoped_inventory(hass: Any, entry_id: str, scope: Scope, enabled: bool, days: int,

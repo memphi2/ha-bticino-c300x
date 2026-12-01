@@ -1,6 +1,7 @@
 #include "event_payload.h"
 
 #include "json_util.h"
+#include "media_view_source.h"
 #include "string_util.h"
 
 #include <stdio.h>
@@ -46,6 +47,7 @@ static int build_doorbell_event_video_json(
     char recorder_stream_path[C300X_EVENT_PATH_JSON_LEN];
     char media_owner_json[C300X_EVENT_JSON_QUOTED_LEN(32)];
     char external_owner_json[C300X_EVENT_JSON_QUOTED_LEN(32)];
+    char view_json[256];
     int available;
     int window_available;
     int external_media_active;
@@ -87,6 +89,7 @@ static int build_doorbell_event_video_json(
     c300x_json_escape_string(config->video_rtsp_recorder_path, recorder_stream_path, sizeof(recorder_stream_path));
     c300x_json_string(ring_owner ? "ring" : status.media_owner, media_owner_json, sizeof(media_owner_json));
     c300x_json_string(status.external_owner, external_owner_json, sizeof(external_owner_json));
+    c300x_view_source_json(config, &status, view_json, sizeof(view_json));
     written = snprintf(
         out,
         out_len,
@@ -113,6 +116,7 @@ static int build_doorbell_event_video_json(
         "\"unanswered_ring_call\":%s,"
         "\"clients\":%d,"
         "\"max_clients\":%d,"
+        "\"view\":%s,"
         "\"ring_preview_sharing\":%s"
         "}"
         "}",
@@ -137,6 +141,7 @@ static int build_doorbell_event_video_json(
         unanswered_ring_call ? "true" : "false",
         status.clients,
         status.max_clients > 0 ? status.max_clients : 1,
+        view_json,
         status.max_clients > 1 ? "true" : "false"
     );
     return written >= 0 && (size_t)written < out_len;

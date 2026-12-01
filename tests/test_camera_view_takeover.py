@@ -9,7 +9,6 @@ from homeassistant.components.camera.webrtc import DATA_WEBRTC_PROVIDERS, WebRTC
 from homeassistant.config_entries import ConfigEntryState
 
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
-from custom_components.bticino_c300x.camera_media import view_takeover
 from custom_components.bticino_c300x.camera_media.rtsp_policy import (
     RtspAdmissionKind,
     RtspConsumer,
@@ -17,9 +16,7 @@ from custom_components.bticino_c300x.camera_media.rtsp_policy import (
     rtsp_resource_snapshot_from_status,
 )
 from custom_components.bticino_c300x.camera_media.view_takeover import (
-    VIEW_OTHER_UNIT,
     VIEW_TAKEN_OVER,
-    async_rtsp_refusal,
     note_activation,
 )
 from custom_components.bticino_c300x.data import C300XRuntimeResources
@@ -40,48 +37,6 @@ def test_a_unit_view_is_no_station_consumer() -> None:
     assert decide({"clients": 1}).kind is RtspAdmissionKind.DENY_BUSY
 
 
-async def _agent(response: bytes):
-    requests: list[bytes] = []
-
-    async def handle(reader, writer):
-        requests.append(await reader.readuntil(b"\r\n\r\n"))
-        writer.write(response)
-        await writer.drain()
-        writer.close()
-
-    server = await asyncio.start_server(handle, "127.0.0.1", 0)
-    return server, server.sockets[0].getsockname()[1], requests
-
-
-@pytest.mark.parametrize(("response", "expected"), [
-    (b"RTSP/1.0 453 Not Enough Bandwidth\r\nCSeq: 1\r\nX-C300X-Refusal: view_other_unit\r\n\r\n", VIEW_OTHER_UNIT),
-    (b"RTSP/1.0 453 Not Enough Bandwidth\r\nCSeq: 1\r\n\r\n", None),
-    (b"RTSP/1.0 200 OK\r\nCSeq: 1\r\nX-C300X-Refusal: view_other_unit\r\n\r\n", None),
-])
-def test_the_refusal_comes_from_the_agents_describe_answer(response, expected) -> None:
-    async def run():
-        server, port, requests = await _agent(response)
-        async with server:
-            url = f"rtsp://user%40x:p%3Ass@127.0.0.1:{port}/outdoor-units/21/video"
-            assert await async_rtsp_refusal(url) == expected
-        request = requests[0].decode()
-        assert request.startswith(f"DESCRIBE rtsp://127.0.0.1:{port}/outdoor-units/21/video RTSP/1.0\r\n")
-        assert "Authorization: Basic dXNlckB4OnA6c3M=\r\n" in request
-        assert "p:ss" not in request
-
-    asyncio.run(run())
-
-
-def test_an_unreachable_agent_is_no_refusal() -> None:
-    async def run():
-        server, port, _ = await _agent(b"")
-        server.close()
-        await server.wait_closed()
-        assert await async_rtsp_refusal(f"rtsp://127.0.0.1:{port}/outdoor-units/21/video") is None
-
-    asyncio.run(run())
-
-
 def test_an_activation_that_ended_a_unit_view_closes_the_fixed_viewers() -> None:
     resources = C300XRuntimeResources()
     closed = Mock()
@@ -93,8 +48,12 @@ def test_an_activation_that_ended_a_unit_view_closes_the_fixed_viewers() -> None
     closed.assert_called_once_with(VIEW_TAKEN_OVER)
 
 
-@pytest.mark.parametrize("refusal", [VIEW_OTHER_UNIT, None])
-def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, monkeypatch, refusal):
+@pytest.mark.parametrize("running", ["/outdoor-units/20/video", "/outdoor-units/21/video", None])
+def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, monkeypatch, running):
+    """The agent's status names the running view: a start of another source
+    takes it over, one of the same source joins it. No probe connection is
+    opened: it would count as an RTSP client of the agent."""
+
     async def run():
         hass = await _hass(tmp_path)
         try:
@@ -116,11 +75,11 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
             )
             probed = []
 
-            async def refusal_of(url):
-                probed.append(url)
-                return refusal
+            async def no_connection(*args, **kwargs):
+                probed.append(args)
+                raise OSError("no probe")
 
-            monkeypatch.setattr(view_takeover, "async_rtsp_refusal", refusal_of)
+            monkeypatch.setattr(asyncio, "open_connection", no_connection)
             front = C300XUnitCamera(entry, registry.units["20"])
             side = C300XUnitCamera(entry, registry.units["21"])
             front.hass = side.hass = hass
@@ -138,13 +97,14 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
             shown, joined = [], []
             statuses[:] = [{"bridge": {"clients": 0}}]  # Idle: front starts its own view.
             await front.async_handle_async_webrtc_offer("sdp", "running", shown.append)
-            assert probed == [] and shown == [WebRTCAnswer("answer")]
-            statuses[:] = [{"bridge": {"media_active": True, "clients": 1}}, {"bridge": {"clients": 0}}]
+            assert shown == [WebRTCAnswer("answer")]
+            view = {"source": running, "fixed": True} if running else None
+            statuses[:] = [{"bridge": {"media_active": True, "clients": 1, "view": view}}, {"bridge": {"clients": 0}}]
             await side.async_handle_async_webrtc_offer("sdp", "new", joined.append)
 
-            assert probed[-1].endswith("/outdoor-units/21/video")
+            assert probed == []
             assert joined == [WebRTCAnswer("answer")]
-            if refusal is None:
+            if running != "/outdoor-units/20/video":
                 assert "running" in front._fixed_offers
                 resources.prepare_doorbell_video_stop.assert_not_awaited()
                 api.async_stop_doorbell_video.assert_not_awaited()

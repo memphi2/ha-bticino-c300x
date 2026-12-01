@@ -13,6 +13,7 @@
 #include "../src/media_gop_cache.h"
 #include "../src/media_rtsp_io.h"
 #include "../src/media_unit.h"
+#include "../src/media_view_source.h"
 #include "../src/media_srtp_abi.h"
 #include "call_json_test.h"
 
@@ -2504,6 +2505,16 @@ static void scoped_ring_preemption(bool registered) {
     close(scoped); close(preview);
 }
 
+/* The running view as the status and the doorbell events name it. */
+static void expect_view(const char *json) {
+    struct c300x_video_status s;
+    char view[256];
+    status(&s);
+    assert(c300x_view_source_json(runtime->config, &s, view, sizeof(view)));
+    if (strcmp(view, json)) fprintf(stderr, "view: %s\n", view);
+    assert(!strcmp(view, json));
+}
+
 static void scoped_live(int named) {
     const char *path = named == 2 ? "/cameras/vde_camera_24/video"
         : named ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
@@ -2528,6 +2539,9 @@ static void scoped_live(int named) {
     send_video(port, 97, 0x20); /* Wrong payload on the right socket. */
     send_video(port, 98, 0x21);
     expect_video(fd, 0x21);
+    char view[128];
+    snprintf(view, sizeof(view), "{\"source\":\"%s\",\"fixed\":true}", path);
+    expect_view(view);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     assert(atomic_load(&ondemand_invites) == 1);
     if (named == 2) {
@@ -2793,6 +2807,7 @@ static void scoped_join_fixed(void) {
     expect_video(owner, 0x21);
     expect_video(station, 0x21);
     expect_video(second, 0x21);
+    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true}");
     expect_view_other_unit();
     close(owner);
     wait_byes(1);
@@ -2801,6 +2816,7 @@ static void scoped_join_fixed(void) {
     close(station);
     close(second);
     wait_clients(0);
+    expect_view("null");
 }
 
 static void station_play(int fd, const char *path, bool audio) {
@@ -2941,6 +2957,7 @@ static void scoped_join_shared(void) {
     send_rtp(atomic_load(&relay_video_port), 96, 1, idr, sizeof(idr), false, 'A');
     expect_video(station, 0x31);
     expect_video(fixed, 0x31);
+    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":false}");
     expect_view_other_unit();
     close(station);
     wait_clients(1);

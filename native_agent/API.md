@@ -1360,6 +1360,9 @@ would:
   gets the SDP above (no backchannel) and the view's door audio and video,
   each numbered on its own and starting at a keyframe, and is closed when
   that view ends, also when its fixed client leaves.
+- Another connection to a fixed path whose view runs joins that view the
+  same way, for example a second consumer of the same outdoor unit, and is
+  closed when the view ends.
 - A joined client's SETUP of a backchannel track answers `461`; the
   connection goes on. Only the client that started the view talks; a
   client that joins listens.

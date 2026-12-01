@@ -14,14 +14,21 @@ bool c300x_view_for_path(const struct c300x_config *config, const char *bound, c
                          struct c300x_media_view *view);
 
 #define C300X_VIEW_JOIN_SHARED 1 /* A fixed path joins the station path's view. */
-#define C300X_VIEW_JOIN_FIXED 2  /* A station path joins a fixed path's view. */
+#define C300X_VIEW_JOIN_FIXED 2  /* A station path, or another client of the same fixed path, joins a fixed view. */
 #define C300X_VIEW_OTHER (-1)    /* A view of another source runs. */
 int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view);
+
+/* Marks the registered slot as joined; fixed: it asked for a fixed path. */
+void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed);
+
+/* Whether a connection's DESCRIBE offers the door audio. */
+bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri);
 
 /* A dialog dials view: what joins compare with until it stops. */
 void view_dialed(media_bridge_t *b, const char *dial, int tvcc);
 
-/* Unparked clients of a fixed path, in their own view or joined. */
+/* Unparked clients of a fixed path: in their own view, joined to the station
+ * path's or to their unit's fixed view. */
 int view_unit_clients_locked(const media_bridge_t *b);
 
 /* The fixed view ends: the station clients that joined it end with it. */

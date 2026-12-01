@@ -29,8 +29,23 @@ int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_med
         || b->home_call_active || (!b->media_active && !b->media_starting) || !b->view.dial[0]) return 0;
     bool same = b->view.tvcc == view->tvcc && !strcmp(b->view.dial, view->dial);
     if (!same) return b->scoped_owner || bound ? C300X_VIEW_OTHER : 0;
-    if (b->scoped_owner) return bound ? 0 : C300X_VIEW_JOIN_FIXED;
+    if (b->scoped_owner) return C300X_VIEW_JOIN_FIXED;
     return bound ? C300X_VIEW_JOIN_SHARED : 0;
+}
+
+void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed)
+{
+    rtsp_client_slot_t *s = &b->rtsp_clients[slot];
+    s->unit_view = join == C300X_VIEW_JOIN_SHARED;
+    s->view_guest = join == C300X_VIEW_JOIN_FIXED;
+    s->fixed_guest = s->view_guest && fixed;
+}
+
+bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri)
+{
+    (void)b;
+    if (joined == C300X_VIEW_JOIN_SHARED) return true;
+    return !strstr(uri, "/doorbell-video") && !strstr(uri, "/doorbell-recorder") && (joined || strstr(uri, "/doorbell"));
 }
 
 void view_dialed(media_bridge_t *b, const char *dial, int tvcc)
@@ -46,7 +61,7 @@ int view_unit_clients_locked(const media_bridge_t *b)
     int count = 0;
     for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
         const rtsp_client_slot_t *s = &b->rtsp_clients[i];
-        count += s->active && s->fd >= 0 && !s->parked && (s->source_bound || s->unit_view);
+        count += s->active && s->fd >= 0 && !s->parked && (s->source_bound || s->unit_view || s->fixed_guest);
     }
     return count;
 }

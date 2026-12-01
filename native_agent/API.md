@@ -1350,10 +1350,12 @@ view already running joins it instead of starting another; the view's SIP
 dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection
 would:
 
-- A fixed path joins the station path's (`/doorbell`) running view of its
-  source, with the SDP above: the door audio and video of that view, no
-  backchannel. It keeps the view after the station path's clients have left
-  and is closed when the view ends or the agent stops it.
+- A fixed path joins the station path's running view of its source with
+  the SDP above (no backchannel): the door audio and video of that view,
+  or video only (the H.264 track alone) when the station path's clients
+  are video-only (`/doorbell-video`). It keeps the view after the station
+  path's clients have left and is closed when the view ends or the agent
+  stops it.
 - A station path (`/doorbell`, `/doorbell-video`) joins a fixed path's
   running view when the station path shows that source: the unit selected
   by the last activation or by that fixed view, else the default unit. It
@@ -1372,7 +1374,11 @@ path clients that an explicit stop parked: they belonged to the ended view.
 
 A connection that needs another source while a view runs is refused at its
 first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
-`bridge.last_rtsp_reject_reason` reads `view_other_unit`. Only an explicit
+`bridge.last_rtsp_reject_reason` reads `view_other_unit`. Every `453` names
+its reason in `X-C300X-Refusal`: also `view_busy` (a fixed path while
+station path clients are connected without a view it could join),
+`client_capacity`, and `incompatible_path` (a DESCRIBE whose audio mode
+differs from the clients already sharing the view). Only an explicit
 activation with another `unit` ends the running view (`view_taken_over` in
 its answer); an RTSP connection never does.
 

@@ -2830,6 +2830,43 @@ static void scoped_takeover_parked(void) {
     wait_clients(0);
 }
 
+/* The station path's video-only view runs; the same unit's fixed path joins
+ * it video-only. A connection the station cannot take says why. */
+static void scoped_join_video_only(void) {
+    const char *unit = "/outdoor-units/20/video";
+    const unsigned char idr[] = {0x65, 0x31};
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int station = rtsp_open();
+    assert(rtsp_request(station, "DESCRIBE", "/doorbell-video", "Accept: application/sdp\r\n") == 200);
+    int other = rtsp_open();
+    assert(rtsp_request(other, "DESCRIBE", "/outdoor-units/21/video", "") == 453);
+    assert(strstr(rtsp_response, "\r\nX-C300X-Refusal: view_busy\r\n"));
+    close(other);
+    station_play(station, "/doorbell-video", false);
+    wait_invites(1);
+    expect_log("I20");
+    int fixed = rtsp_open();
+    assert(rtsp_request(fixed, "DESCRIBE", unit, "") == 200);
+    assert(!strstr(rtsp_response, "m=audio") && strstr(rtsp_response, "\r\nm=video 0 RTP/AVP 96\r\n"));
+    assert(rtsp_request(fixed, "SETUP", "/outdoor-units/20/video/streamid=1",
+                        "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    assert(rtsp_request(fixed, "PLAY", unit, "") == 200);
+    assert(rtsp_request(fixed, "GET_PARAMETER", unit, "") == 200);
+    assert(atomic_load(&ondemand_invites) == 1);
+    expect_unit_clients(1, 2);
+    send_rtp(atomic_load(&relay_video_port), 96, 1, idr, sizeof(idr), false, 'A');
+    expect_video(station, 0x31);
+    expect_video(fixed, 0x31);
+    close(station);
+    wait_clients(1);
+    close(fixed);
+    wait_byes(1);
+    wait_clients(0);
+    c300x_video_stop(runtime->video);
+}
+
 /* The station path's view runs; the same unit's fixed path joins it and
  * keeps it after the station client leaves. An explicit start of another
  * unit ends it, and says so. */
@@ -3136,6 +3173,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
     else if (strcmp(argv[1], "scoped_takeover_parked") == 0) scoped_takeover_parked();
+    else if (strcmp(argv[1], "scoped_join_video_only") == 0) scoped_join_video_only();
     else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);

@@ -226,8 +226,8 @@ int c300x_system_metrics_read_sample(
             temperature_source
         );
     }
-    /* A few netlink messages, no program start. */
-    (void)c300x_wifi_read(&sample->wifi);
+    /* The monitor fills in the Wi-Fi worker's last reading. */
+    sample->wifi.power_save = -1;
     return 1;
 }
 

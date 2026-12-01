@@ -1,5 +1,7 @@
 #include "system_metrics_monitor.h"
 
+#include "wifi_worker.h"
+
 #include <limits.h>
 #include <string.h>
 
@@ -12,6 +14,7 @@ int c300x_system_metrics_monitor_init(
     int active = config->system_metrics_enabled && config->system_metrics_watch;
     if (active) {
         c300x_system_metrics_read_sample(&monitor->last, NULL);
+        c300x_wifi_request_read();
     }
     /* Event IDs also need a process identity when metric sampling is disabled. */
     if (!c300x_system_metrics_instance_id(monitor->last.instance_id, sizeof(monitor->last.instance_id))) {
@@ -63,6 +66,9 @@ int c300x_system_metrics_monitor_tick(
     }
     monitor->next_sample_ms = now_ms + config->system_metrics_sample_interval_seconds * 1000LL;
     c300x_system_metrics_read_sample(&sample, &monitor->last);
+    /* Read by the worker since the last sample; the next one is queued. */
+    c300x_wifi_snapshot(&sample.wifi);
+    c300x_wifi_request_read();
     monitor->last = sample;
     /* Monotonic seconds (+1 keeps them nonzero): a wall-clock step must not
      * count as five minutes of high CPU and hang up a call. */

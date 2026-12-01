@@ -4,7 +4,9 @@
  *   sets       every power save write, one "0" or "1" per line
  *   reload     present: the driver comes back with power save on and a new
  *              interface index, then the file is removed
- *   malformed  present: station replies carry attributes with broken lengths */
+ *   malformed  present: station replies carry attributes with broken lengths
+ *   slow       present: every request blocks the sender for 1.5 s, as a
+ *              driver waiting on a wedged chip does inside sendmsg() */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <errno.h>
@@ -25,6 +27,23 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int power_save = 1;
 static uint32_t ifindex = 3;
 static int broken;
+/* Client ends of the socket pairs, so only their sends are slowed. */
+static int client_fds[64];
+static int client_count;
+
+static int is_client(int fd, int remove_it)
+{
+    int found = 0;
+    pthread_mutex_lock(&lock);
+    for (int i = 0; i < client_count; i++) {
+        if (client_fds[i] != fd) continue;
+        found = 1;
+        if (remove_it) client_fds[i] = client_fds[--client_count];
+        break;
+    }
+    pthread_mutex_unlock(&lock);
+    return found;
+}
 
 struct reply {
     unsigned char data[4096];
@@ -244,5 +263,23 @@ int socket(int domain, int type, int protocol)
         return -1;
     }
     pthread_detach(thread);
+    pthread_mutex_lock(&lock);
+    if (client_count < 64) client_fds[client_count++] = pair[0];
+    pthread_mutex_unlock(&lock);
     return pair[0];
+}
+
+ssize_t send(int fd, const void *data, size_t len, int flags)
+{
+    ssize_t (*original)(int, const void *, size_t, int) =
+        (ssize_t (*)(int, const void *, size_t, int))dlsym(RTLD_NEXT, "send");
+    if (is_client(fd, 0) && flag("slow", 0)) usleep(1500000);
+    return original(fd, data, len, flags);
+}
+
+int close(int fd)
+{
+    int (*original)(int) = (int (*)(int))dlsym(RTLD_NEXT, "close");
+    (void)is_client(fd, 1);
+    return original(fd);
 }

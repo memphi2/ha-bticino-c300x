@@ -67,7 +67,7 @@
 #include "ui_events.h"
 #include "touch_tone.h"
 #include "http_wifi.h"
-#include "wifi_power_save.h"
+#include "wifi_worker.h"
 #include "setting_state.h"
 #include "display_alerts.h"
 #include "video_audio_settings.h"

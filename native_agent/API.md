@@ -443,10 +443,11 @@ only the newest snapshot is sent. Home Assistant rejects out-of-order snapshots
 and expires the cache after the heartbeat plus two sample intervals. No periodic
 Home Assistant polling is required.
 
-Each sample also reads the Wi-Fi link through nl80211 (a few netlink messages,
-no program start): `wifi_connected`, `wifi_power_save`, `wifi_signal_dbm`,
-`wifi_tx_bitrate_mbps`, `wifi_rx_bitrate_mbps` and `wifi_frequency_mhz`, with
-the meaning given at [`GET /api/v1/wifi`](#get-apiv1wifi). A change of
+Each sample carries the Wi-Fi worker's last reading, taken since the previous
+sample, and queues the next one: `wifi_connected`, `wifi_power_save`,
+`wifi_signal_dbm`, `wifi_tx_bitrate_mbps`, `wifi_rx_bitrate_mbps` and
+`wifi_frequency_mhz`, with the meaning given at
+[`GET /api/v1/wifi`](#get-apiv1wifi). A change of
 `wifi_connected` or `wifi_power_save` triggers a push at that sample; signal and
 bit rates ride along with the next push.
 
@@ -889,9 +890,15 @@ the same UI value in tens, so the agent maps raw code `20` to API/UI volume
 
 Authentication: normal API token.
 
-Side effects: none. Reads the client interface (station mode), its access
-point's station entry and the power save state through the kernel's nl80211
-netlink family.
+Side effects: queues a fresh reading. The answer is the last finished one.
+
+All Wi-Fi work runs on one worker thread, one job at a time: the client
+interface (station mode), its access point's station entry and the power save
+state are read through the kernel's nl80211 netlink family (a few netlink
+messages, no program start). The kernel runs the driver inside those calls,
+and a driver waiting on a hung chip can hold them for its own timeout; the
+agent's other work never waits for them. Before the first finished reading
+every fact is `null`.
 
 ```json
 {"ok":true,"power_save_setting":true,"connected":true,"power_save":true,
@@ -916,15 +923,17 @@ Authentication: normal API token.
 
 Body: `{"power_save": false}` or `{"power_save": true}`.
 
-Saves `wifi.powerSave` in the agent config and applies it at once. With
-`false` the agent turns power save off now, at every start, and again whenever
+Saves `wifi.powerSave` in the agent config and queues the write on the Wi-Fi
+worker. With `false` the agent turns power save off now, at every start, and
+again whenever
 its check (at the system metrics sample interval, also when metrics are
 disabled) finds it on, for example after the driver was loaded again. With
 `true` it turns power save on once and then leaves the kernel alone; an agent
 start with this setting writes nothing. Nothing is written to the station's
-own network configuration. The answer is the same object as `GET`; a write the
-kernel did not take shows in `power_save` and is retried by the check while
-the setting is `false`.
+own network configuration. The answer is the same object as `GET`, with the
+new setting and the reading from before the write; the result shows in the
+next reading and metrics sample. A write the kernel did not take is retried by
+the check while the setting is `false`.
 
 Errors: `400 invalid_power_save` (missing or not a boolean),
 `409 device_model_incompatible` (`device.model_check` is `mismatch`),

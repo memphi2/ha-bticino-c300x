@@ -3,7 +3,7 @@
 #include "device_detect.h"
 #include "http_util.h"
 #include "json_util.h"
-#include "wifi_power_save.h"
+#include "wifi_worker.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -28,7 +28,8 @@ int c300x_http_wifi_route(struct c300x_config *config, int fd, const struct requ
 
     if (strcmp(request->path, "/api/v1/wifi") != 0) return 0;
     if (strcmp(request->method, "GET") == 0) {
-        (void)c300x_wifi_read(&link);
+        c300x_wifi_snapshot(&link);
+        c300x_wifi_request_read();
         send_status(fd, config, &link);
     } else if (strcmp(request->method, "POST") != 0) {
         c300x_http_send_json(fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
@@ -39,9 +40,10 @@ int c300x_http_wifi_route(struct c300x_config *config, int fd, const struct requ
     } else if (!c300x_save_wifi_power_save(config, enabled, error, sizeof(error), &changed)) {
         c300x_http_send_json(fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
     } else {
-        /* A failed write stays saved; the regular check retries the off setting. */
-        (void)c300x_wifi_power_save_apply(config, &link);
-        (void)c300x_wifi_read(&link);
+        /* The worker writes it; a failed write stays saved and the regular
+         * check retries the off setting. */
+        c300x_wifi_request_power_save(enabled);
+        c300x_wifi_snapshot(&link);
         send_status(fd, config, &link);
     }
     return 1;

@@ -903,13 +903,13 @@
       },
       "video_resolution": {
         "title": "Videoauflösung",
-        "description": "High ist das große Bild der Kamera, Low das kleine. Eine Änderung gilt ab dem nächsten Stream, ohne Neustart. Bei High folgt das Bild einer Außenstelle der Kamera, die die Station gerade zeigt; für eine Ansicht, die bei einem Eingang bleiben muss, Low wählen.",
+        "description": "High ist das große Bild der Kamera, Low das kleine. Eine Änderung gilt ab dem nächsten Stream, ohne Neustart. Die Kameras der Außenstellen, die du in Home Assistant öffnest, nutzen immer Low.",
         "data": {
           "live_view": "Live-Ansicht",
           "doorbell_calls": "Klingelrufe"
         },
         "data_description": {
-          "live_view": "Die Stationskamera und die Kameras der Außenstellen, die du in Home Assistant öffnest.",
+          "live_view": "Die Stationskamera.",
           "doorbell_calls": "Das Livebild, während ein Besucher klingelt."
         }
       },

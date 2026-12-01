@@ -2298,7 +2298,10 @@ static void expect_high_keyframe(int fd) {
     assert(frame[0] == '$' && frame[3] == 25 && frame[5] == (0x80|96) && frame[28] == 0xb0);
 }
 
-static void sip_high_outdoor(void) {
+/* Live view and Doorbell calls both on High: an outdoor unit's view still
+ * shows its own dialog's Low video and never adds the station's local High
+ * stream, which follows the station's active camera rather than this unit. */
+static void unit_view_low(void) {
     atomic_store(&station_busy, 0);
     const char *path = "/outdoor-units/20/video";
     const char *snapshot = "/api/v1/outdoor-units/20/video/snapshot";
@@ -2306,21 +2309,12 @@ static void sip_high_outdoor(void) {
     int fd = scoped_open(path);
     assert(rtsp_request(fd, "PLAY", path, "") == 200);
     assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
-    int high = atomic_load(&local_high_port);
-    assert(high);
-    send_video(atomic_load(&scoped_port), 98, 0x21);
-    send_local_high(high, false);
-    expect_high_keyframe(fd);
-    expect_video(fd, 0xa0);
     send_video_payload(atomic_load(&scoped_port), 98, 2, red_idr, sizeof(red_idr), false);
-    for (int i = 0; i < 10; ++i) {
-        usleep(10000);
-        assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 409);
-    }
-    send_local_high_packet(high, 3, red_idr, sizeof(red_idr));
+    usleep(300000);
+    assert(atomic_load(&local_high_port) == 0);
     unsigned char frame[16 + sizeof(red_idr)];
     assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
-    assert(frame[0] == '$' && frame[7] == 3);
+    assert(frame[0] == '$' && frame[1] == 4);
     assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 200);
     assert(strstr(response, "Content-Type: video/h264\r\n"));
     const char *bytes = strstr(response, "\r\n\r\n");
@@ -2329,9 +2323,9 @@ static void sip_high_outdoor(void) {
     fclose(still);
     bus("*8*1#5#4#21*11##");
     wait_byes(1);
-    wait_high_detach();
     char byte;
     assert(recv(fd, &byte, 1, 0) == 0);
+    assert(atomic_load(&local_high_port) == 0 && atomic_load(&local_high_detached) == 0);
     assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 409);
     close(fd);
 }
@@ -2805,12 +2799,13 @@ int main(int argc, char **argv) {
     config.video_enabled = 1;
     /* The identity is a 1.7.19 station, whose views default to High; only the
      * High cases keep their view on High. */
-    config.video_av_high_resolution = !strcmp(argv[1], "sip_high_outdoor") || !strcmp(argv[1], "live_quality_kept");
-    config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring");
-    if (!strncmp(argv[1], "sip_high_", 9) || !strcmp(argv[1], "live_quality_kept")) strcpy(config.device_firmware, "1.7.19");
+    config.video_av_high_resolution = !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept");
+    config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low");
+    if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept"))
+        strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
-        || !strncmp(argv[1], "sip_high_", 9))
+        || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low"))
         strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {
@@ -2880,7 +2875,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
     else if (strcmp(argv[1], "ring_preview_teardown_after_cancel") == 0) ring_preview_teardown_after_cancel();
-    else if (strcmp(argv[1], "sip_high_outdoor") == 0) sip_high_outdoor();
+    else if (strcmp(argv[1], "unit_view_low") == 0) unit_view_low();
     else if (strcmp(argv[1], "sip_high_ring") == 0) sip_high_ring();
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();

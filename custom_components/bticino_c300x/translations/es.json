@@ -903,13 +903,13 @@
       },
       "video_resolution": {
         "title": "Resolución de vídeo",
-        "description": "High es la imagen grande de la cámara, Low la pequeña. Un cambio se aplica al siguiente flujo, sin reinicio. En High, la imagen de una unidad exterior sigue la cámara que muestra la estación; para una vista que debe quedarse en una entrada, elige Low.",
+        "description": "High es la imagen grande de la cámara, Low la pequeña. Un cambio se aplica al siguiente flujo, sin reinicio. Las cámaras de las unidades exteriores que abres en Home Assistant usan siempre Low.",
         "data": {
           "live_view": "Vista en directo",
           "doorbell_calls": "Llamadas del timbre"
         },
         "data_description": {
-          "live_view": "La cámara de la estación y las cámaras de las unidades exteriores que abres en Home Assistant.",
+          "live_view": "La cámara de la estación.",
           "doorbell_calls": "La imagen en directo mientras un visitante llama."
         }
       },

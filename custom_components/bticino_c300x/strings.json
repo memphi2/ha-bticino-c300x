@@ -903,13 +903,13 @@
       },
       "video_resolution": {
         "title": "Video resolution",
-        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart. On High, an outdoor unit's picture follows the camera the station is showing; for a view that must stay on one entrance, choose Low.",
+        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart. Outdoor-unit cameras opened in Home Assistant always use Low.",
         "data": {
           "live_view": "Live view",
           "doorbell_calls": "Doorbell calls"
         },
         "data_description": {
-          "live_view": "The station camera and the outdoor-unit cameras you open in Home Assistant.",
+          "live_view": "The station camera.",
           "doorbell_calls": "The live picture while a visitor rings."
         }
       },

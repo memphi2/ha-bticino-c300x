@@ -1,6 +1,5 @@
 #include "media_bridge_state.h"
 #include "media_audio.h"
-#include "media_gop_cache.h"
 #include "scoped_snapshot.h"
 #include "time_util.h"
 #include <errno.h>
@@ -81,48 +80,6 @@ unsigned char *scoped_snapshot_copy(media_bridge_t *b, const char *path, const c
     return copy;
 }
 
-void scoped_video_candidate(media_bridge_t *b, unsigned long owner, unsigned long generation,
-                            unsigned char *packet, int len, bool local_high, bool output) {
-    size_t offset;
-    if (!owner || len <= 12 || (!local_high && (packet[1] & 127) != 98)
-        || !c300x_rtp_payload_offset(packet, len, &offset)
-        || offset >= (size_t)len) return;
-    rtsp_send_target_t target = {.fd = -1};
-    bool accepted = false;
-    pthread_mutex_lock(&b->mutex);
-    if (admitted(b, owner, generation)) {
-        for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
-            rtsp_client_slot_t *s = &b->rtsp_clients[i];
-            if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
-            /* During High startup and playback the authenticated Low feed is not displayed. */
-            if (output && snapshot_supported_path(b->scoped_snapshot_path))
-                c300x_scoped_snapshot_feed(&b->scoped_snapshot, packet, (size_t)len, offset,
-                                            packet[1] & 128 ? c300x_monotonic_ms() : 0);
-            if (output) b->ondemand_video_seen = true;
-            accepted = true;
-            if (output && s->played && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
-                c300x_rtsp_writer_retain(s->writer);
-                target.writer = s->writer;
-                target.transport_tcp = true;
-                target.channel = s->video_interleaved_channel;
-                target.slot = (int)i;
-                target.video_id = s->video_id;
-            }
-            break;
-        }
-    }
-    pthread_mutex_unlock(&b->mutex);
-    if (accepted && local_high) {
-        packet[1] = (packet[1] & 128) | 96;
-        c300x_media_gop_forward(C300X_MEDIA_GOP_SCOPED_HIGH, &target, target.fd >= 0, packet, (size_t)len);
-        if (target.fd >= 0) c300x_video_bridge_rtp_packet(b->video);
-    } else if (target.fd >= 0) {
-        packet[1] = (packet[1] & 128) | 96;
-        c300x_rtsp_send_targets(&target, 1, packet, (size_t)len);
-        c300x_video_bridge_rtp_packet(b->video);
-    }
-}
-
 void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          const unsigned char *packet, size_t len) {
     rtsp_send_target_t target = {.fd = -1};
@@ -150,5 +107,34 @@ void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long g
 
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len) {
-    scoped_video_candidate(b, owner, generation, packet, len, false, true);
+    size_t offset;
+    if (!owner || len <= 12 || (packet[1] & 127) != 98 || !c300x_rtp_payload_offset(packet, len, &offset)
+        || offset >= (size_t)len) return;
+    rtsp_send_target_t target = {.fd = -1};
+    pthread_mutex_lock(&b->mutex);
+    if (admitted(b, owner, generation)) {
+        for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+            rtsp_client_slot_t *s = &b->rtsp_clients[i];
+            if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
+            if (snapshot_supported_path(b->scoped_snapshot_path))
+                c300x_scoped_snapshot_feed(&b->scoped_snapshot, packet, (size_t)len, offset,
+                                            packet[1] & 128 ? c300x_monotonic_ms() : 0);
+            b->ondemand_video_seen = true;
+            if (s->played && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
+                c300x_rtsp_writer_retain(s->writer);
+                target.writer = s->writer;
+                target.transport_tcp = true;
+                target.channel = s->video_interleaved_channel;
+                target.slot = (int)i;
+                target.video_id = s->video_id;
+            }
+            break;
+        }
+    }
+    pthread_mutex_unlock(&b->mutex);
+    if (target.fd >= 0) {
+        packet[1] = (packet[1] & 128) | 96;
+        c300x_rtsp_send_targets(&target, 1, packet, (size_t)len);
+        c300x_video_bridge_rtp_packet(b->video);
+    }
 }

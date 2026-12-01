@@ -288,7 +288,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore-core` | maintenance | Restores core media QML hook. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/apply` | maintenance | Applies full display QML patch. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore` | maintenance | Restores full display QML patch. |
-| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for live views and for doorbell calls. |
+| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for the station camera and for doorbell calls. |
 | `GET` | `/api/v1/maintenance/camera-quality` | maintenance | Reads size, bit rate and frame rate of the camera stream Home Assistant receives (the low one on firmware 3.0.x). |
 | `POST` | `/api/v1/maintenance/camera-quality` | maintenance | Saves them and restarts the device after confirmation. |
 | `GET` | `/api/v1/maintenance/audio-codec` | maintenance | Reads the device audio codec (speex/PCMU) state. |
@@ -2466,18 +2466,19 @@ and a retry that is still busy is not a failure.
 `GET /api/v1/maintenance/video-resolution` returns
 `{"ok":true,"live_high":true,"ring_high":true}`. `POST` sends both boolean
 fields and returns the same body. `live_high` (`video.av.highResolution`) is
-every live view: the station camera started on demand and the outdoor-unit
-views. `ring_high` (`video.av.ringHighResolution`) is the live picture of a
+the station camera started on demand; it is read when the view starts and
+kept until it stops. `ring_high` (`video.av.ringHighResolution`) is the live picture of a
 doorbell call. Both are `true` by default and apply from the next stream,
 without a restart.
 
 Capabilities advertise it as `maintenance.video_resolution` where the camera
 sends both streams on to the agent: C300X 1.7.19 and 2.0.2 with video enabled.
 Elsewhere the endpoint answers `409` with `error: "video_resolution_unsupported"`;
-on firmware 3.0.x and the Classe 100X every view uses the low stream. An
-outdoor-unit or doorbell view on High reads the station's local High stream,
-which follows the station's active camera, not the SIP dialog; when it does
-not arrive, the view stays on the dialog's Low video. SIP call handling,
+on firmware 3.0.x and the Classe 100X every view uses the low stream. A
+doorbell call on High reads the station's local High stream, which follows the
+station's active camera, not the SIP dialog; when it does not arrive, the call
+stays on the dialog's Low video. Outdoor-unit views always use their dialog's
+Low video, so their picture and still are that unit's. SIP call handling,
 audio, the app feed and the authenticated fixed-source stills are unchanged.
 
 ### Camera Quality

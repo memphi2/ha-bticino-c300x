@@ -135,3 +135,27 @@ def test_every_language_names_the_video_resolution(path: Path) -> None:
     assert set(texts["selector"]["video_resolution"]["options"]) == {"high", "low"}
     assert "sip_video_high" not in texts["options"]["step"]
     assert "camera_resolution" not in texts["entity"]["select"]
+
+
+# Live view sets only the station camera; outdoor-unit views always use Low.
+LIVE_VIEW = {
+    "strings.json": "The station camera.", "en.json": "The station camera.", "de.json": "Die Stationskamera.",
+    "es.json": "La cámara de la estación.", "fr.json": "La caméra de la station.",
+    "it.json": "La telecamera della stazione.",
+}
+UNITS_LOW = {
+    "strings.json": "Outdoor-unit cameras opened in Home Assistant always use Low.",
+    "en.json": "Outdoor-unit cameras opened in Home Assistant always use Low.",
+    "de.json": "Die Kameras der Außenstellen, die du in Home Assistant öffnest, nutzen immer Low.",
+    "es.json": "Las cámaras de las unidades exteriores que abres en Home Assistant usan siempre Low.",
+    "fr.json": "Les caméras des unités extérieures ouvertes dans Home Assistant utilisent toujours Low.",
+    "it.json": "Le telecamere delle unità esterne aperte in Home Assistant usano sempre Low.",
+}
+
+
+@pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
+                         ids=lambda path: path.name)
+def test_live_view_names_only_the_station_camera(path: Path) -> None:
+    step = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]["video_resolution"]
+    assert step["data_description"]["live_view"] == LIVE_VIEW[path.name]
+    assert step["description"].endswith(" " + UNITS_LOW[path.name])

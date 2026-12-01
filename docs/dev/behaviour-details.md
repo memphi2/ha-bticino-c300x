@@ -547,12 +547,15 @@ again if your network shows stalls or grey blocks.
 
 **Video resolution** has two settings, both High by default, saved on the
 station and applied from the next stream: **Live view** (`video.av.highResolution`)
-picks the stream of the station camera started manually and of the
-outdoor-unit views; **Doorbell calls** (`video.av.ringHighResolution`) that of
-a ring call's live picture. A SIP view on High adds the agent as a receiver of
-the station's local High stream, which follows the station's active camera;
-when it does not arrive within about 2 s, the view keeps the dialog's Low
-video. The app and named cameras use Low regardless. The agent offers the
+picks the stream of the station camera started manually; **Doorbell calls**
+(`video.av.ringHighResolution`) that of a ring call's live picture. The station
+camera reads the branch once at its start and keeps it for the 20 s renew and
+the stop. A ring call on High adds the agent as a receiver of the station's
+local High stream; when it does not arrive within about 2 s, the call keeps
+the dialog's Low video. Outdoor-unit views always show their own dialog's Low
+video: the local High stream follows the station's active camera, not the
+unit, so it could show another entrance. The app and named cameras use Low
+regardless. The agent offers the
 setting only where the camera sends both streams on (firmware 1.7.19 and
 2.0.2); firmware 3.0.x and the Classe 100X have none. The former Camera
 resolution select and the Advanced: High video over SIP switches are gone;

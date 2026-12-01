@@ -2000,7 +2000,7 @@ static void ring_media_loop(
     char message[SIP_BUFFER_SIZE];
     bool remote_ended = false;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
-    bool local_high = c300x_local_high_enabled(bridge->config, C300X_LOCAL_HIGH_RING);
+    bool local_high = c300x_local_high_ring_enabled(bridge->config);
 
     while (!remote_ended) {
         bool stop;
@@ -3153,7 +3153,7 @@ static void drain_ondemand_media_socket(
     c300x_srtp_t session,
     bool rtcp,
     bool audio,
-    uint32_t *video_ssrc, unsigned long owner, unsigned long generation, struct c300x_local_high *high
+    uint32_t *video_ssrc, unsigned long owner, unsigned long generation
 ) {
     c300x_srtp_api_t *api = srtp_api();
     unsigned char packet[2048];
@@ -3176,10 +3176,7 @@ static void drain_ondemand_media_socket(
                 continue;
             }
             if (video_ssrc != NULL && packet_len >= 12 && (packet[0] & 0xc0) == 0x80) {
-                if ((packet[1] & 127) == 98 && c300x_local_high_hold_low(high))
-                    scoped_video_candidate(bridge, owner, generation, packet, packet_len, false, false);
-                else
-                    scoped_video_packet(bridge, owner, generation, packet, packet_len);
+                scoped_video_packet(bridge, owner, generation, packet, packet_len);
                 *video_ssrc = ((uint32_t)packet[8] << 24)
                     | ((uint32_t)packet[9] << 16)
                     | ((uint32_t)packet[10] << 8)
@@ -3201,14 +3198,11 @@ static void *ondemand_media_thread(void *arg) {
     long long next_media_keepalive = 0;
     long long next_audio_rtp = 0;
     long long next_rtcp = 0;
-    struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
 
     memset(&srtp, 0, sizeof(srtp));
     pthread_mutex_lock(&bridge->mutex);
     memcpy(audio_key, bridge->ondemand_audio_srtp_key, sizeof(audio_key));
     unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;
-    bool local_high = owner && c300x_local_high_enabled(bridge->config, C300X_LOCAL_HIGH_LIVE)
-        && !strncmp(bridge->scoped_snapshot_path, "/outdoor-units/", 15);
     memcpy(video_key, bridge->ondemand_video_srtp_key, sizeof(video_key));
     memcpy(audio_in_key, bridge->ondemand_audio_srtp_in_key, sizeof(audio_in_key));
     memcpy(video_in_key, bridge->ondemand_video_srtp_in_key, sizeof(video_in_key));
@@ -3306,22 +3300,20 @@ static void *ondemand_media_thread(void *arg) {
         struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
         if (select(max_fd + 1, &readfds, NULL, NULL, &timeout) > 0) {
             if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation);
             }
             if (audio_rtcp_fd >= 0 && FD_ISSET(audio_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0);
             }
             if (video_rtp_fd >= 0 && FD_ISSET(video_rtp_fd, &readfds)) {
                 drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,
-                                            owner, generation, local_high ? &high : NULL);
+                                            owner, generation);
             }
             if (video_rtcp_fd >= 0 && FD_ISSET(video_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL, 0, 0, NULL);
+                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL, 0, 0);
             }
         }
 
-        for (int i = 0, n; i < 32 && (n = c300x_local_high_read(&high)) > 0; ++i)
-            scoped_video_candidate(bridge, owner, generation, high.packet, n, true, true);
         long long now = c300x_monotonic_ms();
         if (next_media_keepalive == 0 || now >= next_media_keepalive) {
             send_stun_binding_request(audio_rtp_fd, target_audio_port);
@@ -3366,8 +3358,6 @@ static void *ondemand_media_thread(void *arg) {
         }
     }
 
-    if (high.streaming) c300x_media_gop_reset(C300X_MEDIA_GOP_SCOPED_HIGH);
-    c300x_local_high_close(&high);
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->ondemand_srtp_state == &srtp) {
         bridge->ondemand_srtp_state = NULL;

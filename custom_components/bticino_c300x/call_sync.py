@@ -152,6 +152,7 @@ async def async_refresh_calls(hass: HomeAssistant, entry: BticinoC300XConfigEntr
     if payload is not None:
         registry.set_calls(payload)
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
+        note_station_call_state(hass, entry, from_event=False)
 
 
 async def async_resync(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
@@ -184,6 +185,7 @@ def async_apply_call_event(
     if event_type == "agent_restarted":
         registry.clear_calls()
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
+        note_station_call_state(hass, entry)
         if registry.clear_door_states():
             async_dispatcher_send(hass, SIGNAL_DOORS_CHANGED, entry.entry_id)
         _schedule(hass, entry, registry.unit_revision, "units")

@@ -591,7 +591,7 @@ one. Home Assistant stores the JPEGs; no image files are written to the station.
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Image width and height | 800x480 | The display's own pixels and 5:3 shape. Width 64-800, height 64-480. For a smaller image with the same shape use 400x240; other shapes stretch the image. |
-| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. |
+| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. A door unlock (from any source) during the delay takes the station image at once, at least 2 s after the station's previous display read. |
 | Keep images | 14 days | Expired images are deleted, also with **Save images** off. |
 | Write date and time into the image | On | Drawn in the lower right corner. The card adds no second stamp. |
 

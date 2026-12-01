@@ -670,9 +670,13 @@ def test_the_stair_light_button_tracks_the_address_the_agent_switches() -> None:
 
 def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: pytest.MonkeyPatch) -> None:
     # Its agent started before the station wrote conf.xml and reported none.
+    # Home Assistant's own press then gets 503 stair_light_address_unknown, so
+    # the light is lit by presses at the station, which the agent reports.
     from custom_components.bticino_c300x import entity as base_entity
 
     class _Timer:
+        """Notifies as StairLightTimer does: on only when the address was off."""
+
         def __init__(self) -> None:
             self.targets: list[Any] = []
             self.lit: set[str] = set()
@@ -684,10 +688,18 @@ def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: 
         def is_on(self, address: str) -> bool:
             return address in self.lit
 
-        def pulse(self, address: str) -> None:
-            self.lit.add(address)
+        def _notify(self, address: str, on: bool) -> None:
             for target in self.targets:
-                target(address, True)
+                target(address, on)
+
+        def pulse(self, address: str) -> None:
+            if address not in self.lit:
+                self.lit.add(address)
+                self._notify(address, True)
+
+        def expire(self, address: str) -> None:
+            self.lit.discard(address)
+            self._notify(address, False)
 
     class _Api:
         reads = 0
@@ -717,16 +729,23 @@ def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: 
         await light.async_added_to_hass()
         assert light.extra_state_attributes is None
 
+        # A press at the station; the agent still has no conf.xml to read.
         timer.pulse("11")
         await asyncio.gather(*tasks)
         assert (api.reads, light.extra_state_attributes) == (1, None)
+        # Pressed again while lit: the timer only restarts, nothing is read.
+        timer.pulse("11")
+        assert api.reads == 1
+        timer.expire("11")
 
+        # The next press, conf.xml written by now.
         timer.pulse("11")
         await asyncio.gather(*tasks)
         assert api.reads == 2
         assert light.extra_state_attributes == {"stair_light_on": True}
         assert writes[-1] == {"stair_light_on": True}
         # Known now: later presses read nothing again.
+        timer.expire("11")
         timer.pulse("11")
         assert len(tasks) == 2
 

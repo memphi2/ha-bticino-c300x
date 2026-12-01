@@ -15,6 +15,7 @@ from .call_registry import SIGNAL_CALLS_CHANGED, SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
 from .camera_media.background_tasks import CameraBackgroundTasks
 from .camera_media.ha_stream import ManagedStreamCamera
+from .camera_media.view_takeover import running_view_attributes
 from .const import DOMAIN
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
@@ -74,7 +75,9 @@ class StationCallCamera(C300XEntity, ManagedStreamCamera):
     """Publish call changes on the indoor station's camera."""
 
     def _call_attributes(self) -> dict[str, Any]:
-        return current_call_attributes(getattr(self, "hass", None), self._entry)
+        """The current call, and the running view a card can join."""
+        return {**current_call_attributes(getattr(self, "hass", None), self._entry),
+                **running_view_attributes(getattr(self, "_bridge_status", {}))}
 
     async def _close_ha_workers(self, tasks: CameraBackgroundTasks) -> None:
         self._source_removed = True

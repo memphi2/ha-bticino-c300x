@@ -3,14 +3,29 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Mapping
 from contextlib import suppress
 from typing import Any
 from urllib.parse import urlsplit
 
 VIEW_TAKEN_OVER = "view_taken_over"
+_UNIT_PATH = re.compile(r"/outdoor-units/([0-9]+(?:_[0-9]+)*)/video")
 _RELEASE_SECONDS = 5.0
 _RELEASE_POLL_SECONDS = 0.2
+
+
+def running_view_attributes(bridge: Mapping[str, Any]) -> dict[str, Any]:
+    """The station camera's facts about the running view, from the agent's bridge.view.
+
+    view_unit: the outdoor unit whose fixed path joins the running view, so a
+    card of that unit starts beside it and only listens.
+    """
+
+    view = bridge.get("view")
+    source = view.get("source") if isinstance(view, Mapping) else None
+    match = _UNIT_PATH.fullmatch(source) if isinstance(source, str) else None
+    return {"view_unit": match.group(1) if match else None}
 
 
 def close_fixed_views(resources: Any, keep: object | None = None) -> None:

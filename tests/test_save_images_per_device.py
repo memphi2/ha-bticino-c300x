@@ -3,6 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.const import EntityCategory
@@ -177,6 +178,51 @@ def test_a_unit_camera_shows_its_newest_image_and_a_source_never_a_display_image
         own = await saved(jpeg(), "camera-still", origin=MediaOrigin(source_id="tvcc_21_2"))
         assert scoped_camera_image_metadata(manager.hass, manager.entry, camera)["snapshot_latest"] == own.name
         assert await names(manager, view, request, source_id="tvcc_21_2") == 1
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_a_still_update_with_a_full_index_does_not_recompute_it(tmp_path, monkeypatch):
+    """Each camera recomputes its still on every image change: that must not walk the index."""
+    import time
+
+    from custom_components.bticino_c300x import media_history_scoped
+    from custom_components.bticino_c300x import scoped_media_index as index_module
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        newest = await manager.save(jpeg(), "still-of-20", origin=MediaOrigin(unit_id="20"))
+        index = manager.scoped_index
+        now = time.time()
+        filler = [
+            {"kind": "image", "at": now - 1000 - i, "unit_id": "21",
+             "identity": {"name": f"c300x-{int((now - 1000 - i) * 1000):013d}-s{i:032x}.jpg",
+                          "signature": [1, 2, 3, 4], "sha256": "e" * 64}}
+            for i in range(index_module.MAX_SCOPED["image"] - 1)
+        ]
+        rows = [*index.records(), *filler]
+        index.store = SimpleNamespace(async_load=AsyncMock(return_value=rows), async_save=AsyncMock())
+        await index.load()
+        assert len(index.records()) == len(rows)
+        derived = []
+        whole = getattr(media_history_scoped, "proofs_by_scope", None)
+        monkeypatch.setattr(media_history_scoped, "proofs_by_scope", lambda raw: derived.append(1) or whole(raw),
+                            raising=False)
+
+        def no_copy():
+            raise AssertionError("the whole index is copied")
+
+        monkeypatch.setattr(index, "records", no_copy)
+        unit = Scope("unit_id", "20")
+        for _ in range(50):
+            assert scoped_camera_image_metadata(manager.hass, manager.entry, unit)["snapshot_latest"] == newest.name
+        assert derived == [1]
+        # A new association is seen at once, derived once more.
+        later = await manager.save(jpeg(), "later-still-of-20", origin=MediaOrigin(unit_id="20"))
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, unit)["snapshot_latest"] == later.name
+        assert derived == [1, 1]
+        monkeypatch.undo()
         await manager.async_shutdown()
 
     asyncio.run(run())

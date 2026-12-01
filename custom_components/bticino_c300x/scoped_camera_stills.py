@@ -12,8 +12,8 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from .config_snapshots import snapshot_options
-from .media_history_scoped import Scope, scoped_proofs
-from .media_owner import STATION, image_owners, scope_owner
+from .media_history_scoped import Scope
+from .media_owner import indexed_image_owners, scope_owner
 from .snapshot_identity import read_snapshot
 from .snapshots import StreamSnapshots, get_snapshots
 
@@ -27,13 +27,15 @@ _MAX_READS = 4
 
 def _candidates(manager: StreamSnapshots, scope: Scope, days: int) -> list[dict[str, Any]]:
     cutoff = time.time() - days * 86400
-    records = manager.scoped_index.records()
-    proofs = scoped_proofs(records, scope)
-    # A station display image of this unit also needs the station's switch.
-    owners = image_owners(manager.entry, records)
-    rows = [row for row in proofs.values() if row["kind"] == "image" and row["at"] > cutoff
-            and manager.shows(owners.get(row["identity"]["name"], (STATION,)))]
-    return sorted(rows, key=lambda row: row["at"], reverse=True)[:_MAX_READS]
+    index = manager.scoped_index
+    rows: list[dict[str, Any]] = []
+    for row in index.scope_images(scope.key, scope.value):
+        if row["at"] <= cutoff or len(rows) == _MAX_READS:
+            break
+        # A station display image of this unit also needs the station's switch.
+        if manager.shows(indexed_image_owners(manager.entry, index, row["identity"]["name"])):
+            rows.append(row)
+    return rows
 
 
 def _read_latest(hass: HomeAssistant, entry_id: str, candidates: list[dict[str, Any]],

@@ -85,10 +85,43 @@ class ScopedMediaIndex:
     def __init__(self, hass: Any, entry_id: str) -> None:
         self.store = _store(hass, entry_id)
         self._records: list[dict[str, Any]] = []
+        # Derived once per change, not per still request or camera update.
+        self._derived: tuple[dict[tuple[str, str], list[dict[str, Any]]], dict[str, tuple[str, str]]] | None = None
+
+    def _set(self, records: list[dict[str, Any]]) -> None:
+        self._records = records
+        self._derived = None
+
+    def _derive(self) -> tuple[dict[tuple[str, str], list[dict[str, Any]]], dict[str, tuple[str, str]]]:
+        if self._derived is None:
+            from .media_history_scoped import proofs_by_scope
+
+            images = {
+                scope: sorted((proof for proof in proofs.values() if proof["kind"] == "image"),
+                              key=lambda proof: proof["at"], reverse=True)
+                for scope, proofs in proofs_by_scope(self._records).items()
+            }
+            scopes = {
+                row["identity"]["name"]: ("unit_id", row["unit_id"]) if "unit_id" in row
+                else ("source_id", row["source_id"])
+                for row in reversed(self._records) if row["kind"] == "image"
+            }
+            self._derived = (images, scopes)
+        return self._derived
+
+    def scope_images(self, key: str, value: str) -> list[dict[str, Any]]:
+        """This scope's proven images, newest first. Shared: read only."""
+
+        return self._derive()[0].get((key, value), [])
+
+    def image_scope(self, name: str) -> tuple[str, str] | None:
+        """The scope an image file is associated with, if any."""
+
+        return self._derive()[1].get(name)
 
     async def load(self) -> None:
         raw = await self.store.async_load()
-        self._records = []
+        self._set([])
         if not isinstance(raw, list) or len(raw) > MAX_SCOPED_RECORDS:
             return
         seen: set[tuple[str, str]] = set()
@@ -101,7 +134,7 @@ class ScopedMediaIndex:
                 return
             seen.add(key)
             records.append(record)
-        self._records = sorted(records, key=lambda r: r["at"], reverse=True)
+        self._set(sorted(records, key=lambda r: r["at"], reverse=True))
 
     async def add(
         self, kind: str, at: float, origin: MediaOrigin, identity: dict[str, Any], *,
@@ -126,7 +159,7 @@ class ScopedMediaIndex:
         if is_current is not None and not is_current():
             await self.store.async_save(self._records)
             raise ValueError("Scoped media owner changed during index write")
-        self._records = records
+        self._set(records)
 
     def records(self) -> list[dict[str, Any]]:
         return deepcopy(self._records)

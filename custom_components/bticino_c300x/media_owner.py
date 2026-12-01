@@ -9,7 +9,6 @@ switch, and also the switch of the unit it was attributed to.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
 from typing import Any
 
 STATION = "station"
@@ -78,23 +77,3 @@ def indexed_image_owners(entry: Any, index: Any, name: str) -> tuple[str, ...]:
 
     scope = index.image_scope(name)
     return (STATION,) if scope is None else _owners(entry, name, *scope)
-
-
-def image_owners(entry: Any, records: Iterable[Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
-    """Image file name to the switches it needs, from the scoped index.
-
-    An image without an association is a station display image of no unit:
-    ``(STATION,)``.
-    """
-
-    owners: dict[str, tuple[str, ...]] = {}
-    for record in records:
-        identity = record.get("identity")
-        name = identity.get("name") if isinstance(identity, Mapping) else None
-        if record.get("kind") != "image" or not isinstance(name, str):
-            continue
-        key = "unit_id" if "unit_id" in record else "source_id"
-        value = record.get(key)
-        if isinstance(value, str):
-            owners.setdefault(name, _owners(entry, name, key, value))
-    return owners

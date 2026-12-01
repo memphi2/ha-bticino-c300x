@@ -12,7 +12,6 @@ from multidict import MultiDict
 from test_media_history import clip, fixture
 from test_stream_snapshot_store import jpeg
 
-from custom_components.bticino_c300x import media_history_http as http
 from custom_components.bticino_c300x.const import CONF_STATION_ID, DOMAIN
 from custom_components.bticino_c300x.snapshot_identity import describe_snapshot
 
@@ -39,7 +38,10 @@ def scoped(tmp_path, monkeypatch):
         ), None), async_get=registry.get,
     ))
     records = []
-    monkeypatch.setattr(http, "_scoped_media_items", lambda hass, key: records, raising=False)
+    # A stand-in list the tests change in place: derived anew on every use.
+    from custom_components.bticino_c300x.scoped_media_index import derive
+
+    monkeypatch.setattr(manager.scoped_index, "_derive", lambda: derive(records))
     request.query = MultiDict(unit_id="21")
     return manager, registry, records, request, view
 

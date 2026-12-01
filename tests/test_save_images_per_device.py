@@ -9,10 +9,8 @@ import pytest
 from homeassistant.const import EntityCategory
 from multidict import MultiDict
 from test_media_history_scoped import scoped
-from test_station_capture_unit_history import _real_items
 from test_stream_snapshot_store import jpeg
 
-from custom_components.bticino_c300x import media_history_http as http
 from custom_components.bticino_c300x import switch_save_images as module
 from custom_components.bticino_c300x.media_history_scoped import Scope
 from custom_components.bticino_c300x.scoped_camera_stills import (
@@ -23,7 +21,8 @@ from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
 
 def history(tmp_path, monkeypatch):
     manager, _, _, request, view = scoped(tmp_path, monkeypatch)
-    monkeypatch.setattr(http, "_scoped_media_items", _real_items)
+    # The live manager's own index, not the fixture's stand-in list.
+    monkeypatch.delattr(manager.scoped_index, "_derive")
     request["hass_user"].permissions.check_entity.side_effect = lambda *_: True
     return manager, request, view
 
@@ -270,6 +269,44 @@ def test_concurrent_switch_turns_keep_memory_and_store_alike(tmp_path, monkeypat
         # The failed turn is undone in memory; nothing unwritten stays.
         assert stored == [{"unit:20": False}]
         assert manager.devices == stored[-1]
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_history_requests_with_a_full_index_do_not_recompute_it(tmp_path, monkeypatch):
+    import time
+
+    from custom_components.bticino_c300x import scoped_media_index as index_module
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "still-of-20", origin=MediaOrigin(unit_id="20"))
+        await manager.save(jpeg(), "station")
+        index = manager.scoped_index
+        now = time.time()
+        filler = [
+            {"kind": "image", "at": now - 1000 - i, "unit_id": "21",
+             "identity": {"name": f"c300x-{int((now - 1000 - i) * 1000):013d}-s{i:032x}.jpg",
+                          "signature": [1, 2, 3, 4], "sha256": "e" * 64}}
+            for i in range(index_module.MAX_SCOPED["image"] - 1)
+        ]
+        rows = [*index.records(), *filler]
+        index.store = SimpleNamespace(async_load=AsyncMock(return_value=rows), async_save=AsyncMock())
+        await index.load()
+        derived = []
+        whole = getattr(index_module, "derive", None)
+        monkeypatch.setattr(index_module, "derive", lambda raw: derived.append(1) or whole(raw), raising=False)
+
+        def no_copy():
+            raise AssertionError("the whole index is copied")
+
+        monkeypatch.setattr(index, "records", no_copy)
+        for _ in range(5):
+            assert await names(manager, view, request, unit_id="20") == 1
+            assert await names(manager, view, request) == 2
+        assert derived == [1]
+        monkeypatch.undo()
         await manager.async_shutdown()
 
     asyncio.run(run())

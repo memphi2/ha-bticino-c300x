@@ -207,3 +207,23 @@ def test_a_driver_that_blocks_never_stalls_the_agent(lab):
     # The worker finishes on its own and the result arrives.
     assert wait_for(lambda: "0" in lab.sets(), timeout=30)
     assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["power_save"] is False, timeout=15)
+
+
+def test_stock_setting_drops_a_check_queued_while_the_worker_was_busy(lab):
+    """A check queued under the off setting must not undo the write back on."""
+
+    assert request(lab.api, "POST", json.dumps({"power_save": False}), POST_HEADERS)[0] == 200
+    assert wait_for(lambda: lab.sets() == ["0"])
+    # The worker takes the queued reading and hangs in the driver.
+    (lab.state / "slow").touch()
+    assert request(lab.api, headers=AUTH)[0] == 200
+    # The check runs at the 5 s sample interval and queues behind it.
+    time.sleep(6.5)
+    status, body = request(lab.api, "POST", json.dumps({"power_save": True}), POST_HEADERS)
+    assert status == 200 and body["power_save_setting"] is True
+    (lab.state / "slow").unlink()
+    assert wait_for(lambda: len(lab.sets()) >= 2, timeout=30)
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["power_save"] is True)
+    time.sleep(2)
+    assert lab.sets() == ["0", "1"]
+    assert request(lab.api, headers=AUTH)[1]["power_save"] is True

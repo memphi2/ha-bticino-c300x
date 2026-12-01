@@ -310,3 +310,25 @@ def test_history_requests_with_a_full_index_do_not_recompute_it(tmp_path, monkey
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("stored", [{}, {"unit:20": False}])
+def test_a_switch_turn_cancelled_before_its_write_is_undone(tmp_path, monkeypatch, stored):
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        manager.devices, manager.stored_devices = dict(stored), dict(stored)
+        manager.settings = SimpleNamespace(async_save=AsyncMock())
+        await manager.lock.acquire()
+        turning = asyncio.ensure_future(manager.async_set_saving("unit:20", not manager.saves("unit:20")))
+        await asyncio.sleep(0)
+        assert manager.devices != stored
+        turning.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await turning
+        manager.lock.release()
+        # Nothing was written, and memory says what the store says.
+        manager.settings.async_save.assert_not_awaited()
+        assert manager.devices == stored
+        await manager.async_shutdown()
+
+    asyncio.run(run())

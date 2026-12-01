@@ -172,22 +172,35 @@ class StreamSnapshots:
                     {"devices": stored, **({} if self.default_on else {"default": False})}
                 )
             except Exception:
-                if self._turns.get(owner) == turn:
-                    # No later turn of this switch: back to what is stored.
-                    devices = dict(self.devices)
-                    if owner in self.stored_devices:
-                        devices[owner] = self.stored_devices[owner]
-                    else:
-                        devices.pop(owner, None)
-                    self.devices = devices
-                    self.notify()
+                self._undo_turn(owner, turn)
                 raise
             self.stored_devices = stored
 
-        async with self.lock:
-            if self.closed:
-                raise ValueError("Stream images are closed")
-            await self._finish_job(persist())
+        writing = False
+        try:
+            async with self.lock:
+                if self.closed:
+                    raise ValueError("Stream images are closed")
+                writing = True
+                await self._finish_job(persist())
+        except BaseException:
+            if not writing:
+                # Cancelled or refused before the write began: nothing was stored.
+                self._undo_turn(owner, turn)
+            raise
+
+    def _undo_turn(self, owner: str, turn: int) -> None:
+        """Set a switch back to what is stored, unless a later turn of it came in."""
+
+        if self._turns.get(owner) != turn:
+            return
+        devices = dict(self.devices)
+        if owner in self.stored_devices:
+            devices[owner] = self.stored_devices[owner]
+        else:
+            devices.pop(owner, None)
+        self.devices = devices
+        self.notify()
 
     @property
     def preview(self) -> bytes | None:

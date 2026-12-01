@@ -357,18 +357,20 @@ class _AgentEventRegistration:
         normal failure path. The renewal cadence retries the address.
         """
 
+        state = self._connection_state
+        # HA's own address is missing whether or not the station answers, so
+        # the address issue holds even when the steps below fail.
+        state.event_subscription_no_local_address = True
+        # No callback is in use: no certificate or reachability issue beside it.
+        state.event_subscription_callback_scheme = None
+        state.event_subscription_callback_host_type = None
+        state.event_subscription_delivery_error = None
         self._registration_stage = "callback_transport"
         # Clearing the auth failure below needs the same proof as a registration.
         await self._async_check_rejected_maintenance_key()
         self._registration_stage = "event_subscription_list"
         await self._api.async_list_event_subscriptions()
         self._check_active()
-        state = self._connection_state
-        state.event_subscription_no_local_address = True
-        # No callback is in use: no certificate or reachability issue beside it.
-        state.event_subscription_callback_scheme = None
-        state.event_subscription_callback_host_type = None
-        state.event_subscription_delivery_error = None
         state.mark_event_subscription_failure(datetime.now(UTC), compact_error_text(err))
         state.authentication_failed = False
         state.mark_connected()

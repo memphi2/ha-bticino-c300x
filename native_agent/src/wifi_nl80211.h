@@ -21,7 +21,10 @@ struct c300x_wifi_link {
     int power_save;
 };
 
-/* Interface, link facts and power save in one short netlink exchange. */
+/* These calls block for as long as the driver does: the kernel runs its
+ * handlers inside send() and recvmsg(), and SO_RCVTIMEO does not bound that.
+ * Only the Wi-Fi worker calls them. */
+/* Interface, link facts and power save. */
 int c300x_wifi_read(struct c300x_wifi_link *link);
 /* Interface and power save only. */
 int c300x_wifi_read_power_save(struct c300x_wifi_link *link);

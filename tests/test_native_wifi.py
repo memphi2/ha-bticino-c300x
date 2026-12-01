@@ -115,10 +115,14 @@ def test_capability_status_and_metrics_carry_link_facts_only(lab):
     capabilities = request(lab.api, path="/api/v1/capabilities", headers=AUTH)[1]
     assert capabilities["capabilities"]["wifi"] == {"supported": True, "power_save": True}
 
-    status, body = request(lab.api, headers=AUTH)
-    assert status == 200
-    assert body == {"ok": True, "power_save_setting": True, "power_save": True, **FACTS}
+    expected = {"ok": True, "power_save_setting": True, "power_save": True, **FACTS}
+    # The worker's reading, queued by the agent start and by every GET.
+    assert wait_for(lambda: request(lab.api, headers=AUTH) == (200, expected))
+    body = expected
 
+    # The first sample was taken before the worker's first reading.
+    assert wait_for(lambda: request(
+        lab.api, path="/api/v1/system/metrics", headers=AUTH)[1]["wifi_connected"] is True)
     metrics = request(lab.api, path="/api/v1/system/metrics", headers=AUTH)[1]
     assert {key: metrics[key] for key in metrics if key.startswith("wifi_")} == {
         "wifi_power_save": True, **{f"wifi_{key}": value for key, value in FACTS.items()},
@@ -132,10 +136,11 @@ def test_capability_status_and_metrics_carry_link_facts_only(lab):
 
 def test_power_save_off_is_saved_applied_and_kept_across_restart_and_reload(lab):
     status, body = request(lab.api, "POST", json.dumps({"power_save": False}), POST_HEADERS)
-    assert status == 200
-    assert body == {"ok": True, "power_save_setting": False, "power_save": False, **FACTS}
-    assert lab.sets() == ["0"]
+    assert status == 200 and body["power_save_setting"] is False
     assert json.loads(lab.path.read_text())["wifi"] == {"powerSave": False}
+    assert wait_for(lambda: lab.sets() == ["0"])
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1] == {
+        "ok": True, "power_save_setting": False, "power_save": False, **FACTS})
 
     # A new agent finds the kernel default again and turns it off at start.
     lab.stop()
@@ -152,10 +157,11 @@ def test_power_save_off_is_saved_applied_and_kept_across_restart_and_reload(lab)
 
 def test_stock_setting_turns_power_save_back_on_once_and_then_leaves_it(lab):
     assert request(lab.api, "POST", json.dumps({"power_save": False}), POST_HEADERS)[0] == 200
+    assert wait_for(lambda: lab.sets() == ["0"])
     status, body = request(lab.api, "POST", json.dumps({"power_save": True}), POST_HEADERS)
-    assert status == 200
-    assert body["power_save_setting"] is True and body["power_save"] is True
-    assert lab.sets() == ["0", "1"]
+    assert status == 200 and body["power_save_setting"] is True
+    assert wait_for(lambda: lab.sets() == ["0", "1"])
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["power_save"] is True)
     assert json.loads(lab.path.read_text())["wifi"] == {"powerSave": True}
 
     lab.stop()
@@ -177,7 +183,27 @@ def test_rejects_bad_requests_and_survives_broken_replies(lab):
     assert lab.sets() == []
 
     (lab.state / "malformed").touch()
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["signal_dbm"] is None)
     status, body = request(lab.api, headers=AUTH)
-    assert status == 200
-    assert body["signal_dbm"] is None and body["tx_bitrate_mbps"] is None
+    assert status == 200 and body["tx_bitrate_mbps"] is None
     assert body["power_save"] is True and body["frequency_mhz"] == 5180
+
+
+def test_a_driver_that_blocks_never_stalls_the_agent(lab):
+    """The kernel runs the driver inside sendmsg(); a wedged chip holds it."""
+
+    (lab.state / "slow").touch()
+    for _ in range(3):
+        started = time.monotonic()
+        assert request(lab.api, headers=AUTH)[0] == 200
+        assert request(lab.api, path="/api/v1/health")[0] == 200
+        assert time.monotonic() - started < 1.0
+    status, body = request(lab.api, "POST", json.dumps({"power_save": False}), POST_HEADERS)
+    assert status == 200 and body["power_save_setting"] is False
+    started = time.monotonic()
+    assert request(lab.api, path="/api/v1/health")[0] == 200
+    assert time.monotonic() - started < 1.0
+    (lab.state / "slow").unlink()
+    # The worker finishes on its own and the result arrives.
+    assert wait_for(lambda: "0" in lab.sets(), timeout=30)
+    assert wait_for(lambda: request(lab.api, headers=AUTH)[1]["power_save"] is False, timeout=15)

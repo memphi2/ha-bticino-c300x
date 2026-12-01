@@ -991,3 +991,31 @@ def test_the_callback_field_help_excludes_an_https_internal_url_with_an_ip_addre
     ):
         text = " ".join((DOCS / "classe-300x" / page).read_text(encoding="utf-8").split())
         assert phrase in text, page
+
+
+def test_the_address_issue_says_when_it_disappears():
+    """The address is checked again at the 300 s renewal or when the entry reloads."""
+
+    phrases = {
+        "strings.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "en.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "de.json": "bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration",
+        "es.json": "en la siguiente comprobación, en pocos minutos, o de inmediato al recargar la integración",
+        "fr.json": "à la prochaine vérification, en quelques minutes, ou aussitôt après le rechargement de l'intégration",
+        "it.json": "al controllo successivo, entro pochi minuti, o subito dopo aver ricaricato l'integrazione",
+    }
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    assert {path.name for path in paths} == set(phrases)
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert phrases[path.name] in text, path.name
+    for model in ("classe-300x", "classe-100x"):
+        text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+        assert (
+            "Once a usable address exists, the message disappears at the next check, "
+            "within about five minutes, or at once after reloading the integration."
+        ) in text, model

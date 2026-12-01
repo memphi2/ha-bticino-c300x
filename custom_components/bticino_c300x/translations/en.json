@@ -2087,7 +2087,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Ring event and door button on the default outdoor unit",
-      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open the default outdoor unit in Home Assistant.\n2. Check your automations and blueprints. Reselect the unit’s ring event where needed. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture, Ring capture and Wyoming transcription) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {

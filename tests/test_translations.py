@@ -1008,6 +1008,24 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
     assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"
 
 
+def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:
+    # 3.1 replaced the ring blueprints' Door station device with a Doorbell
+    # event input; an automation made from them does not run until it is set.
+    blueprints = INTEGRATION / "blueprints" / "automation" / "bticino_c300x"
+    ring = sorted(path.name for path in blueprints.glob("*.yaml")
+                  if "\n    doorbell_event:\n      name: Doorbell\n" in path.read_text(encoding="utf-8"))
+    assert ring == ["doorbell_call_android.yaml", "doorbell_call_ios.yaml", "doorbell_notification.yaml",
+                    "ring_capture.yaml", "ring_capture_wyoming.yaml"]
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        steps = _load_json(path)["issues"]["outdoor_units_breaking_change"]["description"].split("\n\n", 1)[1]
+        first = steps.split("\n2. ", 1)[0]
+        for name in ("Doorbell notification", "Ring Call Android", "iOS phone alert", "Ring capture,",
+                     "Ring capture and Wyoming transcription"):
+            assert name in first, (path.name, name)
+        # The input to select, by the name the blueprint gives it.
+        assert re.search(r"\bDoorbell\b(?! notification)", first), path.name
+
+
 def test_the_migration_guide_preserves_concrete_replacements() -> None:
     text = (ROOT / _MIGRATION_GUIDE).read_text(encoding="utf-8")
     normalized = " ".join(text.split())

@@ -2087,7 +2087,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Evento de llamada y abrepuertas en la placa exterior predeterminada",
-      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre la placa exterior predeterminada en Home Assistant.\n2. Revisa tus automatizaciones y blueprints. Si hace falta, vuelve a seleccionar el evento de llamada de la placa. Consulta la guía de migración a 3.1 para sustituir filtros de eventos y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
+      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre cada automatización creada con un blueprint de timbre (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) y selecciona su nueva entrada Doorbell. Hasta entonces no se ejecuta.\n2. Revisa tus otras automatizaciones. La guía de migración a 3.1 explica cómo sustituir filtros y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
     }
   },
   "selector": {

@@ -2087,7 +2087,7 @@
     },
     "outdoor_units_breaking_change": {
       "title": "Événement de sonnette et ouverture de porte sur le poste extérieur par défaut",
-      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez le poste extérieur par défaut dans Home Assistant.\n2. Vérifiez vos automatisations et blueprints. Au besoin, sélectionnez de nouveau son événement de sonnette. Le guide de migration vers la version 3.1 explique comment remplacer les anciens filtres d’événements et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
+      "description": "L’événement de sonnette et le bouton d’ouverture de {entry_title} se trouvent sur le poste extérieur par défaut. La caméra de sonnette se trouve sur la station. Ces trois entités conservent leurs identifiants et leur historique.\n\n1. Ouvrez chaque automatisation créée depuis un blueprint de sonnette (Doorbell notification, Ring Call Android ou iOS phone alert, Ring capture, Ring capture and Wyoming transcription) et sélectionnez sa nouvelle entrée Doorbell. Sinon, elle ne s’exécute pas.\n2. Vérifiez vos autres automatisations. Le guide de migration 3.1 explique comment remplacer les anciens filtres et actions.\n3. Testez les automatisations modifiées, puis ignorez cet avis."
     }
   },
   "selector": {

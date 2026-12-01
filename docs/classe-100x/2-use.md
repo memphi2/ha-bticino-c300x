@@ -94,8 +94,8 @@ the [activated display pages](3-display.md#activate-the-display-pages).
 **Door level** (Stock, +3, +6, +9, +12 dB) and **Fine adjustment (dB)**
 (-10 to +10) under **Configure > Video and audio > Live video and sound**
 set the door sound in the live view, in calls and in recordings. On the
-Classe 100X the agent adds both in software; calls in the BTicino app are
-not affected.
+Classe 100X the agent adds both in software; calls on a smartphone are not
+affected.
 
 ## Notifications
 

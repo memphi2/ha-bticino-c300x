@@ -116,7 +116,7 @@ Each outdoor unit has:
 - a **Doorbell ring event** and a **Call** sensor (`idle`, `ringing`,
   `answered`, `viewing`) with the `call_id` of its call;
 - a **Door unlock** button and a **Door** event, which fires whatever opened
-  the door: the button, the station or the BTicino app;
+  the door: the button, the station or a smartphone;
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message.
 
@@ -327,8 +327,8 @@ calls and in ring recordings. Recordings have the same level as the live
 sound. Too quiet: raise **Door level** first. Too loud or harsh: lower it or
 use a negative fine adjustment.
 
-- **Door level** is set in the station's audio chip, so calls answered in the
-  BTicino app get louder too. Set it to Stock, or remove the agent, to undo
+- **Door level** is set in the station's audio chip, so calls answered on a
+  smartphone get louder too. Set it to Stock, or remove the agent, to undo
   that. If the chip cannot be used, the agent adds the level in software.
 - **Fine adjustment** is always added in software.
 - The card plays the sound as it comes; it has no volume boost of its own.

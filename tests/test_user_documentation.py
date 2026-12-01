@@ -192,6 +192,25 @@ def test_no_separate_rooting_page_and_no_link_to_a_rooting_tool():
             assert not any(project.split("/")[0] in text for project in ROOTING_PROJECTS), document.name
 
 
+# The manufacturer's app is not named in user texts; CHANGELOG.md and the
+# release notes keep the published history and lie outside these folders.
+VENDOR_APP_NAME = re.compile(
+    r"bticino[\s-]*app(?:lication)?\b|\bapp\s+bticino|\bappli(?:cation|cazione)\s+bticino"
+    r"|\baplicaci[oó]n\s+bticino|door\s+entry\s+app",
+    re.IGNORECASE,
+)
+
+
+def test_user_texts_do_not_name_the_manufacturers_app():
+    component = ROOT / "custom_components" / "bticino_c300x"
+    texts = [ROOT / "README.md", *sorted(DOCS.rglob("*.md")), component / "strings.json",
+             *sorted((component / "translations").glob("*.json"))]
+    named = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
+             for path in texts
+             for match in VENDOR_APP_NAME.finditer(path.read_text(encoding="utf-8"))]
+    assert named == []
+
+
 def test_removal_docs_distinguish_entry_package_device_and_retained_data():
     text = flat(section(REMOVAL_LINK.split("#")[0], "Remove the Integration"))
     for phrase in (

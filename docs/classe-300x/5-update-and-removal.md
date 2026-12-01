@@ -48,7 +48,7 @@ login.
 ### Going Back to 2.10.0 or Older
 
 A **Door level** above Stock replaces the station's audio script and also
-makes calls in the BTicino app louder. Set it to **Stock**, or remove the
+makes calls on a smartphone louder. Set it to **Stock**, or remove the
 agent, before you pick the older release and run the agent update Repair
 again.
 

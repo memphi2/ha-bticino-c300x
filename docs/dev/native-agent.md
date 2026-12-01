@@ -153,7 +153,9 @@ override is empty.
   curl 60, and 51 of libcurl before 7.62 as on 1.7.19, 2.0.2 and C100X 1.5.8),
   `https_ca_unavailable`, `https_timeout`, `https_response_too_large`,
   `https_http_status`, `https_transfer_failed`. HA raises its certificate
-  Repairs issue on the first one and clears it on `ok`.
+  Repairs issue on the first one and its "cannot reach Home Assistant over
+  https" issue on `https_transfer_failed` (name lookup, connection, TLS
+  handshake) and `https_timeout`; both clear on `ok`.
 - Connections are not pooled. Device CPU and memory cost of HTTPS has not been
   measured.
 - Switching mode writes the setting once and restarts only the agent. Active

@@ -395,6 +395,9 @@ ADDED_SINCE_2_10_0 = frozenset({
     "issues/callback_certificate_untrusted_https_only/title",
     "issues/callback_address_unavailable/description",
     "issues/callback_address_unavailable/title",
+    # An https callback that reached no server (name, connection, timeout).
+    "issues/callback_https_unreachable/description",
+    "issues/callback_https_unreachable/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

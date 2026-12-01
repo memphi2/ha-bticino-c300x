@@ -1639,6 +1639,51 @@ def test_untrusted_certificate_on_https_only_ha_advises_no_http_address() -> Non
     assert issue["translation_key"] == CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY
 
 
+@pytest.mark.parametrize("error", ["https_transfer_failed", "https_timeout"])
+def test_unreachable_https_callback_raises_its_issue(error) -> None:
+    issue_id = repair_issue_id("callback_https_unreachable", "entry-1")
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(
+                error, "https://ha.lan-only.example:8123/api/webhook/x"
+            ),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[issue_id]
+    assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
+    assert issue["is_fixable"] is False
+    assert issue["translation_key"] == "callback_https_unreachable"
+    assert repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1") not in CREATED_ISSUES
+
+
+@pytest.mark.parametrize(
+    ("error", "url"),
+    [
+        (None, "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_certificate_invalid", "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_http_status", "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_transfer_failed", "http://192.0.2.10:8123/api/webhook/x"),
+    ],
+)
+def test_unreachable_https_callback_issue_clears_otherwise(error, url) -> None:
+    issue_id = repair_issue_id("callback_https_unreachable", "entry-1")
+    CREATED_ISSUES[issue_id] = {}
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(error, url),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert issue_id not in CREATED_ISSUES
+
+
 def test_missing_local_https_address_raises_and_clears_its_issue() -> None:
     issue_id = repair_issue_id(CALLBACK_ADDRESS_UNAVAILABLE_ISSUE, "entry-1")
     state = C300XConnectionState()

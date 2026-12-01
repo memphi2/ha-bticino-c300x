@@ -1169,8 +1169,12 @@ it, without opening one: `null` when no view runs that a connection could
 join (also during a ring, a home call or a stop), else
 `{"source": <path>, "fixed": <bool>}`. `source` is the fixed path whose
 connection joins the view, `/outdoor-units/<unit_id>/video` or
-`/cameras/<camera_id>/video`, or `null` when no fixed path shows it; a
-connection to any other fixed path is refused with `view_other_unit`.
+`/cameras/<camera_id>/video`, or `null` when no fixed path or more than
+one shows it (two units that dial the same address, a unit and a camera
+on one address): the agent never guesses which one the view shows. A
+client that finds `null` takes the view over instead of joining it; a
+connection to any fixed path but `source` may be refused with
+`view_other_unit`.
 `fixed` is true when a fixed path started the view: a station path
 (`/doorbell`, `/doorbell-video`) that shows the same source then joins it
 and only listens. The doorbell events' `video.bridge` carries the same

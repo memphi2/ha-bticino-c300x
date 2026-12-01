@@ -53,7 +53,8 @@ def test_an_activation_that_ended_a_unit_view_closes_the_fixed_viewers() -> None
     closed.assert_called_once_with(VIEW_TAKEN_OVER)
 
 
-@pytest.mark.parametrize("running", ["/outdoor-units/20/video", "/outdoor-units/21/video", None])
+# "ambiguous": a view the agent cannot name, e.g. two units dial one address.
+@pytest.mark.parametrize("running", ["/outdoor-units/20/video", "/outdoor-units/21/video", "ambiguous", None])
 def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, monkeypatch, running):
     """The agent's status names the running view: a start of another source
     takes it over, one of the same source joins it. No probe connection is
@@ -103,13 +104,13 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
             statuses[:] = [{"bridge": {"clients": 0}}]  # Idle: front starts its own view.
             await front.async_handle_async_webrtc_offer("sdp", "running", shown.append)
             assert shown == [WebRTCAnswer("answer")]
-            view = {"source": running, "fixed": True} if running else None
+            view = {"source": None if running == "ambiguous" else running, "fixed": True} if running else None
             statuses[:] = [{"bridge": {"media_active": True, "clients": 1, "view": view}}, {"bridge": {"clients": 0}}]
             await side.async_handle_async_webrtc_offer("sdp", "new", joined.append)
 
             assert probed == []
             assert joined == [WebRTCAnswer("answer")]
-            if running != "/outdoor-units/20/video":
+            if running in ("/outdoor-units/21/video", None):
                 assert "running" in front._fixed_offers
                 resources.prepare_doorbell_video_stop.assert_not_awaited()
                 api.async_stop_doorbell_video.assert_not_awaited()

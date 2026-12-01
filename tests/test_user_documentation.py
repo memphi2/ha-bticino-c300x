@@ -885,9 +885,7 @@ def test_the_events_example_uses_the_entity_id_home_assistant_generates():
 
 @pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
 def test_a_failed_video_start_is_read_from_a_fresh_diagnostics_download(page: str) -> None:
-    """The camera's last_media_error follows only the camera's own status reads:
-    a PLAY that fails after the readiness probe answered is not one of them, so
-    the attribute can show nothing or an older code. The diagnostics download
+    """No entity shows the step a start failed at; the diagnostics download
     reads the agent's video status at that moment (diagnostics.py)."""
 
     steps = " ".join(section(page, "Stream Shows No Picture").split())

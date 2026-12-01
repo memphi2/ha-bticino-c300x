@@ -85,11 +85,14 @@ class AudioCodecOptionsStep:
         wanted = _codec((user_input or {}).get(AUDIO_CODEC))
         errors: dict[str, str] = {}
         if wanted is not None:
-            # A codec the files hold already waits only for a restart.
-            if wanted != configured:
-                # The user's choice wins over the PCMU switch a new
-                # installation still owes: that one then writes nothing.
-                async_drop_install_pcmu(self.hass, entry)
+            # The user's choice, also of the codec there already, wins over
+            # the PCMU switch a new installation still owes: that one then
+            # writes and restarts nothing.
+            async_drop_install_pcmu(self.hass, entry)
+            if wanted == configured and wanted != running:
+                # The files hold it already; it runs only after a restart.
+                errors["base"] = "audio_codec_restart_pending"
+            elif wanted != configured:
                 try:
                     if wanted == "pcmu":
                         result = await api.async_apply_audio_codec()

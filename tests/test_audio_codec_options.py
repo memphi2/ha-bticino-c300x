@@ -172,12 +172,21 @@ def test_the_same_codec_writes_nothing() -> None:
     assert entry.runtime_data.event_state.audio_codec == "pcmu"
 
 
-def test_a_choice_drops_the_pcmu_switch_a_new_installation_still_owes() -> None:
+@pytest.mark.parametrize(("chosen", "writes"), [("pcmu", [("apply", True)]), ("speex", [])])
+def test_a_choice_drops_the_pcmu_switch_a_new_installation_still_owes(chosen, writes) -> None:
+    """Also confirming the Speex the station runs: the user chose it."""
+
     api = _CodecApi()
     entry = _entry(api=api, marked=True)
-    _step(entry, {"audio_codec": "pcmu"})
+    _step(entry, {"audio_codec": chosen})
     assert CONF_INSTALL_PCMU_PENDING not in entry.data
-    assert api.writes == [("apply", True)]
+    assert api.writes == writes
+
+
+def test_opening_the_form_keeps_the_pcmu_switch_a_new_installation_owes() -> None:
+    entry = _entry(marked=True)
+    _step(entry)
+    assert entry.data[CONF_INSTALL_PCMU_PENDING] is True
 
 
 def test_a_failed_write_keeps_the_form_with_the_choice() -> None:
@@ -192,10 +201,23 @@ def test_a_write_without_a_restart_says_the_codec_waits_for_the_next_one() -> No
     entry = _entry(api=api)
     form = _step(entry, {"audio_codec": "pcmu"})
     assert form["errors"] == {"base": "audio_codec_restart_pending"}
-    # Sent again: the files hold it already, so nothing is written twice.
-    result = _step(entry, {"audio_codec": "pcmu"})
-    assert (result["type"], result["step_id"]) == ("menu", "video_audio")
+    # Sent again: the files hold it already, so nothing is written twice, and
+    # the station still runs Speex, so it is no success either.
+    again = _step(entry, {"audio_codec": "pcmu"})
+    assert again["errors"] == {"base": "audio_codec_restart_pending"}
+    assert again["data_schema"]({}) == {"audio_codec": "pcmu"}
     assert api.writes == [("apply", True)]
+    # Back to the codec that runs: the files are written back.
+    result = _step(entry, {"audio_codec": "speex"})
+    assert (result["type"], result["step_id"]) == ("menu", "video_audio")
+    assert api.writes == [("apply", True), ("restore", True)]
+
+
+def test_a_codec_saved_but_not_running_yet_is_no_success() -> None:
+    api = _CodecApi(running="speex", configured="pcmu")
+    form = _step(_entry(api=api), {"audio_codec": "pcmu"})
+    assert form["errors"] == {"base": "audio_codec_restart_pending"}
+    assert api.writes == []
 
 
 def test_an_unreachable_station_explains_and_goes_back_to_the_menu() -> None:

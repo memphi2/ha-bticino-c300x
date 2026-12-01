@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from custom_components.bticino_c300x.api import C300XAgentApi
 from custom_components.bticino_c300x.api_errors import C300XAgentApiAuthError
 from custom_components.bticino_c300x.const import CONF_VIDEO_ENABLED
 from custom_components.bticino_c300x.runtime_auth import REAUTH_MAINTENANCE
@@ -144,3 +145,33 @@ def test_an_entry_unloaded_meanwhile_keeps_the_steps_own_text(step) -> None:
     form, reauths = _run(step, C300XAgentApiAuthError(maintenance=True), key_check_rejects=True, unload=True)
     assert form["errors"] == {"base": STEPS[step][2]}
     assert reauths == []
+
+
+def _client_error(status: int, body: str, path: str) -> C300XAgentApiAuthError:
+    """The exception the API client raises for this answer of the agent."""
+
+    client = C300XAgentApi(object(), "http://agent.local:8091", "token")  # type: ignore[arg-type]
+    with pytest.raises(C300XAgentApiAuthError) as raised:
+        client._raise_for_agent_status(status, body, path)
+    return raised.value
+
+
+def test_the_agents_403_for_a_wrong_maintenance_key_reaches_the_form_as_such() -> None:
+    error = _client_error(403, '{"ok":false,"error":"maintenance_unauthorized"}',
+                          "/api/v1/maintenance/audio-codec/actions/apply")
+    form, reauths = _run("codec-write", error, key_check_rejects=True)
+    assert form["errors"] == {"base": "maintenance_key_rejected"}
+    assert reauths == [{REAUTH_MAINTENANCE: True}]
+
+
+@pytest.mark.parametrize("step", list(STEPS))
+def test_a_rejected_access_key_never_checks_the_maintenance_key(step) -> None:
+    error = _client_error(401, '{"ok":false,"error":"unauthorized"}', "/api/v1/maintenance/audio-codec")
+    build, on_write, _ = STEPS[step]
+    entry, open_step, user_input = build(error, on_write=on_write)
+    check = AsyncMock(return_value={"ok": True})
+    entry.runtime_data.api.async_validate_maintenance_auth = check
+    entry.async_start_reauth = lambda hass, data=None: None
+    form = asyncio.run(open_step(user_input))
+    assert form["errors"] == {"base": "access_key_rejected"}
+    check.assert_not_awaited()

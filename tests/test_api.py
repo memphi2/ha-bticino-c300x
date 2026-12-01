@@ -752,6 +752,7 @@ def test_api_maintenance_auth_methods_include_safe_payloads_and_headers() -> Non
                     "address": "22",
                 }
             ],
+            stair_light_address="22",
         )
     )["maintenance_enabled"] is True
     assert asyncio.run(api.async_set_ipv6_firewall_enabled(True))["ipv6_firewall_enabled"] is True
@@ -781,6 +782,7 @@ def test_api_maintenance_auth_methods_include_safe_payloads_and_headers() -> Non
                 '[{"id":"stair_light","name":"Stair light",'
                 '"type":"stair_light","addressMode":"manual","address":"22"}]'
             ),
+            "stairLightDefaultAddress": "22",
         },
         {"ipv6FirewallEnabled": True, "maintenanceEnabled": True},
         {"firewallEnabled": True, "maintenanceEnabled": True},
@@ -1363,6 +1365,7 @@ def test_configure_device_activations_sends_maintenance_update() -> None:
                     "address": "10",
                 }
             ],
+            stair_light_address="",
         )
     )
 
@@ -1383,6 +1386,7 @@ def test_configure_device_activations_sends_maintenance_update() -> None:
             '[{"id":"front_lock","name":"Front lock","type":"lock",'
             '"addressMode":"manual","address":"10"}]'
         ),
+        "stairLightDefaultAddress": "",
     }
 
 

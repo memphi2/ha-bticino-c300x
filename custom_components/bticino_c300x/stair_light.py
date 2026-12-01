@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from asyncio import TimerHandle
 from collections.abc import Callable
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import (
@@ -13,12 +13,14 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 
+from .api_errors import C300XAgentApiError
 from .const import CONF_STAIR_LIGHT_ON_TIME, DOMAIN
 from .entry_config import entry_config_value
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+    from .api import C300XAgentApi
     from .entry_types import BticinoC300XConfigEntry
 
 MAX_STAIR_LIGHT_ON_TIME = 3600
@@ -48,6 +50,17 @@ def configured_stair_light_seconds(entry: BticinoC300XConfigEntry) -> int:
 def bus_stair_light_address(value: object) -> str | None:
     """Keep the exact WHERE segment; never infer a different address."""
     return value if isinstance(value, str) and _BUS_ADDRESS_RE.fullmatch(value) else None
+
+
+async def async_refresh_stair_light_capability(api: C300XAgentApi, capabilities: dict[str, Any]) -> None:
+    """Read again where the agent switches the stair light without an address."""
+    try:
+        setup = await api.async_validate_setup()
+    except C300XAgentApiError:
+        return
+    capability = setup.get("capabilities", {}).get("stair_light")
+    if isinstance(capability, dict) and isinstance(capabilities.get("stair_light"), dict):
+        capabilities["stair_light"] = capability
 
 
 class StairLightTimer:

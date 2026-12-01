@@ -3068,6 +3068,7 @@ static void handle_auth_config_post(
     int value = 0;
     int port_result = 0;
     int setup_complete = 0;
+    int stair_given = 0;
 
 #define AUTH_CONFIG_POST_RETURN() \
     do { \
@@ -3104,8 +3105,8 @@ static void handle_auth_config_post(
         || maybe_json_string_field(request->body, "maintenanceToken", "maintenance_token",
             maintenance_token, sizeof(maintenance_token)) < 0
         || maybe_json_string_field(request->body, "listenHost", "listen_host", listen_host, sizeof(listen_host)) < 0
-        || maybe_json_string_field(request->body, "stairLightDefaultAddress", "stair_light_default_address",
-            stair_address, sizeof(stair_address)) < 0
+        || (stair_given = c300x_json_string_field_checked(request->body, "stairLightDefaultAddress",
+            stair_address, sizeof(stair_address))) < 0
         || maybe_json_string_field(request->body, "activationItemsJson", "activation_items_json",
             activation_items_json, sizeof(activation_items_json)) < 0) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_config_string\"}\n");
@@ -3122,8 +3123,9 @@ static void handle_auth_config_post(
     if (listen_host[0] != '\0') {
         snprintf(updated->listen_host, sizeof(updated->listen_host), "%s", listen_host);
     }
-    if (stair_address[0] != '\0') {
-        if (!address_is_valid(stair_address)) {
+    /* Given, it replaces the address; "" leaves the light at the station's own. */
+    if (stair_given) {
+        if (stair_address[0] != '\0' && !address_is_valid(stair_address)) {
             send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_stair_light_address\"}\n");
             AUTH_CONFIG_POST_RETURN();
         }

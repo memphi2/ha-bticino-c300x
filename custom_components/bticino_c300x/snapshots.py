@@ -292,7 +292,8 @@ class StreamSnapshots:
                 )
                 if not self.closed and (is_current is None or is_current()):
                     self.latest = item
-                    self.latest_owners = owners
+                    # As recorded: an attribution that failed leaves it the station's.
+                    self.latest_owners = indexed_image_owners(self.entry, self.scoped_index, item.name)
                     self.image = image
                     self.notify()
             return item

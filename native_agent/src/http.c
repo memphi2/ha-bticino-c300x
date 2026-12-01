@@ -5363,12 +5363,14 @@ static void handle_doorbell_video_get(
     const char *last_media_started_at_json = "null";
     char source_json[C300X_JSON_QUOTED_LEN(C300X_MEDIA_TARGET_LEN)] = "null";
     const char *last_error_json = "null";
+    const char *last_error_at_json = "null";
     char stream_path[C300X_MAX_PATH_JSON_LEN];
     char audio_stream_path[C300X_MAX_PATH_JSON_LEN];
     char recorder_stream_path[C300X_MAX_PATH_JSON_LEN];
     char last_rtp_at_quoted[96];
     char last_media_started_at_quoted[96];
     char last_error_quoted[(C300X_MAX_ERROR_LEN * 6) + 3];
+    char last_error_at_quoted[96];
     int window_available = 0;
 
     if (body == NULL) {
@@ -5452,6 +5454,11 @@ static void handle_doorbell_video_get(
             last_error_quoted,
             sizeof(last_error_quoted)
         );
+        last_error_at_json = c300x_json_string_or_null(
+            video_status.last_error_at,
+            last_error_at_quoted,
+            sizeof(last_error_at_quoted)
+        );
     }
     enum picture_route picture = runtime ? picture_worker_request(&runtime->video_control,
         runtime->video, &video_status, config, NULL, NULL) : PICTURE_UNAVAILABLE;
@@ -5533,6 +5540,7 @@ static void handle_doorbell_video_get(
         "\"last_rtp_at\":%s,"
         "\"last_media_started_at\":%s,"
         "\"last_error\":%s,"
+        "\"last_error_at\":%s,"
         "\"stream_path\":\"%s\","
         "\"audio_stream_path\":\"%s\","
         "\"recorder_stream_path\":\"%s\","
@@ -5604,6 +5612,7 @@ static void handle_doorbell_video_get(
         last_rtp_at_json,
         last_media_started_at_json,
         last_error_json,
+        last_error_at_json,
         stream_path,
         audio_stream_path,
         recorder_stream_path,

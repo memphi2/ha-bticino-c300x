@@ -893,8 +893,8 @@
         "menu_option_descriptions": {
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "video_resolution": "High oder Low für Live-Ansichten und Klingelrufe.",
-          "camera_quality_high": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.",
-          "camera_quality_low": "Für HA-SIP-Ansichten ohne aktiviertes High-Video.",
+          "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und Klingelrufe.",
+          "camera_quality_low": "Für alle anderen Ansichten, auch die Kameras der Außenstellen.",
           "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "init": "Zurück zu den Einstellungen."
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
-        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und Klingelrufe.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für alle anderen Ansichten, auch die Kameras der Außenstellen. Die App nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",

@@ -893,8 +893,8 @@
         "menu_option_descriptions": {
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
           "video_resolution": "High o Low para las vistas en directo y las llamadas del timbre.",
-          "camera_quality_high": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.",
-          "camera_quality_low": "Para las vistas SIP de HA sin vídeo High.",
+          "camera_quality_high": "Para las vistas en High en Resolución de vídeo: la cámara de la estación (Vista en directo) y las llamadas del timbre.",
+          "camera_quality_low": "Para todas las demás vistas, también las cámaras de las unidades exteriores.",
           "camera_quality": "Ajusta el flujo principal de este dispositivo.",
           "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
           "init": "Volver a los ajustes."
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Calidad de la cámara (High)",
-        "description": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.\n\n**Recomendado:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
+        "description": "Para las vistas en High en Resolución de vídeo: la cámara de la estación (Vista en directo) y las llamadas del timbre.\n\n**Recomendado:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Para las vistas SIP de HA sin vídeo High. La app también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
+        "description": "Para todas las demás vistas, también las cámaras de las unidades exteriores. La app también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",

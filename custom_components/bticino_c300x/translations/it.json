@@ -893,8 +893,8 @@
         "menu_option_descriptions": {
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
           "video_resolution": "High o Low per le viste in diretta e le chiamate del campanello.",
-          "camera_quality_high": "Per la telecamera della stazione avviata manualmente con High selezionato.",
-          "camera_quality_low": "Per le viste SIP di HA senza video High.",
+          "camera_quality_high": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione (Vista in diretta) e le chiamate del campanello.",
+          "camera_quality_low": "Per tutte le altre viste, comprese le telecamere delle unità esterne.",
           "camera_quality": "Regola il flusso principale di questo dispositivo.",
           "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
           "init": "Torna alle impostazioni."
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Qualità della telecamera (High)",
-        "description": "Per la telecamera della stazione avviata manualmente con High selezionato.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "description": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione (Vista in diretta) e le chiamate del campanello.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per le viste SIP di HA senza video High. Anche l’app usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "description": "Per tutte le altre viste, comprese le telecamere delle unità esterne. Anche l’app usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",

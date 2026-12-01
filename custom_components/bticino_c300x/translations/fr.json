@@ -893,8 +893,8 @@
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "video_resolution": "High ou Low pour les vues en direct et les appels de sonnette.",
-          "camera_quality_high": "Pour la caméra de la station ouverte manuellement avec High sélectionné.",
-          "camera_quality_low": "Pour les vues SIP de HA sans vidéo High.",
+          "camera_quality_high": "Pour les vues réglées sur High dans Résolution vidéo : la caméra de la station (Vue en direct) et les appels de sonnette.",
+          "camera_quality_low": "Pour toutes les autres vues, y compris les caméras des unités extérieures.",
           "camera_quality": "Règle le flux principal de cet appareil.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "init": "Retour aux réglages."
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Qualité de la caméra (High)",
-        "description": "Pour la caméra de la station ouverte manuellement avec High sélectionné.\n\n**Recommandé :** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
+        "description": "Pour les vues réglées sur High dans Résolution vidéo : la caméra de la station (Vue en direct) et les appels de sonnette.\n\n**Recommandé :** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour les vues SIP de HA sans vidéo High. L’app utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
+        "description": "Pour toutes les autres vues, y compris les caméras des unités extérieures. L’app utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",

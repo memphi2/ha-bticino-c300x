@@ -19,6 +19,7 @@ from .config_snapshots import snapshot_options
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import entry_video_enabled, supports_capability
 from .event_payload import agent_event_key, ring_media_closed, ring_press_seq
+from .media_owner import STATION, unit_owner
 from .snapshot_store import MAX_SNAPSHOT_BYTES
 
 if TYPE_CHECKING:
@@ -171,8 +172,8 @@ class SnapshotCapture:
     def _request(
         self, visitor_id: str | None = None, call: tuple[str, int | None] | None = None,
     ) -> None:
-        if (self.blocked or self.manager.closed or not self.manager.enabled
-                or not self._supported() or self.identity is not None):
+        if (self.blocked or self.manager.closed or not self._supported()
+                or self.identity is not None or not self._may_save(call)):
             return
         self.identity = uuid4().hex
         self.visitor_id = visitor_id
@@ -218,7 +219,17 @@ class SnapshotCapture:
 
     def _current(self, generation: int) -> bool:
         return (generation == self.generation and not self.blocked
-                and not self.manager.closed and self.manager.enabled and self._supported())
+                and not self.manager.closed and self._supported())
+
+    def _may_save(self, call: tuple[str, int | None] | None) -> bool:
+        """Skip the device read when the device the image would belong to does not save.
+
+        A call whose unit the station has not named yet may still name one.
+        """
+
+        if (unit := capture_unit(self.manager.entry, call)) is not None:
+            return self.manager.saves(unit_owner(unit))
+        return call is not None or self.manager.saves(STATION)
 
     def _supported(self) -> bool:
         entry = self.manager.entry
@@ -293,7 +304,10 @@ class SnapshotCapture:
                         if options.timestamp else None
                     )
                     image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
-                if not self._current(generation):
+                unit = capture_unit(self.manager.entry, self.bound_call)
+                if not self._current(generation) or not self.manager.saves(
+                    unit_owner(unit) if unit is not None else STATION
+                ):
                     return
                 stage = "save"
                 def writing() -> None:
@@ -308,7 +322,7 @@ class SnapshotCapture:
 
                 item = await self.manager.save(
                     image, identity, is_current=lambda: self._current(generation),
-                    writing=writing, unit=capture_unit(self.manager.entry, self.bound_call),
+                    writing=writing, unit=unit,
                 )
             stage = "stored"
             self._failed(None)

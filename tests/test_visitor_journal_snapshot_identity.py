@@ -79,7 +79,7 @@ def test_valid_file_ignores_wrong_preview_cache_and_keeps_headers(tmp_path, monk
     async def run():
         manager, journal, _, _ = await linked(tmp_path, monkeypatch)
         manager.image = frame("blue")
-        await manager.async_set_enabled(False)
+        await manager.async_set_saving("station", False)
         response = await C300XVisitorJournalView().get(Request(manager), "one", journal.active, "image")
         assert response.body == frame("red")
         assert response.headers["Cache-Control"] == "no-store"

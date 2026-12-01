@@ -72,7 +72,7 @@ def test_disabled_preview_keeps_history_accessible(tmp_path, monkeypatch):
     async def run():
         manager, _, view = setup(tmp_path, monkeypatch)
         item = await manager.save(jpeg(), "capture")
-        await manager.async_set_enabled(False)
+        await manager.async_set_saving("station", False)
         request = Request(manager)
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", "latest")
@@ -153,7 +153,7 @@ def test_concurrent_named_latest_reads_use_cache_while_disk_is_locked(tmp_path, 
         manager, _, view = setup(tmp_path, monkeypatch)
         item = await manager.save(jpeg(), "capture")
         image = manager.image
-        await manager.async_set_enabled(enabled)
+        await manager.async_set_saving("station", enabled)
         disk_job = AsyncMock(side_effect=AssertionError("Cached reads must not touch disk"))
         monkeypatch.setattr(manager, "disk_job", disk_job)
         async with manager.lock:
@@ -181,7 +181,7 @@ def test_named_cache_enforces_current_retention_at_exact_expiry(tmp_path, monkey
     async def run():
         manager, _, view = setup(tmp_path, monkeypatch)
         item = await manager.save(jpeg(), "capture")
-        await manager.async_set_enabled(enabled)
+        await manager.async_set_saving("station", enabled)
         manager.entry.options["snapshot_retention_days"] = 1
         disk_job = AsyncMock(side_effect=AssertionError("Expired cache must not touch disk"))
         monkeypatch.setattr(manager, "disk_job", disk_job)

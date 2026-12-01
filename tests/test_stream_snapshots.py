@@ -49,17 +49,17 @@ def test_real_ha_store_round_trip_is_entry_local(tmp_path, monkeypatch):
         entry = SimpleNamespace(entry_id="one", data={}, options={})
         manager = snapshots.StreamSnapshots(hass, entry)
         await manager.async_load_settings()
-        assert manager.enabled is True
-        await manager.async_set_enabled(False)
+        assert manager.saves("station") is True
+        await manager.async_set_saving("station", False)
         path = tmp_path / ".storage" / "bticino_c300x.snapshots.one"
         payload = await hass.async_add_executor_job(lambda: json.loads(path.read_text()))
-        assert payload["data"] == {"enabled": False}
+        assert payload["data"] == {"devices": {"station": False}}
         restored = snapshots.StreamSnapshots(hass, entry)
         await restored.async_load_settings()
-        assert restored.enabled is False
+        assert restored.saves("station") is False
         other = snapshots.StreamSnapshots(hass, SimpleNamespace(entry_id="two", data={}, options={}))
         await other.async_load_settings()
-        assert other.enabled is True
+        assert other.saves("station") is True
         await hass.async_block_till_done()
 
     asyncio.run(run())
@@ -68,12 +68,12 @@ def test_real_ha_store_round_trip_is_entry_local(tmp_path, monkeypatch):
 def test_save_preview_disable_expire_and_reload(tmp_path, monkeypatch):
     async def run():
         manager = manager_for(tmp_path, monkeypatch)
-        assert manager.enabled is True
+        assert manager.saves("station") is True
         item = await manager.save(jpeg(), "session")
         assert manager.preview
         await manager.refresh()
         assert manager.latest == item
-        await manager.async_set_enabled(False)
+        await manager.async_set_saving("station", False)
         assert manager.preview is None
         with pytest.raises(ValueError):
             await manager.save(jpeg(), "other")
@@ -87,15 +87,21 @@ def test_save_preview_disable_expire_and_reload(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("stored,expected", [(None, True), ({"enabled": False}, False),
-                                           ({"enabled": True}, True), ({"enabled": "false"}, False)])
+@pytest.mark.parametrize("stored,expected", [
+    (None, True),
+    # The store of the former single switch: every device saves again.
+    ({"enabled": False}, True),
+    ({"devices": {"station": False}}, False), ({"devices": {"unit:20": False}}, True),
+    # A corrupt saved preference must not enable capture unexpectedly.
+    ({"devices": {"station": "false"}}, False), ("junk", False),
+])
 def test_settings_load_and_ignore_config_enabled(tmp_path, monkeypatch, stored, expected):
     async def run():
         manager = manager_for(tmp_path, monkeypatch)
         manager.entry.options = {"stream_snapshots": not expected}
         manager.settings.async_load.return_value = stored
         await manager.async_load_settings()
-        assert manager.enabled is expected
+        assert manager.saves("station") is expected
         manager.settings.async_save.assert_not_called()
 
     asyncio.run(run())
@@ -106,18 +112,18 @@ def test_switch_persists_and_reenables_cached_preview(tmp_path, monkeypatch):
         manager = manager_for(tmp_path, monkeypatch)
         await manager.save(jpeg(), "capture")
         image = manager.preview
-        await manager.async_set_enabled(False)
-        manager.settings.async_save.assert_awaited_once_with({"enabled": False})
+        await manager.async_set_saving("station", False)
+        manager.settings.async_save.assert_awaited_once_with({"devices": {"station": False}})
         restored = manager_for(tmp_path, monkeypatch)
         restored.settings.async_load.return_value = manager.settings.async_save.call_args.args[0]
         await restored.async_load_settings()
         await restored.refresh()
-        assert restored.enabled is False
+        assert restored.saves("station") is False
         assert restored.preview is None
         assert restored.latest == manager.latest
-        await restored.async_set_enabled(True)
+        await restored.async_set_saving("station", True)
         assert restored.preview == image
-        restored.settings.async_save.assert_awaited_once_with({"enabled": True})
+        restored.settings.async_save.assert_awaited_once_with({"devices": {"station": True}})
 
     asyncio.run(run())
 
@@ -127,13 +133,13 @@ def test_failed_persistence_leaves_state_unchanged(tmp_path, monkeypatch):
         manager = manager_for(tmp_path, monkeypatch)
         manager.settings.async_save.side_effect = OSError("disk full")
         with pytest.raises(OSError, match="disk full"):
-            await manager.async_set_enabled(False)
-        assert manager.enabled is True
+            await manager.async_set_saving("station", False)
+        assert manager.saves("station") is True
         with pytest.raises(ValueError, match="boolean"):
-            await manager.async_set_enabled(1)
+            await manager.async_set_saving("station", 1)
         manager.close()
         with pytest.raises(ValueError, match="closed"):
-            await manager.async_set_enabled(False)
+            await manager.async_set_saving("station", False)
 
     asyncio.run(run())
 
@@ -145,16 +151,16 @@ def test_concurrent_and_cancelled_switch_updates_are_serialized(tmp_path, monkey
         writes = []
 
         async def persist(data):
-            if not data["enabled"]:
+            if not data["devices"]["station"]:
                 started.set()
                 await finish.wait()
             writes.append(data)
 
         manager.settings.async_save.side_effect = persist
-        first = asyncio.create_task(manager.async_set_enabled(False))
+        first = asyncio.create_task(manager.async_set_saving("station", False))
         await started.wait()
         first.cancel()
-        second = asyncio.create_task(manager.async_set_enabled(True))
+        second = asyncio.create_task(manager.async_set_saving("station", True))
         await asyncio.sleep(0)
         assert manager.lock.locked()
         assert writes == []
@@ -162,8 +168,8 @@ def test_concurrent_and_cancelled_switch_updates_are_serialized(tmp_path, monkey
         with pytest.raises(asyncio.CancelledError):
             await first
         await second
-        assert writes == [{"enabled": False}, {"enabled": True}]
-        assert manager.enabled is True
+        assert writes == [{"devices": {"station": False}}, {"devices": {"station": True}}]
+        assert manager.saves("station") is True
 
     asyncio.run(run())
 
@@ -176,10 +182,10 @@ def test_setup_loads_before_publishing_manager_and_timer(tmp_path, monkeypatch):
         async def load():
             assert snapshots.get_snapshots(manager.hass, "one") is None
             events.append("load")
-            return {"enabled": False}
+            return {"devices": {"station": False}}
 
         def track(hass, callback, interval):
-            assert snapshots.get_snapshots(hass, "one").enabled is False
+            assert snapshots.get_snapshots(hass, "one").saves("station") is False
             events.append("timer")
             return lambda: None
 
@@ -194,7 +200,7 @@ def test_setup_loads_before_publishing_manager_and_timer(tmp_path, monkeypatch):
         monkeypatch.setattr(snapshots, "async_track_time_interval", track)
         await snapshots.async_setup_snapshots(manager.hass, manager.entry)
         assert events == ["load", "timer"]
-        assert manager.enabled is False
+        assert manager.saves("station") is False
         callbacks[0]()
         assert manager.closed
         await snapshots.async_shutdown_snapshots(manager.hass, "one")

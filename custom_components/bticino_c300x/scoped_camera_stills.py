@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from .config_snapshots import snapshot_options
 from .media_history_scoped import Scope, scoped_proofs
+from .media_owner import scope_owner
 from .snapshot_identity import read_snapshot
 from .snapshots import StreamSnapshots, get_snapshots
 
@@ -41,7 +42,7 @@ def scoped_camera_image_metadata(
 ) -> dict[str, Any]:
     """Publish a source-specific preview generation, not an authorization grant."""
     manager = get_snapshots(hass, entry.entry_id)
-    if manager is None or manager.entry is not entry or manager.closed or not manager.enabled:
+    if manager is None or manager.entry is not entry or not manager.saves(scope_owner(entry, scope.key, scope.value)):
         return {}
     days = snapshot_options(entry).retention_days
     if not (images := _candidates(manager, scope, days)):
@@ -56,7 +57,7 @@ async def async_scoped_camera_image(
 ) -> bytes | None:
     """Return a retained image without opening a stream or contacting the station."""
     manager = get_snapshots(hass, entry.entry_id)
-    if manager is None or manager.entry is not entry or manager.closed or not manager.enabled:
+    if manager is None or manager.entry is not entry or not manager.saves(scope_owner(entry, scope.key, scope.value)):
         return None
     async with manager.lock:
         days = snapshot_options(entry).retention_days
@@ -65,7 +66,7 @@ async def async_scoped_camera_image(
         answer: tuple[dict[str, Any], bytes] | None = await manager.disk_job(
             _read_latest, hass, entry.entry_id, candidates, days,
         )
-    if (answer is None or manager.closed or not manager.enabled
+    if (answer is None or not manager.saves(scope_owner(entry, scope.key, scope.value))
             or get_snapshots(hass, entry.entry_id) is not manager
             or answer[0] not in _candidates(manager, scope, snapshot_options(entry).retention_days)):
         return None

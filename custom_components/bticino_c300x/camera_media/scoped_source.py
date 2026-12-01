@@ -24,6 +24,7 @@ from webrtc_models import RTCIceCandidateInit
 
 from ..config_snapshots import snapshot_options
 from ..media_history_scoped import Scope
+from ..media_owner import scope_owner
 from ..scoped_camera_stills import (
     async_scoped_camera_image,
     scoped_camera_image_metadata,
@@ -215,7 +216,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 and runtime.api is api
                 and runtime.capabilities.get("scoped_video_snapshot") is True
                 and get_snapshots(self.hass, entry.entry_id) is manager
-                and not manager.closed and manager.enabled and not manager.capture.blocked
+                and manager.saves(scope_owner(entry, scope.key, scope.value)) and not manager.capture.blocked
             )
 
         if current():

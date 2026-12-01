@@ -1745,6 +1745,9 @@
             }
           }
         }
+      },
+      "save_images": {
+        "name": "Save images"
       }
     }
   },

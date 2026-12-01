@@ -4,6 +4,7 @@ from typing import Any
 from uuid import uuid4
 
 from ..config_snapshots import snapshot_options
+from ..media_owner import STATION
 from ..snapshots import get_snapshots
 
 STILL_IMAGE_CONTENT_TYPE = "image/svg+xml"
@@ -17,7 +18,7 @@ def snapshot_attributes(hass: Any, entry: Any) -> dict[str, Any]:
     manager = get_snapshots(hass, entry.entry_id) if hass else None
     latest = manager.latest if manager and manager.preview else None
     return {
-        "stream_snapshots": manager.enabled if manager else False,
+        "stream_snapshots": manager.saves(STATION) if manager else False,
         "snapshot_delay_seconds": options.delay_seconds,
         "snapshot_retention_days": options.retention_days,
         "snapshot_latest": latest.name if latest else None,

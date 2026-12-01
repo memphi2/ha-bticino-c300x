@@ -156,12 +156,12 @@ def test_image_switch_does_not_hide_videos_and_invalidates_subscription(tmp_path
         await clip(manager)
         image = next(item for item in await listed(view, request) if item["kind"] == "image")
         manager.hass.bus.async_fire.reset_mock()
-        await manager.async_set_enabled(False)
+        await manager.async_set_saving("station", False)
         manager.hass.bus.async_fire.assert_called_with(EVENT_JOURNAL_CHANGED, {"entry_id": "one"})
         assert [item["kind"] for item in await listed(view, request)] == ["video"]
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", image["id"])
-        await manager.async_set_enabled(True)
+        await manager.async_set_saving("station", True)
         assert image in await listed(view, request)
 
     asyncio.run(run())
@@ -241,7 +241,7 @@ def test_authorization_and_lifecycle_are_rechecked_after_io(tmp_path, monkeypatc
                 elif change == "replace_runtime":
                     manager.entry.runtime_data = object()
                 elif change == "disable_images":
-                    manager.enabled = False
+                    manager.default_on = False
                 else:
                     monkeypatch.setattr(time, "time", lambda: item["expires_at"])
             return result

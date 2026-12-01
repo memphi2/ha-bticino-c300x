@@ -1,0 +1,133 @@
+"""Each device's "Save images" switch saves and shows only that device's images."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+from homeassistant.const import EntityCategory
+from multidict import MultiDict
+from test_media_history_scoped import scoped
+from test_station_capture_unit_history import _real_items
+from test_stream_snapshot_store import jpeg
+
+from custom_components.bticino_c300x import media_history_http as http
+from custom_components.bticino_c300x import switch_save_images as module
+from custom_components.bticino_c300x.media_history_scoped import Scope
+from custom_components.bticino_c300x.scoped_camera_stills import (
+    scoped_camera_image_metadata,
+)
+from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+
+
+def history(tmp_path, monkeypatch):
+    manager, _, _, request, view = scoped(tmp_path, monkeypatch)
+    monkeypatch.setattr(http, "_scoped_media_items", _real_items)
+    request["hass_user"].permissions.check_entity.side_effect = lambda *_: True
+    return manager, request, view
+
+
+async def names(manager, view, request, **query):
+    request.query = MultiDict(query)
+    items = json.loads((await view.get(request, "one")).text)["items"]
+    return len(items)
+
+
+def test_a_device_switched_off_neither_saves_nor_shows_its_images(tmp_path, monkeypatch):
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "station")
+        await manager.save(jpeg(), "station-of-21", unit="21")
+        await manager.save(jpeg(), "still-of-21", origin=MediaOrigin(unit_id="21"))
+        await manager.save(jpeg(), "still-of-20", origin=MediaOrigin(unit_id="20"))
+        assert await names(manager, view, request) == 4
+        assert await names(manager, view, request, unit_id="21") == 2
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "21"))
+
+        await manager.async_set_saving("unit:21", False)
+        # Saving stops for this unit only, also for station images of its calls.
+        for origin, unit in ((MediaOrigin(unit_id="21"), None), (None, "21")):
+            with pytest.raises(ValueError, match="disabled"):
+                await manager.save(jpeg(), f"refused-{unit}", origin=origin, unit=unit)
+        await manager.save(jpeg(), "still-of-20-later", origin=MediaOrigin(unit_id="20"))
+        # Its images are hidden from history and still display; the files stay.
+        assert await names(manager, view, request, unit_id="21") == 0
+        assert await names(manager, view, request, unit_id="20") == 2
+        assert await names(manager, view, request) == 3
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "21")) == {}
+        assert len(list(manager.store.root.glob("*.jpg"))) == 5
+
+        await manager.async_set_saving("station", False)
+        with pytest.raises(ValueError, match="disabled"):
+            await manager.save(jpeg(), "refused-station")
+        assert manager.preview is None
+        assert await names(manager, view, request) == 2
+        assert await names(manager, view, request, unit_id="20") == 2
+
+        await manager.async_set_saving("unit:21", True)
+        await manager.async_set_saving("station", True)
+        assert await names(manager, view, request) == 5
+        assert manager.preview is not None
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_the_station_preview_follows_the_unit_of_its_newest_image(tmp_path, monkeypatch):
+    async def run():
+        manager, _, _ = history(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "station-of-21", unit="21")
+        assert manager.preview is not None
+        await manager.async_set_saving("unit:21", False)
+        assert manager.preview is None
+        await manager.refresh()
+        assert manager.preview is None
+        await manager.async_set_saving("unit:21", True)
+        assert manager.preview is not None
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_a_camera_without_an_accessory_device_follows_the_station(tmp_path, monkeypatch):
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        runtime = manager.entry.runtime_data = SimpleNamespace(inventory_devices=set(), saved_inventory_bindings=set())
+        await manager.save(jpeg(), "camera", origin=MediaOrigin(source_id="tvcc_21_2"))
+        await manager.async_set_saving("station", False)
+        # On the station's device: the station's switch.
+        assert await names(manager, view, request, source_id="tvcc_21_2") == 0
+        with pytest.raises(ValueError, match="disabled"):
+            await manager.save(jpeg(), "refused", origin=MediaOrigin(source_id="tvcc_21_2"))
+        # On its own accessory device: its own switch.
+        runtime.inventory_devices = {("tvcc", "21#2")}
+        assert await names(manager, view, request, source_id="tvcc_21_2") == 1
+        await manager.async_set_saving("source:tvcc_21_2", False)
+        assert await names(manager, view, request, source_id="tvcc_21_2") == 0
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_every_device_with_a_camera_gets_a_config_switch(monkeypatch):
+    tracked = []
+    monkeypatch.setattr(module, "async_track_outdoor_units", lambda *args: tracked.append(args[3]))
+    entry = SimpleNamespace(
+        entry_id="one", title="C300X", data={"station_id": "c300x-0123456789ab"}, options={"video_enabled": True},
+        runtime_data=SimpleNamespace(
+            capabilities={"doorbell_video": {"supported": True}},
+            inventory_devices={("tvcc", "21#2"), ("actuator", "5")},
+            saved_inventory_bindings=set(),
+        ),
+    )
+    entities = []
+    module.async_add_save_images_switches(None, entry, entities, None)
+    station, accessory = entities
+    [unit_switch] = tracked[0](SimpleNamespace(id="21", name="Gate", where="21"))
+    assert (station._owner, accessory._owner, unit_switch._owner) == ("station", "source:tvcc_21_2", "unit:21")
+    assert station.unique_id == "c300x-0123456789ab_stream_snapshots"
+    assert accessory.unique_id == "c300x-0123456789ab_save_images_tvcc_21_2"
+    assert unit_switch.unique_id == "c300x-0123456789ab_unit_21_save_images"
+    for switch in (station, accessory, unit_switch):
+        assert switch.entity_category is EntityCategory.CONFIG
+    assert accessory.device_info["identifiers"] == {("bticino_c300x", "c300x-0123456789ab:accessory:tvcc:21#2")}

@@ -64,6 +64,7 @@ def test_scoped_offer_schedules_one_owned_passive_read(case):
             entry=entry, enabled=case != "disabled", closed=False, capture=SimpleNamespace(blocked=False),
             disk_job=AsyncMock(return_value=b"jpeg"), save=AsyncMock(),
         )
+        manager.saves = lambda owner: manager.enabled and not manager.closed
         camera = TestCamera(entry, scope)
         camera.hass = SimpleNamespace(data={
             DATA_WEBRTC_PROVIDERS: [provider], DOMAIN: {"stream_snapshots": {"entry": manager}},

@@ -455,7 +455,7 @@ def test_a_unit_camera_shows_and_announces_its_own_retained_still(tmp_path, monk
             # The address is HA's own camera picture, whatever format the HA version uses.
             monkeypatch.setattr(Camera, "entity_picture", property(lambda self: "/api/camera_proxy_stream/x?t=1"))
             assert camera.entity_picture == f"/api/camera_proxy_stream/x?t=1&v={updated.name}"
-            manager.enabled = False
+            manager.default_on = False
             assert await camera.async_camera_image() is None
         finally:
             await manager.async_shutdown()

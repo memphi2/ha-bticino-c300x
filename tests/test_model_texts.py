@@ -313,6 +313,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/sensor/call/state/idle",
     "entity/sensor/call/state/ringing",
     "entity/sensor/call/state/viewing",
+    "entity/switch/save_images/name",
     "entity/switch/maintenance_ssh/state_attributes/managed_by/name",
     "entity/switch/maintenance_ssh/state_attributes/ssh_state/name",
     "entity/switch/maintenance_ssh/state_attributes/ssh_state/state/managed_externally",

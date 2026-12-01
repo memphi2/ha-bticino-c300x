@@ -273,3 +273,73 @@ def test_a_reinstall_without_an_owed_display_step_leaves_the_record_alone(monkey
     # A step owed from before stays owed; this install did not run it.
     assert existing.data.pop(CONF_DISPLAY_FOLLOWUP_PENDING) is True
     _assert_entry_has_the_new_keys(flow, existing, keys)
+
+
+def _setup_at_the_entry_address(monkeypatch, entries, probes):
+    """A new setup typed with the address an existing entry has; the agent probe answers ``probes``."""
+    flow = BticinoC300XConfigFlow()
+    hass = station_flow_harness.hass(entries)
+    registry = hass.config_entries
+    registry.async_update_entry = Mock(side_effect=registry.async_update_entry)
+    registry.async_schedule_reload = Mock(side_effect=registry.async_schedule_reload)
+    station_flow_harness.attach(flow, hass)
+
+    async def adopt(*, api_token: str = "") -> None:
+        flow._setup_unique_id = STATION
+
+    flow._async_adopt_agent_unique_id = adopt
+    installer = AsyncMock(return_value=_INSTALLED)
+    probe = AsyncMock(side_effect=probes)
+    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
+    monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
+    monkeypatch.setattr(config_flow, "_async_probe_agent", probe)
+    monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
+    monkeypatch.setattr(config_flow_agent, "async_agent_setup_data", AsyncMock())
+    return flow, installer, probe
+
+
+_AT_THE_ENTRY = {"name": "Door", CONF_AGENT_HOST: "station.example", CONF_AGENT_PORT: 8080}
+
+
+@pytest.mark.parametrize("unique_id", [STATION, "bticino_c300x:station.example:8080"])
+def test_a_reflashed_station_at_the_entry_address_gets_its_agent_through_the_setup(monkeypatch, unique_id):
+    """A reflash removed the agent: the setup at the same address installs it for the entry.
+
+    The Repairs text for a call routing another tool changed sends the user
+    exactly this way: add the integration again, install the native agent.
+    """
+    existing = _entry(unique_id, "station.example")
+    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing", "reachable"])
+    _Network(monkeypatch, {"station.example": "192.0.2.10"},
+             {("192.0.2.10", 8080): lambda: (DEVICE, installer.await_args.kwargs["api_token"])})
+
+    result = asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    assert result["step_id"] == "agent_missing"
+    result = asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    installer.assert_awaited_once()
+    keys = installer.await_args.kwargs
+    assert result["type"] == "abort" and result["reason"] == "reinstall_entry_updated"
+    assert existing.data[CONF_AGENT_TOKEN] == keys["api_token"]
+    assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
+    assert existing.unique_id == STATION
+    assert flow.hass.config_entries.async_schedule_reload.call_args_list[-1].args == (existing.entry_id,)
+
+
+def test_a_setup_at_the_entry_address_without_the_install_stays_already_configured(monkeypatch):
+    existing = _entry(STATION, "station.example")
+    flow, installer, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
+    assert asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))["step_id"] == "agent_missing"
+    result = asyncio.run(flow.async_step_agent_missing({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: False}))
+    assert result["type"] == "abort" and result["reason"] == "already_configured"
+    installer.assert_not_called()
+
+
+@pytest.mark.parametrize("probe", ["reachable", "auth_required"])
+def test_a_station_whose_agent_answers_at_the_entry_address_stays_already_configured(monkeypatch, probe):
+    existing = _entry(STATION, "station.example")
+    flow, installer, probes = _setup_at_the_entry_address(monkeypatch, [existing], [probe])
+    with pytest.raises(AbortFlow, match="already_configured"):
+        asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    installer.assert_not_called()
+    assert probes.await_count == 1
+    flow.hass.config_entries.async_update_entry.assert_not_called()

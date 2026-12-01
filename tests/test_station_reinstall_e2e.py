@@ -21,7 +21,15 @@ import station_flow_harness
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.data_entry_flow import AbortFlow, section
 from homeassistant.helpers import translation
-from station_e2e import FIRMWARES, PAGES, PATCHED_PAGES, Account, Network, Station
+from station_e2e import (
+    AGENT_DIR,
+    FIRMWARES,
+    PAGES,
+    PATCHED_PAGES,
+    Account,
+    Network,
+    Station,
+)
 
 from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
 from custom_components.bticino_c300x.config_flow_c100x import CONF_C100X_EXPERIMENTAL
@@ -32,6 +40,7 @@ from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
+    CONF_BOOTSTRAP_INSTALL_AGENT,
     CONF_BOOTSTRAP_SSH_KEY,
     CONF_BOOTSTRAP_SSH_PASSWORD,
     CONF_BOOTSTRAP_SSH_USERNAME,
@@ -320,8 +329,42 @@ def test_adding_a_station_whose_entry_has_its_address_stops_before_any_install(n
     _flow, result = asyncio.run(ha.setup())
     assert (result["type"], result["reason"]) == ("abort", "already_configured")
     assert ha.entries == [entry] and (entry.data, entry.options) == before
-    assert network.ssh_hosts == [] and network.requests == []
+    # Only the agent probe, without a key, asked whether the agent answers.
+    assert network.ssh_hosts == [] and len(network.requests) == 1
+    _assert_keys_only_to(network)
     _nothing_written(station, files)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that_entry(network, tmp_path, firmware):
+    """A reflash removed the agent: adding the integration again installs it, the entry takes over.
+
+    This is the way back the Repairs issue for a call routing another tool
+    changed names.
+    """
+
+    station = _station(network, tmp_path, firmware)
+    # The reflash: no agent, no configuration, no startup script.
+    station.run_init("stop")
+    for name in (f"{AGENT_DIR}/config.json", "/etc/rc5.d/S40c300x-native-agent", "/etc/init.d/c300x-native-agent"):
+        station.path(name).unlink()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    ha = HA([entry])
+    ha.station = station
+
+    async def run() -> dict[str, Any]:
+        flow = ha.flow()
+        result = await ha.step(flow, "user", {"name": "Door", CONF_AGENT_HOST: IP, CONF_AGENT_PORT: PORT})
+        assert result["step_id"] == "agent_missing"
+        return await ha.wizard(flow, await ha.step(flow, "agent_missing", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+
+    result = asyncio.run(run())
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+    assert ha.entries == [entry]
+    _assert_entry_holds_the_station_keys(entry, station)
+    assert entry.data["shared_secret"] == "kept"
+    assert ha.registry.reloaded == [entry.entry_id]
+    _assert_keys_only_to(network, IP)
 
 
 # 3. HA still has the entry, the keys are lost: reauth reinstalls them.

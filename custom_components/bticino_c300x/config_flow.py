@@ -253,6 +253,9 @@ class BticinoC300XConfigFlow(
         self._setup_agent_info: dict[str, Any] = {}
         self._setup_agent_needs_token = False
         self._setup_bootstrapped = False
+        # The existing entry at this address whose station lost its agent:
+        # this setup installs the agent for it (see the duplicate check).
+        self._setup_reinstall_entry: str | None = None
         self._setup_pending_features: dict[str, Any] | None = None
         self._setup_feature_data: dict[str, Any] = {}
         self._setup_dashboard_input: dict[str, Any] = {}
@@ -289,7 +292,10 @@ class BticinoC300XConfigFlow(
                     errors=errors,
                 )
 
-            await self._async_abort_if_manual_setup_duplicate()
+            self._setup_reinstall_entry = None
+            await self._async_abort_if_manual_setup_duplicate(reinstall_if_agent_missing=True)
+            if self._setup_reinstall_entry is not None:
+                return await self.async_step_agent_missing()
             probe = await _async_probe_agent(self.hass, self._setup_connection)
             self._setup_agent_needs_token = probe == "auth_required"
             if probe == "missing":
@@ -319,6 +325,9 @@ class BticinoC300XConfigFlow(
             if bool(user_input.get(CONF_BOOTSTRAP_INSTALL_AGENT, True)):
                 self._factory_login_tried = False
                 return await self.async_step_bootstrap_install()
+            if self._setup_reinstall_entry is not None:
+                # The station has an entry; only the agent install was missing.
+                return self.async_abort(reason="already_configured")
             self._setup_agent_needs_token = False
             return await self.async_step_agent_auth()
 
@@ -412,18 +421,39 @@ class BticinoC300XConfigFlow(
             errors=errors,
         )
 
-    async def _async_abort_if_manual_setup_duplicate(self) -> None:
-        """Abort duplicate manual setup before any device mutation can run."""
+    async def _async_abort_if_manual_setup_duplicate(
+        self, *, reinstall_if_agent_missing: bool = False,
+    ) -> None:
+        """Abort duplicate manual setup before any device mutation can run.
 
-        await self.async_set_unique_id(_manual_setup_unique_id(self._setup_connection))
-        self._abort_if_unique_id_configured()
+        An entry at this address whose station answers no agent (a reflash
+        removed it) is no duplicate when asked: the setup goes on to the agent
+        install, and the install hands the new keys to that entry. A station
+        whose agent answers, even with an auth error, is already configured.
+        """
+
+        unique_id = _manual_setup_unique_id(self._setup_connection)
+        await self.async_set_unique_id(unique_id)
+        duplicate = None
         for entry in self._async_current_entries():
             # The entry a failed install of this setup handed its keys to is no duplicate.
             handed = self._setup_keys_entry is not None and entry.entry_id == self._setup_keys_entry
-            if not handed and _entry_connection_matches_discovery(
+            if not handed and (entry.unique_id == unique_id or _entry_connection_matches_discovery(
                 entry, self._setup_connection,
-            ):
-                raise AbortFlow("already_configured")
+            )):
+                duplicate = entry
+                break
+        if duplicate is not None:
+            if self._setup_reinstall_entry is not None and duplicate.entry_id == self._setup_reinstall_entry:
+                return
+            if reinstall_if_agent_missing and await _async_probe_agent(
+                self.hass, self._setup_connection,
+            ) == "missing":
+                self._setup_reinstall_entry = duplicate.entry_id
+                return
+        self._abort_if_unique_id_configured()
+        if duplicate is not None:
+            raise AbortFlow("already_configured")
 
     async def _async_adopt_agent_unique_id(self, *, api_token: str = "") -> None:
         """Use the agent's mDNS identity before creating the config entry."""

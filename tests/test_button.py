@@ -702,12 +702,17 @@ def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: 
             self._notify(address, False)
 
     class _Api:
-        reads = 0
+        """The first read waits for the gate; conf.xml is written after the second."""
+
+        def __init__(self) -> None:
+            self.reads = 0
+            self.gate = asyncio.Event()
 
         async def async_validate_setup(self) -> dict[str, Any]:
-            # conf.xml is written only between the first and the second read.
             self.reads += 1
-            address = "" if self.reads == 1 else "11"
+            if self.reads == 1:
+                await self.gate.wait()
+            address = "11" if self.reads >= 3 else ""
             return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
 
     async def _run() -> None:
@@ -731,23 +736,40 @@ def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: 
 
         # A press at the station; the agent still has no conf.xml to read.
         timer.pulse("11")
+        assert api.reads == 1
+        # Another address lit while that read is in flight: no second read.
+        timer.pulse("12")
+        assert (api.reads, len(tasks)) == (1, 1)
+        api.gate.set()
         await asyncio.gather(*tasks)
         assert (api.reads, light.extra_state_attributes) == (1, None)
         # Pressed again while lit: the timer only restarts, nothing is read.
         timer.pulse("11")
         assert api.reads == 1
+        # A light going off is no press: nothing is read.
         timer.expire("11")
+        assert api.reads == 1
+        timer.expire("12")
+        assert api.reads == 1
 
-        # The next press, conf.xml written by now.
+        # The next press; this read ends at once, still without conf.xml.
+        timer.pulse("11")
+        assert api.reads == 2
+        await asyncio.gather(*tasks)
+        assert light.extra_state_attributes is None
+        timer.expire("11")
+        assert api.reads == 2
+
+        # A read that ended at once does not hold back the next: conf.xml is there now.
         timer.pulse("11")
         await asyncio.gather(*tasks)
-        assert api.reads == 2
+        assert api.reads == 3
         assert light.extra_state_attributes == {"stair_light_on": True}
         assert writes[-1] == {"stair_light_on": True}
         # Known now: later presses read nothing again.
         timer.expire("11")
         timer.pulse("11")
-        assert len(tasks) == 2
+        assert (api.reads, len(tasks)) == (3, 3)
 
     asyncio.run(_run())
 

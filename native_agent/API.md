@@ -1159,7 +1159,10 @@ state. The endpoint must reflect agent/device state, not Home Assistant UI
 state. `bridge.audio_level` reports the door level and fine adjustment (see
 `POST /api/v1/video/doorbell/audio`) and where the door level is applied.
 `bridge.ring_hangup_requested` is true while the native ring-call hangup path is
-being driven.
+being driven. `bridge.unit_view_clients` counts the connected, unparked
+clients of a fixed outdoor-unit or camera path (see Source-specific RTSP
+video), in their own view or joined to the station path's view; they are
+part of `bridge.clients`.
 
 ### `POST /api/v1/video/doorbell/audio`
 
@@ -1252,6 +1255,10 @@ Request fields:
 {"audio": true}
 ```
 
+A success that had to end a running view of another unit first (see the
+optional `unit` in Outdoor units and calls) adds `"view_taken_over": true`;
+the clients of that view lost it.
+
 The endpoint may return `409 Conflict` with `external_session_active` when
 another media owner is active, for example a call answered on the station's
 display; that guard lasts for the whole display call (at least 65 s, renewed by
@@ -1320,12 +1327,35 @@ per track; the two channel pairs must not overlap (`461`). The video track
 is required, audio is optional. Any other track or a refused SETUP ends the
 connection. PLAY rechecks the target and starts a listen-only view on an
 idle station: the door audio of that dialog goes to the client, nothing goes
-back to the station, and the view has no microphone. It does not join an
-unrelated view, answer a ring, or open a lock. The client receives only
-audio and video authenticated for its own SIP session, not packets from the
-shared relay, a previous viewer's keyframe cache, or the shared doorbell
-audio. A client that did not set up the audio track receives video only.
-The scoped client releases its own session on teardown or disconnect.
+back to the station, and the view has no microphone. It does not answer a
+ring or open a lock. The client receives only audio and video authenticated
+for its own SIP session, not a previous viewer's keyframe cache. A client
+that did not set up the audio track receives video only. The scoped client
+releases its own session on teardown or disconnect.
+
+The station has one on-demand view at a time. A connection that needs the
+view already running joins it instead of starting another; the view's SIP
+dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection
+would:
+
+- A fixed path joins the station path's (`/doorbell`) running view of its
+  source, with the SDP above: the door audio and video of that view, no
+  backchannel. It keeps the view after the station path's clients have left
+  and is closed when the view ends or the agent stops it.
+- A station path (`/doorbell`, `/doorbell-video`) joins a fixed path's
+  running view when the station path shows that source: the unit selected
+  by the last activation or by that fixed view, else the default unit. It
+  gets the SDP above (no backchannel) and the view's door audio and video,
+  each numbered on its own and starting at a keyframe, and is closed when
+  that view ends, also when its fixed client leaves.
+- A joined client's SETUP of a backchannel track answers `461`; the
+  connection goes on.
+
+A connection that needs another source while a view runs is refused at its
+first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
+`bridge.last_rtsp_reject_reason` reads `view_other_unit`. Only an explicit
+activation with another `unit` ends the running view (`view_taken_over` in
+its answer); an RTSP connection never does.
 
 #### Outdoor ring preview
 
@@ -1367,7 +1397,8 @@ is unavailable rather than substituted.
 
 For a refused authenticated PLAY, check `bridge.rtsp_play_failures` and
 `bridge.last_rtsp_reject_reason` in `GET /api/v1/video/doorbell`.
-`scoped_busy` means local admission failed; `scoped_sip_register_403` and
+`scoped_busy` means local admission failed; `view_other_unit` that a view
+of another source runs (also for a refused DESCRIBE); `scoped_sip_register_403` and
 `scoped_sip_answer_486` are examples of numeric SIP refusals.
 `scoped_sdp_unusable` means the accepted dialog had no usable negotiated media.
 `scoped_video_timeout` means no eligible authenticated source video arrived

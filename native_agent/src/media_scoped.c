@@ -146,9 +146,7 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
         /* Listen only: the dialog's door audio, no backchannel track. */
-        sdp = "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=Outdoor video\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n"
-              "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"
-              "m=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=control:streamid=1\r\n";
+        sdp = C300X_SCOPED_SDP;
         code = 200;
     } else if (path && v->path[0] && !strncmp(v->path, path, strlen(v->path))) {
         const char *tail = path + strlen(v->path);

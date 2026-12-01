@@ -87,7 +87,9 @@ void scoped_video_candidate(media_bridge_t *b, unsigned long owner, unsigned lon
     if (!owner || len <= 12 || (!local_high && (packet[1] & 127) != 98)
         || !c300x_rtp_payload_offset(packet, len, &offset)
         || offset >= (size_t)len) return;
-    rtsp_send_target_t target = {.fd = -1};
+    /* [0]: the view's own client; then the station clients that joined it. */
+    rtsp_send_target_t targets[1 + C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS] = {{.fd = -1}};
+    size_t guests = 0;
     bool accepted = false;
     pthread_mutex_lock(&b->mutex);
     if (admitted(b, owner, generation)) {
@@ -100,25 +102,36 @@ void scoped_video_candidate(media_bridge_t *b, unsigned long owner, unsigned lon
                                             packet[1] & 128 ? c300x_monotonic_ms() : 0);
             if (output) b->ondemand_video_seen = true;
             accepted = true;
-            if (output && s->played && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
+            rtsp_send_target_t *target = &targets[0];
+            if (output && s->played && (target->fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
                 c300x_rtsp_writer_retain(s->writer);
-                target.writer = s->writer;
-                target.transport_tcp = true;
-                target.channel = s->video_interleaved_channel;
-                target.slot = (int)i;
-                target.video_id = s->video_id;
+                target->writer = s->writer;
+                target->transport_tcp = true;
+                target->channel = s->video_interleaved_channel;
+                target->slot = (int)i;
+                target->video_id = s->video_id;
             }
             break;
         }
+        /* Only they are played and not source-bound during a fixed view. */
+        if (accepted && output)
+            guests = c300x_rtsp_client_slots_send_targets(b->rtsp_clients, false, false, targets + 1,
+                                                          C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS);
     }
     pthread_mutex_unlock(&b->mutex);
+    bool own = targets[0].fd >= 0;
     if (accepted && local_high) {
         packet[1] = (packet[1] & 128) | 96;
-        c300x_media_gop_forward(C300X_MEDIA_GOP_SCOPED_HIGH, &target, target.fd >= 0, packet, (size_t)len);
-        if (target.fd >= 0) c300x_video_bridge_rtp_packet(b->video);
-    } else if (target.fd >= 0) {
+        /* Joined clients may have had the Low feed from the on-demand cache: the High one replaces it. */
+        c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+        c300x_media_gop_forward(C300X_MEDIA_GOP_SCOPED_HIGH, own ? targets : targets + 1, (own ? 1 : 0) + guests,
+                                packet, (size_t)len);
+        if (own || guests) c300x_video_bridge_rtp_packet(b->video);
+    } else if (own || guests) {
         packet[1] = (packet[1] & 128) | 96;
-        c300x_rtsp_send_targets(&target, 1, packet, (size_t)len);
+        if (own) c300x_rtsp_send_targets(targets, 1, packet, (size_t)len);
+        /* A joined client starts at a keyframe and has its own numbering. */
+        if (guests) c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + 1, guests, packet, (size_t)len);
         c300x_video_bridge_rtp_packet(b->video);
     }
 }

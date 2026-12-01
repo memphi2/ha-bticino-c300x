@@ -27,8 +27,17 @@ void c300x_media_unit_begin(const char *fallback, char *out, size_t out_len);
 int c300x_media_unit_claim(const char *exact);
 void c300x_media_unit_end(void);
 int c300x_media_unit_selected(char *out, size_t out_len);
+/* The unit a station path view shows, as c300x_media_unit_begin picks it,
+ * without starting a session: the selected unit, a fixed view's included. */
+void c300x_media_unit_station(const char *fallback, char *out, size_t out_len);
 void c300x_media_unit_forget(void);
 /* A session runs or starts for another unit than devaddr. */
 int c300x_media_unit_other(const char *devaddr);
+
+/* What a view shows: the address its SIP dialog dials, and whether as TVCC. */
+struct c300x_media_view {
+    char dial[C300X_MEDIA_DEVADDR_LEN];
+    int tvcc;
+};
 
 #endif

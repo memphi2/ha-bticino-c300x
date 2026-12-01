@@ -26,6 +26,8 @@ typedef struct {
     bool recorder;
     bool backchannel_enabled;
     bool scoped_audio; /* Source-bound view only: its own door audio on audio_interleaved_channel. */
+    bool unit_view; /* A fixed path's client that joined the station path's view: listen only. */
+    bool view_guest; /* A station path's client that joined a fixed path's view: listen only. */
     int video_interleaved_channel;
     int audio_interleaved_channel;
     int backchannel_interleaved_channel;

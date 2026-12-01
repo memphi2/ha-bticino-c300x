@@ -1,0 +1,63 @@
+#include "media_view_join.h"
+
+#include "media_scoped.h"
+#include <stdio.h>
+#include <string.h>
+
+static bool view_of(const char *target, const char *dial, struct c300x_media_view *view)
+{
+    char where[C300X_MEDIA_DEVADDR_LEN];
+    view->tvcc = c300x_media_target_decode(target, where, sizeof(where));
+    snprintf(view->dial, sizeof(view->dial), "%s", dial && dial[0] ? dial : where);
+    return view->tvcc >= 0;
+}
+
+bool c300x_view_for_path(const struct c300x_config *config, const char *bound, const char *uri,
+                         struct c300x_media_view *view)
+{
+    char target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN];
+    if (!config || !uri) return false;
+    if (bound) return c300x_scoped_resolve(config, bound, target, dial) && view_of(target, dial, view);
+    if (!strstr(uri, "/doorbell") || strstr(uri, "/doorbell-recorder")) return false;
+    c300x_media_unit_station(config->video_sip_devaddr, target, sizeof(target));
+    return view_of(target, NULL, view);
+}
+
+int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view)
+{
+    if (!b->running || b->stop_in_progress || b->relay_stop || b->ring_call_active || b->home_call_started
+        || b->home_call_active || (!b->media_active && !b->media_starting) || !b->view.dial[0]) return 0;
+    bool same = b->view.tvcc == view->tvcc && !strcmp(b->view.dial, view->dial);
+    if (!same) return b->scoped_owner || bound ? C300X_VIEW_OTHER : 0;
+    if (b->scoped_owner) return bound ? 0 : C300X_VIEW_JOIN_FIXED;
+    return bound ? C300X_VIEW_JOIN_SHARED : 0;
+}
+
+void view_dialed(media_bridge_t *b, const char *dial, int tvcc)
+{
+    pthread_mutex_lock(&b->mutex);
+    snprintf(b->view.dial, sizeof(b->view.dial), "%s", dial);
+    b->view.tvcc = tvcc;
+    pthread_mutex_unlock(&b->mutex);
+}
+
+int view_unit_clients_locked(const media_bridge_t *b)
+{
+    int count = 0;
+    for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+        const rtsp_client_slot_t *s = &b->rtsp_clients[i];
+        count += s->active && s->fd >= 0 && !s->parked && (s->source_bound || s->unit_view);
+    }
+    return count;
+}
+
+void view_guests_end_locked(media_bridge_t *b)
+{
+    for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+        rtsp_client_slot_t *s = &b->rtsp_clients[i];
+        if (s->active && s->view_guest && s->fd >= 0) {
+            s->parked = true;
+            shutdown(s->fd, SHUT_RDWR);
+        }
+    }
+}

@@ -281,9 +281,11 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "evict_parked_rtsp_client_locked(bridge)" in register_body
     admission = " ".join(client_body.split())
     assert "bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);" in admission
+    # A connection that joins the running view needs no free station.
+    assert "int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;" in admission
     assert (
-        "bool accepted = g_bridge.running && (!g_bridge.scoped_owner || ring_view) "
-        "&& (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0) && register_rtsp_client_locked("
+        "bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view) "
+        "&& (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0))) && register_rtsp_client_locked("
     ) in admission
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("
@@ -458,8 +460,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
         media_bridge.index("static bool forward_rtsp_audio_pcmu_payload") :
         media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
     ]
+    # Scoped audio reaches its own view's slot, then the station clients that joined it.
     assert (
-        "if (owner) return scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker);"
+        "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
     ) in payload_body
     assert "send_shared_audio, bridge);" in payload_body
     assert "!s->source_bound || s->video_id != owner" in delivery

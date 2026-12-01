@@ -42,7 +42,7 @@ SELF_TEST_REASON_TEXT = {
     "rtsp_server_not_running": "the device-agent RTSP server is not running",
     "rtsp_config_missing": "the RTSP port or stream path is missing",
     "media_identity_missing": (
-        "the C300X has no SIP identity yet; add it once in the app"
+        "the C300X has no SIP identity yet; add it once in the manufacturer's app"
     ),
     "homeassistant_user_missing": (
         "the dedicated Home Assistant media user has not been created yet"

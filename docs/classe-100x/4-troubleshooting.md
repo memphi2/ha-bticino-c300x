@@ -30,7 +30,7 @@ applies to the Classe 100X as well.
 
 - the station reboots unexpectedly (the activation's own reboots are
   expected);
-- a door call, a call on a smartphone or a key on the station stops working;
+- a door call, a call in the manufacturer's app or a key on the station stops working;
 - setup fails.
 
 Do not repeat a failing installation, delete backups or restart the station's

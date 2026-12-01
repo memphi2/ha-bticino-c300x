@@ -67,7 +67,7 @@ Home Assistant creates no entities for these.
   10 % step.
 - **Configure > Video and audio > Camera quality** sets Low, the only
   stream. This is the stream for manual video, ring calls, fixed cameras
-  and the app. Start with **640x480 at 800 kbit/s and 12 fps**.
+  and the manufacturer's app. Start with **640x480 at 800 kbit/s and 12 fps**.
   The form lists the factory values separately from the active settings.
   **Saving changed quality settings restarts the station.**
 
@@ -94,8 +94,8 @@ the [activated display pages](3-display.md#activate-the-display-pages).
 **Door level** (Stock, +3, +6, +9, +12 dB) and **Fine adjustment (dB)**
 (-10 to +10) under **Configure > Video and audio > Live video and sound**
 set the door sound in the live view, in calls and in recordings. On the
-Classe 100X the agent adds both in software; calls on a smartphone are not
-affected.
+Classe 100X the agent adds both in software; calls in the manufacturer's app are
+not affected.
 
 ## Notifications
 

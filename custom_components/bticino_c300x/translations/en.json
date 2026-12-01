@@ -1885,6 +1885,9 @@
     "unit_video_unsupported": {
       "message": "The station cannot show on-demand video of this outdoor unit."
     },
+    "wifi_power_save_failed": {
+      "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
+    },
     "wifi_power_save_pending": {
       "message": "The {model} saved the Wi-Fi power save setting but could not apply it yet, because its Wi-Fi worker did not start. It applies the setting as soon as the worker runs."
     }

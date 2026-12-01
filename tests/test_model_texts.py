@@ -62,6 +62,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/sensor/wifi_signal/name",
     "entity/switch/wifi_power_save/name",
     "exceptions/wifi_power_save_pending/message",
+    "exceptions/wifi_power_save_failed/message",
     "config/error/setup_video_quality_changed",
     "config/error/setup_video_quality_failed",
     "config/step/user_video_quality/data/use_recommended_high",

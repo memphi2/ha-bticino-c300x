@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=cd41ef4719895bf9";
+} from "./c300x-translations.js?v=a2e5b1760b079865";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=cd41ef4719895bf9";
+} from "./c300x-entity-resolver.js?v=a2e5b1760b079865";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=cd41ef4719895bf9";
-import { C300XCardActions } from "./c300x-card-actions.js?v=cd41ef4719895bf9";
+} from "./c300x-card-editor.js?v=a2e5b1760b079865";
+import { C300XCardActions } from "./c300x-card-actions.js?v=a2e5b1760b079865";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=cd41ef4719895bf9";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=cd41ef4719895bf9";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=cd41ef4719895bf9";
+} from "./c300x-card-lifecycle.js?v=a2e5b1760b079865";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=a2e5b1760b079865";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=a2e5b1760b079865";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,19 +38,19 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=cd41ef4719895bf9";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=cd41ef4719895bf9";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cd41ef4719895bf9";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=cd41ef4719895bf9";
-import { C300XCardMedia } from "./c300x-card-media.js?v=cd41ef4719895bf9";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=cd41ef4719895bf9";
-import { mediaStamp } from "./c300x-media-translations.js?v=cd41ef4719895bf9";
+} from "./c300x-state-model.js?v=a2e5b1760b079865";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=a2e5b1760b079865";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=a2e5b1760b079865";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=a2e5b1760b079865";
+import { C300XCardMedia } from "./c300x-card-media.js?v=a2e5b1760b079865";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=a2e5b1760b079865";
+import { mediaStamp } from "./c300x-media-translations.js?v=a2e5b1760b079865";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=cd41ef4719895bf9";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=cd41ef4719895bf9";
-import { fixedPinIdentity, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=cd41ef4719895bf9";
-import { CameraObservations } from "./c300x-camera-observations.js?v=cd41ef4719895bf9";
-import { equipmentRoute } from "./c300x-equipment.js?v=cd41ef4719895bf9";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=a2e5b1760b079865";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=a2e5b1760b079865";
+import { fixedPinIdentity, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=a2e5b1760b079865";
+import { CameraObservations } from "./c300x-camera-observations.js?v=a2e5b1760b079865";
+import { equipmentRoute } from "./c300x-equipment.js?v=a2e5b1760b079865";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -1738,9 +1738,18 @@ if (!customElements.get(C300X_CARD_TAG)) {
   customElements.define(C300X_CARD_TAG, C300XDoorbellCallCard);
 }
 
-window.customCards = window.customCards || [];
-window.customCards = window.customCards.filter((card) => card.type !== C300X_CARD_TAG);
-window.customCards.push({
+// The Home Assistant card picker keeps the first window.customCards array:
+// change that array in place and never assign a new one.
+if (!Array.isArray(window.customCards)) {
+  window.customCards = [];
+}
+const c300xCustomCards = window.customCards;
+for (let index = c300xCustomCards.length - 1; index >= 0; index -= 1) {
+  if (c300xCustomCards[index]?.type === C300X_CARD_TAG) {
+    c300xCustomCards.splice(index, 1);
+  }
+}
+c300xCustomCards.push({
   type: C300X_CARD_TAG,
   name: "BTicino Doorbell Call Card",
   preview: false,

@@ -1,5 +1,5 @@
-import "./c300x-doorbell-call-card.js?v=cd41ef4719895bf9";
-import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=cd41ef4719895bf9";
+import "./c300x-doorbell-call-card.js?v=a2e5b1760b079865";
+import { c300xDocumentationUrlOfPage } from "./c300x-entity-resolver.js?v=a2e5b1760b079865";
 
 const C300X_CARD_TAG = "c300x-doorbell-call-card";
 const C300X_CARD_TYPE = `custom:${C300X_CARD_TAG}`;
@@ -62,9 +62,18 @@ function c300xMetadataEntitySuggestion(hass, entityId) {
   ];
 }
 
-window.customCards = window.customCards || [];
-window.customCards = window.customCards.filter((card) => card.type !== C300X_CARD_TAG);
-window.customCards.push({
+// The Home Assistant card picker keeps the first window.customCards array:
+// change that array in place and never assign a new one.
+if (!Array.isArray(window.customCards)) {
+  window.customCards = [];
+}
+const c300xCustomCards = window.customCards;
+for (let index = c300xCustomCards.length - 1; index >= 0; index -= 1) {
+  if (c300xCustomCards[index]?.type === C300X_CARD_TAG) {
+    c300xCustomCards.splice(index, 1);
+  }
+}
+c300xCustomCards.push({
   type: C300X_CARD_TAG,
   name: "BTicino Doorbell Call Card",
   preview: false,

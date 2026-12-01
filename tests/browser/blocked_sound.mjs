@@ -29,6 +29,8 @@ const UNIT_START = `(async () => {
   lab.withAudio = true;
   const resume = AudioContext.prototype.resume;
   AudioContext.prototype.resume = function () { resume.call(this).catch(() => {}); return Promise.resolve(); };
+  // A granted microphone lets Chrome play sound without a gesture; the view talks like the station's.
+  navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("Denied", "NotAllowedError"));
   const id = "camera.fixed_test";
   const hass = {...lab.hass,
     entities: {...lab.hass.entities, [id]: {device_id: "front-unit", platform: "bticino_c300x", translation_key: "unit_camera"}},

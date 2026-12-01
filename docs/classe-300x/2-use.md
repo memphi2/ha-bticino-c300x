@@ -83,15 +83,18 @@ the call with `bticino_c300x.hangup_call`
 
 ### Talking to the Door
 
-The card uses the browser's microphone when you answer, start a stream or
-start a Home Call. The microphone button mutes it.
+The card uses the browser's microphone when you answer, start a stream,
+start an outdoor unit's live view or start a Home Call. The microphone
+button mutes it. When a second card or browser shows the same entrance,
+only the view that started first talks; the others listen.
 
 - The browser must allow the microphone. That needs Home Assistant over
   HTTPS or Home Assistant Cloud. Over plain HTTP the card only listens.
 - A phone notification cannot open the microphone. Open the card and answer
   there.
 
-Talking in Home Assistant's own camera view is optional. It needs Home
+Talking in Home Assistant's own camera view, of the station or of an
+outdoor unit, is optional. It needs Home
 Assistant 2026.11 or newer, **Two-way audio** under **Settings > System >
 Labs**, HTTPS and the option **Talk through the Home Assistant camera view**.
 It never answers a call: answer in the card first.
@@ -162,8 +165,8 @@ a driveway CCTV camera (often called **TVCC**). The picture does not
 identify which door to unlock.
 
 For a configured standalone camera that supports a stream, open its
-named camera entity. Like a fixed entrance camera, it streams on demand
-with any sound the station sends for it, listen only. A CCTV camera usually
+named camera entity. It streams on demand with any sound the station sends
+for it, listen only: unlike an entrance, a camera has no speaker. A CCTV camera usually
 has no sound. It does not add a door button. No card configuration is required.
 
 To see the configured camera names, open **Developer tools > Actions**,

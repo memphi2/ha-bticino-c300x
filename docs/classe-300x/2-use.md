@@ -344,9 +344,10 @@ belongs to the outdoor unit the station named for that call, else to the
 station. The station takes every display image: with its switch off it
 takes none, whatever the unit's switch says, and a unit's display images
 also need the station's switch. A TVCC camera without a device of its own follows the station's
-switch. Off stops saving for that device and hides its saved images from
-the preview, the camera's still and the card's history; the files stay
-until they expire.
+switch. Off stops saving for that device and hides its saved images
+everywhere: the preview, the camera's still, the card's history and visitor
+list, and **Media > BTicino C300X/C100X Media**; the files stay until they
+expire.
 
 | Where you look | When a snapshot is saved |
 | --- | --- |

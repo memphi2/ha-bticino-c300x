@@ -621,7 +621,8 @@ or one of another unit. A TVCC or named camera shows only stills verified for
 that camera, never a station image. These are saved images, not live video.
 
 Turning a device's **Save images** off stops its new images and hides its
-saved ones in the station preview, the camera's still and the card's history.
+saved ones everywhere: the station preview, the camera's still, the card's
+history and visitor list, a direct image address and the media browser.
 Turning the station's switch off also ends a capture under way and hides the
 station display images of every unit.
 Clips and clip automations are not affected; existing images stay until they

@@ -68,15 +68,20 @@ def test_authorization_policies_and_disabled_entity(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
-def test_disabled_preview_keeps_history_accessible(tmp_path, monkeypatch):
+def test_a_switched_off_station_hides_its_images_by_name_too(tmp_path, monkeypatch):
     async def run():
         manager, _, view = setup(tmp_path, monkeypatch)
         item = await manager.save(jpeg(), "capture")
+        older = await manager.save(jpeg((32, 24)), "older")
         await manager.async_set_saving("station", False)
         request = Request(manager)
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", "latest")
-        assert (await view.get(request, "one", item.name)).status == 200
+        for name in (item.name, older.name):
+            with pytest.raises(web.HTTPNotFound):
+                await view.get(request, "one", name)
+        await manager.async_set_saving("station", True)
+        assert (await view.get(request, "one", older.name)).status == 200
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", "../private.jpg")
         manager.close()
@@ -159,7 +164,11 @@ def test_concurrent_named_latest_reads_use_cache_while_disk_is_locked(tmp_path, 
         async with manager.lock:
             responses = await asyncio.wait_for(asyncio.gather(*(
                 view.get(Request(manager), "one", item.name) for _ in range(10)
-            )), timeout=1)
+            ), return_exceptions=True), timeout=1)
+            if not enabled:
+                # Switched off: hidden by name as well.
+                assert all(isinstance(response, web.HTTPNotFound) for response in responses)
+                responses = []
             for response in responses:
                 assert response.status == 200
                 assert response.body == image
@@ -176,12 +185,10 @@ def test_concurrent_named_latest_reads_use_cache_while_disk_is_locked(tmp_path, 
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_named_cache_enforces_current_retention_at_exact_expiry(tmp_path, monkeypatch, enabled):
+def test_named_cache_enforces_current_retention_at_exact_expiry(tmp_path, monkeypatch):
     async def run():
         manager, _, view = setup(tmp_path, monkeypatch)
         item = await manager.save(jpeg(), "capture")
-        await manager.async_set_saving("station", enabled)
         manager.entry.options["snapshot_retention_days"] = 1
         disk_job = AsyncMock(side_effect=AssertionError("Expired cache must not touch disk"))
         monkeypatch.setattr(manager, "disk_job", disk_job)

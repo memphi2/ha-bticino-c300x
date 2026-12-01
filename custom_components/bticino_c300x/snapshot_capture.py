@@ -302,10 +302,10 @@ class SnapshotCapture:
         is not named yet may still name one.
         """
 
-        if not self.manager.saves(STATION):
+        if not self.manager.reads(STATION):
             return False
         unit = capture_unit(self.manager.entry, call)
-        return unit is None or self.manager.saves(unit_owner(unit))
+        return unit is None or self.manager.reads(unit_owner(unit))
 
     def _supported(self) -> bool:
         entry = self.manager.entry

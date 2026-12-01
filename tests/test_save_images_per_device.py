@@ -313,22 +313,55 @@ def test_history_requests_with_a_full_index_do_not_recompute_it(tmp_path, monkey
 
 
 @pytest.mark.parametrize("stored", [{}, {"unit:20": False}])
-def test_a_switch_turn_cancelled_before_its_write_is_undone(tmp_path, monkeypatch, stored):
+def test_a_switch_turn_cancelled_before_its_write_changes_nothing(tmp_path, monkeypatch, stored):
     async def run():
         manager, request, view = history(tmp_path, monkeypatch)
-        manager.devices, manager.stored_devices = dict(stored), dict(stored)
+        manager.devices = dict(stored)
         manager.settings = SimpleNamespace(async_save=AsyncMock())
+        # An image is being stored: the turn waits for the lock.
         await manager.lock.acquire()
         turning = asyncio.ensure_future(manager.async_set_saving("unit:20", not manager.saves("unit:20")))
         await asyncio.sleep(0)
-        assert manager.devices != stored
         turning.cancel()
         with pytest.raises(asyncio.CancelledError):
             await turning
         manager.lock.release()
-        # Nothing was written, and memory says what the store says.
         manager.settings.async_save.assert_not_awaited()
         assert manager.devices == stored
+        await manager.async_shutdown()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("cancel", ["later_turn", "writing_turn"])
+def test_overlapping_turns_of_one_switch_keep_memory_and_store_alike(tmp_path, monkeypatch, cancel):
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        stored = [{}]
+        writing, finish = asyncio.Event(), asyncio.Event()
+
+        async def write(data):
+            writing.set()
+            await finish.wait()
+            stored.append(data["devices"])
+
+        manager.settings = SimpleNamespace(async_save=write)
+        off = asyncio.ensure_future(manager.async_set_saving("unit:20", False))
+        await writing.wait()
+        on = asyncio.ensure_future(manager.async_set_saving("unit:20", True))
+        await asyncio.sleep(0)
+        # One of the two turns is cancelled while the first one's write is pending.
+        (on if cancel == "later_turn" else off).cancel()
+        await asyncio.sleep(0)
+        finish.set()
+        results = await asyncio.gather(off, on, return_exceptions=True)
+        assert isinstance(results[0 if cancel == "writing_turn" else 1], asyncio.CancelledError)
+        # A write that had begun completes; memory always says what the store says.
+        assert manager.devices == stored[-1]
+        assert stored[1] == {"unit:20": False}
+        assert len(stored) == (2 if cancel == "later_turn" else 3)
+        # No display read stays paused once the turns are over.
+        assert manager.pausing == {}
         await manager.async_shutdown()
 
     asyncio.run(run())

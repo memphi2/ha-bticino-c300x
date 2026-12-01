@@ -1884,6 +1884,9 @@
     },
     "unit_video_unsupported": {
       "message": "La station ne peut pas afficher de vidéo à la demande de ce poste extérieur."
+    },
+    "wifi_power_save_pending": {
+      "message": "Le {model} a enregistré le réglage d'économie d'énergie Wi-Fi mais n'a pas encore pu l'appliquer, car son processus Wi-Fi n'a pas démarré. Il l'applique dès que ce processus fonctionne."
     }
   },
   "issues": {

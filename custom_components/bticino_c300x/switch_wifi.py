@@ -9,6 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 from .api_errors import C300XAgentApiError
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
+from .exceptions import home_assistant_error
 
 
 class C300XWifiPowerSaveSwitch(C300XEntity, SwitchEntity):
@@ -50,6 +51,14 @@ class C300XWifiPowerSaveSwitch(C300XEntity, SwitchEntity):
         try:
             status = await self._entry.runtime_data.api.async_set_wifi_power_save(enabled)
         except C300XAgentApiError as err:
+            if (getattr(err, "http_status", None), getattr(err, "agent_state", None)) == (
+                503, "wifi_worker_unavailable",
+            ):
+                # Saved on the station; written once its Wi-Fi worker runs.
+                self._state_generation += 1
+                self._attr_is_on = enabled
+                self.async_write_ha_state()
+                raise home_assistant_error("wifi_power_save_pending", entry=self._entry) from err
             raise HomeAssistantError("Wi-Fi power save could not be changed on the station.") from err
         self._state_generation += 1
         self._apply(status)

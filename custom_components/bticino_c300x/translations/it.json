@@ -1884,6 +1884,9 @@
     },
     "unit_video_unsupported": {
       "message": "La stazione non può mostrare video su richiesta di questo posto esterno."
+    },
+    "wifi_power_save_pending": {
+      "message": "Il {model} ha salvato l'impostazione di risparmio energetico Wi-Fi ma non ha ancora potuto applicarla, perché il suo processo Wi-Fi non è partito. La applica non appena il processo è attivo."
     }
   },
   "issues": {

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
@@ -11,11 +12,17 @@ from typing import Any
 from homeassistant.helpers.storage import Store
 
 from ._api_calls import valid_unit_id
+from .capture_history import MAX_CAPTURES
 from .const import DOMAIN
 from .snapshot_identity import valid_snapshot
+from .snapshot_store import MAX_DEVICE_IMAGES
 from .visitor_journal_media import valid_clip
 
-MAX_SCOPED_RECORDS = 256
+# As many as the store keeps images and the history keeps recordings: a kept
+# file's association is never pushed out by newer ones (the store drops the
+# oldest images first, too).
+MAX_SCOPED = {"image": MAX_DEVICE_IMAGES, "video": MAX_CAPTURES}
+MAX_SCOPED_RECORDS = sum(MAX_SCOPED.values())
 _UNIT = re.compile(r"[0-9]+(?:_[0-9]+)*")
 _NAMED = re.compile(r"(?:tvcc|vde_camera)_([0-9]+(?:_[0-9]+)*)")
 _VISIT = re.compile(r"[0-9a-f]{32}")
@@ -98,14 +105,21 @@ class ScopedMediaIndex:
 
     async def add(
         self, kind: str, at: float, origin: MediaOrigin, identity: dict[str, Any], *,
-        is_current: Callable[[], bool] | None = None,
+        is_current: Callable[[], bool] | None = None, retention_days: int | None = None,
     ) -> None:
         fields = origin.fields()
         if fields is None or (record := _record({"kind": kind, "at": at, **fields, "identity": identity})) is None:
             raise ValueError("Invalid scoped media association")
         if any(item["kind"] == kind and item["identity"]["name"] == identity["name"] for item in self._records):
             raise ValueError("Cannot rebind an existing scoped artifact")
-        records = sorted([record, *self._records], key=lambda r: r["at"], reverse=True)[:MAX_SCOPED_RECORDS]
+        cutoff = time.time() - retention_days * 86400 if retention_days is not None else 0
+        kept = dict.fromkeys(MAX_SCOPED, 0)
+        records = []
+        for row in sorted([record, *self._records], key=lambda r: r["at"], reverse=True):
+            # Expired associations prove nothing any more.
+            if row["at"] > cutoff and kept[row["kind"]] < MAX_SCOPED[row["kind"]]:
+                kept[row["kind"]] += 1
+                records.append(row)
         if is_current is not None and not is_current():
             raise ValueError("Scoped media owner is no longer current")
         await self.store.async_save(records)

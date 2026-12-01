@@ -5513,6 +5513,7 @@ static void handle_doorbell_video_get(
         "\"call_active\":%s,"
         "\"clients\":%d,"
         "\"max_clients\":%d,"
+        "\"unit_view_clients\":%d,"
         "\"ring_preview_sharing\":%s,"
         "\"media_starting\":%s,"
         "\"audio_enabled\":%s,"
@@ -5584,6 +5585,7 @@ static void handle_doorbell_video_get(
         call_active ? "true" : "false",
         clients,
         max_clients,
+        video_status.unit_view_clients,
         max_clients > 1 ? "true" : "false",
         media_starting ? "true" : "false",
         stream_audio ? "true" : "false",

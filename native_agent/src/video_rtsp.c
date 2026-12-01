@@ -303,6 +303,7 @@ void c300x_video_set_ring_receiver_enabled(struct c300x_video *video, int enable
 int c300x_video_activate(struct c300x_video *video, int include_audio, const char *devaddr)
 {
     char unit[C300X_MEDIA_TARGET_LEN], where[C300X_MEDIA_DEVADDR_LEN];
+    int ended = 0;
 
     if (video == NULL || !video->enabled) {
         return 0;
@@ -322,23 +323,24 @@ int c300x_video_activate(struct c300x_video *video, int include_audio, const cha
     if (!c300x_media_unit_request(devaddr, video->config->video_sip_devaddr, unit, sizeof(unit))) return 0;
     if (c300x_media_unit_other(unit)) {
         c300x_media_session_stop(video);
+        ended = 1;
     }
     c300x_media_session_note_explicit_activate(video);
     if (!c300x_video_ensure_running(video)) {
         return 0;
     }
     if (c300x_media_session_keepalive(video, include_audio != 0)) {
-        return 1;
+        return 1 + ended;
     }
     if (c300x_media_session_resume_parked_rtsp(video, include_audio != 0)) {
-        return 1;
+        return 1 + ended;
     }
     pthread_mutex_lock(&video->mutex);
     video->stream_audio = include_audio != 0;
     video->last_error[0] = '\0';
     video->last_block_reason[0] = '\0';
     pthread_mutex_unlock(&video->mutex);
-    return 1;
+    return 1 + ended;
 }
 
 void c300x_video_stop(struct c300x_video *video)

@@ -15,7 +15,8 @@ void revoke_scoped_locked(media_bridge_t *b) {
     }
     for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
         rtsp_client_slot_t *s = &b->rtsp_clients[i];
-        if (s->active && s->source_bound && s->fd >= 0) {
+        /* With the view's own clients, those that joined it or the station path's view. */
+        if (s->active && (s->source_bound || s->unit_view || s->view_guest) && s->fd >= 0) {
             s->parked = true;
             shutdown(s->fd, SHUT_RDWR);
         }

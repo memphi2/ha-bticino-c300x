@@ -118,6 +118,13 @@ void c300x_media_unit_forget(void)
     pthread_mutex_unlock(&unit_mutex);
 }
 
+void c300x_media_unit_station(const char *fallback, char *out, size_t out_len)
+{
+    pthread_mutex_lock(&unit_mutex);
+    snprintf(out, out_len, "%s", pick(requested, fallback));
+    pthread_mutex_unlock(&unit_mutex);
+}
+
 int c300x_media_unit_other(const char *devaddr)
 {
     int other;

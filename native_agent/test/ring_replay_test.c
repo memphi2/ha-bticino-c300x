@@ -88,7 +88,7 @@ int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __re
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
-static atomic_int ring_video_port, local_high_port, local_high_detached, ondemand_audio_port;
+static atomic_int ring_video_port, local_high_port, local_high_detached, ondemand_audio_port, relay_video_port;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -107,6 +107,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
             atomic_store(&ring_video_port, bound_port(fd));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 26986)
             atomic_store(&ondemand_audio_port, bound_port(fd));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 10002)
+            atomic_store(&relay_video_port, bound_port(fd)); /* The station path's video relay. */
         return result;
     }
     return __real_bind(fd, address, length);
@@ -2627,6 +2629,133 @@ static void scoped_audio(void) {
     wait_byes(2);
 }
 
+/* Each client gets each packet once, numbered on from its own last one. */
+static void expect_audio_run(const int *fds, size_t count, unsigned char first, int packets) {
+    uint16_t seq[4];
+    uint32_t ts[4];
+    assert(count <= 4);
+    for (int p = 0; p < packets; ++p) {
+        send_audio((unsigned char)(first + p));
+        for (size_t i = 0; i < count; ++i) {
+            unsigned char frame[4 + 12 + 40];
+            assert(recv(fds[i], frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+            assert(frame[0] == '$' && frame[1] == 0 && frame[3] == 12 + 40 && (frame[5] & 0x7f) == 0);
+            assert(frame[16] == first + p && frame[sizeof(frame) - 1] == first + p);
+            uint16_t number = (uint16_t)(frame[6] << 8 | frame[7]);
+            uint32_t stamp = rtp_timestamp(frame + 4);
+            if (p) assert(number == (uint16_t)(seq[i] + 1) && stamp == ts[i] + 40);
+            seq[i] = number;
+            ts[i] = stamp;
+        }
+    }
+}
+
+/* SETUP audio on 0-1 and video on 4-5, PLAY, then a request that answers
+ * only after the slot counts as played. A client that joins a view has no
+ * backchannel: its SETUP is refused, the connection goes on. */
+static void join_play(int fd, const char *path, bool joins) {
+    char track[128];
+    assert(rtsp_request(fd, "DESCRIBE", path, "Accept: application/sdp\r\n") == 200);
+    assert(strstr(rtsp_response, "\r\nm=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"));
+    assert(strstr(rtsp_response, "\r\nm=video 0 RTP/AVP 96\r\n"));
+    assert(!strstr(rtsp_response, "sendonly") && !strstr(rtsp_response, "streamid=2"));
+    snprintf(track, sizeof(track), "%s/streamid=0", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    snprintf(track, sizeof(track), "%s/streamid=1", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    snprintf(track, sizeof(track), "%s/streamid=2", path);
+    if (joins) assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=6-7\r\n") == 461);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+}
+
+static void expect_view_other_unit(void) {
+    struct c300x_video_status s;
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", "/outdoor-units/21/video", "") == 453);
+    assert(strstr(rtsp_response, "\r\nX-C300X-Refusal: view_other_unit\r\n"));
+    close(fd);
+    status(&s);
+    assert(!strcmp(s.last_rtsp_reject_reason, "view_other_unit"));
+}
+
+static void expect_unit_clients(int unit, int all) {
+    struct c300x_video_status s;
+    status(&s);
+    assert(s.unit_view_clients == unit && s.clients == all);
+}
+
+/* A unit's fixed view runs; the station path of the same unit joins it:
+ * one INVITE, both get its video and their own continuous audio, and the
+ * station client ends with the view. Another unit is refused meanwhile. */
+static void scoped_join_fixed(void) {
+    const char *unit = "/outdoor-units/20/video";
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int owner = rtsp_open();
+    join_play(owner, unit, false);
+    expect_log("I20");
+    int station = rtsp_open();
+    join_play(station, "/doorbell", true);
+    assert(atomic_load(&ondemand_invites) == 1);
+    expect_unit_clients(1, 2);
+    int both[] = {owner, station};
+    expect_audio_run(both, 2, 0x60, 4);
+    send_video(atomic_load(&scoped_port), 98, 0x21);
+    expect_video(owner, 0x21);
+    expect_video(station, 0x21);
+    expect_view_other_unit();
+    close(owner);
+    wait_byes(1);
+    assert(recv(station, &byte, 1, 0) == 0);
+    close(station);
+    wait_clients(0);
+}
+
+/* The station path's view runs; the same unit's fixed path joins it and
+ * keeps it after the station client leaves. An explicit start of another
+ * unit ends it, and says so. */
+static void scoped_join_shared(void) {
+    const char *unit = "/outdoor-units/20/video";
+    const unsigned char idr[] = {0x65, 0x31};
+    char data[4096];
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int station = rtsp_open();
+    assert(rtsp_request(station, "DESCRIBE", "/doorbell", "Accept: application/sdp\r\n") == 200);
+    assert(strstr(rtsp_response, "streamid=2"));
+    assert(rtsp_request(station, "SETUP", "/doorbell/streamid=0", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(station, "SETUP", "/doorbell/streamid=1", "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n") == 200);
+    assert(rtsp_request(station, "PLAY", "/doorbell", "") == 200);
+    assert(rtsp_request(station, "GET_PARAMETER", "/doorbell", "") == 200);
+    wait_invites(1);
+    expect_log("I20");
+    int fixed = rtsp_open();
+    join_play(fixed, unit, true);
+    assert(atomic_load(&ondemand_invites) == 1);
+    expect_unit_clients(1, 2);
+    int both[] = {station, fixed};
+    expect_audio_run(both, 2, 0x60, 4);
+    send_rtp(atomic_load(&relay_video_port), 96, 1, idr, sizeof(idr), false, 'A');
+    expect_video(station, 0x31);
+    expect_video(fixed, 0x31);
+    expect_view_other_unit();
+    close(station);
+    wait_clients(1);
+    expect_audio_run(&fixed, 1, 0x70, 2);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{\"unit\":\"21\"}", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"view_taken_over\":true"));
+    wait_byes(1);
+    assert(recv(fixed, &byte, 1, 0) == 0);
+    close(fixed);
+    wait_clients(0);
+    c300x_video_stop(runtime->video);
+}
+
 static void scoped_snapshot(bool tvcc) {
     const char *stream = tvcc ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
     const char *other = "/api/v1/outdoor-units/20/video/snapshot";
@@ -2886,6 +3015,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
+    else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
+    else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
     else if (!strncmp(argv[1], "scoped_archive_", 15)) scoped_archive_evidence(argv[1]);
     else if (strcmp(argv[1], "scoped_snapshot_gate") == 0) scoped_snapshot(false);
     else if (strcmp(argv[1], "scoped_snapshot_tvcc") == 0) scoped_snapshot(true);

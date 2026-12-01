@@ -326,7 +326,7 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert "request_home_call_media_if_active" in rtsp_body
     assert "wait_for_ring_session_active(&g_bridge, 1500)" in rtsp_body
     assert "send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);" in rtsp_body
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
     assert "c300x_media_session_stop_in_progress(g_bridge.video)" in rtsp_body
     assert "c300x_media_session_guard_blocks_start(&g_bridge.ondemand_guard)" in rtsp_body
     assert rtsp_body.index("c300x_media_session_stop_in_progress") < rtsp_body.index(
@@ -360,9 +360,9 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     )
     assert rtsp_body.index(
         "if (recorder && !ring_session && !home_call_session)"
-    ) < rtsp_body.index("if (!ring_session && !home_call_session) {")
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
-    assert "media_started = !ring_session && !home_call_session" in rtsp_body
+    ) < rtsp_body.index("if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {")
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
+    assert "media_started = !ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED" in rtsp_body
 
 
 def test_native_agent_ring_receiver_follows_smartphone_forwarding_state() -> None:

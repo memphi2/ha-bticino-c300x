@@ -1,0 +1,30 @@
+#ifndef C300X_MEDIA_VIEW_JOIN_H
+#define C300X_MEDIA_VIEW_JOIN_H
+
+#include "media_bridge_state.h"
+
+/* The station has one on-demand view at a time. A second connection that
+ * needs the view it shows joins it; one that needs another source is
+ * refused, and only an explicit start through the API ends the view. */
+
+/* The view a new connection needs: a fixed unit or camera path's, else the
+ * station path's. False for a path that has none. Reads the station's files:
+ * call without the bridge lock. */
+bool c300x_view_for_path(const struct c300x_config *config, const char *bound, const char *uri,
+                         struct c300x_media_view *view);
+
+#define C300X_VIEW_JOIN_SHARED 1 /* A fixed path joins the station path's view. */
+#define C300X_VIEW_JOIN_FIXED 2  /* A station path joins a fixed path's view. */
+#define C300X_VIEW_OTHER (-1)    /* A view of another source runs. */
+int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view);
+
+/* A dialog dials view: what joins compare with until it stops. */
+void view_dialed(media_bridge_t *b, const char *dial, int tvcc);
+
+/* Unparked clients of a fixed path, in their own view or joined. */
+int view_unit_clients_locked(const media_bridge_t *b);
+
+/* The fixed view ends: the station clients that joined it end with it. */
+void view_guests_end_locked(media_bridge_t *b);
+
+#endif

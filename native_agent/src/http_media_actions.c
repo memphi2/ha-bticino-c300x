@@ -62,7 +62,8 @@ void c300x_http_doorbell_video_activate(
         c300x_http_send_json(client_fd, conflict ? 409 : 503, conflict ? "Conflict" : "Service Unavailable", body);
         return;
     }
-    snprintf(body, sizeof(body), "{\"ok\":true,\"audio\":%s}\n", audio ? "true" : "false");
+    snprintf(body, sizeof(body), "{\"ok\":true,\"audio\":%s%s}\n", audio ? "true" : "false",
+             done == 2 ? ",\"view_taken_over\":true" : "");
     c300x_http_send_json(client_fd, 200, "OK", body);
 }
 

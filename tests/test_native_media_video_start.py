@@ -14,7 +14,7 @@ BRIDGE_SOURCES = [
     "media_session_guard", "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711",
     "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "media_unit", "station_archive", "archive_xml",
     "media_default_route", "station_inventory", "station_inventory_schema",
-    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "scoped_snapshot",
+    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
     "media_local_high",
     "outdoor_units", "camera_catalog", "firmware_version",
 ]

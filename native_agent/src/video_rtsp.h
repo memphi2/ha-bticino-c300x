@@ -22,6 +22,7 @@ struct c300x_video_status {
     int call_active;
     int clients;
     int max_clients;
+    int unit_view_clients; /* Clients of a fixed unit or camera path among clients. */
     int media_starting;
     int stream_audio;
     int talkback_running;
@@ -88,6 +89,7 @@ void c300x_video_destroy(struct c300x_video *video);
 void c300x_video_set_ring_receiver_enabled(struct c300x_video *video, int enabled);
 /* devaddr: the outdoor unit to show (a=DEVADDR), NULL or "" for the
  * configured default unit; a view of another unit ends first. */
+/* 0 refused, 1 started or kept, 2 after ending another unit's view. */
 int c300x_video_activate(struct c300x_video *video, int include_audio, const char *devaddr);
 void c300x_video_stop(struct c300x_video *video);
 int c300x_video_doorbell_call_answer(struct c300x_video *video);

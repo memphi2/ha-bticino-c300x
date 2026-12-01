@@ -15,6 +15,11 @@ struct c300x_scoped_view {
 /* The namespace is reserved even for invalid or nonexistent sources. */
 const char *c300x_scoped_path(const char *uri);
 int c300x_scoped_resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial);
+/* Listen only: the dialog's door audio and its video, no backchannel track. */
+#define C300X_SCOPED_SDP \
+    "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=Outdoor video\r\nc=IN IP4 0.0.0.0\r\nt=0 0\r\n" \
+    "m=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n" \
+    "m=video 0 RTP/AVP 96\r\na=rtpmap:96 H264/90000\r\na=fmtp:96 packetization-mode=1\r\na=control:streamid=1\r\n"
 #define C300X_SCOPED_SDES "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:"
 int c300x_scoped_invite_reply(const char *response, const char *call_id);
 int c300x_scoped_answer(const char *response);

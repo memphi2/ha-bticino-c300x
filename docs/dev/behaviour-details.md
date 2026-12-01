@@ -608,7 +608,9 @@ media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at m
 **1,000 images or 128 MiB per device**, oldest removed first. The idle station
 camera and card use the latest station preview. A station image of a ring
 or view counts for the outdoor unit the station named for that call by its
-caller or view frame; without a named unit it stays the station's. An outdoor
+caller or view frame, while that call is still the station's current ring or
+view when the image is stored; a switch to another view or camera during the
+capture, or an unnamed unit, leaves it the station's. An outdoor
 unit's camera shows the newest of its own verified stills and the station
 images attributed to it, by capture time; never an unattributed station image
 or one of another unit. A TVCC or named camera shows only stills verified for

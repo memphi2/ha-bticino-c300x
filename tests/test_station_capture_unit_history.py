@@ -210,3 +210,51 @@ def test_without_the_station_switch_the_station_takes_no_display_image(tmp_path,
         manager.close()
 
     asyncio.run(run())
+
+
+def send(manager, registry, key, call_id, unit, data, seq):
+    if key.startswith("call_"):
+        registry.apply_event(key, {"call_id": call_id, "unit": unit, **data})
+    manager.capture._event(SimpleNamespace(data={
+        "entry_id": "one", "event_type": key, "event_at": seq, "source_event_id": f"native-v-{seq}",
+        "call_id": call_id, "unit": unit, "data": data,
+    }))
+
+
+@pytest.mark.parametrize("switch", ["unit_view", "unit_view_frame_late", "camera_view", "same_view"])
+def test_a_view_switch_during_the_capture_drops_the_units_attribution(tmp_path, monkeypatch, switch):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = asyncio.Event()
+
+        async def held(*size):
+            await gate.wait()
+            return bmp(), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = held
+        first, second = "0badc0de-2", "0badc0de-3"
+        send(manager, registry, "call_view_started", first, "20", {}, "1")
+        send(manager, registry, "doorbell_view_requested", first, "20", {"raw": "*8*1#5#4#20*11##"}, "2")
+        await asyncio.sleep(0)
+        if switch.startswith("unit_view"):
+            # The station shows unit 21 now: the agent ends view A and opens view B.
+            registry.apply_event("call_ended", {"call_id": first, "reason": "superseded"})
+            send(manager, registry, "call_view_started", second, "21", {}, "3")
+            if switch == "unit_view":
+                send(manager, registry, "doorbell_view_requested", second, "21", {"raw": "*8*1#5#4#21*11##"}, "4")
+        elif switch == "camera_view":
+            # A TVCC view opens no call; the agent names the still-live view A.
+            send(manager, registry, "doorbell_view_requested", first, "20", {"raw": "*8*1#5#4#21#2*11##"}, "3")
+        else:
+            send(manager, registry, "doorbell_view_requested", first, "20", {"raw": "*8*1#5#4#20*11##"}, "3")
+        gate.set()
+        if switch == "unit_view_frame_late":
+            await asyncio.sleep(0.05)
+            send(manager, registry, "doorbell_view_requested", second, "21", {"raw": "*8*1#5#4#21*11##"}, "4")
+        await drain(manager)
+        assert len(await listing(view, request)) == 1
+        assert await listing(view, request, unit_id="21") == []
+        assert len(await listing(view, request, unit_id="20")) == (1 if switch == "same_view" else 0)
+        manager.close()
+
+    asyncio.run(run())

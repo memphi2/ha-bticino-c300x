@@ -31,6 +31,8 @@ MAX_FRAMEBUFFER_PIXELS = 800 * 480
 MAX_FRAMEBUFFER_BYTES = 54 + MAX_FRAMEBUFFER_PIXELS * 3
 CAPTURE_TIMEOUT = 12
 RETRY_DELAY = 1
+# The agent reads the display at most once per 2 s, counted from a read's start.
+READ_INTERVAL = 2.1
 MAX_ATTEMPTS = 3
 
 
@@ -109,6 +111,9 @@ class SnapshotCapture:
         # Why the last visitor image could not be taken; None after a success.
         self.last_failure: str | None = None
         self.warned: set[str] = set()
+        # Set while the capture waits out its delay; a door unlock ends the wait.
+        self.hurry: asyncio.Event | None = None
+        self.read_at: float | None = None
 
     def start(self) -> None:
         """Subscribe only after persisted settings and preview have loaded."""
@@ -151,6 +156,9 @@ class SnapshotCapture:
             self._request(visitor, _bound(event.data, ring_press_seq(event.data)))
         elif key == "doorbell_view_requested":
             self._request(call=_bound(event.data, None))
+        elif key == "door_unlock_started" and self.hurry is not None:
+            # The visitor is let in: take the pending image now, not after the delay.
+            self.hurry.set()
 
     @callback
     def capture_requested(self, session_key: str) -> None:
@@ -199,6 +207,25 @@ class SnapshotCapture:
         if pending is not None and self._current(pending[0]):
             self._launch(*pending)
 
+    async def _settle(self, delay: float) -> None:
+        """Wait the delay after a usable frame, or until a door unlock during it.
+
+        Pulled forward, the image is still this cycle's one image; only the
+        agent's read interval since the last display read is kept.
+        """
+
+        hurry = self.hurry = asyncio.Event()
+        waits = (asyncio.ensure_future(asyncio.sleep(delay)), asyncio.ensure_future(hurry.wait()))
+        try:
+            await asyncio.wait(waits, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for wait in waits:
+                wait.cancel()
+            if self.hurry is hurry:
+                self.hurry = None
+        if hurry.is_set() and not waits[0].done() and self.read_at is not None:
+            await asyncio.sleep(max(0.0, self.read_at + READ_INTERVAL - asyncio.get_running_loop().time()))
+
     def cancel(self) -> None:
         self.generation += 1
         self.identity = None
@@ -245,6 +272,7 @@ class SnapshotCapture:
             if not self._current(generation):
                 return None
             try:
+                self.read_at = asyncio.get_running_loop().time()
                 frame = await self.manager.entry.runtime_data.api.async_doorbell_snapshot(*size)
                 if probe and self._current(generation) and not limit.expired():
                     await self.manager.disk_job(framebuffer_jpeg, *frame)
@@ -277,7 +305,9 @@ class SnapshotCapture:
                 )
 
                 try:
-                    image = await async_ring_snapshot(self.manager, options, lambda: self._current(generation))
+                    image = await async_ring_snapshot(
+                        self.manager, options, lambda: self._current(generation), self._settle,
+                    )
                 except RingSnapshotChanged:
                     return
                 if not self._current(generation):
@@ -290,7 +320,7 @@ class SnapshotCapture:
                 if not self._current(generation):
                     return
             if image is None:
-                await asyncio.sleep(options.delay_seconds)
+                await self._settle(options.delay_seconds)
             # The configurable settling delay is separate from the bounded
             # acquisition budget: retries, conversion and the wait for the store.
             async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, cast
 
 from homeassistant.util import dt as dt_util
@@ -27,6 +27,7 @@ class RingSnapshotChanged(Exception):
 
 async def async_ring_snapshot(
     manager: StreamSnapshots, options: SnapshotOptions, current: Callable[[], bool],
+    settle: Callable[[float], Awaitable[None]] = asyncio.sleep,
 ) -> bytes | None:
     """Begin the configured delay after a decodable frame from this dialog."""
     read = manager.entry.runtime_data.api.async_ring_high_snapshot
@@ -54,7 +55,7 @@ async def async_ring_snapshot(
                     await asyncio.sleep(RETRY_DELAY)
             else:
                 return None
-        await asyncio.sleep(options.delay_seconds)
+        await settle(options.delay_seconds)
         if not current():
             return None
         async with asyncio.timeout(CAPTURE_TIMEOUT):

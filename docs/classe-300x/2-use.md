@@ -351,8 +351,10 @@ until they expire.
 | **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With High enabled for rings, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
 | **Camera** on an outdoor unit, or a TVCC camera | Opening the camera can save a preview from the same feed as its live view. A ring alone does not open this feed; the station's image of a ring or view is also listed for the outdoor unit the station named for that call. |
 
-The configured delay starts when the first decodable frame is ready. A short
-call or an audio-only entrance may leave no image. Outdoor stills keep
+The configured delay starts when the first decodable frame is ready. A door
+unlock during the delay takes the station's image at once instead of after
+the delay; it is still the one image of that ring or view. A short call or an
+audio-only entrance may leave no image. Outdoor stills keep
 the aspect ratio of the selected feed. If you need the picture tied to a
 specific entrance, keep outdoor video on Low.
 

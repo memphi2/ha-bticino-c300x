@@ -764,3 +764,44 @@ def test_a_view_that_closes_during_a_ring_keeps_the_rings_image(tmp_path, monkey
         manager.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("when", ["during_delay", "after_image", "no_cycle"])
+def test_a_door_unlock_takes_the_pending_image_at_once(tmp_path, monkeypatch, when):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "READ_INTERVAL", 0.05, raising=False)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        loop = asyncio.get_running_loop()
+        reads = []
+        api.side_effect = lambda *size: reads.append((size, loop.time())) or (bmp(size), "image/bmp")
+        if when != "no_cycle":
+            event(manager, "doorbell_pressed")
+            for _ in range(50):
+                if reads:
+                    break
+                await asyncio.sleep(0.01)
+            # The usable frame is there; the 30 s delay runs.
+            await asyncio.sleep(0.02)
+            assert [size for size, _ in reads] == [(64, 64)]
+        if when == "after_image":
+            event(manager, "door_unlock_started", stamp="first unlock")
+            await asyncio.wait_for(drain(manager), 2)
+            reads.clear()
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        if when == "during_delay":
+            # The one image of this ring, read at the unlock, not 30 s later.
+            await asyncio.wait_for(drain(manager), 2)
+            assert [size for size, _ in reads] == [(64, 64), (688, 480)]
+            assert reads[1][1] - unlocked < 1
+            assert reads[1][1] - reads[0][1] >= 0.05
+            assert manager.latest is not None
+            assert len(list(manager.store.root.glob("*.jpg"))) == 1
+        else:
+            await asyncio.sleep(0.1)
+            # No image of its own: nothing pending, nothing taken.
+            assert reads == [] and manager.capture.task is None
+        manager.close()
+
+    asyncio.run(run())

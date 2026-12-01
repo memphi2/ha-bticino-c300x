@@ -3,7 +3,8 @@
 The station, every outdoor unit and every TVCC/VDE camera on its own
 accessory device have their own switch. A TVCC/VDE camera without an
 accessory device sits on the station's device and follows its switch.
-A station image follows the unit it was attributed to, else the station.
+A station display image is taken by the station: it needs the station's
+switch, and also the switch of the unit it was attributed to.
 """
 
 from __future__ import annotations
@@ -57,10 +58,22 @@ def scope_owner(entry: Any, key: str, value: str) -> str:
     return unit_owner(value) if key == "unit_id" else source_owner(entry, value)
 
 
-def image_owners(entry: Any, records: Iterable[Mapping[str, Any]]) -> dict[str, str]:
-    """Image file name to owner, from the scoped index; other images are the station's."""
+def station_image_owners(unit_id: str | None) -> tuple[str, ...]:
+    """The switches a station display image needs: the station's, and its unit's."""
 
-    owners: dict[str, str] = {}
+    return (STATION,) if unit_id is None else (STATION, unit_owner(unit_id))
+
+
+def image_owners(entry: Any, records: Iterable[Mapping[str, Any]]) -> dict[str, tuple[str, ...]]:
+    """Image file name to the switches it needs, from the scoped index.
+
+    An image without an association is a station display image of no unit:
+    ``(STATION,)``.
+    """
+
+    from .snapshot_store import _FILE_NAME
+
+    owners: dict[str, tuple[str, ...]] = {}
     for record in records:
         identity = record.get("identity")
         name = identity.get("name") if isinstance(identity, Mapping) else None
@@ -68,6 +81,11 @@ def image_owners(entry: Any, records: Iterable[Mapping[str, Any]]) -> dict[str, 
             continue
         key = "unit_id" if "unit_id" in record else "source_id"
         value = record.get(key)
-        if isinstance(value, str):
-            owners.setdefault(name, scope_owner(entry, key, value))
+        if not isinstance(value, str):
+            continue
+        match = _FILE_NAME.fullmatch(name)
+        if key == "unit_id" and match is not None and not match["scoped"]:
+            owners.setdefault(name, station_image_owners(value))
+        else:
+            owners.setdefault(name, (scope_owner(entry, key, value),))
     return owners

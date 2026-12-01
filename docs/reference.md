@@ -170,7 +170,7 @@ Outdoor unit entities:
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
-| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views. Off also hides the ones already saved; the files stay until they expire. | Experimental |
+| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views (these also need the station's switch). Off also hides the ones already saved; the files stay until they expire. | Experimental |
 
 Entities on configured equipment:
 
@@ -202,7 +202,7 @@ Station entities:
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
 | Answering machine | switch | | No |
-| Save images | switch | Configuration. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved. Attribute `last_failure`. | In test |
+| Save images | switch | Configuration. The station takes every display image: off, it takes none, also for a ring of an outdoor unit whose switch is on. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved, the units' display images included. Attribute `last_failure`. | In test |
 | Home Assistant media user | switch | Station access for video and calls. | In test |
 | SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | In test |
 | Display patch | switch | Display pages on or off. | No |

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from .config_snapshots import snapshot_options
 from .media_history_scoped import Scope, scoped_proofs
-from .media_owner import scope_owner
+from .media_owner import STATION, image_owners, scope_owner
 from .snapshot_identity import read_snapshot
 from .snapshots import StreamSnapshots, get_snapshots
 
@@ -21,8 +21,12 @@ _MAX_READS = 4
 
 def _candidates(manager: StreamSnapshots, scope: Scope, days: int) -> list[dict[str, Any]]:
     cutoff = time.time() - days * 86400
-    proofs = scoped_proofs(manager.scoped_index.records(), scope)
-    rows = [row for row in proofs.values() if row["kind"] == "image" and row["at"] > cutoff]
+    records = manager.scoped_index.records()
+    proofs = scoped_proofs(records, scope)
+    # A station display image of this unit also needs the station's switch.
+    owners = image_owners(manager.entry, records)
+    rows = [row for row in proofs.values() if row["kind"] == "image" and row["at"] > cutoff
+            and manager.shows(owners.get(row["identity"]["name"], (STATION,)))]
     return sorted(rows, key=lambda row: row["at"], reverse=True)[:_MAX_READS]
 
 

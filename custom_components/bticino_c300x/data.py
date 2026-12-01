@@ -309,6 +309,11 @@ class C300XRuntimeDiagnostics:
     agent_diagnostics_updated_at: datetime | None = None
     agent_diagnostics_updated_by: str | None = None
     agent_diagnostics_change_reason: str | None = None
+    # When Home Assistant saw the station leave idle; a snapshot read since
+    # then speaks for the call the station still reports.
+    station_call_since: datetime | None = None
+    agent_diagnostics_refresh_revision: int = 0
+    agent_diagnostics_refresh_scheduled: bool = False
     # Agent process restarts are not proof of a device reboot.
     agent_restart_count: int = 0
     agent_uptime_seconds: int | None = None

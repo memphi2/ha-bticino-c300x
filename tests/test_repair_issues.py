@@ -1863,3 +1863,72 @@ def test_unprovisioned_forwarding_is_not_offered_as_a_fixable_repair() -> None:
     async_sync_entry_repair_issues(FakeHass(), entry)
 
     assert CREATED_ISSUES == {}
+
+
+@pytest.mark.parametrize("media_user_missing", [False, True])
+def test_no_local_https_address_raises_only_the_address_issue(media_user_missing: bool) -> None:
+    """A fresh start without a local https address fails the callback check.
+
+    All syncs run. Against the same station with a delivering callback, the
+    only added issue is callback_address_unavailable: no unsupported callback
+    issue with unknown placeholders, no media setup issue, and the media user
+    issue is not hidden by it.
+    """
+
+    def created_issues(no_local_address: bool) -> set[str]:
+        CREATED_ISSUES.clear()
+        state = C300XConnectionState()
+        if no_local_address:
+            state.mark_event_subscription_failure(
+                datetime.now(UTC), "NoLocalCallbackAddressError: no local address"
+            )
+            state.event_subscription_no_local_address = True
+        else:
+            state.mark_event_subscription_success(
+                "sub", 1, "http://198.51.100.5:8123/api/webhook/x", datetime.now(UTC)
+            )
+        state.mark_connected()
+        entry = FakeEntry(
+            data={CONF_VIDEO_ENABLED: True},
+            runtime_data=FakeRuntimeData(
+                connection_state=state,
+                capabilities={
+                    "doorbell_video": {"supported": True},
+                    "doorbell_call": {"supported": True},
+                    "maintenance": {
+                        "supported": True,
+                        "firewall_apply": True,
+                        "device_user_ensure": True,
+                    },
+                },
+                device_user_status={
+                    "homeassistant_user_present": not media_user_missing,
+                    "media_identity_available": True,
+                    "routes_consistent": True,
+                },
+                self_test_status={
+                    "ok": not media_user_missing,
+                    "checks": {
+                        "capabilities": {"ok": True},
+                        "firewall": {"ok": True},
+                        "rtsp": {"ok": True},
+                        "talkback_rtp": {"ok": True},
+                        "homeassistant_user": {"ok": not media_user_missing},
+                        "device_routing": {"ok": True},
+                        "startup": {"ok": True},
+                    },
+                },
+            ),
+        )
+        async_sync_entry_repair_issues(FakeHass(), entry)
+        if no_local_address:
+            assert "callback_url" in repair_issues.media_readiness(entry)["failed_checks"]
+        return {
+            issue_type
+            for issue_type in repair_issues.ALL_REPAIR_ISSUES
+            if repair_issue_id(issue_type, entry.entry_id) in CREATED_ISSUES
+        }
+
+    baseline = created_issues(False)
+    assert (DEVICE_USER_REQUIRED_ISSUE in baseline) is media_user_missing
+    assert created_issues(True) == baseline | {repair_issues.CALLBACK_ADDRESS_UNAVAILABLE_ISSUE}

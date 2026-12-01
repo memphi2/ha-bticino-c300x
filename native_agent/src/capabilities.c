@@ -53,7 +53,7 @@ int c300x_capabilities_json(
     c300x_json_string(context->board ? context->board : "", board, sizeof(board));
     c300x_json_string(context->article ? context->article : "", article, sizeof(article));
     c300x_json_escape_string(context->device_firmware, device_firmware, sizeof(device_firmware));
-    c300x_json_escape_string(config->stair_light_default_address, stair_address, sizeof(stair_address));
+    c300x_json_escape_string(context->stair_light_address, stair_address, sizeof(stair_address));
     c300x_json_escape_string(config->lock_id, lock_id, sizeof(lock_id));
     c300x_json_escape_string(config->lock_name, lock_name, sizeof(lock_name));
     c300x_json_string(context->bundle_hash, bundle_hash_json, sizeof(bundle_hash_json));

@@ -234,7 +234,7 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
                 "The installed C300X device agent does not support device-user setup"
             ) from err
         except C300XUnsupportedActiveRouteError as err:
-            raise home_assistant_error("unsupported_active_route", entry=self._entry) from err
+            raise home_assistant_error(err.refusal, entry=self._entry) from err
         except C300XAgentApiError as err:
             raise HomeAssistantError("C300X Home Assistant media user failed") from err
         await self._store_status(status)

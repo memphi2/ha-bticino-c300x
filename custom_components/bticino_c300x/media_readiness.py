@@ -18,7 +18,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .forwarding import forwarding_state_from_value
 from .media_setup import (
     ACTIVE_ROUTE_CHECK,
-    FOREIGN_ROUTE_SELF_TEST_REASONS,
+    ACTIVE_ROUTE_SELF_TEST_REASONS,
     media_readiness_action,
     self_test_failure_is_optional_ipv6_only,
 )
@@ -71,7 +71,7 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
             reason = self_test_check_reason(checks, name)
             if self_test_failure_is_optional_ipv6_only(name, reason, checks):
                 warnings.append(f"{name}:optional_ipv6")
-            elif reason in FOREIGN_ROUTE_SELF_TEST_REASONS:
+            elif reason in ACTIVE_ROUTE_SELF_TEST_REASONS:
                 # One cause, not a media-user problem a repair could fix.
                 if ACTIVE_ROUTE_CHECK not in failed:
                     failed.append(ACTIVE_ROUTE_CHECK)

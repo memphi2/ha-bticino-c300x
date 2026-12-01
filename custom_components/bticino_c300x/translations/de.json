@@ -1761,8 +1761,11 @@
     "ssh_managed_externally": {
       "message": "SSH auf der Station wird von einem anderen Werkzeug betrieben ({manager}). Schalte es mit diesem Werkzeug ein oder aus."
     },
+    "foreign_active_route": {
+      "message": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
+    },
     "unsupported_active_route": {
-      "message": "Das Anruf-Routing der Station wurde von einem anderen Werkzeug geändert, zum Beispiel von BTicino Companion. Es wurde nichts geschrieben. Home Assistant ändert es nicht. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration erneut hinzu und installiere den nativen Agent, dann richtet Home Assistant den Media-User ein."
+      "message": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
     },
     "gui_function_patch_required": {
       "message": "Diese Aktion benötigt den {model}-Display-Patch. Aktiviere und wende den Display-Patch zuerst in den Integrationsoptionen an."
@@ -2000,16 +2003,21 @@
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
           "device_not_registered": "Die {model} wurde noch nicht in der App angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben.",
-          "unsupported_active_route": "Das Anruf-Routing der Station wurde von einem anderen Werkzeug geändert, zum Beispiel von BTicino Companion. Es wurde nichts geschrieben. Home Assistant ändert es nicht. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration erneut hinzu und installiere den nativen Agent, dann richtet Home Assistant den Media-User ein."
+          "foreign_active_route": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein.",
+          "unsupported_active_route": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
         }
       }
     },
+    "foreign_active_route": {
+      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
+      "description": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Home Assistant ändert sie nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Klingelrufe werden nicht an Home Assistant geleitet. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
+    },
     "unsupported_active_route": {
-      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug geändert",
-      "description": "Das Anruf-Routing der Station wurde von einem anderen Werkzeug geändert, zum Beispiel von BTicino Companion. Home Assistant ändert es nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Video und Anrufe über Home Assistant funktionieren nicht. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
+      "title": "{model}-Anruf-Routing kann nicht gelesen werden",
+      "description": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Home Assistant ändert nichts auf der Station. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Klingelrufe werden nicht an Home Assistant geleitet. Dieses Problem verschwindet von selbst, sobald der Agent wieder ein Original-Anruf-Routing liest. Bleibt es bestehen, melde es mit der Agent-Diagnose."
     },
     "media_setup_repair_required": {
       "title": "{model} Medien-Setup: Prüfung fehlgeschlagen ({failed_checks})",
@@ -2022,7 +2030,8 @@
         },
         "error": {
           "media_setup_repair_failed": "Die Medien-Setup-Reparatur ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
-          "unsupported_active_route": "Das Anruf-Routing der Station wurde von einem anderen Werkzeug geändert, zum Beispiel von BTicino Companion. Es wurde nichts geschrieben. Home Assistant ändert es nicht. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration erneut hinzu und installiere den nativen Agent, dann richtet Home Assistant den Media-User ein."
+          "foreign_active_route": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein.",
+          "unsupported_active_route": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."

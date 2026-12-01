@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from custom_components.bticino_c300x.device_user import (
     device_user_bootstrap_needed,
     device_user_bootstrap_satisfied,
     device_user_ready,
     device_user_repair_reason,
+    device_user_route_refusal,
     homeassistant_account_label,
     media_user_attribute,
     media_user_attributes,
@@ -99,8 +102,9 @@ def test_device_user_status_helpers_keep_single_truth() -> None:
     assert device_user_repair_reason(unavailable) is None
 
 
-def test_a_foreign_active_route_is_neither_bootstrapped_nor_offered_as_repair() -> None:
-    """The agent refuses a route.conf another tool owns: nothing to write or repair."""
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_a_foreign_active_route_is_neither_bootstrapped_nor_offered_as_repair(refusal: str) -> None:
+    """The agent refuses a route.conf it does not own: nothing to write or repair."""
 
     status = {
         "available": True,
@@ -109,9 +113,10 @@ def test_a_foreign_active_route_is_neither_bootstrapped_nor_offered_as_repair() 
         "homeassistant_user_present": False,
         "media_identity_available": False,
         "routes_consistent": False,
-        "error": "unsupported_active_route",
+        "error": refusal,
     }
 
+    assert device_user_route_refusal(status) == refusal
     assert device_user_bootstrap_needed(status) is False
     assert device_user_repair_reason(status) is None
     assert device_user_ready(status) is False

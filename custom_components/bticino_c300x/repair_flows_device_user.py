@@ -66,12 +66,12 @@ class DeviceUserRepairFlow(RepairsFlow):
                 step_id="confirm",
                 errors={"base": "device_not_registered"},
             )
-        except C300XUnsupportedActiveRouteError:
-            # Another tool owns the route; the agent writes nothing, so a
-            # retry or the maintenance access cannot change the outcome.
+        except C300XUnsupportedActiveRouteError as err:
+            # The agent refuses the route and writes nothing, so a retry or
+            # the maintenance access cannot change the outcome.
             return self.async_show_form(
                 step_id="confirm",
-                errors={"base": "unsupported_active_route"},
+                errors={"base": err.refusal},
             )
         except C300XAgentApiError:
             return self.async_show_form(

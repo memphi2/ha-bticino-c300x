@@ -13,7 +13,8 @@ applies to the Classe 100X as well.
 | Message | Meaning | Do this |
 | --- | --- | --- |
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
-| Repairs: **C100X call routing was changed by another tool** (`unsupported_active_route`) | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up until a reflash of the station's firmware brings back the stock call routing. A reflash also removes the agent; SSH root access on the station is needed again to install it. Afterwards add the integration again and tick **Install native agent on the C100X**; the existing entry takes over the new agent, and Home Assistant then sets up the media user. |
+| Repairs: **C100X call routing was replaced by another tool** (`foreign_active_route`) | Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Ring calls are not routed to Home Assistant. | Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and tick **Install native agent on the C100X**; the existing entry takes over the new agent, and Home Assistant then sets up the media user. |
+| Repairs: **C100X call routing cannot be read** (`unsupported_active_route`) | The agent cannot read the station's call routing or finds one it does not know. Nothing was written. Ring calls are not routed to Home Assistant. | If it stays, report it with the agent diagnostics. |
 
 ## Display Pages
 

@@ -301,13 +301,17 @@ int c300x_self_test_json(
             user_reason = "device_user_status_unavailable";
             device_routing_reason = "not_checked_device_user_status_unavailable";
         } else if (!user_status.supported) {
-            /* Another tool owns route.conf (BTicino Companion, for example).
-             * Ensure refuses to write then, so pointing at the media-user setup
-             * would send the user to a repair that cannot work. */
+            /* Ensure refuses a route.conf it does not own, so pointing at the
+             * media-user setup would send the user to a repair that cannot
+             * work. A regular file is another tool's (BTicino Companion, for
+             * example): foreign_active_route; a route that cannot be read or
+             * links elsewhere stays unsupported_active_route. */
+            int foreign = strcmp(user_status.error, "foreign_active_route") == 0;
             user_ok = 0;
             device_routing_ok = 0;
-            user_reason = "unsupported_active_route";
-            device_routing_reason = "not_checked_unsupported_active_route";
+            user_reason = foreign ? "foreign_active_route" : "unsupported_active_route";
+            device_routing_reason = foreign
+                ? "not_checked_foreign_active_route" : "not_checked_unsupported_active_route";
         } else if (!user_status.domain_present) {
             /* media_identity_available is domain AND user, so testing it first
              * made "homeassistant_user_missing" unreachable and reported every

@@ -223,10 +223,10 @@ class MediaSetupRepairFlow(RepairsFlow):
             )
         try:
             repaired = await _async_repair_media_setup(self.hass, entry)
-        except C300XUnsupportedActiveRouteError:
+        except C300XUnsupportedActiveRouteError as err:
             return self.async_show_form(
                 step_id="confirm",
-                errors={"base": "unsupported_active_route"},
+                errors={"base": err.refusal},
                 description_placeholders=placeholders,
             )
         except C300XAgentApiError:

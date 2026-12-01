@@ -3292,29 +3292,26 @@ def test_device_user_repair_asks_to_add_an_unregistered_device_in_the_app(
     assert deleted == []
 
 
-# The answer http_device_user.c gives when route.conf belongs to another tool.
-_FOREIGN_ROUTE_REFUSAL = (
-    '{"ok":false,"error":"device_user_update_failed","detail":"unsupported_active_route"}\n'
-)
-
-
-def _refuse_foreign_route() -> None:
+def _refuse_foreign_route(refusal: str) -> None:
     from custom_components.bticino_c300x.api import C300XAgentApi
 
+    # The answer http_device_user.c gives when it refuses route.conf.
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}\n'
     api = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
     api._raise_for_agent_status(
-        500, _FOREIGN_ROUTE_REFUSAL, "/api/v1/maintenance/device-user/actions/ensure-homeassistant"
+        500, body, "/api/v1/maintenance/device-user/actions/ensure-homeassistant"
     )
 
 
-def test_device_user_repair_names_a_foreign_active_route(monkeypatch) -> None:
-    """No maintenance access or retry helps when another tool owns route.conf."""
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_device_user_repair_names_a_foreign_active_route(monkeypatch, refusal) -> None:
+    """No maintenance access or retry helps when the agent refuses route.conf."""
 
     import custom_components.bticino_c300x.repair_flows_device_user as device_user_flow
 
     class ForeignRouteApi(FakePatchApi):
         async def async_ensure_homeassistant_user(self, *, account_label: str) -> dict[str, Any]:
-            _refuse_foreign_route()
+            _refuse_foreign_route(refusal)
             raise AssertionError("refusal not raised")
 
     entry = FakeEntry(runtime_data=FakeRuntimeData(ForeignRouteApi()))
@@ -3327,18 +3324,19 @@ def test_device_user_repair_names_a_foreign_active_route(monkeypatch) -> None:
 
     result = asyncio.run(flow.async_step_confirm({}))
 
-    assert result["errors"] == {"base": "unsupported_active_route"}
+    assert result["errors"] == {"base": refusal}
     assert deleted == []
     strings = json.loads(
         (Path(__file__).resolve().parents[1] / "custom_components/bticino_c300x/strings.json")
         .read_text(encoding="utf-8")
     )
-    text = strings["issues"]["device_user_required"]["fix_flow"]["error"]["unsupported_active_route"]
-    assert "another tool" in text
+    text = strings["issues"]["device_user_required"]["fix_flow"]["error"][refusal]
+    assert ("another tool" in text.lower()) is (refusal == "foreign_active_route")
     assert "maintenance access" not in text
 
 
-def test_media_setup_repair_does_not_run_the_media_user_setup_on_a_foreign_route() -> None:
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_media_setup_repair_does_not_run_the_media_user_setup_on_a_foreign_route(refusal) -> None:
     api = FakePatchApi()
     runtime_data = FakeRuntimeData(
         api,
@@ -3350,8 +3348,8 @@ def test_media_setup_repair_does_not_run_the_media_user_setup_on_a_foreign_route
                 "firewall": {"ok": False, "reason": "ipv4_media_ports_missing"},
                 "rtsp": {"ok": True},
                 "talkback_rtp": {"ok": True},
-                "homeassistant_user": {"ok": False, "reason": "unsupported_active_route"},
-                "device_routing": {"ok": False, "reason": "not_checked_unsupported_active_route"},
+                "homeassistant_user": {"ok": False, "reason": refusal},
+                "device_routing": {"ok": False, "reason": f"not_checked_{refusal}"},
                 "startup": {"ok": True},
             },
         },
@@ -3365,6 +3363,23 @@ def test_media_setup_repair_does_not_run_the_media_user_setup_on_a_foreign_route
 
     assert result == {"type": "create_entry", "data": {"repaired": ["firewall"]}}
     assert not any(call.startswith("ensure_homeassistant_user") for call in api.calls)
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_media_setup_repair_names_the_route_refusal(monkeypatch, refusal) -> None:
+    import custom_components.bticino_c300x.repairs as repairs_module
+
+    async def refused(_hass, _entry):
+        _refuse_foreign_route(refusal)
+
+    monkeypatch.setattr(repairs_module, "_async_repair_media_setup", refused)
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), options={"video_enabled": True})
+    flow = MediaSetupRepairFlow(FakeHass(entry), "entry-1")  # type: ignore[arg-type]
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert result["errors"] == {"base": refusal}
 
 
 @pytest.mark.parametrize(

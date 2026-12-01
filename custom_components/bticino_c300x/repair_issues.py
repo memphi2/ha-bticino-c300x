@@ -10,6 +10,7 @@ from homeassistant.helpers import issue_registry as ir
 
 from .action import ActionValidationError, validate_action_map
 from .agent_update import agent_update_repair_placeholders
+from .api_errors import FOREIGN_ACTIVE_ROUTE, UNSUPPORTED_ACTIVE_ROUTE
 from .c100x_display_activation import (
     BOOT_CHECK_ISSUE as C100X_DISPLAY_BOOT_CHECK_ISSUE,
 )
@@ -26,7 +27,7 @@ from .const import (
     CONF_VIDEO_ENABLED,
     DOMAIN,
 )
-from .device_user import device_user_repair_reason, device_user_route_foreign
+from .device_user import device_user_repair_reason, device_user_route_refusal
 from .display_activation import (
     display_activation_confirmed,
     display_restart_pending,
@@ -39,7 +40,7 @@ from .media_setup import (
     media_setup_fixable_checks,
     media_setup_has_non_device_user_failure,
     media_setup_has_only_device_user_failures,
-    self_test_route_foreign,
+    self_test_route_refusal,
     summarize_self_test_failures,
 )
 from .model_names import MODEL, entry_model
@@ -67,7 +68,10 @@ DEVICE_QML_TRANSACTION_STUCK_ISSUE = "device_qml_transaction_stuck"
 DEVICE_USER_REQUIRED_ISSUE = "device_user_required"
 MEDIA_SETUP_REPAIR_REQUIRED_ISSUE = "media_setup_repair_required"
 MEDIA_WATCHDOG_TIMEOUT_ISSUE = "media_watchdog_timeout"
-UNSUPPORTED_ACTIVE_ROUTE_ISSUE = "unsupported_active_route"
+# The agent refuses the active SIP route: another tool replaced route.conf
+# (foreign, the way out is a reflash), or it cannot read or does not know it.
+FOREIGN_ACTIVE_ROUTE_ISSUE = FOREIGN_ACTIVE_ROUTE
+UNSUPPORTED_ACTIVE_ROUTE_ISSUE = UNSUPPORTED_ACTIVE_ROUTE
 # 3.1.0 moved the doorbell entities to outdoor unit devices and removed
 # services; what users must redo, shown once until dismissed.
 OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE = "outdoor_units_breaking_change"
@@ -89,6 +93,7 @@ ALL_REPAIR_ISSUES = frozenset(
         DEVICE_USER_REQUIRED_ISSUE,
         MEDIA_SETUP_REPAIR_REQUIRED_ISSUE,
         MEDIA_WATCHDOG_TIMEOUT_ISSUE,
+        FOREIGN_ACTIVE_ROUTE_ISSUE,
         UNSUPPORTED_ACTIVE_ROUTE_ISSUE,
         OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE,
         C100X_DISPLAY_ROLLED_BACK_ISSUE,
@@ -542,35 +547,37 @@ def _sync_device_qml_transaction_issue(
     )
 
 
-def _active_route_foreign(entry: BticinoC300XConfigEntry) -> bool:
-    """Return true when the device user status or the self-test reports a foreign route."""
+def _active_route_refusal(entry: BticinoC300XConfigEntry) -> str | None:
+    """Why the agent refuses the active route: device user status first, then the self-test."""
 
     runtime_data = getattr(entry, "runtime_data", None)
     status = getattr(runtime_data, "device_user_status", None)
-    if isinstance(status, Mapping) and device_user_route_foreign(status):
-        return True
+    if isinstance(status, Mapping) and (refusal := device_user_route_refusal(status)):
+        return refusal
     self_test = getattr(runtime_data, "self_test_status", None)
     checks = self_test.get("checks") if isinstance(self_test, Mapping) else None
-    return isinstance(checks, Mapping) and self_test_route_foreign(checks)
+    return self_test_route_refusal(checks) if isinstance(checks, Mapping) else None
 
 
 def _sync_unsupported_active_route_issue(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry
 ) -> None:
-    """Name the one cause, a route another tool owns, instead of a media-user repair."""
+    """Name the refused route instead of a media-user repair; only a foreign file names a tool."""
 
     connection_state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    refusal = None
     if (
-        connection_state is not None and not getattr(connection_state, "available", True)
-    ) or not _entry_media_enabled(entry) or not _active_route_foreign(entry):
-        async_delete_repair_issue(hass, entry.entry_id, UNSUPPORTED_ACTIVE_ROUTE_ISSUE)
-        return
-    _create_issue(
-        hass,
-        entry,
-        UNSUPPORTED_ACTIVE_ROUTE_ISSUE,
-        severity=ir.IssueSeverity.ERROR,
-    )
+        connection_state is None or getattr(connection_state, "available", True)
+    ) and _entry_media_enabled(entry):
+        refusal = _active_route_refusal(entry)
+    issue_id = None
+    if refusal is not None:
+        issue_id = FOREIGN_ACTIVE_ROUTE_ISSUE if refusal == FOREIGN_ACTIVE_ROUTE else UNSUPPORTED_ACTIVE_ROUTE_ISSUE
+    for other in (FOREIGN_ACTIVE_ROUTE_ISSUE, UNSUPPORTED_ACTIVE_ROUTE_ISSUE):
+        if other != issue_id:
+            async_delete_repair_issue(hass, entry.entry_id, other)
+    if issue_id is not None:
+        _create_issue(hass, entry, issue_id, severity=ir.IssueSeverity.ERROR)
 
 
 def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
@@ -598,7 +605,7 @@ def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry)
         return
 
     reason = device_user_repair_reason(status)
-    if reason is None or _active_route_foreign(entry):
+    if reason is None or _active_route_refusal(entry) is not None:
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
     readiness = media_readiness(entry)

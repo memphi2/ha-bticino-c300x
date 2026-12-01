@@ -224,11 +224,16 @@ def _agent_answer(status: int, body: str, action: str) -> Exception:
               '"detail":"c100x_codec_recovery_requires_stock_speex_backup"}',
          "pcmu", "speex", "audio_codec_blocked"),
         (403, '{"ok":false,"error":"maintenance_unauthorized"}', "speex", "pcmu", "invalid_maintenance_auth"),
-        # The files could not be written.
+        # The switch failed on the station; it did not restart.
         (500, '{"ok":false,"error":"audio_codec_apply_failed","detail":"write_failed"}',
-         "speex", "pcmu", "audio_codec_failed"),
+         "speex", "pcmu", "audio_codec_write_failed"),
+        (500, '{"ok":false,"error":"audio_codec_restore_failed","detail":"target_state_mismatch"}',
+         "pcmu", "speex", "audio_codec_write_failed"),
+        # Any other agent error keeps the general text.
+        (500, '{"ok":false,"error":"out_of_memory"}', "speex", "pcmu", "audio_codec_failed"),
     ],
-    ids=["busy", "model-check", "apply-blocked", "restore-blocked", "maintenance-key", "write-failed"],
+    ids=["busy", "model-check", "apply-blocked", "restore-blocked", "maintenance-key", "apply-write-failed",
+         "restore-write-failed", "other-agent-error"],
 )
 def test_a_refused_write_names_why(status, body, running, chosen, error) -> None:
     action = "apply" if chosen == "pcmu" else "restore"
@@ -300,8 +305,8 @@ def test_every_language_has_the_setting_and_no_select(name) -> None:
     step = options["step"]["audio_codec"]
     assert step["title"] and "{running}" in step["description"]
     assert step["data"]["audio_codec"] and step["data_description"]["audio_codec"]
-    for key in ("audio_codec_failed", "audio_codec_busy", "audio_codec_blocked", "audio_codec_unsupported",
-                "audio_codec_restart_pending"):
+    for key in ("audio_codec_failed", "audio_codec_busy", "audio_codec_blocked", "audio_codec_write_failed",
+                "audio_codec_unsupported", "audio_codec_restart_pending"):
         assert options["error"][key]
     assert set(texts["selector"]["audio_codec"]["options"]) == {"speex", "pcmu"}
     assert "audio_codec" not in texts["entity"]["select"]

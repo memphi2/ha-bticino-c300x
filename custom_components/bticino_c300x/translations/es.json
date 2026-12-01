@@ -1426,6 +1426,7 @@
       "audio_codec_failed": "El {model} no ha cambiado su códec de audio. Comprueba la conexión e inténtalo de nuevo.",
       "audio_codec_busy": "El {model} está realizando otra tarea de mantenimiento, por ejemplo una actualización o un reinicio. No se ha cambiado nada; inténtalo de nuevo cuando haya terminado.",
       "audio_codec_blocked": "El {model} no permite este cambio de códec de audio para el modelo de dispositivo que ha detectado. No se ha cambiado nada.",
+      "audio_codec_write_failed": "El {model} no ha podido escribir sus archivos de códec de audio. No se ha reiniciado y mantiene el códec en uso; abre de nuevo este ajuste para ver qué códec contienen los archivos.",
       "audio_codec_unsupported": "Este {model} no ofrece el ajuste del códec de audio.",
       "audio_codec_restart_pending": "Guardado, pero la estación no se ha reiniciado. Reinicia la estación para usar el nuevo códec de audio (aproximadamente 1 minuto).",
       "tts_engine_missing": "Esta entidad de texto a voz no existe.",

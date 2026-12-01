@@ -1426,6 +1426,7 @@
       "audio_codec_failed": "Il {model} non ha cambiato il codec audio. Controlla la connessione e riprova.",
       "audio_codec_busy": "Il {model} sta eseguendo un'altra operazione di manutenzione, ad esempio un aggiornamento o un riavvio. Non è stato modificato nulla; riprova al termine.",
       "audio_codec_blocked": "Il {model} non consente questo cambio di codec audio per il modello di dispositivo rilevato. Non è stato modificato nulla.",
+      "audio_codec_write_failed": "Il {model} non è riuscito a scrivere i file del codec audio. Non si è riavviato e mantiene il codec in uso; riapri questa impostazione per vedere quale codec contengono i file.",
       "audio_codec_unsupported": "Questo {model} non offre l'impostazione del codec audio.",
       "audio_codec_restart_pending": "Salvato, ma la stazione non si è riavviata. Riavvia la stazione per usare il nuovo codec audio (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",

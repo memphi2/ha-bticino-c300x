@@ -61,7 +61,6 @@ def source_runtime_online(entry: BticinoC300XConfigEntry, runtime: BticinoC300XR
 class _Offer:
     current: Callable[[], bool] | None = None
     send: WebRTCSendMessage | None = None
-    live: bool = True  # The live source's view, not a ring preview.
     provider: CameraWebRTCProvider | None = None
     ready: bool = False
     answered: bool = False
@@ -78,7 +77,7 @@ _OFFER_SOURCE: ContextVar[tuple[ScopedSourceCamera, Callable[[], str | None]] | 
 class ScopedSourceCamera(ManagedStreamCamera):
     """Each fixed camera is opened by WebRTC, never by an auto-retrying HLS worker."""
 
-    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at", "live_view"})
+    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at"})
 
     def __init__(self, entry: BticinoC300XConfigEntry, scope: Scope) -> None:
         super().__init__()
@@ -164,7 +163,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
         source = source_for_offer()
         if source is None or session_id in self._fixed_offers or len(self._fixed_offers) >= 8:
             raise HomeAssistantError("Fixed camera unavailable")
-        offer = self._fixed_offers[session_id] = _Offer(send=send_message, live=save_still)
+        offer = self._fixed_offers[session_id] = _Offer(send=send_message)
 
         def current() -> bool:
             return self._fixed_offers.get(session_id) is offer and source_for_offer() == source
@@ -179,8 +178,6 @@ class ScopedSourceCamera(ManagedStreamCamera):
                 send_message(message)
                 if isinstance(message, WebRTCAnswer) and message.answer and not offer.answered:
                     offer.answered = True
-                    if offer.live:
-                        self._live_view_changed()
                     if save_still:
                         self._schedule_still(offer, current)
 
@@ -218,8 +215,6 @@ class ScopedSourceCamera(ManagedStreamCamera):
             if not completed or not current():
                 if self._fixed_offers.get(session_id) is offer:
                     self._fixed_offers.pop(session_id)
-                    if offer.live and offer.answered:
-                        self._live_view_changed()
                 # A provider may have registered the session after close, while awaiting its offer.
                 if offer.provider is not None:
                     offer.provider.async_close_session(session_id)
@@ -263,22 +258,10 @@ class ScopedSourceCamera(ManagedStreamCamera):
         elif len(offer.candidates) < 32:
             offer.candidates.append(candidate)
 
-    @property
-    def _live_view(self) -> bool:
-        """A view of the live source answered here and still open."""
-        return any(offer.live and offer.answered for offer in self._fixed_offers.values())
-
-    @callback
-    def _live_view_changed(self) -> None:
-        if self.hass is not None and self.entity_id is not None and self.platform is not None:
-            self.async_write_ha_state()
-
     @callback
     def close_webrtc_session(self, session_id: str) -> None:
         if (offer := self._fixed_offers.pop(session_id, None)) is None:
             return
-        if offer.live and offer.answered:
-            self._live_view_changed()
         if offer.snapshot is not None:
             offer.snapshot.cancel()
         if offer.provider is not None:

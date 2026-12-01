@@ -420,6 +420,14 @@ entrance even while another unit rings. With no call, `door_entity_id`
 names the main entrance's door. During a ring it is empty until a caller
 frame identifies the entrance, regardless of how many units HA knows about.
 
+`view_unit` and `view_fixed` come from the agent's `bridge.view`: the outdoor
+unit whose fixed path joins the running on-demand view, and whether a fixed
+path owns that view. A card that starts beside such a view joins it and only
+listens, so it asks for no microphone: a unit card when `view_unit` is its
+unit, the station card when `view_fixed` is true. Calls and the default unit
+are no proof of what a view shows; a start of another view takes it over and
+talks.
+
 ### Camera selection is not call attribution
 
 An entrance, a picture source and a door actuator are independent. An audio

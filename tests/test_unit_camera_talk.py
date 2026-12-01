@@ -35,16 +35,27 @@ def _registry():
     return registry
 
 
+def _go2rtc_running_producer_url(source: str) -> str:
+    """The URL go2rtc 1.9.14/1.9.15 reports for a connected RTSP producer.
+
+    internal/rtsp/rtsp.go cuts the `#` options off before rtsp.NewClient, and
+    Producer.MarshalJSON reports the connection's URL while it runs. HA's go2rtc
+    provider re-adds the stream when no producer reports stream_source exactly.
+    """
+    return source.partition("#")[0]
+
+
 @pytest.mark.parametrize(("talk", "unit", "expected"), [
-    (True, "21", "/outdoor-units/21/video#backchannel=1"),
-    (True, "20", "/outdoor-units/20/video#backchannel=1"),
+    (True, "21", "/outdoor-units/21/video"),
+    (True, "20", "/outdoor-units/20/video"),
     (False, "21", "/outdoor-units/21/video"),
     (None, "21", "/outdoor-units/21/video"),
 ])
 def test_unit_view_has_one_source_for_every_consumer(tmp_path, talk, unit, expected):
     """go2rtc keeps one producer per URL: offers with and without a microphone,
-    and HA's own stream source (preload), must name the same URL, else go2rtc
-    opens a second connection to the agent's fixed path of this unit."""
+    and HA's own stream source (preload), must name the same URL, and the
+    running producer must still report it, else go2rtc opens a second
+    connection to the agent's fixed path of this unit."""
 
     async def run():
         hass = await _hass(tmp_path)
@@ -77,6 +88,7 @@ def test_unit_view_has_one_source_for_every_consumer(tmp_path, talk, unit, expec
             sources.append(await camera.stream_source())
             assert sources[0].startswith("rtsp://front:") and sources[0].endswith(expected)
             assert sources == [sources[0]] * 3
+            assert _go2rtc_running_producer_url(sources[0]) == sources[0]
             # An answered live view tells cards that a start beside it only listens.
             assert camera.extra_state_attributes["live_view"] is True
             camera.close_webrtc_session("talks")

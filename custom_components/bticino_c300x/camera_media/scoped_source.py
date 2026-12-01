@@ -135,13 +135,18 @@ class ScopedSourceCamera(ManagedStreamCamera):
         return None if self._source_removed else self._source()
 
     async def stream_source(self) -> str | None:
-        context = _OFFER_SOURCE.get()
-        source = context[1]() if context is not None and context[0] is self else self._live_source()
-        return self._stream_url(source) if source else None
+        """The plain source URL, the same for every consumer whatever its offer.
 
-    def _stream_url(self, source: str) -> str:
-        """The URL every consumer opens for source, whatever its offer: one producer per source."""
-        return source
+        HA re-adds the go2rtc stream when no producer reports this exact URL,
+        and a running go2rtc RTSP producer reports its URL without the
+        `#...` options. A fragment would open a second producer, a second
+        connection to the agent, on every offer during a view. go2rtc asks an
+        RTSP source for its backchannel without one.
+        """
+        context = _OFFER_SOURCE.get()
+        if context is not None and context[0] is self:
+            return context[1]()
+        return self._live_source()
 
     async def async_create_stream(self) -> Stream | None:
         """Do not create a PyAV worker for HA stream requests or preload."""

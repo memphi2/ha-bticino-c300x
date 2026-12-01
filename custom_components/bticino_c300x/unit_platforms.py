@@ -241,15 +241,6 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
     def _talks(self) -> bool:
         return self._runtime.capabilities.get("unit_stream_talk") is True and self._live_source() is not None
 
-    def _stream_url(self, source: str) -> str:
-        """The live view offers the backchannel to every consumer, whatever its offer.
-
-        go2rtc keeps one producer per source URL; a second URL for the same unit
-        would open a second connection to the agent's fixed path. A ring preview
-        stays video-only.
-        """
-        return f"{source}#backchannel=1" if source == self._live_source() and self._talks() else source
-
     @callback
     def _refresh_talk(self) -> None:
         capabilities = native_camera_capabilities(

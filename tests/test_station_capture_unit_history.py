@@ -425,3 +425,27 @@ def test_a_plain_view_frame_names_the_unit_the_agent_picks(tmp_path, monkeypatch
         manager.close()
 
     asyncio.run(run())
+
+
+def test_a_frame_while_the_store_is_busy_still_drops_the_unit(tmp_path, monkeypatch):
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        # The store is busy (another image is being written) when the frame is read.
+        await manager.lock.acquire()
+        fire(manager, registry, "doorbell_pressed",
+             {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"})
+        for _ in range(200):
+            if api.await_count:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.1)
+        # The display shows a TVCC before the image is written.
+        send(manager, registry, "doorbell_view_requested", CALL, "20", {"raw": "*8*1#5#4#21#2*11##"}, "5")
+        manager.lock.release()
+        await drain(manager)
+        assert manager.latest is not None
+        assert manager.scoped_index.records() == []
+        manager.close()
+
+    asyncio.run(run())

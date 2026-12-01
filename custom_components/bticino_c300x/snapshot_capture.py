@@ -410,9 +410,11 @@ class SnapshotCapture:
                         raise TimeoutError
                     limit.reschedule(None)
 
+                # A frame of another view that arrives while the store is busy
+                # still counts: the unit is decided again when the write starts.
                 item = await self.manager.save(
                     image, identity, is_current=lambda: self._current(generation),
-                    writing=writing, unit=unit,
+                    writing=writing, unit=self._unit,
                 )
             stage = "stored"
             self._failed(None)

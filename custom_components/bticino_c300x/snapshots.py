@@ -236,7 +236,7 @@ class StreamSnapshots:
     async def save(
         self, content: bytes, session: str, *, is_current: Callable[[], bool] | None = None,
         writing: Callable[[], None] | None = None, origin: MediaOrigin | None = None,
-        unit: str | None = None,
+        unit: str | Callable[[], str | None] | None = None,
     ) -> StoredSnapshot:
         """Store one image per capture identity without device I/O.
 
@@ -244,15 +244,19 @@ class StreamSnapshots:
         caller only waits and may give up; from then on the executor work runs
         to its end whatever the caller does, so its result is the outcome.
         ``unit`` is the outdoor unit a station capture shows: the image stays
-        the station's and is also listed in that unit's history.
+        the station's and is also listed in that unit's history. Given as a
+        callable, it is decided under the lock, right before the write, from
+        what the station showed until then.
         """
 
         fields = origin.fields() if origin is not None else None
-        owners = (
-            (scope_owner(self.entry, *next(iter(fields.items()))),) if fields
-            else station_image_owners(unit)
-        )
         async with self.lock:
+            if callable(unit):
+                unit = unit()
+            owners = (
+                (scope_owner(self.entry, *next(iter(fields.items()))),) if fields
+                else station_image_owners(unit)
+            )
             options = snapshot_options(self.entry)
             if not self.shows(owners) or (is_current is not None and not is_current()):
                 raise ValueError("Stream images are disabled")

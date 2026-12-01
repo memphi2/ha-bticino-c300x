@@ -1462,7 +1462,7 @@ def _delivery(ok: bool, error: str) -> dict[str, Any]:
     }
 
 
-def test_renewal_keeps_an_untrusted_certificate_until_a_delivery_succeeds(
+def test_renewal_reports_an_untrusted_certificate_while_the_agent_does(
     monkeypatch,
 ) -> None:
     from homeassistant.components import webhook
@@ -1476,8 +1476,9 @@ def test_renewal_keeps_an_untrusted_certificate_until_a_delivery_succeeds(
         [],
         subscription_lists=[
             [_delivery(False, "https_certificate_invalid")],
-            [_delivery(False, "")],
+            [_delivery(False, "https_certificate_invalid")],
             [_delivery(True, "")],
+            [_delivery(False, "")],
         ],
     )
     hass = _FakeHass()
@@ -1495,7 +1496,7 @@ def test_renewal_keeps_an_untrusted_certificate_until_a_delivery_succeeds(
         )
         await _drain_hass_tasks(hass)
         seen.append(state.event_subscription_delivery_error)
-        for _ in range(2):
+        for _ in range(3):
             renewal = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
             assert len(renewal) == 1
             await renewal[0].callback()
@@ -1504,4 +1505,42 @@ def test_renewal_keeps_an_untrusted_certificate_until_a_delivery_succeeds(
     asyncio.run(_run())
 
     assert api.subscription_calls == []
-    assert seen == ["https_certificate_invalid", "https_certificate_invalid", None]
+    # A subscription that has not delivered yet is unknown, not rejected.
+    assert seen == ["https_certificate_invalid", "https_certificate_invalid", None, None]
+
+
+def test_new_https_subscription_clears_a_rejected_certificate_at_once(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha-new.lan.example:8123/webhook/{key}",
+    )
+    # The old host's subscription still reports the rejected certificate.
+    api = _FakeApi(
+        [{"subscription": {"id": "sub-b"}}],
+        subscriptions=[_delivery(False, "https_certificate_invalid")],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState(event_subscription_delivery_error="https_certificate_invalid")
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+
+    assert [call[0] for call in api.subscription_calls] == [
+        "https://ha-new.lan.example:8123/webhook/event-hook"
+    ]
+    assert state.event_subscription_delivery_error is None

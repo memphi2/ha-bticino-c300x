@@ -280,8 +280,10 @@ class _AgentEventRegistration:
                 events=registration_events,
             )
             self._check_active()
-            _record_callback_delivery(
-                self._connection_state, subscriptions, self._subscription_id
+            self._connection_state.event_subscription_delivery_error = (
+                _callback_delivery_error(
+                    subscriptions, self._subscription_id, created=registration_created
+                )
             )
             self._schedule_renewal()
         else:
@@ -641,25 +643,31 @@ async def _remove_inactive_subscriptions(
             await api.async_delete_event_subscription(subscription_id)
 
 
-def _record_callback_delivery(
-    connection_state: C300XConnectionState,
+def _callback_delivery_error(
     subscriptions: dict[str, Any],
     subscription_id: str | None,
-) -> None:
-    """Keep the agent's last delivery error for this webhook until one succeeds."""
+    *,
+    created: bool,
+) -> str | None:
+    """Return the failed last delivery of the subscription in use, if any.
 
+    The list was read before the subscription was ensured: a subscription
+    created now is not in it and has delivered nothing yet. Unknown is not
+    rejected, so only a reported error counts.
+    """
+
+    if created or subscription_id is None:
+        return None
     for subscription in _subscriptions(subscriptions):
-        if subscription_id is None or subscription.get("id") != subscription_id:
+        if subscription.get("id") != subscription_id:
             continue
         delivery = subscription.get("last_delivery")
-        if not isinstance(delivery, dict):
-            return
-        error = delivery.get("error")
-        if delivery.get("ok") is True:
-            connection_state.event_subscription_delivery_error = None
-        elif isinstance(error, str) and error:
-            connection_state.event_subscription_delivery_error = error
-        return
+        if isinstance(delivery, dict) and delivery.get("ok") is not True:
+            error = delivery.get("error")
+            if isinstance(error, str) and error:
+                return error
+        return None
+    return None
 
 
 def _subscriptions(response: dict[str, Any]) -> list[dict[str, Any]]:

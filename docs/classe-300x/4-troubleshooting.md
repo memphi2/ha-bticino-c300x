@@ -151,8 +151,9 @@ run it and accept the suggested address, or enter one yourself under
 HTTPS for your browser does not need HTTPS here. With the field empty, the
 station uses Home Assistant's internal URL (**Settings > System > Network**),
 never the external or Home Assistant Cloud address. If that URL starts with
-`https://`, the station uses HTTPS automatically after a restart of its
-service.
+`https://` and names a host, not an IP address, the station uses HTTPS
+automatically after a restart of its service; an `https://` internal URL with
+an IP address is not used.
 
 If Repairs shows **C300X has no local https address for Home Assistant**,
 Home Assistant answers only on `https://` (it serves its own certificate) and

@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "Dirección IP o nombre de host de tu {model}.",
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant (su URL interna, nunca la externa ni la de la nube); si empieza por https, se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
           "agent_token": "Clave con la que Home Assistant inicia sesión en el {model}. Se creó durante la instalación. Déjala vacía para conservar la clave guardada.",
           "maintenance_token": "Clave independiente para el mantenimiento: actualizaciones, cambios en la pantalla y reinicios. Déjala vacía para conservar la clave guardada.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant (su URL interna, nunca la externa ni la de la nube); si empieza por https, se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
           "agent_token": "Clave con la que Home Assistant inicia sesión en el {model}. Se creó durante la instalación. Déjala vacía para conservar la clave guardada.",
           "maintenance_token": "Clave independiente para el mantenimiento: actualizaciones, cambios en la pantalla y reinicios. Déjala vacía para conservar la clave guardada.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant (su URL interna, nunca la externa ni la de la nube); si empieza por https, se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "features": {

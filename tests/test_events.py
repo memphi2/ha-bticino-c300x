@@ -1656,3 +1656,37 @@ def test_missing_local_address_replaces_the_https_delivery_issues(monkeypatch) -
     assert "callback_address_unavailable" in issues
     assert "callback_certificate_untrusted" not in issues
     assert "callback_https_unreachable" not in issues
+
+
+def test_a_subscription_created_now_ignores_an_earlier_one_with_its_id(monkeypatch) -> None:
+    """The agent may hand out an id again; the list read before ensure shows the old one."""
+
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha-new.lan.example:8123/webhook/{key}",
+    )
+    api = _FakeApi(
+        [{"subscription": {"id": "sub-a"}}],
+        subscriptions=[_delivery(False, "https_certificate_invalid")],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+
+    assert len(api.subscription_calls) == 1
+    assert state.event_subscription_delivery_error is None

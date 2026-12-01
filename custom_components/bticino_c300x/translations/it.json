@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "Indirizzo IP o nome host del tuo {model}.",
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant (il suo URL interno, mai quello esterno o cloud); se inizia con https, https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
           "agent_token": "Chiave con cui Home Assistant accede al {model}. È stata creata durante l'installazione. Lasciare vuoto per mantenere la chiave salvata.",
           "maintenance_token": "Chiave separata per la manutenzione: aggiornamenti, modifiche al display e riavvii. Lasciare vuoto per mantenere la chiave salvata.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant (il suo URL interno, mai quello esterno o cloud); se inizia con https, https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
           "agent_token": "Chiave con cui Home Assistant accede al {model}. È stata creata durante l'installazione. Lasciare vuoto per mantenere la chiave salvata.",
           "maintenance_token": "Chiave separata per la manutenzione: aggiornamenti, modifiche al display e riavvii. Lasciare vuoto per mantenere la chiave salvata.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant (il suo URL interno, mai quello esterno o cloud); se inizia con https, https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "features": {
@@ -2071,7 +2071,7 @@
         "step": {
           "configure": {
             "title": "Configura URL callback locale",
-            "description": "Inserire un URL di base di Home Assistant raggiungibile dal {model}. HTTP lascia TLS disabilitato. HTTPS abilita TLS esplicitamente e richiede un agente aggiornato e un certificato attendibile corrispondente al nome host. Il passaggio HTTP/HTTPS riavvia solo l'agente quando non ci sono sessioni multimediali attive. HTTPS aumenta il carico del dispositivo. In caso di errore, verificare DNS e ora del dispositivo.\n\nValore suggerito: {suggested_callback_base_url}",
+            "description": "Inserire un URL di base di Home Assistant raggiungibile dal {model}. HTTP lascia TLS disabilitato. HTTPS abilita TLS e richiede un agente aggiornato e un certificato attendibile corrispondente al nome host. Il passaggio HTTP/HTTPS riavvia solo l'agente quando non ci sono sessioni multimediali attive. HTTPS aumenta il carico del dispositivo. In caso di errore, verificare DNS e ora del dispositivo.\n\nValore suggerito: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL di base dei callback (HTTP o HTTPS)"
             }

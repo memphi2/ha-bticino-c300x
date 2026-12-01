@@ -148,7 +148,11 @@ run it and accept the suggested address, or enter one yourself under
 - `https://` needs a trusted certificate for that host name. Display picture
   tiles need `http://`.
 
-HTTPS for your browser does not need HTTPS here.
+HTTPS for your browser does not need HTTPS here. With the field empty, the
+station uses Home Assistant's internal URL (**Settings > System > Network**),
+never the external or Home Assistant Cloud address. If that URL starts with
+`https://`, the station uses HTTPS automatically after a restart of its
+service.
 
 ## Display Problems
 

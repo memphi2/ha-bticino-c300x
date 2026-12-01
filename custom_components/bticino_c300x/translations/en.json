@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "IP address or host name of your {model}.",
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address (its internal URL, never the external or cloud address); if it starts with https, https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address (its internal URL, never the external or cloud address); if it starts with https, https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address (its internal URL, never the external or cloud address); if it starts with https, https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "features": {
@@ -2071,7 +2071,7 @@
         "step": {
           "configure": {
             "title": "Configure local callback URL",
-            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS explicitly enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
+            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback base URL (HTTP or HTTPS)"
             }

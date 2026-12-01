@@ -13,6 +13,7 @@ from .callback_target import (
     callback_host_needs_rewrite,
     callback_host_type,
     callback_target_is_supported,
+    clean_callback_host,
 )
 from .const import (
     CONF_AGENT_HOST,
@@ -25,6 +26,7 @@ from .entry_types import BticinoC300XConfigEntry
 
 _SOURCE_CONNECT_TIMEOUT_SECONDS = 0.35
 _DEFAULT_CALLBACK_PORT = 8123
+_NABU_CASA_DOMAIN = "nabu.casa"
 
 
 async def async_generate_agent_callback_url(
@@ -51,16 +53,17 @@ async def async_generate_agent_callback_url(
         return await async_rewrite_link_local_callback_url(hass, entry, callback_url)
 
     try:
-        try:
-            callback_url = webhook.async_generate_url(
-                hass,
-                webhook_id,
-                allow_external=False,
-                allow_internal=True,
-                prefer_external=False,
-            )
-        except TypeError:
-            callback_url = webhook.async_generate_url(hass, webhook_id)
+        # Only the internal URL: the external one may be a cloud relay.
+        callback_url = webhook.async_generate_url(
+            hass,
+            webhook_id,
+            allow_internal=True,
+            allow_external=False,
+            allow_ip=True,
+            prefer_external=False,
+        )
+        if _is_external_host(hass, urlsplit(callback_url).hostname):
+            raise NoURLAvailableError
     except NoURLAvailableError:
         callback_base_url = await async_suggest_callback_base_url(hass, entry)
         if not callback_base_url:
@@ -69,11 +72,27 @@ async def async_generate_agent_callback_url(
     return await async_rewrite_link_local_callback_url(hass, entry, callback_url)
 
 
+def _is_external_host(hass: HomeAssistant, host: str | None) -> bool:
+    """Return whether an internal URL names HA's external or cloud host."""
+
+    clean_host = clean_callback_host(host)
+    if not clean_host:
+        return False
+    if clean_host == _NABU_CASA_DOMAIN or clean_host.endswith(f".{_NABU_CASA_DOMAIN}"):
+        return True
+    external_url = getattr(getattr(hass, "config", None), "external_url", None)
+    return bool(external_url) and clean_callback_host(urlsplit(str(external_url)).hostname) == clean_host
+
+
 async def async_suggest_callback_base_url(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
 ) -> str:
-    """Suggest a local HTTP callback base URL without mutating the entry."""
+    """Suggest a local callback base URL without mutating the entry.
+
+    The scheme and port follow HA's own HTTP server, so an HA that serves only
+    HTTPS gets an https address whose certificate the agent then verifies.
+    """
 
     try:
         configured = normalize_callback_base_url(
@@ -98,9 +117,12 @@ async def async_suggest_callback_base_url(
     )
     if source_ip is None:
         return ""
-    return urlunsplit(
-        ("http", f"{_format_url_host(source_ip)}:{_DEFAULT_CALLBACK_PORT}", "", "", "")
-    )
+    api = getattr(getattr(hass, "config", None), "api", None)
+    scheme = "https" if getattr(api, "use_ssl", False) is True else "http"
+    port = getattr(api, "port", None)
+    if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
+        port = _DEFAULT_CALLBACK_PORT
+    return urlunsplit((scheme, f"{_format_url_host(source_ip)}:{port}", "", "", ""))
 
 
 def _valid_callback_hostname(hostname: str) -> bool:

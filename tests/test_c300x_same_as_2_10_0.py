@@ -529,7 +529,8 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
 # door buttons belong to discovered outdoor units (not in this inventory).
 # The call-following camera keeps its legacy station role. The station got
 # the ring and the stair light event and its call state sensor, and the
-# doorbell state sensor and the agent event entity are gone.
+# doorbell state sensor, the agent event entity and the audio codec select are
+# gone.
 ADDED_IN_3_1_0 = {"event": [
     ["C300XStationRingEventEntity", "entry_ring", "ring", None, "True", "doorbell"],
     ["C300XStairLightEventEntity", "entry_stair_light_event", "stair_light", None, "True", None],
@@ -542,11 +543,14 @@ REMOVED_IN_3_1_0 = {
               ["C300XDoorbellEventEntity", "entry_doorbell_event", "doorbell_event", None, "True", "doorbell"]],
     # Only where the station offers doorbell video (not the last document).
     "sensor": [["C300XDoorbellStateSensor", "entry_doorbell_state", "doorbell_state", None, "True", "enum"]],
+    # The station's audio codec is a setting under Video and audio; the select
+    # was there where the agent offered the codec switch.
+    "select": [["C300XAudioCodecSelect", "entry_audio_codec", "audio_codec", "config", "True", None]],
 }
 STATION_CAMERA = ["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]
 
 
-def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool) -> dict[str, list]:
+def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool) -> dict[str, list]:
     """The inventory with the declared 3.1.0 changes taken back."""
 
     for platform, rows in ADDED_IN_3_1_0.items():
@@ -555,7 +559,7 @@ def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool) -> dict[s
     for platform, rows in REMOVED_IN_3_1_0.items():
         for row in rows:
             assert row not in inventory[platform]
-            if platform != "sensor" or had_doorbell_state:
+            if (platform != "sensor" or had_doorbell_state) and (platform != "select" or had_codec_select):
                 inventory[platform].append(row)
         inventory[platform].sort(key=json.dumps)
     return inventory
@@ -568,6 +572,7 @@ def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) 
         had_doorbell_state = count != 28
         actual = asyncio.run(entity_inventory(document))
         assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
-        inventory = as_in_2_10_0(actual, had_doorbell_state)
+        had_codec_select = document["capabilities"].get("maintenance", {}).get("audio_codec_apply") is True
+        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

@@ -23,6 +23,7 @@ from .config_flow_agent import (
 )
 from .config_flow_alarm import alarm_step as _alarm_step
 from .config_flow_alarm import alarm_values as _alarm_values
+from .config_flow_audio_codec import AudioCodecOptionsStep
 from .config_flow_camera_quality import CameraQualityOptionsStep
 from .config_flow_dashboard import (
     DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT as _DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT,
@@ -1250,7 +1251,8 @@ class BticinoC300XConfigFlow(
 
 
 class BticinoC300XOptionsFlow(
-    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, SpeechOptionsStep, DisplayMenuSteps,
+    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, AudioCodecOptionsStep, SpeechOptionsStep,
+    DisplayMenuSteps,
     OptionsMenuSteps, DevicesSteps, config_entries.OptionsFlow,
 ):
     """Handle C300X options.

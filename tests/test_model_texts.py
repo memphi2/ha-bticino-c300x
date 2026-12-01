@@ -387,6 +387,18 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",
     "entity/button/activation_stair_light/name",
+    # The station's audio codec is a setting under Video and audio (3.1.0).
+    "options/step/video_audio/menu_options/audio_codec",
+    "options/step/video_audio/menu_option_descriptions/audio_codec",
+    "options/step/audio_codec/title",
+    "options/step/audio_codec/description",
+    "options/step/audio_codec/data/audio_codec",
+    "options/step/audio_codec/data_description/audio_codec",
+    "options/error/audio_codec_failed",
+    "options/error/audio_codec_unsupported",
+    "options/error/audio_codec_restart_pending",
+    "selector/audio_codec/options/speex",
+    "selector/audio_codec/options/pcmu",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the
@@ -567,16 +579,20 @@ REMOVED_SINCE_2_10_0 = frozenset({
     "services/camera_picture/fields/entry_id/name",
     # The activation type "light" is now "actuator" (3.1.0).
     "selector/device_activation_item_type/options/light",
+    # The audio codec select became a setting under Video and audio (3.1.0).
+    "entity/select/audio_codec/name",
+    "entity/select/audio_codec/state/pcmu",
+    "entity/select/audio_codec/state/speex",
 })
 # sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "en": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "de": "1bfbde91aef9a432e57daad35b752404a650a35f1e491d1cb53c59eead5c6273",
-    "it": "e049c7d1c72aa515fc1594b722215e97d89883d1a3ce5ecba1d28beaebb818a1",
-    "fr": "4ffb8e0702ef9b62e99beed612ad985c52481023bf511fef77400b91ed014a6e",
+    "base": "2a2eaa71b3aa2f3a89af6961bed8a060c6ec066b24b50eccc22468653c1ecdcb",
+    "en": "2a2eaa71b3aa2f3a89af6961bed8a060c6ec066b24b50eccc22468653c1ecdcb",
+    "de": "9fcf933dfb1de63001f74e337063683244454507659f4c85a93c8898961c8857",
+    "it": "a241d9b4bf8fbde8074eac641cce29330e854a285ea9164b08871de978d4ce9d",
+    "fr": "6affd148441d3821f96ab256f8d13f3f8058f4e8ab455fbb7c1638150b3f4336",
 }
 
 

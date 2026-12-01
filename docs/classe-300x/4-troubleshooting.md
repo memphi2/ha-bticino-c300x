@@ -74,7 +74,7 @@ station's call routing. The integration leaves it alone; report it.
 Change **Door level** and **Fine adjustment (dB)** under **Configure > Video
 and audio > Live video and sound**
 ([details](2-use.md#door-level-and-fine-adjustment)). For clearer sound set
-**Audio codec** to **PCMU**.
+**Configure > Video and audio > Audio codec** to **PCMU**.
 
 If the station restarts during a PCMU stream, set **Audio codec** back to
 **Speex** and report it.

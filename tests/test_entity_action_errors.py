@@ -9,10 +9,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from custom_components.bticino_c300x.api import C300XAgentApiError
 from custom_components.bticino_c300x.const import SMARTPHONE_FORWARDING_MODES
-from custom_components.bticino_c300x.select import (
-    C300XAudioCodecSelect,
-    C300XSmartphoneForwardingModeSelect,
-)
+from custom_components.bticino_c300x.select import C300XSmartphoneForwardingModeSelect
 from custom_components.bticino_c300x.switch import (
     C300XAnsweringMachineSwitch,
     C300XFirewallPatchSwitch,
@@ -46,7 +43,7 @@ def _entry() -> SimpleNamespace:
         runtime_data=SimpleNamespace(
             api=_DownApi(),
             agent_info={"model": "C300X"},
-            capabilities={"maintenance": {"supported": True, "audio_codec_apply": True}},
+            capabilities={"maintenance": {"supported": True}},
             connection_state=SimpleNamespace(available=True),
         ),
     )
@@ -66,11 +63,6 @@ def _silent(entity: Any) -> Any:
             "forwarding",
         ),
         (
-            lambda e: C300XAudioCodecSelect(e),
-            lambda x: x.async_select_option("pcmu"),
-            "audio codec",
-        ),
-        (
             lambda e: C300XAnsweringMachineSwitch(e),
             lambda x: x.async_turn_on(),
             "answering machine",
@@ -81,7 +73,7 @@ def _silent(entity: Any) -> Any:
             "SSH",
         ),
     ],
-    ids=["forwarding", "audio-codec", "answering-machine", "ssh"],
+    ids=["forwarding", "answering-machine", "ssh"],
 )
 def test_an_unreachable_agent_is_reported_as_a_home_assistant_error(entity, call, message) -> None:
     built = _silent(entity(_entry()))

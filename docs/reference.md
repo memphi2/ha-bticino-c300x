@@ -26,7 +26,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
 | Camera resolution select, 960x576 | `1.7.x` and `2.0.2`; 960x576 on `1.7.19` and `2.0.2` only | No |
 | Visitor images, ring recordings | Yes | In test |
-| Audio codec select | Yes; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
+| Audio codec setting | `1.7.x` and `2.0.2`; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
 | Fine adjustment | Yes | In test |
 | Ringer volume | Yes | In test |
@@ -53,6 +53,7 @@ video to be on; the station determines which quality settings are available.
 | --- | --- | --- |
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
 | Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
+| Video and audio > Audio codec (C300X 1.7.x and 2.0.2) | Audio codec (station restart): Speex or PCMU, read from the station when the area opens. | Yes; a changed codec restarts the station. |
 | Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for manually started station video when **Camera resolution** is **High**. | Yes; a changed setting restarts the station. |
 | Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for the app and Home Assistant views using Low. | Yes; a changed setting restarts the station. |
 | Video and audio > Advanced: High video over SIP (C300X 1.7.19 and 2.0.2) | Independent High feed switches for ring calls and outdoor-unit live views (both off by default). The High feed follows the station's active camera. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
@@ -195,7 +196,6 @@ Station entities:
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
 | Camera resolution | select | High or Low. Not on `3.0.6`. | No |
-| Audio codec | select | Speex or PCMU; a change restarts the station. | No |
 | Ringer volume | number | `0` to `10`. | In test |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |

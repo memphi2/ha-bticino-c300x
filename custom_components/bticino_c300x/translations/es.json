@@ -883,6 +883,7 @@
         "title": "Vídeo y audio",
         "menu_options": {
           "features": "Vídeo y sonido en directo",
+          "audio_codec": "Códec de audio",
           "camera_quality_high": "Calidad de la cámara (High)",
           "camera_quality_low": "Calidad de la cámara (Low)",
           "camera_quality": "Calidad de la cámara",
@@ -892,6 +893,7 @@
         },
         "menu_option_descriptions": {
           "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "audio_codec": "Speex o PCMU para el sonido de la estación. Un cambio reinicia la estación.",
           "camera_quality_high": "Para la cámara de la estación cuando se abre manualmente con High seleccionado.",
           "camera_quality_low": "Para las vistas SIP de HA sin vídeo High.",
           "sip_video_high": "Elige dónde usa Home Assistant el flujo High.",
@@ -900,6 +902,16 @@
           "init": "Volver a los ajustes."
         },
         "description": "Flujos, volumen e instantáneas."
+      },
+      "audio_codec": {
+        "title": "Códec de audio",
+        "description": "El códec que usa la estación para su sonido. PCMU da un sonido más claro; de fábrica la estación usa Speex.\n\nActivo: {running}. Guardar un cambio reinicia la estación (aproximadamente 1 minuto).",
+        "data": {
+          "audio_codec": "Códec de audio (reinicio de la estación)"
+        },
+        "data_description": {
+          "audio_codec": "Las llamadas y los flujos se detienen mientras la estación se reinicia."
+        }
       },
       "sip_video_high": {
         "title": "Avanzado: vídeo High por SIP",
@@ -1411,6 +1423,9 @@
       "camera_quality_unsupported": "Este {model} no ofrece el ajuste de calidad de la cámara.",
       "camera_quality_out_of_range": "Fuera de lo que el dispositivo admite para esta transmisión; solo el valor guardado en el dispositivo puede quedarse como está.",
       "camera_quality_restart_pending": "Guardado, pero el dispositivo no se ha reiniciado. Reinicia la estación para aplicar los valores nuevos (aproximadamente 1 minuto).",
+      "audio_codec_failed": "El {model} no ha cambiado su códec de audio. Comprueba la conexión e inténtalo de nuevo.",
+      "audio_codec_unsupported": "Este {model} no ofrece el ajuste del códec de audio.",
+      "audio_codec_restart_pending": "Guardado, pero la estación no se ha reiniciado. Reinicia la estación para usar el nuevo códec de audio (aproximadamente 1 minuto).",
       "tts_engine_missing": "Esta entidad de texto a voz no existe.",
       "tts_language_unsupported": "El motor no puede hablar este idioma."
     }
@@ -1564,13 +1579,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Bloqueado"
-        }
-      },
-      "audio_codec": {
-        "name": "Códec de audio",
-        "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
         }
       },
       "camera_resolution": {
@@ -2281,6 +2289,12 @@
         "custom_meter": "Contador personalizado",
         "firmware_class": "Tipo",
         "firmware_variant": "Variante"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (ajuste de fábrica)",
+        "pcmu": "PCMU (sonido más claro)"
       }
     }
   },

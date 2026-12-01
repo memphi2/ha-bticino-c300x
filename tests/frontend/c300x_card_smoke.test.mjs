@@ -859,6 +859,37 @@ test("a closed fixed WebRTC viewer is released without an HLS fallback", async (
   } finally { card.disconnectedCallback(); }
 });
 
+test("a fixed viewer whose view another start took over says so", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-taken-over");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, offers, peers} = pinFixture();
+  card.setConfig({entity: "camera.garten_camera"});
+  card.hass = h;
+  try {
+    await card._actionButtonEl.dispatch("click");
+    offers[0].receive({type: "closed", reason: "view_taken_over"});
+    assert.equal(peers[0].closed, true);
+    assert.equal(card._error, "Ended: another entrance is shown");
+    assert.equal(card._mediaEl.lastChild, null);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("a station view that a unit's start took over says so", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-taken-over");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  card.setConfig({entity: stationCamera});
+  card.hass = fakeHass();
+  try {
+    let closed = false;
+    card._webrtc = {running: true, close() { closed = true; }};
+    card._handleWebrtcClosed("view_taken_over");
+    assert.equal(closed, true);
+    assert.equal(card._error, "Ended: another entrance is shown");
+  } finally { card.disconnectedCallback(); }
+});
+
 test("archive follows only the resolved pin, catalog camera or positively identified main entrance", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-routing");

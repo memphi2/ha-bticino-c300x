@@ -1,5 +1,5 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cd41ef4719895bf9";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=b207f6d1af904661";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -31,10 +31,10 @@ export async function startUnitPlayer(card, stream) {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;
   };
-  const fail = () => {
+  const fail = (reason) => {
     if (!current()) return;
     stopUnitPlayer(card);
-    card._error = card._label("media_unavailable");
+    card._error = card._label(reason === "view_taken_over" ? reason : "media_unavailable");
     card._updateState();
   };
   session.client = new C300XWebrtcClient({
@@ -48,7 +48,7 @@ export async function startUnitPlayer(card, stream) {
     onClosed: fail,
   });
   card._unitPlayer = session;
-  session.timer = setTimeout(fail, 30000);
+  session.timer = setTimeout(() => fail(), 30000);
   card._error = "";
   const resize = () => {
     if (!current()) return;
@@ -64,7 +64,7 @@ export async function startUnitPlayer(card, stream) {
     session.status = "live";
     card._updateState();
   });
-  player.addEventListener("error", fail);
+  player.addEventListener("error", () => fail());
   card._mediaEl.append(player);
   card._updateState();
   try {

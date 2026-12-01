@@ -390,6 +390,11 @@ ADDED_SINCE_2_10_0 = frozenset({
     # The station does not trust HA's certificate of an https callback.
     "issues/callback_certificate_untrusted/description",
     "issues/callback_certificate_untrusted/title",
+    # HA answers only on https: no http advice, and no address by IP.
+    "issues/callback_certificate_untrusted_https_only/description",
+    "issues/callback_certificate_untrusted_https_only/title",
+    "issues/callback_address_unavailable/description",
+    "issues/callback_address_unavailable/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

@@ -9,6 +9,7 @@ from urllib.parse import SplitResult, urlsplit, urlunsplit
 
 from homeassistant.core import HomeAssistant
 
+from .api_errors import C300XAgentApiError
 from .callback_target import (
     callback_host_needs_rewrite,
     callback_host_type,
@@ -27,6 +28,15 @@ from .entry_types import BticinoC300XConfigEntry
 _SOURCE_CONNECT_TIMEOUT_SECONDS = 0.35
 _DEFAULT_CALLBACK_PORT = 8123
 _NABU_CASA_DOMAIN = "nabu.casa"
+
+
+class NoLocalCallbackAddressError(C300XAgentApiError):
+    """HA answers only on https and no local host name for it is known."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "Home Assistant answers only on https and no local address with a host name is known"
+        )
 
 
 async def async_generate_agent_callback_url(
@@ -62,14 +72,35 @@ async def async_generate_agent_callback_url(
             allow_ip=True,
             prefer_external=False,
         )
-        if _is_external_host(hass, urlsplit(callback_url).hostname):
+        parts = urlsplit(callback_url)
+        if _is_external_host(hass, parts.hostname):
+            raise NoURLAvailableError
+        # A certificate names a host: never switch the agent to TLS for an IP.
+        if parts.scheme.lower() == "https" and _is_ip_literal(parts.hostname):
             raise NoURLAvailableError
     except NoURLAvailableError:
+        if ha_serves_only_https(hass):
+            raise NoLocalCallbackAddressError from None
         callback_base_url = await async_suggest_callback_base_url(hass, entry)
         if not callback_base_url:
             raise
         callback_url = apply_callback_base_path(callback_path, callback_base_url)
     return await async_rewrite_link_local_callback_url(hass, entry, callback_url)
+
+
+def ha_serves_only_https(hass: HomeAssistant) -> bool:
+    """Return whether HA's own HTTP server serves TLS, so it has no http port."""
+
+    api = getattr(getattr(hass, "config", None), "api", None)
+    return getattr(api, "use_ssl", False) is True
+
+
+def _is_ip_literal(host: str | None) -> bool:
+    try:
+        ipaddress.ip_address(clean_callback_host(host))
+    except ValueError:
+        return False
+    return True
 
 
 def _is_external_host(hass: HomeAssistant, host: str | None) -> bool:
@@ -88,10 +119,10 @@ async def async_suggest_callback_base_url(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
 ) -> str:
-    """Suggest a local callback base URL without mutating the entry.
+    """Suggest a local HTTP callback base URL without mutating the entry.
 
-    The scheme and port follow HA's own HTTP server, so an HA that serves only
-    HTTPS gets an https address whose certificate the agent then verifies.
+    An HA that serves only https has no http address, and an https address by
+    IP fails the certificate check, so nothing is suggested then.
     """
 
     try:
@@ -102,6 +133,8 @@ async def async_suggest_callback_base_url(
         configured = ""
     if configured:
         return configured
+    if ha_serves_only_https(hass):
+        return ""
 
     agent_host = str(entry_config_value(entry, CONF_AGENT_HOST, "") or "").strip()
     if not agent_host:
@@ -117,12 +150,10 @@ async def async_suggest_callback_base_url(
     )
     if source_ip is None:
         return ""
-    api = getattr(getattr(hass, "config", None), "api", None)
-    scheme = "https" if getattr(api, "use_ssl", False) is True else "http"
-    port = getattr(api, "port", None)
+    port = getattr(getattr(getattr(hass, "config", None), "api", None), "port", None)
     if not isinstance(port, int) or isinstance(port, bool) or not 0 < port < 65536:
         port = _DEFAULT_CALLBACK_PORT
-    return urlunsplit((scheme, f"{_format_url_host(source_ip)}:{port}", "", "", ""))
+    return urlunsplit(("http", f"{_format_url_host(source_ip)}:{port}", "", "", ""))
 
 
 def _valid_callback_hostname(hostname: str) -> bool:

@@ -20,7 +20,7 @@ from .agent_diagnostics import async_refresh_agent_diagnostics
 from .api import C300XAgentApi
 from .api_errors import C300XAgentApiAuthError
 from .callback_transport import CallbackTransport
-from .callback_url import async_generate_agent_callback_url
+from .callback_url import NoLocalCallbackAddressError, async_generate_agent_callback_url
 from .capabilities import events_for_capabilities
 from .const import (
     CONF_EVENT_WEBHOOK_ID,
@@ -240,11 +240,17 @@ class _AgentEventRegistration:
         self._registration_stage = "callback_url"
         runtime = getattr(self._entry, "runtime_data", None)
         prior_metrics = getattr(runtime, "system_metrics", None)
-        base_url = await async_generate_agent_callback_url(
-            self._hass,
-            self._entry,
-            self._entry.data[CONF_EVENT_WEBHOOK_ID],
-        )
+        try:
+            base_url = await async_generate_agent_callback_url(
+                self._hass,
+                self._entry,
+                self._entry.data[CONF_EVENT_WEBHOOK_ID],
+            )
+        except NoLocalCallbackAddressError:
+            # The agent keeps its callback; the Repairs issue says what to set.
+            self._connection_state.event_subscription_no_local_address = True
+            raise
+        self._connection_state.event_subscription_no_local_address = False
         self._check_active()
         token = self._entry.data[CONF_EVENT_WEBHOOK_TOKEN]
         registration_events = _active_events_for_capabilities(

@@ -22,6 +22,7 @@ from custom_components.bticino_c300x.callback_url import (
     apply_callback_base_path,
     async_generate_agent_callback_url,
     async_rewrite_link_local_callback_url,
+    NoLocalCallbackAddressError,
     async_suggest_callback_base_url,
     normalize_callback_base_url,
 )
@@ -579,13 +580,62 @@ def test_internal_url_naming_the_external_or_cloud_host_is_never_used(
 
     result = asyncio.run(
         async_generate_agent_callback_url(
-            _ConfiguredHass(external_url=external, use_ssl=True, port=8443),
+            _ConfiguredHass(external_url=external, port=8124),
             _FakeEntry(),
             "event-hook",
         )
     )
 
-    assert result == f"https://{TEST_NET_IPV4}:8443/api/webhook/event-hook"
+    assert result == f"http://{TEST_NET_IPV4}:8124/api/webhook/event-hook"
+    with pytest.raises(NoLocalCallbackAddressError):
+        asyncio.run(
+            async_generate_agent_callback_url(
+                _ConfiguredHass(external_url=external, use_ssl=True),
+                _FakeEntry(),
+                "event-hook",
+            )
+        )
+
+
+@pytest.mark.parametrize(
+    "internal",
+    [None, "https://192.0.2.10:8123", "https://[2001:db8::10]:8123"],
+)
+def test_https_only_home_assistant_never_gets_an_https_address_by_ip(
+    monkeypatch, internal
+) -> None:
+    if internal is None:
+        from homeassistant.helpers.network import NoURLAvailableError
+
+        def generate(*_args: Any, **_kwargs: Any) -> str:
+            raise NoURLAvailableError
+
+        monkeypatch.setattr(webhook, "async_generate_url", generate)
+        monkeypatch.setattr(
+            callback_url_module,
+            "_select_non_link_local_source_ip",
+            lambda *_args: pytest.fail("an https address by IP must not be probed"),
+        )
+    else:
+        _internal_url(monkeypatch, internal)
+
+    with pytest.raises(NoLocalCallbackAddressError):
+        asyncio.run(
+            async_generate_agent_callback_url(
+                _ConfiguredHass(use_ssl=True, port=8443), _FakeEntry(), "event-hook"
+            )
+        )
+
+
+def test_https_only_home_assistant_keeps_a_manual_address_as_entered(monkeypatch) -> None:
+    _internal_url(monkeypatch, "https://192.0.2.10:8123")
+    entry = _FakeEntry(options={CONF_CALLBACK_BASE_URL: "https://192.0.2.10:8443"})
+
+    result = asyncio.run(
+        async_generate_agent_callback_url(_ConfiguredHass(use_ssl=True), entry, "event-hook")
+    )
+
+    assert result == "https://192.0.2.10:8443/api/webhook/event-hook"
 
 
 def test_url_generation_errors_never_retry_with_external_defaults(monkeypatch) -> None:
@@ -609,7 +659,7 @@ def test_url_generation_errors_never_retry_with_external_defaults(monkeypatch) -
 @pytest.mark.parametrize(
     ("use_ssl", "port", "expected"),
     [
-        (True, 8443, f"https://{TEST_NET_IPV4}:8443"),
+        (True, 8443, ""),
         (False, 8124, f"http://{TEST_NET_IPV4}:8124"),
         (False, None, f"http://{TEST_NET_IPV4}:8123"),
     ],
@@ -629,3 +679,14 @@ def test_suggested_local_address_follows_home_assistant_tls(
     )
 
     assert result == expected
+
+
+@pytest.mark.parametrize("internal", ["https://198.51.100.5:8123", "https://[2001:db8::10]"])
+def test_https_internal_url_by_ip_never_switches_the_agent_to_tls(monkeypatch, internal) -> None:
+    _internal_url(monkeypatch, internal)
+
+    result = asyncio.run(
+        async_generate_agent_callback_url(_ConfiguredHass(port=8124), _FakeEntry(), "event-hook")
+    )
+
+    assert result == f"http://{TEST_NET_IPV4}:8124/api/webhook/event-hook"

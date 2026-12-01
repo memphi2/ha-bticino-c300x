@@ -334,6 +334,21 @@ use a negative fine adjustment.
 - The card plays the sound as it comes; it has no volume boost of its own.
 - Home Call is not changed by these settings.
 
+## Wi-Fi
+
+The indoor station's device shows **Wi-Fi signal** (in dBm, with the frequency
+and band as attributes) and **Wi-Fi power save state** under Diagnostic, and
+**Wi-Fi link rate** (disabled by default). The agent reads these values with the
+system metrics, every 30 seconds, without starting a program.
+
+**Wi-Fi power save** under Configuration is on by default: the station behaves
+as delivered and its Wi-Fi chip sleeps between packets. Turn it off for faster
+answers on the network, for example quicker live video and call setup; the
+chip then stays awake and uses a little more power. The agent applies the
+setting at once, again at every start and whenever the driver comes back with
+power save on. It does not change the station's own network settings; turning
+the switch on again restores the delivered behaviour.
+
 ## Visitor Images
 
 With **Save images** on (the default), Home Assistant stores snapshots as

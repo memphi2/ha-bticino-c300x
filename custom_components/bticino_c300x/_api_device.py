@@ -15,6 +15,7 @@ from ._api_normalize import (
     normalize_smartphone_forwarding,
     normalize_smartphone_forwarding_mode,
     normalize_system_metrics,
+    normalize_wifi,
 )
 from .agent_contracts import (
     AuthConfigStatus,
@@ -155,6 +156,18 @@ class _ApiDeviceMixin(_C300XApiCore):
 
         data = await self._request_json("GET", "/api/v1/system/metrics")
         return normalize_system_metrics(data)
+
+    async def async_wifi_status(self) -> dict[str, Any]:
+        """Return the Wi-Fi link facts and the power save setting."""
+
+        return normalize_wifi(await self._request_json("GET", "/api/v1/wifi"))
+
+    async def async_set_wifi_power_save(self, enabled: bool) -> dict[str, Any]:
+        """Save and apply the Wi-Fi power save setting; True is stock."""
+
+        return normalize_wifi(
+            await self._request_json("POST", "/api/v1/wifi", json_data={"power_save": enabled})
+        )
 
     async def async_camera_picture(self, control: str | None, value: int | None) -> Any:
         return await self._request_json(

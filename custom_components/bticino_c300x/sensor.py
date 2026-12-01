@@ -224,6 +224,10 @@ async def async_setup_entry(
     if metrics.get("memory"):
         memory_sensor = C300XDeviceMemorySensor(entry)
         entities.append(memory_sensor)
+    if metrics and capability_is_supported(entry.runtime_data.capabilities, "wifi"):
+        from .sensor_wifi import wifi_sensors
+
+        entities.extend(wifi_sensors(entry))
     if diagnostics_supported(entry.runtime_data.capabilities):
         entities.append(C300XAgentDiagnosticsSensor(entry))
     if answering_machine_messages_supported(entry.runtime_data.capabilities):

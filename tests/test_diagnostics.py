@@ -308,6 +308,12 @@ def test_config_entry_diagnostics_explain_setup_without_private_values() -> None
         "memory_usage_percent": 42.0,
         "temperature_c": 41.2,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
     }
     assert diagnostics["runtime"]["media_timeline"] == [
         {
@@ -754,6 +760,12 @@ def test_diagnostics_helpers_keep_runtime_data_safe_and_useful() -> None:
         "memory_usage_percent": None,
         "temperature_c": 41.2,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
     }
 
     writes = _agent_write_diagnostics(entry)  # type: ignore[arg-type]

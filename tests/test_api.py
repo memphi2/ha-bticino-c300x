@@ -3614,6 +3614,12 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
         "memory_usage_percent": 25.0,
         "temperature_c": None,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
         "raw": {
             "cpu_count": "2",
             "cpu_usage_percent": "3.5",

@@ -203,3 +203,9 @@ MENU = {
 def test_the_menu_names_the_two_views_video_resolution_sets(path: Path) -> None:
     steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
     assert steps["video_audio"]["menu_option_descriptions"]["video_resolution"] == MENU[path.name]
+
+
+def test_the_german_save_error_uses_the_model_s_article() -> None:
+    # The station is "der C300X" / "der C100X", as in the other German texts.
+    errors = json.loads((INTEGRATION / "translations/de.json").read_text(encoding="utf-8"))["options"]["error"]
+    assert errors["camera_quality_failed"].startswith("Der {model} hat ")

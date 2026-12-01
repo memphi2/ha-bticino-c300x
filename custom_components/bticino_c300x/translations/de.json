@@ -1407,7 +1407,7 @@
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
       "cannot_connect": "Der {model} konnte nicht geprüft werden. Prüfe Adresse und Verbindung und versuche es erneut.",
-      "camera_quality_failed": "Die {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
+      "camera_quality_failed": "Der {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
       "camera_quality_unsupported": "Diese {model} bietet die Einstellung der Kameraqualität nicht an.",
       "camera_quality_out_of_range": "Außerhalb dessen, was das Gerät für diesen Stream annimmt; nur der auf dem Gerät gespeicherte Wert darf so bleiben.",
       "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Starte die Station neu, um die neuen Werte zu übernehmen (etwa 1 Minute).",

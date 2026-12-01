@@ -341,7 +341,9 @@ stream to take a picture. The station, every outdoor unit and every camera
 device has its own **Save images** switch (on by default). An image belongs
 to the device whose camera took it; the station's image of a ring or view
 belongs to the outdoor unit the station named for that call, else to the
-station. A TVCC camera without a device of its own follows the station's
+station. The station takes every display image: with its switch off it
+takes none, whatever the unit's switch says, and a unit's display images
+also need the station's switch. A TVCC camera without a device of its own follows the station's
 switch. Off stops saving for that device and hides its saved images from
 the preview, the camera's still and the card's history; the files stay
 until they expire.

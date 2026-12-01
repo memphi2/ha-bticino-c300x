@@ -10,6 +10,7 @@ import pytest
 from multidict import MultiDict
 from test_media_history_scoped import scoped
 from test_stream_snapshot_capture import bmp, drain
+from test_stream_snapshot_store import jpeg
 
 from custom_components.bticino_c300x import media_history_http as http
 from custom_components.bticino_c300x import snapshot_capture as capture
@@ -170,6 +171,42 @@ def test_switching_off_another_device_keeps_the_capture_under_way(tmp_path, monk
             assert len(await listing(view, request, unit_id="20")) == 1
         else:
             assert stored == 0 and manager.capture.last_failure is None
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_without_the_station_switch_the_station_takes_no_display_image(tmp_path, monkeypatch):
+    from custom_components.bticino_c300x.media_history_scoped import Scope
+    from custom_components.bticino_c300x.scoped_camera_stills import (
+        scoped_camera_image_metadata,
+    )
+
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        ring = {"call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"}
+        fire(manager, registry, "doorbell_pressed", ring)
+        await drain(manager)
+        assert len(await listing(view, request, unit_id="20")) == 1
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "20"))
+        manager.capture.cancel()
+
+        await manager.async_set_saving("station", False)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        api.reset_mock()
+        registry.apply_event("doorbell_pressed", {**ring, "press_seq": 2})
+        fire(manager, registry, "doorbell_pressed", {**ring, "press_seq": 2}, call_event=False, seq="2")
+        await drain(manager)
+        # No display read, nothing stored, although unit 20 saves.
+        api.assert_not_called()
+        assert len(list(manager.store.root.glob("*.jpg"))) == 1
+        # Its earlier display image is hidden everywhere, also for unit 20.
+        assert await listing(view, request, unit_id="20") == []
+        assert await listing(view, request) == []
+        assert scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "20")) == {}
+        assert manager.preview is None
+        with pytest.raises(ValueError, match="disabled"):
+            await manager.save(jpeg(), "refused", unit="20")
         manager.close()
 
     asyncio.run(run())

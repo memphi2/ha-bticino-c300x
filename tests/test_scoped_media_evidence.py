@@ -174,7 +174,7 @@ def test_attributions_of_kept_files_are_not_pushed_out_by_newer_ones(tmp_path):
         proofs = scoped_proofs(records, Scope("unit_id", "21"))
         assert len(proofs) == 801
         oldest = min((r for r in records if r["kind"] == "image"), key=lambda r: r["at"])
-        assert image_owners(None, records)[oldest["identity"]["name"]] == "unit:21"
+        assert image_owners(None, records)[oldest["identity"]["name"]] == ("station", "unit:21")
         # What was saved loads again in full.
         owner.store.async_load.return_value = owner.store.async_save.call_args.args[0]
         await owner.load()

@@ -580,7 +580,9 @@ station, every outdoor unit and every VDE or TVCC camera device. It enables
 still capture on ring and video sessions, even with every dashboard closed.
 An image belongs to the device whose camera took it; a station image of a
 ring or view belongs to the outdoor unit the station named for that call,
-else to the station. A camera without a device of its own follows the
+else to the station. The station takes every display image, so it needs the
+station's switch, and a named unit's switch too: with the station's switch
+off no display read happens and none is shown. A camera without a device of its own follows the
 station's switch. The station
 preview comes from the station display. A still for a fixed entrance or
 named camera needs a verified source; a station preview is not evidence of
@@ -612,6 +614,8 @@ unit it stays the station's. These are saved images, not live video.
 
 Turning a device's **Save images** off stops its new images and hides its
 saved ones in the station preview, the camera's still and the card's history.
+Turning the station's switch off also ends a capture under way and hides the
+station display images of every unit.
 Clips and clip automations are not affected; existing images stay until they
 expire.
 

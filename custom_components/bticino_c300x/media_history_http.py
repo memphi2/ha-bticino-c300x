@@ -71,7 +71,7 @@ class C300XMediaHistoryView(HomeAssistantView):
             for item in items:
                 if (not now - days * 86400 < item["at"] <= now + CLOCK_TOLERANCE
                         or (item["kind"] == "image"
-                            and not manager.saves(owners.get(item["identity"]["name"], STATION)))
+                            and not manager.shows(owners.get(item["identity"]["name"], (STATION,))))
                         or (scope and item["record"] != proofs.get((item["kind"], item["identity"]["name"])))
                         or (not scope and item["kind"] == "video" and item["record"] !=
                             current_videos.get(item["identity"]["name"]))):

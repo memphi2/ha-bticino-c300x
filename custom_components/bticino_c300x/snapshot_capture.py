@@ -19,7 +19,7 @@ from .config_snapshots import snapshot_options
 from .const import EVENT_AGENT_EVENT_RECEIVED
 from .entity import entry_video_enabled, supports_capability
 from .event_payload import agent_event_key, ring_media_closed, ring_press_seq
-from .media_owner import STATION, unit_owner
+from .media_owner import STATION, station_image_owners, unit_owner
 from .snapshot_store import MAX_SNAPSHOT_BYTES
 
 if TYPE_CHECKING:
@@ -259,14 +259,17 @@ class SnapshotCapture:
         return STATION if self.bound_call is None else None
 
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
-        """Skip the device read when the device the image would belong to does not save.
+        """Skip the device read when the image would not be kept.
 
-        A call whose unit the station has not named yet may still name one.
+        The station takes every display image: without its switch nothing is
+        read. A unit the call already names must save too; a call whose unit
+        is not named yet may still name one.
         """
 
-        if (unit := capture_unit(self.manager.entry, call)) is not None:
-            return self.manager.saves(unit_owner(unit))
-        return call is not None or self.manager.saves(STATION)
+        if not self.manager.saves(STATION):
+            return False
+        unit = capture_unit(self.manager.entry, call)
+        return unit is None or self.manager.saves(unit_owner(unit))
 
     def _supported(self) -> bool:
         entry = self.manager.entry
@@ -358,9 +361,7 @@ class SnapshotCapture:
                     )
                     image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
                 unit = capture_unit(self.manager.entry, self.bound_call)
-                if not self._current(generation) or not self.manager.saves(
-                    unit_owner(unit) if unit is not None else STATION
-                ):
+                if not self._current(generation) or not self.manager.shows(station_image_owners(unit)):
                     return
                 stage = "save"
                 def writing() -> None:

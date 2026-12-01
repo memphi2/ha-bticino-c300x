@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
 from .const import DOMAIN
-from .media_owner import STATION, image_owners, scope_owner, unit_owner
+from .media_owner import STATION, image_owners, scope_owner, station_image_owners
 from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
 from .snapshot_identity import describe_snapshot
@@ -55,7 +55,7 @@ class StreamSnapshots:
             private=True, atomic_writes=True,
         )
         self.latest: StoredSnapshot | None = None
-        self.latest_owner = STATION
+        self.latest_owners: tuple[str, ...] = (STATION,)
         self.image: bytes | None = None
         self.closed = False
         self.journal: VisitorJournal | None = None
@@ -121,6 +121,11 @@ class StreamSnapshots:
 
         return not self.closed and self.devices.get(owner, self.default_on)
 
+    def shows(self, owners: tuple[str, ...]) -> bool:
+        """Whether every switch an image needs is on (see media_owner)."""
+
+        return all(self.saves(owner) for owner in owners)
+
     async def async_set_saving(self, owner: str, enabled: bool) -> None:
         """Persist and publish one device's switch without reloading the entry.
 
@@ -131,7 +136,8 @@ class StreamSnapshots:
 
         if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
-        if not enabled and self.capture.owner() == owner:
+        if not enabled and (owner == STATION or self.capture.owner() == owner):
+            # The station takes every display image.
             self.capture.cancel()
         async with self.lock:
             if self.closed:
@@ -154,7 +160,7 @@ class StreamSnapshots:
         """Never return a disabled or expired image, even between cleanup ticks."""
 
         options = snapshot_options(self.entry)
-        if (self.closed or not self.saves(self.latest_owner) or self.latest is None
+        if (self.closed or not self.shows(self.latest_owners) or self.latest is None
                 or self.latest.captured_at <= time.time() - options.retention_days * 86400):
             return None
         return self.image
@@ -176,7 +182,8 @@ class StreamSnapshots:
                 latest = next((item for item in items if item.station_preview), None)
                 if latest is not None:
                     # A station image of a unit's call shows while that unit saves.
-                    self.latest_owner = image_owners(self.entry, self.scoped_index.records()).get(latest.name, STATION)
+                    self.latest_owners = image_owners(self.entry, self.scoped_index.records()).get(
+                        latest.name, (STATION,))
                 if latest != self.latest:
                     self.image = (
                         await self.disk_job(
@@ -208,20 +215,20 @@ class StreamSnapshots:
         """
 
         fields = origin.fields() if origin is not None else None
-        owner = (
-            scope_owner(self.entry, *next(iter(fields.items()))) if fields
-            else unit_owner(unit) if unit is not None else STATION
+        owners = (
+            (scope_owner(self.entry, *next(iter(fields.items()))),) if fields
+            else station_image_owners(unit)
         )
         async with self.lock:
             options = snapshot_options(self.entry)
-            if not self.saves(owner) or (is_current is not None and not is_current()):
+            if not self.shows(owners) or (is_current is not None and not is_current()):
                 raise ValueError("Stream images are disabled")
             if writing is not None:
                 writing()
             def store_current() -> StoredSnapshot:
                 # Executor jobs may wait behind unrelated HA work. Recheck at
                 # execution time, not just when submitting the job.
-                if not self.saves(owner) or (is_current is not None and not is_current()):
+                if not self.shows(owners) or (is_current is not None and not is_current()):
                     raise ValueError("Snapshot capture is no longer current")
                 previous = (
                     {item.name for item in self.store.items(options.retention_days)}
@@ -271,7 +278,7 @@ class StreamSnapshots:
                 )
                 if not self.closed and (is_current is None or is_current()):
                     self.latest = item
-                    self.latest_owner = owner
+                    self.latest_owners = owners
                     self.image = image
                     self.notify()
             return item

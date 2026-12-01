@@ -103,9 +103,12 @@ enum c300x_input_filter c300x_firewall_classify_input(
             }
             return verdict == C300X_VERDICT_DROP ? C300X_INPUT_FILTER_ON : C300X_INPUT_FILTER_UNKNOWN;
         }
-        /* RETURN in a built-in chain hands the packet to the policy. Every
-         * other verdict drops, queues or jumps to a chain of its own. */
-        if (verdict != C300X_VERDICT_ACCEPT && verdict != XT_RETURN) {
+        /* RETURN in a built-in chain hands the packet to the policy, and a
+         * rule without a target (a counter) jumps to the next entry: libiptc
+         * stores that entry's offset as the verdict. Every other verdict
+         * drops, queues or jumps to a chain of its own. */
+        if (verdict != C300X_VERDICT_ACCEPT && verdict != XT_RETURN
+            && (verdict < 0 || (size_t)verdict != offset + next_offset)) {
             return C300X_INPUT_FILTER_ON;
         }
         offset += next_offset;

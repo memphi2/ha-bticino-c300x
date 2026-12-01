@@ -181,6 +181,25 @@ static unsigned int add_entry(const char *target, int verdict, int dport, int ta
     return at;
 }
 
+/* Sets an entry's standard verdict to the offset of the entry after it,
+ * plus extra. */
+static void set_verdict(unsigned int at, int extra)
+{
+    uint16_t target_offset;
+    uint16_t next_offset;
+    int verdict;
+
+    memcpy(&target_offset, g_table.data + at + (g_family == AF_INET6
+        ? offsetof(struct ip6t_entry, target_offset)
+        : offsetof(struct ipt_entry, target_offset)), sizeof(target_offset));
+    memcpy(&next_offset, g_table.data + at + (g_family == AF_INET6
+        ? offsetof(struct ip6t_entry, next_offset)
+        : offsetof(struct ipt_entry, next_offset)), sizeof(next_offset));
+    verdict = (int)(at + next_offset) + extra;
+    memcpy(g_table.data + at + target_offset + offsetof(struct xt_standard_target, verdict),
+           &verdict, sizeof(verdict));
+}
+
 #define ACCEPT (-NF_ACCEPT - 1)
 #define DROP (-NF_DROP - 1)
 
@@ -285,6 +304,25 @@ int main(void)
         (void)add_entry("", 0, 0, 0);
         end_table(ACCEPT);
         run(CASE("accept_policy_jump"));
+
+        /* -A INPUT -p tcp --dport 22 (no -j): libiptc's verdict is the
+         * offset of the next entry. */
+        begin_table(families[i]);
+        set_verdict(add_entry("", 0, 22, 0), 0);
+        end_table(ACCEPT);
+        run(CASE("counter_rule_accept_policy"));
+
+        begin_table(families[i]);
+        set_verdict(add_entry("", 0, 22, 0), 0);
+        end_table(DROP);
+        run(CASE("counter_rule_drop_policy"));
+
+        /* A jump past the next entry is a real jump. */
+        begin_table(families[i]);
+        set_verdict(add_entry("", 0, 22, 0), 8);
+        (void)add_entry("", ACCEPT, 0, 0);
+        end_table(ACCEPT);
+        run(CASE("jump_past_next_entry"));
 
         begin_table(families[i]);
         g_info_errno = ENOENT;

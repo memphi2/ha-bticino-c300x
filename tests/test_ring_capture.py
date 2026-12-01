@@ -1728,3 +1728,43 @@ def test_capture_resolves_its_paths_off_the_event_loop(
     with pytest.raises(RuntimeError, match="stop after the path checks"):
         asyncio.run(async_capture_doorbell_ring_call(types.SimpleNamespace(), entry))
     assert seen == {"output": False, "work_dir": False}
+
+
+@pytest.mark.parametrize(("where", "unit"), [("20", "20"), ("21#2", None), ("21", None)])
+def test_a_view_frame_of_another_unit_or_camera_drops_the_clips_unit(monkeypatch, tmp_path, where, unit):
+    """The display cycled to a TVCC or another unit during the ring recording."""
+    from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+
+    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    hass = _FakeHass(tmp_path / "config")
+    listeners = []
+    hass.bus = types.SimpleNamespace(
+        async_listen=lambda _event, listener: listeners.append(listener) or (lambda: listeners.remove(listener)))
+    api = _FakeApi({"audio_stream_path": "/doorbell"})
+    runtime = _FakeRuntimeData(api)
+    runtime.calls = C300XCallRegistry()
+    entry = _FakeEntry(runtime, {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
+
+    async def calls():
+        current = types.SimpleNamespace(
+            call_id="00000001-1", unit="20", kind="ring", state="answered",
+            attribution="caller_frame", press_seq=2,
+        )
+        return types.SimpleNamespace(current_call_id=current.call_id, calls=(current,))
+
+    async def ffmpeg(*_args, **_kwargs):
+        target.write_bytes(b"clip")
+        for listener in list(listeners):
+            # The agent names the ring, the current call; the frame shows what the display shows.
+            listener(types.SimpleNamespace(data={
+                "entry_id": entry.entry_id, "event_type": "doorbell_view_requested",
+                "call_id": "00000001-1", "unit": "20", "data": {"raw": f"*8*1#5#4#{where}*11##"},
+            }))
+
+    monkeypatch.setattr(api, "async_calls", calls, raising=False)
+    _capture_fakes(monkeypatch, ffmpeg)
+    metadata = asyncio.run(async_capture_doorbell_ring_call(
+        hass, entry, output_path=str(target), binding=RingCaptureBinding("00000001-1", "20", 2)))
+    assert metadata["unit_id"] == unit
+    assert metadata["call_id"] == "00000001-1"
+    assert listeners == []

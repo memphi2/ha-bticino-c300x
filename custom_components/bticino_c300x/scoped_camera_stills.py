@@ -1,4 +1,10 @@
-"""Use only a camera's own retained, acquisition-proven stills as its poster."""
+"""A camera's poster: the newest retained, acquisition-proven image of its scope.
+
+An outdoor unit's camera shows its own stills and the station display images
+attributed to that unit, the newest by capture time first. It never shows an
+unattributed display image or one of another unit; a TVCC or named camera
+source shows only its own stills.
+"""
 
 from __future__ import annotations
 

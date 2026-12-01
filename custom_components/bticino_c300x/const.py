@@ -200,6 +200,7 @@ SIGNAL_AUDIO_CODEC_STATUS = f"{DOMAIN}_audio_codec_status"
 SIGNAL_FORWARDING_CHANGED = f"{DOMAIN}_forwarding_changed"
 SIGNAL_AUTH_CONFIG_CHANGED = f"{DOMAIN}_auth_config_changed"
 SIGNAL_MQTT_CHANGED = f"{DOMAIN}_mqtt_changed"
+SIGNAL_ACCESSORY_CAMERAS = f"{DOMAIN}_accessory_cameras"
 
 SERVICE_RUN_ACTION = "run_action"
 SERVICE_ALARM_COMMAND = "alarm_command"

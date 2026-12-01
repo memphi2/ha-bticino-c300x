@@ -12,10 +12,11 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .agent_contracts import OutdoorUnit
+from .const import SIGNAL_ACCESSORY_CAMERAS
 from .entity import C300XEntity, entry_video_enabled, supports_capability
 from .entry_types import BticinoC300XConfigEntry
 from .identity import accessory_identifier, station_id_known, station_unique_id
-from .media_owner import STATION, accessory_owner, source_has_device, unit_owner
+from .media_owner import STATION, accessory_owner, unit_owner
 from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .unit_entity import C300XUnitEntity, DeviceInfo, async_track_outdoor_units
 
@@ -120,7 +121,7 @@ def async_add_save_images_switches(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry, entities: list[SwitchEntity],
     add_entities: Any,
 ) -> None:
-    """The station's switch, one per outdoor unit and one per camera accessory device."""
+    """The station's switch, one per outdoor unit and one per accessory device with a camera."""
 
     if not entry_video_enabled(entry) or not supports_capability(entry, "doorbell_video"):
         return
@@ -128,13 +129,21 @@ def async_add_save_images_switches(
     if not station_id_known(entry):
         return
     runtime = entry.runtime_data
-    cameras = {key for key in getattr(runtime, "inventory_devices", ()) if key[0] in ("tvcc", "vde_camera")}
-    cameras |= {(kind, address) for kind, address, _ in getattr(runtime, "saved_inventory_bindings", ())
-                if kind in ("tvcc", "vde_camera")}
-    entities.extend(
-        C300XAccessorySaveImagesSwitch(entry, kind, address) for kind, address in sorted(cameras)
-        if source_has_device(entry, f"{kind}_{address.replace('#', '_')}")
-    )
+    added: set[tuple[str, str]] = set()
+
+    def cameras() -> list[SwitchEntity]:
+        # Only where the camera catalog placed a camera on the device.
+        new = sorted(set(getattr(runtime, "accessory_cameras", ())) - added)
+        added.update(new)
+        return [C300XAccessorySaveImagesSwitch(entry, kind, address) for kind, address in new]
+
+    @callback
+    def cameras_changed(entry_id: str) -> None:
+        if entry_id == entry.entry_id and entry.runtime_data is runtime and (new := cameras()):
+            add_entities(new)
+
+    entities.extend(cameras())
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_ACCESSORY_CAMERAS, cameras_changed))
 
     def build(unit: OutdoorUnit) -> list[Entity]:
         return [C300XUnitSaveImagesSwitch(entry, unit)]

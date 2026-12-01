@@ -335,9 +335,8 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 stream_url = await self._async_prepare_provider_rtsp_stream(
                     provider_context
                 )
+            # One plain URL for talk and listen offers: see unit_platforms' camera.
             provider_context.media_started = True
-            if provider_context.wants_backchannel:
-                stream_url = f"{stream_url}#backchannel=1"
             self._log_webrtc_debug(
                 "provider_stream_source",
                 session_id=provider_context.session_id,

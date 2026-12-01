@@ -1620,7 +1620,8 @@ static void send_shared_audio(void *bridge, const unsigned char *packet, size_t 
     forward_rtsp_packet(bridge, packet, (int)len, true);
 }
 
-/* The shared output; a fixed view's audio also goes to its own output first. */
+/* The shared output; a fixed view's audio goes to its own output first, and
+ * to neither while the view is not admitted. */
 static bool forward_rtsp_audio_pcmu_payload(
     media_bridge_t *bridge,
     const unsigned char *source_packet,

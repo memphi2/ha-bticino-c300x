@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 from homeassistant.helpers.storage import Store
 
 from ._api_calls import valid_unit_id
-from .capture_history import MAX_CAPTURES
+from .capture_history import CLOCK_TOLERANCE, MAX_CAPTURES
 from .const import DOMAIN
 from .snapshot_identity import valid_snapshot
 from .snapshot_store import MAX_DEVICE_IMAGES
@@ -125,14 +125,19 @@ class ScopedMediaIndex:
         return self._derived
 
     def scope_proofs(self, key: str, value: str) -> dict[tuple[str, str], dict[str, Any]]:
-        """This scope's proven images and recordings. Shared: read only."""
+        """This scope's proven images and recordings, none from the future. Rows shared: read only."""
 
-        return self._derive().proofs.get((key, value), {})
+        latest = time.time() + CLOCK_TOLERANCE
+        return {name: row for name, row in self._derive().proofs.get((key, value), {}).items() if row["at"] <= latest}
 
     def scope_images(self, key: str, value: str) -> list[dict[str, Any]]:
-        """This scope's proven images, newest first. Shared: read only."""
+        """This scope's proven images, newest first, none from the future. Rows shared: read only."""
 
-        return self._derive().images.get((key, value), [])
+        latest = time.time() + CLOCK_TOLERANCE
+        images = self._derive().images.get((key, value), [])
+        # Newest first: any record from the future leads the list.
+        start = next((index for index, row in enumerate(images) if row["at"] <= latest), len(images))
+        return images[start:]
 
     def image_scope(self, name: str) -> tuple[str, str] | None:
         """The scope an image file is associated with, if any."""

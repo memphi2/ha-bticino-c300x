@@ -36,6 +36,7 @@ from custom_components.bticino_c300x.data import (
     C300XRuntimeResources,
 )
 from custom_components.bticino_c300x.media_timeline import C300XMediaTimeline
+from custom_components.bticino_c300x.sensor import _agent_diagnostics_status
 from custom_components.bticino_c300x.video import resolve_doorbell_camera_entity_id
 
 dispatcher_signals: list[tuple[str, str]] = []
@@ -2449,6 +2450,40 @@ def test_doorbell_camera_publishes_ring_media_facts_from_event_bridge() -> None:
     # Not carried by the event payload: inferred from the owner, never latched.
     assert facts["video_call_active"] is False
     assert facts["home_call_active"] is False
+
+
+def test_on_demand_view_event_does_not_keep_the_closed_window_flags() -> None:
+    """The view event's bridge has no call_active/media_active. Merged over the
+    previous closed window's False values, they turned HA's own live view into
+    "rtsp_busy" (close other viewers) until the next status read."""
+
+    entry = _FakeEntry()
+    camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
+    camera.hass = SimpleNamespace()  # type: ignore[assignment]
+    camera._bridge_status = {"talkback_supported": True}
+    camera._clear_video_window()
+    # The doorbell_view_requested payload's media part, as event_payload.c sends it.
+    camera._apply_event_media_facts({
+        "media_owner": "agent",
+        "external_media_active": False,
+        "bridge": {
+            "media_owner": "agent",
+            "external_media_active": False,
+            "external_owner": None,
+            "ring_call_active": False,
+            "ring_media_active": False,
+            "unanswered_ring_call": False,
+            "clients": 1,
+            "max_clients": 1,
+        },
+    })
+    camera._refresh_derived_media_state()
+
+    facts = entry.runtime_data.diagnostics.agent_media_facts
+    assert facts["video_bridge_media_active"] is True
+    assert _agent_diagnostics_status(facts) == "doorbell_media_active"
+    assert "call_active" not in camera._bridge_status
+    assert camera._bridge_status["talkback_supported"] is True
 
 
 def test_doorbell_camera_closed_event_clears_stale_ring_facts() -> None:

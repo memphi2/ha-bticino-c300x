@@ -27,6 +27,7 @@ from .camera_media import webrtc_debug as _webrtc_debug
 from .camera_media.background_tasks import CameraBackgroundTasks
 from .camera_media.closed_window import (
     closed_window_bridge_status,
+    event_bridge_status,
     external_media_outlives_close,
 )
 from .camera_media.ha_compat import (
@@ -1736,7 +1737,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
     def _apply_event_media_facts(self, data: Mapping[str, Any]) -> None:
         bridge = optional_mapping(data.get("bridge"))
         if bridge:
-            self._bridge_status = {**self._bridge_status, **bridge}
+            self._bridge_status = event_bridge_status(self._bridge_status, bridge)
         for data_key, attr_name in (
             ("media_owner", "_video_owner"),
             ("video_owner", "_video_owner"),

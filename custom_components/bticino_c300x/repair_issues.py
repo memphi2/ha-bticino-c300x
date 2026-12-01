@@ -497,8 +497,7 @@ def _sync_callback_address_issue(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
 ) -> None:
-    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
-    if getattr(state, "event_subscription_no_local_address", False) is not True:
+    if not _no_local_callback_address(entry):
         async_delete_repair_issue(hass, entry.entry_id, CALLBACK_ADDRESS_UNAVAILABLE_ISSUE)
         return
     _create_issue(
@@ -645,8 +644,7 @@ def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry)
     if reason is None:
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
-    readiness = media_readiness(entry)
-    failed = readiness.get("failed_checks")
+    failed = _uncovered_failed_checks(entry, media_readiness(entry))
     if media_setup_has_non_device_user_failure(failed):
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
@@ -670,13 +668,13 @@ def _sync_media_setup_repair_issue(hass: HomeAssistant, entry: BticinoC300XConfi
         )
         return
     readiness = media_readiness(entry)
-    failed = readiness.get("failed_checks")
+    failed = _uncovered_failed_checks(entry, readiness)
     # Connection recovery is automatic; an offline agent does not prove that
     # its media setup needs repair. Keep outages in the availability state.
     if readiness.get("status") != "blocked" or not isinstance(
         failed,
         list,
-    ):
+    ) or not failed:
         async_delete_repair_issue(
             hass,
             entry.entry_id,
@@ -713,9 +711,32 @@ def _sync_media_setup_repair_issue(hass: HomeAssistant, entry: BticinoC300XConfi
     )
 
 
+def _no_local_callback_address(entry: BticinoC300XConfigEntry) -> bool:
+    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    return getattr(state, "event_subscription_no_local_address", False) is True
+
+
+def _uncovered_failed_checks(
+    entry: BticinoC300XConfigEntry, readiness: dict[str, Any]
+) -> Any:
+    """Return the failed readiness checks no other Repairs issue already explains.
+
+    Without a local https address the callback check fails, and
+    callback_address_unavailable is the one issue for it.
+    """
+
+    failed = readiness.get("failed_checks")
+    if not isinstance(failed, list) or not _no_local_callback_address(entry):
+        return failed
+    return [check for check in failed if check != "callback_url"]
+
+
 def _callback_problem(entry: BticinoC300XConfigEntry) -> dict[str, str] | None:
     runtime_data = getattr(entry, "runtime_data", None)
     if runtime_data is None:
+        return None
+    if _no_local_callback_address(entry):
+        # callback_address_unavailable covers it; the old address is not in use.
         return None
     readiness = media_readiness(entry)
     failed = readiness.get("failed_checks")

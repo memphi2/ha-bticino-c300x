@@ -339,15 +339,18 @@ use a negative fine adjustment.
 The indoor station's device shows **Wi-Fi signal** (in dBm, with the frequency
 and band as attributes) and **Wi-Fi power save state** under Diagnostic, and
 **Wi-Fi link rate** (disabled by default). The agent reads these values with the
-system metrics, every 30 seconds, without starting a program.
+system metrics, at their sample interval (30 seconds by default), without
+starting a program. With system metrics turned off in the agent config these
+sensors are not updated.
 
 **Wi-Fi power save** under Configuration is on by default: the station behaves
 as delivered and its Wi-Fi chip sleeps between packets. Turn it off for faster
 answers on the network, for example quicker live video and call setup; the
 chip then stays awake and uses a little more power. The agent applies the
-setting at once, again at every start and whenever the driver comes back with
-power save on. It does not change the station's own network settings; turning
-the switch on again restores the delivered behaviour.
+setting at once, again at every start, and checks at the same interval
+whether the driver came back with power save on; this check also runs with
+system metrics turned off. It does not change the station's own network
+settings; turning the switch on again restores the delivered behaviour.
 
 ## Visitor Images
 

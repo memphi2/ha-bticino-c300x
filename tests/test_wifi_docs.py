@@ -27,3 +27,13 @@ def test_stock_setting_is_described_as_one_write_then_nothing() -> None:
     header = _read("native_agent/src/c300x_agent.h")
     comment = header[:header.index("int wifi_power_save;")].rsplit("/*", 1)[1]
     assert "on once" in comment and "alone" not in comment
+
+
+def test_user_page_ties_the_sensors_to_the_system_metrics() -> None:
+    page = _read("docs/classe-300x/2-use.md")
+    section = page[page.index("## Wi-Fi"):page.index("## Visitor Images")]
+    assert "every 30 seconds" not in section
+    assert "sample interval (30 seconds by default)" in section
+    assert "With system metrics turned off in the agent config these\nsensors are not updated" in section
+    assert "this check also runs with\nsystem metrics turned off" in section
+    assert "every 30 seconds" not in _read("docs/classe-100x/2-use.md")

@@ -177,3 +177,27 @@ def test_attributions_of_kept_files_are_not_pushed_out_by_newer_ones(tmp_path):
         assert len(owner.records()) == 801
 
     asyncio.run(run())
+
+
+def test_a_record_from_the_future_counts_once_its_time_has_come(tmp_path, monkeypatch):
+    """The derived lookups are cached per change; the clock check runs on every read."""
+    import time
+
+    async def run():
+        hass = HomeAssistant(str(tmp_path))
+        owner = index.ScopedMediaIndex(hass, "one")
+        owner.store = AsyncMock()
+        now = time.time()
+        later = now + 2 * 86400
+        image = {"name": f"c300x-{int(later * 1000):013d}-{'c' * 32}.jpg", "signature": [1, 2, 3, 4], "sha256": "e" * 64}
+        await owner.add("image", later, index.MediaOrigin(unit_id="21"), image)
+        assert owner.scope_proofs("unit_id", "21") == {}
+        assert owner.scope_images("unit_id", "21") == []
+        derived = owner._derived
+        monkeypatch.setattr(index.time, "time", lambda: later)
+        assert list(owner.scope_proofs("unit_id", "21")) == [("image", image["name"])]
+        assert [row["identity"]["name"] for row in owner.scope_images("unit_id", "21")] == [image["name"]]
+        # Without a write in between: the same derived data, read again.
+        assert owner._derived is derived
+
+    asyncio.run(run())

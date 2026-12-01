@@ -251,3 +251,40 @@ def test_user_activation_with_station_shaped_id_is_never_rehomed(tmp_path):
             await hass.async_stop(force=True)
 
     asyncio.run(run())
+
+
+def test_a_camera_save_switch_does_not_keep_a_removed_device(tmp_path):
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.bticino_c300x.identity import station_unique_id
+
+    async def run():
+        hass = await _hass(tmp_path)
+        try:
+            entry = _entry(hass, {CONF_STATION_ID: OLD}, 2)
+            response = {"ok": True, "archive": "ok", "truncated": False, "partial": False,
+                        "items": [{"type": "tvcc", "class_id": 10061, "name": "Courtyard", "address": "44"}]}
+            entry.runtime_data = SimpleNamespace(
+                api=SimpleNamespace(async_station_inventory=AsyncMock(return_value=response)),
+                connection_state=SimpleNamespace(available=True))
+            manager = C300XRuntimeManager(hass, entry)
+            manager.connection_state.available = True
+            devices, entities = dr.async_get(hass), er.async_get(hass)
+            with patch("custom_components.bticino_c300x.media.async_setup_media_view"), patch.object(
+                type(hass.config_entries), "async_forward_entry_setups", new_callable=AsyncMock
+            ):
+                await manager.async_forward_platforms()
+                [garden] = [d for d in dr.async_entries_for_config_entry(devices, entry.entry_id)
+                            if d.name == "Courtyard"]
+                switch = entities.async_get_or_create(
+                    "switch", DOMAIN, station_unique_id(entry, "save_images_tvcc_44"),
+                    config_entry=entry, device_id=garden.id)
+                # The camera is gone from the station's configuration.
+                response["items"] = []
+                await manager.async_forward_platforms()
+                assert devices.async_get(garden.id) is None
+                assert entities.async_get(switch.entity_id) is None
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())

@@ -178,7 +178,7 @@ Entities on configured equipment:
 | --- | --- | --- | --- |
 | Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
 | Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
-| Save images | switch | Configuration, on the device of a VDE or TVCC camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
+| Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
 
 Station entities:
 

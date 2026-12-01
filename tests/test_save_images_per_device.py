@@ -110,19 +110,29 @@ def test_a_camera_without_an_accessory_device_follows_the_station(tmp_path, monk
 
 
 def test_every_device_with_a_camera_gets_a_config_switch(monkeypatch):
-    tracked = []
+    tracked, signals, added = [], [], []
     monkeypatch.setattr(module, "async_track_outdoor_units", lambda *args: tracked.append(args[3]))
+    monkeypatch.setattr(module, "async_dispatcher_connect", lambda _hass, signal, target: signals.append(target))
+    runtime = SimpleNamespace(
+        capabilities={"doorbell_video": {"supported": True}},
+        # An inventory camera without a configured camera gets no switch.
+        inventory_devices={("tvcc", "21#2"), ("tvcc", "21#3"), ("actuator", "5")},
+        saved_inventory_bindings=set(), accessory_cameras=set(),
+    )
     entry = SimpleNamespace(
         entry_id="one", title="C300X", data={"station_id": "c300x-0123456789ab"}, options={"video_enabled": True},
-        runtime_data=SimpleNamespace(
-            capabilities={"doorbell_video": {"supported": True}},
-            inventory_devices={("tvcc", "21#2"), ("actuator", "5")},
-            saved_inventory_bindings=set(),
-        ),
+        runtime_data=runtime, async_on_unload=lambda _: None,
     )
     entities = []
-    module.async_add_save_images_switches(None, entry, entities, None)
-    station, accessory = entities
+    module.async_add_save_images_switches(None, entry, entities, added.extend)
+    [station] = entities
+    # The camera catalog placed a camera on the accessory device.
+    runtime.accessory_cameras = {("tvcc", "21#2")}
+    signals[0]("other")
+    assert added == []
+    signals[0]("one")
+    signals[0]("one")
+    [accessory] = added
     [unit_switch] = tracked[0](SimpleNamespace(id="21", name="Gate", where="21"))
     assert (station._owner, accessory._owner, unit_switch._owner) == ("station", "source:tvcc_21_2", "unit:21")
     assert station.unique_id == "c300x-0123456789ab_stream_snapshots"

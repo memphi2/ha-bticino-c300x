@@ -6,9 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 
 from custom_components.bticino_c300x import camera
 from custom_components.bticino_c300x._api_media import _ApiMediaMixin
@@ -18,6 +21,7 @@ from custom_components.bticino_c300x.api_errors import (
 )
 from custom_components.bticino_c300x.const import (
     DOMAIN,
+    SIGNAL_ACCESSORY_CAMERAS,
     SIGNAL_CONNECTION_STATE_CHANGED,
 )
 
@@ -217,10 +221,15 @@ def test_named_camera_device_is_the_exact_registered_source_of_its_station(tmp_p
             ("tvcc", "21#2"), ("tvcc", "24"), ("vde_camera", "99"),
         }
         back.runtime_data.inventory_devices = {("tvcc", "21"), ("vde_camera", "24")}
-        a, b = [], []
+        a, b, signals = [], [], []
+        async_dispatcher_connect(hass, SIGNAL_ACCESSORY_CAMERAS, callback(lambda entry_id: signals.append(entry_id)))
         await camera.async_setup_entry(hass, front, a.extend)
         await camera.async_setup_entry(hass, back, b.extend)
         await asyncio.gather(front.settle(), back.settle())
+        # Only these accessory devices hold a camera, so only they get a "Save images" switch.
+        assert front.runtime_data.accessory_cameras == {("tvcc", "21#2")}
+        assert back.runtime_data.accessory_cameras == {("vde_camera", "24")}
+        assert sorted(signals) == ["entry-back", "entry-front"]
 
         def info(identifier):
             return DeviceInfo(identifiers={(DOMAIN, identifier)})
@@ -233,6 +242,7 @@ def test_named_camera_device_is_the_exact_registered_source_of_its_station(tmp_p
         await a[0].async_update()
         assert not a[0].available and await a[0].stream_source() is None
         assert a[0].device_info == info("front:accessory:tvcc:21#2")
+        assert front.runtime_data.accessory_cameras == {("tvcc", "21#2")}
 
     asyncio.run(run())
 

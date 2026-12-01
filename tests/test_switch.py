@@ -524,12 +524,16 @@ class _FakeEntry:
         # A set-up 3.1 entry: the config flow stored the station id.
         self.data.setdefault("station_id", "c300x-0123456789ab")
 
+    def async_on_unload(self, func: Any) -> None:
+        pass
+
 
 def test_setup_entry_adds_capability_backed_switches(monkeypatch) -> None:
     import custom_components.bticino_c300x.switch_save_images as save_images
 
     # The unit switches follow the station's units; covered with the switches themselves.
     monkeypatch.setattr(save_images, "async_track_outdoor_units", lambda *args: None)
+    monkeypatch.setattr(save_images, "async_dispatcher_connect", lambda *args: None)
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
             capabilities={

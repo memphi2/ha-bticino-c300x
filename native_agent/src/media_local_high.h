@@ -18,9 +18,10 @@ struct c300x_local_high {
 };
 
 #define C300X_LOCAL_HIGH_INIT { .fd = -1 }
-enum { C300X_SIP_HIGH_RING = 1, C300X_SIP_HIGH_OUTDOOR = 2 };
+/* The view a SIP dialog shows; each follows its own High or Low setting. */
+enum c300x_local_high_view { C300X_LOCAL_HIGH_LIVE, C300X_LOCAL_HIGH_RING };
 bool c300x_local_high_supported(const struct c300x_config *config);
-bool c300x_local_high_enabled(const struct c300x_config *config, int mode);
+bool c300x_local_high_enabled(const struct c300x_config *config, enum c300x_local_high_view view);
 bool c300x_local_high_hold_low(struct c300x_local_high *high);
 int c300x_local_high_read(struct c300x_local_high *high);
 void c300x_local_high_close(struct c300x_local_high *high);

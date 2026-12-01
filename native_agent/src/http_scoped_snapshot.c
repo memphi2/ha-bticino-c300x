@@ -25,7 +25,7 @@ static void send_snapshot(int fd, unsigned char *body, size_t size, unsigned lon
 
 static void ring_snapshot(int fd, const struct c300x_config *config)
 {
-    if (!c300x_local_high_enabled(config, C300X_SIP_HIGH_RING)) {
+    if (!c300x_local_high_enabled(config, C300X_LOCAL_HIGH_RING)) {
         c300x_http_send_json(fd, 404, "Not Found", "{\"ok\":false,\"error\":\"ring_high_snapshot_disabled\"}\n");
         return;
     }

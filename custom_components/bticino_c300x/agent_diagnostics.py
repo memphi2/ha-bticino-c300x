@@ -71,6 +71,10 @@ AGENT_VIDEO_DIAGNOSTIC_KEYS = (
 # A call that ends leaves the agent tearing its media down for a moment, and
 # the station's idle and the call's end arrive together: one read after both.
 _CALL_END_REFRESH_DELAY_SECONDS = 2.0
+# A read that still sees the teardown is read again after these waits, so the
+# newest snapshot does not keep a closing client until the next renewal: at
+# most three reads, the last about 14 s after the call's end.
+_CALL_END_SETTLE_DELAYS_SECONDS = (4.0, 8.0)
 _UI_EVENT_DIAGNOSTIC_KEYS = (
     "ui_event_waiters",
     "ui_event_waiter_capacity",
@@ -318,18 +322,46 @@ def schedule_agent_diagnostics_refresh(
                 await asyncio.sleep(_CALL_END_REFRESH_DELAY_SECONDS)
         finally:
             state.agent_diagnostics_refresh_scheduled = False
-        if getattr(entry, "runtime_data", None) is not runtime_data:
-            return
-        if await async_refresh_agent_diagnostics(hass, entry) is None and (
-            getattr(entry, "runtime_data", None) is runtime_data
-            and not getattr(getattr(runtime_data, "resources", None), "closed", False)
-        ):
-            # No new snapshot: the call's end alone may change what is shown.
-            async_dispatcher_send(hass, SIGNAL_AGENT_DIAGNOSTICS_CHANGED, entry.entry_id)
+        for delay in (*_CALL_END_SETTLE_DELAYS_SECONDS, None):
+            if getattr(entry, "runtime_data", None) is not runtime_data:
+                return
+            diagnostics = await async_refresh_agent_diagnostics(hass, entry)
+            if diagnostics is None:
+                if getattr(entry, "runtime_data", None) is runtime_data and not getattr(
+                    getattr(runtime_data, "resources", None), "closed", False
+                ):
+                    # No new snapshot: the call's end alone may change what is shown.
+                    async_dispatcher_send(hass, SIGNAL_AGENT_DIAGNOSTICS_CHANGED, entry.entry_id)
+                return
+            if delay is None or not _media_teardown_seen(diagnostics):
+                return
+            await asyncio.sleep(delay)
+            if (
+                state.agent_diagnostics_refresh_scheduled
+                or seen != state.agent_diagnostics_refresh_revision
+                or not _station_idle(runtime_data)
+            ):
+                # A newer call end reads for itself; a new call is not a teardown.
+                return
 
     entry.async_create_background_task(
         hass, run(), f"{DOMAIN}_diagnostics_after_call_{entry.entry_id}", eager_start=False
     )
+
+
+def _media_teardown_seen(diagnostics: Mapping[str, Any]) -> bool:
+    """Return true when a snapshot still sees the media of the call closing."""
+
+    clients = diagnostics.get("video_clients")
+    return bool(diagnostics.get("video_bridge_stop_in_progress")) or (
+        isinstance(clients, int) and clients > 0
+    )
+
+
+def _station_idle(runtime_data: Any) -> bool:
+    registry = getattr(runtime_data, "calls", None)
+    station = registry.station_state if isinstance(registry, C300XCallRegistry) else None
+    return station is None or station.code == 0
 
 
 async def async_refresh_agent_diagnostics(

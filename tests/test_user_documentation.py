@@ -881,3 +881,21 @@ def test_the_events_example_uses_the_entity_id_home_assistant_generates():
     events = section("reference.md", "Events")
     ids = re.findall(r"entity_id: (event\.\S+)", events)
     assert ids and set(ids) == {entity_id}
+
+
+@pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
+def test_a_failed_video_start_is_read_from_a_fresh_diagnostics_download(page: str) -> None:
+    """The camera's last_media_error follows only the camera's own status reads:
+    a PLAY that fails after the readiness probe answered is not one of them, so
+    the attribute can show nothing or an older code. The diagnostics download
+    reads the agent's video status at that moment (diagnostics.py)."""
+
+    steps = " ".join(section(page, "Stream Shows No Picture").split())
+    assert "**Download diagnostics**" in steps
+    assert "right after the failed attempt" in steps
+    for key in ("`video_bridge`", "`last_error`", "`last_error_at`"):
+        assert key in steps, key
+    assert "last_media_error" not in steps
+    diagnostics = (ROOT / "custom_components/bticino_c300x/diagnostics.py").read_text(encoding="utf-8")
+    assert '"video_bridge": video_bridge' in diagnostics
+    assert 'result["last_error"], result["last_error_at"] = media_error(bridge)' in diagnostics

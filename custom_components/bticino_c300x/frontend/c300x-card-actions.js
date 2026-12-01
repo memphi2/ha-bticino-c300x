@@ -1,4 +1,4 @@
-import { handleEquipmentAction, handleUnitAction } from "./c300x-source-view.js?v=bda61d907fd7a8b2";
+import { handleEquipmentAction, handleUnitAction } from "./c300x-source-view.js?v=12d8224564b9b66c";
 
 export class C300XCardActions {
   constructor(card) {

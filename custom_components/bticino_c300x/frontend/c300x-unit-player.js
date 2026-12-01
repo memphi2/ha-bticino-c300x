@@ -1,5 +1,6 @@
 import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=bda61d907fd7a8b2";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=12d8224564b9b66c";
+import { joinsRunningView } from "./c300x-unit-route.js?v=12d8224564b9b66c";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -28,8 +29,9 @@ export async function startUnitPlayer(card, stream) {
   player.autoplay = player.playsInline = true;
   const session = {key: JSON.stringify(stream), connection: card._hass.connection,
     auth: card._hass.auth, user: card._hass.user?.id, status: "connecting", player, ring: !!stream.callId};
-  // An outdoor unit's live view talks like the station's; a ring preview and a camera do not.
-  session.talks = !session.ring && card._sourceRole() === "unit";
+  // An outdoor unit's live view talks like the station's; a ring preview, a camera
+  // and a start that joins a running view of this unit do not.
+  session.talks = !session.ring && card._sourceRole() === "unit" && !joinsRunningView(card, "unit");
   const current = () => {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;

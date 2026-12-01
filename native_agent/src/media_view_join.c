@@ -51,9 +51,21 @@ bool view_fixed_room_locked(media_bridge_t *b, int *evicted)
 
 bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri)
 {
-    (void)b;
-    if (joined == C300X_VIEW_JOIN_SHARED) return true;
+    if (joined == C300X_VIEW_JOIN_SHARED) {
+        for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
+            const rtsp_client_slot_t *s = &b->rtsp_clients[i];
+            if (s->active && s->fd >= 0 && !s->parked && s->described && !s->unit_view) return s->audio_enabled;
+        }
+        return true;
+    }
     return !strstr(uri, "/doorbell-video") && !strstr(uri, "/doorbell-recorder") && (joined || strstr(uri, "/doorbell"));
+}
+
+const char *view_refusal_locked(const media_bridge_t *b, int join)
+{
+    if (join < 0) return "view_other_unit";
+    return c300x_rtsp_client_slots_physical_count(b->rtsp_clients) >= (int)C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS
+        ? "client_capacity" : "view_busy";
 }
 
 void view_dialed(media_bridge_t *b, const char *dial, int tvcc)

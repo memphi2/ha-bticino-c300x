@@ -26,8 +26,12 @@ void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed);
  * end here; evicted counts them. */
 bool view_fixed_room_locked(media_bridge_t *b, int *evicted);
 
-/* Whether a connection's DESCRIBE offers the door audio. */
+/* Whether a connection's DESCRIBE offers the door audio: a fixed path that
+ * joins the station path's view takes the mode of its clients. */
 bool view_wants_audio_locked(const media_bridge_t *b, int joined, const char *uri);
+
+/* The X-C300X-Refusal reason of a refused connection. */
+const char *view_refusal_locked(const media_bridge_t *b, int join);
 
 /* A dialog dials view: what joins compare with until it stops. */
 void view_dialed(media_bridge_t *b, const char *dial, int tvcc);

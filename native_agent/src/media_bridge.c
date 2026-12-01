@@ -5494,11 +5494,13 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 if (!c300x_ring_preview_matches(&g_bridge, ring_path, method))
                     shutdown(fd, SHUT_RDWR);
             }
+            char refusal[64];
+            snprintf(refusal, sizeof(refusal), "X-C300X-Refusal: %s\r\n", view_refusal_locked(&g_bridge, join));
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!accepted) {
                 if (join < 0) rtsp_note_reject_reason(&g_bridge, "view_other_unit");
                 else if (scoped_play_request) rtsp_note_play_failure(&g_bridge, "scoped_busy");
-                send_rtsp_response(writer, fd, 453, cseq, join < 0 ? "X-C300X-Refusal: view_other_unit\r\n" : NULL, NULL);
+                send_rtsp_response(writer, fd, 453, cseq, refusal, NULL);
                 break;
             }
             // Count the new client before releasing evicted parked clients.
@@ -5540,7 +5542,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 wants_audio,
                 recorder
             );
-            bool allow_shared_path = !shared_client || joined == C300X_VIEW_JOIN_FIXED
+            bool allow_shared_path = !shared_client || joined == C300X_VIEW_JOIN_FIXED || (joined && compatible_shared_path)
                 || (
                     ring_preview_sharing
                     && preview_path
@@ -5600,7 +5602,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!allow_shared_path) {
                 rtsp_note_describe_reject(&g_bridge, "incompatible_path");
-                send_rtsp_response(writer, fd, 453, cseq, NULL, NULL);
+                send_rtsp_response(writer, fd, 453, cseq, "X-C300X-Refusal: incompatible_path\r\n", NULL);
                 break;
             }
             const char *sdp_audio_video =

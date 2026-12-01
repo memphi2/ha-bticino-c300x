@@ -131,10 +131,11 @@ Key sections:
   the local **Settings > Integration > Status messages** choice (default true).
   Changing it needs no HA connection or GUI restart and writes config only when
   the value changes.
-- `wifi.powerSave`: `true` (default) leaves the kernel's Wi-Fi power save
-  alone; `false` keeps it off at runtime through nl80211, re-applied at start
-  and by a check at the metrics sample interval. Set by the **Wi-Fi power
-  save** switch.
+- `wifi.powerSave`: `true` (default) is stock: setting it back to `true`
+  turns the kernel's Wi-Fi power save on once, and after that and at every
+  start the agent writes nothing; `false` keeps it off at runtime through
+  nl80211, re-applied at start and by a check at the metrics sample interval.
+  Set by the **Wi-Fi power save** switch.
 
 ## Callbacks
 

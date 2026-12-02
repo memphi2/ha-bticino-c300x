@@ -20,6 +20,7 @@ from .rtsp_policy import (
     rtsp_resource_snapshot_from_status,
 )
 from .rtsp_probe import async_probe_rtsp_url
+from .start_refusal import start_refusal
 from .state_machine import MediaState, MediaStateOutput
 from .view_takeover import note_activation
 
@@ -181,10 +182,13 @@ class CameraRtspOrchestrator:
                 )
             runtime = self._owner._entry.runtime_data
             note_activation(runtime, await runtime.api.async_activate_doorbell_video(audio=audio), self._owner)
-        except Exception:  # noqa: BLE001 - refresh status before re-raising API failure
+        except Exception as err:  # noqa: BLE001 - refresh status before re-raising API failure
             with suppress(Exception):
                 await self._owner._async_refresh_video_status()
                 self._owner._async_write_ha_state_if_ready()
+            refusal = start_refusal(err)
+            if refusal is not None:
+                raise refusal from err
             raise
         with suppress(Exception):
             await self._owner._async_refresh_video_status()

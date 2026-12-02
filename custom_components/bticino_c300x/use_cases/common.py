@@ -12,6 +12,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..agent_diagnostics import async_refresh_agent_diagnostics
 from ..api_errors import (
+    VIEW_UNIT_RETRY_WAIT,
     C300XAgentApiAuthError,
     C300XCallNotCurrentError,
     C300XCallUnitPendingError,
@@ -19,6 +20,7 @@ from ..api_errors import (
     C300XStationBusyError,
     C300XUnitVideoUnsupportedError,
     C300XUnknownUnitError,
+    C300XViewUnitRetryWaitError,
 )
 from ..capabilities import (
     capability_is_supported,
@@ -74,6 +76,9 @@ async def raise_agent_command_failed[T](awaitable: Awaitable[T], *, entry: Any) 
         raise home_assistant_error("agent_command_failed", entry=entry) from failure
     except C300XStationBusyError as err:
         raise home_assistant_error("station_busy") from err
+    except C300XViewUnitRetryWaitError as err:
+        # The unit did not answer a moment ago: the agent did not ask the station again.
+        raise home_assistant_error(VIEW_UNIT_RETRY_WAIT) from err
     except C300XRingCallNotActiveError as err:
         # Only the station rings: Home Assistant has no leg to answer or hang up.
         raise home_assistant_error("ring_call_not_active") from err

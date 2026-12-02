@@ -1024,6 +1024,38 @@ test("a station view that a unit's start took over says so", async () => {
   } finally { card.disconnectedCallback(); }
 });
 
+test("a start refused for an unanswered outdoor unit says so in the card's language, once", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?unit-retry-wait");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  card.setConfig({entity: stationCamera});
+  const refusal = Object.assign(new Error("The outdoor unit did not answer the station's request"),
+    {code: "view_unit_retry_wait"});
+  let starts = 0;
+  let failure = refusal;
+  card._webrtc.start = async () => { starts++; throw failure; };
+  try {
+    for (const [language, text] of [
+      ["en", "The outdoor unit did not answer. Try again in a minute."],
+      ["de", "Die Außenstelle hat nicht geantwortet. In einer Minute erneut versuchen."],
+    ]) {
+      card.hass = {...fakeHass(), language};
+      starts = 0;
+      assert.equal(await card._startTalkback({microphone: false}), false);
+      assert.equal(card._error, text);
+      // The error rerenders the card; nothing starts the stream again.
+      for (let i = 0; i < 5; i++) card._updateState();
+      await new Promise((resolve) => setImmediate(resolve));
+      assert.equal(starts, 1);
+      assert.equal(card._secondaryEl.textContent, text);
+    }
+    // Any other failure keeps the words Home Assistant sent.
+    failure = Object.assign(new Error("provider unavailable"), {code: "go2rtc_webrtc_offer_failed"});
+    assert.equal(await card._startTalkback({microphone: false}), false);
+    assert.equal(card._error, "provider unavailable");
+  } finally { card.disconnectedCallback(); }
+});
+
 test("archive follows only the resolved pin, catalog camera or positively identified main entrance", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-routing");

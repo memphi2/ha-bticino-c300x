@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "La estación no puede mostrar vídeo a petición de esta placa exterior."
     },
+    "view_unit_retry_wait": {
+      "message": "La placa exterior no respondió a la petición de imagen de la estación. No se vuelve a preguntar a la estación durante aproximadamente un minuto; inténtalo de nuevo después."
+    },
     "wifi_power_save_failed": {
       "message": "El {model} no ha confirmado el cambio del ajuste de ahorro de energía Wi-Fi. Comprueba la conexión e inténtalo de nuevo."
     },

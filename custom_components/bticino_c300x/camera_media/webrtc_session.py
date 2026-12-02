@@ -70,6 +70,8 @@ class ProviderWebRTCStreamContext(_OwnedSession):
     resource_id: str | None = None
     ring_call: bool = False
     ring_preview: bool = False
+    # The agent refused this offer's start for a reason the card names.
+    refusal: str | None = None
 
 
 @dataclass

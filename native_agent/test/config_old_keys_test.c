@@ -18,15 +18,18 @@ int main(int argc, char **argv)
     }
     if (!c300x_load_config(argv[2], config, error, sizeof(error))) {
         printf("load_failed %s\n", error);
+        free(config);
         return 1;
     }
     if (config->config_migrated || config->station_id[0] == '\0') {
         printf("start_would_save\n");
+        free(config);
         return 1;
     }
     if (strcmp(argv[1], "save") == 0
         && !c300x_save_config_if_changed(config, error, sizeof(error), &changed)) {
         printf("save_failed %s\n", error);
+        free(config);
         return 1;
     }
     printf("ok changed=%d\n", changed);

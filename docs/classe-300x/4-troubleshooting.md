@@ -62,7 +62,9 @@ firmware brings back the stock call routing. A reflash also removes the agent;
 SSH root access on the station is needed again to install it. Afterwards add
 the integration again with the station's address and tick **Install native
 agent on the C300X**. The existing entry takes over the new agent, and Home
-Assistant then sets up the media user.
+Assistant then sets up the media user. If the display pages were on, Repairs
+then offers **C300X display pages still have to be applied after the update**;
+run it to bring them back.
 
 If Repairs shows **C300X call routing cannot be read** (media readiness:
 `active_route`, diagnostics: `unsupported_active_route`), the agent cannot read

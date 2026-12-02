@@ -21,6 +21,7 @@ from homeassistant.data_entry_flow import AbortFlow
 
 from . import config_flow_agent
 from .api_errors import C300XAgentApiError
+from .capabilities import entry_device_ui_configured
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_identity import (
     entry_uses_manual_setup_unique_id,
@@ -35,7 +36,7 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
-from .device_profile import entry_known_model
+from .device_profile import QT4_ONDISK, QT5_RCC, entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import async_identity_proven, async_ipv4_addresses
@@ -135,12 +136,15 @@ async def async_hand_keys_to_entry(
     *,
     unique_id: str | None,
     display_pending: bool,
+    pages_owed: bool = False,
 ) -> bool:
     """Save the keys on the station and the address that reached it in the entry.
 
     A key the setup did not get (an empty maintenance key typed) leaves the
     entry's own. An older entry takes the station's identity; when another
-    entry that is not ignored holds it, nothing changes (False).
+    entry that is not ignored holds it, nothing changes (False). With
+    ``pages_owed`` the entry records the whole display follow-up, pages
+    included, for the core Repair.
     """
 
     takes_identity = unique_id is not None and entry_uses_manual_setup_unique_id(entry)
@@ -149,9 +153,9 @@ async def async_hand_keys_to_entry(
     data = {key: connection[key] for key in KEYS if connection.get(key)}
     data[CONF_AGENT_HOST] = connection[CONF_AGENT_HOST]
     data[CONF_AGENT_PORT] = int(connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
-    if display_pending:
+    if display_pending or pages_owed:
         # As a reauth reinstall: the core Repair runs the display step it owes.
-        data[CONF_DISPLAY_FOLLOWUP_PENDING] = entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING, False)
+        data[CONF_DISPLAY_FOLLOWUP_PENDING] = pages_owed or entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING, False)
     updates: dict[str, Any] = {
         "data": {**entry.data, **data},
         # An option of the same name would hide the new value.
@@ -232,12 +236,19 @@ class StationEntrySteps:
         ))
 
     async def _async_hand_keys_to_reinstalled_entry(
-        self: Any, api_token: str, maintenance_token: str, *, display_pending: bool,
+        self: Any, api_token: str, maintenance_token: str, *, display_pending: bool, display_kind: str = "",
     ) -> ConfigFlowResult | None:
         """Give the entry the keys its station now holds and end the setup.
 
         The install proved the station is the entry's before it wrote, so no
         read of the new agent decides this.
+
+        The install ran the core display step only. A reflash took the
+        Classe 300X display pages with the agent, and pages still there are
+        those of the earlier agent: with the entry's Display patch on, the
+        entry records the display follow-up, and the core Repair brings the
+        pages of this agent back. The Classe 100X activates its pages
+        separately.
         """
 
         entry = self._setup_reinstall_target()
@@ -246,6 +257,7 @@ class StationEntrySteps:
         connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
         await async_hand_keys_to_entry(
             self.hass, entry, connection, unique_id=None, display_pending=display_pending,
+            pages_owed=display_kind in (QT4_ONDISK, QT5_RCC) and entry_device_ui_configured(entry) is True,
         )
         self._setup_keys_entry = entry.entry_id
         return cast(ConfigFlowResult, self.async_abort(

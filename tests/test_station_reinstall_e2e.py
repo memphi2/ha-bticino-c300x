@@ -45,6 +45,7 @@ from custom_components.bticino_c300x.const import (
     CONF_BOOTSTRAP_SSH_KEY,
     CONF_BOOTSTRAP_SSH_PASSWORD,
     CONF_BOOTSTRAP_SSH_USERNAME,
+    CONF_DEVICE_UI_ENABLED,
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_MAINTENANCE_TOKEN,
     CONF_REINSTALL_AGENT,
@@ -404,6 +405,8 @@ def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that
     station = _station(network, tmp_path, firmware)
     _reflash(station)
     entry = _saved_entry(UNIQUE_ID, IP)
+    # The Display patch is on: the reflash took the C300X pages.
+    entry.options[CONF_DEVICE_UI_ENABLED] = True
     ha = HA([entry])
     ha.station = station
 
@@ -411,6 +414,11 @@ def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that
     assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
     _assert_installed_for_the_entry(ha, flow, installs)
     assert ha.entries == [entry]
+    # The install ran the core step only; the core Repair owes the pages on a
+    # C300X. The C100X activates its pages separately.
+    owed = None if station.profile["kind"] == "qt5_ondisk" else True
+    assert entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING) is owed
+    assert entry.options[CONF_DEVICE_UI_ENABLED] is True
     _assert_entry_holds_the_station_keys(entry, station)
     assert entry.data["shared_secret"] == "kept"
     assert ha.registry.reloaded == [entry.entry_id]

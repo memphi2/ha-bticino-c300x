@@ -15,6 +15,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FRONTEND_DIR = ROOT / "custom_components" / "bticino_c300x" / "frontend"
 FRONTEND_IMPORT_VERSION_PATTERN = re.compile(r"\?v=[0-9a-f]{16}")
 FRONTEND_BUNDLE_PLACEHOLDER = "?v=__C300X_FRONTEND_BUNDLE__"
+# A quoted relative module path: every one must carry the bundle hash, or the
+# browser loads the module a second time under a second URL and may serve it
+# stale after an update.
+FRONTEND_RELATIVE_MODULE_PATTERN = re.compile(
+    r"""(?P<quote>["'`])(?P<path>\.{1,2}/[^"'`\s?#]*\.m?js)(?P<query>[?#][^"'`\s]*)?(?P=quote)""",
+)
 FRONTEND_MODULES = (
     "c300x-doorbell-call-card.js",
     "c300x-doorbell-call-card-metadata.js",
@@ -55,7 +61,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    failures = _validate_module_list()
+    failures = _validate_module_list() or unversioned_frontend_imports()
     if failures:
         return report_failures(failures)
 
@@ -101,6 +107,25 @@ def update_frontend_import_hashes(bundle_hash: str, *, check: bool) -> list[str]
         if not check:
             source_path.write_text(updated, encoding="utf-8")
     return changed
+
+
+def unversioned_frontend_imports() -> list[str]:
+    """Return every relative module path that lacks the bundle hash."""
+
+    failures: list[str] = []
+    for source_path in frontend_module_paths():
+        source = source_path.read_text(encoding="utf-8")
+        for number, line in enumerate(source.splitlines(), start=1):
+            for match in FRONTEND_RELATIVE_MODULE_PATTERN.finditer(line):
+                if FRONTEND_IMPORT_VERSION_PATTERN.fullmatch(match["query"] or ""):
+                    continue
+                failures.append(
+                    f"frontend import without ?v= bundle hash in "
+                    f"{source_path.relative_to(ROOT)}:{number}: {match['path']}"
+                    " (append ?v=0000000000000000 and run"
+                    " scripts/update_frontend_hashes.py)",
+                )
+    return failures
 
 
 def _normalized_bytes(path: Path) -> bytes:

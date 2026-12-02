@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import importlib
 import json
 import os
 import re
@@ -1022,6 +1023,46 @@ def test_frontend_internal_imports_use_bundle_hash_not_release_version() -> None
     )
     assert "1.4.1-dev" not in card_source
     assert "1.4.1-dev" not in metadata_source
+
+
+def test_hash_check_refuses_relative_import_without_bundle_hash(
+    monkeypatch: Any,
+    tmp_path: Path,
+    capsys: Any,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    hashes = importlib.import_module("update_frontend_hashes")
+
+    # The shipped card: every relative module path carries the bundle hash.
+    assert hashes.unversioned_frontend_imports() == []
+
+    version = "?v=0123456789abcdef"
+    (tmp_path / "a.js").write_text(
+        f'import {{ b }} from "./b.js{version}";\n'
+        'import { c } from "./c.js";\n'
+        "import './d.js?v=1.2.3';\n"
+        "const LAZY = `./e.js`;\n"
+        f'const DEBUG = "./f.js{version}";\n'
+        'const page = "https://example.invalid/docs/x.js";\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(hashes, "ROOT", tmp_path)
+    monkeypatch.setattr(hashes, "FRONTEND_DIR", tmp_path)
+    monkeypatch.setattr(hashes, "FRONTEND_MODULES", ("a.js",))
+
+    failures = hashes.unversioned_frontend_imports()
+    assert [failure.split(" in ", 1)[1].split(" (", 1)[0] for failure in failures] == [
+        "a.js:2: ./c.js",
+        "a.js:3: ./d.js",
+        "a.js:4: ./e.js",
+    ]
+
+    for arguments in (["--check"], []):
+        monkeypatch.setattr(sys, "argv", ["update_frontend_hashes.py", *arguments])
+        before = (tmp_path / "a.js").read_text(encoding="utf-8")
+        assert hashes.main() == 1
+        assert "a.js:2: ./c.js" in capsys.readouterr().err
+        assert (tmp_path / "a.js").read_text(encoding="utf-8") == before
 
 
 def test_doorstation_hangup_stops_backend_before_closing_local_webrtc() -> None:

@@ -512,15 +512,17 @@ Check scope:
   rules at the top, each only when `iptables -C` finds no rule like it. So
   every `INPUT` rule before the block counts, and after the block an inserted
   rule. The block must hold the rule for the API port and, with video on, the
-  RTSP and talkback ports, and only the lines the agent writes; a block
-  written for other ports or without video reads `missing`.
+  RTSP and talkback ports, and exactly the line sequence the agent writes,
+  each `-C` guard with the rule it wraps; a block written for other ports or
+  without video reads `missing`.
   This is no shell parser. Every line outside the block must be blank, a
-  comment, a top-level assignment to a lowercase name or to one the stock
-  3.0.6 script sets, a `for`/`do`/`done` line or an `iptables`/`ip6tables`
+  comment, a top-level assignment, a `for`/`do`/`done` line in valid loop
+  syntax (a `do` where one is due, no empty loop body) or an `iptables`/`ip6tables`
   command of plain words with known options (no quotes, `;`, `#` after a
   word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
-  `-t` other than `filter`); `$name` only for a variable the script sets and
-  only as an option value. Any other line, a loop variable used after or set
+  `-t` other than `filter`). Assigned and loop variable names must contain a
+  lowercase letter or be one the stock 3.0.6 script sets (so never `PATH` or
+  `IFS`); `$name` only for such a variable and only as an option value. Any other line, a loop variable used after or set
   inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to
   another chain or `RETURN`, an `OUTPUT` policy other than `ACCEPT` or an
   `OUTPUT` rule with a target other than `ACCEPT` or `LOG` (the replies leave
@@ -528,8 +530,9 @@ Check scope:
   counts as harmless only when a match provably leaves the API, RTSP and
   talkback ports out: an ICMP or IGMP protocol, destination ports (also
   through a `for` loop variable) that are all other ports, written without a
-  leading zero, or only the states `ESTABLISHED`, `RELATED` and `INVALID`
-  written in full, none of them negated with `!`. Interface, address,
+  leading zero, or the state `INVALID` alone, written in full, none of them
+  negated with `!` (dropping `ESTABLISHED` or `RELATED` cuts a connection
+  after its first packet). Interface, address,
   source-port and TCP-flag matches do not count. All four stock scripts
   (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read `open` with the block appended.
   Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,

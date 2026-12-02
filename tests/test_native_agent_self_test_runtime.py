@@ -69,7 +69,8 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(paths["FLEXISIP_ROUTE_INT_FILE"])
     firewall = tmp_path / "firewall.conf"
     rules = "".join(
-        f"        iptables -A INPUT -p {proto} --dport {port} -j ACCEPT\n"
+        f"    if ! iptables -C INPUT -p {proto} --dport {port} -j ACCEPT 2>/dev/null; then\n"
+        f"        iptables -A INPUT -p {proto} --dport {port} -j ACCEPT\n    fi\n"
         for proto, port in (("tcp", 8091), ("tcp", 6554), ("udp", 40004))
     )
     firewall.write_text(

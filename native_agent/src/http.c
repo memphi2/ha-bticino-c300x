@@ -656,18 +656,6 @@ static int address_is_valid(const char *value)
     return 1;
 }
 
-static void sleep_ms(int delay_ms)
-{
-    struct timespec requested;
-    struct timespec remaining;
-
-    requested.tv_sec = delay_ms / 1000;
-    requested.tv_nsec = (long)(delay_ms % 1000) * 1000000L;
-    while (nanosleep(&requested, &remaining) != 0 && errno == EINTR) {
-        requested = remaining;
-    }
-}
-
 static int client_is_loopback(int client_fd)
 {
     struct sockaddr_storage address;
@@ -724,7 +712,7 @@ static int wait_for_path_absent(const char *path, int timeout_ms)
         if (waited_ms >= timeout_ms) {
             return 0;
         }
-        sleep_ms(interval_ms);
+        c300x_sleep_ms(interval_ms);
         waited_ms += interval_ms;
     }
     return 1;
@@ -1923,15 +1911,6 @@ static void handle_voicemail_inotify(
     voicemail_event_dispatch_if_changed(config, runtime);
 }
 
-static void utc_now(char *out, size_t out_len)
-{
-    time_t now = time(NULL);
-    struct tm tm_value;
-
-    gmtime_r(&now, &tm_value);
-    strftime(out, out_len, "%Y-%m-%dT%H:%M:%SZ", &tm_value);
-}
-
 static void json_events_array_range(
     const char *start,
     const char *end,
@@ -2092,7 +2071,7 @@ static void apply_callback_results(struct agent_runtime *runtime, time_t now)
                 subscription->last_error = job->error;
                 if (subscription->last_ok) {
                     mark_home_assistant_callback_seen(runtime, now);
-                    utc_now(subscription->last_delivered_at, sizeof(subscription->last_delivered_at));
+                    c300x_utc_now(subscription->last_delivered_at, sizeof(subscription->last_delivered_at));
                     if (job->has_metrics) {
                         c300x_system_metrics_monitor_delivered_sample(&runtime->metrics, &job->metrics, now);
                     }
@@ -4023,7 +4002,7 @@ static int dispatch_event_internal(
         c300x_call_hub_media_closed(&runtime->calls, event_data,
                                     strstr(merged_json, "\"external_media_active\":true") != NULL);
     }
-    utc_now(occurred_at, sizeof(occurred_at));
+    c300x_utc_now(occurred_at, sizeof(occurred_at));
     c300x_json_string(event_type, event_type_json, sizeof(event_type_json));
     written = snprintf(
         event_json,

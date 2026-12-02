@@ -77,6 +77,7 @@ from .camera_media.snapshot_preview import (
     snapshot_attributes,
     snapshot_window_changed,
 )
+from .camera_media.start_refusal import noting_refusal, refusal_message
 from .camera_media.state_machine import (
     MediaState,
     MediaStateInput,
@@ -334,8 +335,8 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
             if provider_context.is_home_call:
                 stream_url = await self._async_prepare_home_call_rtsp_stream()
             else:
-                stream_url = await self._async_prepare_provider_rtsp_stream(
-                    provider_context
+                stream_url = await noting_refusal(
+                    provider_context, self._async_prepare_provider_rtsp_stream(provider_context)
                 )
             # One plain URL for talk and listen offers: see unit_platforms' camera.
             provider_context.media_started = True
@@ -545,7 +546,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
             if _owner_is_home_call(owner) and stream_context.media_started:
                 with suppress(Exception):
                     await self._async_stop_unowned_home_call()
-            send_message(WebRTCError("bticino_webrtc_unavailable", str(err)))
+            send_message(WebRTCError(stream_context.refusal or "bticino_webrtc_unavailable", str(err)))
         except Exception as err:
             self._log_webrtc_debug(
                 "provider_offer_exception",
@@ -712,7 +713,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                     )
                     if message is None:
                         return
-                send_message(message)
+                send_message(refusal_message(message, stream_context))
 
             await provider.async_handle_async_webrtc_offer(
                 self,

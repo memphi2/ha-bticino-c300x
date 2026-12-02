@@ -19,6 +19,7 @@ from .agent_update import (
 )
 from .api_errors import (
     ACTIVE_ROUTE_REFUSALS,
+    VIEW_UNIT_RETRY_WAIT,
     C300XAgentApiAuthError,
     C300XAgentApiConnectionError,
     C300XAgentApiResponseError,
@@ -33,6 +34,7 @@ from .api_errors import (
     C300XUnitVideoUnsupportedError,
     C300XUnknownUnitError,
     C300XUnsupportedActiveRouteError,
+    C300XViewUnitRetryWaitError,
 )
 from .const import (
     HEADER_MAINTENANCE_TOKEN,
@@ -266,6 +268,13 @@ class _C300XApiCore:
                     agent_state=detail)
             if status == 409 and _agent_error_field(text, "error") == "station_busy":
                 raise C300XStationBusyError(_http_error_text(status, text))
+            if (
+                status == 503
+                and _agent_error_field(text, "error") == "video_activate_failed"
+                and _agent_error_field(text, "last_error") == VIEW_UNIT_RETRY_WAIT
+            ):
+                raise C300XViewUnitRetryWaitError(
+                    _http_error_text(status, text), http_status=503, agent_state=VIEW_UNIT_RETRY_WAIT)
             if status == 409 and _agent_error_field(text, "error") == "call_not_current":
                 raise C300XCallNotCurrentError(
                     _http_error_text(status, text), _agent_error_field(text, "current_call_id"))

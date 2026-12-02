@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "The station cannot show on-demand video of this outdoor unit."
     },
+    "view_unit_retry_wait": {
+      "message": "The outdoor unit did not answer the station's request for its picture. The station is not asked again for about a minute; try again then."
+    },
     "wifi_power_save_failed": {
       "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
     },

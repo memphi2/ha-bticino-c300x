@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=0ccf5c9c8cb2dfe5";
+} from "./c300x-translations.js?v=c9745395ac2144b4";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=0ccf5c9c8cb2dfe5";
+} from "./c300x-entity-resolver.js?v=c9745395ac2144b4";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=0ccf5c9c8cb2dfe5";
-import { C300XCardActions } from "./c300x-card-actions.js?v=0ccf5c9c8cb2dfe5";
+} from "./c300x-card-editor.js?v=c9745395ac2144b4";
+import { C300XCardActions } from "./c300x-card-actions.js?v=c9745395ac2144b4";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=0ccf5c9c8cb2dfe5";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=0ccf5c9c8cb2dfe5";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=0ccf5c9c8cb2dfe5";
+} from "./c300x-card-lifecycle.js?v=c9745395ac2144b4";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=c9745395ac2144b4";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=c9745395ac2144b4";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,19 +38,19 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=0ccf5c9c8cb2dfe5";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=0ccf5c9c8cb2dfe5";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=0ccf5c9c8cb2dfe5";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=0ccf5c9c8cb2dfe5";
-import { C300XCardMedia } from "./c300x-card-media.js?v=0ccf5c9c8cb2dfe5";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=0ccf5c9c8cb2dfe5";
-import { mediaStamp } from "./c300x-media-translations.js?v=0ccf5c9c8cb2dfe5";
+} from "./c300x-state-model.js?v=c9745395ac2144b4";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=c9745395ac2144b4";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=c9745395ac2144b4";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=c9745395ac2144b4";
+import { C300XCardMedia } from "./c300x-card-media.js?v=c9745395ac2144b4";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=c9745395ac2144b4";
+import { mediaStamp } from "./c300x-media-translations.js?v=c9745395ac2144b4";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=0ccf5c9c8cb2dfe5";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=0ccf5c9c8cb2dfe5";
-import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=0ccf5c9c8cb2dfe5";
-import { CameraObservations } from "./c300x-camera-observations.js?v=0ccf5c9c8cb2dfe5";
-import { equipmentRoute } from "./c300x-equipment.js?v=0ccf5c9c8cb2dfe5";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=c9745395ac2144b4";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=c9745395ac2144b4";
+import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=c9745395ac2144b4";
+import { CameraObservations } from "./c300x-camera-observations.js?v=c9745395ac2144b4";
+import { equipmentRoute } from "./c300x-equipment.js?v=c9745395ac2144b4";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -737,7 +737,8 @@ class C300XDoorbellCallCard extends HTMLElement {
         return false;
       }
       console.error("C300X talkback failed", err);
-      this._error = err?.message || `${err}`;
+      // Home Assistant names this refusal by its code (camera_media/start_refusal.py).
+      this._error = err?.code === "view_unit_retry_wait" ? this._label(err.code) : err?.message || `${err}`;
       if (this._lifecycle.previewStarting) {
         this._lifecycle.ringPreviewSuppressed = true;
       }

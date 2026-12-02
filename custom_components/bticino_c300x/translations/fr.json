@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "La station ne peut pas afficher de vidéo à la demande de ce poste extérieur."
     },
+    "view_unit_retry_wait": {
+      "message": "Le poste extérieur n'a pas répondu à la demande d'image de la station. La station n'est plus interrogée pendant environ une minute ; réessayez ensuite."
+    },
     "wifi_power_save_failed": {
       "message": "Le {model} n'a pas confirmé la modification du réglage d'économie d'énergie Wi-Fi. Vérifiez la connexion et réessayez."
     },

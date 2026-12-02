@@ -321,10 +321,16 @@ class C300XCallRegistry:
             record.add(frame)
 
     def note_view_frame(self, frame: ViewFrame) -> None:
-        """A view frame: whatever call it came with, the display shows it for every call."""
+        """A view frame: whatever call it came with, the display shows it for every call not over.
 
-        for record in self.evidence.values():
-            record.add(frame)
+        What the display shows after a call ended is not that call's (as the
+        agent's display_other). A call whose end Home Assistant did not see
+        still counts it: a lost end only drops a unit.
+        """
+
+        for call_id, record in self.evidence.items():
+            if (call := self.calls.get(call_id)) is None or call.state != "ended":
+                record.add(frame)
 
     def clear_calls(self) -> None:
         """The agent restarted: its calls are gone, and the station's state is unknown."""

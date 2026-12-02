@@ -1544,8 +1544,8 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   an earlier caller frame of the call (in the same press or a later one), and
   while the call names no unit; else `false`. It covers every press of a
   ring: a frame of the first press's unit marks a later press of another
-  unit. The agent sees every bus frame, also those whose events Home
-  Assistant never received. `station_state` is the station's own call state from its
+  unit. A frame after the call ended no longer counts for it. The agent sees
+  every bus frame, also those whose events Home Assistant never received. `station_state` is the station's own call state from its
   frame `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
   (`*#8**35##`) once. A request that finds every OpenWebNet waiting place

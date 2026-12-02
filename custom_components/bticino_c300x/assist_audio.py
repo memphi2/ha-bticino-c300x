@@ -1,8 +1,8 @@
 """The station microphone's sound in the format of an Assist pipeline.
 
 The agent sends signed 16 bit little endian PCM with the microphone on
-channel 0; a pipeline takes 16 kHz mono. Pure functions and one small state
-object, no I/O.
+channel 0; a pipeline takes 16 kHz mono. Pure functions and two small state
+objects, no I/O.
 """
 
 from __future__ import annotations
@@ -18,6 +18,11 @@ MIC_DEFAULT_RATE = 8000
 MIC_DEFAULT_CHANNELS = 2
 _SAMPLE_BYTES = 2
 _MAX_CHANNELS = 8
+# The microphone clicks when the station switches it on: this much of a
+# capture's start is silence for the pipeline, which would take the click for
+# speech, and the sound then rises over a moment instead of setting in at once.
+MIC_START_SILENT_SECONDS = 0.2
+_MIC_START_RISE_SECONDS = 0.02
 
 
 @dataclass(frozen=True)
@@ -112,3 +117,30 @@ class MicConverter:
         out[0::2] = array("h", [(a + b) >> 1 for a, b in zip(before, mono, strict=True)])
         out[1::2] = mono
         return _pcm(out)
+
+
+class MicStart:
+    """Silences the start of a capture's converted sound, where the microphone clicks.
+
+    Takes the 16 kHz mono pieces in order and returns them as long as they
+    came: the time of the sound stays what it was.
+    """
+
+    def __init__(self) -> None:
+        self._silent = int(PIPELINE_RATE * MIC_START_SILENT_SECONDS)
+        self._rise = int(PIPELINE_RATE * _MIC_START_RISE_SECONDS)
+        self._at = 0
+
+    def feed(self, sound: bytes) -> bytes:
+        """Take the next converted piece; returns it with the start silenced."""
+
+        end = self._silent + self._rise
+        if self._at >= end or not sound:
+            return sound
+        samples = _samples(sound)
+        count = min(len(samples), end - self._at)
+        for index in range(count):
+            risen = self._at + index - self._silent + 1
+            samples[index] = 0 if risen <= 0 else samples[index] * risen // (self._rise + 1)
+        self._at += count
+        return _pcm(samples)

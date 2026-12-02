@@ -31,7 +31,7 @@ from aiohttp import (
 
 from ._api_core import _C300XApiCore, _decode_text
 from .api_errors import C300XAgentApiConnectionError, C300XAgentApiResponseError
-from .assist_audio import MicConverter, MicFormat, mic_format
+from .assist_audio import MicConverter, MicFormat, MicStart, mic_format
 from .http_body import read_capped_body
 
 MIC_STATUS_PATH = "/api/v1/mic"
@@ -110,16 +110,18 @@ class MicCapture:
     async def audio(self) -> AsyncGenerator[bytes]:
         """The microphone's sound as 16 kHz mono PCM, until the capture ends.
 
-        Ends silently after `close`. Raises C300XAgentApiConnectionError when
+        Its first 200 ms are silence: the microphone clicks when it is
+        switched on. Ends silently after `close`. Raises C300XAgentApiConnectionError when
         the agent stops sending or the connection breaks.
         """
 
         converter = MicConverter(self.format)
+        start = MicStart()
         left = self.format.bytes_per_second * (MIC_MAX_SECONDS + _MIC_SPARE_SECONDS)
         try:
             async for piece in self._response.content.iter_any():
                 left -= len(piece)
-                sound = converter.feed(piece)
+                sound = start.feed(converter.feed(piece))
                 if sound:
                     yield sound
                 if left <= 0:

@@ -35,6 +35,7 @@ from homeassistant.const import EntityCategory  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 
 from custom_components.bticino_c300x import (  # noqa: E402
+    assist_audio,
     assist_satellite,
     assist_selects,
     button,
@@ -321,6 +322,9 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
     monkeypatch.setattr(satellite_base, "async_process_play_media_url", lambda _hass, url: url)
     monkeypatch.setattr(assist_satellite, "_RETRY_AFTER_SECONDS", 0)
     monkeypatch.setattr(assist_satellite, "_MIC_FREE_POLL_SECONDS", 0)
+    # The few samples of a test from the first one on, without the silent start.
+    monkeypatch.setattr(assist_audio, "MIC_START_SILENT_SECONDS", 0)
+    monkeypatch.setattr(assist_audio, "_MIC_START_RISE_SECONDS", 0)
     return made
 
 

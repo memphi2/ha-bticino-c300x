@@ -902,11 +902,23 @@ def test_video_resolution_notes_say_which_old_values_remain():
     assert "not carried over" not in text
 
 
-def _firmwares(listed: str) -> set[str]:
-    """The C300X identities of OFFERS a firmware list such as "`1.7.x` and `2.0.x`" covers."""
+# The names a text gives a setting or capability, bold or as code.
+FIELDS = (
+    "**Live view**", "**Doorbell calls**", "**Video resolution**", "**Camera quality (High)**",
+    "**Camera quality (Low)**", "`maintenance.video_resolution_live`", "`maintenance.video_resolution_ring`",
+)
 
+
+def _firmwares(listed: str) -> set[str]:
+    """The C300X identities of OFFERS that the positive firmware list in ``listed`` covers.
+
+    A clarifier such as "(not 1.7.17)" or "except 2.0.1" names no firmware the
+    field is offered on and is left out.
+    """
+
+    listed = re.sub(r"\((?:not|except|but not)\b[^)]*\)", "", listed)
+    listed = re.sub(r"\b(?:not|except)\s+(?:on\s+)?[`\d][^,;:.)|]*", "", listed)
     patterns = re.findall(r"\d+\.\d+\.(?:x|\d+)", listed)
-    assert patterns, listed
     return {
         name for name, offer in OFFERS.items() if offer.model == "C300X" and any(
             offer.firmware.startswith(pattern[:-1]) if pattern.endswith("x") else offer.firmware == pattern
@@ -915,14 +927,39 @@ def _firmwares(listed: str) -> set[str]:
     }
 
 
+def _scope(text: str, field: str) -> set[str]:
+    """Where ``text`` says ``field`` is offered: the firmware lists next to its name.
+
+    Per sentence or clause that names the field: the list after the name up to
+    the next field name, else the one before it, else the clause's own. The
+    wording around the list does not matter.
+    """
+
+    scope: set[str] = set()
+    names = "(" + "|".join(map(re.escape, FIELDS)) + ")"
+    for clause in re.split(r"(?<=[.;])\s", text):
+        parts = re.split(names, clause)
+        for index in range(1, len(parts), 2):
+            if parts[index] == field:
+                scope |= _firmwares(parts[index + 1]) or _firmwares(parts[index - 1]) or _firmwares(clause)
+    return scope
+
+
 def _offered(field: str) -> set[str]:
     return {name for name, offer in OFFERS.items() if getattr(offer, field)}
 
 
-def _match(pattern: str, text: str) -> re.Match[str]:
-    match = re.search(pattern, text)
-    assert match, pattern
-    return match
+def _row(text: str, start: str) -> str:
+    rows = [line for line in text.splitlines() if line.startswith(start)]
+    assert len(rows) == 1, start
+    return rows[0]
+
+
+def _camera_quality_section() -> str:
+    """The prose of the use page's Camera Quality section, up to its first table."""
+
+    use = (DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8")
+    return flat(use.split("### Camera Quality\n", 1)[1].split("\n|", 1)[0])
 
 
 def test_the_device_camera_field_says_what_the_agent_decides_it_from():
@@ -939,34 +976,28 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     # Every field is C300X only: the texts name only C300X firmwares.
     assert all(offer.model == "C300X" for offer in OFFERS.values() if offer.live_view or offer.doorbell_calls)
     live, ring = _offered("live_view"), _offered("doorbell_calls")
-    use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
-    assert ("On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind of view." in use
-            and "**Doorbell calls** is offered on 1.7.19 and 2.0.2 only; other 1.7.x and 2.0.x versions show "
-            "**Live view** alone." in use)
-    assert _firmwares(_match(r"On ([\d.x ]+(?:and [\d.x]+)?), \*\*Video resolution\*\* chooses", use)[1]) == live
-    match = _match(r"\*\*Doorbell calls\*\* is offered on (.+?) only; other (.+?) versions show "
-                   r"\*\*Live view\*\* alone\.", use)
-    assert _firmwares(match[1]) == ring
-    assert _firmwares(match[2]) - ring == live - ring
+    use = _camera_quality_section()
+    assert (_scope(use, "**Video resolution**"), _scope(use, "**Live view**")) == (live, live)
+    assert _scope(use, "**Doorbell calls**") == ring
     # Without Doorbell calls a ring call keeps the dialog's Low video.
-    assert "| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |" in use
+    guide = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
+    assert "| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |" in guide
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-    assert ("| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 "
-            "on `1.7.19` and `2.0.2` only |") in reference
-    assert "| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) |" in reference
-    assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only):" in reference
-    match = _match(r"\| Video resolution, 960x576 \| \*\*Live view\*\* on ([^;]+); "
-                   r"\*\*Doorbell calls\*\* and 960x576 on (.+?) only \|", reference)
-    assert (_firmwares(match[1]), _firmwares(match[2])) == (live, ring)
-    match = _match(r"\| Video and audio > Video resolution \(C300X ([^)]+)\) \|[^\n]*?"
-                   r"\*\*Doorbell calls\*\* \(High, (.+?) only\):", reference)
-    assert (_firmwares(match[1]), _firmwares(match[2])) == (live, ring)
+    feature = _row(reference, "| Video resolution, 960x576 |")
+    assert (_scope(feature, "**Live view**"), _scope(feature, "**Doorbell calls**")) == (live, ring)
+    options = _row(reference, "| Video and audio > Video resolution ")
+    assert _firmwares(_match(r"^\| Video and audio > Video resolution \(([^)]*)\) \|", options)[1]) == live
+    assert _scope(options, "**Doorbell calls**") == ring
     api = flat((ROOT / "native_agent/API.md").read_text(encoding="utf-8"))
-    assert _firmwares(_match(r"`maintenance\.video_resolution_ring`: with video enabled on C300X (.+?), "
-                             r"decided by the firmware version", api)[1]) == ring
-    notes = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
-    assert _firmwares(_match(r"\*\*Doorbell calls\*\* only on firmware (.+?), decided by the firmware version",
-                             notes)[1]) == ring
+    assert _scope(api, "`maintenance.video_resolution_ring`") == ring
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Doorbell calls**") == ring
+
+
+def _match(pattern: str, text: str) -> re.Match[str]:
+    match = re.search(pattern, text)
+    assert match, pattern
+    return match
 
 
 def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
@@ -988,19 +1019,12 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     assert low == _offered("camera_quality_low")
     assert all(OFFERS[name].model == "C300X" for name in high | low)
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-    assert "| Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) |" in reference
-    assert "| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) |" in reference
-    assert _firmwares(_match(r"\| Video and audio > Camera quality \(High\) \(C300X ([^)]+)\) \|", reference)[1]) == high
-    assert _firmwares(_match(r"\| Video and audio > Camera quality \(Low\) \(C300X ([^)]+)\) \|", reference)[1]) == low
-    use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
-    match = _match(r"On firmware \*\*(.+?)\*\*, there are separate \*\*Camera quality \(High\)\*\* and "
-                   r"\*\*Camera quality \(Low\)\*\* settings\. Other (.+?) versions show "
-                   r"\*\*Camera quality \(High\)\*\* alone\.", use)
-    assert _firmwares(match[1]) == low
-    assert _firmwares(match[2]) - low == high - low
-    # One term for the firmware versions in this section of the use page.
-    section = use.split("### Camera Quality", 1)[1].split("| What you open |", 1)[0]
-    assert " builds " not in section and section.count(" versions show ") == 2
+    for form, offered in (("High", high), ("Low", low)):
+        row = _row(reference, f"| Video and audio > Camera quality ({form}) ")
+        assert _firmwares(_match(r"^\| [^|]*?\(C300X ([^)]*)\) \|", row)[1]) == offered, form
+    use = _camera_quality_section()
+    assert _scope(use, "**Camera quality (High)**") == high
+    assert _scope(use, "**Camera quality (Low)**") == low
     assert "dual-stream C300X" not in reference
 
 

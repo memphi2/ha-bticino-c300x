@@ -178,28 +178,20 @@ void c300x_default_config(struct c300x_config *config)
     config->home_assistant_request_timeout_ms = 3000;
     config->api_no_auth = 0;
     config->video_enabled = 0;
-    safe_copy(config->video_av_host, sizeof(config->video_av_host), "127.0.0.1");
-    config->video_av_port = 30007;
-    config->video_av_timeout_ms = 5000;
     config->video_av_high_resolution = 1;
     config->video_av_ring_high_resolution = 1;
     config->video_rtsp_port = 6554;
     config->video_rtp_port_start = 10000;
-    config->video_rtp_port_count = 100;
-    config->video_rtsp_keep_alive_ms = 7500;
     safe_copy(config->video_rtsp_path, sizeof(config->video_rtsp_path), "/doorbell");
     safe_copy(config->video_rtsp_video_path, sizeof(config->video_rtsp_video_path), "/doorbell-video");
     safe_copy(config->video_rtsp_recorder_path, sizeof(config->video_rtsp_recorder_path), "/doorbell-recorder");
     safe_copy(config->video_rtsp_username, sizeof(config->video_rtsp_username), "");
     safe_copy(config->video_rtsp_password, sizeof(config->video_rtsp_password), "");
-    safe_copy(config->video_sip_from, sizeof(config->video_sip_from), "webrtc");
-    safe_copy(config->video_sip_to, sizeof(config->video_sip_to), "c300x");
     safe_copy(config->video_sip_domain, sizeof(config->video_sip_domain), "");
     safe_copy(config->video_sip_devaddr, sizeof(config->video_sip_devaddr), "20");
     safe_copy(config->video_sip_local_ip, sizeof(config->video_sip_local_ip), "127.0.0.1");
     config->video_sip_local_port = 5060;
     config->video_sip_use_tcp = 1;
-    config->video_sip_debug = 0;
     config->answering_machine_messages_enabled = 1;
     safe_copy(
         config->answering_machine_messages_root,
@@ -1434,27 +1426,6 @@ int c300x_load_config(
             return 0;
         }
     }
-    if (nested_member3(document, document_end, "video", "av", "host", &value)) {
-        if (!string_value(value, document_end, config->video_av_host, sizeof(config->video_av_host))) {
-            set_error(error, error_len, "video.av.host must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->video_av_port)) {
-            set_error(error, error_len, "video.av.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "timeoutMs", &value)) {
-        if (!int_value(value, document_end, &config->video_av_timeout_ms)) {
-            set_error(error, error_len, "video.av.timeoutMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
     if (nested_member3(document, document_end, "video", "av", "highResolution", &value)) {
         if (!bool_value(value, document_end, &config->video_av_high_resolution)) {
             set_error(error, error_len, "video.av.highResolution must be a boolean");
@@ -1485,20 +1456,6 @@ int c300x_load_config(
     if (nested_member3(document, document_end, "video", "rtsp", "rtpPortStart", &value)) {
         if (!uint16_value(value, document_end, &config->video_rtp_port_start)) {
             set_error(error, error_len, "video.rtsp.rtpPortStart must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "rtpPortCount", &value)) {
-        if (!int_value(value, document_end, &config->video_rtp_port_count)) {
-            set_error(error, error_len, "video.rtsp.rtpPortCount must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "keepAliveMs", &value)) {
-        if (!int_value(value, document_end, &config->video_rtsp_keep_alive_ms)) {
-            set_error(error, error_len, "video.rtsp.keepAliveMs must be positive");
             free(document);
             return 0;
         }
@@ -1548,20 +1505,6 @@ int c300x_load_config(
             return 0;
         }
     }
-    if (nested_member3(document, document_end, "video", "sip", "from", &value)) {
-        if (!string_value(value, document_end, config->video_sip_from, sizeof(config->video_sip_from))) {
-            set_error(error, error_len, "video.sip.from must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "to", &value)) {
-        if (!string_value(value, document_end, config->video_sip_to, sizeof(config->video_sip_to))) {
-            set_error(error, error_len, "video.sip.to must be a string");
-            free(document);
-            return 0;
-        }
-    }
     if (nested_member3(document, document_end, "video", "sip", "domain", &value)) {
         if (!string_value(value, document_end, config->video_sip_domain, sizeof(config->video_sip_domain))) {
             set_error(error, error_len, "video.sip.domain must be a string");
@@ -1597,13 +1540,6 @@ int c300x_load_config(
             return 0;
         }
     }
-    if (nested_member3(document, document_end, "video", "sip", "debug", &value)) {
-        if (!bool_value(value, document_end, &config->video_sip_debug)) {
-            set_error(error, error_len, "video.sip.debug must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
     free(document);
     if (env_token != NULL && env_token[0] != '\0') {
         safe_copy(config->api_token, sizeof(config->api_token), env_token);
@@ -1623,10 +1559,6 @@ int c300x_load_config(
     }
     if (!address_is_valid(config->lock_address)) {
         set_error(error, error_len, "invalid default lock address");
-        return 0;
-    }
-    if (config->video_rtp_port_count < 4) {
-        set_error(error, error_len, "video.rtsp.rtpPortCount must be >= 4");
         return 0;
     }
     if (!config->api_no_auth && config->api_token[0] == '\0') {
@@ -1945,28 +1877,20 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(mqtt_reconnect_initial_seconds)
         && C300X_EQ_INT(mqtt_reconnect_max_seconds)
         && C300X_EQ_INT(video_enabled)
-        && C300X_EQ_STR(video_av_host)
-        && C300X_EQ_INT(video_av_port)
-        && C300X_EQ_INT(video_av_timeout_ms)
         && C300X_EQ_INT(video_av_high_resolution)
         && C300X_EQ_INT(video_av_ring_high_resolution)
         && C300X_EQ_INT(video_rtsp_port)
         && C300X_EQ_INT(video_rtp_port_start)
-        && C300X_EQ_INT(video_rtp_port_count)
-        && C300X_EQ_INT(video_rtsp_keep_alive_ms)
         && C300X_EQ_STR(video_rtsp_path)
         && C300X_EQ_STR(video_rtsp_video_path)
         && C300X_EQ_STR(video_rtsp_recorder_path)
         && C300X_EQ_STR(video_rtsp_username)
         && C300X_EQ_STR(video_rtsp_password)
-        && C300X_EQ_STR(video_sip_from)
-        && C300X_EQ_STR(video_sip_to)
         && C300X_EQ_STR(video_sip_domain)
         && C300X_EQ_STR(video_sip_devaddr)
         && C300X_EQ_STR(video_sip_local_ip)
         && C300X_EQ_INT(video_sip_local_port)
         && C300X_EQ_INT(video_sip_use_tcp)
-        && C300X_EQ_INT(video_sip_debug)
         && C300X_EQ_INT(answering_machine_messages_enabled)
         && C300X_EQ_STR(answering_machine_messages_root)
         && C300X_EQ_INT(answering_machine_messages_watch)
@@ -2282,23 +2206,17 @@ static int save_config_internal(
     fprintf(file, "  \"systemMetrics\": {\"enabled\": %s,\"watch\": %s,\"sampleIntervalSeconds\": %d,\"heartbeatSeconds\": %d,\"changePercent\": %d},\n", config->system_metrics_enabled ? "true" : "false", config->system_metrics_watch ? "true" : "false", config->system_metrics_sample_interval_seconds, config->system_metrics_heartbeat_seconds, config->system_metrics_change_percent);
     fprintf(file, "  \"video\": {\n");
     fprintf(file, "    \"enabled\": %s,\n", config->video_enabled ? "true" : "false");
-    fprintf(file, "    \"av\": {\"host\": ");
-    write_json_string(file, config->video_av_host);
-    fprintf(file, ",\"port\": %u,\"timeoutMs\": %d,\"highResolution\": %s", config->video_av_port, config->video_av_timeout_ms, config->video_av_high_resolution ? "true" : "false");
+    fprintf(file, "    \"av\": {\"highResolution\": %s", config->video_av_high_resolution ? "true" : "false");
     if (!__atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED))
         fputs(",\"ringHighResolution\": false", file);
     fputs("},\n", file);
-    fprintf(file, "    \"sip\": {\"from\": ");
-    write_json_string(file, config->video_sip_from);
-    fprintf(file, ",\"to\": ");
-    write_json_string(file, config->video_sip_to);
-    fprintf(file, ",\"domain\": ");
+    fprintf(file, "    \"sip\": {\"domain\": ");
     write_json_string(file, config->video_sip_domain);
     fprintf(file, ",\"devaddr\": ");
     write_json_string(file, config->video_sip_devaddr);
     fprintf(file, ",\"localIp\": ");
     write_json_string(file, config->video_sip_local_ip);
-    fprintf(file, ",\"localPort\": %u,\"useTcp\": %s,\"debug\": %s},\n", config->video_sip_local_port, config->video_sip_use_tcp ? "true" : "false", config->video_sip_debug ? "true" : "false");
+    fprintf(file, ",\"localPort\": %u,\"useTcp\": %s},\n", config->video_sip_local_port, config->video_sip_use_tcp ? "true" : "false");
     fprintf(file, "    \"rtsp\": {\"port\": %u,\"path\": ", config->video_rtsp_port);
     write_json_string(file, config->video_rtsp_path);
     fprintf(file, ",\"videoPath\": ");
@@ -2309,7 +2227,7 @@ static int save_config_internal(
     write_json_string(file, config->video_rtsp_username);
     fprintf(file, ",\"password\": ");
     write_json_string(file, config->video_rtsp_password);
-    fprintf(file, ",\"keepAliveMs\": %d,\"rtpPortStart\": %u,\"rtpPortCount\": %d}\n  },\n", config->video_rtsp_keep_alive_ms, config->video_rtp_port_start, config->video_rtp_port_count);
+    fprintf(file, ",\"rtpPortStart\": %u}\n  },\n", config->video_rtp_port_start);
     fprintf(file, "  \"wifi\": {\"powerSave\": %s},\n", config->wifi_power_save ? "true" : "false");
     fprintf(file, "  \"displayBridge\": {\n");
     fprintf(file, "    \"enabled\": %s,\n", config->display_bridge_enabled ? "true" : "false");

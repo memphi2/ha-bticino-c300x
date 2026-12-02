@@ -40,8 +40,7 @@ def test_sample_config_is_bootstrap_only_and_does_not_enable_heavy_paths() -> No
     assert config["device"]["stairLightDefaultAddress"] == ""
     assert config["activations"]["items"] == []
     assert config["video"]["enabled"] is False
-    assert config["video"]["sip"]["from"] == "webrtc"
-    assert config["video"]["sip"]["to"] == "c300x"
+    assert set(config["video"]["sip"]) == {"domain", "devaddr", "localIp", "localPort", "useTcp"}
     assert config["video"]["sip"]["domain"] == ""
     assert config["displayBridge"]["enabled"] is True
     assert config["displayBridge"]["homeAssistant"] == {"requestTimeoutMs": 3000}

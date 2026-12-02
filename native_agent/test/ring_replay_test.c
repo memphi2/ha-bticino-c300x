@@ -100,7 +100,11 @@ void *__wrap_dlsym(void *handle, const char *name) {
 }
 int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __real_dlclose(handle); }
 
-/* Fixed RTP/RTCP/talkback ports would collide with parallel test runs. */
+/* Fixed RTP/RTCP/talkback ports would collide with parallel test runs. The
+ * agent sets SO_REUSEADDR on them, and for a UDP socket with it the kernel's
+ * choice of a free port includes the ports of other such sockets, of this
+ * run or of one beside it: the socket bound last then takes the packets.
+ * Without the option the port is this socket's alone. */
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
@@ -116,6 +120,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
         if (!getsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, &n) && !reuse)
             return __real_bind(fd, address, length); /* Scoped session's real ephemeral pair. */
         any.sin_port = 0;
+        reuse = 0;
+        assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == 0);
         int result = __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == C300X_TALKBACK_RTP_PORT)
             atomic_store(&talkback_port, bound_port(fd));

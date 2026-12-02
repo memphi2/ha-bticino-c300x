@@ -195,7 +195,7 @@ def test_native_agent_config_save_preserves_existing_owner() -> None:
     assert save_body.index("mkstemp(") < save_body.index("fchown(fd, owner_uid")
     assert save_body.index("fchown(fd, owner_uid") < save_body.index("fchmod(fd, 0600)")
     assert save_body.index("fchmod(fd, 0600)") < save_body.index("fdopen(fd,")
-    assert save_body.index("fdopen(fd,") < save_body.index("fprintf(file,")
+    assert save_body.index("fdopen(fd,") < save_body.index("write_config(file,")
     assert save_body.rindex("fclose(file)") < save_body.index("rename(")
 
 

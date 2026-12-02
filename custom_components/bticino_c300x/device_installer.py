@@ -705,6 +705,7 @@ _DEVICE_OWNED_CONFIG_SECTIONS = (
     "systemMetrics",
     "video",
     "displayBridge",
+    "wifi",
 )
 
 

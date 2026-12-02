@@ -226,6 +226,8 @@ int c300x_system_metrics_read_sample(
             temperature_source
         );
     }
+    /* The monitor fills in the Wi-Fi worker's last reading. */
+    sample->wifi.power_save = -1;
     return 1;
 }
 
@@ -240,6 +242,7 @@ int c300x_system_metrics_json(
     char cpu_usage_json[512];
     char memory_json[1024];
     char temperature_json[2048];
+    char wifi_json[512];
     size_t used = 0;
     long long sample_age_ms = c300x_system_metrics_monotonic_ms() - sample->sampled_monotonic_ms;
     if (sample_age_ms < 0) {
@@ -283,11 +286,14 @@ int c300x_system_metrics_json(
             "\"temperature_c\":null,\"temperature_source\":null"
         );
     }
+    if (!c300x_wifi_link_json(&sample->wifi, "wifi_", wifi_json, sizeof(wifi_json))) {
+        return 0;
+    }
     return c300x_appendf(
         body,
         body_len,
         &used,
-        "%s\"instance_id\":\"%s\",\"sample_sequence\":%llu,\"sample_age_ms\":%lld,\"sample_interval_ms\":%lld,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"cpu_count\":%ld,\"cpu_usage_percent\":%s,\"load_1m\":%.2f,\"load_5m\":%.2f,\"load_15m\":%.2f,\"load_1m_percent\":%.1f,\"load_5m_percent\":%.1f,\"load_15m_percent\":%.1f,%s,%s}",
+        "%s\"instance_id\":\"%s\",\"sample_sequence\":%llu,\"sample_age_ms\":%lld,\"sample_interval_ms\":%lld,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"cpu_count\":%ld,\"cpu_usage_percent\":%s,\"load_1m\":%.2f,\"load_5m\":%.2f,\"load_15m\":%.2f,\"load_1m_percent\":%.1f,\"load_5m_percent\":%.1f,\"load_15m_percent\":%.1f,%s,%s,%s}",
         prefix,
         sample->instance_id,
         sample->sample_sequence,
@@ -304,6 +310,7 @@ int c300x_system_metrics_json(
         sample->load_5m_percent,
         sample->load_15m_percent,
         memory_json,
-        temperature_json
+        temperature_json,
+        wifi_json
     );
 }

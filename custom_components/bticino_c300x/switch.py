@@ -56,6 +56,7 @@ from .qml_patch import (
 )
 from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .switch_display import C300XTouchToneSwitch
+from .switch_wifi import C300XWifiPowerSaveSwitch
 
 PARALLEL_UPDATES = 1
 
@@ -70,6 +71,8 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = []
     if supports_capability(entry, "touch_tone"):
         entities.append(C300XTouchToneSwitch(entry))
+    if supports_capability(entry, "wifi"):
+        entities.append(C300XWifiPowerSaveSwitch(entry))
     if entry_video_enabled(entry) and supports_capability(entry, "doorbell_video"):
         entities.append(C300XSnapshotSwitch(entry))
     if ringer_mute_supported(entry.runtime_data.capabilities):

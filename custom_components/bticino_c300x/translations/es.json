@@ -1643,6 +1643,19 @@
       "device_temperature": {
         "name": "Temperatura del dispositivo"
       },
+      "wifi_signal": {
+        "name": "Señal Wi-Fi"
+      },
+      "wifi_link_rate": {
+        "name": "Velocidad del enlace Wi-Fi"
+      },
+      "wifi_power_save_state": {
+        "name": "Ahorro de energía Wi-Fi (estado)",
+        "state": {
+          "on": "Activado",
+          "off": "Desactivado"
+        }
+      },
       "voicemail_messages": {
         "name": "Mensajes de vídeo"
       },
@@ -1682,6 +1695,9 @@
       },
       "touch_tone": {
         "name": "Tono de teclas"
+      },
+      "wifi_power_save": {
+        "name": "Ahorro de energía Wi-Fi"
       },
       "ringer_mute": {
         "name": "Silenciar timbre"
@@ -1868,6 +1884,12 @@
     },
     "unit_video_unsupported": {
       "message": "La estación no puede mostrar vídeo a petición de esta placa exterior."
+    },
+    "wifi_power_save_failed": {
+      "message": "El {model} no ha confirmado el cambio del ajuste de ahorro de energía Wi-Fi. Comprueba la conexión e inténtalo de nuevo."
+    },
+    "wifi_power_save_pending": {
+      "message": "El {model} ha guardado el ajuste de ahorro de energía Wi-Fi, pero aún no ha podido aplicarlo porque su proceso Wi-Fi no se ha iniciado. Lo aplica en cuanto el proceso esté en marcha."
     }
   },
   "issues": {

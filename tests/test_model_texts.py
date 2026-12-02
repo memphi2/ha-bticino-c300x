@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -402,6 +403,8 @@ CHANGED_SINCE_2_10_0 = frozenset({
     "options/error/camera_quality_restart_pending",
     # German names the station "der {model}" in the save error too (3.1.0).
     "options/error/camera_quality_failed",
+    # German: "Dieser {model}", as everywhere else (3.1.0).
+    "options/error/camera_quality_unsupported",
     "options/step/camera_quality/description",
     "selector/device_activation_flow_action/options/add",
     "selector/device_activation_flow_action/options/edit",
@@ -581,11 +584,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "0102bc39c9a2e4a1ee89f4184d19d963dcb07489777ee7f96eb8a3fce760e1e9",
-    "en": "0102bc39c9a2e4a1ee89f4184d19d963dcb07489777ee7f96eb8a3fce760e1e9",
-    "de": "e44411099aba8cda6844d29c93d18f25bba6abfa7c74ba3c0ed9ca1a4fac4891",
-    "it": "7b2e629408bbf4ea6b67d365dd16ea27753cfafa19f736376a4c6ab2e2df859c",
-    "fr": "5d45d995761cab062bfcffb63489c3080d4f70e5d665518d5e9c19e1bdca28fd",
+    "base": "91fe4ed9d7dcaeeec5e367ada190e2619ec12f818433c4c4eb53a49609f26da5",
+    "en": "91fe4ed9d7dcaeeec5e367ada190e2619ec12f818433c4c4eb53a49609f26da5",
+    "de": "d70a389a5cff921b02e36ab265a8f396f0acb0996a34310239e33861c0c684d2",
+    "it": "6ac40178a0a1a59a4c2f1390fece11049f72db1a92e5d56ccd451f02791453e4",
+    "fr": "1d0a0bb67d598b0db07dec1fd5402b2b2ea037484cd684019e57d1ba549554cb",
 }
 
 
@@ -903,3 +906,17 @@ def test_the_c100x_reads_how_its_pages_are_changed():
             twin = data[area]["step"][f"{step}_c100x"]["data_description"]["dashboard_navigation"]
             original = data[area]["step"][step]["data_description"]["dashboard_navigation"]
             assert "EXIT" in twin and "{model}" in twin and "EXIT" not in original, (lang, step)
+
+
+def test_german_names_the_station_with_the_masculine_article():
+    # "der C300X" / "der C100X" (der Videosprechanlage-Monitor): no feminine
+    # article right before {model}. A compound such as "die {model}-Adresse"
+    # or "die {model} Display-GUI" takes the article of its last part (a noun
+    # follows) and stays.
+    texts = _leaves(_load("de"))
+    feminine = re.compile(r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner)\s+\{model\}(?!-|\s+[A-ZÄÖÜ])")
+    assert not {"/".join(path): value for path, value in texts.items() if feminine.search(value)}
+    assert texts[("options", "error", "camera_quality_unsupported")].startswith("Dieser {model} ")
+    assert texts[("exceptions", "text_memo_write_not_supported_c100x", "message")].startswith("Der {model} ")
+    device_not_registered = ("issues", "device_user_required", "fix_flow", "error", "device_not_registered")
+    assert texts[device_not_registered].startswith("Der {model} ")

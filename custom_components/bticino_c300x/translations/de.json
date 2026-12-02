@@ -1408,7 +1408,7 @@
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
       "cannot_connect": "Der {model} konnte nicht geprüft werden. Prüfe Adresse und Verbindung und versuche es erneut.",
       "camera_quality_failed": "Der {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
-      "camera_quality_unsupported": "Diese {model} bietet die Einstellung der Kameraqualität nicht an.",
+      "camera_quality_unsupported": "Dieser {model} bietet die Einstellung der Kameraqualität nicht an.",
       "camera_quality_out_of_range": "Außerhalb dessen, was das Gerät für diesen Stream annimmt; nur der auf dem Gerät gespeicherte Wert darf so bleiben.",
       "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Starte die Station neu, um die neuen Werte zu übernehmen (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
@@ -1821,7 +1821,7 @@
       "message": "Das Schreiben eines Text-Memos wird vom installierten {model}-Device-Agent nicht unterstützt."
     },
     "text_memo_write_not_supported_c100x": {
-      "message": "Die {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
+      "message": "Der {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
     },
     "unknown_action": {
       "message": "Die Action-ID {action_id} ist nicht konfiguriert."
@@ -1989,7 +1989,7 @@
         },
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
-          "device_not_registered": "Die {model} wurde noch nicht in der App angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
+          "device_not_registered": "Der {model} wurde noch nicht in der App angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."

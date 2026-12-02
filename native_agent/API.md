@@ -649,7 +649,7 @@ Request fields:
 {
   "callback_url": "https://ha.example.invalid/api/webhook/...",
   "token": "not-returned-by-status-endpoints",
-  "events": ["doorbell", "memos", "system_metrics"]
+  "events": ["doorbell.pressed", "memos.changed", "system.metrics_changed"]
 }
 ```
 
@@ -658,6 +658,9 @@ Validation:
 - `callback_url` is required.
 - `events` must contain at least one event and at most 32; more are refused
   with `too_many_events`, never cut.
+- Each entry is a full event type and is compared as a whole: `doorbell`
+  matches no event, `doorbell.pressed` matches that one. There are no
+  prefixes, groups or wildcards.
 - Subscribe to `stair_light.retriggered` alongside `stair_light.activated`
   to receive same-address press frames suppressed by the normal one-second
   deduplication window. Both carry the OpenWebNet `data.address` and

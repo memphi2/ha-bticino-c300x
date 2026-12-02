@@ -1893,9 +1893,6 @@
     "invalid_alarm_command": {
       "message": "La commande d'alarme est invalide."
     },
-    "maintenance_action_not_supported": {
-      "message": "L'action de maintenance de l'agent {model} n'est pas prise en charge, pas activée, ou aucun token de maintenance n'est configure."
-    },
     "video_message_not_available": {
       "message": "Aucun message vidéo {model} n'est disponible."
     },
@@ -2466,9 +2463,96 @@
     }
   },
   "services": {
+    "show_display_notification": {
+      "name": "Afficher une notification sur l'écran",
+      "description": "Crée ou remplace une notification temporaire sur l'écran. Les notifications sont effacées au redémarrage de Home Assistant ou au rechargement de l'intégration ; l'écran n'est pas réveillé.",
+      "fields": {
+        "notification_id": {
+          "name": "ID de la notification"
+        },
+        "title": {
+          "name": "Titre"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "icon": {
+          "name": "Symbole"
+        },
+        "priority": {
+          "name": "Priorité"
+        },
+        "expires_in": {
+          "name": "Expire après"
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "Au plus deux paires action_id et label d'actions configurées. Seules les actions existantes et autorisées peuvent être exécutées."
+        }
+      }
+    },
+    "dismiss_display_notification": {
+      "name": "Fermer une notification de l'écran",
+      "description": "Supprime une notification par son ID fixe. La cause à l'origine de la notification n'est pas résolue pour autant.",
+      "fields": {
+        "notification_id": {
+          "name": "ID de la notification"
+        }
+      }
+    },
+    "run_action": {
+      "name": "Exécuter une action",
+      "description": "Exécute une action configurée à partir de son ID d'action autorisé.",
+      "fields": {
+        "action_id": {
+          "name": "ID d'action",
+          "description": "ID de l'action configurée à exécuter."
+        }
+      }
+    },
+    "alarm_command": {
+      "name": "Envoyer une commande d'alarme",
+      "description": "Envoie une commande d'alarme à l'entité alarm_control_panel configurée.",
+      "fields": {
+        "command": {
+          "name": "Commande",
+          "description": "Commande d'alarme à exécuter."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Code d'alarme facultatif. L'intégration n'enregistre jamais cette valeur."
+        },
+        "force": {
+          "name": "Ignorer les capteurs ouverts",
+          "description": "Force l'armement via Alarmo lorsque des capteurs ouverts bloquent le mode choisi."
+        }
+      }
+    },
     "list_video_sources": {
       "name": "Lister les caméras configurées",
       "description": "Affiche les caméras nommées de la station sans démarrer la vidéo."
+    },
+    "camera_picture": {
+      "name": "Régler l’image",
+      "description": "Lit les trois réglages de l’image en direct. Pour en modifier un, indiquez le réglage et sa valeur (de 0 à 100 % par pas de 10). Nécessite l’agent à jour et un appel vidéo du poste extérieur en cours ou une vidéo à la demande active dont les valeurs et les plages de réglage ont été vérifiées à la source. Les médias enregistrés restent inchangés.",
+      "fields": {
+        "control": {
+          "name": "Réglage"
+        },
+        "value": {
+          "name": "Valeur"
+        }
+      }
+    },
+    "activate_doorbell_video": {
+      "name": "Activer la vidéo de sonnette",
+      "description": "Démarre ou prolonge la session vidéo de sonnette via l'agent local de l'appareil. À utiliser dans les automatisations pour préparer la caméra quand on sonne.",
+      "fields": {
+        "audio": {
+          "name": "Activer l'audio",
+          "description": "Demande la voie audio de la station avec la vidéo. Nécessaire pour parler depuis le navigateur ou l'application mobile Home Assistant."
+        }
+      }
     },
     "unlock_call": {
       "name": "Ouvrir la porte appelante",
@@ -2485,15 +2569,23 @@
         }
       }
     },
-    "camera_picture": {
-      "name": "Régler l’image",
-      "description": "Lit les trois réglages de l’image en direct. Pour en modifier un, indiquez le réglage et sa valeur (de 0 à 100 % par pas de 10). Nécessite l’agent à jour et un appel vidéo du poste extérieur en cours ou une vidéo à la demande active dont les valeurs et les plages de réglage ont été vérifiées à la source. Les médias enregistrés restent inchangés.",
+    "answer_call": {
+      "name": "Prendre l'appel",
+      "description": "Prend un appel sur la station via l'agent local de l'appareil. Sans ID d'appel, l'appel en cours est pris. La lecture des médias nécessite toujours un navigateur, un enregistrement ou un autre consommateur de médias.",
       "fields": {
-        "control": {
-          "name": "Réglage"
-        },
-        "value": {
-          "name": "Valeur"
+        "call_id": {
+          "name": "ID d'appel",
+          "description": "L'appel à prendre, tiré de l'attribut call_id d'un événement de sonnette ou d'un capteur d'appel. Échoue si cet appel n'est plus l'appel en cours."
+        }
+      }
+    },
+    "hangup_call": {
+      "name": "Raccrocher l'appel",
+      "description": "Raccroche un appel sur la station via l'agent local de l'appareil. Sans ID d'appel, l'appel en cours est raccroché.",
+      "fields": {
+        "call_id": {
+          "name": "ID d'appel",
+          "description": "L'appel à raccrocher, tiré de l'attribut call_id d'un événement de sonnette ou d'un capteur d'appel. Échoue si cet appel n'est plus l'appel en cours."
         }
       }
     },
@@ -2504,6 +2596,142 @@
         "capture_mode": {
           "name": "Mode d’enregistrement",
           "description": "Le mode sonnette enregistre un appel entrant. Le mode à la demande enregistre sans sonnerie si aucune autre session média n’est active."
+        },
+        "call_id": {
+          "name": "ID d'appel",
+          "description": "ID facultatif de l'appel de sonnette, tiré de l'événement déclencheur. L'enregistrement est refusé si l'appel n'est plus l'appel en cours."
+        },
+        "press_seq": {
+          "name": "Numéro de l'appui",
+          "description": "Numéro facultatif tiré de l'événement de sonnette déclencheur. Nécessite l'ID d'appel et refuse un appui ultérieur pendant le même appel."
+        },
+        "output_path": {
+          "name": "Chemin de sortie",
+          "description": "Chemin MP4 absolu sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, un fichier unique horodaté sous /media/c300x/. Les écritures simultanées vers le même chemin indiqué sont refusées."
+        },
+        "duration_seconds": {
+          "name": "Durée",
+          "description": "Durée de la capture en secondes."
+        },
+        "include_audio": {
+          "name": "Inclure l'audio",
+          "description": "Inclut la piste audio de la station lorsqu'elle est disponible."
+        },
+        "wav_output_dir": {
+          "name": "Dossier des fichiers de capture",
+          "description": "Dossier de base sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Chaque capture a ses propres fichiers WAV, trames et métadonnées sous captures/, dans un dossier portant son ID de capture. Par défaut, /config/c300x/. Les chemins latest restent des pointeurs de compatibilité ; utilisez response_variable pour les chemins exacts."
+        },
+        "announcement_path": {
+          "name": "Chemin de l'annonce",
+          "description": "Fichier audio facultatif sur Home Assistant sous /media/c300x/, /config/c300x/ ou /config/www/c300x/, diffusé par la voie de parole de la station pendant la capture. Disponible uniquement en mode sonnette."
+        }
+      }
+    },
+    "run_ring_wyoming_analysis": {
+      "name": "Transcrire l'audio de sonnette avec Wyoming Whisper",
+      "description": "Transcrit un fichier WAV brut existant d'un appel de sonnette avec un service Wyoming Whisper local et écrit un résultat JSON. Par défaut, /config/c300x/latest.capture.json et son latest.raw.wav ; sans métadonnées de capture, le *.raw.wav le plus récent directement sous /config/c300x/.",
+      "fields": {
+        "wyoming_host": {
+          "name": "Hôte Wyoming",
+          "description": "Nom d'hôte ou adresse IP du service Wyoming Whisper, par exemple core-whisper."
+        },
+        "wyoming_port": {
+          "name": "Port Wyoming",
+          "description": "Port TCP de Wyoming Whisper."
+        },
+        "capture_path": {
+          "name": "Chemin des métadonnées de capture",
+          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/latest.capture.json s'il existe."
+        },
+        "wav_path": {
+          "name": "Chemin du WAV",
+          "description": "Chemin facultatif d'un fichier WAV mono sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, le WAV brut des métadonnées de capture, normalement /config/c300x/latest.raw.wav."
+        },
+        "result_path": {
+          "name": "Chemin du résultat",
+          "description": "Chemin JSON facultatif sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Vide sélectionne analysis/result.json à côté des métadonnées de capture, ou /config/c300x/analysis/result.json pour un fichier WAV seul. Ne partagez pas de chemins personnalisés entre plusieurs appareils."
+        },
+        "language": {
+          "name": "Langue",
+          "description": "Indication de langue facultative pour Whisper, par exemple de ou en."
+        },
+        "expected_phrase": {
+          "name": "Phrase attendue",
+          "description": "Phrase facultative comparée exactement à la transcription."
+        }
+      }
+    },
+    "evaluate_ring_analysis": {
+      "name": "Évaluer l'analyse de sonnette",
+      "description": "Évalue le résultat JSON d'une transcription locale de sonnette et, si demandé, ouvre la porte uniquement lorsque la phrase correspond exactement. Ce service n'exécute pas d'IA lui-même.",
+      "fields": {
+        "result_path": {
+          "name": "Chemin du résultat",
+          "description": "Chemin du résultat JSON sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/analysis/result.json."
+        },
+        "decision_path": {
+          "name": "Chemin de la décision",
+          "description": "Chemin JSON de la décision sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, /config/c300x/analysis/decision.json."
+        },
+        "capture_path": {
+          "name": "Chemin des métadonnées de capture",
+          "description": "Fichier JSON facultatif de métadonnées de capture sous /media/c300x/, /config/c300x/ ou /config/www/c300x/. Par défaut, le capture_path enregistré dans le JSON du résultat."
+        },
+        "expected_phrase": {
+          "name": "Phrase attendue",
+          "description": "Phrase prononcée exacte à faire correspondre lorsque le JSON du résultat ne fournit pas phrase_match."
+        },
+        "unlock_on_match": {
+          "name": "Ouvrir en cas de correspondance",
+          "description": "Ouvre la porte uniquement lorsque la phrase correspond, et uniquement la porte du poste extérieur qui a sonné dans l'enregistrement ; une cible d'un autre poste extérieur est refusée. Désactivé par défaut."
+        }
+      }
+    },
+    "start_home_call": {
+      "name": "Démarrer un appel domicile",
+      "description": "Démarre un appel domicile audio local vers la station via l'agent local de l'appareil.",
+      "fields": {
+        "duration_seconds": {
+          "name": "Durée en secondes",
+          "description": "Durée maximale facultative de l'appel. Avec 0 ou vide, l'appel reste actif jusqu'à son arrêt ou jusqu'à ce que l'autre côté y mette fin."
+        }
+      }
+    },
+    "stop_home_call": {
+      "name": "Arrêter l'appel domicile",
+      "description": "Arrête l'appel domicile local actif via l'agent local de l'appareil."
+    },
+    "play_latest_video_message": {
+      "name": "Lire le dernier message vidéo",
+      "description": "Lit le dernier message vidéo enregistré du répondeur sur un lecteur multimédia.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Lecteur multimédia",
+          "description": "Entité de lecteur multimédia qui doit lire le dernier message vidéo."
+        }
+      }
+    },
+    "play_latest_voice_memo": {
+      "name": "Lire le dernier mémo vocal",
+      "description": "Lit le dernier mémo vocal manuel enregistré sur un lecteur multimédia.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Lecteur multimédia",
+          "description": "Entité de lecteur multimédia qui doit lire le dernier mémo vocal."
+        }
+      }
+    },
+    "write_text_memo": {
+      "name": "Écrire un mémo texte",
+      "description": "Crée un mémo texte local sur la station. Le mémo n'est écrit que lorsque ce service est appelé.",
+      "fields": {
+        "text": {
+          "name": "Texte",
+          "description": "Texte du mémo à enregistrer sur la station. Au maximum 512 octets UTF-8."
+        },
+        "read": {
+          "name": "Marquer comme lu",
+          "description": "Enregistre le mémo comme déjà lu. Laissez désactivé pour un mémo normal non lu."
         }
       }
     }

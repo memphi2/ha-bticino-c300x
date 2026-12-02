@@ -44,7 +44,6 @@ from custom_components.bticino_c300x import (  # noqa: E402
     select,
 )
 from custom_components.bticino_c300x._api_mic import (  # noqa: E402
-    MIC_REFUSALS,
     MIC_RESULTS,
     C300XMicNoAnswerError,
     MicCapture,
@@ -1140,7 +1139,6 @@ REFUSAL_KEYS = {
 
 
 def test_every_refusal_of_the_agent_has_a_text_of_its_own() -> None:
-    assert set(REFUSAL_KEYS) == MIC_REFUSALS
     assert assist_satellite._REFUSALS == REFUSAL_KEYS
 
 

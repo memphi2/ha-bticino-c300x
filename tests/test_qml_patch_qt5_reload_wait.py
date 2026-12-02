@@ -16,7 +16,10 @@ import pytest
 
 from custom_components.bticino_c300x import media_watchdog
 from custom_components.bticino_c300x.api import C300XAgentApi
-from custom_components.bticino_c300x.button import C300XReloadGuiButton
+from custom_components.bticino_c300x.button import (
+    MAINTENANCE_BUTTONS,
+    C300XMaintenanceButton,
+)
 from custom_components.bticino_c300x.const import CONF_STATION_ID
 from custom_components.bticino_c300x.display_activation import gui_reload_kwargs
 
@@ -82,7 +85,7 @@ def test_the_keyword_from_a_cached_qt5_status(status: Any) -> None:
 ])
 def test_the_button_and_the_watchdog_pass_it_on(status: Any, expected: dict) -> None:
     entry = _entry(status)
-    asyncio.run(C300XReloadGuiButton(entry).async_press())  # type: ignore[arg-type]
+    asyncio.run(C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["reload_gui"]).async_press())  # type: ignore[arg-type]
     asyncio.run(media_watchdog._async_reload_display_gui_for_watchdog(
         entry.runtime_data.api, gui_reload_kwargs(entry)))
     assert entry.runtime_data.api.calls == [expected, expected]

@@ -10,16 +10,12 @@ from .schema_compat import vol
 from .validation_patterns import ACTIVATION_ID_RE, LOCK_ID_RE, STAIR_LIGHT_ADDRESS_RE
 
 ATTR_ACTION_ID = "action_id"
-ATTR_ACTIVATION_ID = "activation_id"
-ATTR_ADDRESS = "address"
 ATTR_AUDIO = "audio"
 ATTR_CALL_ID = "call_id"
 ATTR_CODE = "code"
 ATTR_COMMAND = "command"
-ATTR_ENTRY_ID = "entry_id"
 ATTR_FORCE = "force"
 ATTR_DURATION_SECONDS = "duration_seconds"
-ATTR_LOCK_ID = "lock_id"
 ATTR_MEDIA_PLAYER_ENTITY_ID = "media_player_entity_id"
 ATTR_OUTPUT_PATH = "output_path"
 ATTR_INCLUDE_AUDIO = "include_audio"

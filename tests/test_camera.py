@@ -22,14 +22,18 @@ from custom_components.bticino_c300x import camera as camera_module
 from custom_components.bticino_c300x.camera import (
     STILL_IMAGE_BYTES,
     STILL_IMAGE_CONTENT_TYPE,
-    TALKBACK_CODEC,
-    TALKBACK_RTP_PAYLOAD_TYPE,
     C300XDoorbellCamera,
     _ProviderWebRTCSession,
     _ProviderWebRTCStreamContext,
     async_setup_entry,
 )
+from custom_components.bticino_c300x.camera_media import webrtc_debug
 from custom_components.bticino_c300x.camera_media.ha_compat import CameraEntityFeature
+from custom_components.bticino_c300x.camera_media.home_call import (
+    TALKBACK_CODEC,
+    TALKBACK_RTP_PAYLOAD_TYPE,
+    HomeCallCameraMixin,
+)
 from custom_components.bticino_c300x.camera_media.state_machine import MediaState
 from custom_components.bticino_c300x.data import (
     C300XRuntimeDiagnostics,
@@ -549,7 +553,10 @@ def test_snapshot_capture_identity_is_unique_across_camera_instances(snapshot_ca
 
 def test_doorbell_camera_exposes_native_webrtc_offer_handler() -> None:
     assert "async_handle_async_webrtc_offer" in C300XDoorbellCamera.__dict__
-    assert "async_handle_home_call_webrtc_offer" in C300XDoorbellCamera.__dict__
+    # The Home Call offer is the camera's own entry point, kept with the Home Call.
+    assert C300XDoorbellCamera.async_handle_home_call_webrtc_offer is (
+        HomeCallCameraMixin.async_handle_home_call_webrtc_offer
+    )
     assert "async_on_webrtc_candidate" in C300XDoorbellCamera.__dict__
 
 
@@ -787,7 +794,7 @@ def test_doorbell_camera_provider_offer_error_debug_logging_is_debug_only(
 
 
 def test_doorbell_camera_webrtc_debug_details_are_sanitized() -> None:
-    assert camera_module._debug_safe_details(
+    assert webrtc_debug.debug_safe_details(
         {
             "candidate": "candidate-secret",
             "error_message": "boom",
@@ -802,7 +809,7 @@ def test_doorbell_camera_webrtc_debug_details_are_sanitized() -> None:
         "rtsp_path": "/doorbell#backchannel=1",
         "clients": 2,
     }
-    assert camera_module._debug_status_details(
+    assert webrtc_debug.debug_status_details(
         {
             "media_owner": "ring",
             "external_media_active": False,

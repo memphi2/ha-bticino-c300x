@@ -78,12 +78,14 @@ async def _read_snapshot[T](
         if getattr(getattr(runtime, "resources", None), "closed", False):
             return None
         event = revision.event
+        started = time.monotonic()
         payload = await read()
         if (getattr(entry, "runtime_data", None) is not runtime or request != revision.request
                 or getattr(getattr(runtime, "resources", None), "closed", False)):
             return None
         if event == revision.event:
             revision.pending = False
+            revision.read_at = started
             return payload
     return None
 
@@ -160,6 +162,28 @@ async def async_refresh_calls(hass: HomeAssistant, entry: BticinoC300XConfigEntr
         registry.set_calls(payload)
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
         note_station_call_state(hass, entry, from_event=False)
+
+
+def note_subscription_confirmed(entry: BticinoC300XConfigEntry) -> None:
+    """The agent holds the subscription from now on: later reads are complete."""
+
+    registry = entry_call_registry(entry)
+    if registry is not None:
+        registry.subscribed_at = time.monotonic()
+
+
+async def async_resync_after_registration(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
+    """Units and calls after an event registration pass (setup, reconnect, renewal).
+
+    A callback the agent could not deliver is never resent. Not read again
+    when both were read after this pass confirmed the subscription, as the
+    setup does beside the first pass: that read is this one.
+    """
+
+    registry = entry_call_registry(entry)
+    if registry is not None and registry.read_since_subscription():
+        return
+    await async_resync(hass, entry)
 
 
 async def async_resync(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:

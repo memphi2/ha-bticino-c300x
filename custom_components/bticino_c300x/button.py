@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any, ClassVar
 
-from homeassistant.components.button import ButtonEntity
+from homeassistant.components.button import ButtonEntity, ButtonEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -83,12 +85,12 @@ async def async_setup_entry(
                 entities.append(C300XDeviceActivationButton(entry, activation))
     if entry_assist_satellite_supported(entry):
         entities.append(C300XAssistListenButton(entry))
-    entities.append(C300XRebootButton(entry))
-    entities.append(C300XRemoveAgentButton(entry))
-    entities.append(C300XRestartAgentButton(entry))
-    if not entry_is_c100x(entry):
-        # The C100X GUI cannot be restarted; its agent never offers gui_reload.
-        entities.append(C300XReloadGuiButton(entry))
+    # The C100X GUI cannot be restarted; its agent never offers gui_reload.
+    entities.extend(
+        C300XMaintenanceButton(entry, description)
+        for description in MAINTENANCE_BUTTONS.values()
+        if description.key != "reload_gui" or not entry_is_c100x(entry)
+    )
     if c100x_display_status(capabilities) is not None:
         entities.append(C300XActivateDisplayPagesButton(entry))
         entities.append(C300XRestoreDisplayPagesButton(entry))
@@ -301,10 +303,72 @@ class C300XStopDoorbellVideoButton(C300XEntity, ButtonEntity):
             raise HomeAssistantError("C300X doorbell video stop failed") from err
 
 
+@dataclass(frozen=True, kw_only=True)
+class MaintenanceButtonDescription(ButtonEntityDescription):
+    """A button for one maintenance action of the agent; `key` is the unique-id suffix."""
+
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    # The maintenance action the agent has to advertise.
+    action: str
+    press: Callable[[BticinoC300XConfigEntry], Awaitable[Any]]
+    # What an agent without the action and a failed command report.
+    unsupported: str
+    failed: str
+    # The agent goes away or restarts: its diagnostics are read again.
+    refresh_diagnostics: bool = False
+
+
+MAINTENANCE_BUTTONS: dict[str, MaintenanceButtonDescription] = {
+    description.key: description
+    for description in (
+        MaintenanceButtonDescription(
+            key="reboot",
+            translation_key="reboot",
+            action="reboot",
+            press=lambda entry: entry.runtime_data.api.async_reboot(),
+            unsupported="The installed C300X device agent does not support rebooting",
+            failed="C300X device-agent maintenance command failed",
+        ),
+        MaintenanceButtonDescription(
+            key="remove_agent",
+            translation_key="remove_agent",
+            entity_registry_enabled_default=False,
+            action="agent_remove",
+            press=lambda entry: entry.runtime_data.api.async_remove_agent(),
+            unsupported="The installed C300X device agent does not support removal",
+            failed="C300X native-agent removal command failed",
+            refresh_diagnostics=True,
+        ),
+        MaintenanceButtonDescription(
+            key="restart_agent",
+            translation_key="restart_agent",
+            action="agent_restart",
+            press=lambda entry: entry.runtime_data.api.async_restart_agent(),
+            unsupported="The installed C300X device agent does not support restarting",
+            failed="C300X native-agent restart command failed",
+            refresh_diagnostics=True,
+        ),
+        # Not offered on a C100X: its GUI cannot be restarted.
+        MaintenanceButtonDescription(
+            key="reload_gui",
+            translation_key="reload_gui",
+            action="gui_reload",
+            press=lambda entry: entry.runtime_data.api.async_reload_gui(**gui_reload_kwargs(entry)),
+            unsupported="The installed C300X device agent does not support Display reload",
+            failed="C300X Display reload command failed",
+        ),
+    )
+}
+
+
 class C300XMaintenanceButton(C300XEntity, ButtonEntity):
     """Button backed by an advertised maintenance API action."""
 
-    _maintenance_action = ""
+    entity_description: MaintenanceButtonDescription
+
+    def __init__(self, entry: BticinoC300XConfigEntry, description: MaintenanceButtonDescription) -> None:
+        super().__init__(entry, description.key)
+        self.entity_description = description
 
     @property
     def available(self) -> bool:
@@ -312,103 +376,21 @@ class C300XMaintenanceButton(C300XEntity, ButtonEntity):
 
         return super().available and entry_maintenance_action_is_advertised(
             self._entry,
-            self._maintenance_action,
+            self.entity_description.action,
         )
 
-
-class C300XRebootButton(C300XMaintenanceButton):
-    """Button that reboots the device through the device-agent maintenance API."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_translation_key = "reboot"
-    _maintenance_action = "reboot"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "reboot")
-
     async def async_press(self) -> None:
-        """Reboot the C300X device."""
+        """Run the maintenance action through the device-agent maintenance API."""
 
+        description = self.entity_description
         try:
-            await self._entry.runtime_data.api.async_reboot()
+            await description.press(self._entry)
         except C300XAgentApiUnsupportedError as err:
-            raise HomeAssistantError(
-                "The installed C300X device agent does not support rebooting"
-            ) from err
+            raise HomeAssistantError(description.unsupported) from err
         except C300XAgentApiError as err:
-            raise HomeAssistantError("C300X device-agent maintenance command failed") from err
-
-
-class C300XRemoveAgentButton(C300XMaintenanceButton):
-    """Button that removes the native agent and restores managed device changes."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_translation_key = "remove_agent"
-    _maintenance_action = "agent_remove"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "remove_agent")
-
-    async def async_press(self) -> None:
-        """Schedule native-agent removal through the maintenance API."""
-
-        try:
-            await self._entry.runtime_data.api.async_remove_agent()
-        except C300XAgentApiUnsupportedError as err:
-            raise HomeAssistantError(
-                "The installed C300X device agent does not support removal"
-            ) from err
-        except C300XAgentApiError as err:
-            raise HomeAssistantError("C300X native-agent removal command failed") from err
-        await async_refresh_agent_diagnostics(self.hass, self._entry)
-
-
-class C300XRestartAgentButton(C300XMaintenanceButton):
-    """Button that restarts the native device agent."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_translation_key = "restart_agent"
-    _maintenance_action = "agent_restart"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "restart_agent")
-
-    async def async_press(self) -> None:
-        """Restart the native device agent through the maintenance API."""
-
-        try:
-            await self._entry.runtime_data.api.async_restart_agent()
-        except C300XAgentApiUnsupportedError as err:
-            raise HomeAssistantError(
-                "The installed C300X device agent does not support restarting"
-            ) from err
-        except C300XAgentApiError as err:
-            raise HomeAssistantError("C300X native-agent restart command failed") from err
-        await async_refresh_agent_diagnostics(self.hass, self._entry)
-
-
-class C300XReloadGuiButton(C300XMaintenanceButton):
-    """Button that reloads the C300X graphical interface."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_translation_key = "reload_gui"
-    _maintenance_action = "gui_reload"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "reload_gui")
-
-    async def async_press(self) -> None:
-        """Reload the device GUI through the device-agent maintenance API."""
-
-        try:
-            await self._entry.runtime_data.api.async_reload_gui(**gui_reload_kwargs(self._entry))
-        except C300XAgentApiUnsupportedError as err:
-            raise HomeAssistantError(
-                "The installed C300X device agent does not support Display reload"
-            ) from err
-        except C300XAgentApiError as err:
-            raise HomeAssistantError("C300X Display reload command failed") from err
+            raise HomeAssistantError(description.failed) from err
+        if description.refresh_diagnostics:
+            await async_refresh_agent_diagnostics(self.hass, self._entry)
 
 
 class C300XDeleteLatestStoredItemButton(C300XEntity, ButtonEntity):

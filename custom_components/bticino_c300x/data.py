@@ -16,6 +16,7 @@ from .callback_target import (
 from .media_timeline import C300XMediaTimeline
 from .media_watchdog import AgentCpuWatchdog
 from .qml_status_watch import QmlStatusWatch
+from .setup_reads import SetupReads
 from .system_metrics import SystemMetricsCache
 
 if TYPE_CHECKING:
@@ -377,6 +378,8 @@ class BticinoC300XRuntimeData:
     # A failed door-level write was logged as a warning; repeats log at debug.
     doorstation_audio_level_failed: bool = False
     resources: C300XRuntimeResources = field(default_factory=C300XRuntimeResources)
+    # Station answers the entities of one setup share.
+    setup_reads: SetupReads = field(default_factory=SetupReads)
     diagnostics: C300XRuntimeDiagnostics = field(
         default_factory=C300XRuntimeDiagnostics
     )

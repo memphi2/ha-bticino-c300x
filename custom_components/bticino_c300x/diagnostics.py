@@ -21,6 +21,7 @@ from .callback_target import (
     clean_callback_host,
 )
 from .camera_media.bridge_attributes import dial_address, media_error, start_failures
+from .capabilities import maintenance_action_is_advertised
 from .config_flow_video_resolution import video_resolution_offered
 from .const import (
     CONF_ACTIONS,
@@ -211,6 +212,7 @@ async def async_get_config_entry_diagnostics(
     network = await _async_network_diagnostics(hass, entry)
     bundle_status = await _async_installer_bundle_status(hass)
     video_bridge = await _async_video_bridge_diagnostics(entry, runtime)
+    ssh = await _async_ssh_diagnostics(runtime)
     return {
         "entry": _entry_diagnostics(entry),
         "configuration": {
@@ -277,7 +279,7 @@ async def async_get_config_entry_diagnostics(
                 else None
             ),
             "device_user": _device_user_diagnostics(runtime),
-            "ssh": _ssh_diagnostics(runtime),
+            "ssh": ssh,
             # Entry-side fact, not device state: it separates "never set up"
             # from "set up once and later lost", which the device status alone
             # cannot answer.
@@ -857,6 +859,36 @@ def _ssh_diagnostics(runtime: Any | None) -> dict[str, Any] | None:
 
     status = getattr(runtime, "ssh_status", None) if runtime is not None else None
     if not isinstance(status, Mapping) or not status:
+        return None
+    return {key: status.get(key) for key in _SSH_DIAGNOSTIC_KEYS}
+
+
+async def _async_ssh_diagnostics(runtime: Any | None) -> dict[str, Any] | None:
+    """Return the SSH state, read now when the SSH switch has not read it.
+
+    The switch reads only while it is enabled. One extra request then, on a
+    download the user triggers deliberately: another tool that keeps SSH
+    running is the cause of several support cases.
+    """
+
+    stored = _ssh_diagnostics(runtime)
+    if stored is not None or runtime is None:
+        return stored
+    capabilities = getattr(runtime, "capabilities", None)
+    connection = getattr(runtime, "connection_state", None)
+    status_call = getattr(getattr(runtime, "api", None), "async_ssh_status", None)
+    if (
+        not isinstance(capabilities, Mapping)
+        or not maintenance_action_is_advertised(capabilities, "ssh_start")
+        or getattr(connection, "available", True) is False
+        or not callable(status_call)
+    ):
+        return None
+    try:
+        status = await status_call()
+    except Exception:  # noqa: BLE001 - diagnostics must survive an offline agent
+        return None
+    if not isinstance(status, Mapping):
         return None
     return {key: status.get(key) for key in _SSH_DIAGNOSTIC_KEYS}
 

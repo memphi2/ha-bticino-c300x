@@ -109,7 +109,7 @@ def test_a_classe_300x_or_100x_is_still_admitted(package, tmp_path, monkeypatch,
 def test_the_profile_of_a_classe_300x2_offers_nothing(answer):
     profile = device_profile.station_profile(lambda _command: answer, shlex.quote)
     assert profile.model == device_profile.C3X2 and not profile.supported
-    assert not profile.has_display_patch and not profile.is_c100x
+    assert not profile.is_c100x
 
 
 @pytest.mark.parametrize("answer", ["", "machine-\n", "machine-armv7l\n", "qt5\nc100x\nmachine-armv7l\n",

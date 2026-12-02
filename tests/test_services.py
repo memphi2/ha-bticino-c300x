@@ -2325,7 +2325,6 @@ def test_common_use_case_guards_accept_supported_capabilities() -> None:
     common_use_cases.ensure_doorbell_call_supported(entry)
     common_use_cases.ensure_home_call_supported(entry)
     common_use_cases.ensure_text_memo_write_supported(entry)
-    common_use_cases.ensure_maintenance_action(entry, "reboot")
 
 
 def test_common_use_case_guards_reject_missing_capabilities() -> None:
@@ -2353,13 +2352,6 @@ def test_common_use_case_guards_reject_missing_capabilities() -> None:
             assert _translation_key(err) == expected_key
         else:
             raise AssertionError(f"{expected_key} guard accepted missing capability")
-
-    try:
-        common_use_cases.ensure_maintenance_action(entry, "reboot")
-    except SERVICE_VALIDATION_ERROR as err:
-        assert _translation_key(err) == "maintenance_action_not_supported"
-    else:
-        raise AssertionError("maintenance guard accepted missing token/capability")
 
 
 def test_common_use_case_guards_reject_disabled_video() -> None:

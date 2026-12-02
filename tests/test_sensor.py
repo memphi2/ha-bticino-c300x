@@ -343,6 +343,17 @@ def test_agent_status_sensor_reports_ok_with_safe_context() -> None:
     }
 
 
+def test_agent_status_sensor_keeps_the_uptime_out_of_the_recorder() -> None:
+    """The uptime grows with every renewal; alone it must not store new attributes."""
+
+    entry = _FakeEntry()
+    entry.runtime_data.diagnostics.agent_uptime_seconds = 600
+    entity = C300XAgentStatusSensor(entry)  # type: ignore[arg-type]
+
+    assert entity.extra_state_attributes["agent_uptime_seconds"] == 600
+    assert entity._unrecorded_attributes == frozenset({"agent_uptime_seconds"})
+
+
 def test_agent_status_sensor_reports_media_watchdog_trigger_count() -> None:
     entry = _FakeEntry()
     entry.runtime_data.agent_cpu_watchdog = types.SimpleNamespace(trigger_count=3)

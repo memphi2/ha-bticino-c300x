@@ -284,7 +284,7 @@ def test_a_refused_start_tells_the_agents_reason_and_closes_the_answer() -> None
         asyncio.run(api.async_open_mic())
 
     assert refused.value.http_status == 409
-    assert refused.value.agent_state == "mic_ring_busy" in _api_mic.MIC_REFUSALS
+    assert refused.value.agent_state == "mic_ring_busy"
     assert response.closed
 
 

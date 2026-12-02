@@ -85,29 +85,8 @@ class C300XWifiLinkRateSensor(_WifiMetricSensor):
         return {"receive_rate_mbps": self._metrics.get("wifi_rx_bitrate_mbps")}
 
 
-class C300XWifiPowerSaveStateSensor(_WifiMetricSensor):
-    """Whether the kernel currently lets the Wi-Fi chip sleep."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["on", "off"]
-    _attr_state_class = None
-    _attr_translation_key = "wifi_power_save_state"
-    _metric_key = "wifi_power_save"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "wifi_power_save_state")
-
-    @property
-    def native_value(self) -> str | None:
-        value = self._metrics.get("wifi_power_save")
-        if not isinstance(value, bool):
-            return None
-        return "on" if value else "off"
-
-
 def wifi_sensors(entry: BticinoC300XConfigEntry) -> list[C300XSystemMetricSensor]:
     return [
         C300XWifiSignalSensor(entry),
         C300XWifiLinkRateSensor(entry),
-        C300XWifiPowerSaveStateSensor(entry),
     ]

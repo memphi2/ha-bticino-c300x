@@ -57,9 +57,6 @@ def text(lang: str, *path: str, model: str) -> str:
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
     "entity/sensor/wifi_link_rate/name",
-    "entity/sensor/wifi_power_save_state/name",
-    "entity/sensor/wifi_power_save_state/state/off",
-    "entity/sensor/wifi_power_save_state/state/on",
     "entity/sensor/wifi_signal/name",
     "entity/switch/wifi_power_save/name",
     "exceptions/wifi_power_save_pending/message",

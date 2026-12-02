@@ -1,5 +1,7 @@
 /* Production codec functions, original ARM codec library; no sockets or ALSA. */
 #include "../src/media_bridge.c"
+#include "../src/media_ids.c"
+#include "../src/media_srtp.c"
 
 #include <assert.h>
 

@@ -961,6 +961,12 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     match = _match(r"\| Video and audio > Video resolution \(C300X ([^)]+)\) \|[^\n]*?"
                    r"\*\*Doorbell calls\*\* \(High, (.+?) only\):", reference)
     assert (_firmwares(match[1]), _firmwares(match[2])) == (live, ring)
+    api = flat((ROOT / "native_agent/API.md").read_text(encoding="utf-8"))
+    assert _firmwares(_match(r"`maintenance\.video_resolution_ring`: with video enabled on C300X (.+?), "
+                             r"decided by the firmware version", api)[1]) == ring
+    notes = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
+    assert _firmwares(_match(r"\*\*Doorbell calls\*\* only on firmware (.+?), decided by the firmware version",
+                             notes)[1]) == ring
 
 
 def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():

@@ -59,6 +59,7 @@ OFFERS = {
     "1.7.19": Offer("C300X", "1.7.19", None, True, True, True, True),
     "2.0.2": Offer("C300X", "2.0.2", None, True, True, True, True),
     "1.7.17": Offer("C300X", "1.7.17", None, True, False, False, True),
+    "2.0.1": Offer("C300X", "2.0.1", None, True, False, False, True),
     "3.0.6": Offer("C300X", "3.0.6", "libQt5Core.so.5", False, False, False, False),
     "c100x-1.5.8": Offer("C100X", "1.5.8", "BtClass100", False, False, False, False),
 }

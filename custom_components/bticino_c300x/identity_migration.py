@@ -37,8 +37,8 @@ UNIT_KEYS = {
     "doorbell_event": "doorbell",
     "door_unlock": "door",
 }
-# Entities 3.1.0 no longer has.
-REMOVED_KEYS = frozenset({"doorbell_state", "agent_event"})
+# Entities 3.1.0 no longer has; the audio codec select became a setting.
+REMOVED_KEYS = frozenset({"doorbell_state", "agent_event", "audio_codec"})
 _UNIT_DEVICE_MEMBERS = (
     ("binary_sensor", "door_contact"),
     ("button", "door"),

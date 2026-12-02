@@ -883,6 +883,7 @@
         "title": "Video e audio",
         "menu_options": {
           "features": "Video e audio in diretta",
+          "audio_codec": "Codec audio",
           "camera_quality_high": "Qualità della telecamera (High)",
           "camera_quality_low": "Qualità della telecamera (Low)",
           "camera_quality": "Qualità della telecamera",
@@ -892,6 +893,7 @@
         },
         "menu_option_descriptions": {
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
+          "audio_codec": "Speex o PCMU per l'audio della stazione. Una modifica riavvia la stazione.",
           "camera_quality_high": "Per la telecamera della stazione avviata manualmente con High selezionato.",
           "camera_quality_low": "Per le viste SIP di HA senza video High.",
           "sip_video_high": "Scegli dove Home Assistant usa il flusso High.",
@@ -900,6 +902,16 @@
           "init": "Torna alle impostazioni."
         },
         "description": "Flussi, volume e istantanee."
+      },
+      "audio_codec": {
+        "title": "Codec audio",
+        "description": "Il codec che la stazione usa per l'audio. PCMU offre un suono più chiaro; di fabbrica la stazione usa Speex.\n\nAttivo: {running}. Il salvataggio di una modifica riavvia la stazione (circa 1 minuto).",
+        "data": {
+          "audio_codec": "Codec audio (riavvio della stazione)"
+        },
+        "data_description": {
+          "audio_codec": "Chiamate e flussi si interrompono durante il riavvio della stazione."
+        }
       },
       "sip_video_high": {
         "title": "Avanzato: video High via SIP",
@@ -1411,6 +1423,14 @@
       "camera_quality_unsupported": "Questo {model} non offre l'impostazione della qualità della telecamera.",
       "camera_quality_out_of_range": "Fuori da ciò che il dispositivo accetta per questo flusso; solo il valore salvato sul dispositivo può restare così.",
       "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Riavvia la stazione per applicare i nuovi valori (circa 1 minuto).",
+      "audio_codec_failed": "Il {model} non ha cambiato il codec audio. Controlla la connessione e riprova.",
+      "audio_codec_busy": "Il {model} sta eseguendo un'altra operazione di manutenzione, ad esempio un aggiornamento o un riavvio. Non è stato modificato nulla; riprova al termine.",
+      "audio_codec_blocked": "Il {model} non consente questo cambio di codec audio per il modello di dispositivo rilevato. Non è stato modificato nulla.",
+      "audio_codec_write_failed": "Il {model} non è riuscito a scrivere i file del codec audio. Non si è riavviato e mantiene il codec in uso; riapri questa impostazione per vedere quale codec contengono i file.",
+      "maintenance_key_rejected": "Il {model} ha rifiutato la chiave di manutenzione salvata. Inserisci la chiave attuale in Connessione al {model} in queste opzioni, oppure nella nuova autenticazione che Home Assistant mostra in Impostazioni > Dispositivi e servizi.",
+      "access_key_rejected": "Il {model} ha rifiutato la chiave di accesso salvata. Inserisci la chiave attuale in Connessione al {model} in queste opzioni.",
+      "audio_codec_unsupported": "Questo {model} non offre l'impostazione del codec audio.",
+      "audio_codec_restart_pending": "Salvato, ma la stazione non si è riavviata. Riavvia la stazione per usare il nuovo codec audio (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",
       "tts_language_unsupported": "Il motore non sa parlare questa lingua."
     }
@@ -1564,13 +1584,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Bloccato"
-        }
-      },
-      "audio_codec": {
-        "name": "Codec audio",
-        "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
         }
       },
       "camera_resolution": {
@@ -2319,6 +2332,12 @@
         "custom_meter": "Contatore personalizzato",
         "firmware_class": "Tipo",
         "firmware_variant": "Variante"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (impostazione di fabbrica)",
+        "pcmu": "PCMU (suono più chiaro)"
       }
     }
   },

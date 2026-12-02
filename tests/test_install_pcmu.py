@@ -33,7 +33,6 @@ from custom_components.bticino_c300x.const import (
     CONF_MAINTENANCE_TOKEN,
     CONF_REINSTALL_AGENT,
     CONF_VIDEO_ENABLED,
-    SIGNAL_AUDIO_CODEC_STATUS,
 )
 
 FW_1_7_19 = {"model": "C300X", "display_kind": "qt4_ondisk", "firmware": "1.7.19"}
@@ -195,7 +194,7 @@ def _entry(info: dict[str, Any] = FW_1_7_19, *, marked: bool = True, api: _Api |
         options={},
         runtime_data=SimpleNamespace(
             agent_info=dict(info), capabilities=_ADVERTISED if capabilities is None else capabilities,
-            qml_patch_status={}, api=api or _Api(),
+            qml_patch_status={}, api=api or _Api(), event_state=SimpleNamespace(audio_codec="speex"),
         ),
     )
 
@@ -207,27 +206,22 @@ def _hass() -> Any:
     return SimpleNamespace(config_entries=SimpleNamespace(async_update_entry=Mock(side_effect=update_entry)))
 
 
-def _switch(monkeypatch: pytest.MonkeyPatch, entry: Any) -> tuple[Any, list[Any]]:
-    sent: list[Any] = []
-    monkeypatch.setattr(install_pcmu, "async_dispatcher_send", lambda _hass, *args: sent.append(args))
+def _switch(monkeypatch: pytest.MonkeyPatch, entry: Any) -> Any:
     hass = _hass()
     asyncio.run(install_pcmu.async_switch_install_pcmu(hass, entry, poll_seconds=0))
-    return hass, sent
+    return hass
 
 
 @pytest.mark.parametrize("info", [FW_1_7_19, FW_2_0_2])
 def test_the_first_start_writes_pcmu_without_a_restart_then_restarts_the_station_once(monkeypatch, info):
     api = _Api()
     entry = _entry(info, api=api)
-    _hass_, sent = _switch(monkeypatch, entry)
+    _switch(monkeypatch, entry)
     # Idle before the write, and idle again right before the restart.
     assert api.calls == ["calls", "video", ("apply", False), "calls", "video", "reboot"]
     assert CONF_INSTALL_PCMU_PENDING not in entry.data
-    # The codec select reads the staged codec and shows it live after the restart.
-    assert sent == [(SIGNAL_AUDIO_CODEC_STATUS, "entry-1", {
-        "ok": True, "state": "speex", "configured_state": "pcmu", "running_state": "speex",
-        "changed": True, "reboot_required": True, "rebooting": False,
-    })]
+    # Speex no longer runs once the station restarts: the next reading asks the agent.
+    assert entry.runtime_data.event_state.audio_codec is None
     # A later start finds no mark and restarts nothing again.
     api.calls.clear()
     _switch(monkeypatch, entry)
@@ -257,9 +251,9 @@ def test_a_failed_write_leaves_speex_restarts_nothing_and_says_why(monkeypatch, 
     api = _Api(apply_error=C300XAgentApiError("device agent returned HTTP 500: audio_codec_apply_failed"))
     entry = _entry(api=api)
     with caplog.at_level(logging.WARNING, logger=install_pcmu.__name__):
-        _hass_, sent = _switch(monkeypatch, entry)
+        _switch(monkeypatch, entry)
     assert api.calls == ["calls", "video", ("apply", False)]
-    assert sent == []
+    assert entry.runtime_data.event_state.audio_codec == "speex"
     assert CONF_INSTALL_PCMU_PENDING not in entry.data
     assert "stays on Speex" in caplog.text and "audio_codec_apply_failed" in caplog.text
 
@@ -295,7 +289,6 @@ def _sleeps(monkeypatch: pytest.MonkeyPatch, api: _Api) -> None:
 
 
 def _switch_every_30_s(monkeypatch: pytest.MonkeyPatch, entry: Any) -> None:
-    monkeypatch.setattr(install_pcmu, "async_dispatcher_send", lambda *_args: None)
     asyncio.run(install_pcmu.async_switch_install_pcmu(_hass(), entry, poll_seconds=30))
 
 
@@ -349,14 +342,14 @@ def test_a_ring_while_the_restart_waits_for_the_agent_sends_it_back_to_waiting(m
 
 @pytest.mark.parametrize("moment", ["waiting", "write_busy", "before_restart", "restart_busy"])
 def test_a_codec_the_user_chooses_meanwhile_is_kept(monkeypatch, moment):
-    """The codec select drops the mark; the switch then writes and restarts nothing."""
+    """A codec chosen in the settings drops the mark; the switch then writes and restarts nothing."""
 
     api = _Api(busy=["ringing"] if moment == "waiting" else [])
     entry = _entry(api=api)
     hass = _hass()
 
     def choose() -> None:
-        # What the select does with the choice (test_select).
+        # What the settings do with the choice (test_audio_codec_options).
         api.calls.append("user")
         data = {key: value for key, value in entry.data.items() if key != CONF_INSTALL_PCMU_PENDING}
         hass.config_entries.async_update_entry(entry, data=data)
@@ -388,7 +381,6 @@ def test_a_codec_the_user_chooses_meanwhile_is_kept(monkeypatch, moment):
     api.async_reboot = restart  # type: ignore[method-assign]
     monkeypatch.setattr(install_pcmu, "asyncio", SimpleNamespace(sleep=sleep))
     monkeypatch.setattr("custom_components.bticino_c300x.agent_update.asyncio.sleep", busy_retry_pause)
-    monkeypatch.setattr(install_pcmu, "async_dispatcher_send", lambda *_args: None)
     asyncio.run(install_pcmu.async_switch_install_pcmu(hass, entry, poll_seconds=30))
     assert api.calls == {
         "waiting": ["calls", "video", ("sleep", 30), "user"],
@@ -420,8 +412,10 @@ def test_a_failed_restart_is_not_asked_for_again(monkeypatch, caplog):
 
 def test_a_station_on_pcmu_already_does_not_restart(monkeypatch):
     api = _Api(running="pcmu")
-    _switch(monkeypatch, _entry(api=api))
+    entry = _entry(api=api)
+    _switch(monkeypatch, entry)
     assert api.calls == ["calls", "video", ("apply", False)]
+    assert entry.runtime_data.event_state.audio_codec == "pcmu"
 
 
 @pytest.mark.parametrize(
@@ -510,7 +504,6 @@ def test_the_switch_runs_last_at_the_first_start(monkeypatch):
     assert order == ["media user", "display", "pcmu"]
     target, name = tasks[0]
     assert name == "bticino_c300x_install_pcmu_entry-1"
-    monkeypatch.setattr(install_pcmu, "async_dispatcher_send", lambda *_args: None)
     target.close()
     asyncio.run(install_pcmu.async_switch_install_pcmu(hass, entry, poll_seconds=0))
     assert entry.runtime_data.api.calls[-4:] == [("apply", False), "calls", "video", "reboot"]

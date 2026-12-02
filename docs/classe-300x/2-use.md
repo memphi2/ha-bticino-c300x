@@ -309,9 +309,11 @@ Choose a time without a call, then open a new stream.
 
 ### Audio Codec
 
-Set the **Audio codec** select to **PCMU** for clearer sound. The station
-restarts once. A new installation on `1.7.x` and `2.0.2` sets PCMU itself,
-and firmware `3.0.6` uses PCMU from the factory.
+On firmware `1.7.x` and `2.0.2`, open **Configure > Video and audio >
+Audio codec** and choose **PCMU** for clearer sound. **Active** names the
+codec the station runs. Saving a changed codec restarts the station once
+(about a minute). A new installation sets PCMU itself, and firmware `3.0.6`
+uses PCMU from the factory, so it has no such setting.
 
 ### Door Level and Fine Adjustment
 

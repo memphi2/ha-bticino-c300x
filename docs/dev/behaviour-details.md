@@ -435,7 +435,6 @@ More: [Tokens and Access](#tokens-and-access).
 
 ## Entity Notes
 
-- Enabling the **Audio codec** entity does not change the codec.
 - The status attribute `agent_restart_count` counts changes of the agent
   process seen since the entry was loaded. It does not count device reboots; a
   lower uptime alone is not taken as a restart.

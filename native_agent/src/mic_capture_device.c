@@ -19,11 +19,21 @@
 #define CAPTURE_DEADLINE_MS ((C300X_MIC_CAPTURE_SECONDS + 5) * 1000)
 #define RESTORE_DEADLINE_MS 15000
 
+/* Firmware 3.0.x: the device's own software opens the sound card through
+ * the shared capture of /etc/asound.conf ("default": plug over dsnoop_44100),
+ * as the same user as the agent. A recorder on the card itself would lock it
+ * out; on "default" both read the one open card. Its sound driver has no
+ * switching off of its own when the card is closed. */
+static int shared_sound_device(void)
+{
+    return c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC;
+}
+
 int c300x_mic_capture_known_device(void)
 {
     /* The C100X has another audio chip and no proven microphone path. */
     return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
-        && c300x_device_display_kind() == C300X_DISPLAY_QT4_ONDISK;
+        && (c300x_device_display_kind() == C300X_DISPLAY_QT4_ONDISK || shared_sound_device());
 }
 
 const char *c300x_mic_capture_state_dir(void)
@@ -63,11 +73,13 @@ int c300x_mic_capture_supported(const struct c300x_mic_capture *mic)
         && access(config, R_OK) == 0;
 }
 
-/* The sound card itself, and where the chip tool's library is on this firmware. */
+/* The sound device to record from, and where the chip tool's library is
+ * unless the firmware has it in its library path (3.0.x: /usr/lib). The
+ * shared device gives the same 8 kHz stereo: its plug converts. */
 static void device_arguments(const char **sound_device, const char **library_path)
 {
-    *sound_device = "plughw:0,0";
-    *library_path = "/home/bticino/lib";
+    *sound_device = shared_sound_device() ? "default" : "plughw:0,0";
+    *library_path = shared_sound_device() ? "" : "/home/bticino/lib";
 }
 
 int c300x_mic_capture_start_script(struct c300x_command_job *job, int client_fd)
@@ -138,6 +150,10 @@ void c300x_mic_capture_wait_closed(void)
 {
     const char *path = c300x_announce_path("C300X_PCM_CAPTURE_STATUS", C300X_MIC_CAPTURE_PCM_STATUS);
 
+    /* A shared card locks nobody out, and stays open while another reads it. */
+    if (shared_sound_device()) {
+        return;
+    }
     for (int round = 0; round < 30; round++) {
         char text[64] = "";
         int fd = open(path, O_RDONLY | O_CLOEXEC);

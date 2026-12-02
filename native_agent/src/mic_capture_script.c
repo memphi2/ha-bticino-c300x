@@ -81,8 +81,9 @@ const char C300X_MIC_CAPTURE_SCRIPT[] =
 /* After a capture the chip gets the configuration back that it had, then the
  * controls. Only an idle device is touched: one whose software has a sound
  * state of its own, or that plays or records, has set its sound path itself.
- * A sound state the capture left behind (its recorder never ran, or a sound
- * driver that does not switch off by itself) is switched off. Without a saved
+ * A sound state the capture left behind is switched off: its recorder never
+ * ran, or the sound driver does not switch off by itself when the card is
+ * closed (firmware 3.0.x; the one of 1.7.x and 2.0.x does). Without a saved
  * state, after a capture that gave way, that is all. */
 const char C300X_MIC_RESTORE_SCRIPT[] =
     TOOLS

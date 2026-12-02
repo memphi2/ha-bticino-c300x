@@ -5,7 +5,7 @@
 #endif
 #include "announce_file.h"
 #include "announce.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "file_stat.h"
 
 #include <fcntl.h>
@@ -131,7 +131,7 @@ int c300x_announce_plain_base64(const char *text)
 
 int c300x_announce_supported(const struct c300x_announce *announce)
 {
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
+    return c300x_device_sound_path_writable()
         && announce->door_events
         && access(c300x_announce_path("C300X_AMIXER", "/usr/bin/amixer"), X_OK) == 0
         && access(c300x_announce_path("C300X_APLAY", "/usr/bin/aplay"), X_OK) == 0

@@ -7,7 +7,7 @@
 #include "agent_update.h"
 #include "agent_update_paths.h"
 #include "c300x_agent.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "file_io.h"
 #include "json_util.h"
 #include "sha256.h"
@@ -72,7 +72,7 @@ static int validate_agent_update_files(const struct c300x_config *config, const 
 /* The C100X display adapter on any other station: never installed there. */
 static int update_file_not_for_station(const struct c300x_agent_update_file *file)
 {
-    return file->optional == C300X_UPDATE_FILE_C100X && c300x_device_model() != C300X_DEVICE_MODEL_C100X;
+    return file->optional == C300X_UPDATE_FILE_C100X && !c300x_device_display_adapter();
 }
 
 /* A patch script may always be left out; the C100X adapter on a C300X. */
@@ -88,8 +88,8 @@ int agent_update_model_compatible(const char *manifest)
     if (manifest == NULL || !c300x_json_object_valid(manifest)) return 0;
     if (c300x_json_find_member(manifest, manifest + strlen(manifest), "c100x_only", &value)
         && (!c300x_json_bool_field(manifest, "c100x_only", &only)
-            || (only && c300x_device_model() != C300X_DEVICE_MODEL_C100X))) return 0;
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C100X) {
+            || (only && !c300x_device_display_adapter()))) return 0;
+    if (!c300x_device_display_adapter()) {
         return 1;
     }
     return c300x_json_bool_field(manifest, "c100x_compatible", &compatible)

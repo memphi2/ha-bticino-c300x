@@ -106,8 +106,9 @@ def test_mdns_advertises_home_assistant_zeroconf_shape() -> None:
     ipv4_body = _function_body(text, "static struct in_addr", "mdns_local_ipv4")
 
     assert 'C300X_MDNS_ENUMERATION "_services._dns-sd._udp.local"' in text
-    assert 'C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"' in text
-    assert '"BTicino C300X"' in text
+    profile = ROOT / "native_agent" / "src"
+    assert 'C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"' in (profile / "device_profile.h").read_text(encoding="utf-8")
+    assert '"BTicino C300X"' in (profile / "device_profile.c").read_text(encoding="utf-8")
     assert "config->station_id, buffer, sizeof(buffer), ttl)" in text
     assert "const char *device_id," in build_body
     http_text = (ROOT / "native_agent" / "src" / "http.c").read_text(

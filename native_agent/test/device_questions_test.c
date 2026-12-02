@@ -1,23 +1,21 @@
 /* Prints, for the station the build's paths describe, the answer to every
  * question the agent's modules ask about the model or the firmware, one
  * "name=answer" per line. tests/test_native_device_questions.py runs it on
- * every kind of station and compares with the pinned answers; it also reads
- * each ASK line: the file named there has to contain the expression, as often
- * as the number says, so the answers are those of the agent's own code. */
+ * every kind of station and compares with the answers pinned from the code
+ * before these questions moved into device_profile.h; it also reads each ASK
+ * line: the file named there has to contain the expression, as often as the
+ * number says, so the answers are those of the agent's own code. */
 #include "../src/c300x_agent.h"
 #include "../src/camera_catalog.h"
-#include "../src/device_detect.h"
+#include "../src/device_profile.h"
 #include "../src/firmware_version.h"
 #include "../src/picture_source.h"
 
 #include <stdio.h>
 #include <string.h>
 
-#define ASK(name, file, times, expression) printf("%s=%d\n", name, (int)(expression))
+#define ASK(name, file, times, expression) printf("%s=%d\n", name, (expression) != 0)
 #define ASK_TEXT(name, file, times, expression) printf("%s=%s\n", name, (expression))
-
-#define C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"
-#define C100X_MDNS_SERVICE "_bticino-c100x-agent._tcp.local"
 
 static int shared_sound_device(void)
 {
@@ -30,50 +28,51 @@ int main(void)
     static const char *const firmwares[] = {"1.5.8", "1.5.9", "1.7.19", "1.7.5", "2.0.2", "3.0.6", "3.0.5", "", NULL};
     struct c300x_device_profile profile = c300x_device_profile();
     char version[C300X_MAX_VERSION_LEN];
+    unsigned features;
 
     resolve_device_firmware(NULL, version, sizeof(version));
 
-    ASK("announce.leftover_restored", "announce.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes());
+    /* Three times in announce.c: once as it stands here, twice negated. */
+    ASK("announce.leftover_restored", "announce.c", 3,
+        c300x_device_sound_path_writable());
     ASK("announce.recovery_and_play_refused", "announce.c", 2,
-        c300x_device_model() != C300X_DEVICE_MODEL_C300X || !c300x_device_identity_allows_writes());
+        !c300x_device_sound_path_writable());
     ASK("announce.supported", "announce_file.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes());
+        c300x_device_sound_path_writable());
     ASK("audio_chip.supported", "audio_chip.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes());
+        c300x_device_sound_path_writable());
     ASK("mic_capture.known_device", "mic_capture_device.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
+        c300x_device_sound_path_writable()
         && (c300x_device_display_kind() == C300X_DISPLAY_QT4_ONDISK || shared_sound_device()));
     ASK("mic_capture.shared_sound_device", "mic_capture_device.c", 1,
         c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC);
     ASK("display_alerts.sound_supported", "display_alerts.c", 1,
-        c300x_device_model() != C300X_DEVICE_MODEL_C100X
-        && c300x_device_identity_allows_writes());
+        c300x_device_sound_path_writable());
     ASK("audio_codec.apply_restore_and_boot_blocked", "audio_codec.c", 3,
-        c300x_device_model() == C300X_DEVICE_MODEL_C100X);
+        !c300x_device_codec_switchable());
     ASK("answering.refused_for_model", "answering_scope.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C100X);
+        !c300x_device_answering_machine());
     ASK("agent_update.adapter_left_out", "agent_update.c", 3,
-        c300x_device_model() != C300X_DEVICE_MODEL_C100X);
+        !c300x_device_display_adapter());
     ASK("c100x_gui_presence.refused", "c100x_gui_presence.c", 1,
-        c300x_device_model() != C300X_DEVICE_MODEL_C100X);
+        !c300x_device_display_adapter());
     ASK("c100x_activation.off", "c100x_activation.c", 1,
-        profile.model != C300X_DEVICE_MODEL_C100X || profile.model_check == C300X_MODEL_CHECK_MISMATCH);
+        !c300x_device_display_adapter() || !c300x_device_identity_allows_writes());
     ASK_TEXT("mdns.default_name", "mdns.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C100X ? "BTicino C100X" : "BTicino C300X");
+        c300x_device_names()->mdns_name);
     ASK_TEXT("mdns.service", "mdns.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C100X ? C100X_MDNS_SERVICE : C300X_MDNS_SERVICE);
+        c300x_device_names()->mdns_service);
     ASK_TEXT("mdns.model_text", "mdns.c", 1,
-        c300x_device_model() == C300X_DEVICE_MODEL_C100X ? "model=C100X" : "model=C300X");
+        c300x_device_names()->mdns_model);
     ASK_TEXT("picture_worker.model", "picture_worker.c", 1,
-        c300x_device_model_name(c300x_device_model()));
+        c300x_device_names()->model);
     ASK("floor_bell.off_for_identity", "floor_bell.c", 1,
         profile.model_check != C300X_MODEL_CHECK_OK);
+    features = c300x_device_firmware_features(version);
     ASK("floor_bell.c300x_key", "floor_bell.c", 1,
-        profile.model == C300X_DEVICE_MODEL_C300X && (!strcmp(version, "1.7.19")
-        || !strcmp(version, "2.0.2") || !strcmp(version, "3.0.6")));
+        features & C300X_STATION_FLOOR_BELL_ZIA);
     ASK("floor_bell.c100x_key", "floor_bell.c", 1,
-        profile.model == C300X_DEVICE_MODEL_C100X && !strcmp(version, "1.5.8"));
+        features & C300X_STATION_FLOOR_BELL_SHARK);
     printf("camera_catalog.firmware_supported=%d\n", c300x_camera_firmware_supported());
     printf("picture_source.station=%d\n",
         picture_source_supported(c300x_device_model_name(c300x_device_model()), version));
@@ -101,13 +100,8 @@ int main(void)
         }
     }
     for (size_t firmware = 0; firmwares[firmware] != NULL; firmware++) {
-        const char *family = "unknown";
-        strcpy(version, firmwares[firmware]);
-        if (strncmp(version, "1.5.", 4) == 0) family = "1.5.x"; /* ASK self_test.c 1 */
-        if (strncmp(version, "1.7.", 4) == 0) family = "1.7.x"; /* ASK self_test.c 1 */
-        if (strncmp(version, "2.0.", 4) == 0) family = "2.0.x"; /* ASK self_test.c 1 */
-        if (strncmp(version, "3.0.", 4) == 0) family = "3.0.x"; /* ASK self_test.c 1 */
-        printf("self_test.firmware_family(%s)=%s\n", version, family);
+        printf("self_test.firmware_family(%s)=%s\n", firmwares[firmware],
+            c300x_device_firmware_family(firmwares[firmware]));
     }
     return 0;
 }

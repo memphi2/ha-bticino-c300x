@@ -5,7 +5,7 @@
 #endif
 
 #include "audio_codec.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "device_file.h"
 
 #include <errno.h>
@@ -491,7 +491,7 @@ int c300x_audio_codec_apply(struct c300x_audio_codec_status *status, char *error
 {
     /* C100X firmware PCMU cannot work: the device PCM runs at 16 kHz and
      * rtppcmupay accepts only 8 kHz. The agent's PCMU transcode is independent. */
-    if (c300x_device_model() == C300X_DEVICE_MODEL_C100X) {
+    if (!c300x_device_codec_switchable()) {
         set_err(error, error_len, C300X_AUDIO_CODEC_TEST_BUILD_BLOCKED);
         return 0;
     }
@@ -527,7 +527,7 @@ static int stock_speex_backup(void)
 /* Speex, also where the device came with PCMU (firmware 3.0.x). */
 int c300x_audio_codec_restore(struct c300x_audio_codec_status *status, char *error, size_t error_len)
 {
-    if (c300x_device_model() == C300X_DEVICE_MODEL_C100X && !stock_speex_backup()) {
+    if (!c300x_device_codec_switchable() && !stock_speex_backup()) {
         set_err(error, error_len, C300X_AUDIO_CODEC_RECOVERY_BLOCKED);
         return 0;
     }
@@ -564,7 +564,7 @@ int c300x_audio_codec_remove_patches(char *error, size_t error_len)
     if (access(sb, F_OK) != 0 && access(lb, F_OK) != 0) {
         return 1; /* No managed codec changes on this device. */
     }
-    if (c300x_device_model() == C300X_DEVICE_MODEL_C100X) {
+    if (!c300x_device_codec_switchable()) {
         return c300x_audio_codec_restore(&status, error, error_len);
     }
     /* Only the codec lines go back: a firmware update may have replaced the

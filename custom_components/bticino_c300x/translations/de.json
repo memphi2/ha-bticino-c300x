@@ -892,8 +892,8 @@
         },
         "menu_option_descriptions": {
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
-          "video_resolution": "High oder Low für die Stationskamera und Klingelrufe.",
-          "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und Klingelrufe.",
+          "video_resolution": "High oder Low für die Stationskamera und, wo die Station es unterstützt, für Klingelrufe.",
+          "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und, wo die Station es unterstützt, Klingelrufe.",
           "camera_quality_low": "Für alle anderen Ansichten, auch die Kameras der Außenstellen.",
           "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
@@ -915,7 +915,7 @@
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
-        "description": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und Klingelrufe.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und, wo die Station es unterstützt, Klingelrufe.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",

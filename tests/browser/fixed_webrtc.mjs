@@ -46,10 +46,14 @@ export async function checkFixedWebRTC(page) {
           const transceivers = pc?.getTransceivers().map(t => [t.receiver.track.kind, t.direction, !!t.sender.track]);
           const listening = {muted: player?.muted, audio: player?.srcObject?.getAudioTracks().length,
             controls: card.shadowRoot.querySelector("c300x-media-controls").config.hasAudio};
+          const microphone = card._micStream?.getAudioTracks()[0];
+          const talking = {button: !card._micButtonEl.classList.contains("hidden"), live: microphone?.readyState};
           const peersPlaying = lab.peers.size;
           if (player) card._actionButtonEl.click();
           await new Promise(resolve => setTimeout(resolve, 40));
-          return {requests, offers, picture, ratioError, transceivers, listening, peersBefore, peersPlaying,
+          talking.released = microphone?.readyState === "ended" && !card._micStream
+            && card._micButtonEl.classList.contains("hidden");
+          return {requests, offers, picture, ratioError, transceivers, listening, talking, peersBefore, peersPlaying,
             peersAfter: lab.peers.size, closed: pc?.signalingState === "closed", removed: !player?.isConnected};
         } finally { card.remove(); lab.withAudio = withAudio; }
       });
@@ -58,8 +62,9 @@ export async function checkFixedWebRTC(page) {
       assert.ok(evidence.requests.every(command =>
         command.startsWith("camera/webrtc/") || command === "bticino_c300x/debug/status"), JSON.stringify(evidence));
       assert.ok(evidence.picture.every(px => px > 0) && evidence.ratioError < 0.02, JSON.stringify(evidence));
-      // It receives picture and sound and sends nothing.
-      assert.deepEqual(evidence.transceivers, [["video", "recvonly", false], ["audio", "recvonly", false]]);
+      // It receives picture and sound and, like the station's view, sends the microphone until it stops.
+      assert.deepEqual(evidence.transceivers, [["video", "recvonly", false], ["audio", "sendrecv", true]]);
+      assert.deepEqual(evidence.talking, {button: true, live: "live", released: true}, JSON.stringify(evidence));
       assert.deepEqual(evidence.listening, {muted: false, audio: 1, controls: true}, JSON.stringify(evidence));
       assert.equal(evidence.peersPlaying, evidence.peersBefore + 1);
       assert.equal(evidence.peersAfter, evidence.peersBefore);

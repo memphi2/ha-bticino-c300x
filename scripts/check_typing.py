@@ -132,6 +132,7 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/camera_media/rtsp_probe.py",
     "custom_components/bticino_c300x/camera_media/rtsp_url.py",
     "custom_components/bticino_c300x/camera_media/sdp.py",
+    "custom_components/bticino_c300x/camera_media/view_changes.py",
     "custom_components/bticino_c300x/camera_media/session_lifecycle.py",
     "custom_components/bticino_c300x/camera_media/snapshot_preview.py",
     "custom_components/bticino_c300x/camera_media/state_machine.py",

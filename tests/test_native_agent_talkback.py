@@ -281,9 +281,11 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "evict_parked_rtsp_client_locked(bridge)" in register_body
     admission = " ".join(client_body.split())
     assert "bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);" in admission
+    # A connection that joins the running view needs no free station.
+    assert "int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;" in admission
     assert (
-        "bool accepted = g_bridge.running && (!g_bridge.scoped_owner || ring_view) "
-        "&& (!bound || rtsp_physical_client_count_locked(&g_bridge) == 0) && register_rtsp_client_locked("
+        "bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view) "
+        "&& (!bound || view_fixed_room_locked(&g_bridge, &evicted_clients)))) && register_rtsp_client_locked("
     ) in admission
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("
@@ -441,7 +443,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "bridge->ondemand_audio_srtp_in_key" in send_sip_setup_body
     assert "bridge->ondemand_video_srtp_in_key" in send_sip_setup_body
     assert "media_srtp_init_inbound(&srtp, audio_in_key, video_in_key)" in ondemand_media_body
-    assert "if (!owner) bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    # Only the station path's view or an outdoor unit's current fixed view takes the talk queue.
+    assert "if (scoped_talk_locked(bridge, owner, generation)) bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    assert "bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)" in ondemand_media_body
     assert 'c300x_video_bridge_set_error(bridge->video, "ondemand_media_no_fds")' in ondemand_media_body
     assert ondemand_media_body.index("if (max_fd < 0)") < ondemand_media_body.index(
         "select(max_fd + 1"
@@ -458,10 +462,11 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
         media_bridge.index("static bool forward_rtsp_audio_pcmu_payload") :
         media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
     ]
+    # Scoped audio reaches its own view's slot, then the station clients that joined it.
     assert (
-        "if (owner) scoped_audio_packet(bridge, owner, generation, out, 12 + take);\n"
-        "        else forward_rtsp_packet(bridge, out, (int)(12 + take), true);"
+        "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
     ) in payload_body
+    assert "send_shared_audio, bridge);" in payload_body
     assert "!s->source_bound || s->video_id != owner" in delivery
     assert "s->played && s->scoped_audio" in delivery
     assert "slot->source_bound" in rtsp_clients[rtsp_clients.index("c300x_rtsp_client_slots_send_targets("):]
@@ -509,3 +514,20 @@ def test_native_agent_device_media_stop_removes_only_owned_udp_clients() -> None
     assert "audio_rtp_port(config)" in stop_body
     assert "video_rtp_port(config)" in stop_body
     assert "c300x_device_media_stop(g_bridge.config, media_quality);" in media_bridge
+
+
+def test_a_fixed_views_audio_reaches_joined_clients_only_while_admitted() -> None:
+    """A fixed view's audio goes to its joined clients through the shared
+    output. Like its video and its own client's audio, that output carries it
+    only while the view is admitted (current owner and generation, no stop,
+    ring or home call). scoped_audio_payload's answer is tested by running it
+    in tests/test_native_scoped_audio_gate.py; here its caller obeys it."""
+
+    src = ROOT / "native_agent" / "src"
+    media_bridge = (src / "media_bridge.c").read_text(encoding="utf-8")
+    forward = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload(") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet(")
+    ]
+    gate = "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
+    assert forward.index(gate) < forward.index("send_shared_audio")

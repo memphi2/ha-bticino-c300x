@@ -3,6 +3,7 @@
 
 #include <pthread.h>
 #include "call_table.h"
+#include "media_audio_out.h"
 #include "media_rtsp_clients.h"
 #include "media_unit.h"
 #include "media_sip.h"
@@ -91,6 +92,8 @@ typedef struct {
     int scoped_register_fd; /* Borrowed only while the setup thread awaits REGISTER. */
     char scoped_where[C300X_MEDIA_DEVADDR_LEN];
     char scoped_unit_dial[C300X_MEDIA_DEVADDR_LEN];
+    struct c300x_media_view view; /* What the running dialog dials; empty without one. */
+    bool view_announced; /* Its start went out as C300X_VIEW_CHANGED_EVENT: its end goes out too. */
     bool scoped_call_busy;
     unsigned long picture_session;
     unsigned long rtsp_video_serial;
@@ -149,9 +152,8 @@ typedef struct {
     unsigned char ondemand_video_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
     bool transport_tcp;
     bool rtsp_audio_enabled;
-    bool rtsp_audio_out_initialized;
-    uint16_t rtsp_audio_out_seq;
-    uint32_t rtsp_audio_out_timestamp;
+    struct c300x_audio_out rtsp_audio_out; /* The shared clients' audio. */
+    struct c300x_audio_out scoped_audio_out; /* The fixed view's, from its start. */
     int video_interleaved_channel;
     int audio_interleaved_channel;
     struct sockaddr_in udp_client;
@@ -185,7 +187,13 @@ void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
 /* One PCMU packet of this scoped dialog, only to the played slot of that view. */
 void scoped_audio_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          const unsigned char *packet, size_t len);
+/* PCMU payload of this scoped dialog, numbered on the view's own output. */
+bool scoped_audio_payload(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
+                          const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker);
 void revoke_scoped_locked(media_bridge_t *bridge);
+/* Owner 0 (the station path's view), or an outdoor unit's fixed view while it is current:
+ * only then may the dialog take the shared talk queue. */
+bool scoped_talk_locked(const media_bridge_t *bridge, unsigned long owner, unsigned long generation);
 unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation,
                                        bool *unattributed, int *ring_high);
 void ring_high_call_state_locked(media_bridge_t *bridge, const char *call_id, unsigned int press);

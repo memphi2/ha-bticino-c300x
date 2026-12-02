@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=a2e5b1760b079865";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=a2e5b1760b079865";
+} from "./c300x-entity-resolver.js?v=0ccf5c9c8cb2dfe5";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=0ccf5c9c8cb2dfe5";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -89,6 +89,32 @@ export function archiveScope(card, role, route) {
   const cameras = stationCameras(h, {...config, entity: card._resolvedCameraEntityId()});
   const match = cameras && fixedUnits(cameras.fixed, id => card._entitySnapshot(id)).find(u => u.unit === unit);
   return match ? {unit_id: unit} : null;
+}
+
+const onDemandRunning = a => a.video_owner === "agent" && ["on_demand_starting", "on_demand_active"].includes(a.media_state);
+
+// A start beside a view someone else started joins it and only listens:
+// the card asks for no microphone. role: the card's source role. Only the
+// agent's own word on the running view counts (view_unit), never a guess
+// from the call or the default unit: a start of another view takes it over.
+export function joinsRunningView(card, role) {
+  if (role === "unit") {
+    const route = unitRoute(card);
+    return !!route && onDemandRunning(route.attrs) && validUnit(route.attrs.view_unit)
+      && route.attrs.view_unit === route.unit;
+  }
+  // A station path joins a fixed view only when the agent says its start
+  // would (the default unit's view); a camera's or another unit's it ends.
+  const a = card._cameraEntity()?.attributes || {};
+  return onDemandRunning(a) && a.view_station_joins === true;
+}
+
+// The start's own outcome, once Home Assistant has it from the activation:
+// a station start that joined a fixed view only listens, whatever the facts
+// read before the start said. view_joined holds while that view runs.
+export function joinedAfterStart(card) {
+  const a = card._cameraEntity()?.attributes || {};
+  return card._sourceRole() === "media" && !!card._webrtc?.running && onDemandRunning(a) && a.view_joined === true;
 }
 
 export function unitRoute(card, config = card._config) {

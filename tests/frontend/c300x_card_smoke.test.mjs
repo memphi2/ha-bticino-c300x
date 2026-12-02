@@ -455,8 +455,14 @@ function pinFixture() {
     return () => closed.push(offer.entity_id);
   }};
   globalThis.RTCPeerConnection = class {
-    constructor() { this.tracks = []; peers.push(this); }
+    constructor() { this.tracks = []; this.senders = []; peers.push(this); }
     addTransceiver(kind, options) { this.tracks.push({kind, ...options}); }
+    addTrack(track) {
+      const sent = {kind: track.kind, direction: "sendonly"};
+      this.tracks.push(sent);
+      this.senders.push({sender: {track}, set direction(value) { sent.direction = value; }});
+    }
+    getTransceivers() { return this.senders; }
     async createOffer() { return {type: "offer", sdp: "offer"}; }
     async setLocalDescription(sdp) { this.localDescription = sdp; }
     async setRemoteDescription(sdp) { this.remoteDescription = sdp; }
@@ -472,6 +478,7 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-play");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, calls, ws, offers, closed, peers} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
   try {
     for (const [entity, unit, id] of [
       ["camera.garten_camera", "21", "camera.garten_camera"], [stationCamera, "22", "camera.garage_camera"],
@@ -489,7 +496,10 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.deepEqual(ws.splice(0), [{type: "camera/webrtc/get_client_config", entity_id: id}]);
       assert.deepEqual(offers.at(-1).offer, {type: "camera/webrtc/offer", entity_id: id, offer: "offer"});
       assert.deepEqual(offers.at(-1).options, {resubscribe: false});
-      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}]);
+      // As on the station's view: the unit's live view sends the microphone and receives the door audio.
+      assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+      const microphone = microphones.streams.at(-1).getTracks()[0];
+      assert.equal(peers.at(-1).senders[0].sender.track, microphone);
       const player = card._mediaEl.lastChild;
       assert.equal(player.selector, "video");
       assert.equal(player.autoplay && player.playsInline, true);
@@ -499,7 +509,15 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.equal(card.style.properties.get("--c300x-fixed-picture-ratio"), "1.3889");
       assert.equal(card._secondaryEl.textContent, "Live");
       assert.equal(card._actionButtonEl.title, "Stop");
+      assert.equal(card._micButtonEl.classList.contains("hidden"), false);
+      await card._micButtonEl.dispatch("click");
+      assert.equal(microphone.enabled, false, "the mic button mutes the unit view's microphone");
+      await card._micButtonEl.dispatch("click");
+      assert.equal(microphone.enabled, true);
       await card._actionButtonEl.dispatch("click");
+      assert.equal(microphone.stopped, true, "stopping the view releases the microphone");
+      assert.equal(card._micStream, null);
+      assert.equal(card._micButtonEl.classList.contains("hidden"), true);
       assert.equal(peers.at(-1).closed, true);
       assert.equal(closed.at(-1), id);
       assert.equal(card.style.properties.has("--c300x-fixed-picture-ratio"), false);
@@ -508,10 +526,10 @@ test("pinned unit starts its HA inline stream only on Play and stops only this v
       assert.equal(card._actionButtonEl.title, "Stream");
     }
     assert.deepEqual(calls, []);
-  } finally { card.disconnectedCallback(); }
+  } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
-test("the unit live view listens under the card's volume and asks for a tap when sound is refused", async () => {
+test("the unit live view without a microphone listens under the card's volume and asks for a tap when sound is refused", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-sound");
   const card = new (registry.get("c300x-doorbell-call-card"))();
@@ -532,7 +550,10 @@ test("the unit live view listens under the card's volume and asks for a tap when
     await card._actionButtonEl.dispatch("click");
     const peer = peers.at(-1), player = card._mediaEl.lastChild;
     assert.deepEqual(peer.tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "recvonly"}],
-      "the view receives sound and sends none");
+      "without a microphone the view receives sound and sends none");
+    assert.equal(card._secondaryEl.textContent, card._label("microphone_required"));
+    assert.equal(card._micButtonEl.classList.contains("hidden"), true);
+    card._notice = "";
     // The browser refuses sound without a gesture: the picture plays muted.
     let refused = true;
     player.play = () => refused ? Promise.reject(Object.assign(new Error("no gesture"), {name: "NotAllowedError"}))
@@ -600,11 +621,114 @@ test("default pin never substitutes the indoor station for a missing outdoor cam
   } finally { card.disconnectedCallback(); }
 });
 
+test("a unit card only listens beside a view the agent names as its unit's, and talks otherwise", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?unit-join-listens");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  const running = {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"};
+  const view = {call_kind: "view", call_id: "abcdef01-1", call_state: "viewing", call_unit: "20",
+    call_attribution: "caller_frame"};
+  const start = async (unit, facts) => {
+    for (const key of [...Object.keys(running), ...Object.keys(view), "view_unit"]) delete attrs[key];
+    Object.assign(attrs, {media_state: "idle", media_primary_action: "start_stream", video_owner: "idle"}, facts);
+    card.setConfig({entity: `camera.${unit}_camera`});
+    card.hass = h;
+    const asked = microphones.streams.length;
+    await card._actionButtonEl.dispatch("click");
+    card._mediaEl.lastChild.dispatch("playing");
+    const talks = microphones.streams.length > asked;
+    assert.equal(card._micButtonEl.classList.contains("hidden"), !talks);
+    assert.deepEqual(peers.at(-1).tracks.filter(t => t.kind === "audio").map(t => t.direction),
+      talks ? ["sendrecv"] : ["recvonly"]);
+    await card._actionButtonEl.dispatch("click");
+    return talks;
+  };
+  try {
+    // The reviewer's case: a running view without a call (a TVCC camera, or
+    // another unit's view just started) is no proof it shows the default unit.
+    assert.equal(await start("front", running), true, "unit 20 takes the view over and talks");
+    assert.equal(await start("front", {...running, view_unit: "21"}), true);
+    assert.equal(await start("garten", {...running, ...view, call_unit: "21"}), true, "a call is no proof either");
+    // The agent names the running view as unit 20's: the unit 20 card joins it and only listens.
+    assert.equal(await start("front", {...running, view_unit: "20"}), false);
+    assert.equal(await start("front", {...running, ...view, view_unit: "20"}), false);
+    assert.equal(await start("front", {media_state: "on_demand_starting", media_primary_action: "stop_stream",
+      video_owner: "agent", view_unit: "20"}), false);
+    // A stale name after the view ended counts for nothing.
+    assert.equal(await start("front", {view_unit: "20"}), true);
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
+test("a station card only listens beside a fixed view its start joins, and talks when it takes one over", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-join-listens");
+  const {h, attrs} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  const start = async facts => {
+    for (const key of ["view_unit", "view_station_joins", "call_kind", "call_unit"]) delete attrs[key];
+    Object.assign(attrs, {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"}, facts);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    let asked = false, offered;
+    card._prepareMicrophone = async () => { asked = true; card._micStream = {getTracks: () => []}; };
+    card._webrtc = {running: false, start: async options => { offered = options; }, close() {}};
+    await card._startTalkback();
+    card.disconnectedCallback();
+    assert.equal(asked, !!offered?.microphoneStream);
+    return asked;
+  };
+  try {
+    // The default unit's fixed view: the agent says the station path joins it as a guest.
+    assert.equal(await start({view_station_joins: true, view_unit: "20", call_kind: "view", call_unit: "20"}), false);
+    // A TVCC camera's or another unit's fixed view: the station start ends it and talks.
+    assert.equal(await start({view_station_joins: false}), true);
+    assert.equal(await start({view_station_joins: false, view_unit: "21", call_kind: "view", call_unit: "21"}), true);
+    // The station path's own view, or none: the station card talks.
+    assert.equal(await start({view_station_joins: false, view_unit: "20"}), true);
+    assert.equal(await start({media_state: "idle", media_primary_action: "start_stream", video_owner: "idle",
+      view_station_joins: true}), true, "a stale fact after the view counts for nothing");
+  } finally { microphones.restore(); }
+});
+
+test("a station start that joined a fixed view drops the microphone a stale fact gave it", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-joined-after-start");
+  const {h, attrs} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  try {
+    // Read before the start: the agent would take the view over, so the card talks.
+    Object.assign(attrs, {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent",
+      view_station_joins: false, view_joined: false});
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    let stopped = 0;
+    const track = {stop: () => { stopped += 1; }, enabled: true};
+    card._prepareMicrophone = async () => { card._micStream = {getTracks: () => [track], getAudioTracks: () => [track]}; };
+    card._webrtc = {running: false, start: async () => { card._webrtc.running = true; }, close() {}};
+    await card._startTalkback();
+    assert.equal(card._hasMicrophoneTrack(), true);
+    // An unrelated update keeps it.
+    card.hass = {...h};
+    assert.equal(card._hasMicrophoneTrack(), true);
+    // The activation answered that the start joined the view: it only listens.
+    attrs.view_joined = true;
+    card.hass = {...h};
+    assert.equal(card._hasMicrophoneTrack(), false);
+    assert.equal(stopped, 1);
+    card.disconnectedCallback();
+  } finally { microphones.restore(); }
+});
+
 test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, attrs, calls} = pinFixture();
+  const microphones = fakeMicrophones();
   const pending = [];
   h.callWS = () => new Promise(resolve => pending.push(resolve));
   const click = () => card._actionButtonEl.dispatch("click");
@@ -615,12 +739,17 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     await click();
     const next = click();
     const answer = {};
-    pending[1](answer);
+    microphones.prompts[1]();
+    await tick();
+    pending[0](answer);
     await next;
     const player = card._mediaEl.lastChild;
-    pending[0](answer);
+    microphones.prompts[0]();
     await old;
     assert.equal(card._mediaEl.lastChild, player);
+    assert.equal(pending.length, 1, "the canceled start never offers");
+    assert.equal(microphones.streams[1].getTracks()[0].stopped, true, "its late microphone is released");
+    assert.equal(card._micStream, microphones.streams[0]);
     Object.assign(attrs, {media_state: "on_demand_starting", media_primary_action: "wait", video_owner: "agent"});
     card.hass = h;
     assert.equal(card._mediaEl.lastChild, player);
@@ -636,14 +765,19 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     card.hass = h;
     for (const change of [() => { h.connection = {}; card.hass = h; },
       () => card.setConfig({entity: "camera.garage_camera"}), () => card.disconnectedCallback()]) {
+      const asked = microphones.prompts.length;
       const opening = click();
       change();
       pending.at(-1)(answer);
+      await tick();
+      for (const grant of microphones.prompts.splice(asked)) grant();
       await opening;
+      await tick();
       assert.equal(card._mediaEl.lastChild, null);
+      assert.ok(microphones.streams.every(stream => stream.getTracks()[0].stopped), "no canceled start keeps a microphone");
     }
     assert.deepEqual(calls, []);
-  } finally { card.disconnectedCallback(); }
+  } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
 test("an exact view echo before the station reports active keeps the existing outside stream", async () => {
@@ -859,6 +993,37 @@ test("a closed fixed WebRTC viewer is released without an HLS fallback", async (
   } finally { card.disconnectedCallback(); }
 });
 
+test("a fixed viewer whose view another start took over says so", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-taken-over");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, offers, peers} = pinFixture();
+  card.setConfig({entity: "camera.garten_camera"});
+  card.hass = h;
+  try {
+    await card._actionButtonEl.dispatch("click");
+    offers[0].receive({type: "closed", reason: "view_taken_over"});
+    assert.equal(peers[0].closed, true);
+    assert.equal(card._error, "Ended: another entrance is shown");
+    assert.equal(card._mediaEl.lastChild, null);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("a station view that a unit's start took over says so", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-taken-over");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  card.setConfig({entity: stationCamera});
+  card.hass = fakeHass();
+  try {
+    let closed = false;
+    card._webrtc = {running: true, close() { closed = true; }};
+    card._handleWebrtcClosed("view_taken_over");
+    assert.equal(closed, true);
+    assert.equal(card._error, "Ended: another entrance is shown");
+  } finally { card.disconnectedCallback(); }
+});
+
 test("archive follows only the resolved pin, catalog camera or positively identified main entrance", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?archive-routing");
@@ -1013,6 +1178,7 @@ test("camera device promotes only its single exact catalog stream and stops loca
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?equipment-camera");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = equipmentFixture("tvcc");
   const config = {card_type:"camera", entity:f.sensor, entry_id:f.entry, grid_options:{columns:6,rows:"auto"}};
+  const microphones = fakeMicrophones({granted: true});
   try {
     card.setConfig(config); card.hass = f.h;
     assert.equal(card._titleEl.textContent, "Real <configured>");
@@ -1023,6 +1189,7 @@ test("camera device promotes only its single exact catalog stream and stops loca
     await card._actionButtonEl.dispatch("click");
     const player = card._mediaEl.lastChild;
     assert.deepEqual(f.ws, [{type:"camera/webrtc/get_client_config",entity_id:f.camera}]);
+    assert.equal(microphones.streams.length, 0, "a camera has no speaker: its view never asks for the microphone");
     assert.equal(player.selector, "video");
     player.dispatch("playing");
     assert.match(card._secondaryEl.textContent, /Live/);
@@ -1042,7 +1209,7 @@ test("camera device promotes only its single exact catalog stream and stops loca
     assert.equal(card._titleEl.textContent,"Real <configured>");
     assert.equal(card._cardMedia.controls.configuration.enabled,false);
     assert.deepEqual(f.calls, []);
-  } finally {card.disconnectedCallback();}
+  } finally {card.disconnectedCallback(); microphones.restore();}
 });
 
 test("intercom is exact device details only; actuator dispatches only its verified bound HA button", async () => {
@@ -2873,17 +3040,21 @@ function ringHass(mediaState, primaryAction, callService) {
   return hass;
 }
 
-function fakeMicrophones() {
+// granted: every prompt is answered at once; otherwise each waits in prompts.
+function fakeMicrophones({ granted = false } = {}) {
   const streams = [];
   const prompts = [];
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   Object.defineProperty(globalThis, "navigator", { configurable: true, value: { mediaDevices: {
-    getUserMedia: () => new Promise((resolve) => prompts.push(() => {
-      const tracks = [{ kind: "audio", enabled: true, stopped: false, stop() { this.stopped = true; } }];
-      const stream = { getTracks: () => tracks, getAudioTracks: () => tracks };
-      streams.push(stream);
-      resolve(stream);
-    })),
+    getUserMedia: () => new Promise((resolve) => {
+      const grant = () => {
+        const tracks = [{ kind: "audio", enabled: true, stopped: false, stop() { this.stopped = true; } }];
+        const stream = { getTracks: () => tracks, getAudioTracks: () => tracks };
+        streams.push(stream);
+        resolve(stream);
+      };
+      if (granted) grant(); else prompts.push(grant);
+    }),
   } } });
   return { streams, prompts, restore() {
     if (descriptor) Object.defineProperty(globalThis, "navigator", descriptor);

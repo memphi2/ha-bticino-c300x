@@ -95,10 +95,8 @@ int c300x_media_unit_claim(const char *exact)
     if (c300x_media_target_decode(exact, where, sizeof(where)) < 0) return 0;
     pthread_mutex_lock(&unit_mutex);
     int ok = !session[0] && (!requested[0] || !strcmp(requested, exact));
-    if (ok) {
-        snprintf(requested, sizeof(requested), "%s", exact);
-        snprintf(session, sizeof(session), "%s", exact);
-    }
+    /* Only the session: what the station path asks for stays its own. */
+    if (ok) snprintf(session, sizeof(session), "%s", exact);
     pthread_mutex_unlock(&unit_mutex);
     return ok;
 }
@@ -106,7 +104,7 @@ int c300x_media_unit_claim(const char *exact)
 int c300x_media_unit_selected(char *out, size_t out_len)
 {
     pthread_mutex_lock(&unit_mutex);
-    snprintf(out, out_len, "%s", requested);
+    snprintf(out, out_len, "%s", session[0] ? session : requested);
     pthread_mutex_unlock(&unit_mutex);
     return out[0] != '\0';
 }
@@ -118,6 +116,13 @@ void c300x_media_unit_forget(void)
     pthread_mutex_unlock(&unit_mutex);
 }
 
+void c300x_media_unit_station(const char *fallback, char *out, size_t out_len)
+{
+    pthread_mutex_lock(&unit_mutex);
+    snprintf(out, out_len, "%s", pick(requested, fallback));
+    pthread_mutex_unlock(&unit_mutex);
+}
+
 int c300x_media_unit_other(const char *devaddr)
 {
     int other;
@@ -126,4 +131,13 @@ int c300x_media_unit_other(const char *devaddr)
     other = session[0] != '\0' && strcmp(session, devaddr) != 0;
     pthread_mutex_unlock(&unit_mutex);
     return other;
+}
+
+int c300x_media_unit_station_target(const char *fallback, char *out, size_t out_len)
+{
+    pthread_mutex_lock(&unit_mutex);
+    int known = session[0] || requested[0];
+    if (known) snprintf(out, out_len, "%s", pick(requested, fallback));
+    pthread_mutex_unlock(&unit_mutex);
+    return known;
 }

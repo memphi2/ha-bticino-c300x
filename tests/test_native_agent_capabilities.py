@@ -34,6 +34,8 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         assert caps["stair_light"] == {"supported": True, "default_address": "11"}
         assert caps["unit_stream"] is caps["doorbell_video"]["supported"]
         assert isinstance(caps["unit_stream"], bool)
+        # An outdoor unit's view takes the client's voice whenever it runs (C300X and C100X alike).
+        assert caps["unit_stream_talk"] is caps["unit_stream"]
         if caps["unit_stream"] and caps["auth"]["api_token_configured"]:
             assert caps["scoped_video_snapshot"] is True
         else:

@@ -16,12 +16,17 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .agent_contracts import OutdoorUnit
 from .call_registry import SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
-from .camera_media.ha_compat import CameraEntityFeature, WebRTCSendMessage
+from .camera_media.ha_compat import (
+    CameraEntityFeature,
+    WebRTCSendMessage,
+    native_camera_capabilities,
+)
 from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .capabilities import locks_for_capabilities
-from .const import SIGNAL_AGENT_INFO_CHANGED
+from .const import CONF_NATIVE_TWO_WAY_AUDIO, SIGNAL_AGENT_INFO_CHANGED
+from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .media_history_scoped import Scope
 from .unit_entity import C300XUnitEntity
@@ -187,6 +192,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         self._runtime = entry.runtime_data
         self.stream_options[CONF_RTSP_TRANSPORT] = "tcp"
         self.content_type = "image/jpeg"
+        self._refresh_talk()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -229,6 +235,18 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
             return None
         return station_source_url(self._entry, f"/outdoor-units/{unit.id}/video")
 
+    def _talks(self) -> bool:
+        return self._runtime.capabilities.get("unit_stream_talk") is True and self._live_source() is not None
+
+    @callback
+    def _refresh_talk(self) -> None:
+        capabilities = native_camera_capabilities(
+            enabled=entry_config_value(self._entry, CONF_NATIVE_TWO_WAY_AUDIO, False) is True,
+            supported=self._talks(), audio_path=True,
+        )
+        if capabilities is not None:
+            self._attr_camera_entity_capabilities = capabilities
+
     @property
     def supported_features(self) -> CameraEntityFeature:
         call = self._calls.current_call if self._calls is not None else None
@@ -248,6 +266,8 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     @callback
     def _sync_source(self, entry_id: str) -> bool:
+        if entry_id == self._entry.entry_id:
+            self._refresh_talk()
         if entry_id != self._entry.entry_id or self._last_source == (source := self._live_source()):
             return False
         self._last_source = source

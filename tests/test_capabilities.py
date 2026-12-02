@@ -57,6 +57,7 @@ def test_events_for_capabilities_keeps_only_supported_event_groups() -> None:
         "doorbell.pressed",
         "doorbell.view_requested",
         "doorbell.media.closed",
+        "video.view_changed",
         "agent.restarted",
     ]
 

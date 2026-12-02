@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=7f7dd61321f09620";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=7f7dd61321f09620";
+} from "./c300x-entity-resolver.js?v=b99675ae4eda6ce7";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=b99675ae4eda6ce7";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -107,6 +107,14 @@ export function joinsRunningView(card, role) {
   // would (the default unit's view); a camera's or another unit's it ends.
   const a = card._cameraEntity()?.attributes || {};
   return onDemandRunning(a) && a.view_station_joins === true;
+}
+
+// The start's own outcome, once Home Assistant has it from the activation:
+// a station start that joined a fixed view only listens, whatever the facts
+// read before the start said. view_joined holds while that view runs.
+export function joinedAfterStart(card) {
+  const a = card._cameraEntity()?.attributes || {};
+  return card._sourceRole() === "media" && !!card._webrtc?.running && onDemandRunning(a) && a.view_joined === true;
 }
 
 export function unitRoute(card, config = card._config) {

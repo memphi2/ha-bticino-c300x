@@ -693,6 +693,36 @@ test("a station card only listens beside a fixed view its start joins, and talks
   } finally { microphones.restore(); }
 });
 
+test("a station start that joined a fixed view drops the microphone a stale fact gave it", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-joined-after-start");
+  const {h, attrs} = pinFixture();
+  const microphones = fakeMicrophones({granted: true});
+  try {
+    // Read before the start: the agent would take the view over, so the card talks.
+    Object.assign(attrs, {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent",
+      view_station_joins: false, view_joined: false});
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    let stopped = 0;
+    const track = {stop: () => { stopped += 1; }, enabled: true};
+    card._prepareMicrophone = async () => { card._micStream = {getTracks: () => [track], getAudioTracks: () => [track]}; };
+    card._webrtc = {running: false, start: async () => { card._webrtc.running = true; }, close() {}};
+    await card._startTalkback();
+    assert.equal(card._hasMicrophoneTrack(), true);
+    // An unrelated update keeps it.
+    card.hass = {...h};
+    assert.equal(card._hasMicrophoneTrack(), true);
+    // The activation answered that the start joined the view: it only listens.
+    attrs.view_joined = true;
+    card.hass = {...h};
+    assert.equal(card._hasMicrophoneTrack(), false);
+    assert.equal(stopped, 1);
+    card.disconnectedCallback();
+  } finally { microphones.restore(); }
+});
+
 test("a canceled or replaced unit stream cannot mount after stop, reconnect or a ring", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");

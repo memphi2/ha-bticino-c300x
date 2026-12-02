@@ -431,7 +431,12 @@ card that starts beside such a view joins it and only listens, so it asks
 for no microphone: a unit card when `view_unit` is its unit, the station
 card when `view_station_joins` is true. Calls and the default unit are no
 proof of what a view shows; a start of another view takes it over and
-talks.
+talks. Those facts are read before the start and can be stale. The
+activation answers what the start did (`view_joined`); the station camera
+shows it as `view_joined` while the joined fixed view runs, and a station
+card that started with the microphone drops it then (no mute button). A
+card that started without the microphone on a stale join keeps listening:
+taking the microphone up after the start would need a new offer.
 
 ### Camera selection is not call attribution
 

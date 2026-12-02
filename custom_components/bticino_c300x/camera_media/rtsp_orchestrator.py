@@ -180,7 +180,7 @@ class CameraRtspOrchestrator:
                     status=status,
                 )
             runtime = self._owner._entry.runtime_data
-            note_activation(runtime, await runtime.api.async_activate_doorbell_video(audio=audio))
+            note_activation(runtime, await runtime.api.async_activate_doorbell_video(audio=audio), self._owner)
         except Exception:  # noqa: BLE001 - refresh status before re-raising API failure
             with suppress(Exception):
                 await self._owner._async_refresh_video_status()
@@ -188,6 +188,8 @@ class CameraRtspOrchestrator:
             raise
         with suppress(Exception):
             await self._owner._async_refresh_video_status()
+        # The start's outcome (view_joined) reaches the card that started it.
+        self._owner._async_write_ha_state_if_ready()
 
     async def async_prepare_rtsp_stream(self, *, audio: bool = False) -> str:
         """Activate video and return a URL only after RTSP answers."""

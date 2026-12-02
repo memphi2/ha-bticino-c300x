@@ -73,7 +73,7 @@ def _section_fields(form: dict[str, Any]) -> dict[str, list[str]]:
 def test_the_settings_menu_has_one_display_entry() -> None:
     menu = _step(_options_flow(_pages_entry()), "init")
     assert menu["menu_options"] == [
-        "connection", "features", "device_activations", "display", "done",
+        "connection", "video_audio", "device_activations", "display", "done",
     ]
 
 

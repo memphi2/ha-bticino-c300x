@@ -58,7 +58,7 @@ def test_native_agent_ring_receiver_matches_captured_sip_media_flow() -> None:
     assert "#define RING_TALKBACK_SILENCE_GRACE_MS (MEDIA_AUDIO_PACKET_MS * 2)" in media_bridge
     assert "#define RING_UNANSWERED_MEDIA_IDLE_TIMEOUT_MS 300000" in media_bridge
     assert "#define RING_ANSWERED_MEDIA_IDLE_TIMEOUT_MS 30000" in media_bridge
-    assert "#define RTSP_AUDIO_PAYLOAD_TYPE 0" in media_bridge
+    assert "#define PCMU_PAYLOAD_TYPE 0" in (ROOT / "native_agent/src/media_audio_out.c").read_text()
     assert '#define C300X_RTSP_AUDIO_CODEC "PCMU/8000"' in (
         ROOT / "native_agent" / "src" / "video_rtsp.h"
     ).read_text(encoding="utf-8")
@@ -231,7 +231,7 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
         "static void stop_media_session(bool close_client, bool explicit_stop) {"
     )
     stop_body = media_bridge[
-        stop_pos : media_bridge.index("void c300x_media_session_stop", stop_pos)
+        stop_pos : media_bridge.index("static bool stop_ring_session", stop_pos)
     ]
     rtsp_body = media_bridge[
         media_bridge.index("static void handle_rtsp_client") :
@@ -254,15 +254,16 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
     assert '? "0 100"' in setup_body
     assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
-    assert '"a=rtpmap:96 AV1/90000\\r\\n"' in setup_body
+    assert 'scoped ? "m=video %d RTP/SAVP 98\\r\\n"' in setup_body
+    assert 'a=rtpmap:96 AV1/90000\\r\\n' in setup_body
     assert setup_body.count('"a=crypto:1 AEAD_AES_128_GCM inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:3 AEAD_AES_256_GCM inline:%s\\r\\n"') >= 2
     assert setup_body.count('"a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\\r\\n"') >= 2
-    assert "c300x_device_media_start(bridge->config)" in media_bridge
-    assert "c300x_device_media_takeover(bridge->config)" in start_body
+    assert "c300x_device_media_start(bridge->config, quality)" in media_bridge
+    assert "c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)" in start_body
     assert start_body.index("if (!start_talkback_proxy(bridge))") < start_body.index(
-        "if (!c300x_device_media_takeover(bridge->config))"
+        "if (!c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait))"
     )
     ondemand_media_body = media_bridge[
         media_bridge.index("static void *ondemand_media_thread") :
@@ -273,23 +274,20 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     takeover_body = device_media[
         device_media.index("bool c300x_device_media_takeover") :
     ]
-    assert "#define DEVICE_MEDIA_TAKEOVER_SETTLE_MS 800" in device_media
-    assert "c300x_device_media_stop();" not in takeover_body
-    assert takeover_body.count("c300x_device_media_start(config)") == 2
-    assert takeover_body.index("bool started = c300x_device_media_start(config);") < takeover_body.index(
-        "sleep_ms(DEVICE_MEDIA_TAKEOVER_SETTLE_MS);"
-    )
-    assert takeover_body.index("sleep_ms(DEVICE_MEDIA_TAKEOVER_SETTLE_MS);") < takeover_body.rindex(
-        "c300x_device_media_start(config)"
-    )
-    assert "return c300x_device_media_start(config) || started;" in takeover_body
+    # The takeover waits for the station's stream, never for a fixed time and
+    # never with a media stop; its timing is pinned by
+    # test_native_device_media_deadline.py and test_native_media_takeover.py.
+    assert "SETTLE" not in device_media
+    assert "c300x_device_media_stop" not in takeover_body
+    assert "nanosleep" not in takeover_body
+    assert "wait_video(context," in takeover_body
     assert '#include "media_base64.h"' in media_bridge
     assert '#include "time_util.h"' in media_bridge
     assert "static bool base64_encode(" not in media_bridge
     assert "static long long monotonic_ms" not in media_bridge
     assert stop_body.index("c300x_media_sip_send_bye(") < stop_body.index("if (relay_started)")
     assert stop_body.index("c300x_media_sip_send_bye(") < stop_body.index(
-        "c300x_device_media_stop(g_bridge.config);"
+        "c300x_device_media_stop(g_bridge.config, media_quality);"
     )
     assert "request_ring_answer_if_active" not in start_body
     assert "sdp_audio_video" in rtsp_body
@@ -328,7 +326,7 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert "request_home_call_media_if_active" in rtsp_body
     assert "wait_for_ring_session_active(&g_bridge, 1500)" in rtsp_body
     assert "send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);" in rtsp_body
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
     assert "c300x_media_session_stop_in_progress(g_bridge.video)" in rtsp_body
     assert "c300x_media_session_guard_blocks_start(&g_bridge.ondemand_guard)" in rtsp_body
     assert rtsp_body.index("c300x_media_session_stop_in_progress") < rtsp_body.index(
@@ -362,9 +360,9 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     )
     assert rtsp_body.index(
         "if (recorder && !ring_session && !home_call_session)"
-    ) < rtsp_body.index("if (!ring_session && !home_call_session) {")
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
-    assert "media_started = !ring_session && !home_call_session" in rtsp_body
+    ) < rtsp_body.index("if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {")
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
+    assert "media_started = !ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED" in rtsp_body
 
 
 def test_native_agent_ring_receiver_follows_smartphone_forwarding_state() -> None:
@@ -482,7 +480,7 @@ def test_native_agent_home_call_tracks_flexisip_rtp_proxy_without_video_mode() -
     assert "start_talkback_proxy(bridge)" in home_call_thread
     assert "home_call_talkback_recent_locked(bridge, now)" in home_call_thread
     # Calls with the home keep their level: no door level or fine adjustment.
-    assert "packet_len,\n                    false\n" in drain_home_call_body
+    assert "forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, false, 0, 0);" in drain_home_call_body
     assert "MEDIA_AUDIO_PAYLOAD_TYPE" in home_call_talkback_body
     assert "bridge->home_call_target_audio_port" in home_call_talkback_body
     assert "bridge->home_call_last_talkback_ms = c300x_monotonic_ms();" in home_call_talkback_body
@@ -506,10 +504,11 @@ def test_native_agent_rtsp_backchannel_transcodes_pcm_to_existing_talkback_path(
 
     assert "#define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8" in media_bridge
     assert "#define RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE 0" in media_bridge
-    assert "#define RTSP_AUDIO_FRAME_SAMPLES 160" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16" in media_bridge
-    assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in media_bridge
+    state = (ROOT / "native_agent/src/media_bridge_state.h").read_text()
+    assert "#define RTSP_AUDIO_FRAME_SAMPLES 160" in state
+    assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in state
+    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16" in state
+    assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in state
     assert media_bridge.count('"a=control:streamid=2\\r\\n"') == 3
     assert media_bridge.count('"a=sendonly\\r\\n"') == 3
     assert 'dlopen("libspeex.so.1", RTLD_NOW | RTLD_LOCAL)' in speex_body
@@ -549,7 +548,6 @@ def test_native_agent_rtsp_audio_pcma_downstream_chunks_without_truncation() -> 
         media_bridge.index("static void drain_ring_srtp_socket")
     ]
 
-    assert "static uint32_t load_be32" in media_bridge
     assert "payload_type == RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE" in audio_body
     assert "payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE" in audio_body
     assert "payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE && !door_level" in audio_body
@@ -570,22 +568,26 @@ def test_native_agent_rtsp_audio_downstream_uses_monotonic_output_clock() -> Non
         media_bridge.index("static void reset_backchannel_talkback_locked") :
         media_bridge.index("static bool queue_talkback_payload_locked")
     ]
-    audio_body = media_bridge[
-        media_bridge.index("static bool next_rtsp_audio_output_timestamp") :
-        media_bridge.index("static void drain_ring_srtp_socket")
+    payload_body = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
     ]
+    audio_out = (ROOT / "native_agent/src/media_audio_out.c").read_text()
+    state = (ROOT / "native_agent/src/media_bridge_state.h").read_text()
+    play = (ROOT / "native_agent/src/media_scoped_play.h").read_text()
 
-    assert "bool rtsp_audio_out_initialized;" in media_bridge
-    assert "bridge->rtsp_audio_out_initialized = false;" in reset_body
-    assert "bridge->rtsp_audio_out_seq = 0;" in reset_body
-    assert "bridge->rtsp_audio_out_timestamp = 0;" in reset_body
-    assert "bridge->rtsp_audio_out_seq = load_be16(source_packet + 2);" in audio_body
-    assert "bridge->rtsp_audio_out_timestamp = load_be32(source_packet + 4);" in audio_body
-    assert "*sequence = bridge->rtsp_audio_out_seq++;" in audio_body
-    assert "bridge->rtsp_audio_out_timestamp += (uint32_t)sample_count;" in audio_body
-    assert "store_be16(out + 2, sequence);" in audio_body
-    assert "store_be32(out + 4, timestamp);" in audio_body
-    assert "forward_rtsp_packet(bridge, packet, packet_len, true)" not in audio_body
+    # The shared clients and the fixed view each number their own output.
+    assert "struct c300x_audio_out rtsp_audio_out;" in state
+    assert "struct c300x_audio_out scoped_audio_out;" in state
+    assert "c300x_audio_out_reset(&bridge->rtsp_audio_out);" in reset_body
+    assert "c300x_audio_out_reset(&b->scoped_audio_out);" in play
+    assert "c300x_audio_out_send(&bridge->rtsp_audio_out, &bridge->mutex" in payload_body
+    assert "out->seq = (uint16_t)((source_packet[2] << 8) | source_packet[3]);" in audio_out
+    assert "uint16_t seq = out->seq++;" in audio_out
+    assert "out->timestamp += (uint32_t)take;" in audio_out
+    assert "store16(packet + 2, seq);" in audio_out
+    assert "store32(packet + 4, timestamp);" in audio_out
+    assert "forward_rtsp_packet(bridge, packet, packet_len, true)" not in payload_body
 
 
 def test_native_agent_ondemand_relay_prioritizes_video_over_audio_work() -> None:
@@ -606,12 +608,12 @@ def test_native_agent_ondemand_relay_prioritizes_video_over_audio_work() -> None
         "set_socket_receive_buffer(video_fd, MEDIA_VIDEO_RTP_RECV_BUFFER_BYTES);"
         in create_socket_body
     )
-    assert "drain_relay_video_packets(bridge, rtp_fd);" in relay_body
+    assert "drain_relay_video_packets(bridge, rtp_fd)" in relay_body
     assert "drain_relay_audio_packet(bridge, audio_rtp_fd);" in relay_body
-    assert relay_body.index("drain_relay_video_packets(bridge, rtp_fd);") < relay_body.index(
+    assert relay_body.index("drain_relay_video_packets(bridge, rtp_fd)") < relay_body.index(
         "drain_relay_audio_packet(bridge, audio_rtp_fd);"
     )
-    assert relay_body.count("drain_relay_video_packets(bridge, rtp_fd);") >= 2
+    assert relay_body.count("drain_relay_video_packets(bridge, rtp_fd)") >= 2
 
 
 def test_native_agent_ondemand_rtsp_client_receives_media_after_play_response() -> None:
@@ -767,7 +769,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     http = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
 
     session_stop_body = media_bridge[
-        media_bridge.index("void c300x_media_session_stop") :
+        media_bridge.index("static bool stop_ring_session") :
         media_bridge.index("bool c300x_media_session_keepalive")
     ]
     stop_ring_call_body = media_bridge[
@@ -776,7 +778,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     ]
     stop_media_body = media_bridge[
         media_bridge.index("static void stop_media_session(bool close_client, bool explicit_stop)") :
-        media_bridge.index("void c300x_media_session_stop")
+        media_bridge.index("static bool stop_ring_session")
     ]
     ring_cleanup_body = media_bridge[
         media_bridge.index("static void ring_call_cleanup(") :
@@ -814,7 +816,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
         video.index("int c300x_video_activate") : video.index("void c300x_video_stop")
     ]
     assert activate_video_body.index("c300x_media_ring_call_active(video)") < (
-        activate_video_body.index("refuse_ondemand_start_locked(video)")
+        activate_video_body.index("refuse_ondemand_start_locked(video, ")
     )
     assert "c300x_media_session_note_explicit_activate(video);" in activate_video_body
     assert activate_video_body.index("c300x_media_session_note_explicit_activate(video);") < (
@@ -837,7 +839,11 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     assert "#define RTSP_CLIENT_DRAIN_POLL_MS 50" in media_bridge
     assert "#define RTSP_TEARDOWN_CLOSE_WAIT_SECONDS 3" in media_bridge
     assert "rtsp_client_count_locked(bridge)" in rtsp_drain_body
-    assert "shutdown_all_rtsp_clients_locked(bridge);" in rtsp_drain_body
+    assert "c300x_rtsp_shutdown_except_retiring(bridge);" in rtsp_drain_body
+    preview = (ROOT / "native_agent/src/media_ring_preview.h").read_text()
+    drain = preview[preview.index("static inline void c300x_rtsp_shutdown_except_retiring") :]
+    assert "c300x_rtsp_writer_retired(slot->writer)" in drain
+    assert "if (!retiring) shutdown(fd, SHUT_RDWR);" in drain
     assert "shutdown_rtsp_clients_after_drain(&g_bridge);" in stop_ring_call_body
     assert "shutdown_rtsp_clients_after_drain(&g_bridge);" in stop_media_body
     assert "shutdown_all_rtsp_clients_locked(&g_bridge);" not in stop_media_body
@@ -847,7 +853,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     assert session_stop_body.index("stop_ring_call_if_active") < session_stop_body.index(
         "stop_media_session(true, true)"
     )
-    assert "c300x_media_session_guard_t ondemand_guard;" in media_bridge
+    assert "c300x_media_session_guard_t ondemand_guard;" in (ROOT / "native_agent/src/media_bridge_state.h").read_text()
     assert "c300x_media_session_guard_note_stop(&g_bridge.ondemand_guard, explicit_stop)" in stop_media_body
     assert "guard->explicit_stop = true;" in guard_source
     assert "c300x_media_session_stop_after_rtsp_disconnect(g_bridge.video)" in media_bridge
@@ -855,9 +861,13 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     assert "c300x_media_session_guard_clear(&g_bridge.ondemand_guard)" in media_bridge
     assert "guard->explicit_stop = false;" in guard_source
     assert "c300x_video_consume_media_closed_event(video)" in session_stop_body
+    # The ring leg's close and the on-demand view's name their media.
     assert session_stop_body.count(
-        'c300x_video_dispatch_event(video, "doorbell.media.closed", "{}", 0);'
-    ) == 2
+        'c300x_video_dispatch_event(video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0);'
+    ) == 1
+    assert session_stop_body.count(
+        'c300x_video_dispatch_event(video, "doorbell.media.closed", C300X_VIDEO_EVENT_VIEW, 0);'
+    ) == 1
     assert "active = (g_bridge.ring_call_active || g_bridge.ring_media_active) && !g_bridge.ring_call_stop;" in media_bridge
     # An unanswered ring drains (force-closing on overstay) its leftover
     # auto-preview RTSP client BEFORE signalling media closed, so HA's
@@ -865,7 +875,7 @@ def test_native_agent_ring_lifecycle_status_and_stop_paths_are_explicit() -> Non
     # transient RTSP_BUSY (the "card stuck on busy after an unanswered ring").
     assert "was_unanswered = was_active && !bridge->ring_answered;" in ring_cleanup_body
     assert ring_cleanup_body.index("shutdown_rtsp_clients_after_drain(bridge)") < ring_cleanup_body.index(
-        'c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", "{}", 0)'
+        'c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0)'
     )
     assert "bool c300x_media_session_stop_in_progress" in media_bridge
     assert "ring_sleep_seconds(bridge, RING_RETRY_SECONDS)" in media_bridge
@@ -977,7 +987,7 @@ def test_native_agent_explicit_ondemand_stop_parks_persistent_rtsp_source() -> N
     ]
     stop_body = media_bridge[
         media_bridge.index("static void stop_media_session(bool close_client, bool explicit_stop)") :
-        media_bridge.index("void c300x_media_session_stop")
+        media_bridge.index("static bool stop_ring_session")
     ]
     unpark_body = media_bridge[
         media_bridge.index("static bool unpark_played_rtsp_clients_locked") :
@@ -1010,7 +1020,7 @@ def test_native_agent_explicit_ondemand_stop_parks_persistent_rtsp_source() -> N
     assert "slot->fd = fd;" in register_body
     assert "c300x_rtsp_client_slots_active_count" in logical_count_body
     assert "slot->fd == fd" in rtsp_clients_header
-    assert "if (!slot->active || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL)" in send_targets_body
+    assert "if (!slot->active || slot->source_bound || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL)" in send_targets_body
     assert "(void)park_rtsp_clients_locked(bridge);" in stop_helper_body
     assert "*drain_clients = true;" in stop_helper_body
     assert "int evicted_clients = 0;" in rtsp_body
@@ -1084,11 +1094,11 @@ def test_native_agent_exposes_explicit_doorbell_call_api_without_new_sip_path() 
     actions = (ROOT / "native_agent" / "src" / "http_media_actions.c").read_text(encoding="utf-8")
     control = (ROOT / "native_agent" / "src" / "video_control.c").read_text(encoding="utf-8")
     answer_http_body = actions[
-        actions.index("void c300x_http_doorbell_call_answer") :
-        actions.index("void c300x_http_doorbell_call_hangup")
+        actions.index("int c300x_http_doorbell_call_answer") :
+        actions.index("int c300x_http_doorbell_call_hangup")
     ]
     hangup_http_body = actions[
-        actions.index("void c300x_http_doorbell_call_hangup") :
+        actions.index("int c300x_http_doorbell_call_hangup") :
         actions.index("void c300x_http_home_call_start")
     ]
     router_body = http[
@@ -1106,8 +1116,10 @@ def test_native_agent_exposes_explicit_doorbell_call_api_without_new_sip_path() 
     assert "request_ring_answer_if_active(&g_bridge)" in answer_bridge_body
     assert "send_ring_response" not in answer_bridge_body
     assert "build_ring_sdp" not in answer_bridge_body
-    assert "c300x_media_session_stop(video);" in hangup_bridge_body
-    assert "stop_ring_call_if_active" not in hangup_bridge_body
+    # A ring call's hang-up ends its ring leg only, never the on-demand view.
+    assert "(void)stop_ring_session(video);" in hangup_bridge_body
+    assert "c300x_media_session_stop" not in hangup_bridge_body
+    assert "stop_media_session" not in hangup_bridge_body
     assert "c300x_media_ring_call_answer(video)" in answer_video_body
     assert "c300x_media_ring_call_hangup(video);" in hangup_video_body
     assert "C300X_VIDEO_CONTROL_ANSWER" in answer_http_body
@@ -1117,11 +1129,14 @@ def test_native_agent_exposes_explicit_doorbell_call_api_without_new_sip_path() 
     assert "c300x_video_doorbell_call_hangup(job->video);" in control
     for path in (
         "/api/v1/calls/doorbell/status",
-        "/api/v1/calls/doorbell/actions/answer",
-        "/api/v1/calls/doorbell/actions/hangup",
         "/api/v1/calls/doorbell/actions/capture",
     ):
         assert path in router_body
+    # Answer and hang-up name the call: /api/v1/calls/{call_id}/actions/...
+    call_routes = (ROOT / "native_agent" / "src" / "http_calls.c").read_text(encoding="utf-8")
+    assert '#define CALLS_PREFIX "/api/v1/calls/"' in call_routes
+    assert '"/actions/answer"' in call_routes and '"/actions/hangup"' in call_routes
+    assert "/api/v1/calls/doorbell/actions/answer" not in http
     assert '\\"capture_supported\\":false' in http
     assert '\\"capture_not_supported\\"' in http
     capabilities = (ROOT / "native_agent" / "src" / "capabilities.c").read_text(encoding="utf-8")
@@ -1180,6 +1195,7 @@ def test_native_agent_doorbell_events_include_device_media_state() -> None:
     assert "c300x_event_payload_needs_doorbell_state" in payload_builder_body
     assert "c300x_event_payload_build_data_json(" in dispatch_body
     assert "runtime != NULL ? runtime->video : NULL" in dispatch_body
+    # 3.0.0's ring filter runs first; the call table sees only the rings it lets through.
     assert "#define C300X_DOORBELL_PRESSED_DEDUPE_MS 1000" in video
     assert "long long last_doorbell_pressed_ms;" in video
     assert 'strcmp(event_type, "doorbell.pressed") != 0' in dedupe_body
@@ -1188,6 +1204,9 @@ def test_native_agent_doorbell_events_include_device_media_state() -> None:
     assert "video->last_doorbell_pressed_ms = now;" in dedupe_body
     assert "c300x_video_should_dispatch_event(runtime->video, event_type)" in dispatch_body
     assert dispatch_body.index("c300x_video_should_dispatch_event") < dispatch_body.index(
+        "c300x_call_hub_event(&runtime->calls, event_type, data_json"
+    )
+    assert dispatch_body.index("c300x_call_hub_event") < dispatch_body.index(
         "c300x_video_note_event(runtime->video, event_type, ttl_seconds)"
     )
     assert dispatch_body.index(
@@ -1223,7 +1242,7 @@ def test_native_agent_doorbell_stop_does_not_match_home_call_resources() -> None
         encoding="utf-8"
     )
     stop_body = media_bridge[
-        media_bridge.index("void c300x_media_session_stop") :
+        media_bridge.index("static bool stop_ring_session") :
         media_bridge.index("bool c300x_media_session_keepalive")
     ]
 

@@ -17,6 +17,62 @@ from custom_components.bticino_c300x.const import EVENT_AGENT_EVENT_RECEIVED
 from custom_components.bticino_c300x.use_cases import ring_capture
 
 
+@pytest.mark.parametrize(("requested_unit", "requested_call", "press", "accepted"), [
+    ("20", None, None, False), ("21", "00000001-1", None, False),
+    ("21", "00000001-2", 1, False), ("21", "00000001-2", 3, True),
+])
+def test_capture_keeps_the_selected_entrance_and_call(capture, requested_unit, requested_call, press, accepted):
+    use_case, entry, _, recording, status = capture
+    api = entry.runtime_data.api
+    current = SimpleNamespace(
+        call_id="00000001-2", kind="ring", state="ringing", unit="21", attribution="caller_frame", press_seq=3,
+    )
+    api.async_calls = AsyncMock(return_value=SimpleNamespace(current_call_id=current.call_id, calls=(current,)))
+
+    async def act(*args):
+        if args[-1] == "answer":
+            status["bridge"].update(ring_answered=True, ring_audio_active=True)
+        return {"ok": True}
+
+    api.async_capture_ring_action = AsyncMock(side_effect=act)
+    if not accepted:
+        with pytest.raises(ServiceValidationError):
+            asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call, press_seq=press))
+        recording.assert_not_awaited()
+        api.async_capture_ring_action.assert_not_awaited()
+    else:
+        asyncio.run(use_case.capture(unit_id=requested_unit, call_id=requested_call, press_seq=press))
+        binding = recording.await_args.kwargs["binding"]
+        assert (binding.call_id, binding.unit, binding.press_seq) == ("00000001-2", "21", 3)
+        assert [awaited.args for awaited in api.async_capture_ring_action.await_args_list] == [
+            ("00000001-2", "21", 3, "answer"), ("00000001-2", "21", 3, "hangup"),
+        ]
+    api.async_answer_doorbell_call.assert_not_awaited()
+    api.async_hangup_doorbell_call.assert_not_awaited()
+
+
+def test_station_capture_binds_the_call_even_without_a_caller_frame(capture):
+    use_case, entry, _, recording, status = capture
+    api = entry.runtime_data.api
+    current = SimpleNamespace(
+        call_id="00000001-2", kind="ring", state="ringing", unit=None, attribution="pending", press_seq=1,
+    )
+    api.async_calls = AsyncMock(return_value=SimpleNamespace(current_call_id=current.call_id, calls=(current,)))
+
+    async def act(*args):
+        if args[-1] == "answer":
+            status["bridge"].update(ring_answered=True, ring_audio_active=True)
+        return {"ok": True}
+
+    api.async_capture_ring_action = AsyncMock(side_effect=act)
+    asyncio.run(use_case.capture(call_id=current.call_id))
+    bound = recording.await_args.kwargs["binding"]
+    assert (bound.call_id, bound.unit, bound.press_seq) == (current.call_id, None, 1)
+    assert [a.args for a in api.async_capture_ring_action.await_args_list] == [
+        (current.call_id, None, 1, "answer"), (current.call_id, None, 1, "hangup"),
+    ]
+
+
 class _Bus:
     def __init__(self):
         self.listeners = []
@@ -520,3 +576,41 @@ def test_agent_failures_are_not_reported_as_invalid_input(capture, monkeypatch, 
     if failure == "hangup":
         recording.assert_awaited_once()
         api.async_hangup_doorbell_call.assert_awaited_once()
+
+
+@pytest.mark.parametrize("hangup_fails", [False, True])
+def test_the_ring_is_hung_up_before_the_clip_unit_is_proven(capture, hangup_fails):
+    """The unit proof may wait up to 3 s for the agent: the station's call ends first, once."""
+
+    use_case, entry, _, recording, _ = capture
+    api = entry.runtime_data.api
+    if hangup_fails:
+        api.async_hangup_doorbell_call.side_effect = RuntimeError("agent gone")
+    proving, proven = asyncio.Event(), asyncio.Event()
+
+    async def record(*_args, after_recording=None, **_kwargs):
+        if after_recording is not None:
+            await after_recording()
+        # The unit proof: a slow agent read.
+        proving.set()
+        await proven.wait()
+        return {"capture_id": "test"}
+
+    recording.side_effect = record
+
+    async def run():
+        task = asyncio.create_task(use_case.capture())
+        await asyncio.wait_for(proving.wait(), 5)
+        try:
+            api.async_hangup_doorbell_call.assert_awaited_once()
+        finally:
+            proven.set()
+        proven.set()
+        if hangup_fails:
+            with pytest.raises(HomeAssistantError):
+                await task
+        else:
+            assert await task == {"capture_id": "test"}
+        api.async_hangup_doorbell_call.assert_awaited_once()
+
+    asyncio.run(run())

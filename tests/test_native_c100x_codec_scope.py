@@ -56,6 +56,7 @@ def codec_probe(request, tmp_path_factory):
             "-D_POSIX_C_SOURCE=200809L",
             *flags,
             f'-DC300X_C100X_DISPLAY_MARKER="{marker}"',
+            f'-DC300X_DEVICE_INFO_XML="{marker.with_suffix(".xml")}"',
             "-ffunction-sections",
             "-fdata-sections",
             "-Wl,--gc-sections",
@@ -92,6 +93,7 @@ def lab(codec_probe, tmp_path):
     }
 
     def run(action, transport="cli", model="C100X", running="speex"):
+        marker.with_suffix(".xml").write_text(f"<root><webserver_type>{model}</webserver_type></root>")
         if model == "C100X":
             marker.touch()
         else:

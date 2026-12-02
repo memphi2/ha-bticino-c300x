@@ -182,7 +182,9 @@ def test_volume_write_cannot_overtake_pending_gui_command(lab: Lab) -> None:
     assert api_post(lab.api_port, PATH, {"volume": 4}, expected_status=409)["error"] == "ringer_gui_busy"
     assert lab.device.frames == []
     lab.device.muted = True
-    lab.next(command["id"], True)
+    gui = lab.next(command["id"], True)
     send_udp_event(lab.udp_port, "*#8**33*0##")
     assert response(post)["muted"] is True
-    assert api_post(lab.api_port, PATH, {"volume": 4})["volume"] == 4
+    volume = lab.post({"volume": 4})
+    lab.next(response(gui)["id"], volume=4)
+    assert response(volume)["volume"] == 4

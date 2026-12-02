@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity import Entity
 
 from .capabilities import capability_is_supported
 from .const import CONF_VIDEO_ENABLED, DOMAIN, SIGNAL_CONNECTION_STATE_CHANGED
-from .device_profile import entry_profile
+from .device_profile import C100X, C300X, entry_profile
 from .entry_config import entry_config_value as entry_config_value
 from .entry_types import BticinoC300XConfigEntry
+from .identity import station_device_identifier, station_mac, station_unique_id
 
 if TYPE_CHECKING:
     from homeassistant.helpers.device_registry import DeviceInfo
@@ -29,7 +31,7 @@ def entry_entity_unique_id(entry: BticinoC300XConfigEntry, key: str) -> str:
     diverging copy makes it report a registered entity as unregistered.
     """
 
-    return f"{entry.entry_id}_{key}"
+    return station_unique_id(entry, key)
 
 
 class C300XEntity(Entity):
@@ -63,6 +65,7 @@ class C300XEntity(Entity):
     async def async_added_to_hass(self) -> None:
         """Update availability immediately when the agent connection changes."""
 
+        await super().async_added_to_hass()
         self.async_on_remove(self._cancel_reconnect_refresh)
         self.async_on_remove(
             async_dispatcher_connect(
@@ -124,6 +127,15 @@ def supports_capability(entry: BticinoC300XConfigEntry, capability: str) -> bool
     return capability_is_supported(capabilities, capability)
 
 
+def supports_capability_if_known(entry: BticinoC300XConfigEntry, capability: str) -> bool:
+    """Like supports_capability, but true while the agent has reported no capabilities."""
+
+    capabilities = getattr(getattr(entry, "runtime_data", None), "capabilities", None)
+    if not isinstance(capabilities, dict) or not capabilities:
+        return True
+    return supports_capability(entry, capability)
+
+
 def entry_video_enabled(entry: BticinoC300XConfigEntry) -> bool:
     """Return the effective HA video setting for this entry."""
 
@@ -138,27 +150,39 @@ def _connection_state_available(entry: BticinoC300XConfigEntry) -> bool | None:
 
 
 def _device_info(entry: BticinoC300XConfigEntry) -> DeviceInfo:
-    """Return C300X device metadata without extra device reads."""
+    """Return C300X device metadata without extra device reads.
 
-    model = "Classe 100X" if entry_profile(entry).is_c100x else "Classe 300X"
-    info = DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        manufacturer="BTicino",
-        model=model,
-        name=entry.title,
-    )
-    # What the station reports about itself is shown as it is; a value it
-    # does not report leaves its field out.
-    firmware = _agent_info_string(entry, "firmware")
-    if firmware is not None:
-        info["sw_version"] = firmware
-    board = _agent_info_string(entry, "board")
-    if board is not None:
-        info["hw_version"] = board
-    article = _agent_info_string(entry, "article")
-    if article is not None:
-        info["model_id"] = article
-    return info
+    Built in one call: from Home Assistant 2026.11 a device info is a
+    dataclass, and setting a field on it afterwards is deprecated. The
+    fields are left out where the station reports nothing, which neither the
+    TypedDict of older versions nor the dataclass can type.
+    """
+
+    build = cast("Callable[..., DeviceInfo]", DeviceInfo)
+    return build(**station_device_fields(entry))
+
+
+def station_device_fields(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
+    """The station device's fields; a value the station does not report leaves its field out."""
+
+    model = _agent_info_string(entry, "model")
+    if model not in (C300X, C100X):
+        model = entry_profile(entry).model
+    fields: dict[str, Any] = {
+        "identifiers": {station_device_identifier(entry)},
+        "manufacturer": "BTicino",
+        "model": "Classe 100X" if model == C100X else "Classe 300X",
+        "name": entry.title,
+    }
+    mac = station_mac(entry)
+    if mac is not None:
+        fields["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
+    # What the station reports about itself is shown as it is.
+    for field, key in (("sw_version", "firmware"), ("hw_version", "board"), ("model_id", "article")):
+        value = _agent_info_string(entry, key)
+        if value is not None:
+            fields[field] = value
+    return fields
 
 
 def _agent_info_string(entry: BticinoC300XConfigEntry, key: str) -> str | None:

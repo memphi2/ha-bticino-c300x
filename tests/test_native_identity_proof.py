@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 from collections.abc import Iterator
+from contextlib import contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -39,12 +40,11 @@ def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return default_host_agent(tmp_path_factory)
 
 
-@pytest.fixture
-def agent(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[int]:
+def write_config(path: Path, api: dict[str, object]) -> int:
     port, ui_port, own = free_tcp_ports(3)
     config = {
         "listen": {"host": "127.0.0.1", "apiPort": port, "uiPort": ui_port},
-        "api": request.param,
+        "api": api,
         "openwebnet": {"host": "127.0.0.1", "port": own, "timeoutMs": 100},
         "activations": {"enabled": False, "autoDiscover": False},
         "events": {"udp": {"enabled": False}},
@@ -53,9 +53,16 @@ def agent(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Itera
         "video": {"enabled": False}, "displayBridge": {"enabled": False},
         "mqtt": {"enabled": False}, "mdns": {"enabled": False},
     }
-    path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
-    env = {**os.environ, "C300X_QML_DYNAMIC_HOME_PAGE": "0"}
+    return port
+
+
+@contextmanager
+def running_agent(
+    binary: Path, path: Path, port: int, extra_env: dict[str, str] | None = None,
+) -> Iterator[int]:
+    tmp_path = path.parent
+    env = {**os.environ, "C300X_QML_DYNAMIC_HOME_PAGE": "0", **(extra_env or {})}
     with (tmp_path / "agent.log").open("w") as log:
         process = subprocess.Popen([str(binary), "--config", str(path)], cwd=tmp_path,
                                    stdout=log, stderr=log, env=env)
@@ -72,6 +79,14 @@ def agent(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Itera
             assert process.returncode == 0, (tmp_path / "agent.log").read_text()
 
 
+@pytest.fixture
+def agent(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[int]:
+    path = tmp_path / "config.json"
+    port = write_config(path, request.param)
+    with running_agent(binary, path, port):
+        yield port
+
+
 def ask(port: int, body: object, method: str = "POST") -> tuple[int, dict[str, object]]:
     conn = HTTPConnection("127.0.0.1", port, timeout=5)
     try:
@@ -86,6 +101,36 @@ def ask(port: int, body: object, method: str = "POST") -> tuple[int, dict[str, o
 def expected_proof(token: str, device_id: str, endpoint: str, nonce: str) -> str:
     message = f"c300x-identity-v1\n{device_id}\n{endpoint}\n{nonce}"
     return hmac.new(token.encode(), message.encode(), hashlib.sha256).hexdigest()
+
+
+def test_station_id_uses_first_mac_then_survives_a_changed_interface(
+    binary: Path, tmp_path: Path,
+) -> None:
+    preload = tmp_path / "fake_net.so"
+    subprocess.run(
+        ["cc", "-shared", "-fPIC", str(NATIVE / "test/fake_station_interfaces.c"),
+         "-o", str(preload), "-ldl"],
+        check=True, timeout=10,
+    )
+    interfaces = tmp_path / "net"
+    interface = interfaces / "test0"
+    interface.mkdir(parents=True)
+    address = interface / "address"
+    path = tmp_path / "config.json"
+    port = write_config(path, {"token": STRONG_TOKEN})
+    env = {"LD_PRELOAD": str(preload), "TEST_STATION_INTERFACES": str(interfaces)}
+    ids = []
+    persisted = []
+    for mac in ("02:11:22:33:44:55", "02:aa:bb:cc:dd:ee"):
+        address.write_text(mac + "\n")
+        with running_agent(binary, path, port, env):
+            status, reply = ask(port, {"nonce": NONCE})
+            assert status == 200
+            ids.append(reply["id"])
+            persisted.append((json.loads(path.read_text()), path.stat().st_ino))
+    assert ids == ["c300x-021122334455"] * 2
+    assert persisted[0][0]["device"]["stationId"] == ids[0]
+    assert persisted[0] == persisted[1]
 
 
 @pytest.mark.parametrize("agent", [{"token": STRONG_TOKEN}], indirect=True)

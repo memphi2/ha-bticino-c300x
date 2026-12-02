@@ -103,6 +103,12 @@ int c300x_system_metrics_changed(
     ) {
         return 1;
     }
+    /* Signal and rate ride along with the next delivery. */
+    if (previous->wifi.present != current->wifi.present
+        || previous->wifi.connected != current->wifi.connected
+        || previous->wifi.power_save != current->wifi.power_save) {
+        return 1;
+    }
     return 0;
 }
 

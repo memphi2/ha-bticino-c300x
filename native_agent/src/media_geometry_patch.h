@@ -7,7 +7,8 @@
 enum c300x_media_geometry_state {
     C300X_MEDIA_GEOMETRY_UNKNOWN = -1,
     C300X_MEDIA_GEOMETRY_STOCK = 0,
-    C300X_MEDIA_GEOMETRY_PATCHED = 1
+    C300X_MEDIA_GEOMETRY_PATCHED = 1,
+    C300X_MEDIA_GEOMETRY_LCD = 2
 };
 
 /* Reconstruct the single expected vendor process name; no discovery or globbing. */
@@ -26,14 +27,14 @@ enum c300x_media_geometry_state c300x_media_geometry_state(const char *path);
  * 2.0.2 is offline-verified only, not hardware-tested.
  * Backup owner and mode are preserved. No original code is embedded/reconstructed.
  * apply requires a valid prepared backup and rechecks the target.
- * enable must be 0 (stock) or 1 (960x576). Errors are static strings.
+ * mode must be 0 (stock), 1 (960x576), or 2 (800x480). Errors are static strings.
  * Failure after rename can leave the requested state installed: callers MUST
  * reread state and roll back their transaction. ro_failed is always initialized.
  * Success with ro_failed=1 means replacement succeeded but root remains writable.
  * The per-binary lock is nonblocking (geometry_busy). The caller serializes the
  * encompassing configuration/binary transaction separately, including uninstall. */
-int c300x_media_geometry_prepare(int enable, const char **error);
-int c300x_media_geometry_apply(int enable, int *ro_failed, const char **error);
+int c300x_media_geometry_prepare(int mode, const char **error);
+int c300x_media_geometry_apply(int mode, int *ro_failed, const char **error);
 
 /* prepare(0) + apply(0). Stock/unknown regular or missing target with absent backup is an
  * uninstall no-op; unknown target with any backup or an invalid backup fails

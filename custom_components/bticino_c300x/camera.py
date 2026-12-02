@@ -8,7 +8,7 @@ import time
 from collections.abc import Mapping
 from contextlib import suppress
 from contextvars import ContextVar
-from typing import Any, cast
+from typing import Any
 
 from homeassistant.components.camera import Camera
 from homeassistant.components.stream import (
@@ -25,8 +25,13 @@ from .agent_diagnostics import publish_agent_media_facts
 from .agent_restart import note_status_reconciled, reconcile_due
 from .camera_media import webrtc_debug as _webrtc_debug
 from .camera_media.background_tasks import CameraBackgroundTasks
+from .camera_media.bridge_attributes import (
+    DOORBELL_UNRECORDED_ATTRIBUTES,
+    doorbell_bridge_attributes,
+)
 from .camera_media.closed_window import (
     closed_window_bridge_status,
+    event_bridge_status,
     external_media_outlives_close,
 )
 from .camera_media.ha_compat import (
@@ -72,6 +77,7 @@ from .camera_media.snapshot_preview import (
     snapshot_attributes,
     snapshot_window_changed,
 )
+from .camera_media.start_refusal import noting_refusal, refusal_message
 from .camera_media.state_machine import (
     MediaState,
     MediaStateInput,
@@ -80,6 +86,7 @@ from .camera_media.state_machine import (
     media_state_input_from_video_status,
     status_reports_agent_idle,
 )
+from .camera_media.view_changes import async_read_video_status, note_status_written
 from .camera_media.webrtc_debug import WebRTCDebugMixin
 from .camera_media.webrtc_ice_filter import filter_webrtc_message_for_entry
 from .camera_media.webrtc_session import (
@@ -102,6 +109,7 @@ from .camera_media.webrtc_session import (
     webrtc_message_is_error as _webrtc_message_is_error,
 )
 from .camera_picture_scope import track_picture_scope
+from .camera_units import StationCallCamera, async_add_unit_cameras
 from .const import (
     CONF_AGENT_HOST,
     CONF_NATIVE_TWO_WAY_AUDIO,
@@ -113,7 +121,12 @@ from .const import (
     SIGNAL_SYSTEM_METRICS_CHANGED,
 )
 from .device_user import media_user_attribute
-from .entity import C300XEntity, entry_config_value, supports_capability
+from .entity import (
+    C300XEntity,
+    entry_config_value,
+    supports_capability,
+    supports_capability_if_known,
+)
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .media_status import (
@@ -126,6 +139,7 @@ from .media_status import (
     rtsp_client_count_from_status as _rtsp_client_count_from_status,
 )
 from .media_watchdog import AgentCpuWatchdog, handle_agent_cpu_metrics_changed
+from .named_camera_entities import track_named_cameras
 from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .value_parsing import optional_mapping, optional_string
 from .video import (
@@ -174,32 +188,28 @@ def _media_decision_is_unanswered_ring(decision: MediaStateOutput) -> bool:
     return decision.state in UNANSWERED_RING_STATES
 
 
-def _capability_supported_if_known(entry: BticinoC300XConfigEntry, capability: str) -> bool:
-    capabilities = getattr(getattr(entry, "runtime_data", None), "capabilities", None)
-    if not isinstance(capabilities, dict) or not capabilities:
-        return True
-    return supports_capability(entry, capability)
-
-
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    """Set up the optional C300X WebRTC camera."""
+    """Set up the station and source cameras."""
 
     if supports_capability(entry, "doorbell_video"):
-        async_add_entities([C300XDoorbellCamera(entry)])
+        async_add_unit_cameras(
+            hass, entry, async_add_entities, lambda: C300XDoorbellCamera(entry),
+        )
+    track_named_cameras(hass, entry, async_add_entities)
 
 
-class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
+class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Camera):
     """Camera that exposes the agent media bridge through native WebRTC."""
 
     _attr_icon = "mdi:cctv"
     _attr_should_poll = False
     _attr_supported_features = CameraEntityFeature.STREAM
     _attr_translation_key = "doorbell_camera"
-    _unrecorded_attributes = frozenset({"snapshot_latest", "snapshot_captured_at"})
+    _unrecorded_attributes = DOORBELL_UNRECORDED_ATTRIBUTES
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         Camera.__init__(self)
@@ -265,10 +275,8 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
     def extra_state_attributes(self) -> dict[str, Any]:
         """Expose compact user-facing media state without bridge internals."""
 
-        picture_supported = self._bridge_status.get("picture_controls_supported") is True
-        shared_picture = self._bridge_status.get("picture_controls_scope") == "ring_and_on_demand"
         return {
-            **snapshot_attributes(self.hass, self._entry),
+            **snapshot_attributes(self.hass, self._entry), **self._call_attributes(),
             "media_state": self._last_media_state.value,
             "media_primary_action": self._last_media_decision.primary_action.value,
             "video_window_available": self._video_window_available,
@@ -277,8 +285,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
             "external_owner": self._external_owner,
             "last_video_block_reason": self._last_video_block_reason,
             "talkback_supported": self._talkback_supported(),
-            "picture_controls_supported": picture_supported,
-            "picture_controls_scope": ("ring_and_on_demand" if shared_picture else "ring") if picture_supported else None,
+            **doorbell_bridge_attributes(self._bridge_status),
             **media_user_attribute(self._entry),
         }
 
@@ -286,12 +293,11 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
         """Refresh doorbell video metadata on explicit HA update requests."""
 
         try:
-            status = await self._runtime_data.api.async_doorbell_video_status()
+            await self._async_refresh_video_status()
         except Exception:  # noqa: BLE001 - keep explicit refresh non-fatal
             self._bridge_available = False
             self._attr_available = False
             return
-        self._apply_status(status)
         self._attr_available = True
 
     def camera_image(
@@ -329,12 +335,11 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
             if provider_context.is_home_call:
                 stream_url = await self._async_prepare_home_call_rtsp_stream()
             else:
-                stream_url = await self._async_prepare_provider_rtsp_stream(
-                    provider_context
+                stream_url = await noting_refusal(
+                    provider_context, self._async_prepare_provider_rtsp_stream(provider_context)
                 )
+            # One plain URL for talk and listen offers: see unit_platforms' camera.
             provider_context.media_started = True
-            if provider_context.wants_backchannel:
-                stream_url = f"{stream_url}#backchannel=1"
             self._log_webrtc_debug(
                 "provider_stream_source",
                 session_id=provider_context.session_id,
@@ -541,7 +546,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
             if _owner_is_home_call(owner) and stream_context.media_started:
                 with suppress(Exception):
                     await self._async_stop_unowned_home_call()
-            send_message(WebRTCError("bticino_webrtc_unavailable", str(err)))
+            send_message(WebRTCError(stream_context.refusal or "bticino_webrtc_unavailable", str(err)))
         except Exception as err:
             self._log_webrtc_debug(
                 "provider_offer_exception",
@@ -708,7 +713,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
                     )
                     if message is None:
                         return
-                send_message(message)
+                send_message(refusal_message(message, stream_context))
 
             await provider.async_handle_async_webrtc_offer(
                 self,
@@ -907,10 +912,10 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
         )
 
     async def async_will_remove_from_hass(self) -> None:
-        """Stop active media sessions when HA removes the camera entity."""
+        """Release HA and station media."""
 
         self._set_video_window_available(False)
-        await self._background_tasks.close()
+        await self._close_ha_workers(self._background_tasks)
         self._webrtc_sessions.candidates.clear()
         self._runtime_data.resources.prepare_doorbell_video_stop = None
         self._runtime_data.resources.prepare_home_call_stop = None
@@ -922,10 +927,10 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
                 await self._runtime_data.api.async_stop_doorbell_video()
         self._runtime_data.resources.media_session_count = None
 
-    async def async_prepare_doorbell_video_stop(self) -> None:
+    async def async_prepare_doorbell_video_stop(self, reason: str = "doorbell_video_stopped") -> None:
         """Close HA-owned doorbell media before an explicit agent stop."""
         await self._webrtc_sessions.stop_owner(
-            self._runtime_data.resources, "doorbell", "doorbell_video_stopped",
+            self._runtime_data.resources, "doorbell", reason,
             self._async_close_webrtc_session,
             drain=self._async_wait_for_provider_rtsp_clients_to_drain,
         )
@@ -1212,6 +1217,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
     def _apply_home_call_status(self, status: Mapping[str, Any]) -> None:
         """Mirror Home Call media into the audio bridge attributes."""
 
+        note_status_written(self)
         self._bridge_available = bool(status.get("available", True))
         self._video_owner = "home_call"
         self._bridge_status = {
@@ -1237,13 +1243,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
         *,
         apply_status: bool = True,
     ) -> dict[str, Any]:
-        status = cast(
-            dict[str, Any],
-            await self._runtime_data.api.async_doorbell_video_status(),
-        )
-        if apply_status:
-            self._apply_status(status)
-        return status
+        return await async_read_video_status(self, apply_status=apply_status)
 
     async def _async_refresh_video_status_or_none(
         self,
@@ -1595,6 +1595,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
         self._background_tasks.create(self.hass, _close_sessions())
 
     def _apply_home_call_ended(self, status: dict[str, Any]) -> None:
+        note_status_written(self)
         self._mark_home_call_sessions_inactive()
         was_home_call = (
             self._video_owner == "home_call"
@@ -1632,6 +1633,7 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
                 session.ready = False
 
     def _clear_video_window(self) -> None:
+        note_status_written(self)
         self._set_video_window_available(False)
         self._video_stream_path = None
         self._audio_stream_path = None
@@ -1716,24 +1718,25 @@ class C300XDoorbellCamera(WebRTCDebugMixin, C300XEntity, Camera):
                 self._rtsp_unavailable_until > time.monotonic()
                 and self._rtsp_cooldown_scope != "home_call"
             ),
-            capability_doorbell_video=_capability_supported_if_known(
+            capability_doorbell_video=supports_capability_if_known(
                 self._entry,
                 "doorbell_video",
             ),
-            capability_doorbell_call=_capability_supported_if_known(
+            capability_doorbell_call=supports_capability_if_known(
                 self._entry,
                 "doorbell_call",
             ),
-            capability_home_call=_capability_supported_if_known(
+            capability_home_call=supports_capability_if_known(
                 self._entry,
                 "home_call",
             ),
         )
 
     def _apply_event_media_facts(self, data: Mapping[str, Any]) -> None:
+        note_status_written(self)
         bridge = optional_mapping(data.get("bridge"))
         if bridge:
-            self._bridge_status = {**self._bridge_status, **bridge}
+            self._bridge_status = event_bridge_status(self._bridge_status, bridge)
         for data_key, attr_name in (
             ("media_owner", "_video_owner"),
             ("video_owner", "_video_owner"),

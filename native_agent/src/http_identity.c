@@ -2,7 +2,6 @@
 
 #include "http_util.h"
 #include "json_util.h"
-#include "mdns.h"
 #include "sha256.h"
 
 #include <arpa/inet.h>
@@ -80,9 +79,9 @@ int c300x_http_identity_route(
 {
     char nonce[C300X_IDENTITY_NONCE_LEN + 2];
     char endpoint[INET_ADDRSTRLEN + 8];
-    char device_id[64];
-    char quoted_id[C300X_JSON_QUOTED_LEN(sizeof(device_id))];
-    char message[sizeof("c300x-identity-v1\n\n\n") + sizeof(device_id) + sizeof(endpoint) + sizeof(nonce)];
+    const char *device_id = config->station_id;
+    char quoted_id[C300X_JSON_QUOTED_LEN(C300X_STATION_ID_LEN)];
+    char message[sizeof("c300x-identity-v1\n\n\n") + C300X_STATION_ID_LEN + sizeof(endpoint) + sizeof(nonce)];
     char proof[65];
     char body[sizeof(quoted_id) + 128];
     size_t token_len;
@@ -106,7 +105,6 @@ int c300x_http_identity_route(
         identity_fail(client_fd, 400, "Bad Request", "invalid_nonce");
         return 1;
     }
-    c300x_mdns_device_id(device_id, sizeof(device_id));
     written = snprintf(message, sizeof(message), "c300x-identity-v1\n%s\n%s\n%s",
         device_id, endpoint, nonce);
     if (written <= 0 || (size_t)written >= sizeof(message)

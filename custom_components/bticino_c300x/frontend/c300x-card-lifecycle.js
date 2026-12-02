@@ -1,7 +1,7 @@
 import {
   c300xRingLifecycleActive,
   c300xShouldResetRingPreviewSuppression,
-} from "./c300x-ring-preview-state.js?v=edf8e259c990f730";
+} from "./c300x-ring-preview-state.js?v=c9745395ac2144b4";
 
 const C300X_EXPLICIT_RING_PREVIEW_STOP_REASONS = new Set([
   "agent_cpu_watchdog",
@@ -10,9 +10,10 @@ const C300X_EXPLICIT_RING_PREVIEW_STOP_REASONS = new Set([
 ]);
 
 // The ring a browser answered, so it keeps the hang-up after its peer is gone.
-// Seconds only: HA sends the same instant with other precision in states and events.
 export function c300xAnsweredRingKey(entityId, entity) {
   if (!entityId || !c300xRingLifecycleActive(entity?.attributes?.media_state)) return "";
+  if (entity.attributes.call_id) return `${entityId}#${entity.attributes.call_id}`;
+  // Without a reported call ID, HA states and events can differ in precision.
   const since = Date.parse(String(entity?.last_changed || "").replace(/\.\d+/, ""));
   return `${entityId}@${Number.isFinite(since) ? Math.floor(since / 1000) : ""}`;
 }
@@ -53,7 +54,7 @@ export class C300XCardLifecycleState {
     if (key !== this.answeredRingKey) {
       // A changed camera state is the same ring only if the card saw no end
       // in between; after a detach it may be the next ring.
-      if (!this.answeredRingWatched) return false;
+      if (!this.answeredRingWatched || key.includes("#") || this.answeredRingKey.includes("#")) return false;
       this.answeredRingKey = key;
     }
     this.answeredRingWatched = true;
@@ -97,6 +98,14 @@ export class C300XCardLifecycleState {
 
   commitMediaState(mediaState) {
     this.lastMediaState = mediaState;
+  }
+
+  observeRingIdentity(mediaState, callId) {
+    if (!mediaState) return false;
+    const ring = c300xRingLifecycleActive(mediaState);
+    const replaced = ring && !!this.observedRingId && this.observedRingId !== callId;
+    this.observedRingId = ring ? callId : null;
+    return replaced;
   }
 
   observeRingEnd(mediaState, notificationAnswerStarting) {

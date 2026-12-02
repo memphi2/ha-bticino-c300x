@@ -21,6 +21,9 @@ from .api import (
     C300XAgentApiError,
     C300XAgentApiUnsupportedError,
 )
+from .api_errors import C300XUnsupportedActiveRouteError
+from .assist_support import entry_assist_satellite_supported
+from .assist_switch import C300XAssistListeningToneSwitch
 from .capabilities import (
     auth_config_supported,
     entry_device_ui_configured,
@@ -54,8 +57,9 @@ from .qml_patch import (
     async_refresh_qml_patch_status,
     async_restore_qml_patch_and_confirm,
 )
-from .snapshots import SIGNAL_SNAPSHOT_CHANGED, get_snapshots
 from .switch_display import C300XTouchToneSwitch
+from .switch_save_images import async_add_save_images_switches
+from .switch_wifi import C300XWifiPowerSaveSwitch
 
 PARALLEL_UPDATES = 1
 
@@ -70,8 +74,11 @@ async def async_setup_entry(
     entities: list[SwitchEntity] = []
     if supports_capability(entry, "touch_tone"):
         entities.append(C300XTouchToneSwitch(entry))
-    if entry_video_enabled(entry) and supports_capability(entry, "doorbell_video"):
-        entities.append(C300XSnapshotSwitch(entry))
+    if supports_capability(entry, "wifi"):
+        entities.append(C300XWifiPowerSaveSwitch(entry))
+    if entry_assist_satellite_supported(entry):
+        entities.append(C300XAssistListeningToneSwitch(entry))
+    async_add_save_images_switches(hass, entry, entities, async_add_entities)
     if ringer_mute_supported(entry.runtime_data.capabilities):
         entities.append(C300XRingerMuteSwitch(entry))
     if supports_capability(entry, "answering_machine"):
@@ -106,69 +113,6 @@ def _agent_action(message: str) -> Iterator[None]:
         yield
     except C300XAgentApiError as err:
         raise HomeAssistantError(message) from err
-
-
-class C300XSnapshotSwitch(C300XEntity, SwitchEntity):
-    """Control HA-side image storage without reloading or changing the device."""
-
-    _attr_should_poll = False
-    _attr_translation_key = "stream_snapshots"
-    _attr_icon = "mdi:camera-burst"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "stream_snapshots")
-
-    @property
-    def available(self) -> bool:
-        manager = get_snapshots(self.hass, self._entry.entry_id) if self.hass else None
-        return manager is not None and not manager.closed
-
-    @property
-    def is_on(self) -> bool | None:
-        manager = get_snapshots(self.hass, self._entry.entry_id) if self.hass else None
-        return manager.enabled if manager else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Why the last visitor image could not be taken; absent after a success.
-
-        The frontend shows a null attribute as "Unknown", which a working
-        capture is not. The codes are translated under ``state_attributes``.
-        """
-
-        manager = get_snapshots(self.hass, self._entry.entry_id) if self.hass else None
-        cause = manager.capture.last_failure if manager else None
-        return {"last_failure": cause} if cause else {}
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        await self._set_enabled(True)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        await self._set_enabled(False)
-
-    async def async_update(self) -> None:
-        """State is already held by the HA manager; no device read is needed."""
-
-    async def _set_enabled(self, enabled: bool) -> None:
-        manager = get_snapshots(self.hass, self._entry.entry_id)
-        if manager is None or manager.closed:
-            raise HomeAssistantError("C300X image storage is unavailable")
-        try:
-            await manager.async_set_enabled(enabled)
-        except OSError as err:
-            raise HomeAssistantError("Could not save C300X image settings") from err
-        self.async_write_ha_state()
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        self.async_on_remove(async_dispatcher_connect(
-            self.hass, SIGNAL_SNAPSHOT_CHANGED, self._handle_snapshot_changed
-        ))
-
-    @callback
-    def _handle_snapshot_changed(self, entry_id: str) -> None:
-        if entry_id == self._entry.entry_id:
-            self.async_write_ha_state()
 
 
 class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
@@ -232,6 +176,8 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
             raise HomeAssistantError(
                 "The installed C300X device agent does not support device-user setup"
             ) from err
+        except C300XUnsupportedActiveRouteError as err:
+            raise home_assistant_error(err.refusal, entry=self._entry) from err
         except C300XAgentApiError as err:
             raise HomeAssistantError("C300X Home Assistant media user failed") from err
         await self._store_status(status)

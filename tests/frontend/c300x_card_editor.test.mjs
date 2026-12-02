@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  C300X_CAMERA_OBJECT_ID,
+  C300X_CAMERA_KEY,
   c300xDeviceActionEntity,
   c300xEntryId,
   c300xResolveEntity,
@@ -51,21 +51,56 @@ test("card editor module registers the same custom element tag", async () => {
   );
 });
 
-test("card editor stub config resolves configured doorbell cameras", async () => {
+test("card editor stub config takes the doorbell camera from the registry", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();
   const config = module.c300xDoorbellCardStubConfig({
-    states: {
-      "camera.bticino_c300x_doorbell_camera_kitchen": {},
+    states: { "camera.kitchen": {} },
+    entities: {
+      "camera.kitchen": { platform: "bticino_c300x", translation_key: "doorbell_camera", device_id: "station" },
     },
   });
 
   assert.deepEqual(config, {
-    entity: "camera.bticino_c300x_doorbell_camera_kitchen",
+    entity: "camera.kitchen",
     mode: "auto",
     ringback_tone: true,
     ringback_volume: 12,
   });
+});
+
+test("card editor requires a station choice and never prefills an ambiguous stub", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const { editor, form, change, events } = createEditor(module);
+  const entry = {platform: "bticino_c300x", translation_key: "doorbell_camera"};
+  editor.hass = {language: "en", states: {"camera.front": {state: "idle"}}, entities: {"camera.front": entry}};
+  assert.equal(form.data.entity, "camera.front");
+  assert.equal(form.schema.find(field => field.name === "entity").required, false);
+  for (const entries of [["camera.front", "camera.rear"], ["camera.rear", "camera.front"]]) {
+    const hass = {language: "en", states: {"camera.front": {state: "idle"}},
+      entities: Object.fromEntries(entries.map(id => [id, entry]))};
+    for (const rearState of [{state: "unavailable"}, undefined]) {
+      hass.states["camera.rear"] = rearState;
+      assert.equal(module.c300xDoorbellCardStubConfig(hass).entity, "");
+      assert.equal(module.c300xDoorbellCardStubConfig(hass, "camera.rear").entity, "camera.rear");
+      editor.hass = hass;
+      assert.equal(form.data.entity, "");
+      assert.equal(form.schema.find(field => field.name === "entity").required, true);
+    }
+  }
+  change({...form.data, entity: "camera.front"});
+  assert.equal(events.at(-1).detail.config.entity, "camera.front");
+});
+
+test("card editor stub config never guesses a camera from its entity id", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  // Neither a 2.x entity id in the states nor the bare name without any
+  // entity names the station's camera.
+  for (const states of [{ "camera.bticino_c300x_doorbell_camera": {} }, {}]) {
+    assert.equal(module.c300xDoorbellCardStubConfig({ states, entities: {} }).entity, "");
+  }
 });
 
 function createEditor(module, config = {}, language = "en") {
@@ -174,19 +209,128 @@ function threeCameraHass() {
   const hass = { language: "en", states: {}, entities: {}, devices: {} };
   for (const id of ["a", "b", "c"]) {
     hass.devices[id] = { config_entry_id: `entry-${id}` };
-    hass.states[`camera.${id}`] = { attributes: {} };
+    hass.devices[`${id}-unit`] = {...hass.devices[id], via_device_id: id};
+    hass.states[`camera.${id}`] = { attributes: { door_entity_id: `button.${id}_door_unlock` } };
     hass.entities[`camera.${id}`] = {
       platform: "bticino_c300x", translation_key: "doorbell_camera", device_id: id,
     };
     for (const key of ["door_unlock", "stair_light"]) {
-      hass.states[`button.${id}_${key}`] = { attributes: { lock_id: "default" } };
+      hass.states[`button.${id}_${key}`] = { attributes: {} };
       hass.entities[`button.${id}_${key}`] = {
-        platform: "bticino_c300x", translation_key: key, device_id: id,
+        platform: "bticino_c300x", translation_key: key === "door_unlock" ? "door" : key,
+        device_id: key === "door_unlock" ? `${id}-unit` : id,
       };
     }
   }
   return hass;
 }
+
+test("the station card type identifies the indoor monitor in every editor language", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  for (const [lang,label] of Object.entries({en:"Station (indoor monitor)",de:"Station (Monitor im Haus)",
+    fr:"Poste (moniteur intérieur)",it:"Postazione (monitor interno)",es:"Estación (monitor interior)"})) {
+    const {form} = createEditor(module,{},lang);
+    assert.equal(form.schema.find(f => f.name === "card_type").selector.select.options.find(o => o.value === "station").label,label);
+  }
+});
+
+test("equipment editors pick a device by role, address and station, never a presumed camera", async () => {
+  installCustomElementStubs();
+  const {editor,form,change,events} = createEditor(await importEditorModule());
+  const h = threeCameraHass();
+  const row = (parent, address) => {
+    const station = "c300x-" + parent, id = "sensor." + parent + address, child = parent + address;
+    Object.assign(h.devices[parent], {identifiers:[["bticino_c300x",station]],name:"Station "+parent});
+    h.devices[child] = {config_entries:["entry-"+parent], via_device_id:parent, name:"Same name",
+      identifiers:[["bticino_c300x",station+":accessory:external_intercom:"+address]]};
+    h.entities[id] = {entity_id:id,device_id:child,platform:"bticino_c300x",config_entry_id:"entry-"+parent,
+      translation_key:"bus_address",unique_id:station+"_accessory_external_intercom_"+address+"_bus_address"};
+    h.states[id] = {state:address,attributes:{}};
+  };
+  row("a","13"); row("a","14"); row("b","13"); editor.hass = h;
+  const field = name => form.schema.find(f => f.name === name);
+  assert.deepEqual(field("card_type").selector.select.options.map(o=>o.value), ["station","outdoor_unit","camera","intercom","actuator"]);
+  assert.deepEqual(field("mode").selector.select.options.map(o=>o.value), ["auto","doorbell_call","home_call"]);
+  change({...form.data,card_type:"intercom"});
+  assert.equal(field("entity"), undefined); assert.equal(field("mode"), undefined);
+  assert.equal(form.data.device_id, "");
+  assert.deepEqual(field("device_id").selector.select.options.map(o=>o.label),
+    ["Same name / 13 / Station a","Same name / 13 / Station b","Same name / 14 / Station a"]);
+  change({...form.data,device_id:"b13"});
+  assert.deepEqual(Object.fromEntries(Object.entries(events.at(-1).detail.config).filter(([,v])=>v!==undefined)),
+    {card_type:"intercom",device_id:"b13",entity:"sensor.b13",entry_id:"entry-b"});
+  editor.setConfig({card_type:"intercom",entity:"sensor.a13",entry_id:"entry-a"});
+  assert.equal(form.data.device_id,"a13");
+  assert.equal(field("device_id").selector.select.options.length,2);
+  change({...form.data,card_type:"camera"});
+  assert.equal(field("device_id").selector.select.options.length,0);
+  assert.equal(field("entity"),undefined);
+  assert.equal(form.data.device_id,"");
+  change({...form.data,card_type:"station"});
+  assert.equal(field("entity").selector.entity.domain,"camera");
+  assert.equal(field("mode").selector.select.options.length,3);
+});
+
+test("unit camera editor offers its named station light, not arbitrary or foreign buttons", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const {editor, form} = createEditor(module, {entity: "camera.side"});
+  const h = threeCameraHass();
+  h.devices.side = {via_device_id: "a", config_entry_id: "entry-a"};
+  h.entities["camera.side"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "side"};
+  h.states["camera.side"] = {state: "idle", attributes: {unit_id: "21"}};
+  delete h.entities["button.a_stair_light"];
+  h.entities["button.yard"] = {platform: "bticino_c300x", device_id: "a"};
+  h.states["button.yard"] = {attributes: {activation_type: "stair_light", activation_id: "light-2", friendly_name: "Courtyard"}};
+  editor.hass = h;
+  const options = () => form.schema.find(f => f.name === "stair_light_entity")?.selector.select.options;
+  assert.deepEqual(options(), [{value: "button.yard", label: "Courtyard"}]);
+  h.states["button.yard"].attributes.friendly_name = "Terrace";
+  editor.hass = h;
+  assert.equal(options()[0].label, "Terrace");
+  editor.setConfig({entity: "camera.side", stair_light_entity: "button.yard"});
+  delete h.states["button.yard"];
+  editor.hass = h;
+  assert.deepEqual(options(), []);
+});
+
+test("entrance picker waits for a station choice and then only lists its own units", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const {editor, form, change, events} = createEditor(module, {});
+  const h = threeCameraHass();
+  h.devices.front = {via_device_id: "a", config_entry_id: "entry-a"};
+  h.devices.side = {...h.devices.front};
+  h.states["camera.a"].attributes.default_unit = "20";
+  h.entities["camera.front"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "front"};
+  h.states["camera.front"] = {attributes: {unit_id: "20", friendly_name: "Front"}};
+  h.entities["camera.side"] = {platform: "bticino_c300x", translation_key: "unit_camera", device_id: "side"};
+  h.states["camera.side"] = {attributes: {unit_id: "21", friendly_name: "Side"}};
+  h.devices.foreign = {via_device_id: "b", config_entry_id: "entry-b"};
+  h.entities["camera.foreign"] = {...h.entities["camera.side"], device_id: "foreign"};
+  h.states["camera.foreign"] = {attributes: {unit_id: "21", friendly_name: "Not ours"}};
+  editor.hass = h;
+  assert.equal(form.schema.some(f => f.name === "unit_id"), false);
+  change({...form.data, entity: "camera.a"});
+  const options = () => form.schema.find(f => f.name === "unit_id")?.selector.select.options;
+  assert.deepEqual(options(), [{value: "20", label: "Front"}, {value: "21", label: "Side"}]);
+  h.entities["camera.duplicate"] = {...h.entities["camera.side"]};
+  h.states["camera.duplicate"] = {...h.states["camera.side"]};
+  editor.hass = h;
+  assert.deepEqual(options(), [{value: "20", label: "Front"}], "only the unambiguous entrance can be selected");
+  delete h.entities["camera.duplicate"];
+  editor.hass = h;
+  change({...form.data, unit_id: "21"});
+  const pinned = events.at(-1).detail.config;
+  assert.equal(pinned.entity, "camera.a");
+  assert.equal(pinned.entry_id, "entry-a");
+  editor.setConfig(pinned);
+  assert.equal(form.schema.some(f => f.name === "ringback_tone"), false);
+  assert.equal(form.schema.some(f => f.name === "entity"), false);
+  change({...form.data, card_type: "station"});
+  assert.equal(events.at(-1).detail.config.unit_id, undefined);
+});
 
 test("entry-only editor displays B and preserves inference on unrelated edits", async () => {
   installCustomElementStubs();
@@ -215,7 +359,7 @@ test("choosing A or C updates the owner and routes actions only to that camera",
     const saved = events.at(-1).detail.config;
     assert.equal(saved.entity, `camera.${selected}`);
     assert.equal(saved.entry_id, `entry-${selected}`);
-    assert.equal(c300xResolveEntity(hass, saved, "camera", C300X_CAMERA_OBJECT_ID), saved.entity);
+    assert.equal(c300xResolveEntity(hass, saved, "camera", C300X_CAMERA_KEY), saved.entity);
     assert.equal(c300xEntryId(hass, saved, saved.entity), saved.entry_id);
     for (const key of ["door_unlock", "stair_light"]) {
       assert.equal(c300xDeviceActionEntity(hass, saved, key), `button.${selected}_${key}`);

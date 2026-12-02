@@ -297,7 +297,8 @@ def test_a_write_ended_during_the_resource_pack_leaves_no_stage_on_storage(devic
     assert list(device.qt5_root.glob("rcc-stage.*")) == []
 
 
-def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(device):
+@pytest.mark.parametrize("phase", ["publish", "complete"])
+def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(device, phase):
     """The base repeats a recovery pass cut by the deadline signal. On the Qt 5
     display its display restart is a request to the restart worker: the repeat
     waits for the request the first pass filed and files no second restart."""
@@ -325,8 +326,30 @@ def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(devi
     noflock.write_text("#!/bin/sh\nexit 1\n")
     noflock.chmod(0o700)
     requests = device.root / "gui-restart/requests"
+    replies = requests.parent / "done"
+    interrupt = device.root / "interrupt"
+    suspend = f': > "{interrupt}"; while :; do sleep 0.02; done'
+    if phase == "publish":
+        env = command_failure(
+            device, "mv",
+            f'case "$2" in "{requests}/"*.tmp) [ ! -e "{interrupt}" ];; *) false;; esac',
+            effect=f'"{shutil.which("mv")}" "$@" || exit $?; {suspend}',
+        )
+    else:
+        served = device.root / "served"
+        env = command_failure(
+            device, "mv",
+            f'case "$2" in "{requests}/"*.tmp) [ ! -e "{served}" ];; *) false;; esac',
+            effect=f'"{shutil.which("mv")}" "$@" || exit $?; '
+                   f'printf "0\\n" > "{replies}/${{3##*/}}"; "{shutil.which("rm")}" "$3"; : > "{served}"; exit 0',
+        )
+        command_failure(
+            device, "rm",
+            f'case "$2" in "{replies}/"*) [ -e "{served}" ] && [ ! -e "{interrupt}" ];; *) false;; esac',
+            effect=f'"{shutil.which("rm")}" "$@" || exit $?; {suspend}',
+        )
     process = subprocess.Popen([str(overlay.SCRIPT), "recover"], env=device.environment(
-        C300X_QML_RELOAD_GUI="1", C300X_QML_GUI_FLOCK=str(noflock), C300X_QML_GUI_BUDGET_SECONDS="60"),
+        C300X_QML_RELOAD_GUI="1", C300X_QML_GUI_FLOCK=str(noflock), C300X_QML_GUI_BUDGET_SECONDS="60", **env),
         text=True, start_new_session=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     started = time.monotonic()
 
@@ -334,10 +357,10 @@ def test_a_sigterm_during_the_recovery_restart_waits_for_its_request_on_qt5(devi
         # A request is filed once renamed from its .tmp; the worker skips a .tmp.
         return [p for p in requests.iterdir() if not p.name.endswith(".tmp")] if requests.is_dir() else []
 
-    _, stderr = signal_when(process, lambda: bool(filed()), signal.SIGTERM)
+    _, stderr = signal_when(process, interrupt.exists, signal.SIGTERM)
     assert process.returncode == 131, stderr
     assert time.monotonic() - started < 15
-    assert len(filed()) == 1
+    assert len(filed()) == (1 if phase == "publish" else 0)
     assert not list(device.gui.glob(".c300x-qml-transaction.*"))
 
 

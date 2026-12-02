@@ -138,7 +138,25 @@ static void deadline_test(void)
     assert(mqtt.next_connect_at == 1005);
     c300x_mqtt_open_if_needed(&mqtt, &config, 1, 1001);
     assert(c300x_mqtt_fd(&mqtt) == -1);
+    /* A replacement is allowed while one resolver lingers. Cancelling
+     * that replacement must not allow unlimited further workers. */
+    while (!atomic_load(&resolving)) usleep(1000);
+    c300x_mqtt_open_if_needed(&mqtt, &config, 1, mqtt.next_connect_at);
+    assert(c300x_mqtt_fd(&mqtt) >= 0);
+    while (atomic_load(&resolving) != 2) usleep(1000);
+    mqtt.connect_deadline_ms = c300x_monotonic_ms();
+    c300x_mqtt_tick(&mqtt, &config, mqtt.connect_started_at);
+    assert(c300x_mqtt_fd(&mqtt) == -1);
+    for (int attempt = 0; attempt < 3; attempt++) {
+        time_t due = mqtt.next_connect_at;
+        c300x_mqtt_open_if_needed(&mqtt, &config, 1, due);
+        assert(c300x_mqtt_fd(&mqtt) == -1);
+        assert(mqtt.next_connect_at > due);
+    }
     answer_and_wait_resolvers_gone();
+    c300x_mqtt_open_if_needed(&mqtt, &config, 1, mqtt.next_connect_at);
+    assert(c300x_mqtt_fd(&mqtt) >= 0);
+    c300x_mqtt_close(&mqtt);
 }
 
 int main(int argc, char **argv)

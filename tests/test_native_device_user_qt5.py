@@ -52,6 +52,7 @@ def test_a_display_the_agent_does_not_know_does_not_block_the_media_user(route_b
     device.program.write_bytes(b"\x7fELF other")
     env = {
         "C300X_QML_QT5_MARKER": str(tmp_path / "libQt5Core.so.5"),
+        "C300X_QML_DEVICE_INFO_XML": str(device.root / "dbfiles_ws.xml"),
         "C300X_QML_QT5_ROOT": str(device.qt5_root), "C300X_QML_GUI_DIR": str(device.gui),
         "C300X_QML_BACKUP_DIR": str(device.backup), "C300X_QML_SOURCE_DIR": str(NATIVE.parent / "device_qml"),
         "C300X_QML_QT5_RCC": str(device.rcc), "C300X_QML_QT5_OVERLAY_LIB": str(device.lib),
@@ -100,6 +101,7 @@ def test_real_qt5_label_restore_is_not_skipped(route_binary, programs, tmp_path,
     env = {
         "PATH": str(pidof.parent) + os.pathsep + os.environ["PATH"],
         "C300X_QML_QT5_MARKER": str(tmp_path / "libQt5Core.so.5"),
+        "C300X_QML_DEVICE_INFO_XML": str(device.root / "dbfiles_ws.xml"),
         "C300X_QML_QT5_ROOT": str(device.qt5_root), "C300X_QML_GUI_DIR": str(device.gui),
         "C300X_QML_BACKUP_DIR": str(device.backup), "C300X_QML_SOURCE_DIR": str(NATIVE.parent / "device_qml"),
         "C300X_QML_QT5_RCC": str(device.rcc), "C300X_QML_QT5_OVERLAY_LIB": str(device.lib),

@@ -18,6 +18,7 @@ struct size_choice {
 static const struct size_choice HIGH_SIZES[] = {
     {"688x480", 800, 480, {16, 48, 688, 480}},
     {"704x576", 800, 480, {8, 0, 704, 576}},
+    {"800x480", 800, 480, {16, 48, 688, 480}},
     {"960x576", 800, 480, {8, 0, 704, 576}},
 };
 /* The 3.0.6 Low caps take WidthLow/HeightLow independently of the LCD window.
@@ -81,4 +82,13 @@ const char *c300x_camera_quality_size_at(int low, size_t index)
     size_t count;
     const struct size_choice *choices = sizes(low, &count);
     return index < count ? choices[index].name : NULL;
+}
+
+int c300x_camera_quality_size_offered(const struct c300x_camera_quality *quality, const char *name)
+{
+    if (quality->secondary)
+        return strcmp(name, "400x288") == 0 || strcmp(name, "480x288") == 0
+            || strcmp(name, "640x384") == 0;
+    return quality->low || quality->geometry_supported
+        || (strcmp(name, "800x480") != 0 && strcmp(name, "960x576") != 0);
 }

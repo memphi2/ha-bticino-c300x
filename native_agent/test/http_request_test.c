@@ -85,8 +85,19 @@ static void target_bounds_test(void)
     assert(!parse_request(buffer, &parsed));
 }
 
+static void query_encoding_test(void)
+{
+    struct request parsed;
+    char valid[] = "GET /?text=a%20b&literal=%2500 HTTP/1.1\r\nHost: test\r\n\r\n";
+    char invalid[] = "GET /?text=a%00b HTTP/1.1\r\nHost: test\r\n\r\n";
+    assert(parse_request(valid, &parsed));
+    assert(strcmp(parsed.query, "text=a%20b&literal=%2500") == 0);
+    assert(!parse_request(invalid, &parsed));
+}
+
 int main(void)
 {
+    query_encoding_test();
     target_bounds_test();
     deadline_test();
     framing_test("POST / HTTP/1.1\r\nContent-Length: 2\r\n\r\n{}", 1, 0);

@@ -4,6 +4,7 @@ import asyncio
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components.media_player import BrowseError  # noqa: E402
@@ -21,6 +22,10 @@ from custom_components.bticino_c300x.media_source import (  # noqa: E402
     _parse_identifier,
     _voice_memo_children,
     async_get_media_source,
+)
+from custom_components.bticino_c300x.scoped_media_index import (
+    MediaOrigin,
+    ScopedMediaIndex,
 )
 from custom_components.bticino_c300x.snapshot_store import SnapshotStore
 from custom_components.bticino_c300x.snapshots import StreamSnapshots
@@ -376,8 +381,12 @@ def archive(tmp_path, monkeypatch):
     manager._jobs = set()
     manager._cancel_retention = None
     manager.closed = False
-    manager.enabled = True
+    manager.devices, manager.default_on = {}, True
+    manager.pausing = {}
     hass.data = {DOMAIN: {"stream_snapshots": {entry.entry_id: manager}}}
+    # An empty index without HA's storage helper.
+    manager.scoped_index = index = object.__new__(ScopedMediaIndex)
+    index.store, index._records, index._derived = SimpleNamespace(async_save=AsyncMock()), [], None
     manager.store.root.mkdir(parents=True)
 
     def image(age, digest):
@@ -403,9 +412,7 @@ def archive(tmp_path, monkeypatch):
     )
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-def test_snapshot_archive_browse_and_resolve_even_when_capture_off(archive, enabled):
-    archive.manager.enabled = enabled
+def test_snapshot_archive_browse_and_resolve(archive):
 
     async def check():
         root = await archive.source.async_browse_media(_item(None))
@@ -431,6 +438,31 @@ def test_snapshot_archive_browse_and_resolve_even_when_capture_off(archive, enab
                 == f"/api/{DOMAIN}/snapshots/entry1/{child.identifier.rsplit('/', 1)[1]}"
             )
         assert not (archive.manager.store.root / archive.expired).exists()
+
+    asyncio.run(check())
+
+
+def test_a_switched_off_device_hides_its_images_in_the_media_browser(archive):
+    """Station off hides its display images; a unit off hides those attributed to it."""
+    from custom_components.bticino_c300x.snapshot_identity import describe_snapshot
+
+    async def check():
+        manager = archive.manager
+        identity = describe_snapshot(manager.hass, "entry1", archive.older, b"stored jpeg", 2)
+        await manager.scoped_index.add("image", 1_800_000_000 - 7200, MediaOrigin(unit_id="20"), identity)
+
+        async def shown():
+            folder = await archive.source.async_browse_media(_item("snapshot/entry1"))
+            return [child.identifier.rsplit("/", 1)[1] for child in folder.children]
+
+        manager.devices = {"unit:20": False}
+        assert await shown() == [archive.recent]
+        with pytest.raises(Unresolvable):
+            await archive.source.async_resolve_media(_item(f"snapshot/entry1/{archive.older}"))
+        manager.devices = {"station": False}
+        assert await shown() == []
+        with pytest.raises(Unresolvable):
+            await archive.source.async_resolve_media(_item(f"snapshot/entry1/{archive.recent}"))
 
     asyncio.run(check())
 

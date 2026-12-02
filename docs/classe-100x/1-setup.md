@@ -21,7 +21,7 @@ Assistant test instance. What works and what does not:
 - Home Assistant `2026.10.0` or newer.
 - A Classe 100X with the original firmware `1.5.8`, changed only to enable
   SSH.
-- The station is set up in the BTicino Door Entry app.
+- The station is set up in the manufacturer's app.
 - No BTicino Companion or other controller on the station.
 - Home Assistant and the station are in the same trusted local network.
 
@@ -48,16 +48,18 @@ The Classe 100X needs `3.0.0` or newer.
 
 **Home Assistant 2026.10:**
 
-1. Open **HACS** and search for **BTicino C300X/C100X**.
+1. Open **HACS** and search for **BTicino C300X/C100X**. If nothing is found,
+   refresh the HACS catalog.
 2. Download it and restart Home Assistant.
 
 ## Add the Station
 
 1. Go to **Settings > Devices & services > Add integration** and choose
    **BTicino C300X/C100X**.
-2. Enter **Address of the C300X/C100X** (the station's IP address; give it a
-   fixed address in your router) and **Port** `8091`. Leave **Address of Home
-   Assistant for the C300X/C100X (optional)** empty.
+2. Keep the suggested **Name** or enter your own. Enter **Address of the
+   C300X/C100X** (the station's IP address; give it a fixed address in your
+   router) and **Port** `8091`. Leave **Address of Home Assistant for the
+   C300X/C100X (optional)** empty.
 3. The dialog **Native agent not found** appears. Tick **Install native agent
    on the C300X/C100X** and submit.
 4. Home Assistant logs in with the station's factory login (checked against
@@ -68,7 +70,20 @@ The Classe 100X needs `3.0.0` or newer.
    support** and submit. Nothing is changed on the station before this.
 6. Wait until the installation is done. The SSH login is not stored.
 
+**An agent is already installed:** setup asks for its **Access key** and
+**Maintenance key**. If you do not have them, tick **I do not have the keys:
+reinstall the agent**. Home Assistant then installs the agent again over SSH
+with new keys, after the same confirmation of the experimental support.
+
 ## Choose Options
+
+Video is enabled by default. If the station offers camera quality, setup shows
+the recommended Low settings; saving them does not restart the station, so
+they take effect at its next restart.
+To change media settings later, open **Configure > Video and audio** on the
+integration. Choose **Live video and sound**, **Camera quality** for this
+model's Low stream, or **Visitor Snapshot** for saved images. **Back** returns
+to the main Configure menu.
 
 | Setting | Choose |
 | --- | --- |
@@ -79,8 +94,13 @@ The Classe 100X needs `3.0.0` or newer.
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Additional device activations** | Leave empty. |
+| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual function](../classe-300x/2-use.md#door-stair-light-and-activations) if needed. |
 | **Alarmo** | Leave empty. |
+
+If the station archive is empty, start with the default entrance and
+camera path the station reports in **Devices and functions**, if shown.
+Ring once at each entrance, use other devices normally and choose **Read
+inventory again**. This can identify entrances, not every device on the bus.
 
 The display pages come later, with one reboot:
 [3. Station display](3-display.md).
@@ -93,23 +113,40 @@ offered fix.
 
 ## Add the Card
 
-Run **Add the C100X Lovelace card** in Repairs, or add the **BTicino Doorbell
-Call Card** to a dashboard yourself and select the station's camera entity.
+In **Settings > Repairs**, open **Add the C100X Lovelace card**, select
+**Create or refresh card**, then choose a dashboard and view. With one
+entrance, confirm the station card. With several, leave **Include additional
+entrances, cameras and devices** checked to add missing cards, or
+uncheck it to add only the station card. One station card can handle calls
+from all entrances.
+
+For manual setup, add the **BTicino Doorbell Call Card** and select the
+**Doorbell camera** on the indoor station (the wall monitor). For a separate
+entrance, select **Card type** > **Outdoor entrance**, then its name under
+**Device**. Cameras, intercoms and actuators have their own card types;
+no second camera selection is needed. Ring at each entrance before setup:
+an entrance that has not been used yet may not be listed. The repair does
+not edit YAML dashboards.
+See [manual setup](../classe-300x/1-setup.md#add-the-card) and
+[what a pinned card shows](../classe-300x/2-use.md#pinned-entrances).
 
 ## First Test
 
-Do these steps in order and stop at the first failure.
+Use the station card and stop at the first failed check. If the entrance
+has no video source, skip the live picture and picture-slider checks; a
+missing picture is not by itself a failed ring.
 
 | # | Do | Expected |
 | --- | --- | --- |
 | 1 | Check the device page. | Model Classe 100X, firmware 1.5.8. |
 | 2 | Press **Stair light** once. | The light comes on. |
-| 3 | Press **Door unlock** once, with someone at the door. | The door opens. |
+| 3 | Press **Door unlock** on the outdoor unit's device once, with someone at the door. | The door opens. |
 | 4 | Press **Stream** in the card. | Picture and sound; the stream ends cleanly. |
-| 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Picture, both directions of sound, **Hang Up** works. |
+| 5 | Set **Forwarding** to **Home Assistant**, ring, press **Answer**. | Sound in both directions; picture if the entrance provides video. **Hang Up** ends the call. |
 | 6 | Move the picture sliders in the card. | The picture changes. |
+| 7 | Press **Call Home** in the card, then end the call. | The station display rings; sound in both directions. |
 
-Also check that the station's own keys and the BTicino app still work.
+Also check that the station's own keys and calls in the manufacturer's app still work.
 
 Report each step as pass, fail or not tested in
 [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51), with the

@@ -89,9 +89,14 @@ static int has_valid_bearer(const struct request *request, const char *token)
     return 0;
 }
 
+int api_bearer_authorized(const struct c300x_config *config, const struct request *request)
+{
+    return has_valid_bearer(request, config->api_token);
+}
+
 int api_request_authorized(const struct c300x_config *config, const struct request *request)
 {
-    return config->api_no_auth || has_valid_bearer(request, config->api_token);
+    return config->api_no_auth || api_bearer_authorized(config, request);
 }
 
 static int has_valid_maintenance_token(const struct c300x_config *config, const struct request *request)

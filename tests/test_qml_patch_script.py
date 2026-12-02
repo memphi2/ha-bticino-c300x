@@ -330,10 +330,10 @@ PATCH_OUTPUT_SHA256 = {
     "Components/Settings/GeneralsChoice.qml": "fe4241e1c5d99abb9175f36ec6a9e35ef48033af0c07ab0c46b25309f615e240",
     "C300XSettings.qml": "e1bb26e8aea64ba95debd42ff2a5933fef19f09082c6606c8a9e45da997399bb",
     "js/c300x_maintenance.js": "f06a7b3ba394203ae833fadc7b13b660ee652b85b6f3b27fd96d0e353f6dc1d2",
-    "HomePage.qml": "f19edfd72ae580b38a436baa00ede2dcc13c4fcff69cbb8a7d7be131774cc69e",
+    "HomePage.qml": "509c936113aa79639477dbc94db02deb801f7c920731f73e256884fb53d2c554",
     "MemoPage.qml": "f7fe6279108429389bc607e6c92df065d75dbbce2d9cdfc6ec1280f30f893e0f",
     "EventManager.qml": "cf68c96d9b702ce9501e70f8a511658483e1bcd5f2c9fcdff2ae214af79e3a6a",
-    "Alarm.qml": "65977bf521bcdca872d3c107148ddabf7b623c4af7e6707462f62ff565ab53d0",
+    "Alarm.qml": "1e4c451ed6278a3b9fb2844063976542e23e1ef4d49312dd794b6cd87686f6f5",
     "HomeAssistant.qml": "f034c5bafc1d69aa1db71f6f93ce25c2d7c2ef180b3f2cea90dc6c01079e1a3d",
     "C300XEnergy.qml": "abad8ce4ee25c49e000a44758d320afeff62d4b0964e14322a4a0cab7c90fd74",
     "C300XEnergyConsumers.qml": "def84fa2328a4d310efc1173706d513fa51e4423c825242d703a688b4768a918",
@@ -347,17 +347,17 @@ PATCH_OUTPUT_SHA256 = {
     "C300XSituations.qml": "c6a461eb725c588db864559b31430546387948c3f39e3de502dc23e797c4b48b",
     "C300XOptionalPages.qml": "652645890db10c3797a9f11a165c1ff10faff1bc89164864921b9c3e94444a4d",
     "C300XPageNavigation.qml": "958aee89fe169d819c3abfd94cfecac0a2fb335845303282100f35b9f52ea638",
-    "C300XRingerControl.qml": "18fd4869c4041c53078619da1e846aaeb599a59fdae4154499c861da7ff6740b",
+    "C300XRingerControl.qml": "9f64476dfc3f6e0b9b2273b129e2cc2b654a2adaf46d9ff950e4d2d693a5668f",
     "js/c300x_alerts.js": "a06a136e24ba269ee49110d7586c5fb97deda137371e2f8a52a93696ec3ff3d1",
     "js/c300x_energy.js": "2c870b4e39fb41718421394f4afa35df8116e9ae247031a688f831506a823af2",
     "js/c300x_energy_consumers.js": "f4128432b1990bebb79eae88daafe54481e953ad621fcf758e685ad57f0b4377",
-    "js/c300x_ringer.js": "268fed06c44704de8fbf04ec458cac7425b9fbc78f9a68514112ca751603cb71",
-    "js/c300x_ha.js": "40c83a7d5baffae75819a134657ca89ffe1e81194f5bb26a7533e13a401df0f5",
-    "js/c300x_i18n.js": "27d38a2602f131b451de62dea48ece41245cbf61b6ce133146662f620affeee3",
+    "js/c300x_ringer.js": "8fb62cd682e7cf0559f08b365b24ffc8634e60e0c1d70becdddfce14ad5b3136",
+    "js/c300x_ha.js": "5a69adcac910f8e0b0005702766b557ed357cb6e3593d982fbadd96ae6e4add2",
+    "js/c300x_i18n.js": "6ad868be1e4659c1b44030af1d3d1830763d8ca900821e55c21fd9011dfda1b9",
     "js/c300x_memos.js": "2e922d5617dfafda1c231581ef1eff46f83f4897a11a7350926641135c46040d",
 }
 
-SIDE_BY_SIDE_HOME_PAGE_SHA256 = "d71e63b30ca4333989545ee1ee6fc4c7079782b97efd7c4128e411b7a80d7d58"
+SIDE_BY_SIDE_HOME_PAGE_SHA256 = "2c122821359e6a33eac34889ddb7593a8bd918b553bf338507054f712c14259f"
 
 
 def test_qml_patch_keeps_original_backup_across_reapply(tmp_path: Path) -> None:
@@ -1852,7 +1852,7 @@ def test_qml_patch_restore_refuses_to_delete_stock_files_without_backups(
 
 
 def test_a_station_whose_model_sources_disagree_gets_no_new_display_patch(tmp_path: Path) -> None:
-    """Its display program says C300X, its own name says C100X: restore yes, write no."""
+    """A contradictory declaration leaves the display and backups untouched."""
 
     gui_dir = tmp_path / "gui"
     backup_dir = tmp_path / "backups"
@@ -1865,37 +1865,44 @@ def test_a_station_whose_model_sources_disagree_gets_no_new_display_patch(tmp_pa
     assert _run_qml_patch(tmp_path, gui_dir, backup_dir, "apply", env_overrides=env)["state"] == "patched"
     patched = {path: path.read_bytes() for path in gui_dir.rglob("*") if path.is_file()}
     named.write_text("<webserver_type>C100X</webserver_type>\n")
-    for action in ("apply", "core-apply", "media-user-label-apply"):
+    for action in ("apply", "core-apply", "media-user-label-apply", "restore-all"):
         result = _run_qml_patch_raw(tmp_path, gui_dir, backup_dir, action, env_overrides=env)
         assert result.returncode == 3, (action, result.stdout, result.stderr)
         assert json.loads(result.stdout) == {"ok": False, "available": False, "state": "unsupported_display"}
         assert {path: path.read_bytes() for path in gui_dir.rglob("*") if path.is_file()} == patched
     assert _run_qml_patch(tmp_path, gui_dir, backup_dir, "status", env_overrides=env)["state"] == "patched"
+    named.write_text("<webserver_type>C300X</webserver_type>\n")
     assert _run_qml_patch(tmp_path, gui_dir, backup_dir, "restore-all", env_overrides=env)["state"] == "original"
 
 
-@pytest.mark.parametrize(
-    ("marker", "action"),
-    [
-        ("C300X_QML_C100X_MARKER", action)
-        for action in ("apply", "core-apply", "media-user-label-apply", "restore", "core-restore",
-                       "media-user-label-restore", "restore-all", "reload")
-    ],
-)
+def _c100x_profile_env(tmp_path: Path) -> dict[str, str]:
+    marker = tmp_path / "BtClass100"
+    marker.touch()
+    identity = tmp_path / "dbfiles_ws.xml"
+    identity.write_text(
+        "<root>\n<webserver_type>C100X</webserver_type>\n"
+        "<ver_webserver>1.5.8</ver_webserver>\n</root>\n",
+        encoding="utf-8",
+    )
+    return {"C300X_QML_C100X_MARKER": str(marker), "C300X_QML_DEVICE_INFO_XML": str(identity)}
+
+
+@pytest.mark.parametrize("action", [
+    "apply", "core-apply", "media-user-label-apply", "restore", "core-restore",
+    "media-user-label-restore", "restore-all", "reload",
+])
 def test_qml_patch_leaves_a_c100x_display_alone(
-    tmp_path: Path, marker: str, action: str
+    tmp_path: Path, action: str
 ) -> None:
     gui_dir = tmp_path / "gui"
     backup_dir = tmp_path / "backups"
     gui_dir.mkdir()
     _write_original_gui(gui_dir)
     before = {path: path.read_bytes() for path in gui_dir.rglob("*") if path.is_file()}
-    present = tmp_path / "marker"
-    present.write_bytes(b"")
     started = tmp_path / "started"
     wrapper = tmp_path / "BtClass_qws"
     wrapper.write_text(f"touch {started}\n")
-    env = {marker: str(present), "C300X_QML_RELOAD_GUI": "1",
+    env = {**_c100x_profile_env(tmp_path), "C300X_QML_RELOAD_GUI": "1",
            "C300X_QML_GUI_WRAPPER": str(wrapper), "C300X_QML_GUI_RELOAD_DELAY_SECONDS": "0"}
 
     result = _run_qml_patch_raw(tmp_path, gui_dir, backup_dir, action, env_overrides=env)

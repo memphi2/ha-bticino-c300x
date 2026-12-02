@@ -70,7 +70,7 @@ static int activation_id_is_valid(const char *value)
 static int activation_type_is_valid(const char *value)
 {
     return strcmp(value, "lock") == 0
-        || strcmp(value, "light") == 0
+        || strcmp(value, "actuator") == 0
         || strcmp(value, "stair_light") == 0
         || strcmp(value, "generic") == 0
         || strcmp(value, "scenario") == 0
@@ -114,37 +114,19 @@ void c300x_default_config(struct c300x_config *config)
     config->allow_lan = 0;
     config->display_bridge_enabled = 0;
     config->display_feedback_enabled = 1;
+    config->wifi_power_save = 1;
     safe_copy(config->device_model, sizeof(config->device_model), "C300X");
     safe_copy(config->device_firmware, sizeof(config->device_firmware), "");
     safe_copy(config->openwebnet_host, sizeof(config->openwebnet_host), "127.0.0.1");
     config->openwebnet_port = 20000;
     config->openwebnet_timeout_ms = 3000;
-    safe_copy(
-        config->stair_light_default_address,
-        sizeof(config->stair_light_default_address),
-        "10"
-    );
+    /* Empty: the stair light is at the station's own address (conf.xml). */
+    config->stair_light_default_address[0] = '\0';
     safe_copy(config->lock_id, sizeof(config->lock_id), "default");
     safe_copy(config->lock_name, sizeof(config->lock_name), "Main door");
     safe_copy(config->lock_address, sizeof(config->lock_address), "20");
     config->lock_release_delay_ms = 2000;
     config->activations_auto_discover = 1;
-    config->activation_discovery_root_count = 3;
-    safe_copy(
-        config->activation_discovery_roots[0],
-        sizeof(config->activation_discovery_roots[0]),
-        "/home/bticino/cfg/extra/47"
-    );
-    safe_copy(
-        config->activation_discovery_roots[1],
-        sizeof(config->activation_discovery_roots[1]),
-        "/home/bticino/cfg/extra"
-    );
-    safe_copy(
-        config->activation_discovery_roots[2],
-        sizeof(config->activation_discovery_roots[2]),
-        "/home/bticino/cfg"
-    );
     config->maintenance_reboot_delay_ms = 500;
     config->maintenance_agent_remove_script[0] = '\0';
     config->maintenance_gui_reload_script[0] = '\0';
@@ -200,6 +182,7 @@ void c300x_default_config(struct c300x_config *config)
     config->video_av_port = 30007;
     config->video_av_timeout_ms = 5000;
     config->video_av_high_resolution = 1;
+    config->video_av_ring_high_resolution = 1;
     config->video_rtsp_port = 6554;
     config->video_rtp_port_start = 10000;
     config->video_rtp_port_count = 100;
@@ -515,10 +498,16 @@ static const char *next_array_value(
     return after;
 }
 
+enum { ACTIVATION_ITEM_INVALID = 0, ACTIVATION_ITEM_KEPT = 1, ACTIVATION_ITEM_LEFT_OUT = 2 };
+
+/* migrated is passed for the agent's own configuration file only: its items
+ * of the gone type "light" are left out and *migrated is set. A request's
+ * "light" is an invalid type. */
 static int parse_activation_item(
     const char *item,
     const char *document_end,
     struct c300x_activation *activation,
+    int *migrated,
     char *error,
     size_t error_len
 )
@@ -548,8 +537,13 @@ static int parse_activation_item(
         return 0;
     }
     if (find_member(item, item_end, "type", &value)) {
-        if (!string_value(value, document_end, activation->type, sizeof(activation->type))
-            || !activation_type_is_valid(activation->type)) {
+        int read = string_value(value, document_end, activation->type, sizeof(activation->type));
+        if (read && migrated != NULL && strcmp(activation->type, "light") == 0) {
+            memset(activation, 0, sizeof(*activation));
+            *migrated = 1;
+            return ACTIVATION_ITEM_LEFT_OUT;
+        }
+        if (!read || !activation_type_is_valid(activation->type)) {
             set_error(error, error_len, "activations item type is invalid");
             return 0;
         }
@@ -587,57 +581,14 @@ static int parse_activation_item(
         set_error(error, error_len, "activations item holdMs is invalid");
         return 0;
     }
-    return 1;
-}
-
-static int parse_activation_discovery_roots(
-    const char *value,
-    const char *document_end,
-    struct c300x_config *config,
-    char *error,
-    size_t error_len
-)
-{
-    const char *array_end;
-    const char *ptr;
-    const char *item;
-    const char *item_end;
-
-    if (!array_bounds(value, document_end, &array_end)) {
-        set_error(error, error_len, "activations.discoveryRoots must be an array");
-        return 0;
-    }
-    config->activation_discovery_root_count = 0;
-    ptr = skip_ws(value, array_end);
-    if (ptr < array_end && *ptr == '[') {
-        ptr++;
-    }
-    while ((ptr = next_array_value(ptr, array_end, &item, &item_end)) != NULL) {
-        char root[C300X_MAX_PATH_LEN];
-
-        (void)item_end;
-        if (config->activation_discovery_root_count >= C300X_MAX_ACTIVATION_DISCOVERY_ROOTS) {
-            set_error(error, error_len, "too many activation discovery roots configured");
-            return 0;
-        }
-        if (!string_value(item, document_end, root, sizeof(root)) || root[0] == '\0') {
-            set_error(error, error_len, "activations.discoveryRoots entries must be strings");
-            return 0;
-        }
-        safe_copy(
-            config->activation_discovery_roots[config->activation_discovery_root_count],
-            sizeof(config->activation_discovery_roots[config->activation_discovery_root_count]),
-            root
-        );
-        config->activation_discovery_root_count++;
-    }
-    return 1;
+    return ACTIVATION_ITEM_KEPT;
 }
 
 static int parse_activation_items_value(
     const char *value,
     const char *document_end,
     struct c300x_config *config,
+    int stored,
     char *error,
     size_t error_len
 )
@@ -662,16 +613,20 @@ static int parse_activation_items_value(
             set_error(error, error_len, "too many activations configured");
             return 0;
         }
-        if (!parse_activation_item(
+        int parsed = parse_activation_item(
             item,
             document_end,
             &config->activations[config->activations_count],
+            stored ? &config->config_migrated : NULL,
             error,
             error_len
-        )) {
+        );
+        if (parsed == ACTIVATION_ITEM_INVALID) {
             return 0;
         }
-        config->activations_count++;
+        if (parsed == ACTIVATION_ITEM_KEPT) {
+            config->activations_count++;
+        }
     }
     return 1;
 }
@@ -699,11 +654,11 @@ static int activation_items_valid(const struct c300x_config *config, char *error
             set_error(error, error_len, "lock activations need address, addressMode=auto or pressCommand");
             return 0;
         }
-        if ((strcmp(activation->type, "light") == 0 || strcmp(activation->type, "stair_light") == 0)
+        if ((strcmp(activation->type, "actuator") == 0 || strcmp(activation->type, "stair_light") == 0)
             && !has_address
             && !has_command
             && !auto_address) {
-            set_error(error, error_len, "light activations need address, addressMode=auto or pressCommand");
+            set_error(error, error_len, "actuator and stair_light activations need address, addressMode=auto or pressCommand");
             return 0;
         }
         if ((strcmp(activation->type, "generic") == 0 || strcmp(activation->type, "scenario") == 0)
@@ -739,6 +694,7 @@ int c300x_config_set_activation_items_json(
         items_json,
         document_end,
         config,
+        0,
         error,
         error_len
     )) {
@@ -867,6 +823,14 @@ int c300x_load_config(
             return 0;
         }
     }
+    if (nested_member(document, document_end, "device", "stationId", &value)
+        && (!string_value(value, document_end, config->station_id, sizeof(config->station_id))
+            || strncmp(config->station_id, "c300x-", 6) != 0
+            || strspn(config->station_id + 6, "0123456789abcdef") != 12)) {
+        set_error(error, error_len, "device.stationId must be c300x- followed by a lowercase MAC");
+        free(document);
+        return 0;
+    }
     if (nested_member(document, document_end, "device", "model", &value)) {
         if (!string_value(
             value,
@@ -943,23 +907,28 @@ int c300x_load_config(
             return 0;
         }
     }
-    if (nested_member(document, document_end, "activations", "discoveryRoots", &value)) {
-        if (!parse_activation_discovery_roots(value, document_end, config, error, error_len)) {
-            free(document);
-            return 0;
-        }
-    }
     if (nested_member(document, document_end, "activations", "items", &value)) {
         if (!parse_activation_items_value(
             value,
             document_end,
             config,
+            1,
             error,
             error_len
         )) {
             free(document);
             return 0;
         }
+    }
+    /* Before 3.1 the installer always wrote the stair-light address "10",
+     * never the user's choice, and every saved file had
+     * activations.discoveryRoots, which 3.1 no longer writes. In such a file
+     * "10" gives way to the station's own address (conf.xml); a "10" set
+     * since then stays. */
+    if (nested_member(document, document_end, "activations", "discoveryRoots", &value)
+        && strcmp(config->stair_light_default_address, "10") == 0) {
+        config->stair_light_default_address[0] = '\0';
+        config->config_migrated = 1;
     }
     if (nested_member(document, document_end, "locks", "releaseDelayMs", &value)) {
         if (!int_value(value, document_end, &config->lock_release_delay_ms)) {
@@ -1444,6 +1413,13 @@ int c300x_load_config(
             return 0;
         }
     }
+    if (nested_member(document, document_end, "wifi", "powerSave", &value)) {
+        if (!bool_value(value, document_end, &config->wifi_power_save)) {
+            set_error(error, error_len, "wifi.powerSave must be a boolean");
+            free(document);
+            return 0;
+        }
+    }
     if (nested_member3(document, document_end, "displayBridge", "homeAssistant", "requestTimeoutMs", &value)) {
         if (!int_value(value, document_end, &config->home_assistant_request_timeout_ms)) {
             set_error(error, error_len, "displayBridge.homeAssistant.requestTimeoutMs must be positive");
@@ -1485,6 +1461,12 @@ int c300x_load_config(
             free(document);
             return 0;
         }
+    }
+    if (nested_member3(document, document_end, "video", "av", "ringHighResolution", &value)
+        && !bool_value(value, document_end, &config->video_av_ring_high_resolution)) {
+        set_error(error, error_len, "video.av.ringHighResolution must be a boolean");
+        free(document);
+        return 0;
     }
     if (c300x_device_camera_resolution_fixed()) {
         /* C300X 3.0.x and the C100X: bt_av_media only fans out the low-res
@@ -1635,7 +1617,7 @@ int c300x_load_config(
     if (!c300x_config_listen_valid(config, error, error_len)) {
         return 0;
     }
-    if (!address_is_valid(config->stair_light_default_address)) {
+    if (config->stair_light_default_address[0] != '\0' && !address_is_valid(config->stair_light_default_address)) {
         set_error(error, error_len, "invalid default stair-light address");
         return 0;
     }
@@ -1757,19 +1739,6 @@ int c300x_load_config(
     if (config->activations_count < 0 || config->activations_count > C300X_MAX_ACTIVATIONS) {
         set_error(error, error_len, "activations.items exceeds native limit");
         return 0;
-    }
-    if (config->activation_discovery_root_count < 0
-        || config->activation_discovery_root_count > C300X_MAX_ACTIVATION_DISCOVERY_ROOTS) {
-        set_error(error, error_len, "activations.discoveryRoots exceeds native limit");
-        return 0;
-    }
-    if (config->activations_auto_discover) {
-        for (int index = 0; index < config->activation_discovery_root_count; index++) {
-            if (config->activation_discovery_roots[index][0] != '/') {
-                set_error(error, error_len, "activations.discoveryRoots entries must be absolute paths");
-                return 0;
-            }
-        }
     }
     if (!activation_items_valid(config, error, error_len)) {
         return 0;
@@ -1904,23 +1873,6 @@ static int activation_lists_equal(
     return 1;
 }
 
-static int activation_discovery_roots_equal(
-    const struct c300x_config *left,
-    const struct c300x_config *right
-)
-{
-    if (left->activations_auto_discover != right->activations_auto_discover
-        || left->activation_discovery_root_count != right->activation_discovery_root_count) {
-        return 0;
-    }
-    for (int index = 0; index < left->activation_discovery_root_count; index++) {
-        if (strcmp(left->activation_discovery_roots[index], right->activation_discovery_roots[index]) != 0) {
-            return 0;
-        }
-    }
-    return 1;
-}
-
 int c300x_config_persisted_equal(
     const struct c300x_config *left,
     const struct c300x_config *right
@@ -1934,7 +1886,9 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(allow_lan)
         && C300X_EQ_INT(display_bridge_enabled)
         && C300X_EQ_INT(display_feedback_enabled)
+        && C300X_EQ_INT(wifi_power_save)
         && C300X_EQ_STR(device_model)
+        && C300X_EQ_STR(station_id)
         && C300X_EQ_STR(device_firmware)
         && C300X_EQ_INT(home_assistant_request_timeout_ms)
         && strcmp(persisted_api_token(left), persisted_api_token(right)) == 0
@@ -1947,7 +1901,7 @@ int c300x_config_persisted_equal(
         && C300X_EQ_STR(lock_address)
         && C300X_EQ_INT(lock_release_delay_ms)
         && activation_lists_equal(left, right)
-        && activation_discovery_roots_equal(left, right)
+        && C300X_EQ_INT(activations_auto_discover)
         && C300X_EQ_INT(maintenance_enabled)
         && C300X_EQ_INT(maintenance_ssh_start_enabled)
         && C300X_EQ_INT(maintenance_reboot_enabled)
@@ -1995,6 +1949,7 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(video_av_port)
         && C300X_EQ_INT(video_av_timeout_ms)
         && C300X_EQ_INT(video_av_high_resolution)
+        && C300X_EQ_INT(video_av_ring_high_resolution)
         && C300X_EQ_INT(video_rtsp_port)
         && C300X_EQ_INT(video_rtp_port_start)
         && C300X_EQ_INT(video_rtp_port_count)
@@ -2219,6 +2174,7 @@ static int save_config_internal(
     fprintf(file, "    \"noAuth\": %s\n", config->api_no_auth ? "true" : "false");
     fprintf(file, "  },\n");
     fprintf(file, "  \"device\": {\n");
+    if (config->station_id[0]) write_json_string_field(file, "stationId", config->station_id, ",");
     write_json_string_field(file, "model", config->device_model, ",");
     write_json_string_field(file, "firmware", config->device_firmware, ",");
     write_json_string_field(file, "stairLightDefaultAddress", config->stair_light_default_address, "");
@@ -2231,12 +2187,6 @@ static int save_config_internal(
     fprintf(file, "  \"activations\": {\n");
     fprintf(file, "    \"enabled\": %s,\n", config->activations_enabled ? "true" : "false");
     fprintf(file, "    \"autoDiscover\": %s,\n", config->activations_auto_discover ? "true" : "false");
-    fprintf(file, "    \"discoveryRoots\": [");
-    for (int index = 0; index < config->activation_discovery_root_count; index++) {
-        fprintf(file, "%s", index == 0 ? "" : ",");
-        write_json_string(file, config->activation_discovery_roots[index]);
-    }
-    fprintf(file, "],\n");
     fprintf(file, "    \"items\": [\n");
     for (int index = 0; index < config->activations_count; index++) {
         write_activation_item(
@@ -2334,7 +2284,10 @@ static int save_config_internal(
     fprintf(file, "    \"enabled\": %s,\n", config->video_enabled ? "true" : "false");
     fprintf(file, "    \"av\": {\"host\": ");
     write_json_string(file, config->video_av_host);
-    fprintf(file, ",\"port\": %u,\"timeoutMs\": %d,\"highResolution\": %s},\n", config->video_av_port, config->video_av_timeout_ms, config->video_av_high_resolution ? "true" : "false");
+    fprintf(file, ",\"port\": %u,\"timeoutMs\": %d,\"highResolution\": %s", config->video_av_port, config->video_av_timeout_ms, config->video_av_high_resolution ? "true" : "false");
+    if (!__atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED))
+        fputs(",\"ringHighResolution\": false", file);
+    fputs("},\n", file);
     fprintf(file, "    \"sip\": {\"from\": ");
     write_json_string(file, config->video_sip_from);
     fprintf(file, ",\"to\": ");
@@ -2357,6 +2310,7 @@ static int save_config_internal(
     fprintf(file, ",\"password\": ");
     write_json_string(file, config->video_rtsp_password);
     fprintf(file, ",\"keepAliveMs\": %d,\"rtpPortStart\": %u,\"rtpPortCount\": %d}\n  },\n", config->video_rtsp_keep_alive_ms, config->video_rtp_port_start, config->video_rtp_port_count);
+    fprintf(file, "  \"wifi\": {\"powerSave\": %s},\n", config->wifi_power_save ? "true" : "false");
     fprintf(file, "  \"displayBridge\": {\n");
     fprintf(file, "    \"enabled\": %s,\n", config->display_bridge_enabled ? "true" : "false");
     fprintf(file, "    \"feedbackEnabled\": %s,\n", config->display_feedback_enabled ? "true" : "false");
@@ -2416,28 +2370,57 @@ int c300x_save_display_feedback(struct c300x_config *live, int enabled,
     return ok;
 }
 
-int c300x_save_camera_high_resolution(struct c300x_config *live, int enabled,
-                                       char *error, size_t error_len, int *changed)
+int c300x_save_wifi_power_save(struct c300x_config *live, int enabled,
+                               char *error, size_t error_len, int *changed)
 {
     if (changed != NULL) *changed = 0;
     if (enabled != 0 && enabled != 1) {
-        set_error(error, error_len, "highResolution must be a boolean");
+        set_error(error, error_len, "wifi.powerSave must be a boolean");
         return 0;
     }
-    if (enabled && c300x_device_camera_resolution_fixed()) {
-        set_error(error, error_len, "high resolution is not available on this firmware");
-        return 0;
-    }
-    if (live->video_av_high_resolution == enabled) return 1;
+    if (live->wifi_power_save == enabled) return 1;
     struct c300x_config *desired = calloc(1, sizeof(*desired));
     if (desired == NULL) { set_error(error, error_len, "out_of_memory"); return 0; }
     /* Preserve persisted changes awaiting restart rather than saving live state. */
     int ok = c300x_load_config(live->config_path, desired, error, error_len);
     if (ok) {
-        desired->video_av_high_resolution = enabled;
+        desired->wifi_power_save = enabled;
         ok = c300x_save_config_if_changed(desired, error, error_len, changed);
     }
-    if (ok) live->video_av_high_resolution = enabled;
+    if (ok) live->wifi_power_save = enabled;
+    free(desired);
+    return ok;
+}
+
+int c300x_save_video_resolution(struct c300x_config *live, int live_high, int ring_high,
+                                char *error, size_t error_len, int *changed)
+{
+    if (changed != NULL) *changed = 0;
+    if ((live_high != 0 && live_high != 1) || (ring_high != 0 && ring_high != 1)) {
+        set_error(error, error_len, "video resolution must be a boolean");
+        return 0;
+    }
+    if (live_high && c300x_device_camera_resolution_fixed()) {
+        set_error(error, error_len, "high resolution is not available on this firmware");
+        return 0;
+    }
+    if (__atomic_load_n(&live->video_av_high_resolution, __ATOMIC_RELAXED) == live_high
+        && __atomic_load_n(&live->video_av_ring_high_resolution, __ATOMIC_RELAXED) == ring_high) {
+        return 1;
+    }
+    struct c300x_config *desired = calloc(1, sizeof(*desired));
+    if (desired == NULL) { set_error(error, error_len, "out_of_memory"); return 0; }
+    /* Preserve persisted changes awaiting restart rather than saving live state. */
+    int ok = c300x_load_config(live->config_path, desired, error, error_len);
+    if (ok) {
+        desired->video_av_high_resolution = live_high;
+        desired->video_av_ring_high_resolution = ring_high;
+        ok = c300x_save_config_if_changed(desired, error, error_len, changed);
+    }
+    if (ok) {
+        __atomic_store_n(&live->video_av_high_resolution, live_high, __ATOMIC_RELAXED);
+        __atomic_store_n(&live->video_av_ring_high_resolution, ring_high, __ATOMIC_RELAXED);
+    }
     free(desired);
     return ok;
 }

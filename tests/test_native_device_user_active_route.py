@@ -71,15 +71,18 @@ def test_active_route_modes(active_route_binary, tmp_path, mode, existing):
     assert status.returncode == 0, status.stderr
     assert snapshot(users) == before
     blocked = mode.startswith(("regular", "unknown"))
+    # Only a regular file proves another tool replaced the vendor link; a link
+    # elsewhere is a route the agent does not know, no proof of a foreign tool.
+    refusal = "foreign_active_route" if mode.startswith("regular") else "unsupported_active_route"
     if blocked:
         assert "supported=0 consistent=0" in status.stdout
-        assert "status_error=unsupported_active_route" in status.stdout
+        assert f"status_error={refusal}" in status.stdout
     elif existing and mode in {"internal", "external", "internal_dot", "internal_absolute", "external_absolute"}:
         assert "supported=1 consistent=1" in status.stdout
     result = run(active_route_binary, tmp_path, "ensure")
     if blocked:
         assert result.returncode == 1, result.stdout + result.stderr
-        assert "error=unsupported_active_route" in result.stdout
+        assert f"error={refusal} " in result.stdout
         assert snapshot(users) == before
         response = run(active_route_binary, tmp_path, "http")
         assert response.returncode == 0, response.stdout + response.stderr

@@ -25,15 +25,19 @@ let nextSession = 0;
 const key = (translation_key) => ({ device_id: "device-one", platform: "bticino_c300x", translation_key });
 const hass = {
   language: "de",
-  devices: { "device-one": { config_entry_id: "entry-one" } },
+  devices: { "device-one": { config_entry_id: "entry-one", via_device_id: "router" },
+    router: {config_entry_id: "network"},
+    "front-unit": {config_entry_id: "entry-one", via_device_id: "device-one"} },
   entities: {
     [camera]: key("doorbell_camera"),
-    "button.synthetic_door": key("door_unlock"),
+    "button.synthetic_door": {...key("door"), device_id: "front-unit"},
     "button.synthetic_light": key("stair_light"),
+    "button.synthetic_stop_video": key("stop_doorbell_video"),
   },
   states: {
-    [camera]: { state: "idle", attributes: { friendly_name: "Synthetic door", media_state: "idle", media_primary_action: "start_stream" } },
-    "button.synthetic_door": { state: "unknown", attributes: { lock_id: "default" } },
+    [camera]: { state: "idle", attributes: { friendly_name: "Synthetic door", media_state: "idle", media_primary_action: "start_stream", door_entity_id: "button.synthetic_door" } },
+    "button.synthetic_door": { state: "unknown", attributes: {unit_id: "20"} },
+    "button.synthetic_stop_video": { state: "unknown", attributes: {} },
     "button.synthetic_light": { state: "unknown", attributes: {} },
   },
   formatEntityName: (entity) => entity.attributes.friendly_name,
@@ -94,6 +98,9 @@ window.lab = { card, hass, calls, peers, listeners, mount, source, timer, camera
 // Only the history suite opts into this transport; smoke keeps its original setup.
 window.lab.installMediaHistory = async () => {
   const lab = window.lab;
+  hass.states[camera].attributes.default_unit = "20";
+  hass.entities["camera.front_unit"] = {...key("unit_camera"), device_id: "front-unit"};
+  hass.states["camera.front_unit"] = {state: "idle", attributes: {unit_id: "20"}};
   const image = await new Promise((done) => source.toBlob(done, "image/jpeg"));
   const video = await (await fetch("/synthetic.mp4")).blob();
   const now = Math.floor(Date.now() / 1000);
@@ -139,7 +146,10 @@ window.lab.installMediaHistory = async () => {
   };
   lab.historyResponse = (url) => {
     const base = "/api/bticino_c300x/media-history/entry-one";
-    if (url === base) return Response.json({ items: lab.historyItems });
+    const parsed = new URL(url, location.origin);
+    if (parsed.search !== "?unit_id=20") throw new Error("Unscoped camera history");
+    url = parsed.pathname;
+    if (url === base) return Response.json({items: lab.historyItems, scope: {unit_id: "20"}});
     const item = lab.historyItems.find((entry) => url === `${base}/${entry.id}`);
     if (!item) throw new Error(`Unexpected history URL: ${url}`);
     return new Response(item.kind === "video" ? video : image, {

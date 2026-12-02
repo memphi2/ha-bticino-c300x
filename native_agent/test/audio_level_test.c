@@ -36,6 +36,7 @@ int chip_read_racing(int *db)
 
 static int model = C300X_DEVICE_MODEL_C300X;
 enum c300x_device_model c300x_device_model(void) { return (enum c300x_device_model)model; }
+int c300x_device_identity_allows_writes(void) { return 1; }
 
 static char dir[512];
 
@@ -50,8 +51,9 @@ static void put(const char *name, const char *text, mode_t mode)
     FILE *fp;
     path_of(path, sizeof(path), name);
     fp = fopen(path, "w");
-    assert(fp != NULL && fputs(text, fp) >= 0 && fclose(fp) == 0);
-    assert(chmod(path, mode) == 0);
+    assert(fp != NULL && fputs(text, fp) >= 0);
+    assert(fchmod(fileno(fp), mode) == 0);
+    assert(fclose(fp) == 0);
 }
 
 static char *get(const char *name)

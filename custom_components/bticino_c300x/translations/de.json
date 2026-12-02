@@ -13,12 +13,19 @@
         "data_description": {
           "agent_host": "IP-Adresse oder Hostname deines {model}.",
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "agent_missing": {
         "title": "Nativer Agent nicht gefunden",
         "description": "Home Assistant konnte den nativen {model}-Agent an der konfigurierten Adresse nicht erreichen. Du kannst den gebündelten nativen Agent jetzt installieren oder manuell mit einem bereits installierten Agent fortfahren.",
+        "data": {
+          "bootstrap_install_agent": "Nativen Agent auf dem {model} installieren"
+        }
+      },
+      "agent_missing_entry": {
+        "title": "Nativer Agent nicht gefunden",
+        "description": "Home Assistant konnte den nativen {model}-Agent unter dieser Adresse nicht erreichen. Die Adresse gehört zu {name}, deshalb wird der Agent für diesen Eintrag installiert. Die Installation braucht SSH-Root-Zugriff auf die Station. Bevor etwas geschrieben wird, prüft Home Assistant über SSH, dass es die Station von {name} ist; eine andere Station bekommt nichts. Der Eintrag behält seine Geräte und Entitäten und verwendet den neuen Agent. Ohne Installation endet die Einrichtung, und nichts wird geändert.",
         "data": {
           "bootstrap_install_agent": "Nativen Agent auf dem {model} installieren"
         }
@@ -71,10 +78,18 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der BTicino-App angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
+        }
+      },
+      "user_video_quality": {
+        "title": "Videoqualität",
+        "description": "Gespeichert → empfohlen für diese Station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nDie App des Herstellers nutzt ebenfalls Low. Wähle, was gespeichert wird. Starte die Station nach der Einrichtung neu, um Änderungen zu übernehmen (etwa 1 Minute).",
+        "data": {
+          "use_recommended_high": "Empfohlene High-Werte speichern",
+          "use_recommended_low": "Empfohlene Low-Werte speichern"
         }
       },
       "user_visitor_snapshot": {
@@ -88,45 +103,21 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."
         }
       },
       "user_device_activations": {
-        "title": "Zusätzliche Geräteaktivierungen",
-        "description": "Weitere Türschlösser und Lichter der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für eine zweite Tür.\n\nKonfigurierte zusätzliche Aktivierungen: {device_activation_count}\n\n{device_activation_items}\n\nHinzufügen, Bearbeiten oder Entfernen ändert nur die ausstehende Home-Assistant-Konfiguration. Der Device-Agent wird erst nach dem Speichern synchronisiert und nur, wenn seine Aktivierungskonfiguration abweicht.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch nutzt die Aktivierungen, wie sie hier angelegt sind oder vom Gerät gemeldet werden. Manuell legt zusätzlich ein Treppenlicht aus den Werten P und N unten an.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Geräteaktivierung",
-        "description": "Konfiguriert einen adressbasierten Aktivierungsbutton.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Licht oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "user_dashboard": {
@@ -183,7 +174,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "reconfigure_features": {
@@ -200,7 +191,7 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der BTicino-App angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
@@ -217,45 +208,21 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."
         }
       },
       "reconfigure_device_activations": {
-        "title": "Zusätzliche Geräteaktivierungen",
-        "description": "Weitere Türschlösser und Lichter der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für eine zweite Tür.\n\nKonfigurierte zusätzliche Aktivierungen: {device_activation_count}\n\n{device_activation_items}\n\nHinzufügen, Bearbeiten oder Entfernen ändert nur die ausstehende Home-Assistant-Konfiguration. Der Device-Agent wird erst nach dem Speichern synchronisiert und nur, wenn seine Aktivierungskonfiguration abweicht.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch nutzt die Aktivierungen, wie sie hier angelegt sind oder vom Gerät gemeldet werden. Manuell legt zusätzlich ein Treppenlicht aus den Werten P und N unten an.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Geräteaktivierung",
-        "description": "Konfiguriert einen adressbasierten Aktivierungsbutton.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Licht oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "reconfigure_dashboard": {
@@ -746,6 +713,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Den ganzen privaten Schlüssel einfügen (OpenSSH oder PEM). Schlüsseltyp: RSA oder ECDSA bei 1.7.x, 2.0.2 und C100X 1.5.8; ed25519 nur bei 3.0.6. Mit Schlüssel und ohne User wird root verwendet; ein zusätzlich eingegebenes Passwort wird versucht, wenn der Schlüssel abgelehnt wird."
         }
+      },
+      "manual_functions": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Hier kannst du nur eigene Funktionen hinzufügen, bearbeiten oder entfernen. Die Einträge der Station bleiben unverändert.",
+        "data": {
+          "device_activation_flow_action": "Aktion",
+          "device_activation_flow_target": "Funktion"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Wähle eine Aktion für deine manuellen Funktionen.",
+          "device_activation_flow_target": "Wähle die manuelle Funktion zum Bearbeiten oder Entfernen."
+        }
+      },
+      "manual_function": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Richte einen Home-Assistant-Button für eine bekannte Funktion deiner Türanlage ein.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Typ",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
+          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
+          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
+          "device_activation_item_address": "Busadresse aus den Installationsunterlagen. Nur Ziffern und #, höchstens 31 Zeichen."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Treppenlicht-Adresse",
+        "description": "Verwende die Adresse der Station oder trage die beiden Adressteile aus den Installationsunterlagen ein.",
+        "data": {
+          "device_activation_mode": "Treppenlicht-Adresse",
+          "device_activation_stair_light_p": "Erster Adressteil (P)",
+          "device_activation_stair_light_n": "Zweiter Adressteil (N)",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer"
+        },
+        "data_description": {
+          "device_activation_mode": "Wähle „Manuell“ und dann „Weiter“, um die beiden Adressteile (0–99) einzugeben. Die Einstellung gilt nur für das Treppenlicht.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
+          "device_activation_stair_light_p": "P-Wert aus den Installationsunterlagen (0–99).",
+          "device_activation_stair_light_n": "N-Wert aus den Installationsunterlagen (0–99)."
+        }
       }
     },
     "abort": {
@@ -758,10 +769,17 @@
       "reauth_another_station": "Diese Adresse führt jetzt zu einer anderen Station. An ihr und am gespeicherten Eintrag wurde nichts geändert.",
       "reauth_successful": "Die Zugangsdaten wurden aktualisiert.",
       "reinstall_entry_updated": "Der Agent wurde auf einer Station neu installiert, die bereits als {name} eingerichtet ist. Dieser Eintrag verwendet jetzt die neuen Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt.",
+      "reinstall_entry_updated_c100x": "Der Agent wurde auf einer Station neu installiert, die bereits als {name} eingerichtet ist. Dieser Eintrag verwendet jetzt die neuen Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt. Wenn der C100X sein Original-Display zeigt, drücke **Displayseiten aktivieren** auf seiner Geräteseite; die Home-Assistant-Seiten kommen mit einem Neustart des C100X zurück.",
+      "address_of_another_station": "Diese Adresse führt jetzt zu einer anderen Station als der, die als {name} eingerichtet ist. Auf sie wurde nichts geschrieben, und dieser Eintrag wurde nicht geändert. Wenn der {model} von {name} jetzt eine andere Adresse hat, trag sie mit **Neu konfigurieren** an diesem Eintrag ein. Entferne den Eintrag nur, wenn seine Station ersetzt wurde. Füge danach die Station unter dieser Adresse hinzu.",
+      "reinstall_ssh_unreachable": "Die Station unter dieser Adresse antwortet nicht über SSH. Die Installation des Agents für {name} braucht SSH-Root-Zugriff auf die Station. Es wurde nichts geschrieben und der Eintrag nicht geändert. Prüfe, ob die Station eingeschaltet und über SSH erreichbar ist, und füge die Integration dann erneut hinzu.",
+      "reinstall_station_unreadable": "Die Station unter dieser Adresse konnte über SSH nicht identifiziert werden. Deshalb ist nicht bekannt, ob es die als {name} eingerichtete Station ist. Es wurde nichts geschrieben und der Eintrag nicht geändert. Versuche es erneut; bleibt es so, melde es.",
+      "reinstall_entry_removed": "Der Eintrag, für den diese Einrichtung den Agent installieren sollte, wurde inzwischen entfernt. Die Einrichtung wurde beendet, ohne einen Eintrag anzulegen. Um die Station als neuen Eintrag einzurichten, füge die Integration erneut hinzu.",
       "station_entry_updated": "Diese Station ist bereits als {name} eingerichtet. Dieser Eintrag verwendet jetzt diese Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt.",
       "unsupported_display": "Dieses Geraet unterstuetzt keine Home-Assistant-Displayseiten oder Display-Benachrichtigungen. Gespeicherte Layouts bleiben unveraendert."
     },
     "error": {
+      "setup_video_quality_changed": "Die verfügbaren Einstellungen haben sich geändert. Prüfe die Empfehlung erneut.",
+      "setup_video_quality_failed": "Die Videowerte konnten nicht gespeichert werden. Versuche es erneut oder fahre ohne die übrigen Änderungen fort.",
       "agent_bundle_missing": "Das paketierte ARMHF-Agent-Bundle fehlt. Baue/paketiere das Release-Bundle, bevor der Installer genutzt wird.",
       "device_install_failed": "Die SSH-Installation ist fehlgeschlagen. Prüfe den SSH-Zugriff und versuche es erneut.",
       "device_display_timeout": "Die Display-Dateien wurden nicht innerhalb der Zeitgrenze geschrieben; das Gerät wurde angewiesen, die vorherigen Dateien wiederherzustellen. Prüfe, ob das Display funktioniert, und versuche es erneut.",
@@ -779,6 +797,7 @@
       "invalid_audio_level": "Wähle einen Pegel aus der Liste und einen Feinabgleich zwischen -10 dB und +10 dB.",
       "invalid_device_activations": "Prüfe Aktivierungs-ID, Name, Typ und Adresse. IDs müssen eindeutig sein; der manuelle Treppenlichtmodus reserviert bereits stair_light.",
       "invalid_stair_light_part": "Gib einen numerischen P/N-Wert von 0 bis 99 ein.",
+      "invalid_stair_light_on_time": "Gib ganze Sekunden von 0 bis 3600 ein.",
       "required": "Dieses Feld ist erforderlich.",
       "invalid_dashboard_entities": "Eine Entität kann auf dem Display nicht angezeigt werden.",
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
@@ -797,13 +816,17 @@
       "ssh_login_refused": "Der {model} hat die SSH-Anmeldung abgelehnt. Gib den SSH-User und das Passwort des Geräts ein.",
       "invalid_ssh_key": "Der private Schlüssel konnte nicht gelesen werden. Füge den ganzen Schlüssel mit seinen BEGIN- und END-Zeilen ein und, falls er eine hat, seine Passphrase.",
       "ssh_user_not_root": "Dieser SSH-User hat keine Root-Rechte. Melde dich als root oder root2 an, nicht als bticino2.",
-      "ssh_unreachable": "Der {model} antwortet nicht per SSH (Port 22). SSH ist auf der Station aus oder blockiert; prüfe die Adresse und ob das Root-Tool SSH eingeschaltet hat.",
-      "ssh_password_login_disabled": "Der {model} nimmt keine Passwort-Anmeldung an, nur SSH-Schlüssel. Füge den privaten Schlüssel ein, den das Root-Tool eingerichtet hat, oder baue das Image mit Passwort-Anmeldung.",
+      "ssh_unreachable": "Der {model} antwortet nicht per SSH (Port 22). Die Integration braucht SSH-Root-Zugang zur Station: Prüfe die Adresse und ob SSH auf der Station eingeschaltet und von Home Assistant aus erreichbar ist.",
+      "ssh_password_login_disabled": "Der {model} nimmt keine Passwort-Anmeldung an, nur SSH-Schlüssel. Füge den privaten Schlüssel der Root-Anmeldung der Station ein oder schalte auf der Station die Passwort-Anmeldung für root ein.",
       "installer_firewall_hook_unsupported": "Der Firewall-Hook lässt sich nicht sicher prüfen. Vor Änderungen am Gerät wurde abgebrochen. Bitte Dateityp und Berechtigungen prüfen und keinen Platzhalter anlegen.",
       "firewall_hook_changed": "Das Firewall-Startscript des {model} (/etc/network/if-pre-up.d/iptables) wurde nach dem Eintrag der Agent-Ports von etwas anderem geändert; das gesicherte Original passt nicht mehr dazu. Das Script blieb unverändert. Stelle es wieder her oder entferne den Block des Agents daraus und versuche es erneut.",
       "device_model_incompatible": "Dieses Paket unterstützt diese Station nicht, oder das Modell der Station konnte nicht bestätigt werden. Es wurden keine Gerätedateien ersetzt.",
       "c100x_confirmation_required": "Setze den Haken, um die Classe 100X einzurichten, oder schließe diesen Dialog, um die Station unverändert zu lassen.",
-      "not_a_bticino_station": "Das Gerät unter dieser Adresse ist keine BTicino-Station. Es wurde nichts darauf geschrieben. Prüfe die Adresse."
+      "not_a_bticino_station": "Das Gerät unter dieser Adresse ist keine BTicino-Station. Es wurde nichts darauf geschrieben. Prüfe die Adresse.",
+      "c3x2_not_supported": "Diese Station ist eine Classe 300X2. Sie wird erkannt, aber noch nicht unterstützt. Es wurde nichts darauf installiert oder geschrieben."
+    },
+    "create_entry": {
+      "pcmu_restart": "Sobald kein Anruf und kein Stream läuft, stellt der {model} seinen Ton auf PCMU um und startet dafür falls nötig einmal neu. Während des Neustarts sind seine Entitäten nicht verfügbar; danach verbinden sie sich von selbst wieder."
     }
   },
   "options": {
@@ -827,7 +850,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "features": {
@@ -844,7 +867,7 @@
         "data_description": {
           "video_enabled": "Bild und Ton der Türstation in Home Assistant: beim Klingeln, auf Abruf und für Home Call.",
           "create_homeassistant_user": "Video und Ton brauchen einen eigenen Zugang auf dem {model}. Ist das an, richtet die Integration ihn bei der Einrichtung oder über ihre Reparatur ein.",
-          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der BTicino-App angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
+          "door_audio_level_db": "Hebt den Ton der Türstation in der Live-Ansicht, im Gespräch und in Klingel-Aufnahmen an. Auf der Classe 300X im Audiochip der Station, dadurch werden auch in der App des Herstellers angenommene Gespräche lauter; auf der Classe 100X durch den Agent. Standard: Werkseinstellung.",
           "audio_fine_gain_db": "-10 bis +10 dB zusätzlich zum Pegel der Türstation, auf jeder Station und mit jedem Audiocodec gleich. Standard: 0.",
           "webrtc_ice_policy": "Welche Netzwerkadressen der Browser für das Livebild nutzen darf. Nur ändern, wenn das Livebild nicht verbindet.",
           "native_two_way_audio": "Optional, standardmäßig aus. Voraussetzungen: Home Assistant 2026.11 oder neuer, „Two-way audio“ unter Einstellungen > System > Labs eingeschaltet, das Livebild über WebRTC, Zugriff über HTTPS und das Mikrofon im Browser erlaubt. Einen Anruf nimmst du zuerst in der {model}-Karte an; diese Option nimmt ihn nicht an. Das Sprechen in der {model}-Karte bleibt, wie es ist."
@@ -861,16 +884,92 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."
         }
       },
+      "video_audio": {
+        "title": "Video und Audio",
+        "menu_options": {
+          "features": "Livebild und Ton",
+          "audio_codec": "Audio-Codec",
+          "video_resolution": "Videoauflösung",
+          "camera_quality_high": "Kameraqualität (High)",
+          "camera_quality_low": "Kameraqualität (Low)",
+          "camera_quality": "Kameraqualität",
+          "visitor_snapshot": "Besucher-Snapshot",
+          "init": "Zurück"
+        },
+        "menu_option_descriptions": {
+          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
+          "audio_codec": "Speex oder PCMU für den Ton der Station. Eine Änderung startet die Station neu.",
+          "video_resolution": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für die Kameras der Außenstellen und Klingelrufe.",
+          "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera und, sofern die Station es unterstützt, die Kameras der Außenstellen (Live-Ansicht) und Klingelrufe.",
+          "camera_quality_low": "Für die Ansichten, die unter Videoauflösung auf Low stehen.",
+          "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
+          "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
+          "init": "Zurück zu den Einstellungen."
+        },
+        "description": "Streams, Lautstärke und Schnappschüsse."
+      },
+      "audio_codec": {
+        "title": "Audio-Codec",
+        "description": "Der Codec, den die Station für ihren Ton verwendet. PCMU klingt klarer; ab Werk läuft die Station mit Speex.\n\nAktiv: {running}. Eine Änderung startet die Station neu (etwa 1 Minute).",
+        "data": {
+          "audio_codec": "Audio-Codec (Neustart der Station)"
+        },
+        "data_description": {
+          "audio_codec": "Anrufe und Streams brechen ab, während die Station neu startet."
+        }
+      },
+      "video_resolution": {
+        "title": "Videoauflösung",
+        "description": "High ist das große Bild der Kamera, Low das kleine. Eine Änderung gilt ab dem nächsten Stream, ohne Neustart.",
+        "data": {
+          "live_view": "Live-Ansicht",
+          "doorbell_calls": "Klingelrufe"
+        },
+        "data_description": {
+          "live_view": "Die Stationskamera und, sofern die Station es unterstützt, die Kameras der Außenstellen, die du in Home Assistant öffnest.",
+          "doorbell_calls": "Das Livebild, während ein Besucher klingelt."
+        }
+      },
+      "camera_quality_high": {
+        "title": "Kameraqualität (High)",
+        "description": "Für die Ansichten, die unter Videoauflösung auf High stehen: Live-Ansicht und, sofern die Station es unterstützt, Klingelrufe.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "data": {
+          "size": "Bildgröße",
+          "bitrate_kbps": "Bitrate",
+          "fps": "Bildrate",
+          "use_recommended_snapshot_size": "Empfohlene Snapshot-Größe (800×480) übernehmen"
+        },
+        "data_description": {
+          "size": "Die Größen hängen von Firmware und installiertem Geräte-Agent ab. Optionales 960x576 passt zu den Display-Proportionen, wenn angeboten.",
+          "bitrate_kbps": "Höhere Werte verbessern die Bildqualität, erhöhen aber den Datenverkehr.",
+          "fps": "Höhere Werte sorgen für flüssigere Bewegungen; die Auswahl zeigt die unterstützten Grenzen.",
+          "use_recommended_snapshot_size": "Neue Snapshots im Seitenverhältnis des Displays speichern. Ohne Haken bleibt die bisherige Größe erhalten."
+        }
+      },
+      "camera_quality_low": {
+        "title": "Kameraqualität (Low)",
+        "description": "Für die Ansichten, die unter Videoauflösung auf Low stehen. Die App des Herstellers nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "data": {
+          "size": "Bildgröße",
+          "bitrate_kbps": "Bitrate",
+          "fps": "Bildrate"
+        },
+        "data_description": {
+          "size": "640×384 für 5:3, wenn angeboten.",
+          "bitrate_kbps": "Höhere Werte verbessern die Bildqualität, erhöhen aber den Datenverkehr.",
+          "fps": "Höhere Werte sorgen für flüssigere Bewegungen; die Auswahl zeigt die unterstützten Grenzen."
+        }
+      },
       "camera_quality": {
         "title": "Kameraqualität",
-        "description": "Diese Einstellungen gelten für Hoch bei **Kamera-Auflösung**, auf Firmware 3.0.x für Niedrig. Änderungen starten das Gerät automatisch neu; das dauert etwa eine Minute.\n\nAktuell aktiv: {running}",
+        "description": "Gilt für den Hauptstream dieses Geräts.\n\n**Empfohlener Startwert:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -897,37 +996,13 @@
         }
       },
       "device_activations": {
-        "title": "Aktivierungen: Schlösser, Lichter, Treppenlicht",
-        "description": "Weitere Türschlösser und Lichter der Türanlage legst du hier an, je eine Aktivierung, zum Beispiel für eine zweite Tür.\n\nZusätzliche Aktivierungen: {device_activation_count}\n\n{device_activation_items}\n\nWähle, was du tun möchtest, und sende ab. Änderungen werden hier zunächst gesammelt; mit **Fertig und speichern** werden sie gespeichert und das Gerät wird aktualisiert, und nur, wenn seine Aktivierungen abweichen.",
+        "title": "Geräte und Funktionen",
+        "description": "Zu jeder Funktion siehst du den Namen und, falls gemeldet, die Busadresse. Die Liste löst keine Gerätefunktion aus.\n\n**In der Station eingerichtet**\n\n{station_records}\n\n**Am Bus erkannte Außenstellen**\n\n{observed_records}\n\n**Manuelle Funktionen in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Adresse des Treppenlichts",
-          "device_activation_stair_light_p": "Treppenlicht P",
-          "device_activation_stair_light_n": "Treppenlicht N",
-          "device_activation_flow_action": "Aktion",
-          "device_activation_flow_target": "Aktivierung"
+          "inventory_action": "Nächster Schritt"
         },
         "data_description": {
-          "device_activation_mode": "Automatisch nutzt die Aktivierungen, wie sie hier angelegt sind oder vom Gerät gemeldet werden. Manuell legt zusätzlich ein Treppenlicht aus den Werten P und N unten an.",
-          "device_activation_stair_light_p": "Nur im manuellen Modus: P-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_stair_light_n": "Nur im manuellen Modus: N-Teil der Treppenlicht-Adresse, 0 bis 99.",
-          "device_activation_flow_action": "Eine Aktivierung hinzufügen, bearbeiten oder entfernen - oder fertigstellen und speichern.",
-          "device_activation_flow_target": "Die Aktivierung, die bearbeitet oder entfernt wird."
-        }
-      },
-      "device_activation_item": {
-        "title": "Aktivierung",
-        "description": "Eine Aktivierung der Türanlage, in Home Assistant als Button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Typ",
-          "device_activation_item_address": "Adresse"
-        },
-        "data_description": {
-          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
-          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
-          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Licht oder das Treppenlicht.",
-          "device_activation_item_address": "Adresse in der Türanlage, an die die Aktivierung geht (OpenWebNet „where“), höchstens 31 Zeichen."
+          "inventory_action": "Übernimm die aktuellen Einstellungen oder wähle aus, was du bearbeiten möchtest."
         }
       },
       "dashboard": {
@@ -970,13 +1045,11 @@
       },
       "init": {
         "title": "C300X-Einstellungen",
-        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.",
+        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
         "menu_options": {
           "connection": "Verbindung zum C300X",
-          "features": "Video und Audio",
-          "visitor_snapshot": "Besucher-Snapshot",
-          "camera_quality": "Kameraqualität",
-          "device_activations": "Aktivierungen: Schlösser, Lichter, Treppenlicht",
+          "video_audio": "Video und Audio",
+          "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
           "display": "Display",
           "done": "Fertig",
@@ -984,10 +1057,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Adresse, Zugangs- und Wartungsschlüssel des C300X, Adresse von Home Assistant.",
-          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
-          "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
-          "camera_quality": "Größe, Bitrate und Bildrate des Kamerastreams; eine Änderung startet das Gerät neu.",
-          "device_activations": "Zusätzliche Schlösser und Lichter der Türanlage, die Home Assistant auslösen kann, und die Adresse des Treppenlichts.",
+          "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
+          "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
           "display": "Display-Patch, Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
@@ -996,13 +1067,11 @@
       },
       "init_c100x": {
         "title": "C100X-Einstellungen",
-        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.",
+        "description": "Wähle, was du ändern möchtest. Jeder Bereich speichert für sich, sobald du ihn absendest, und führt in das Menü zurück, aus dem er geöffnet wurde; die anderen Bereiche behalten ihre Einstellungen. Um einen Bereich ohne Änderung zu verlassen, sende ihn unverändert ab.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
         "menu_options": {
           "connection": "Verbindung zum C100X",
-          "features": "Video und Audio",
-          "visitor_snapshot": "Besucher-Snapshot",
-          "camera_quality": "Kameraqualität",
-          "device_activations": "Aktivierungen: Schlösser, Lichter, Treppenlicht",
+          "video_audio": "Video und Audio",
+          "device_activations": "Geräte und Funktionen",
           "speech": "Sprachausgabe",
           "display": "Display",
           "done": "Fertig",
@@ -1010,10 +1079,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Adresse, Zugangs- und Wartungsschlüssel des C100X, Adresse von Home Assistant.",
-          "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
-          "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
-          "camera_quality": "Größe, Bitrate und Bildrate des Kamerastreams; eine Änderung startet das Gerät neu.",
-          "device_activations": "Zusätzliche Schlösser und Lichter der Türanlage, die Home Assistant auslösen kann, und die Adresse des Treppenlichts.",
+          "video_audio": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C100X.",
+          "device_activations": "Geräte mit Funktion und Busadresse ansehen, eigene Funktionen und die Treppenlicht-Adresse einstellen.",
           "speech": "Sprachausgabe-Engine und Sprache für gesprochene Meldungen.",
           "display": "Seiten, Kacheln und Alarmo.",
           "done": "Einstellungen schließen. Alles Abgesendete ist bereits gespeichert.",
@@ -1292,6 +1359,50 @@
             }
           }
         }
+      },
+      "manual_functions": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Hier kannst du nur eigene Funktionen hinzufügen, bearbeiten oder entfernen. Die Einträge der Station bleiben unverändert.",
+        "data": {
+          "device_activation_flow_action": "Aktion",
+          "device_activation_flow_target": "Funktion"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Wähle eine Aktion für deine manuellen Funktionen.",
+          "device_activation_flow_target": "Wähle die manuelle Funktion zum Bearbeiten oder Entfernen."
+        }
+      },
+      "manual_function": {
+        "title": "Manuelle Funktionen bearbeiten",
+        "description": "Richte einen Home-Assistant-Button für eine bekannte Funktion deiner Türanlage ein.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Typ",
+          "device_activation_item_address": "Adresse"
+        },
+        "data_description": {
+          "device_activation_item_id": "Buchstaben, Ziffern, _ und -, höchstens 32 Zeichen. Jede ID gibt es nur einmal.",
+          "device_activation_item_name": "Name des Buttons in Home Assistant, höchstens 63 Zeichen.",
+          "device_activation_item_type": "Was die Adresse auslöst: ein Türschloss, ein Aktor wie ein Toröffner oder das Treppenlicht.",
+          "device_activation_item_address": "Busadresse aus den Installationsunterlagen. Nur Ziffern und #, höchstens 31 Zeichen."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Treppenlicht-Adresse",
+        "description": "Verwende die Adresse der Station oder trage die beiden Adressteile aus den Installationsunterlagen ein.",
+        "data": {
+          "device_activation_mode": "Treppenlicht-Adresse",
+          "device_activation_stair_light_p": "Erster Adressteil (P)",
+          "device_activation_stair_light_n": "Zweiter Adressteil (N)",
+          "stair_light_on_time": "Treppenlicht-Einschaltdauer"
+        },
+        "data_description": {
+          "device_activation_mode": "Wähle „Manuell“ und dann „Weiter“, um die beiden Adressteile (0–99) einzugeben. Die Einstellung gilt nur für das Treppenlicht.",
+          "stair_light_on_time": "Geschätzte Einschaltdauer nach jeder Betätigung. 0 deaktiviert die Anzeige. Die tatsächliche Einschaltdauer bleibt unverändert.",
+          "device_activation_stair_light_p": "P-Wert aus den Installationsunterlagen (0–99).",
+          "device_activation_stair_light_n": "N-Wert aus den Installationsunterlagen (0–99)."
+        }
       }
     },
     "error": {
@@ -1305,6 +1416,7 @@
       "invalid_audio_level": "Wähle einen Pegel aus der Liste und einen Feinabgleich zwischen -10 dB und +10 dB.",
       "invalid_device_activations": "Prüfe Aktivierungs-ID, Name, Typ und Adresse. IDs müssen eindeutig sein; der manuelle Treppenlichtmodus reserviert bereits stair_light.",
       "invalid_stair_light_part": "Gib einen numerischen P/N-Wert von 0 bis 99 ein.",
+      "invalid_stair_light_on_time": "Gib ganze Sekunden von 0 bis 3600 ein.",
       "invalid_dashboard_entities": "Eine Entität kann auf dem Display nicht angezeigt werden.",
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
@@ -1319,10 +1431,18 @@
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
       "cannot_connect": "Der {model} konnte nicht geprüft werden. Prüfe Adresse und Verbindung und versuche es erneut.",
-      "camera_quality_failed": "Die {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
-      "camera_quality_unsupported": "Diese {model} bietet die Einstellung der Kameraqualität nicht an.",
+      "camera_quality_failed": "Der {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
+      "camera_quality_unsupported": "Dieser {model} bietet die Einstellung der Kameraqualität nicht an.",
       "camera_quality_out_of_range": "Außerhalb dessen, was das Gerät für diesen Stream annimmt; nur der auf dem Gerät gespeicherte Wert darf so bleiben.",
-      "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Es nutzt die neuen Werte nach seinem nächsten Neustart.",
+      "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Starte die Station neu, um die neuen Werte zu übernehmen (etwa 1 Minute).",
+      "audio_codec_failed": "Der {model} hat den Audio-Codec nicht umgestellt. Prüfe die Verbindung und versuche es erneut.",
+      "audio_codec_busy": "Der {model} führt gerade eine andere Wartungsaufgabe aus, zum Beispiel ein Update oder einen Neustart. Es wurde nichts geändert; versuche es erneut, wenn sie abgeschlossen ist.",
+      "audio_codec_blocked": "Der {model} lässt diese Umstellung des Audio-Codecs für das erkannte Gerätemodell nicht zu. Es wurde nichts geändert.",
+      "audio_codec_write_failed": "Der {model} konnte seine Audio-Codec-Dateien nicht schreiben. Er wurde nicht neu gestartet und behält den aktiven Codec; öffne diese Einstellung erneut, um zu sehen, welchen Codec die Dateien enthalten.",
+      "maintenance_key_rejected": "Der {model} hat den gespeicherten Wartungsschlüssel abgelehnt. Gib den aktuellen Schlüssel in diesen Optionen unter Verbindung zum {model} ein oder in der erneuten Anmeldung, die Home Assistant unter Einstellungen > Geräte & Dienste anzeigt.",
+      "access_key_rejected": "Der {model} hat den gespeicherten Zugriffsschlüssel abgelehnt. Gib den aktuellen Schlüssel in diesen Optionen unter Verbindung zum {model} ein.",
+      "audio_codec_unsupported": "Dieser {model} bietet die Einstellung des Audio-Codecs nicht an.",
+      "audio_codec_restart_pending": "Gespeichert, aber die Station wurde nicht neu gestartet. Starte die Station neu, um den neuen Audio-Codec zu verwenden (etwa 1 Minute).",
       "tts_engine_missing": "Diese Sprachausgabe-Entität gibt es nicht.",
       "tts_language_unsupported": "Diese Sprache kann die Engine nicht sprechen."
     }
@@ -1331,6 +1451,9 @@
     "binary_sensor": {
       "home_call_active": {
         "name": "Zuhause-Anruf aktiv"
+      },
+      "door_contact": {
+        "name": "Türkontakt"
       }
     },
     "button": {
@@ -1339,9 +1462,6 @@
       },
       "delete_latest_text_memo": {
         "name": "Text löschen"
-      },
-      "door_unlock": {
-        "name": "Tür öffnen"
       },
       "activate_display_pages": {
         "name": "Displayseiten aktivieren"
@@ -1369,14 +1489,42 @@
       },
       "delete_latest_voice_memo": {
         "name": "Audio löschen"
+      },
+      "door": {
+        "name": "Tür öffnen"
+      },
+      "activation_lock": {
+        "name": "Türschloss {address}"
+      },
+      "activation_actuator": {
+        "name": "Aktor {address}"
+      },
+      "activation_stair_light": {
+        "name": "Treppenlicht {address}"
+      },
+      "assist_listen": {
+        "name": "Mit Assist sprechen"
       }
     },
     "camera": {
       "doorbell_camera": {
         "name": "Türklingel-Kamera"
+      },
+      "unit_camera": {
+        "name": "Kamera"
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Etagenklingel",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Klingeln"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Klingelereignis",
         "state_attributes": {
@@ -1387,34 +1535,33 @@
           }
         }
       },
-      "agent_event": {
-        "name": "Geräteereignis",
+      "ring": {
+        "name": "Klingeln an der Station",
         "state_attributes": {
           "event_type": {
             "state": {
-              "agent_restarted": "Device-Agent neu gestartet",
-              "answering_machine_messages_changed": "Video-Nachrichten aktualisiert",
-              "call_ended": "Anruf beendet",
-              "call_started": "Anruf gestartet",
-              "door_unlock_ended": "Türöffner beendet",
-              "door_unlock_started": "Türöffner gestartet",
-              "doorbell_media_closed": "Türkamera-Stream beendet",
-              "doorbell_pressed": "Türklingel gedrückt",
-              "doorbell_view_requested": "Türkamera-Ansicht gestartet",
-              "home_call_answered": "Zuhause-Anruf angenommen",
-              "home_call_ended": "Zuhause-Anruf beendet",
-              "home_call_started": "Zuhause-Anruf gestartet",
-              "memos_changed": "Memos aktualisiert",
-              "display_touch_tone_changed": "Tastenton geändert",
-              "ringer_muted": "Klingelton stummgeschaltet",
-              "ringer_unmuted": "Klingelton aktiviert",
-              "ringer_volume_changed": "Klingel-Lautstärke geändert",
-              "smartphone_forwarding_changed": "Smartphone-Weiterleitung geändert",
-              "stair_light_activated": "Treppenlicht aktiviert",
-              "stair_light_released": "Treppenlicht freigegeben",
-              "system_metrics_changed": "Systemwerte aktualisiert",
-              "agent_diagnostics_changed": "Agent-Schreibdiagnose aktualisiert",
-              "activation_executed": "Geräteaktion ausgeführt"
+              "ring": "Klingeln"
+            }
+          }
+        }
+      },
+      "door": {
+        "name": "Tür",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Geöffnet"
+            }
+          }
+        }
+      },
+      "stair_light": {
+        "name": "Treppenlicht",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "activated": "Eingeschaltet",
+              "deactivated": "Ausgeschaltet"
             }
           }
         }
@@ -1454,18 +1601,18 @@
           "blocked": "Blockiert"
         }
       },
-      "audio_codec": {
-        "name": "Audio-Codec",
+      "pipeline": {
+        "name": "Assistent",
         "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
+          "preferred": "Bevorzugt"
         }
       },
-      "camera_resolution": {
-        "name": "Kamera-Auflösung",
+      "vad_sensitivity": {
+        "name": "Erkennung des Sprechendes",
         "state": {
-          "high": "Hoch",
-          "low": "Niedrig"
+          "default": "Standard",
+          "aggressive": "Aggressiv",
+          "relaxed": "Entspannt"
         }
       }
     },
@@ -1475,6 +1622,9 @@
       }
     },
     "sensor": {
+      "bus_address": {
+        "name": "Busadresse"
+      },
       "agent_status": {
         "name": "Device-Agent-Status",
         "state": {
@@ -1528,6 +1678,12 @@
       "device_temperature": {
         "name": "Gerätetemperatur"
       },
+      "wifi_signal": {
+        "name": "WLAN-Signal"
+      },
+      "wifi_link_rate": {
+        "name": "WLAN-Verbindungsrate"
+      },
       "voicemail_messages": {
         "name": "Video-Nachrichten"
       },
@@ -1537,12 +1693,27 @@
       "voice_memos": {
         "name": "Sprach-Memos"
       },
-      "doorbell_state": {
-        "name": "Klingelstatus",
+      "call": {
+        "name": "Anruf",
         "state": {
-          "idle": "Bereit",
+          "idle": "Ruhe",
           "ringing": "Klingelt",
-          "view_requested": "Türkamera aktiv"
+          "answered": "Angenommen",
+          "viewing": "Ansicht"
+        }
+      },
+      "station_call_state": {
+        "name": "Rufzustand der Station",
+        "state": {
+          "idle": "Ruhe",
+          "setup": "Aufbau",
+          "ringing": "Klingelt",
+          "viewing": "Ansicht",
+          "waiting": "Wartet",
+          "conversation": "Gespräch",
+          "answering_machine": "Anrufbeantworter",
+          "greeting": "Ansage",
+          "recording": "Aufnahme"
         }
       }
     },
@@ -1552,6 +1723,12 @@
       },
       "touch_tone": {
         "name": "Tastenton"
+      },
+      "wifi_power_save": {
+        "name": "WLAN-Energiesparen"
+      },
+      "assist_listening_tone": {
+        "name": "Zuhörton"
       },
       "ringer_mute": {
         "name": "Klingel stummschalten"
@@ -1615,6 +1792,31 @@
             }
           }
         }
+      },
+      "save_images": {
+        "name": "Bilder speichern"
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist-Satellit",
+        "state_attributes": {
+          "last_result": {
+            "name": "Letzte Aufnahme",
+            "state": {
+              "completed": "Volle Zeit zugehört",
+              "closed": "Von Home Assistant beendet",
+              "stopped": "Gestoppt",
+              "yielded": "Von der Station unterbrochen",
+              "device_busy": "Ton der Station in Benutzung",
+              "sound_path_failed": "Mikrofon konnte nicht eingeschaltet werden",
+              "capture_failed": "Aufnahme fehlgeschlagen",
+              "timeout": "Nicht rechtzeitig beendet",
+              "failed": "Unerwartet beendet",
+              "unknown": "Unbekannt"
+            }
+          }
+        }
       }
     }
   },
@@ -1630,6 +1832,12 @@
     },
     "ssh_managed_externally": {
       "message": "SSH auf der Station wird von einem anderen Werkzeug betrieben ({manager}). Schalte es mit diesem Werkzeug ein oder aus."
+    },
+    "foreign_active_route": {
+      "message": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent auf dem {model} installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
+    },
+    "unsupported_active_route": {
+      "message": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
     },
     "gui_function_patch_required": {
       "message": "Diese Aktion benötigt den {model}-Display-Patch. Aktiviere und wende den Display-Patch zuerst in den Integrationsoptionen an."
@@ -1668,7 +1876,16 @@
       "message": "Die Liveaufnahme benötigt freie Medien. Schließe andere Kamerastreams oder Anrufe und versuche es erneut."
     },
     "entry_id_required": {
-      "message": "Eine Entry-ID ist erforderlich, wenn mehrere Einträge von BTicino C300X/C100X existieren."
+      "message": "Es gibt mehrere Stationen von BTicino C300X/C100X: wähle eine Station oder Außenstelle als Ziel."
+    },
+    "target_ambiguous": {
+      "message": "Wähle nur ein Ziel: eine Station von BTicino C300X/C100X oder eine ihrer Außenstellen (Gerät oder Entität)."
+    },
+    "invalid_call_door": {
+      "message": "Wähle die Türöffner-Taste der rufenden Außenstelle."
+    },
+    "target_unsupported": {
+      "message": "Wähle als Ziel eine Station oder Außenstelle von BTicino C300X/C100X (Gerät oder Entität); Bereiche, Etagen, Labels und „all“ werden nicht unterstützt."
     },
     "invalid_action_id": {
       "message": "Die Action-ID ist ungültig."
@@ -1689,13 +1906,13 @@
       "message": "Das Schreiben eines Text-Memos wird vom installierten {model}-Device-Agent nicht unterstützt."
     },
     "text_memo_write_not_supported_c100x": {
-      "message": "Die {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
+      "message": "Der {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
     },
     "unknown_action": {
       "message": "Die Action-ID {action_id} ist nicht konfiguriert."
     },
     "unknown_entry": {
-      "message": "Der ausgewählte Eintrag von BTicino C300X/C100X existiert nicht."
+      "message": "Das Ziel ist keine Station oder Außenstelle von BTicino C300X/C100X oder existiert nicht mehr."
     },
     "entry_not_loaded": {
       "message": "Der Eintrag von BTicino C300X/C100X ist nicht geladen. Aktiviere ihn oder warte, bis er gestartet ist."
@@ -1714,6 +1931,72 @@
     },
     "alarm_command_rejected": {
       "message": "Der Alarmbefehl wurde abgelehnt. Prüfe den Alarmzustand und die zugehörige Integration für weitere Informationen."
+    },
+    "call_unit_pending": {
+      "message": "Die Station hat die klingelnde Außenstelle noch nicht genannt. An die Station wurde nichts gesendet; versuche es gleich noch einmal."
+    },
+    "call_not_current": {
+      "message": "Dieser Anruf ist vorbei oder nicht der aktuelle Anruf. An die Station wurde nichts gesendet."
+    },
+    "ring_capture_unit_unproven": {
+      "message": "Home Assistant kann nicht belegen, welche Außenstation das Display der Station während der Aufnahme dieses Klingelns zeigte (das Display wechselte, oder die Aufzeichnung dessen, was es zeigte, ist unvollständig), daher kann die Aufnahme keine Tür öffnen. An die Station wurde nichts gesendet."
+    },
+    "ring_capture_other_unit": {
+      "message": "Diese Aufnahme ist ein Klingeln an einer anderen Außenstation, daher kann sie die Tür dieser Außenstation nicht öffnen. An die Station wurde nichts gesendet."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "Home Assistant kann nicht sagen, an welcher Außenstation für diese Aufnahme geklingelt wurde (sie ist kein Klingeln, die Station hat keine Außenstation benannt, oder das erste Ereignis dieses Klingelns, das Home Assistant erhielt, war nicht sein erster Tastendruck), daher kann sie keine Tür öffnen. An die Station wurde nichts gesendet."
+    },
+    "ring_call_not_active": {
+      "message": "Home Assistant ist mit diesem klingelnden Anruf nicht verbunden und kann ihn daher weder annehmen noch auflegen; die Station klingelt weiter. An die Station wurde nichts gesendet."
+    },
+    "unknown_unit": {
+      "message": "Die Station hat keine solche Außenstelle."
+    },
+    "unit_video_unsupported": {
+      "message": "Die Station kann von dieser Außenstelle kein Video auf Anfrage zeigen."
+    },
+    "view_unit_retry_wait": {
+      "message": "Die Außenstelle hat auf die Bildanfrage der Station nicht geantwortet. Die Station wird etwa eine Minute lang nicht erneut gefragt; versuche es danach noch einmal."
+    },
+    "wifi_power_save_failed": {
+      "message": "Der {model} hat die Änderung der Einstellung für WLAN-Energiesparen nicht bestätigt. Prüfe die Verbindung und versuche es erneut."
+    },
+    "wifi_power_save_pending": {
+      "message": "Der {model} hat die Einstellung für WLAN-Energiesparen gespeichert, konnte sie aber noch nicht anwenden, weil sein WLAN-Prozess nicht gestartet ist. Er wendet sie an, sobald der Prozess läuft."
+    },
+    "assist_busy": {
+      "message": "Die Station hört noch zu oder antwortet gerade. Versuche es erneut, wenn sie fertig ist."
+    },
+    "assist_mic_busy": {
+      "message": "Das Mikrofon der Station ist noch in Benutzung oder wird gerade abgeschaltet. Versuche es in ein paar Sekunden erneut."
+    },
+    "assist_mic_failed": {
+      "message": "Die Station konnte ihr Mikrofon nicht einschalten."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "Der Assist-Satellit der Station ist deaktiviert oder nicht geladen."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "Die Station hat keine Aktivierungswörter: Sie hört nach einem Druck auf „Mit Assist sprechen“ oder auf Anforderung von Home Assistant zu."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "Die Station spielt gerade einen Ton ab. Versuche es erneut, wenn er vorbei ist."
+    },
+    "assist_mic_ring_busy": {
+      "message": "Die Station hat vor weniger als einer Minute geklingelt. Versuche es gleich noch einmal."
+    },
+    "assist_mic_media_busy": {
+      "message": "Auf der Station läuft eine Kameraansicht oder ein Anruf. Versuche es erneut, wenn sie beendet sind."
+    },
+    "assist_mic_device_busy": {
+      "message": "Die Station nutzt Mikrofon oder Lautsprecher gerade selbst. Versuche es erneut, wenn sie fertig ist."
+    },
+    "assist_mic_yielded": {
+      "message": "Die Station hat ihr Mikrofon zurückgenommen, bevor sie zuhören konnte. Versuche es erneut."
+    },
+    "assist_mic_unsupported": {
+      "message": "Der Agent dieser Station kann das Mikrofon nicht aufnehmen."
     }
   },
   "issues": {
@@ -1759,10 +2042,11 @@
           "ssh_login_refused": "Der {model} hat die SSH-Anmeldung abgelehnt. Gib den SSH-User und das Passwort des Geräts ein.",
           "invalid_ssh_key": "Der private Schlüssel konnte nicht gelesen werden. Füge den ganzen Schlüssel mit seinen BEGIN- und END-Zeilen ein und, falls er eine hat, seine Passphrase.",
           "ssh_user_not_root": "Dieser SSH-User hat keine Root-Rechte. Melde dich als root oder root2 an, nicht als bticino2.",
-          "ssh_unreachable": "Der {model} antwortet nicht per SSH (Port 22). SSH ist auf der Station aus oder blockiert; prüfe die Adresse und ob das Root-Tool SSH eingeschaltet hat.",
-          "ssh_password_login_disabled": "Der {model} nimmt keine Passwort-Anmeldung an, nur SSH-Schlüssel. Füge den privaten Schlüssel ein, den das Root-Tool eingerichtet hat, oder baue das Image mit Passwort-Anmeldung.",
+          "ssh_unreachable": "Der {model} antwortet nicht per SSH (Port 22). Die Integration braucht SSH-Root-Zugang zur Station: Prüfe die Adresse und ob SSH auf der Station eingeschaltet und von Home Assistant aus erreichbar ist.",
+          "ssh_password_login_disabled": "Der {model} nimmt keine Passwort-Anmeldung an, nur SSH-Schlüssel. Füge den privaten Schlüssel der Root-Anmeldung der Station ein oder schalte auf der Station die Passwort-Anmeldung für root ein.",
           "firewall_hook_changed": "Das Firewall-Startscript des {model} (/etc/network/if-pre-up.d/iptables) wurde nach dem Eintrag der Agent-Ports von etwas anderem geändert; das gesicherte Original passt nicht mehr dazu. Das Script blieb unverändert. Stelle es wieder her oder entferne den Block des Agents daraus und versuche es erneut.",
           "not_a_bticino_station": "Das Gerät unter dieser Adresse ist keine BTicino-Station. Es wurde nichts darauf geschrieben. Prüfe die Adresse.",
+          "c3x2_not_supported": "Diese Station ist eine Classe 300X2. Sie wird erkannt, aber noch nicht unterstützt. Es wurde nichts darauf installiert oder geschrieben.",
           "wrong_device": "Diese Adresse führt jetzt zu einer anderen Station. An ihr wurde nichts geändert."
         },
         "abort": {
@@ -1777,6 +2061,10 @@
     "device_agent_self_test_failed": {
       "title": "{model} Device-Agent-Self-Test meldet ein Problem",
       "description": "{entry_title} erreicht den {model} Device-Agent, aber der read-only Self-Test meldet eine fehlgeschlagene Setup-Prüfung. Fehlgeschlagene Checks: {failed_checks}. Gründe: {reasons}. Was zu tun ist: {actions}. Es wurde keine automatische Reparatur ausgeführt. IPv6-Firewall ist optional, ausser diese HA-Instanz erreicht das Gerät über IPv6."
+    },
+    "firewall_blocked_before_block": {
+      "title": "{model}-Firewall-Regel blockiert die Medien-Ports",
+      "description": "{entry_title}: Das Firewall-Startskript der {model} enthält vor den Regeln der Integration eine eigene Regel, die eingehenden Verkehr blockiert. Die Ports für Video, API und Gegensprechen bleiben deshalb geschlossen. Den Schalter „Firewall“ einzuschalten oder anzuwenden ändert daran nichts: Er fügt die Regeln der Integration nur nach dieser Regel ein. Entferne die Regel aus dem Firewall-Startskript der Station oder schränke sie so ein, dass sie diese Ports nicht mehr blockiert, und aktualisiere dann den Self-Test."
     },
     "device_agent_ui_event_watchdog": {
       "title": "{model} Display-Ereignis-Watcher wurde geschützt",
@@ -1807,12 +2095,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "C300X-Displayseiten müssen nach dem Update noch angewendet werden",
+      "title": "C300X-Displayseiten müssen noch angewendet werden",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "C300X-Displayseiten erneut anwenden",
-            "description": "{entry_title}: Das Agent-Update oder die Installation ist abgeschlossen, aber die anschließenden Display-Schritte waren auf dem Display der Station nicht erfolgreich. Die Displayseiten des neuen Agents sind noch nicht bestätigt; die Station zeigt möglicherweise noch die Seiten des früheren Agents oder das Original-Display.\n\nHome Assistant führt die Display-Schritte aus, die das Update offen gelassen hat: den Core-Media-Hook, die Displayseiten, wenn der Display-Patch eingeschaltet ist, und einen Neustart des Displays der Station. Das Display wird währenddessen dunkel und startet neu; das kann einige Minuten dauern."
+            "description": "{entry_title}: Der Agent wurde aktualisiert oder installiert, und die anschließenden Display-Schritte auf dem Display der Station stehen noch aus. Die Displayseiten dieses Agents sind noch nicht angewendet; die Station zeigt möglicherweise noch die Seiten des früheren Agents oder das Original-Display.\n\nHome Assistant führt diese Display-Schritte jetzt aus: den Core-Media-Hook, die Displayseiten, wenn der Display-Patch eingeschaltet ist, und einen Neustart des Displays der Station. Das Display wird währenddessen dunkel und startet neu; das kann einige Minuten dauern."
           }
         },
         "error": {
@@ -1828,7 +2116,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "{model}-Displayschreibvorgang nicht abgeschlossen",
-      "description": "Ein Schreibvorgang des Display-Patches auf {entry_title} wurde unterbrochen (Stromausfall, Absturz oder erzwungener Stopp), und der Geräte-Agent konnte ihn nicht selbst abschließen. Die Displaydateien bleiben, wie sie sind; nichts geht verloren: Die Dateien von vor diesem Schreibvorgang liegen auf dem Gerät in einem versteckten Ordner `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nVorgehen: Prüfe das {model}-Display. Funktioniert es, wende den Display-Patch in der Integration erneut an (aus- und wieder einschalten); dabei werden alle Displaydateien aus den Originalsicherungen neu erstellt. Bleibt die Warnung, starte das {model} neu, damit der Agent es beim Start erneut versucht. Ein Rest von Agent 2.9.0 oder älter wird nie automatisch zurückgespielt: Sobald das Display funktioniert, entferne diesen Ordner per SSH (siehe Troubleshooting, Display problems, in der Dokumentation)."
+      "description": "Ein Schreibvorgang des Display-Patches auf {entry_title} wurde unterbrochen (Stromausfall, Absturz oder erzwungener Stopp), und der Geräte-Agent konnte ihn nicht selbst abschließen. Die Displaydateien bleiben, wie sie sind; nichts geht verloren: Die Dateien von vor diesem Schreibvorgang liegen auf dem Gerät in einem versteckten Ordner `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nVorgehen: Prüfe das {model}-Display. Funktioniert es, wende den Display-Patch in der Integration erneut an (aus- und wieder einschalten); dabei werden alle Displaydateien aus den Originalsicherungen neu erstellt. Bleibt die Warnung, starte den {model} neu, damit der Agent es beim Start erneut versucht. Bleibt sie danach immer noch, kann der Agent diesen Ordner nicht sicher zurückspielen und lässt ihn unverändert: Sobald das Display funktioniert, entferne diesen Ordner per SSH (siehe Troubleshooting, Display problems, in der Dokumentation)."
     },
     "device_user_required": {
       "title": "{model} Media-User-Setup erforderlich",
@@ -1841,12 +2129,26 @@
         },
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
-          "device_not_registered": "Die {model} wurde noch nicht in der BTicino-App Door Entry angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
+          "device_not_registered": "Der {model} wurde noch nicht in der App des Herstellers angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App des Herstellers an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben.",
+          "foreign_active_route": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent auf dem {model} installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein.",
+          "unsupported_active_route": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
+      "description": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Home Assistant ändert sie nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein."
+    },
+    "foreign_active_route_c100x": {
+      "title": "{model}-Anruf-Routing wurde von einem anderen Werkzeug ersetzt",
+      "description": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Home Assistant ändert sie nicht. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück. Das Flashen entfernt auch den Device-Agent; für seine Installation ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle **Nativen Agent auf dem {model} installieren**. Der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein. Wenn du die Home-Assistant-Displayseiten genutzt hast, drücke nach der Installation **Displayseiten aktivieren** auf der Geräteseite; sie kommen mit einem Neustart des {model} zurück."
+    },
+    "unsupported_active_route": {
+      "title": "{model}-Anruf-Routing kann nicht gelesen werden",
+      "description": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Home Assistant ändert nichts auf der Station. Deshalb kann der Home-Assistant-Media-User nicht eingerichtet werden, und Home Assistant kann das Anruf-Routing nicht mehr verwalten oder prüfen, ob Klingelrufe bei ihm ankommen. Dieses Problem verschwindet von selbst, sobald der Agent wieder ein Original-Anruf-Routing liest. Bleibt es bestehen, melde es mit der Agent-Diagnose."
     },
     "media_setup_repair_required": {
       "title": "{model} Medien-Setup: Prüfung fehlgeschlagen ({failed_checks})",
@@ -1858,7 +2160,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "Die Medien-Setup-Reparatur ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut."
+          "media_setup_repair_failed": "Die Medien-Setup-Reparatur ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
+          "foreign_active_route": "Ein anderes Werkzeug, zum Beispiel BTicino Companion, hat die Anruf-Routing-Datei der Station ersetzt. Es wurde nichts geschrieben. Nur ein erneutes Flashen der Firmware der Station bringt das Original-Anruf-Routing zurück; für die Installation des Agents ist danach wieder SSH-Root-Zugriff auf die Station nötig. Füge danach die Integration mit der Adresse der Station erneut hinzu und wähle Nativen Agent auf dem {model} installieren; der vorhandene Eintrag übernimmt den neuen Agent, und Home Assistant richtet dann den Media-User ein.",
+          "unsupported_active_route": "Der Device-Agent kann das Anruf-Routing der Station nicht lesen oder findet ein Anruf-Routing, das er nicht kennt. Es wurde nichts geschrieben. Bleibt das bestehen, melde es mit der Agent-Diagnose."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
@@ -1877,13 +2181,17 @@
       "title": "{model} Media-Watchdog hat eine Hochlast-Session gestoppt",
       "description": "{entry_title} meldete für mindestens {duration_seconds} Sekunden dauerhaft hohe Geräte-CPU-Last ({cpu_percent}%). Home Assistant hat seine aktiven {model}-Media-Sessions geschlossen, damit das Gerät nicht weiter unter Last gehalten wird. Grund: {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "Außenstelle an Adresse {address} antwortet der Stationskamera nicht",
+      "description": "Die Stationskamera von {entry_title} bekam kein Bild ({time}): Der {model} hat die Außenstelle an Busadresse {address} nach ihrem Bild gefragt, und die Außenstelle hat nicht geantwortet. Entweder hat keine Außenstelle diese Adresse, oder die Außenstelle war nicht erreichbar oder mit einem anderen Ruf belegt. Prüfe die Adresse der Außenstelle in der Konfiguration der Station und ob die Außenstelle Strom hat und am Bus angeschlossen ist. Diese Meldung verschwindet, sobald die Stationskamera wieder ein Bild zeigt."
+    },
     "frontend_card_setup_hint": {
       "title": "{model} Lovelace-Card hinzufügen",
       "fix_flow": {
         "step": {
           "init": {
             "title": "{model} Lovelace-Card einrichten",
-            "description": "Dieses Update erfordert eine Aktualisierung der generierten {model}-Lovelace-Cards. Führe diesen Repair einmal aus, um die {model}-Dashboard-View unter {dashboard_path} zu aktualisieren und alte generierte Split-Card-Layouts zu ersetzen. Ignoriere ihn nur, wenn du alle {model}-Cards bereits manuell aktualisiert hast.",
+            "description": "Klingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden. Erkennt die Station später einen weiteren Eingang, bietet Home Assistant diese Reparatur erneut an. Karten werden nicht automatisch hinzugefügt.\n\nWähle ein Dashboard und eine Ansicht für die {model}-Stationskarte (Vorschlag: {dashboard_path}). Du kannst für jeden weiteren Eingang eine eigene Karte hinzufügen. Das Dashboard ändert sich erst nach deiner Bestätigung.",
             "menu_options": {
               "confirm": "Card erstellen oder aktualisieren",
               "ignore": "Diesen Hinweis ignorieren"
@@ -1891,10 +2199,11 @@
           },
           "confirm": {
             "title": "{model} Lovelace-Card erstellen oder aktualisieren",
-            "description": "Home Assistant fügt einem Lovelace-Dashboard im Storage-Modus eine {model}-View hinzu oder aktualisiert sie. Die View enthält die zusammengeführte Doorstation/Home-Call-Card für {entry_title}. Alte generierte Split-Card-Layouts im ausgewählten Dashboard werden ersetzt.",
+            "description": "Weitere Eingänge: {additional_units}. Kameras mit Livebild: {named_cameras}. Weitere Geräte: {equipment_count}. {target_names}\n\nWähle ein Dashboard im Speichermodus für die {model}-Stationskarte von {entry_title}. Zusätzliche Karten sind standardmäßig ausgewählt. Kameras und Gegensprechstellen ohne Livequelle zeigen Gerätedetails statt eines Videoplayers.\n\nKlingle einmal an jedem Eingang, bevor du die Dashboard-Karten anlegst. Außenstationen, die in der Station nicht hinterlegt sind, können in Home Assistant erst nach dem ersten Klingeln erscheinen. Prüfe in der Geräteliste der Integration, ob alle Eingänge angezeigt werden.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "View-Pfad"
+              "view_path": "View-Pfad",
+              "include_unit_cards": "Karten für weitere Eingänge, Kameras und Geräte hinzufügen"
             }
           }
         },
@@ -1915,7 +2224,7 @@
         "step": {
           "configure": {
             "title": "Lokale Callback-URL konfigurieren",
-            "description": "Eine vom {model} erreichbare Basis-URL von Home Assistant eingeben. HTTP lässt TLS deaktiviert. HTTPS aktiviert TLS ausdrücklich und benötigt einen aktualisierten Agenten sowie ein vertrauenswürdiges, zum Hostnamen passendes Zertifikat. Beim Wechsel HTTP/HTTPS startet nur der Agent neu, sobald keine Medien aktiv sind. HTTPS erzeugt zusätzliche Gerätelast. Bei Zustellungsfehlern DNS und Gerätezeit prüfen.\n\nVorgeschlagener Wert: {suggested_callback_base_url}",
+            "description": "Eine vom {model} erreichbare Basis-URL von Home Assistant eingeben. HTTP lässt TLS deaktiviert. HTTPS aktiviert TLS und benötigt einen aktualisierten Agenten sowie ein vertrauenswürdiges, zum Hostnamen passendes Zertifikat. Beim Wechsel HTTP/HTTPS startet nur der Agent neu, sobald keine Medien aktiv sind. HTTPS erzeugt zusätzliche Gerätelast. Bei Zustellungsfehlern DNS und Gerätezeit prüfen.\n\nVorgeschlagener Wert: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback-Basis-URL (HTTP oder HTTPS)"
             }
@@ -1928,6 +2237,26 @@
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Entweder unter Konfigurieren > Verbindung zum {model} eine lokale http-Adresse von Home Assistant, zum Beispiel {http_example}, als Adresse von Home Assistant für den {model} eintragen, oder Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle geben, das für den Hostnamen dieser Adresse gilt. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Home Assistant antwortet nur über https: Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle für einen Hostnamen geben, den der {model} auflösen kann, und diesen Hostnamen, keine IP-Adresse, unter Konfigurieren > Verbindung zum {model} als Adresse von Home Assistant für den {model} oder als interne URL von Home Assistant verwenden. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
+    "callback_address_unavailable": {
+      "title": "{model} hat keine lokale https-Adresse für Home Assistant",
+      "description": "Home Assistant antwortet nur über https, und für den {model} von {entry_title} ist keine lokale Adresse mit gültigem Zertifikat bekannt; Klingeln und andere Ereignisse erreichen Home Assistant deshalb nicht. Eine https-Adresse mit IP-Adresse besteht die Zertifikatsprüfung nicht, und die externe oder die Home Assistant Cloud-Adresse wird nie verwendet. Entweder unter Konfigurieren > Verbindung zum {model} die Adresse von Home Assistant mit einem Hostnamen, für den sein Zertifikat gilt, zum Beispiel {https_example}, als Adresse von Home Assistant für den {model} eintragen, oder die interne URL von Home Assistant (Einstellungen > System > Netzwerk) auf einen solchen Hostnamen setzen. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19), ein öffentlicher Name ist also die sichere Wahl; er führt dann zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Auch eine interne URL mit demselben Hostnamen wie die externe URL (zum Beispiel ein DuckDNS-Name oder Split-DNS) wird nicht automatisch verwendet; soll der {model} sie nutzen, sie von Hand als Adresse von Home Assistant für den {model} eintragen: Eine dort eingetragene Adresse wird genau so verwendet. Sobald eine nutzbare Adresse vorhanden ist, verschwindet diese Meldung bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration."
+    },
+    "callback_https_unreachable": {
+      "title": "{model} erreicht Home Assistant nicht über https",
+      "description": "Der {model} von {entry_title} konnte nicht an die https-Adresse zustellen, über die er Home Assistant erreicht (Name nicht gefunden, keine Verbindung oder keine Antwort); Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19): Ein Name, den nur Ihr Netzwerk kennt, funktioniert dann nicht, und ein öffentlicher Name führt zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Antwortet Home Assistant in Ihrem Netzwerk auch über http, unter Konfigurieren > Verbindung zum {model} seine lokale http-Adresse, zum Beispiel {http_example}, als Adresse von Home Assistant für den {model} eintragen. Sonst einen öffentlichen Hostnamen mit gültigem Zertifikat verwenden, über den der {model} Home Assistant erreicht. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
+    "outdoor_units_breaking_change": {
+      "title": "Klingelereignis und Türöffner jetzt bei der Außenstelle",
+      "description": "Klingelereignis und Türöffner von {entry_title} findest du bei der Standard-Außenstelle. Die Türklingel-Kamera findest du bei der Station. Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.\n\n1. Öffne jede Automatisierung aus einem Klingel-Blueprint (Doorbell notification, Ring Call Android oder iOS phone alert, Ring capture, Ring capture and Wyoming transcription) und wähle die neue Eingabe Doorbell aus. Bis dahin laufen diese Automatisierungen nicht.\n2. Prüfe deine übrigen Automatisierungen. Die Anleitung zum Umstieg auf 3.1 zeigt, wie du alte Ereignisfilter und Aktionen ersetzt.\n3. Teste die geänderten Automatisierungen. Danach kannst du diesen Hinweis ignorieren."
     }
   },
   "selector": {
@@ -1982,23 +2311,23 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Fertig und speichern",
-        "add": "Aktivierung hinzufügen",
-        "edit": "Aktivierung bearbeiten",
-        "remove": "Aktivierung entfernen"
+        "done": "Zurück zur Übersicht",
+        "add": "Funktion hinzufügen",
+        "edit": "Funktion bearbeiten",
+        "remove": "Funktion entfernen"
       }
     },
     "device_activation_item_type": {
       "options": {
         "lock": "Türschloss",
-        "light": "Licht",
+        "actuator": "Aktor",
         "stair_light": "Treppenlicht"
       }
     },
     "device_activation_mode": {
       "options": {
         "automatic": "Automatisch",
-        "manual": "Manuell (P und N)"
+        "manual": "Manuell"
       }
     },
     "webrtc_ice_policy": {
@@ -2030,16 +2359,142 @@
         "display_failed": "angewendet, aber das Display startete im Originalzustand",
         "display_unsupported": "für das Display dieser Station nicht verfügbar"
       }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Weiter",
+        "manual": "Manuelle Funktionen bearbeiten",
+        "stair_light": "Treppenlicht-Adresse",
+        "refresh": "Bestand erneut lesen"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Außenstelle",
+        "lock": "Türschloss",
+        "actuator": "Aktor",
+        "stair_light": "Treppenlicht",
+        "vde_camera": "Türkommunikationskamera",
+        "tvcc": "TVCC-Kamera",
+        "internal_intercom": "Interne Sprechverbindung",
+        "external_intercom": "Externe Sprechverbindung",
+        "ip_camera": "IP-Kamera",
+        "unnamed": "Kein Name gemeldet",
+        "no_address": "Keine Busadresse gemeldet",
+        "empty": "Das Stationsarchiv enthält keine eingerichteten Geräte.",
+        "missing": "Die Station meldet kein Stationsarchiv. Bei einer neuen Installation ist das normal.",
+        "default_reported": "Von der Station gemeldete Standard-Außenstelle",
+        "default_assumed": "Angenommen: Standard-Außenstelle mit Kamera. Weder die Außenstelle noch die Videounterstützung sind bestätigt.",
+        "unit_id": "ID",
+        "bus_address": "Busadresse",
+        "video_supported": "Kamera: Videoabruf unterstützt",
+        "video_unsupported": "Videoabruf nicht unterstützt",
+        "video_unconfirmed": "Kameraunterstützung nicht bestätigt",
+        "discovery_hint": "Benutze die weiteren Geräte deiner Anlage wie gewohnt. Klingele jetzt einmal an jeder weiteren Außenstelle. Warte kurz und wähle anschließend „Bestand erneut lesen“. Übermittelt die Außenstelle beim Anruf ihre Adresse, kann sie erkannt werden. Nicht jedes Gerät meldet eine Adresse.",
+        "not_seen": "Noch keine Außenstelle am Bus erkannt.",
+        "no_manual": "Keine manuellen Funktionen eingerichtet.",
+        "unavailable": "Der vollständige Stationsbestand ist nicht verfügbar.",
+        "partial": "Es wird nur ein Teil des Stationsbestands angezeigt.",
+        "observed_unavailable": "Bus-Erkennung nicht verfügbar.",
+        "generic": "Allgemeine Funktion",
+        "scenario": "Szene",
+        "pager": "Durchsage",
+        "general_intercom": "Allgemeiner Sprechruf",
+        "switchboard": "Pförtnerzentrale",
+        "connected_lock": "Vernetztes Schloss",
+        "light": "Licht",
+        "light_group": "Lichtgruppe",
+        "dimmer": "Dimmer",
+        "dimmer_100": "Dimmer mit 100 Stufen",
+        "automation": "Automatisierung",
+        "automation_group": "Automatisierungsgruppe",
+        "contact": "Kontakt",
+        "scenario_module": "Szenenmodul",
+        "scheduled_scenario": "Zeitgesteuerte Szene",
+        "alarm_zone": "Alarmzone",
+        "alarm_scenario": "Alarmszene",
+        "alarm_auxiliary": "Alarm-Zusatzfunktion",
+        "gateway": "Gateway",
+        "amplifier": "Verstärker",
+        "amplifier_group": "Verstärkergruppe",
+        "power_amplifier": "Leistungsverstärker",
+        "radio_source": "Radioquelle",
+        "auxiliary_source": "Zusätzliche Audioquelle",
+        "multimedia_source": "Multimediaquelle",
+        "energy_meter": "Energiezähler",
+        "load_control": "Laststeuerung",
+        "load_monitor": "Lastüberwachung",
+        "circuit_breaker": "Schutzschalter",
+        "thermostat": "Thermostat",
+        "temperature_probe": "Temperaturfühler",
+        "hvac": "Heizung und Klimaanlage",
+        "hvac_command": "Heizungs- und Klimabefehl",
+        "hvac_scenario": "Heizungs- und Klimaszene",
+        "media_link": "Medienlink",
+        "no_individual_address": "Keine eigene Busadresse nötig",
+        "truncated": "Darstellungsgrenze erreicht. Weitere Stationseinträge werden nicht angezeigt.",
+        "station_address": "von der Station gemeldet",
+        "air_conditioner": "Klimagerät",
+        "air_handling_unit": "Lüftungsgerät",
+        "underfloor_heating": "Fußboden-Klimaregelung",
+        "variable_air_volume": "Gerät mit variablem Luftvolumenstrom",
+        "up_down_automation": "Automatisierung: Auf/Ab",
+        "open_close_automation": "Automatisierung: Öffnen/Schließen",
+        "stop_and_go": "Schutzschalter Stop & Go",
+        "stop_and_go_plus": "Schutzschalter Stop & Go Plus",
+        "stop_and_go_btest": "Schutzschalter Stop & Go BTest",
+        "water_meter": "Wasserzähler",
+        "gas_meter": "Gaszähler",
+        "hot_water_meter": "Warmwasserzähler",
+        "heating_cooling_meter": "Wärme-/Kältezähler",
+        "custom_meter": "Benutzerdefinierter Zähler",
+        "firmware_class": "Typ",
+        "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (ab Werk)",
+        "pcmu": "PCMU (klarerer Ton)"
+      }
     }
   },
   "services": {
+    "list_video_sources": {
+      "name": "Konfigurierte Kameras auflisten",
+      "description": "Zeigt die benannten Kameras der Station an, ohne Video zu starten."
+    },
+    "unlock_call": {
+      "name": "Tür des Anrufers öffnen",
+      "description": "Öffnet die gewählte Tür nur während dieses eingehenden Rufs und nur, wenn die Station die rufende Außenstelle bestätigt hat.",
+      "fields": {
+        "entity_id": {
+          "name": "Türöffner-Taste"
+        },
+        "unit": {
+          "name": "ID der rufenden Außenstelle"
+        },
+        "call_id": {
+          "name": "Ruf-ID"
+        }
+      }
+    },
     "camera_picture": {
       "name": "Kamerabild einstellen",
       "description": "Liest alle drei Bildwerte. Zum Ändern einen Regler und einen Wert (0 bis 100 % in Zehnerschritten) angeben. Erfordert den aktualisierten Geräteagenten und ein aktives Klingelvideo oder Livevideo auf Abruf mit bestätigten Quellwerten und Wertebereichen. Gespeicherte Medien bleiben unverändert.",
       "fields": {
-        "entry_id": {"name": "Integrationseintrag"},
-        "control": {"name": "Regler"},
-        "value": {"name": "Wert"}
+        "control": {
+          "name": "Regler"
+        },
+        "value": {
+          "name": "Wert"
+        }
       }
     },
     "capture_doorbell_call": {
@@ -2051,6 +2506,11 @@
           "description": "Klingelruf nimmt einen eingehenden Ruf auf. Liveaufnahme startet ohne Klingeln, wenn keine andere Mediensitzung aktiv ist."
         }
       }
+    }
+  },
+  "device": {
+    "outdoor_unit": {
+      "name": "Außenstelle {unit}"
     }
   }
 }

@@ -15,6 +15,7 @@ from ._api_normalize import (
     normalize_smartphone_forwarding,
     normalize_smartphone_forwarding_mode,
     normalize_system_metrics,
+    normalize_wifi,
 )
 from .agent_contracts import (
     AuthConfigStatus,
@@ -93,14 +94,17 @@ class _ApiDeviceMixin(_C300XApiCore):
         )
         return normalize_smartphone_forwarding(data)
 
-    async def async_stair_light(self, address: str) -> dict[str, Any]:
-        """Activate the staircase light through an agent endpoint."""
+    async def async_stair_light(self, address: str | None = None) -> dict[str, Any]:
+        """Press and release the stair light; without an address at the agent's own.
 
-        address = normalize_stair_light_address(address)
+        The answer names the address used: ``{"ok": true, "address": "11"}``.
+        """
+
+        body = {"address": normalize_stair_light_address(address)} if address else {}
         data = await self._request_json(
             "POST",
             "/api/v1/stair-light/actions/activate",
-            json_data={"address": address},
+            json_data=body,
         )
         return _ok_response(data)
 
@@ -113,6 +117,11 @@ class _ApiDeviceMixin(_C300XApiCore):
             f"/api/v1/locks/{quote(normalized_lock_id, safe='')}/actions/unlock",
         )
         return _ok_response(data)
+
+    async def async_station_inventory(self) -> Any:
+        """Read the configured station records without invoking a device function."""
+
+        return await self._request_json("GET", "/api/v1/station/inventory")
 
     async def async_activations(self) -> dict[str, Any]:
         """Return configured C300X device activations."""
@@ -147,6 +156,18 @@ class _ApiDeviceMixin(_C300XApiCore):
 
         data = await self._request_json("GET", "/api/v1/system/metrics")
         return normalize_system_metrics(data)
+
+    async def async_wifi_status(self) -> dict[str, Any]:
+        """Return the Wi-Fi link facts and the power save setting."""
+
+        return normalize_wifi(await self._request_json("GET", "/api/v1/wifi"))
+
+    async def async_set_wifi_power_save(self, enabled: bool) -> dict[str, Any]:
+        """Save and apply the Wi-Fi power save setting; True is stock."""
+
+        return normalize_wifi(
+            await self._request_json("POST", "/api/v1/wifi", json_data={"power_save": enabled})
+        )
 
     async def async_camera_picture(self, control: str | None, value: int | None) -> Any:
         return await self._request_json(
@@ -183,13 +204,19 @@ class _ApiDeviceMixin(_C300XApiCore):
         enabled: bool,
         auto_discover: bool,
         items: Sequence[Mapping[str, Any]],
+        stair_light_address: str,
     ) -> AuthConfigStatus:
-        """Configure native-agent C300X activation discovery."""
+        """Configure native-agent C300X activation discovery and the stair light's address.
+
+        An empty address leaves the stair light at the station's own.
+        """
 
         payload: dict[str, Any] = {
             "activationsEnabled": bool(enabled),
             "activationsAutoDiscover": bool(auto_discover),
             "activationItemsJson": activation_items_json(items),
+            "stairLightDefaultAddress": normalize_stair_light_address(stair_light_address)
+            if stair_light_address else "",
         }
         data = await self._request_json(
             "POST",

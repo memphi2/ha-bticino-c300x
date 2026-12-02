@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +42,31 @@ def _blueprint(filename: str) -> dict[str, Any]:
         (BLUEPRINT_DIR / filename).read_text(encoding="utf-8"),
         Loader=BlueprintLoader,
     )
+
+
+# Call actions name the unit and the call they belong to (docs/dev/multi-outdoor-units.md).
+CALL_TARGET = {"entity_id": "{{ doorbell_event }}"}
+CALL_DATA = {"call_id": "{{ call_id }}"}
+# A hang-up after the call ended has nothing to do and must not fail the run.
+HANGUP = {
+    "service": "bticino_c300x.hangup_call", "continue_on_error": True,
+    "target": CALL_TARGET, "data": CALL_DATA,
+}
+
+
+class _DoorOpenedTrigger:
+    """The wait trigger on the station's Door events; its template runs in
+    test_the_phone_alert_stops_when_a_door_of_the_station_opens."""
+
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, dict) and set(other) == {"id", "platform", "value_template"}
+            and other["id"] == "door_unlock" and other["platform"] == "template"
+            and "door_events" in other["value_template"]
+        )
+
+
+DOOR_OPENED_TRIGGER = _DoorOpenedTrigger()
 
 
 def test_blueprints_are_valid_automation_blueprints() -> None:
@@ -88,136 +112,120 @@ def test_calendar_blueprint_ha_schema_inputs_and_templates(tmp_path: Path) -> No
         source = ha_yaml.load_yaml(str(BLUEPRINT_DIR / "calendar_display_reminder.yaml"))
         validated = BLUEPRINT_SCHEMA(source)
         inputs = {key: item["default"] for key, item in validated["blueprint"]["input"].items() if "default" in item}
-        inputs.update(calendar="calendar.home", entry_id="entry")
+        inputs.update(calendar="calendar.home", station="device")
         rendered = ha_yaml.substitute(source, inputs)
         assert cv.time_period(rendered["trigger"][0]["offset"]).total_seconds() == -900
         assert rendered["mode"] == "queued"
         hass = HomeAssistant(str(tmp_path))
-        variables = {"trigger": {"entity_id": "calendar.home", "calendar_event": {"summary": "Visit", "start": "2026-11-10T12:00:00+00:00"}}}
-        for key, value in rendered["variables"].items():
-            variables[key] = Template(value, hass).async_render(variables)
-        data = {key: Template(value, hass).async_render(variables) if isinstance(value, str) else value for key, value in rendered["action"][0]["data"].items()}
-        from custom_components.bticino_c300x.display_notifications import SHOW_SCHEMA
-        checked = SHOW_SCHEMA(data)
-        assert len(checked["notification_id"]) == 64
-        assert checked["title"] == "Visit"
-        assert "12:00" in checked["message"]
+        try:
+            variables = {"trigger": {"entity_id": "calendar.home", "calendar_event": {"summary": "Visit", "start": "2026-11-10T12:00:00+00:00"}}}
+            for key, value in rendered["variables"].items():
+                variables[key] = Template(value, hass).async_render(variables)
+            assert rendered["action"][0]["target"] == {"device_id": "device"}
+            data = {key: Template(value, hass).async_render(variables) if isinstance(value, str) else value for key, value in rendered["action"][0]["data"].items()}
+            from custom_components.bticino_c300x.display_notifications import (
+                SHOW_SCHEMA,
+            )
+            checked = SHOW_SCHEMA(data)
+            assert len(checked["notification_id"]) == 64
+            assert checked["title"] == "Visit"
+            assert "12:00" in checked["message"]
+        finally:
+            await hass.async_stop(force=True)
 
     asyncio.run(run())
 
 
-def test_doorbell_blueprints_trigger_on_doorbell_event() -> None:
-    for filename in {
-        "doorbell_notification.yaml",
-        "doorbell_call_android.yaml",
-        "doorbell_call_ios.yaml",
-        "ring_capture.yaml",
-        "ring_capture_wyoming.yaml",
-    }:
-        trigger = _blueprint(filename)["trigger"][0]
-        assert trigger == {
-            "platform": "event",
-            "event_type": "bticino_c300x_agent_event_received",
-            "event_data": {"event_key": "doorbell_pressed"},
-        }
+DOORBELL_BLUEPRINTS = (
+    "doorbell_notification.yaml",
+    "doorbell_call_android.yaml",
+    "doorbell_call_ios.yaml",
+    "ring_capture.yaml",
+    "ring_capture_wyoming.yaml",
+)
 
 
-def test_doorbell_blueprints_use_event_entry_and_selected_device() -> None:
-    for filename in {
-        "doorbell_call_android.yaml",
-        "doorbell_call_ios.yaml",
-        "ring_capture.yaml",
-        "ring_capture_wyoming.yaml",
-    }:
+def test_doorbell_blueprints_trigger_on_a_doorbell_event_entity() -> None:
+    """A ring blueprint reacts to the doorbell event of one outdoor unit.
+
+    The unit's event fires once per call, with its call id; the station's ring
+    event has the same shape and is the faster choice (docs/blueprints.md).
+    """
+
+    for filename in DOORBELL_BLUEPRINTS:
         data = _blueprint(filename)
-        inputs = data["blueprint"]["input"]
-        first_condition = data["condition"][0]
+        selector = data["blueprint"]["input"]["doorbell_event"]["selector"]
+        assert selector == {"entity": {"filter": [{
+            "integration": "bticino_c300x", "domain": "event", "device_class": "doorbell",
+        }]}}, filename
+        assert "c300x_device" not in data["blueprint"]["input"], filename
+        assert "entry_id" not in data["blueprint"]["input"], filename
+        # Restoring the entity after a restart is no ring.
+        assert data["trigger"] == [{
+            "platform": "state", "entity_id": "doorbell_event",
+            "not_from": ["unavailable"], "not_to": ["unavailable", "unknown"],
+        }], filename
+        variables = data["variables"]
+        assert variables["call_id"] == "{{ trigger.to_state.attributes.call_id | default('', true) if trigger.to_state else '' }}"
+        assert variables["entry_id"] == "{{ config_entry_id(doorbell_event) or '' }}"
+        if "capture" not in filename:
+            assert variables["camera_entity"] == "{{ state_attr(doorbell_event, 'camera_entity_id') or '' }}"
+        condition = "entry_id not in ['', none] and call_id not in ['', none]"
+        if "capture" in filename:
+            condition += " and press_seq | int(0) > 0"
+            assert "trigger.to_state.attributes.press_seq" in variables["press_seq"]
+            assert data["action"][0]["data"]["press_seq"] == "{{ press_seq | int(0) }}"
+        assert data["condition"][0] == {
+            "condition": "template", "value_template": "{{ " + condition + " }}",
+        }, filename
+        assert "event_camera_entity" not in str(data), filename
+        assert "bticino_c300x_agent_event_received" not in str(data["trigger"]), filename
 
-        assert "entry_id" not in inputs
-        assert (
-            data["variables"]["entry_id"]
-            == "{{ trigger.event.data.entry_id | default('', true) }}"
-        )
-        assert (
-            data["variables"]["event_camera_entity"]
-            == "{{ trigger.event.data.camera_entity_id | default('', true) }}"
-        )
-        assert first_condition == {
-            "condition": "template",
-            "value_template": (
-                "{{ entry_id and event_camera_entity in c300x_entities }}"
-            ),
-        }
+
+def test_doorbell_blueprints_find_the_station_sensors_through_the_unit() -> None:
+    for filename in ("doorbell_call_android.yaml", "doorbell_call_ios.yaml",
+                     "ring_capture.yaml", "ring_capture_wyoming.yaml"):
+        variables = _blueprint(filename)["variables"]
+        assert variables["doorbell_device"] == "{{ device_id(doorbell_event) }}"
+        assert variables["c300x_device"] == "{{ device_attr(doorbell_device, 'via_device_id') or doorbell_device }}"
+        assert "device_entities(c300x_device)" in variables["c300x_entities"]
 
 
-def test_doorbell_notification_allows_camera_less_events() -> None:
+@pytest.mark.parametrize("filename", DOORBELL_BLUEPRINTS)
+def test_doorbell_blueprint_condition_needs_a_station_and_a_call(tmp_path: Path, filename: str) -> None:
+    # Evaluated like Home Assistant does: a template condition passes only when
+    # it renders "true", not when it renders some other truthy text.
     import asyncio
 
     from homeassistant.core import HomeAssistant
-    from homeassistant.helpers import frame
-    from homeassistant.helpers.device_registry import DeviceEntry
+    from homeassistant.helpers.condition import async_template
     from homeassistant.helpers.template import Template
 
-    data = _blueprint("doorbell_notification.yaml")
-    assert "entry_id" not in data["blueprint"]["input"]
-
     async def run() -> None:
-        hass = HomeAssistant(str(ROOT))
-        selected = DeviceEntry(config_entry_id="entry_a", id="device_a")
-        composite = DeviceEntry(
-            config_entry_id="entry_a", id="composite",
-            composite_subentries={"entry_a": {None}, "entry_b": {None}},
-        )
-        devices = {selected.id: selected, composite.id: composite}
-        registry = SimpleNamespace(async_get=devices.get)
-        template = Template(data["condition"][0]["value_template"], hass)
-        # DeviceEntry compatibility properties use HA's frame reporting helper.
-        # Restore its global HA reference when this isolated event loop exits.
-        with (
-            patch.object(frame._hass, "hass", None),
-            patch("homeassistant.helpers.device_registry.async_get", return_value=registry),
-        ):
-            frame.async_setup(hass)
-            for entry_id, camera, device, expected in (
-                ("entry_a", "", "device_a", True),
-                ("entry_b", "", "device_a", False),
-                ("entry_a", "camera.a", "device_a", True),
-                ("entry_b", "camera.b", "device_a", False),
-                ("entry_b", "camera.a", "device_a", False),
-                ("entry_a", "camera.b", "device_a", False),
-                ("", "", "device_a", False),
-                ("entry_a", "", "removed_device", False),
-                ("entry_a", "", "composite", True),
-                ("entry_b", "", "composite", True),
-                ("entry_c", "", "composite", False),
-                ("entry_b", "camera.b", "composite", True),
-                ("entry_c", "camera.b", "composite", False),
+        hass = HomeAssistant(str(tmp_path))
+        try:
+            template = Template(_blueprint(filename)["condition"][0]["value_template"], hass)
+            for entry_id, call_id, expected in (
+                ("01JENTRY", "0badc0de-7", True), ("", "0badc0de-7", False),
+                ("01JENTRY", "", False), (None, "0badc0de-7", False), ("01JENTRY", None, False),
             ):
-                assert bool(template.async_render({
-                    "entry_id": entry_id,
-                    "event_camera_entity": camera,
-                    "c300x_device": device,
-                    "c300x_entities": ["camera.a", "camera.b"] if device == "composite" else ["camera.a"],
-                })) is expected, (entry_id, camera, device)
+                variables = {"entry_id": entry_id, "call_id": call_id, "press_seq": 1}
+                assert async_template(hass, template, variables, trace_result=False) is expected, variables
+            if "capture" in filename:
+                assert not async_template(hass, template, {
+                    "entry_id": "01JENTRY", "call_id": "0badc0de-7", "press_seq": 0,
+                }, trace_result=False)
+        finally:
+            await hass.async_stop(force=True)
 
     asyncio.run(run())
 
 
-def test_doorbell_notification_derives_camera_from_device() -> None:
-    data = _blueprint("doorbell_notification.yaml")
-    inputs = data["blueprint"]["input"]
+def test_doorbell_notification_offers_the_call_to_the_action() -> None:
+    variables = _blueprint("doorbell_notification.yaml")["variables"]
 
-    assert inputs["c300x_device"]["selector"] == {
-        "device": {"integration": "bticino_c300x"}
-    }
-    assert "camera_entity" not in inputs
-    assert "entry_id" not in inputs
-    assert (
-        data["variables"]["entry_id"]
-        == "{{ trigger.event.data.entry_id | default('', true) }}"
-    )
-    assert "device_entities(c300x_device)" in data["variables"]["c300x_entities"]
-    assert "entity_id.startswith('camera.')" in data["variables"]["camera_entity"]
+    assert variables["unit_name"] == "{{ trigger.to_state.attributes.unit_name | default('', true) if trigger.to_state else '' }}"
+    assert {"call_id", "camera_entity", "unit_name"} <= set(variables)
 
 
 def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None:
@@ -242,7 +250,7 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
         if isinstance(item, dict) and "service" in item
     ]
 
-    assert "c300x_device" in inputs
+    assert "doorbell_event" in inputs
     assert "entry_id" not in inputs
     assert "forwarding_entity" not in inputs
     assert "media_readiness_entity" not in inputs
@@ -252,20 +260,10 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
     # existing users a second channel without their sound and priority settings.
     assert inputs["active_call_channel"]["default"] == "C300X Call"
     assert inputs["notification_media_stream"]["default"] == "alarm_stream"
-    assert inputs["c300x_device"]["selector"] == {
-        "device": {"integration": "bticino_c300x"}
-    }
-    assert data["variables"]["c300x_device"] == "c300x_device"
-    assert (
-        data["variables"]["entry_id"]
-        == "{{ trigger.event.data.entry_id | default('', true) }}"
-    )
-    assert "device_entities(c300x_device)" in data["variables"]["c300x_entities"]
     assert "'Home Assistant'" not in data["variables"]["forwarding_entity"]
     assert "'homeassistant' in options and 'blocked' in options" in data["variables"]["forwarding_entity"]
     assert "media_user_ok" in data["variables"]["media_readiness_entity"]
     assert "ring_call_supported" in data["variables"]["media_readiness_entity"]
-    assert "entity_id.startswith('camera.')" in data["variables"]["camera_entity"]
     assert "this.entity_id" in data["variables"]["action_scope"]
     assert data["action"][0]["variables"]["answer_action"].startswith(
         "{{ 'C300X_ANDROID_RING_ANSWER_'"
@@ -274,7 +272,7 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
         "{{ 'C300X_ANDROID_RING_HANGUP_'"
     )
     assert "dashboard_path.split('#', 1)" in data["variables"]["answer_dashboard_path"]
-    assert "launch_target = event_camera_entity or camera_entity" in data["variables"]["answer_dashboard_path"]
+    assert "launch_target = camera_entity" in data["variables"]["answer_dashboard_path"]
     assert "'c300x_ring_answer='" in data["variables"]["answer_dashboard_path"]
     assert "launch_target | urlencode" in data["variables"]["answer_dashboard_path"]
     assert "~ fragment" in data["variables"]["answer_dashboard_path"]
@@ -312,32 +310,16 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
         },
-        {
-            "id": "door_unlock",
-            "platform": "event",
-            "event_type": "bticino_c300x_agent_event_received",
-            "event_data": {
-                "event_key": "door_unlock_started",
-                "entry_id": "{{ entry_id }}",
-            },
-        },
-        {
-            "id": "door_unlock_action",
-            "platform": "event",
-            "event_type": "bticino_c300x_action_received",
-            "event_data": {
-                "action_id": "door_unlock",
-                "entry_id": "{{ entry_id }}",
-            },
-        },
+        DOOR_OPENED_TRIGGER,
     ]
     assert services == ["notify_service", "notify_service"]
     assert answer_services[:3] == [
-        "bticino_c300x.answer_doorbell_call",
+        "bticino_c300x.answer_call",
         "notify_service",
         "notify_service",
     ]
-    assert answer_sequence[0]["data"] == {"entry_id": "{{ entry_id }}"}
+    assert answer_sequence[0]["target"] == CALL_TARGET
+    assert answer_sequence[0]["data"] == CALL_DATA
     assert answer_sequence[1]["data"]["message"] == "clear_notification"
     assert answer_sequence[1]["data"]["data"]["tag"] == "{{ ring_tag }}"
     assert answer_sequence[2]["data"]["data"]["tag"] == "{{ active_tag }}"
@@ -351,12 +333,8 @@ def test_android_ring_call_blueprint_opens_dashboard_from_notification() -> None
             "event_data": {"action": "{{ hangup_action }}"},
         }
     ]
-    assert answer_sequence[5]["then"][0] == {
-        "service": "bticino_c300x.hangup_doorbell_call",
-        "data": {"entry_id": "{{ entry_id }}"},
-    }
-    assert hangup_sequence[0]["service"] == "bticino_c300x.hangup_doorbell_call"
-    assert hangup_sequence[0]["data"] == {"entry_id": "{{ entry_id }}"}
+    assert answer_sequence[5]["then"][0] == HANGUP
+    assert hangup_sequence[0] == HANGUP
     assert "homeassistant" in templates
     assert "ready" in templates
     assert "warning" in templates
@@ -371,19 +349,10 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
     hangup_sequence = data["action"][3]["choose"][1]["sequence"]
     templates = "\n".join(condition["value_template"] for condition in data["condition"])
 
-    assert inputs["c300x_device"]["selector"] == {
-        "device": {"integration": "bticino_c300x"}
-    }
     assert "entry_id" not in inputs
     assert inputs["notify_service"]["name"] == "iOS notify service"
-    assert (
-        data["variables"]["entry_id"]
-        == "{{ trigger.event.data.entry_id | default('', true) }}"
-    )
-    assert "device_entities(c300x_device)" in data["variables"]["c300x_entities"]
     assert "'homeassistant' in options and 'blocked' in options" in data["variables"]["forwarding_entity"]
     assert "media_user_ok" in data["variables"]["media_readiness_entity"]
-    assert "entity_id.startswith('camera.')" in data["variables"]["camera_entity"]
     assert "this.entity_id" in data["variables"]["action_scope"]
     assert data["action"][0]["variables"]["answer_action"].startswith(
         "{{ 'C300X_IOS_RING_ANSWER_'"
@@ -392,7 +361,7 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
         "{{ 'C300X_IOS_RING_HANGUP_'"
     )
     assert "dashboard_path.split('#', 1)" in data["variables"]["answer_dashboard_path"]
-    assert "launch_target = event_camera_entity or camera_entity" in data["variables"]["answer_dashboard_path"]
+    assert "launch_target = camera_entity" in data["variables"]["answer_dashboard_path"]
     assert "'c300x_ring_answer='" in data["variables"]["answer_dashboard_path"]
     assert "launch_target | urlencode" in data["variables"]["answer_dashboard_path"]
     assert "~ fragment" in data["variables"]["answer_dashboard_path"]
@@ -426,28 +395,10 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
             "event_type": "mobile_app_notification_action",
             "event_data": {"action": "{{ hangup_action }}"},
         },
-        {
-            "id": "door_unlock",
-            "platform": "event",
-            "event_type": "bticino_c300x_agent_event_received",
-            "event_data": {
-                "event_key": "door_unlock_started",
-                "entry_id": "{{ entry_id }}",
-            },
-        },
-        {
-            "id": "door_unlock_action",
-            "platform": "event",
-            "event_type": "bticino_c300x_action_received",
-            "event_data": {
-                "action_id": "door_unlock",
-                "entry_id": "{{ entry_id }}",
-            },
-        },
+        DOOR_OPENED_TRIGGER,
     ]
     assert answer_sequence[1] == {
-        "service": "bticino_c300x.answer_doorbell_call",
-        "data": {"entry_id": "{{ entry_id }}"},
+        "service": "bticino_c300x.answer_call", "target": CALL_TARGET, "data": CALL_DATA,
     }
     assert answer_sequence[3]["wait_for_trigger"] == [
         {
@@ -456,10 +407,7 @@ def test_ios_ring_call_blueprint_uses_unique_actions_and_event_entry_id() -> Non
             "event_data": {"action": "{{ hangup_action }}"},
         }
     ]
-    assert hangup_sequence[0] == {
-        "service": "bticino_c300x.hangup_doorbell_call",
-        "data": {"entry_id": "{{ entry_id }}"},
-    }
+    assert hangup_sequence[0] == HANGUP
     assert "homeassistant" in templates
     assert "ready" in templates
     assert "warning" in templates
@@ -470,14 +418,11 @@ def test_ring_capture_blueprint_calls_capture_without_analysis() -> None:
     inputs = data["blueprint"]["input"]
     action = data["action"]
 
-    assert inputs["c300x_device"]["selector"] == {
-        "device": {"integration": "bticino_c300x"}
-    }
     assert "media_readiness_entity" not in inputs
-    assert "device_entities(c300x_device)" in data["variables"]["c300x_entities"]
     assert "media_user_ok" in data["variables"]["media_readiness_entity"]
     assert len(action) == 1
     assert action[0]["service"] == "bticino_c300x.capture_doorbell_call"
+    assert action[0]["target"] == CALL_TARGET
     assert action[0]["data"]["wav_output_dir"] == "{{ capture_file_dir }}"
     assert "output_path" not in action[0]["data"]
 
@@ -489,12 +434,9 @@ def test_wyoming_blueprint_captures_then_transcribes_latest_files() -> None:
     capture_data = data["action"][0]["data"]
     analysis_data = data["action"][1]["data"]
 
-    assert inputs["c300x_device"]["selector"] == {
-        "device": {"integration": "bticino_c300x"}
-    }
     assert "media_readiness_entity" not in inputs
-    assert "device_entities(c300x_device)" in data["variables"]["c300x_entities"]
     assert "media_user_ok" in data["variables"]["media_readiness_entity"]
+    assert data["action"][0]["target"] == CALL_TARGET
     assert services == [
         "bticino_c300x.capture_doorbell_call",
         "bticino_c300x.run_ring_wyoming_analysis",
@@ -517,6 +459,10 @@ def test_strict_phrase_blueprint_uses_existing_guardrail_service() -> None:
     assert action["data"]["result_path"] == "result_path"
     assert action["data"]["capture_path"] == "capture_path"
     assert action["data"]["unlock_on_match"] == "unlock_on_match"
+    # The station opens the door of the unit that called; a unit opens its own.
+    assert action["target"] == {"device_id": "door"}
+    assert data["blueprint"]["input"]["door"]["selector"] == {"device": {"integration": "bticino_c300x"}}
+    assert "lock_id" not in str(data) and "entry_id" not in str(data)
 
 
 def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> None:
@@ -536,35 +482,9 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
         ]
         default_sequence = data["action"][choose_index]["default"]
 
-        assert door_triggers == [
-            {
-                "id": "door_unlock",
-                "platform": "event",
-                "event_type": "bticino_c300x_agent_event_received",
-                "event_data": {
-                    "event_key": "door_unlock_started",
-                    "entry_id": "{{ entry_id }}",
-                },
-            }
-        ], filename
-
-        # Home Assistant's own unlock is heard directly as well, so the alert
-        # stops even when the device's event arrives late or not at all.
-        assert [
-            trigger
-            for trigger in wait_triggers
-            if trigger.get("id") == "door_unlock_action"
-        ] == [
-            {
-                "id": "door_unlock_action",
-                "platform": "event",
-                "event_type": "bticino_c300x_action_received",
-                "event_data": {
-                    "action_id": "door_unlock",
-                    "entry_id": "{{ entry_id }}",
-                },
-            }
-        ], filename
+        # The Door events of the station's units, whatever opened the door.
+        assert door_triggers == [DOOR_OPENED_TRIGGER], filename
+        assert "action_received" not in str(data) and "agent_event_received" not in str(data), filename
 
         # No branch matches a door-unlock trigger, so it lands here.
         assert [step["service"] for step in default_sequence] == [
@@ -582,7 +502,100 @@ def test_ring_call_blueprints_stop_the_phone_ringing_when_the_door_opens() -> No
         )
         # The Ring Call keeps running: opening the door does not decide whether
         # someone still wants to talk to the visitor.
-        assert "hangup_doorbell_call" not in str(default_sequence), filename
+        assert "hangup_call" not in str(default_sequence), filename
+
+
+@pytest.mark.parametrize(("filename", "choose_index"), [("doorbell_call_android.yaml", 4), ("doorbell_call_ios.yaml", 3)])
+def test_the_phone_alert_stops_when_a_door_of_the_station_opens(
+    tmp_path: Path, filename: str, choose_index: int,
+) -> None:
+    """Run by Home Assistant: the Door events of the ringing station end the
+    wait, whatever opened the door. Another station's door, a reload of a Door
+    entity or a Door without an event yet do not; the branches then leave the
+    trigger to the default, which clears the alert."""
+
+    import asyncio
+    from types import MappingProxyType
+
+    from homeassistant import bootstrap, config_entries, core, loader
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers.entity import entity_sources
+    from homeassistant.helpers.template import Template
+    from homeassistant.helpers.trigger import (
+        async_initialize_triggers,
+        async_validate_trigger_config,
+    )
+
+    blueprint = _blueprint(filename)
+    opened_1, opened_2 = "2026-11-26T10:00:00.000+00:00", "2026-11-26T10:05:00.000+00:00"
+
+    async def run() -> None:
+        hass = core.HomeAssistant(str(tmp_path))
+        try:
+            hass.config.skip_pip = True
+            loader.async_setup(hass)
+            hass.config_entries = config_entries.ConfigEntries(hass, {})
+            await bootstrap.async_load_base_functionality(hass)
+            registry = er.async_get(hass)
+            for entry_id in ("station-1", "station-2"):
+                entry = config_entries.ConfigEntry(
+                    domain="bticino_c300x", data={}, title=entry_id, source="user", version=1, minor_version=1,
+                    options={}, unique_id=None, discovery_keys=MappingProxyType({}), subentries_data=None,
+                    entry_id=entry_id,
+                )
+                hass.config_entries._entries[entry_id] = entry  # noqa: SLF001
+            for object_id, entry_id, types, state in (
+                ("gate_door", "station-1", ["opened"], opened_1),
+                ("garden_door", "station-1", ["opened"], "unknown"),
+                ("gate_doorbell", "station-1", ["ring"], opened_1),
+                ("other_door", "station-2", ["opened"], opened_1),
+            ):
+                entity = registry.async_get_or_create(
+                    "event", "bticino_c300x", object_id, suggested_object_id=object_id,
+                    config_entry=hass.config_entries.async_get_entry(entry_id),
+                )
+                entity_sources(hass)[entity.entity_id] = {"domain": "bticino_c300x", "custom_component": True}
+                hass.states.async_set(entity.entity_id, state, {"event_types": types})
+
+            variables: dict[str, Any] = {"entry_id": "station-1"}
+            for name in ("door_events", "door_states"):
+                variables[name] = Template(blueprint["variables"][name], hass).async_render(variables)
+            assert sorted(variables["door_events"]) == ["event.garden_door", "event.gate_door"]
+
+            door = [item for item in blueprint["action"][choose_index - 1]["wait_for_trigger"] if item.get("id") == "door_unlock"]
+            fired: list[dict[str, Any]] = []
+
+            async def action(run_variables: dict[str, Any], context: Any = None) -> None:
+                fired.append(run_variables["trigger"])
+
+            remove = await async_initialize_triggers(
+                hass, await async_validate_trigger_config(hass, door), action,
+                "automation", "phone", lambda *args, **kwargs: None, variables=variables,
+            )
+            for entity_id, state in (
+                ("event.other_door", opened_2),
+                ("event.gate_doorbell", opened_2),
+                ("event.gate_door", "unavailable"), ("event.gate_door", opened_1),
+                ("event.garden_door", "unavailable"), ("event.garden_door", "unknown"),
+            ):
+                hass.states.async_set(entity_id, state, {"event_types": ["opened"]})
+                await hass.async_block_till_done()
+            assert fired == [], filename
+            hass.states.async_set("event.garden_door", opened_2, {"event_types": ["opened"]})
+            await hass.async_block_till_done()
+            assert [item["id"] for item in fired] == ["door_unlock"], filename
+
+            for branch in blueprint["action"][choose_index]["choose"]:
+                template = Template(branch["conditions"][0]["value_template"], hass)
+                assert template.async_render({
+                    "wait": {"trigger": fired[0]}, "answer_action": "answer", "hangup_action": "hangup",
+                }) is False, filename
+            assert remove is not None
+            remove()
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
 
 
 def test_android_ring_call_commands_are_sent_as_urgent_messages() -> None:
@@ -637,73 +650,76 @@ def test_phone_action_ids_use_real_script_run_contexts(tmp_path):
 
     async def run():
         hass = HomeAssistant(str(tmp_path))
-        emitted = []
-
-        @callback
-        def collect(event):
-            emitted.append(dict(event.data))
-
-        unsubscribe = hass.bus.async_listen("c300x_test_action_ids", collect)
         try:
-            for platform in ("android", "ios"):
-                data = _blueprint(f"doorbell_call_{platform}.yaml")
-                assert "answer_action" not in data["variables"]
-                assert "hangup_action" not in data["variables"]
-                # Execute the production initialization step in HA, not a template
-                # environment that invents context availability before actions.
-                sequence = cv.SCRIPT_SCHEMA([
-                    data["action"][0],
-                    {"event": "c300x_test_action_ids", "event_data": {
-                        "answer_action": "{{ answer_action }}",
-                        "hangup_action": "{{ hangup_action }}",
-                    }},
-                ])
-                script = Script(hass, sequence, f"test_{platform}", "automation")
-                contexts = [Context(), Context()]
-                for context in contexts:
-                    await script.async_run({"action_scope": "AUTOMATION_FRONT_DOOR"}, context)
-                    await hass.async_block_till_done()
-                old, current = emitted[-2:]
-                for key in ("answer_action", "hangup_action"):
-                    assert old[key] != current[key]
-                    assert old[key].endswith(contexts[0].id)
-                    assert current[key].endswith(contexts[1].id)
+            emitted = []
 
-                waits = []
-                conditions = []
+            @callback
+            def collect(event):
+                emitted.append(dict(event.data))
 
-                def collect_contracts(node, waits, conditions):
-                    if isinstance(node, dict):
-                        for trigger in node.get("wait_for_trigger", []):
-                            if trigger.get("event_type") == "mobile_app_notification_action":
-                                waits.append(trigger["event_data"]["action"])
-                        if "value_template" in node:
-                            conditions.append(node["value_template"])
-                        for value in node.values():
-                            collect_contracts(value, waits, conditions)
-                    elif isinstance(node, list):
-                        for value in node:
-                            collect_contracts(value, waits, conditions)
+            unsubscribe = hass.bus.async_listen("c300x_test_action_ids", collect)
+            try:
+                for platform in ("android", "ios"):
+                    data = _blueprint(f"doorbell_call_{platform}.yaml")
+                    assert "answer_action" not in data["variables"]
+                    assert "hangup_action" not in data["variables"]
+                    # Execute the production initialization step in HA, not a template
+                    # environment that invents context availability before actions.
+                    sequence = cv.SCRIPT_SCHEMA([
+                        data["action"][0],
+                        {"event": "c300x_test_action_ids", "event_data": {
+                            "answer_action": "{{ answer_action }}",
+                            "hangup_action": "{{ hangup_action }}",
+                        }},
+                    ])
+                    script = Script(hass, sequence, f"test_{platform}", "automation")
+                    contexts = [Context(), Context()]
+                    for context in contexts:
+                        await script.async_run({"action_scope": "AUTOMATION_FRONT_DOOR"}, context)
+                        await hass.async_block_till_done()
+                    old, current = emitted[-2:]
+                    for key in ("answer_action", "hangup_action"):
+                        assert old[key] != current[key]
+                        assert old[key].endswith(contexts[0].id)
+                        assert current[key].endswith(contexts[1].id)
 
-                collect_contracts(data["action"], waits, conditions)
-                assert len(waits) == 3  # Answer, ring Hang Up, active-call Hang Up.
-                expected = [Template(text, hass).async_render(current) for text in waits]
-                assert set(expected) == set(current.values())
-                assert set(expected).isdisjoint(old.values())
-                assert len(conditions) == 3
-                for key in ("answer_action", "hangup_action"):
-                    for actions, accepted in ((old, False), (current, True)):
-                        variables = {**current, "wait": {"trigger": {
-                            "event": {"data": {"action": actions[key]}},
-                        }}}
-                        results = [bool(Template(text, hass).async_render(variables)) for text in conditions]
-                        assert any(results) is accepted
-                # Notification replacement/cleanup still uses stable tags.
-                for key in ("ring_tag", "active_tag"):
-                    template = Template(data["variables"][key], hass)
-                    assert template.async_render({"action_scope": "FRONT", "context": contexts[0]}) == template.async_render({"action_scope": "FRONT", "context": contexts[1]})
+                    waits = []
+                    conditions = []
+
+                    def collect_contracts(node, waits, conditions):
+                        if isinstance(node, dict):
+                            for trigger in node.get("wait_for_trigger", []):
+                                if trigger.get("event_type") == "mobile_app_notification_action":
+                                    waits.append(trigger["event_data"]["action"])
+                            if "value_template" in node and "platform" not in node:
+                                conditions.append(node["value_template"])
+                            for value in node.values():
+                                collect_contracts(value, waits, conditions)
+                        elif isinstance(node, list):
+                            for value in node:
+                                collect_contracts(value, waits, conditions)
+
+                    collect_contracts(data["action"], waits, conditions)
+                    assert len(waits) == 3  # Answer, ring Hang Up, active-call Hang Up.
+                    expected = [Template(text, hass).async_render(current) for text in waits]
+                    assert set(expected) == set(current.values())
+                    assert set(expected).isdisjoint(old.values())
+                    assert len(conditions) == 3
+                    for key in ("answer_action", "hangup_action"):
+                        for actions, accepted in ((old, False), (current, True)):
+                            variables = {**current, "wait": {"trigger": {
+                                "event": {"data": {"action": actions[key]}},
+                            }}}
+                            results = [bool(Template(text, hass).async_render(variables)) for text in conditions]
+                            assert any(results) is accepted
+                    # Notification replacement/cleanup still uses stable tags.
+                    for key in ("ring_tag", "active_tag"):
+                        template = Template(data["variables"][key], hass)
+                        assert template.async_render({"action_scope": "FRONT", "context": contexts[0]}) == template.async_render({"action_scope": "FRONT", "context": contexts[1]})
+            finally:
+                unsubscribe()
         finally:
-            unsubscribe()
+            await hass.async_stop(force=True)
 
     asyncio.run(run())
 
@@ -725,3 +741,118 @@ def test_blueprint_texts_fit_both_station_models() -> None:
                     texts.append(str(field.get("default", "")))
             shown = " ".join(texts).replace("BTicino C300X/C100X", "")
             assert "C300X" not in shown and "C100X" not in shown, path.name
+
+
+@pytest.mark.parametrize("filename", DOORBELL_BLUEPRINTS)
+def test_doorbell_blueprint_runs_for_a_ring_not_for_a_reload(tmp_path: Path, filename: str) -> None:
+    """The blueprint's trigger, variables and condition run by Home Assistant itself.
+
+    A reload of the event entity, with or without a previous state, a restart
+    and the removal of the entity are no ring; only a new event time is.
+    """
+
+    import asyncio
+
+    from homeassistant import bootstrap, config_entries, core, loader
+    from homeassistant.helpers.condition import async_template
+    from homeassistant.helpers.template import Template
+    from homeassistant.helpers.trigger import (
+        async_initialize_triggers,
+        async_validate_trigger_config,
+    )
+
+    entity_id = "event.gate_doorbell_ring_event"
+    ring_1, ring_2 = "2026-11-26T10:00:00.000+00:00", "2026-11-26T10:05:00.000+00:00"
+    blueprint = _blueprint(filename)
+
+    async def run() -> None:
+        hass = core.HomeAssistant(str(tmp_path))
+        try:
+            hass.config.skip_pip = True
+            loader.async_setup(hass)
+            hass.config_entries = config_entries.ConfigEntries(hass, {})
+            await bootstrap.async_load_base_functionality(hass)
+            trigger = [
+                {key: entity_id if value == "doorbell_event" else value for key, value in item.items()}
+                for item in blueprint["trigger"]
+            ]
+            triggered: list[dict[str, Any]] = []
+
+            async def action(run_variables: dict[str, Any], context: Any = None) -> None:
+                triggered.append(run_variables["trigger"])
+
+            hass.states.async_set(entity_id, ring_1, {"call_id": "0badc0de-1", "press_seq": 1})
+            remove = await async_initialize_triggers(
+                hass, await async_validate_trigger_config(hass, trigger), action,
+                "automation", "doorbell", lambda *args, **kwargs: None,
+            )
+
+            async def states(*values: str | None) -> None:
+                for value in values:
+                    if value is None:
+                        hass.states.async_remove(entity_id)
+                    else:
+                        hass.states.async_set(entity_id, value, {"call_id": "0badc0de-2", "press_seq": 2})
+                    await hass.async_block_till_done()
+
+            def runs() -> list[str]:
+                # The automation runs when its condition passes with the variables
+                # the blueprint takes from the trigger (the entry id is known here).
+                # A variable that fails to render fails the run with an error.
+                condition = Template(blueprint["condition"][0]["value_template"], hass)
+                started = []
+                for item in triggered:
+                    variables = {
+                        name: Template(template, hass).async_render({"trigger": item})
+                        for name, template in blueprint["variables"].items() if "trigger." in str(template)
+                    }
+                    variables["entry_id"] = "01JENTRY"
+                    if async_template(hass, condition, variables, trace_result=False):
+                        started.append(item["to_state"].state)
+                return started
+
+            # A reload or restart: unavailable, then without a previous state or
+            # with the restored one.
+            await states("unavailable", "unknown")
+            await states("unavailable", ring_1)
+            await states("unavailable", "unknown", "unavailable", ring_1)
+            # The entity is deleted (its stale unit device was removed) and comes
+            # back: Home Assistant's state trigger fires for the removed state.
+            await states(None, "unknown", None, "unavailable", ring_1)
+            assert runs() == [], filename
+            # A ring is a new event time.
+            await states(ring_2)
+            assert runs() == [ring_2], filename
+            assert remove is not None
+            remove()
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+def test_call_blueprints_say_the_floor_bell_cannot_be_used() -> None:
+    """The Floor bell starts no call: nothing to answer, nothing to record.
+
+    Home Assistant's entity filter cannot tell it from the units' doorbell
+    events (same device class), so the input says it in words.
+    """
+
+    needs_a_call = {
+        "doorbell_call_android.yaml": "nothing to answer",
+        "doorbell_call_ios.yaml": "nothing to answer",
+        "ring_capture.yaml": "nothing to record",
+        "ring_capture_wyoming.yaml": "nothing to record",
+    }
+    for directory in (BLUEPRINT_DIR, PACKAGED_BLUEPRINT_DIR):
+        for path in directory.glob("*.yaml"):
+            blueprint = yaml.load(path.read_text(encoding="utf-8"), Loader=BlueprintLoader)["blueprint"]
+            field = blueprint.get("input", {}).get("doorbell_event")
+            if field is None:
+                continue
+            text = field["description"]
+            if path.name in needs_a_call:
+                assert "Floor bell" in text and needs_a_call[path.name] in text, path
+            else:
+                assert "Floor bell" not in text, path
+    assert {path.name for path in BLUEPRINT_DIR.glob("*.yaml")} >= set(needs_a_call)

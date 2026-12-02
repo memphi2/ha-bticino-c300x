@@ -46,9 +46,9 @@ def test_sip_setup_failure_carries_a_reason() -> None:
     """ondemand_sip_setup_failed must name why: the SIP reject code, an IO
     failure, or a timeout, so the reboot window can be diagnosed."""
 
-    assert 'snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s"' in (
-        MEDIA_BRIDGE
-    )
+    failure = (ROOT / "native_agent" / "src" / "view_start_failure.c").read_text(encoding="utf-8")
+    assert 'snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s", reason)' in failure
+    assert "c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);" in MEDIA_BRIDGE
     setup_body = _function_body(MEDIA_BRIDGE, "static bool send_sip_setup(")
     # Each reason names the step that failed: REGISTER first, then INVITE.
     register_io = setup_body.index('"register_io"')

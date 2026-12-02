@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import suppress
 from typing import Any, cast
 
 from homeassistant.components.lovelace.const import ConfigNotFound
@@ -11,18 +10,19 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .const import (
-    CONF_FRONTEND_CARD_SETUP_DISMISSED,
-    CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
-    DOMAIN,
-    FRONTEND_CARD_SETUP_REPAIR_VERSION,
+from .card_inventory import (
+    card_setup_handled,
+    mark_card_setup_handled,
 )
+from .card_targets import CARD_TYPE, CardOffer, ExtraCard, card_offer
+from .const import DOMAIN
+from .entry_types import BticinoC300XConfigEntry
 from .frontend import async_setup_frontend
+from .identity import media_camera_unique_id, unit_unique_id
 from .repair_issues import FRONTEND_CARD_SETUP_HINT_ISSUE, repair_issue_id
 from .schema_compat import vol
 
-_DOORBELL_CALL_CARD_TYPE = "custom:c300x-doorbell-call-card"
-_DOORBELL_CAMERA_UNIQUE_ID_SUFFIX = "doorbell_camera"
+_DOORBELL_CALL_CARD_TYPE = CARD_TYPE
 _LOVELACE_DASHBOARD_FIELD = "dashboard_path"
 _LOVELACE_DEFAULT_DASHBOARD_VALUE = "__default__"
 _LOVELACE_VIEW_FIELD = "view_path"
@@ -38,6 +38,7 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
 
         self.hass = hass
         self._entry_id = entry_id
+        self._offered: CardOffer | None = None
 
     async def async_step_init(
         self,
@@ -54,6 +55,17 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
             description_placeholders=_frontend_card_setup_placeholders(entry),
         )
 
+    def _show_offer(self, entry: Any, offer: CardOffer, submitted: dict[str, Any]) -> Any:
+        self._offered = offer
+        return self.async_show_form(
+            step_id="confirm",
+            data_schema=_frontend_card_setup_schema(
+                self.hass, has_units=bool(offer.keys), dashboard_path=_submitted_dashboard_path(submitted),
+                view_path=_submitted_view_path(submitted), include_units=submitted.get("include_unit_cards", True),
+            ),
+            description_placeholders={**_frontend_card_setup_placeholders(entry), **offer.placeholders()},
+        )
+
     async def async_step_confirm(
         self,
         user_input: dict[str, Any] | None = None,
@@ -63,13 +75,10 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None:
             return self.async_abort(reason="entry_not_loaded")
-        placeholders = _frontend_card_setup_placeholders(entry)
-        if user_input is None:
-            return self.async_show_form(
-                step_id="confirm",
-                data_schema=_frontend_card_setup_schema(self.hass),
-                description_placeholders=placeholders,
-            )
+        offer = card_offer(self.hass, entry)
+        if user_input is None or (self._offered is not None and self._offered != offer):
+            return self._show_offer(entry, offer, user_input or {})
+        self._offered = offer
         try:
             dashboard_path, view_path = _normalize_lovelace_target(
                 user_input.get(_LOVELACE_DASHBOARD_FIELD),
@@ -81,7 +90,13 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
                 entry,
                 dashboard_path=dashboard_path,
                 view_path=view_path,
+                units=offer.units if user_input.get("include_unit_cards", True) else (),
+                extras=offer.extras if user_input.get("include_unit_cards", True) else (),
             )
+        except _OfferChanged:
+            if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+                return self.async_abort(reason="entry_not_loaded")
+            return self._show_offer(entry, card_offer(self.hass, entry), user_input)
         except _LovelaceCardSetupError as err:
             return self.async_show_form(
                 step_id="confirm",
@@ -89,11 +104,18 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
                     self.hass,
                     dashboard_path=_submitted_dashboard_path(user_input),
                     view_path=_submitted_view_path(user_input),
+                    has_units=bool(offer.keys),
+                    include_units=user_input.get("include_unit_cards", True),
                 ),
                 errors={"base": err.error_key},
-                description_placeholders=placeholders,
+                description_placeholders={**_frontend_card_setup_placeholders(entry), **offer.placeholders()},
             )
-        _mark_frontend_card_setup_dismissed(self.hass, entry)
+        if self.hass.config_entries.async_get_entry(self._entry_id) is not entry:
+            return self.async_abort(reason="entry_not_loaded")
+        mark_card_setup_handled(self.hass, entry, offer.keys)
+        current = card_offer(self.hass, entry)
+        if not card_setup_handled(entry, current.keys):
+            return self._show_offer(entry, current, user_input)
         ir.async_delete_issue(
             hass=self.hass,
             domain=DOMAIN,
@@ -110,20 +132,12 @@ class FrontendCardSetupRepairFlow(RepairsFlow):
         entry = self.hass.config_entries.async_get_entry(self._entry_id)
         if entry is None:
             return self.async_abort(reason="entry_not_loaded")
-        _mark_frontend_card_setup_dismissed(self.hass, entry)
+        mark_card_setup_handled(self.hass, entry, card_offer(self.hass, entry).keys)
         issue_id = repair_issue_id(
             FRONTEND_CARD_SETUP_HINT_ISSUE,
             self._entry_id,
         )
-        if hasattr(ir, "async_ignore_issue"):
-            with suppress(KeyError):
-                ir.async_ignore_issue(self.hass, DOMAIN, issue_id, True)
-        else:  # pragma: no cover - older HA/test stub fallback
-            ir.async_delete_issue(
-                hass=self.hass,
-                domain=DOMAIN,
-                issue_id=issue_id,
-            )
+        ir.async_delete_issue(hass=self.hass, domain=DOMAIN, issue_id=issue_id)
         return self.async_create_entry(data={"ignored": True})
 
 
@@ -135,17 +149,27 @@ class _LovelaceCardSetupError(Exception):
         self.error_key = error_key
 
 
+class _OfferChanged(Exception):
+    """A selected entity changed during dashboard loading."""
+
+
 async def _async_setup_lovelace_cards(
     hass: HomeAssistant,
-    entry: Any,
+    entry: BticinoC300XConfigEntry,
     *,
     dashboard_path: str | None = None,
     view_path: str = _LOVELACE_C300X_VIEW_PATH,
+    units: tuple[str, ...] | None = None,
+    extras: tuple[ExtraCard, ...] | None = None,
 ) -> str:
     """Add the C300X call cards to a storage Lovelace dashboard."""
 
     camera_entity_id = _resolve_doorbell_camera_entity_id(hass, entry)
-    if camera_entity_id is None:
+    station_key = media_camera_unique_id(entry)
+    offer = card_offer(hass, entry)
+    selected_units = offer.units if units is None else units
+    selected = offer.extras if extras is None else extras
+    if camera_entity_id is None and not selected:
         raise _LovelaceCardSetupError("camera_entity_missing")
 
     dashboard_path, dashboard = _storage_lovelace_dashboard(hass, dashboard_path)
@@ -157,6 +181,16 @@ async def _async_setup_lovelace_cards(
         raise _LovelaceCardSetupError("lovelace_config_invalid") from err
     if not isinstance(config, dict):
         raise _LovelaceCardSetupError("lovelace_config_invalid")
+    # Storage I/O can yield to entry removal, camera rename/reuse or a new
+    # unit inventory. Check ownership before mutating even the in-memory config.
+    if (hass.config_entries.async_get_entry(entry.entry_id) is not entry
+            or media_camera_unique_id(entry) != station_key
+            or _resolve_doorbell_camera_entity_id(hass, entry) != camera_entity_id):
+        raise _OfferChanged
+    current = card_offer(hass, entry)
+    latest = {x.key: x for x in current.extras}
+    if not set(selected_units).issubset(current.units) or any(latest.get(t.key) != t for t in selected):
+        raise _OfferChanged
     views = config.setdefault("views", [])
     if not isinstance(views, list):
         raise _LovelaceCardSetupError("lovelace_config_invalid")
@@ -175,22 +209,23 @@ async def _async_setup_lovelace_cards(
     else:
         config_changed = _remove_empty_placeholder_views(views, keep=view)
 
-    config_changed = any(
-        (
-            _remove_state_entity_overrides_from_existing_cards(config, camera_entity_id),
-            _remove_legacy_split_c300x_cards(config, camera_entity_id),
-            config_changed,
-        )
-    )
-    if _dashboard_has_c300x_cards(config, camera_entity_id):
-        if config_changed:
-            await dashboard.async_save(config)
-        return _lovelace_dashboard_path(dashboard_path, view_path)
-
-    cards = _cards_for_view(view)
-    cards.append(_doorstation_card(camera_entity_id))
-
-    await dashboard.async_save(config)
+    for target in selected:
+        if target.replaces and _missing_extra_cards(config, (target,), entry.entry_id):
+            for old in _iter_lovelace_cards(config):
+                if old == target.replaces:
+                    # Only this exact, uncustomized diagnostic template can be
+                    # upgraded in place. A user's card always stays as authored.
+                    old.clear()
+                    old.update(target.card)
+                    config_changed = True
+                    break
+    missing = (_missing_cards(hass, entry, config, camera_entity_id, selected_units)
+               if camera_entity_id else [])
+    missing.extend(_missing_extra_cards(config, selected, entry.entry_id))
+    if missing:
+        _cards_for_view(view).extend(missing)
+    if config_changed or missing:
+        await dashboard.async_save(config)
     return _lovelace_dashboard_path(dashboard_path, view_path)
 
 
@@ -201,16 +236,12 @@ def _storage_lovelace_dashboard(
     """Return the preferred storage Lovelace dashboard."""
 
     dashboards, storage_mode = _storage_lovelace_dashboards(hass)
-    if requested_path is not None:
-        dashboard = dashboards.get(requested_path)
-        if (
-            getattr(dashboard, "mode", None) == storage_mode
-            and hasattr(dashboard, "async_load")
-            and hasattr(dashboard, "async_save")
-        ):
-            return requested_path, dashboard
-        raise _LovelaceCardSetupError("lovelace_storage_unavailable")
-    for path in (None, *sorted(item for item in dashboards if item is not None)):
+    paths = _visible_dashboard_paths(dashboards)
+    if requested_path in (_LOVELACE_DEFAULT_DASHBOARD_VALUE, "lovelace"):
+        paths = paths[:1]
+    elif requested_path is not None:
+        paths = (requested_path,)
+    for path in paths:
         dashboard = dashboards.get(path)
         if (
             getattr(dashboard, "mode", None) == storage_mode
@@ -219,6 +250,13 @@ def _storage_lovelace_dashboard(
         ):
             return path, dashboard
     raise _LovelaceCardSetupError("lovelace_storage_unavailable")
+
+
+def _visible_dashboard_paths(dashboards: dict[Any, Any]) -> tuple[str | None, ...]:
+    """Match the Overview store selected by HA's Lovelace WebSocket API."""
+
+    overview = "lovelace" if "lovelace" in dashboards else None
+    return (overview, *sorted(path for path in dashboards if path not in (None, overview)))
 
 
 def _storage_lovelace_dashboards(hass: HomeAssistant) -> tuple[dict[Any, Any], Any]:
@@ -243,18 +281,22 @@ def _resolve_doorbell_camera_entity_id(hass: HomeAssistant, entry: Any) -> str |
 
     return _resolve_registry_entity_id(
         hass,
+        entry,
         "camera",
-        f"{entry.entry_id}_{_DOORBELL_CAMERA_UNIQUE_ID_SUFFIX}",
+        media_camera_unique_id(entry),
     )
 
 
 def _resolve_registry_entity_id(
     hass: HomeAssistant,
+    entry: Any,
     domain: str,
-    unique_id: str,
+    unique_id: str | None,
 ) -> str | None:
     """Resolve a registered entity id for one C300X unique id."""
 
+    if unique_id is None:
+        return None
     try:
         from homeassistant.helpers import entity_registry as er  # noqa: PLC0415
     except (ImportError, ModuleNotFoundError):
@@ -267,7 +309,10 @@ def _resolve_registry_entity_id(
         DOMAIN,
         unique_id,
     )
-    return entity_id if isinstance(entity_id, str) else None
+    if not isinstance(entity_id, str):
+        return None
+    row = registry.async_get(entity_id)
+    return entity_id if row and row.config_entry_id == entry.entry_id and not row.disabled_by and not row.hidden_by else None
 
 
 def _c300x_view(views: list[Any], view_path: str) -> dict[str, Any] | None:
@@ -371,97 +416,81 @@ def _cards_for_view(view: dict[str, Any]) -> list[dict[str, Any]]:
     raise _LovelaceCardSetupError("lovelace_config_invalid")
 
 
-def _dashboard_has_c300x_cards(config: dict[str, Any], camera_entity_id: str) -> bool:
-    """Return true when the generated central C300X card already exists."""
-
-    modes = _dashboard_c300x_card_modes(config, camera_entity_id)
-    return "auto" in modes
-
-
-def _dashboard_c300x_card_modes(
-    config: dict[str, Any],
-    camera_entity_id: str,
-) -> set[str]:
-    """Return generated C300X card modes already present in a dashboard."""
-
-    modes: set[str] = set()
+def _missing_cards(
+    hass: HomeAssistant, entry: Any, config: dict[str, Any], camera: str, units: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    camera_by_unit = {
+        unit: entity for unit in units
+        if (entity := _resolve_registry_entity_id(hass, entry, "camera", unit_unique_id(entry, unit, "camera")))
+    }
+    unit_cameras = {entity: unit for unit, entity in camera_by_unit.items()}
+    covered: set[str | None] = set()
     for card in _iter_lovelace_cards(config):
-        if not isinstance(card, dict):
+        if card.get("type") != _DOORBELL_CALL_CARD_TYPE or card.get("source_id") is not None:
             continue
-        if card.get("type") != _DOORBELL_CALL_CARD_TYPE:
+        role = card.get("card_type")
+        if role not in (None, "station", "outdoor_unit"):
             continue
-        if card.get("entity") != camera_entity_id:
+        owner = card.get("entry_id")
+        if owner and owner != getattr(entry, "entry_id", None):
             continue
-        card_mode = str(card.get("mode") or "auto")
-        if card_mode in {"auto", "doorbell_call", "home_call"}:
-            modes.add(card_mode)
-    return modes
+        entity = card.get("entity")
+        pin = card.get("unit_id")
+        if not entity and not owner:
+            if pin is not None:
+                continue
+            entries = hass.config_entries.async_entries(DOMAIN)
+            if len(entries) != 1 or entries[0].entry_id != entry.entry_id:
+                continue
+        if entity == camera or not entity:
+            if ((isinstance(pin, str) and role != "station") or (
+                pin is None and role != "outdoor_unit" and (card.get("mode") or "auto") in ("auto", "doorbell_call", "home_call")
+            )):
+                covered.add(pin)
+        elif role != "station" and isinstance(entity, str) and entity in unit_cameras and pin in (None, unit_cameras[entity]):
+            covered.add(unit_cameras[entity])
+    base = _doorstation_card(camera, entry.entry_id)
+    return ([] if None in covered else [base]) + [
+        {**base, "card_type": "outdoor_unit", "entity": camera_by_unit.get(unit, camera), "unit_id": unit}
+        for unit in units if unit not in covered
+    ]
 
 
-def _remove_state_entity_overrides_from_existing_cards(
-    config: dict[str, Any],
-    camera_entity_id: str,
-) -> bool:
-    """Remove obsolete state-entity overrides from generated C300X cards."""
-
-    changed = False
-    for card in _iter_lovelace_cards(config):
-        if not isinstance(card, dict):
-            continue
-        if card.get("type") != _DOORBELL_CALL_CARD_TYPE:
-            continue
-        if card.get("entity") != camera_entity_id:
-            continue
-        for key in ("home_call_entity", "doorbell_state_entity"):
-            if key in card:
-                del card[key]
-                changed = True
-    return changed
+def _card_entities(card: dict[str, Any]) -> set[str]:
+    refs = [card.get("entity")]
+    if isinstance(rows := card.get("entities"), list):
+        refs.extend(row.get("entity") if isinstance(row, dict) else row for row in rows)
+    return {value for value in refs if isinstance(value, str)}
 
 
-def _remove_legacy_split_c300x_cards(
-    config: dict[str, Any],
-    camera_entity_id: str,
-) -> bool:
-    """Remove generated pre-consolidation Doorbell/Home Call cards."""
+def _missing_extra_cards(
+    config: dict[str, Any], targets: tuple[ExtraCard, ...], entry_id: str,
+) -> list[dict[str, Any]]:
+    cards = tuple(_iter_lovelace_cards(config))
 
-    changed = False
-    for cards in _iter_lovelace_card_lists(config):
-        original_len = len(cards)
-        cards[:] = [
-            card
-            for card in cards
-            if not _is_legacy_split_c300x_card(card, camera_entity_id)
-        ]
-        changed = changed or len(cards) != original_len
-    return changed
-
-
-def _iter_lovelace_card_lists(value: Any) -> Iterator[list[Any]]:
-    """Yield mutable Lovelace card lists from a config tree."""
-
-    if isinstance(value, dict):
-        cards = value.get("cards")
-        if isinstance(cards, list):
-            yield cards
-        for key in ("views", "sections", "entities"):
-            yield from _iter_lovelace_card_lists(value.get(key))
-        return
-    if isinstance(value, list):
-        for item in value:
-            yield from _iter_lovelace_card_lists(item)
-
-
-def _is_legacy_split_c300x_card(card: Any, camera_entity_id: str) -> bool:
-    """Return true for generated split-mode C300X card configs."""
-
-    if not isinstance(card, dict):
+    def covered(target: ExtraCard) -> bool:
+        refs = _card_entities(target.card)
+        for card in cards:
+            owner = card.get("entry_id")
+            if owner is not None and owner != entry_id:
+                continue
+            role = card.get("card_type")
+            if card.get("type") == CARD_TYPE:
+                if card.get("device_id") is not None and card["device_id"] != target.device_id:
+                    continue
+                if role not in (None, target.card.get("card_type")) or card.get("unit_id") or card.get("source_id"):
+                    continue
+                if (role == "camera" and owner == entry_id and isinstance(card.get("entity"), str)
+                        and card["entity"] in (target.diagnostic, target.former_camera)):
+                    return True
+                if isinstance((anchor := card.get("entity")), str) and anchor in refs:
+                    return True
+                continue
+            if refs & _card_entities(card):
+                return True
         return False
-    if card.get("type") != _DOORBELL_CALL_CARD_TYPE:
-        return False
-    if card.get("entity") != camera_entity_id:
-        return False
-    return card.get("mode") in {"doorbell_call", "home_call"}
+
+    return [target.card for target in targets if not covered(target)]
 
 
 def _iter_lovelace_cards(value: Any) -> Iterator[dict[str, Any]]:
@@ -470,7 +499,7 @@ def _iter_lovelace_cards(value: Any) -> Iterator[dict[str, Any]]:
     if isinstance(value, dict):
         if "type" in value:
             yield value
-        for key in ("views", "sections", "cards", "entities"):
+        for key in ("views", "sections", "cards", "card", "entities"):
             yield from _iter_lovelace_cards(value.get(key))
         return
     if isinstance(value, list):
@@ -480,11 +509,14 @@ def _iter_lovelace_cards(value: Any) -> Iterator[dict[str, Any]]:
 
 def _doorstation_card(
     camera_entity_id: str,
+    entry_id: str,
 ) -> dict[str, Any]:
     """Return the generated central doorstation Lovelace card config."""
 
     return {
         "type": _DOORBELL_CALL_CARD_TYPE,
+        "card_type": "station",
+        "entry_id": entry_id,
         "entity": camera_entity_id,
         "mode": "auto",
         "grid_options": {"columns": 12},
@@ -506,10 +538,15 @@ def _frontend_card_setup_schema(
     *,
     dashboard_path: str | None = None,
     view_path: str = _LOVELACE_C300X_VIEW_PATH,
+    has_units: bool = False,
+    include_units: bool = True,
 ) -> vol.Schema:
     """Return the Lovelace card setup repair form schema."""
 
     dashboard_default = _dashboard_selector_value(dashboard_path)
+    options = _dashboard_select_options(hass)
+    if not any(option["value"] == dashboard_default for option in options):
+        dashboard_default = options[0]["value"]
     view_default = view_path or _LOVELACE_C300X_VIEW_PATH
     return vol.Schema(
         {
@@ -521,6 +558,7 @@ def _frontend_card_setup_schema(
                 _LOVELACE_VIEW_FIELD,
                 default=view_default,
             ): _text_selector(),
+            **({vol.Optional("include_unit_cards", default=include_units): bool} if has_units else {}),
         }
     )
 
@@ -563,7 +601,7 @@ def _dashboard_select_options(hass: HomeAssistant) -> list[dict[str, str]]:
             }
         ]
     options: list[dict[str, str]] = []
-    for path in (None, *sorted(item for item in dashboards if item is not None)):
+    for path in _visible_dashboard_paths(dashboards):
         dashboard = dashboards.get(path)
         if getattr(dashboard, "mode", None) != storage_mode:
             continue
@@ -601,15 +639,13 @@ def _normalize_lovelace_target(
 ) -> tuple[str | None, str]:
     """Normalize dashboard and view input from the repair flow."""
 
-    dashboard = None
-    dashboard_value = str(dashboard_path or _LOVELACE_DEFAULT_DASHBOARD_VALUE).strip()
-    if dashboard_value and dashboard_value != _LOVELACE_DEFAULT_DASHBOARD_VALUE:
-        dashboard = dashboard_value.strip("/")
+    # Keep the explicit default selector distinct from an unspecified dashboard.
+    dashboard = str(dashboard_path or "").strip().strip("/") or None
     view = str(view_path or _LOVELACE_C300X_VIEW_PATH).strip()
     if view.startswith("/"):
         parts = [part for part in view.strip("/").split("/") if part]
         if len(parts) >= 2:
-            dashboard = None if parts[0] == "lovelace" else parts[0]
+            dashboard = _LOVELACE_DEFAULT_DASHBOARD_VALUE if parts[0] == "lovelace" else parts[0]
             view = parts[1]
         elif parts:
             view = parts[0]
@@ -646,25 +682,3 @@ def _frontend_card_setup_placeholders(entry: Any) -> dict[str, str]:
         "dashboard_path": _lovelace_dashboard_path(None),
         "entry_title": str(getattr(entry, "title", "") or entry.entry_id),
     }
-
-
-def _mark_frontend_card_setup_dismissed(hass: HomeAssistant, entry: Any) -> None:
-    """Persist that the Lovelace card setup hint has been handled."""
-
-    data_version = entry.data.get(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION)
-    options_version = entry.options.get(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION)
-    if (
-        data_version == FRONTEND_CARD_SETUP_REPAIR_VERSION
-        or options_version == FRONTEND_CARD_SETUP_REPAIR_VERSION
-    ):
-        return
-    hass.config_entries.async_update_entry(
-        entry,
-        data={
-            **dict(entry.data),
-            CONF_FRONTEND_CARD_SETUP_DISMISSED: True,
-            CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION: (
-                FRONTEND_CARD_SETUP_REPAIR_VERSION
-            ),
-        },
-    )

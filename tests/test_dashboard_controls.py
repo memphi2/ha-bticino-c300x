@@ -799,6 +799,17 @@ def _dashboard(states, *, notifications=()):
     return asyncio.run(async_dashboard_payload(hass, entry))
 
 
+@pytest.mark.parametrize(("estimate", "label"), [(True, "On"), (False, "Off"), (None, "")])
+def test_stair_light_tile_keeps_its_press_action_and_shows_the_timer(estimate, label):
+    attrs = {} if estimate is None else {"stair_light_on": estimate}
+    payload = _dashboard({"button.stair_light": state("unknown", **attrs)})
+    tile = next(tile for page in payload["data"]["pages"] for tile in page.get("items", [])
+                if tile.get("entity_id") == "button.stair_light")
+    assert tile["kind"] == "button"
+    assert tile["state_label"] == label
+    assert bool(tile.get("color")) is (estimate is True)
+
+
 def _agent_response_buffer():
     agent = (Path(__file__).resolve().parents[1] / "native_agent/src/http.c").read_text(
         encoding="utf-8"

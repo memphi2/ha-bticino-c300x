@@ -288,6 +288,7 @@ def test_config_entry_diagnostics_explain_setup_without_private_values() -> None
         "last_success_at": "2026-06-02T00:00:00+00:00",
         "last_failure_at": None,
         "last_error": None,
+        "last_delivery_error": None,
     }
     assert diagnostics["installation"]["event_subscription_endpoint_usable"] is True
     assert diagnostics["configuration"]["dashboard_entity_domains"] == {
@@ -308,6 +309,12 @@ def test_config_entry_diagnostics_explain_setup_without_private_values() -> None
         "memory_usage_percent": 42.0,
         "temperature_c": 41.2,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
     }
     assert diagnostics["runtime"]["media_timeline"] == [
         {
@@ -754,6 +761,12 @@ def test_diagnostics_helpers_keep_runtime_data_safe_and_useful() -> None:
         "memory_usage_percent": None,
         "temperature_c": 41.2,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
     }
 
     writes = _agent_write_diagnostics(entry)  # type: ignore[arg-type]
@@ -1017,9 +1030,70 @@ def test_diagnostics_carry_the_bridge_counters_issue_44_needs() -> None:
     assert section["rtsp_play_requests"] == 0
     assert section["rtp_packets"] == 0
     assert section["bt_media_start_attempts"] == 0
-    # The error text stays out; only that there is one.
-    assert section["last_error_present"] is True
+    # Free text is not a code: it stays out.
+    assert section["last_error"] is None
+    assert section["last_error_at"] is None
     assert "/dev/video0" not in json.dumps(section)
+
+
+def _bridge_section(bridge: dict[str, Any]) -> dict[str, Any]:
+    class _Api:
+        async def async_doorbell_video_status(self) -> dict[str, Any]:
+            return {"bridge": bridge}
+
+    entry = _FakeEntry(data={CONF_VIDEO_ENABLED: True}, runtime_data=SimpleNamespace(api=_Api()))
+    section = asyncio.run(_async_video_bridge_diagnostics(entry, entry.runtime_data))  # type: ignore[arg-type]
+    assert section is not None
+    return section
+
+
+def test_bridge_diagnostics_name_the_dialed_unit_and_both_failed_starts() -> None:
+    """last_error is gone with the next session of any path; the start
+    records and the address the station camera dials stay in the download."""
+
+    section = _bridge_section({
+        "last_error": "view_unit_no_answer:20_2",
+        "last_error_at": "2026-12-02T13:05:09Z",
+        "station_dial": "20#2",
+        "last_start_failure": {
+            "station": {"code": "view_unit_no_answer:20_2", "at": "2026-12-02T13:05:09Z", "address": "20#2"},
+            "fixed": {"code": "scoped_sip_answer_481", "at": "2026-12-02T12:00:00Z", "address": "21"},
+        },
+    })
+
+    # The unanswered unit's code is a code of the agent's form: it is shown.
+    assert (section["last_error"], section["last_error_at"]) == (
+        "view_unit_no_answer:20_2", "2026-12-02T13:05:09Z")
+    assert section["station_dial"] == "20#2"
+    assert section["last_start_failure"] == {
+        "station": {"code": "view_unit_no_answer:20_2", "at": "2026-12-02T13:05:09Z", "address": "20#2"},
+        "fixed": {"code": "scoped_sip_answer_481", "at": "2026-12-02T12:00:00Z", "address": "21"},
+    }
+
+
+def test_bridge_diagnostics_drop_start_fields_that_are_not_of_the_agents_form() -> None:
+    section = _bridge_section({
+        "station_dial": "sip:c300x@192.0.2.7",
+        "last_start_failure": {
+            "station": {"code": "connect /dev/video0 failed", "at": "today", "address": "user@192.0.2.7"},
+            "fixed": None,
+        },
+    })
+
+    assert section["station_dial"] is None
+    assert section["last_start_failure"] == {
+        "station": {"code": None, "at": None, "address": None}, "fixed": None}
+    assert "192.0.2.7" not in json.dumps(section)
+    assert "/dev/video0" not in json.dumps(section)
+
+
+@pytest.mark.parametrize("bridge", [{}, {"station_dial": None, "last_start_failure": None}])
+def test_bridge_diagnostics_show_nothing_known_without_the_start_records(bridge) -> None:
+    section = _bridge_section(bridge)
+
+    assert section["station_dial"] is None
+    # Not {"station": None, "fixed": None}: that would say no start failed.
+    assert section["last_start_failure"] is None
 
 
 def test_bridge_diagnostics_show_where_the_door_level_went() -> None:
@@ -1059,6 +1133,28 @@ def test_bridge_diagnostics_show_where_the_door_level_went() -> None:
     }
     assert section["audio_level_configured"] == {"door_level_db": 9, "fine_gain_db": -2}
     assert "Audio_State" not in json.dumps(section)
+
+
+def test_bridge_diagnostics_show_which_views_use_high() -> None:
+    """The video resolution lives only on the station; the download names it."""
+
+    class _Api:
+        async def async_doorbell_video_status(self) -> dict[str, Any]:
+            return {"bridge": {"media_owner": "idle"}}
+
+        async def async_video_resolution(self) -> dict[str, Any]:
+            return {"ok": True, "live_high": False, "ring_high": True}
+
+    def section(offered: bool) -> dict[str, Any] | None:
+        maintenance = {"supported": True, "video_resolution_live": offered, "video_resolution_ring": offered}
+        entry = _FakeEntry(
+            data={CONF_VIDEO_ENABLED: True},
+            runtime_data=SimpleNamespace(api=_Api(), capabilities={"maintenance": maintenance}),
+        )
+        return asyncio.run(_async_video_bridge_diagnostics(entry, entry.runtime_data))  # type: ignore[arg-type]
+
+    assert section(True)["video_resolution"] == {"live_high": False, "ring_high": True}
+    assert section(False)["video_resolution"] is None
 
 
 def test_diagnostics_survive_an_agent_that_cannot_be_reached() -> None:

@@ -14,10 +14,14 @@ SOURCES = ("c100x_activation.c", "c100x_boot_check.c", "c100x_payload.c", "c100x
 
 def _build(tmp_path_factory, marker):
     binary = tmp_path_factory.mktemp("c100x-activation") / "c100x_activation_test"
+    identity = binary.with_suffix(".xml")
+    model = "C100X" if Path(marker).exists() else "C300X"
+    identity.write_text(f"<root><webserver_type>{model}</webserver_type></root>")
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          f'-DC300X_C100X_DISPLAY_MARKER="{marker}"',
+         f'-DC300X_DEVICE_INFO_XML="{identity}"',
          "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
          str(NATIVE / "test/c100x_activation_test.c"),
          *[str(NATIVE / "src" / name) for name in SOURCES],

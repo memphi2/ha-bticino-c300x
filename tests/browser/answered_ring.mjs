@@ -21,7 +21,7 @@ async function setUp(page, { reload = true } = {}) {
     };
     lab.ring = (media_state, media_primary_action, last_changed) => {
       lab.hass.states[lab.camera] = { entity_id: lab.camera, state: "streaming", last_changed,
-        attributes: { friendly_name: "Door", media_state, media_primary_action } };
+        attributes: { friendly_name: "Door", media_state, media_primary_action, call_id: "abcd1234-1" } };
       lab.card.hass = { ...lab.hass };
       return new Promise(requestAnimationFrame);
     };
@@ -46,20 +46,20 @@ async function answer(page) {
 
 // The fixture page starts idle, which would end the ring; mount the card on
 // the reloaded page with the ring state HA would have.
-async function reloadDuringRing(page, lastChanged) {
+async function reloadDuringRing(page, lastChanged, callId) {
   const stored = await page.evaluate(() => lab.stored());
   await page.reload();
   await page.waitForFunction(() => !!window.lab);
   await setUp(page, { reload: false });
-  return page.evaluate(async ({ stored, lastChanged }) => {
+  return page.evaluate(async ({ stored, lastChanged, callId }) => {
     if (stored) sessionStorage.setItem(`c300x_answered_ring:${lab.camera}`, stored);
     lab.hass.states[lab.camera] = { entity_id: lab.camera, state: "streaming", last_changed: lastChanged,
-      attributes: { friendly_name: "Door", media_state: "ring_active", media_primary_action: "hangup" } };
+      attributes: { friendly_name: "Door", media_state: "ring_active", media_primary_action: "hangup", call_id: callId } };
     lab.card = lab.mount();
     lab.card._ensureDoorbellPreview = async () => {};
     await new Promise(requestAnimationFrame);
     return { stored: lab.stored() === stored };
-  }, { stored, lastChanged });
+  }, { stored, lastChanged, callId });
 }
 
 const settle = (page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
@@ -83,18 +83,18 @@ export async function checkAnsweredRing(page) {
   assert.deepEqual(afterSecondDrop, { offers: 2, running: false,
     button: await page.evaluate(() => lab.hangUp) }, "second drop");
   await page.evaluate(() => { lab.calls.length = 0; lab.card.shadowRoot.querySelector(".row-action").click(); });
-  await page.waitForFunction(() => lab.calls.some((call) => call.service === "hangup_doorbell_call"));
+  await page.waitForFunction(() => lab.calls.some((call) => call.service === "hangup_call"));
 
   // A reload within the same ring finds the answered call again.
   await setUp(page);
   await answer(page);
-  const reloaded = await reloadDuringRing(page, RING[1]);
+  const reloaded = await reloadDuringRing(page, RING[1], "abcd1234-1");
   assert.equal(reloaded.stored, true, "answered ring not kept over the reload");
   await page.waitForFunction(() => lab.offers === 1 && lab.card._webrtc.running);
   assert.deepEqual(await page.evaluate(() => lab.button()), await page.evaluate(() => lab.hangUp));
 
   // The stored answer is for that ring only: the next ring answered elsewhere is busy here.
-  await reloadDuringRing(page, NEXT_RING);
+  await reloadDuringRing(page, NEXT_RING, "abcd1234-2");
   await settle(page);
   assert.deepEqual(await page.evaluate(() => ({ offers: lab.offers, button: lab.button() })),
     { offers: 0, button: await page.evaluate(() => lab.busy) }, "next ring");

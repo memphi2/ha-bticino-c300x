@@ -55,6 +55,8 @@ class BusHandler(socketserver.BaseRequestHandler):
                     reply = "*#8**41*30##"
                 elif frame == "*#8**40##":
                     reply = "*#8**40*0*0##"
+                elif frame == "*#8**35##":
+                    reply = "*#8**35*0*0*0##"
                 else:
                     reply = "*#*1##"
                 self.request.sendall(reply.encode())
@@ -81,6 +83,7 @@ class Lab:
     bus: Bus
     api_port: int
     process: subprocess.Popen[bytes]
+    ui_port: int
     connections: list[HTTPConnection] = field(default_factory=list)
 
     def start(self, path: str, *, post: bool = False, body: dict | None = None,
@@ -119,6 +122,7 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
             "api": {"token": TOKEN},
             "openwebnet": {"host": "127.0.0.1", "port": bus.server_address[1], "timeoutMs": 9000},
             "locks": {"releaseDelayMs": 1, "items": {"default": {"name": "Door", "address": "20"}}},
+            "device": {"stairLightDefaultAddress": "10"},
             "maintenance": {"enabled": False},
             "activations": {"enabled": False, "autoDiscover": False},
             "events": {"udp": {"enabled": False}},
@@ -133,7 +137,7 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
         with (tmp_path / "agent.log").open("w") as log:
             process = subprocess.Popen([str(binary), "--config", str(config_path)],
                                        stdout=log, stderr=log, cwd=tmp_path)
-            lab = Lab(bus, api, process)
+            lab = Lab(bus, api, process, ui)
             try:
                 wait_for_health(api)
                 bus.gate.set()
@@ -367,15 +371,54 @@ def test_more_departed_callers_than_places_leave_the_agent_idle_and_its_slots_fr
         assert finish(conn)["ok"] is True
 
 
+def test_volume_does_not_write_after_gui_leaves_during_baseline(lab: Lab) -> None:
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    lab.bus.hold("*#8**33##")
+    volume = lab.start("/api/v1/ringer", body={"volume": 3})
+    assert lab.bus.seen.wait(5)
+    gui.close()
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    lab.bus.gate.set()
+    assert finish(volume, 503)["error"] == "ringer_gui_unavailable"
+    assert not any("#41*" in frame for frame in lab.bus.frames)
+
+
+def test_volume_write_keeps_its_gui_waiter(lab: Lab) -> None:
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(gui)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    assert finish(lab.start("/api/v1/ringer"))["volume"] == 3
+    lab.bus.hold("*#8**#41*30##")
+    volume = lab.start("/api/v1/ringer", body={"volume": 3})
+    assert lab.bus.seen.wait(5)
+    mute = lab.start("/api/v1/ringer", body={"muted": True})
+    lab.health_ms()
+    lab.bus.gate.set()
+    command = finish(gui)
+    assert command.get("volume") == 3 and "muted" not in command
+    assert finish(mute, 409)["error"] == "ringer_gui_busy"
+    ack = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(ack)
+    ack.request("GET", "/ui/ringer/next?volume_sync=1&volume=3&completed=" + command["id"],
+                headers={"X-C300X-GUI": "ringer-v1"})
+    assert finish(volume)["volume"] == 3
+
+
 def test_a_request_with_its_command_out_is_answered_for_that_command(lab: Lab) -> None:
     write = "*#8**#41*40##"
+    gui = HTTPConnection("127.0.0.1", lab.ui_port, timeout=5)
+    lab.connections.append(gui)
+    gui.request("GET", "/ui/ringer/next?volume_sync=1", headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
     assert finish(lab.start("/api/v1/ringer"))["volume"] == 3
     lab.bus.hold(write)
     volume = lab.start("/api/v1/ringer", body={"volume": 4})
     assert lab.bus.seen.wait(5)
-    # A mute request takes the display meanwhile; before, it came after the volume.
-    lab.start("/api/v1/ringer", body={"muted": True})
-    lab.health_ms()
+    # The mute cannot take the GUI waiter needed to finish the volume request.
+    assert finish(lab.start("/api/v1/ringer", body={"muted": True}), 409)["error"] == "ringer_gui_busy"
 
     lab.bus.gate.set()
     # This bus always reads back volume 3: the answer is the one for the write,
@@ -477,3 +520,233 @@ def test_a_delete_with_its_command_out_is_answered_for_that_command(
     lab.bus.gate.set()
     assert finish(delete)["deleted"] is True
     assert lab.bus.frames.count(command) == 1
+
+
+@pytest.mark.parametrize("lab", [{"events": {"udp": {"enabled": True, "group": "239.255.76.67",
+                                                     "port": free_tcp_ports(1)[0]}}}], indirect=True)
+def test_an_unlock_of_the_current_unit_keeps_its_unit_while_it_waits(lab: Lab, tmp_path: Path) -> None:
+    # The unit of "current" and the call are resolved once: a caller frame
+    # of another unit while the press is out must not move the door.
+    from native_agent.test.smoke import send_udp_event
+
+    udp_port = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    send_udp_event(udp_port, "*#8**35*1*0*0##")
+    time.sleep(0.1)
+    send_udp_event(udp_port, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    first = calls["current_call_id"]
+    assert [call["unit"] for call in calls["calls"]] == ["21"]
+
+    lab.bus.hold("*8*19*21##")
+    unlock = lab.start("/api/v1/outdoor-units/current/actions/unlock", body={"call_id": first})
+    assert lab.bus.seen.wait(5)
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    time.sleep(1.1)
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    time.sleep(0.1)
+    send_udp_event(udp_port, "*8*9#1#4*22##")
+    time.sleep(0.3)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    assert calls["current_call_id"] == first
+    assert [call["unit"] for call in calls["calls"]] == ["22"]
+
+    lab.bus.gate.set()
+    body = finish(unlock)
+    assert (body["unit"], body["call_id"]) == ("21", first)
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+
+UDP_EVENTS = {"events": {"udp": {"enabled": True, "group": "239.255.76.67", "port": free_tcp_ports(1)[0]}}}
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_strict_unlock_only_dispatches_for_the_live_identified_ring(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    path = "/api/v1/outdoor-units/{}/actions/unlock-call"
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*#8**35*1*0*0##")
+    time.sleep(1.2)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    current = calls["current_call_id"]
+    assert current and calls["calls"][0]["attribution"] == "default_fallback"
+    data = {"call_id": current}
+    assert finish(lab.start(path.format("20"), body=data), 409)["error"] == "call_not_current"
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    for invalid in ({}, {"call_id": ""}, {"call_id": 1}):
+        assert finish(lab.start(path.format("21"), body=invalid), 400)["error"] == "invalid_call_id"
+    assert finish(lab.start(path.format("current"), body=data), 404)["error"] == "unknown_unit"
+    for unit, call_id in (("20", current), ("21", "deadbeef-123")):
+        assert finish(lab.start(path.format(unit), body={"call_id": call_id}), 409)["error"] == "call_not_current"
+    assert not lab.bus.frames
+    assert finish(lab.start(path.format("21"), body=data))["call_id"] == current
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+    # Queue a valid request, end its ring before the bus is free.
+    lab.bus.hold("*#8**40##")
+    first = lab.start("/api/v1/answering-machine")
+    assert lab.bus.seen.wait(5)
+    queued = lab.start(path.format("21"), body=data)
+    lab.health_ms()
+    assert select.select([queued.sock], [], [], 0.1)[0] == []
+    send_udp_event(udp, "*#8**35*0*0*0##")
+    time.sleep(0.3)
+    assert api_get(lab.api_port, "/api/v1/calls")["station_state"]["code"] == 0
+    lab.bus.gate.set()
+    assert finish(first)["ok"] is True
+    assert finish(queued, 409)["error"] == "call_not_current"
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##", "*#8**40##"]
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_recorded_ring_unlock_is_bound_to_one_press(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    path = "/api/v1/outdoor-units/21/actions/unlock-recorded-ring"
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*#8**35*1*0*0##")
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(1.2)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    current = calls["current_call_id"]
+    assert current and calls["calls"][0]["unit"] == "21"
+    assert finish(lab.start(path, body={"call_id": current}), 400)["error"] == "invalid_press_seq"
+    assert calls["calls"][0]["press_seq"] == 1
+
+    send_udp_event(udp, "*8*1#1#4#21*11##")
+    send_udp_event(udp, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    calls = api_get(lab.api_port, "/api/v1/calls")
+    assert calls["current_call_id"] == current
+    assert (calls["calls"][0]["unit"], calls["calls"][0]["press_seq"]) == ("21", 2)
+    assert finish(lab.start(path, body={"call_id": current, "press_seq": 1}), 409)["error"] == "call_not_current"
+    assert not lab.bus.frames
+    assert finish(lab.start(path, body={"call_id": current, "press_seq": 2}))["call_id"] == current
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_an_unlock_of_the_current_unit_waits_for_the_caller_frame(lab: Lab, tmp_path: Path) -> None:
+    # Until the caller frame (~300 ms after the ring) names the unit,
+    # "current" is no unit: the door of the default unit stays shut.
+    from native_agent.test.smoke import send_udp_event
+
+    udp_port = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    send_udp_event(udp_port, "*#8**35*1*0*0##")
+    time.sleep(0.1)
+    call = api_get(lab.api_port, "/api/v1/calls")["current_call_id"]
+    pending = finish(lab.start("/api/v1/outdoor-units/current/actions/unlock", post=True), 409)
+    assert (pending["error"], pending["call_id"]) == ("call_unit_pending", call)
+    assert 0 < pending["retry_after_ms"] <= 1000
+    assert lab.bus.frames == []
+
+    send_udp_event(udp_port, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    body = finish(lab.start("/api/v1/outdoor-units/current/actions/unlock", post=True))
+    assert body["unit"] == "21"
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##"]
+
+
+@pytest.mark.parametrize("lab", [UDP_EVENTS], indirect=True)
+def test_an_unlock_of_the_current_unit_takes_the_default_once_no_caller_frame_came(
+    lab: Lab, tmp_path: Path,
+) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp_port = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    time.sleep(1.2)
+    assert finish(lab.start("/api/v1/outdoor-units/current/actions/unlock", post=True))["unit"] == "20"
+    assert lab.bus.frames == [PRESS, RELEASE]
+
+
+def test_the_station_is_asked_for_its_call_state_once(lab: Lab) -> None:
+    # The station sends its call state only on a change: without one since
+    # the agent started, the first calls request asks it, once.
+    first = api_get(lab.api_port, "/api/v1/calls")
+    assert first["station_state"]["code"] == 0 and first["station_state"]["state"] == "idle"
+    assert api_get(lab.api_port, "/api/v1/calls")["station_state"]["state"] == "idle"
+    assert lab.bus.frames == ["*#8**35##"]
+
+
+def test_the_calls_are_listed_while_the_bus_queue_is_full(lab: Lab) -> None:
+    # Asking the station for its call state is no reason to refuse the list:
+    # with every waiting place taken it comes without the state, and a later
+    # request asks the station.
+    lab.bus.hold(PRESS)
+    unlock = lab.start(UNLOCK, post=True)
+    assert lab.bus.seen.wait(5)
+    waiting = [lab.start("/api/v1/answering-machine") for _ in range(3)]
+    lab.health_ms()
+
+    calls = finish(lab.start("/api/v1/calls"))
+    assert (calls["ok"], calls["station_state"], calls["calls"]) == (True, None, [])
+    assert lab.bus.frames == [PRESS]
+
+    lab.bus.gate.set()
+    assert finish(unlock)["ok"] is True
+    for conn in waiting:
+        assert finish(conn)["ok"] is True
+    assert api_get(lab.api_port, "/api/v1/calls")["station_state"]["state"] == "idle"
+    assert lab.bus.frames == [PRESS, RELEASE, *["*#8**40##"] * 3, "*#8**35##"]
+
+
+def test_a_refused_unit_unlock_leaves_the_running_one_alone(lab: Lab) -> None:
+    # Another unlock while the press is out is refused for its unknown unit:
+    # the running one still releases its own door and names its unit.
+    lab.bus.hold(PRESS)
+    unlock = lab.start("/api/v1/outdoor-units/20/actions/unlock", post=True)
+    assert lab.bus.seen.wait(5)
+    assert finish(lab.start("/api/v1/outdoor-units/99/actions/unlock", post=True), 404)["error"] == "unknown_unit"
+    lab.health_ms()
+
+    lab.bus.gate.set()
+    body = finish(unlock)
+    assert (body["unit"], body["lock_where"]) == ("20", "20")
+    assert lab.bus.frames == [PRESS, RELEASE]
+
+
+@pytest.mark.parametrize("lab", [{"events": {"udp": {"enabled": True, "group": "239.255.76.67",
+                                                     "port": free_tcp_ports(1)[0]}}}], indirect=True)
+def test_a_waiting_unit_unlock_does_not_move_the_running_one(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp_port = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    send_udp_event(udp_port, "*#8**35*1*0*0##")
+    time.sleep(0.1)
+    send_udp_event(udp_port, "*8*9#1#4*21##")
+    time.sleep(0.3)
+    assert [call["unit"] for call in api_get(lab.api_port, "/api/v1/calls")["calls"]] == ["21"]
+
+    lab.bus.hold("*8*19*21##")
+    first = lab.start("/api/v1/outdoor-units/21/actions/unlock", post=True)
+    assert lab.bus.seen.wait(5)
+    second = lab.start("/api/v1/outdoor-units/20/actions/unlock", post=True)
+    lab.health_ms()
+
+    lab.bus.gate.set()
+    assert finish(first)["unit"] == "21"
+    assert finish(second)["unit"] == "20"
+    assert lab.bus.frames == ["*8*19*21##", "*8*20*21##", PRESS, RELEASE]
+
+
+@pytest.mark.parametrize("lab", [{"events": {"udp": {"enabled": True, "group": "239.255.76.67",
+                                                     "port": free_tcp_ports(1)[0]}}}], indirect=True)
+def test_a_unit_the_station_names_is_kept_next_to_the_configuration(lab: Lab, tmp_path: Path) -> None:
+    from native_agent.test.smoke import send_udp_event
+
+    udp_port = json.loads((tmp_path / "config.json").read_text())["events"]["udp"]["port"]
+    send_udp_event(udp_port, "*8*1#1#4#21*11##")
+    time.sleep(0.1)
+    send_udp_event(udp_port, "*8*9#1#4*23##")
+    time.sleep(0.3)
+    units = api_get(lab.api_port, "/api/v1/outdoor-units")["units"]
+    assert [(unit["id"], unit["source"]) for unit in units] == [("20", "default"), ("23", "seen")]
+    assert (tmp_path / "outdoor-units-seen").read_text() == "23 23\n"

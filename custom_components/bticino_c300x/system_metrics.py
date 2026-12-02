@@ -11,6 +11,7 @@ from time import monotonic
 from typing import TYPE_CHECKING, Any, cast
 
 from .api_errors import C300XAgentApiError
+from .audio_codec_cache import forget_audio_codec
 from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_SYSTEM_METRICS_CHANGED
 
 if TYPE_CHECKING:
@@ -131,6 +132,7 @@ def apply_system_metrics(
         runtime.diagnostics.agent_restart_count = (
             getattr(runtime.diagnostics, "agent_restart_count", 0) + 1
         )
+        forget_audio_codec(entry)
 
     now = monotonic()
     interval = metrics.get("sample_interval_seconds") or 30
@@ -166,6 +168,12 @@ def apply_system_metrics(
             async_dispatcher_send(hass, SIGNAL_AGENT_INFO_CHANGED, entry.entry_id)
             # The new agent may have finished or found a cut-off display write.
             async_schedule_qml_status_refresh(hass, entry, restarted=True)
+            # Its calls began with the restart; the mirror reads them again.
+            from .call_sync import async_resync
+
+            entry.async_create_background_task(
+                hass, async_resync(hass, entry), f"bticino_c300x_resync_{entry.entry_id}",
+            )
         if notify:
             async_dispatcher_send(hass, SIGNAL_SYSTEM_METRICS_CHANGED, entry.entry_id)
     return True

@@ -23,7 +23,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           position: fixed;
           inset: 0;
           margin: auto;
-          --dialog-ratio: var(--c300x-picture-ratio, 800 / 480);
+          --dialog-ratio: var(--c300x-fixed-picture-ratio, var(--c300x-picture-ratio, 800 / 480));
           width: min(96vw, 1280px, calc((94vh - 64px) * var(--dialog-ratio)));
           height: fit-content;
           max-height: 94vh;
@@ -44,7 +44,7 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           position: relative;
           width: 100%;
           flex: 0 0 auto;
-          aspect-ratio: var(--c300x-picture-ratio, 800 / 480);
+          aspect-ratio: var(--c300x-fixed-picture-ratio, var(--c300x-picture-ratio, 800 / 480));
           background: #111;
           min-height: 0;
         }
@@ -101,9 +101,9 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           object-fit: contain;
           pointer-events: none;
         }
-        /* A snapshot does not resize the card: the frame keeps the camera's known shape, else the snapshot's. */
+        /* Ring video can have a different shape from the saved picture. */
         ha-card:not(:fullscreen) .media:has(> .snapshot-preview:not([hidden])) {
-          aspect-ratio: var(--c300x-picture-ratio, var(--snapshot-ratio, 5 / 3));
+          aspect-ratio: var(--snapshot-ratio, var(--c300x-picture-ratio, 5 / 3));
         }
         dialog.window[open] ha-card:not(:fullscreen) .media:has(> .snapshot-preview:not([hidden])) {
           aspect-ratio: var(--dialog-ratio);
@@ -159,12 +159,15 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
         .device-action[aria-busy="true"] {
           color: var(--primary-color);
         }
+        .light-action.active:not(:disabled) {
+          color: var(--state-light-active-color, var(--primary-color));
+        }
         .row-action.active {
           color: var(--primary-color);
           background: color-mix(in srgb, var(--primary-color) 18%, transparent);
         }
         .home-action.hidden,
-        .device-action.hidden,
+        .device-action.hidden, .details-action[hidden], .row-action[hidden],
         .device-actions.hidden {
           display: none;
         }
@@ -414,6 +417,9 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
         </div>
         <div class="body">
           <div class="row-actions">
+            <button class="device-action details-action" type="button" disabled hidden>
+              <ha-icon icon="mdi:information-outline"></ha-icon>
+            </button>
             <button class="row-action" type="button">
               <ha-icon class="action-icon" icon="mdi:phone"></ha-icon>
             </button>

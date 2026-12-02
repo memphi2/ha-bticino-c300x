@@ -12,9 +12,6 @@
       "delete_latest_text_memo": {
         "default": "mdi:trash-can-outline"
       },
-      "door_unlock": {
-        "default": "mdi:door-open"
-      },
       "activate_display_pages": {
         "default": "mdi:monitor-arrow-down"
       },
@@ -38,10 +35,19 @@
       },
       "delete_latest_voice_memo": {
         "default": "mdi:trash-can-outline"
+      },
+      "door": {
+        "default": "mdi:lock-open-variant"
+      },
+      "assist_listen": {
+        "default": "mdi:microphone-message"
       }
     },
     "camera": {
       "doorbell_camera": {
+        "default": "mdi:cctv"
+      },
+      "unit_camera": {
         "default": "mdi:cctv"
       }
     },
@@ -49,13 +55,25 @@
       "doorbell_event": {
         "default": "mdi:doorbell-video"
       },
-      "agent_event": {
-        "default": "mdi:bell-ring-outline"
+      "ring": {
+        "default": "mdi:doorbell-video"
+      },
+      "door": {
+        "default": "mdi:door-open"
+      },
+      "stair_light": {
+        "default": "mdi:stairs"
       }
     },
     "select": {
       "smartphone_forwarding_mode": {
         "default": "mdi:cellphone-arrow-down"
+      },
+      "pipeline": {
+        "default": "mdi:robot-happy-outline"
+      },
+      "vad_sensitivity": {
+        "default": "mdi:account-voice-off"
       }
     },
     "sensor": {
@@ -71,6 +89,9 @@
       "device_temperature": {
         "default": "mdi:thermometer"
       },
+      "wifi_link_rate": {
+        "default": "mdi:speedometer"
+      },
       "voicemail_messages": {
         "default": "mdi:video-box"
       },
@@ -79,6 +100,14 @@
       },
       "voice_memos": {
         "default": "mdi:microphone-message"
+      },
+      "call": {
+        "default": "mdi:phone-ring",
+        "state": {
+          "idle": "mdi:phone-hangup",
+          "answered": "mdi:phone-in-talk",
+          "viewing": "mdi:cctv"
+        }
       }
     },
     "number": {
@@ -87,6 +116,15 @@
       }
     },
     "switch": {
+      "wifi_power_save": {
+        "default": "mdi:wifi-cog"
+      },
+      "assist_listening_tone": {
+        "default": "mdi:music-note",
+        "state": {
+          "off": "mdi:music-note-off"
+        }
+      },
       "answering_machine": {
         "default": "mdi:voicemail"
       },
@@ -125,6 +163,16 @@
           "playing": "mdi:bullhorn"
         }
       }
+    },
+    "assist_satellite": {
+      "assist": {
+        "default": "mdi:account-voice",
+        "state": {
+          "listening": "mdi:microphone",
+          "processing": "mdi:chat-processing",
+          "responding": "mdi:bullhorn"
+        }
+      }
     }
   },
   "services": {
@@ -134,29 +182,11 @@
     "run_action": {
       "service": "mdi:play"
     },
-    "reboot": {
-      "service": "mdi:restart-alert"
-    },
     "play_latest_video_message": {
       "service": "mdi:play-box"
     },
     "play_latest_voice_memo": {
       "service": "mdi:play-circle"
-    },
-    "delete_latest_video_message": {
-      "service": "mdi:video-minus"
-    },
-    "delete_latest_text_memo": {
-      "service": "mdi:trash-can-outline"
-    },
-    "unlock_door": {
-      "service": "mdi:door-open"
-    },
-    "stair_light": {
-      "service": "mdi:stairs"
-    },
-    "delete_latest_voice_memo": {
-      "service": "mdi:trash-can-outline"
     }
   }
 }

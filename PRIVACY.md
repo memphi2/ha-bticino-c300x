@@ -6,11 +6,14 @@ The integration is designed for local Home Assistant use. Normal operation sends
 device events from the native C300X agent to Home Assistant webhooks and sends
 Home Assistant service requests back to the local agent.
 
-The project does not intentionally send device data to a cloud service. The
-project maintainers do not operate a service that collects or receives device
-data. In normal use, camera, audio, event, and diagnostic data is handled only
-by the user's local device and Home Assistant installation unless the user
-explicitly shares it.
+The project maintainers do not operate a service that collects or receives
+device data. Optional speech features can send data to a service you select:
+see [Video and Audio](#video-and-audio).
+
+Opening or refreshing **Devices and functions** requests inventory from the
+local station. The agent returns function types, display names and addresses,
+not the raw configuration archive or camera credentials. Viewing this
+overview does not write to the station or start a background inventory scan.
 
 ## Data Stored by Home Assistant
 
@@ -43,8 +46,8 @@ copies and backups remain subject to your own access and backup policy.
 
 Diagnostics redact secrets and avoid exposing callback URLs or token values.
 
-When a notice lights the station's message LED (the `led` switch, legacy
-`mode: display`, `both` or `led`, or a call without switches), the LED receives
+When a notice lights the station's message LED (the `led` switch, or a call
+without switches), the LED receives
 only the unread state, never the notification text; see
 [Notifications](docs/classe-300x/2-use.md#notifications-on-the-station).
 
@@ -91,12 +94,34 @@ camera snapshots as sensitive local data.
 Stored video and voice-message playback uses a RAM-only cache in Home Assistant
 for up to 30 seconds. It is not written to the device or disk.
 
+If you enable Ring Capture and run Wyoming speech analysis, Home Assistant
+sends the recorded audio to the configured Wyoming host over unencrypted TCP.
+Use a host and network you trust. The recording stays on disk; Home Assistant
+also writes the transcript, the expected phrase (if supplied) and capture
+paths to an analysis JSON file (normally `analysis/result.json`). These files
+and any backups can reveal what was said at the door.
+
 Speech and other sounds for the device's speaker are made in Home Assistant.
 The text of a spoken notification goes to the text-to-speech engine selected
 in Home Assistant: a cloud engine sends it to its provider, a local engine
 keeps it in your network. The converted sound is sent to the device as a
 temporary file that is removed when the sound has ended. See
 [Speaker Announcements and TTS](docs/classe-300x/2-use.md#speaker-and-announcements).
+
+Where the station is an Assist satellite, its microphone is open only after
+a press of **Talk to Assist** or a tap on the talk key of its display (the
+house symbol of the home page), after Home Assistant itself starts a
+conversation or asks a question (`assist_satellite.start_conversation`,
+`assist_satellite.ask_question`), or after an answer with which the
+assistant asked something back, each time for at most 20 seconds and never
+for a wake word. The sound goes from the station to Home Assistant and there
+to the Assist pipeline you selected: its speech-to-text, conversation and
+text-to-speech engines get the sound, the recognized text and the answer, in
+your network or at their provider, as you set them up. The integration does
+not store the sound or the text; **Download diagnostics** contains only the
+microphone's state and how the last capture ended. Home Assistant's own
+Assist debug view keeps its recent runs with their text. See
+[Assist Satellite](docs/reference.md#assist-satellite).
 
 ## What Is Not Included
 

@@ -113,6 +113,18 @@ def test_http_generation_and_sequence_guards() -> None:
     assert metrics_are_fresh(entry)
 
 
+def test_an_agent_restart_forgets_the_codec_the_station_ran() -> None:
+    """A station restart can bring another codec; ring talkback then asks the agent."""
+
+    entry = _FakeEntry()
+    entry.runtime_data.event_state.audio_codec = "speex"
+    assert apply_system_metrics(entry, snapshot(1))
+    assert apply_system_metrics(entry, snapshot(2))
+    assert entry.runtime_data.event_state.audio_codec == "speex"
+    assert apply_system_metrics(entry, snapshot(1, "b" * 32))
+    assert entry.runtime_data.event_state.audio_codec is None
+
+
 def test_deliberate_agent_downgrade_accepts_authoritative_legacy_http() -> None:
     entry = _FakeEntry()
     apply_system_metrics(entry, snapshot())

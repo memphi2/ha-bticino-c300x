@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "../src/media_bridge.h"
+#include "../src/media_unit.h"
 #include "../src/video_rtsp.h"
 
 static void note(const char *text)
@@ -27,6 +28,43 @@ bool c300x_media_bridge_start(const struct c300x_config *config, struct c300x_vi
     (void)config;
     (void)video;
     return true;
+}
+
+/* This bridge has no source-bound RTSP client to revoke. */
+void c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int press,
+                                  const char *preview_id, const char *preview_unit)
+{
+    (void)preview_id;
+    (void)preview_unit;
+    (void)busy;
+    (void)ring_id;
+    (void)press;
+}
+
+void c300x_media_scoped_view_seen(const char *where)
+{
+    (void)where;
+}
+
+unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
+                                            size_t *len, unsigned long *generation)
+{
+    (void)path;
+    (void)where;
+    (void)dial;
+    (void)len;
+    (void)generation;
+    return NULL;
+}
+
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high)
+{
+    (void)len;
+    (void)generation;
+    *unattributed = false;
+    *ring_high = -1;
+    return NULL;
 }
 
 void c300x_media_bridge_stop(struct c300x_video *video)
@@ -62,6 +100,12 @@ void c300x_media_home_call_stop(struct c300x_video *video)
 {
     (void)video;
     note("home_stop\n");
+}
+
+/* No view runs here: a start keeps only its own unit's session. */
+int c300x_media_session_keeps(const char *target)
+{
+    return !c300x_media_unit_other(target);
 }
 
 void c300x_media_session_stop(struct c300x_video *video)

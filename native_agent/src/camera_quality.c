@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 /* What the device started with; zero while not known. */
-static struct c300x_camera_values running;
+static struct c300x_camera_values running[2];
 
 /* C300X 3.0.x and the C100X send only the low stream. */
 static int low_stream(void)
@@ -23,16 +23,18 @@ static int low_stream(void)
     return c300x_device_camera_resolution_fixed();
 }
 
-static int read_values(const char *path, const char *cut_path, struct c300x_camera_values *values)
+static void load_running(int secondary)
 {
-    return c300x_camera_files_read(low_stream(), path, cut_path, values);
+    c300x_camera_running_load(secondary, secondary || low_stream(), c300x_camera_settings_path(),
+        c300x_camera_crop_path(), &running[secondary]);
 }
 
 /* The values in the file when the device started. An agent that restarts
  * without the device finds them in a note that names the boot. */
 void c300x_camera_quality_note_running(void)
 {
-    c300x_camera_running_load(low_stream(), c300x_camera_settings_path(), c300x_camera_crop_path(), &running);
+    load_running(0);
+    if (c300x_device_camera_has_dual_quality()) load_running(1);
 }
 
 /* Describe verified saved values. Process observation may be unknown, but does
@@ -40,42 +42,49 @@ void c300x_camera_quality_note_running(void)
 static void describe_values(struct c300x_camera_quality *quality, int geometry)
 {
     quality->geometry_supported = geometry != C300X_MEDIA_GEOMETRY_UNKNOWN;
-    quality->geometry_enabled = geometry == C300X_MEDIA_GEOMETRY_PATCHED;
+    quality->geometry_mode = geometry > 0 ? geometry : C300X_MEDIA_GEOMETRY_STOCK;
     int running_geometry;
-    quality->restart_required = c300x_camera_running_read(quality->low, &running, &quality->saved,
+    quality->restart_required = c300x_camera_running_read(quality->secondary, quality->low,
+        &running[quality->secondary], &quality->saved,
         geometry, &quality->running, &running_geometry);
     c300x_camera_quality_size_name(quality->low, &quality->running, quality->running_size,
         sizeof(quality->running_size));
     quality->supported = 1;
     c300x_camera_quality_size_name(quality->low, &quality->saved, quality->size, sizeof(quality->size));
-    if (quality->geometry_enabled)
-        snprintf(quality->size, sizeof(quality->size), "960x%d", quality->saved.crop[3]);
-    if (!quality->low && quality->running.bitrate_kbps > 0 && running_geometry == C300X_MEDIA_GEOMETRY_PATCHED)
-        snprintf(quality->running_size, sizeof(quality->running_size), "960x%d", quality->running.crop[3]);
+    if (quality->geometry_mode)
+        snprintf(quality->size, sizeof(quality->size), "%dx%d",
+            geometry == C300X_MEDIA_GEOMETRY_LCD ? 800 : 960, quality->saved.crop[3]);
+    if (!quality->low && quality->running.bitrate_kbps > 0 && running_geometry > 0)
+        snprintf(quality->running_size, sizeof(quality->running_size), "%dx%d",
+            running_geometry == C300X_MEDIA_GEOMETRY_LCD ? 800 : 960, quality->running.crop[3]);
     else if (quality->geometry_supported && running_geometry == C300X_MEDIA_GEOMETRY_UNKNOWN)
         quality->running_size[0] = '\0';
 }
 
-int c300x_camera_quality_read(struct c300x_camera_quality *quality)
+static int camera_quality_read(struct c300x_camera_quality *quality, int secondary)
 {
     memset(quality, 0, sizeof(*quality));
-    quality->low = low_stream();
+    quality->secondary = secondary != 0;
+    quality->low = secondary || low_stream();
+    if (secondary && !c300x_device_camera_has_dual_quality()) return 0;
     int geometry = quality->low ? C300X_MEDIA_GEOMETRY_UNKNOWN : c300x_media_geometry_state(NULL);
-    if (!read_values(c300x_camera_settings_path(), c300x_camera_crop_path(), &quality->saved)) {
+    if (!c300x_camera_files_read(quality->low, c300x_camera_settings_path(),
+            c300x_camera_crop_path(), &quality->saved)) {
         return 0;
     }
     describe_values(quality, geometry);
     return 1;
 }
 
-int c300x_camera_quality_status(struct c300x_camera_quality *quality, int video_enabled)
+int c300x_camera_quality_status(struct c300x_camera_quality *quality, int video_enabled, int secondary)
 {
-    if (c300x_camera_quality_read(quality) && video_enabled) {
+    if (camera_quality_read(quality, secondary) && video_enabled) {
         return 1;
     }
     int low = quality->low; /* the stream stays named */
     memset(quality, 0, sizeof(*quality));
     quality->low = low;
+    quality->secondary = secondary;
     return 0;
 }
 
@@ -86,7 +95,7 @@ static int write_values(struct c300x_camera_quality *quality, const struct c300x
     struct c300x_camera_values now = quality->saved;
     int ro_failed = 0;
 
-    if (!c300x_camera_update(quality->low, &now, values, quality->geometry_enabled, geometry,
+    if (!c300x_camera_update(quality->low, &now, values, quality->geometry_mode, geometry,
             c300x_camera_settings_path(), c300x_camera_crop_path(), &ro_failed, error)) {
         return 0;
     }
@@ -110,37 +119,42 @@ static int camera_quality_apply_locked(struct c300x_camera_quality *quality, int
     const struct c300x_camera_limits *limits;
 
     *error = "unsupported";
-    if (!c300x_camera_quality_read(quality)) {
+    if (!camera_quality_read(quality, quality->secondary)) {
         return 0;
     }
     limits = c300x_camera_quality_limits(quality->low);
     target = quality->saved;
     target.bitrate_kbps = bitrate_kbps;
     target.fps = fps;
-    int geometry = size == NULL ? quality->geometry_enabled : strcmp(size, "960x576") == 0;
+    int geometry = quality->geometry_mode;
+    if (size != NULL) {
+        geometry = strcmp(size, "800x480") == 0 ? C300X_MEDIA_GEOMETRY_LCD
+            : strcmp(size, "960x576") == 0 ? C300X_MEDIA_GEOMETRY_PATCHED : C300X_MEDIA_GEOMETRY_STOCK;
+    }
     /* The size the file gives already stays as it is written there. */
     *error = "invalid_size";
     if (geometry && (!quality->geometry_supported || quality->low)) return 0;
     if (size != NULL && strcmp(size, quality->size) != 0
-        && !c300x_camera_quality_size_values(quality->low, size, &target)) {
+        && (!c300x_camera_quality_size_offered(quality, size)
+            || !c300x_camera_quality_size_values(quality->low, size, &target))) {
         return 0;
     }
-    /* Both encoder caps must use the full-height crop with the 960-wide patch. */
-    if (geometry && !c300x_camera_quality_size_values(0, "960x576", &target)) return 0;
+    const char *crop_size = geometry == C300X_MEDIA_GEOMETRY_LCD ? "800x480" : "960x576";
+    if (geometry && !c300x_camera_quality_size_values(0, crop_size, &target)) return 0;
     *error = "out_of_range";
     if (!in_range(bitrate_kbps, quality->saved.bitrate_kbps, limits->bitrate_min, limits->bitrate_max)
         || !in_range(fps, quality->saved.fps, limits->fps_min, limits->fps_max)) {
         return 0;
     }
-    if (memcmp(&target, &quality->saved, sizeof(target)) == 0 && geometry == quality->geometry_enabled) {
+    if (memcmp(&target, &quality->saved, sizeof(target)) == 0 && geometry == quality->geometry_mode) {
         return 1;
     }
     /* Unreadable when the agent started: before its first change the file
      * holds what the device read, as the agent assumes at its start. */
-    if (running.bitrate_kbps <= 0) {
-        c300x_camera_quality_note_running();
+    if (running[quality->secondary].bitrate_kbps <= 0) {
+        load_running(quality->secondary);
     }
-    if (!c300x_camera_running_prepare(&running, error)) return 0;
+    if (!c300x_camera_running_prepare(quality->secondary, &running[quality->secondary], error)) return 0;
     return write_values(quality, &target, geometry, error);
 }
 

@@ -3,6 +3,7 @@
 
 #include "../src/c300x_agent.h"
 #include "../src/device_detect.h"
+#include "../src/media_local_high.h"
 
 int main(int argc, char **argv)
 {
@@ -10,14 +11,18 @@ int main(int argc, char **argv)
     char error[256] = "";
     int saved = -1, changed = 0;
 
-    if (argc < 2 || argc > 3 || !c300x_load_config(argv[1], &config, error, sizeof(error))) {
+    if (argc < 2 || argc > 4 || !c300x_load_config(argv[1], &config, error, sizeof(error))) {
         printf("error %s\n", error);
         return 1;
     }
-    if (argc == 3) {
-        saved = c300x_save_camera_high_resolution(&config, atoi(argv[2]), error, sizeof(error), &changed);
+    if (argc >= 3) {
+        int ring = argc == 4 ? atoi(argv[3]) : config.video_av_ring_high_resolution;
+        saved = c300x_save_video_resolution(&config, atoi(argv[2]), ring, error, sizeof(error), &changed);
     }
-    printf("{\"high_resolution\":%d,\"resolution_fixed\":%d,\"files_patchable\":%d,"
+    printf("{\"ring_high_resolution\":%d,\"camera_quality\":%d,\"ring_local_high\":%d,\"unit_local_high\":%d,",
+        config.video_av_ring_high_resolution, c300x_local_high_camera_quality(&config),
+        c300x_local_high_ring_enabled(&config), c300x_local_high_live_enabled(&config));
+    printf("\"high_resolution\":%d,\"resolution_fixed\":%d,\"files_patchable\":%d,"
         "\"model\":\"%s\",\"display_kind\":\"%s\",\"display_patch\":%d,\"gui_reload\":%d,"
         "\"restartable\":%d,\"saved\":%d,\"changed\":%d,\"profile\":[%d,%d,%d]}\n",
         config.video_av_high_resolution, c300x_device_camera_resolution_fixed(),

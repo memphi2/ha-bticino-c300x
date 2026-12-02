@@ -6,6 +6,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .api_errors import (
+    ACTIVE_ROUTE_REFUSALS,
+    FOREIGN_ACTIVE_ROUTE,
+    UNSUPPORTED_ACTIVE_ROUTE,
+)
 from .capabilities import maintenance_action_is_advertised
 
 DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset({"homeassistant_user", "device_routing"})
@@ -17,10 +22,24 @@ NON_DEVICE_USER_MEDIA_SETUP_CHECKS = frozenset(
         "talkback_rtp",
     }
 )
+# Readiness check that replaces homeassistant_user and device_routing when
+# the agent refuses the active SIP route: no media-user setup can repair it.
+ACTIVE_ROUTE_CHECK = "active_route"
+ACTIVE_ROUTE_SELF_TEST_REASONS = frozenset(
+    {*ACTIVE_ROUTE_REFUSALS, *(f"not_checked_{reason}" for reason in ACTIVE_ROUTE_REFUSALS)}
+)
 OPTIONAL_IPV6_REASONS = frozenset(
     {
         "ipv6_media_ports_missing",
         "media_ports_open_ipv6_optional_missing",
+    }
+)
+# The agent's rules are in the boot script, but a rule of the station's own
+# before them stops the media ports: the Firewall switch cannot fix that.
+BLOCKED_BEFORE_BLOCK_REASONS = frozenset(
+    {
+        "ipv4_media_ports_blocked_before_block",
+        "talkback_rtp_blocked_before_block",
     }
 )
 SELF_TEST_REASON_TEXT = {
@@ -42,12 +61,24 @@ SELF_TEST_REASON_TEXT = {
     "rtsp_server_not_running": "the device-agent RTSP server is not running",
     "rtsp_config_missing": "the RTSP port or stream path is missing",
     "media_identity_missing": (
-        "the C300X has no SIP identity yet; add it once in the BTicino Door Entry app"
+        "the C300X has no SIP identity yet; add it once in the manufacturer's app"
     ),
     "homeassistant_user_missing": (
         "the dedicated Home Assistant media user has not been created yet"
     ),
     "device_user_status_unavailable": "the device's media-user setup status could not be verified",
+    FOREIGN_ACTIVE_ROUTE: (
+        "another tool replaced the station's call routing file, for example BTicino Companion"
+    ),
+    "not_checked_foreign_active_route": (
+        "not checked, another tool replaced the station's call routing file"
+    ),
+    UNSUPPORTED_ACTIVE_ROUTE: (
+        "the station's call routing cannot be read or is not a stock call routing"
+    ),
+    "not_checked_unsupported_active_route": (
+        "not checked, the station's call routing cannot be read"
+    ),
     "homeassistant_routes_inconsistent": (
         "the Home Assistant media-user route files are inconsistent"
     ),
@@ -134,8 +165,21 @@ def self_test_failure_is_optional_ipv6_only(
     return firewall.get("reason") in OPTIONAL_IPV6_REASONS
 
 
+def self_test_route_refusal(checks: Mapping[str, Any]) -> str | None:
+    """Return why the self-test found an active route the agent refuses, if it did."""
+
+    check = checks.get("homeassistant_user")
+    if not isinstance(check, Mapping) or check.get("ok") is not False:
+        return None
+    reason = check.get("reason")
+    return str(reason) if reason in ACTIVE_ROUTE_REFUSALS else None
+
+
 def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSummary:
-    """Return failed self-test checks, readable reasons, and deduplicated actions."""
+    """Return failed self-test checks, readable reasons, and deduplicated actions.
+
+    A refused active route has its own Repairs issue and is left out here.
+    """
 
     failed: list[str] = []
     reasons: list[str] = []
@@ -146,7 +190,12 @@ def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSum
         check_name = str(name)
         reason = check.get("reason")
         reason_text = reason if isinstance(reason, str) else ""
-        if self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks):
+        if (
+            self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks)
+            or reason_text in BLOCKED_BEFORE_BLOCK_REASONS
+        ):
+            continue
+        if reason_text in ACTIVE_ROUTE_SELF_TEST_REASONS:
             continue
         failed.append(check_name)
         if reason_text:
@@ -215,12 +264,16 @@ def media_readiness_action(
         return "update_or_reconfigure_device_agent"
     if "firewall" in failed or "talkback_rtp" in failed or "rtsp" in failed:
         return "apply_firewall_or_update_device_agent"
+    if ACTIVE_ROUTE_CHECK in failed:
+        return "restore_stock_call_routing"
     if "homeassistant_user" in failed or "device_routing" in failed:
         return "run_homeassistant_media_user_setup"
     if "callback_url" in failed:
         return "configure_reachable_callback_url"
     if "self_test_not_loaded" in warnings:
         return "refresh_or_reload_integration"
+    if "firewall:blocked_before_block" in warnings:
+        return "remove_custom_firewall_rule_before_integration_rules"
     if "forwarding_unprovisioned" in warnings:
         return "ring_call_requires_forwarding_provisioning"
     if "forwarding_homeassistant" in warnings:

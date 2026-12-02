@@ -53,6 +53,7 @@ void c300x_ringer_control_init(struct c300x_ringer_control *control)
     memset(control, 0, sizeof(*control));
     control->gui_fd = -1;
     control->client_fd = -1;
+    control->volume_writer_fd = -1;
     control->gui_muted = -1;
 }
 
@@ -74,7 +75,7 @@ static void push_sync(struct c300x_ringer_control *control)
 {
     char body[128];
     long long now = c300x_monotonic_ms();
-    if (!control->sync_wanted || control->gui_fd < 0 || control->client_fd >= 0
+    if (!control->sync_wanted || control->gui_fd < 0 || control->client_fd >= 0 || control->volume_writer_fd >= 0
         || (control->sync_id[0] && now < control->sync_deadline_ms) || !new_id(control->sync_id)) {
         return;
     }
@@ -83,6 +84,14 @@ static void push_sync(struct c300x_ringer_control *control)
     control->sync_wanted = 0;
     control->sync_deadline_ms = now + C300X_RINGER_CONTROL_TIMEOUT_MS;
     (void)send_command(control, body);
+}
+
+void c300x_ringer_release_writer(struct c300x_ringer_control *control, int fd)
+{
+    if (control->volume_writer_fd == fd) {
+        control->volume_writer_fd = -1;
+        push_sync(control);
+    }
 }
 
 void c300x_ringer_control_observe(struct c300x_ringer_control *control, int muted, int sync)
@@ -149,12 +158,14 @@ int c300x_ringer_control_next(
     char muted_text[16];
     char picture_id[64], version[8];
     int muted = -1;
+    char volume_text[16], expected_volume[16];
+    query_param_value(query, "volume", volume_text, sizeof(volume_text));
     query_param_value(query, "completed", completed, sizeof(completed));
     query_param_value(query, "muted", muted_text, sizeof(muted_text));
     if (strcmp(muted_text, "0") == 0 || strcmp(muted_text, "1") == 0) {
         muted = muted_text[0] == '1';
     }
-    if (completed[0] != '\0' && (strlen(completed) != 32 || muted < 0)) {
+    if (completed[0] != '\0' && (strlen(completed) != 32 || (muted < 0 && !volume_text[0]))) {
         c300x_http_send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_ringer_gui_ack\"}\n");
         return 1;
     }
@@ -170,6 +181,7 @@ int c300x_ringer_control_next(
     }
     if (completed[0] != '\0' && control->sync_id[0] && strcmp(completed, control->sync_id) == 0) {
         /* The sync's ack: nobody waits for it, and it is not repeated. */
+        if (muted < 0 || *volume_text) { fail(fd, 400, "invalid_ringer_gui_ack"); return 1; }
         control->sync_id[0] = '\0';
         control->sync_wanted = 0;
         control->gui_muted = muted;
@@ -179,8 +191,13 @@ int c300x_ringer_control_next(
             fail(fd, 409, "ringer_gui_stale_ack");
             return 1;
         }
-        if (muted != control->command.muted) {
+        snprintf(expected_volume, sizeof(expected_volume), "%d", control->command.volume);
+        if (muted != control->command.muted || (muted < 0 && *muted_text)
+            || (control->command.has_volume ? strcmp(volume_text, expected_volume) != 0 : *volume_text != 0)) {
             fail(control->client_fd, 502, "ringer_gui_not_applied");
+            finish(control);
+        } else if (muted < 0) {
+            apply(control->client_fd, &control->command, ctx);
             finish(control);
         } else {
             control->gui_muted = muted;
@@ -199,6 +216,8 @@ int c300x_ringer_control_next(
     control->gui_fd = fd;
     query_param_value(query, "picture", version, sizeof(version));
     control->picture_supported = !strcmp(version, "1");
+    query_param_value(query, "volume_sync", version, sizeof(version));
+    control->volume_supported = !strcmp(version, "1");
     push_sync(control);
     return 0;
 }
@@ -208,7 +227,7 @@ int c300x_ringer_control_confirm(
 )
 {
     c300x_ringer_control_expire(control);
-    if (control->client_fd < 0 || control->picture.field) {
+    if (control->client_fd < 0 || control->picture.field || control->command.muted < 0) {
         return 0;
     }
     control->device_confirmed = muted == control->command.muted;
@@ -226,11 +245,12 @@ static void gui_request(
 {
     char body[192];
     c300x_ringer_control_expire(control);
-    if (control->client_fd >= 0) {
+    if (control->client_fd >= 0 || (control->volume_writer_fd >= 0 && control->volume_writer_fd != fd)) {
         fail(fd, 409, picture.field ? "picture_gui_busy" : "ringer_gui_busy");
         return;
     }
-    if (control->gui_fd < 0 || (picture.field && !control->picture_supported)) {
+    if (control->gui_fd < 0 || (picture.field && !control->picture_supported)
+        || (command && command->has_volume && !control->volume_supported)) {
         fail(fd, 503, picture.field ? "picture_gui_unavailable" : "ringer_gui_unavailable");
         return;
     }
@@ -242,10 +262,14 @@ static void gui_request(
         snprintf(body, sizeof(body), "{\"ok\":true,\"id\":\"%s\",\"picture\":\"%s\",\"value\":%d,\"expires\":%lld}\n",
                  control->id, picture_name(picture.field), picture.value,
                  ((long long)time(NULL) + C300X_RINGER_CONTROL_TIMEOUT_MS / 1000) * 1000);
-    else snprintf(body, sizeof(body),
-             "{\"ok\":true,\"id\":\"%s\",\"muted\":%s,\"expires\":%lld}\n",
-             control->id, command->muted ? "true" : "false",
+    else {
+        char volume[32] = "";
+        if (command->has_volume) snprintf(volume, sizeof(volume), ",\"volume\":%d", command->volume);
+        snprintf(body, sizeof(body),
+             "{\"ok\":true,\"id\":\"%s\"%s%s,\"expires\":%lld}\n",
+             control->id, command->muted < 0 ? "" : command->muted ? ",\"muted\":true" : ",\"muted\":false", volume,
              ((long long)time(NULL) + C300X_RINGER_CONTROL_TIMEOUT_MS / 1000) * 1000);
+    }
     if (!send_command(control, body)) {
         fail(fd, 503, "ringer_gui_unavailable");
         return;

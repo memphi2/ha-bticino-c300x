@@ -6,7 +6,6 @@ from typing import Any
 
 from .capabilities import entry_gui_function_patch_active
 from .config_audio import audio_fine_gain_db_or_default, door_audio_level_db_or_default
-from .config_flow_camera_quality import camera_quality_offered
 from .config_flow_dashboard import (
     DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT as _DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT,
 )
@@ -53,6 +52,7 @@ from .const import (
     CONF_ENERGY_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
+    CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
@@ -104,6 +104,7 @@ RECONFIGURED_OPTION_KEYS = frozenset(
         CONF_DEVICE_ACTIVATIONS,
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
+        CONF_STAIR_LIGHT_ON_TIME,
         CONF_DEVICE_UI_ENABLED,
         CONF_DOOR_AUDIO_LEVEL_DB,
         CONF_MAINTENANCE_TOKEN,
@@ -366,6 +367,7 @@ def current_feature_options(
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
             DEFAULT_STAIR_LIGHT_N,
         ),
+        CONF_STAIR_LIGHT_ON_TIME: _config_default(config_entry, CONF_STAIR_LIGHT_ON_TIME, 0),
         CONF_DEVICE_ACTIVATIONS: _config_default(
             config_entry,
             CONF_DEVICE_ACTIVATIONS,
@@ -442,6 +444,7 @@ def feature_input_defaults(
         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
         defaults.get(CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, DEFAULT_STAIR_LIGHT_N),
     )
+    data.setdefault(CONF_STAIR_LIGHT_ON_TIME, defaults.get(CONF_STAIR_LIGHT_ON_TIME, 0))
     data.setdefault(
         CONF_DEVICE_ACTIVATIONS,
         defaults.get(CONF_DEVICE_ACTIVATIONS, []),
@@ -517,13 +520,7 @@ def options_menu(config_entry: BticinoC300XConfigEntry) -> list[str]:
     Alarmo) is in the Display submenu of config_flow_display_menu.
     """
 
-    saved = current_feature_options(config_entry)
-    menu = ["connection", "features"]
-    if saved[CONF_VIDEO_ENABLED]:
-        # Visitor images and the stream quality exist only with video.
-        if camera_quality_offered(config_entry):
-            menu.append("camera_quality")
-        menu.append("visitor_snapshot")
+    menu = ["connection", "video_audio"]
     menu.append("device_activations")
     if speech_offered(config_entry):
         menu.append("speech")

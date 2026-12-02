@@ -15,6 +15,7 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "assist_pipeline",
     "frontend",
     "go2rtc",
     "lovelace",
@@ -26,7 +27,7 @@
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/memphi2/ha-bticino-c300x/issues",
   "requirements": [],
-  "version": "3.0.0",
+  "version": "3.1.0",
   "zeroconf": [
     "_bticino-c100x-agent._tcp.local.",
     "_bticino-c300x-agent._tcp.local."

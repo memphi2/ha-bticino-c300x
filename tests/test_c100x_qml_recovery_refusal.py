@@ -13,7 +13,12 @@ import json
 from pathlib import Path
 
 import pytest
-from test_qml_patch_script import _dead_pid, _run_qml_patch_raw, _write_original_gui
+from test_qml_patch_script import (
+    _c100x_profile_env,
+    _dead_pid,
+    _run_qml_patch_raw,
+    _write_original_gui,
+)
 
 
 def _files(root: Path) -> dict[str, bytes]:
@@ -31,8 +36,6 @@ def test_c100x_leftover_and_root_stay_untouched(tmp_path: Path, action: str) -> 
     (leftover / ".c300x-v2").write_text("")
     (leftover / ".c300x-files").write_text("+MainApp.qml\n")
     (leftover / "MainApp.qml").write_text("rolled back\n")
-    marker = tmp_path / "BtClass100"
-    marker.write_bytes(b"")
     tools = tmp_path / "bin"
     tools.mkdir()
     calls = tmp_path / "calls"
@@ -45,7 +48,7 @@ def test_c100x_leftover_and_root_stay_untouched(tmp_path: Path, action: str) -> 
     mark = temp / "c300x-qml-root-rw"
     mark.write_text(f"{pid} {gui}\n")
     before = _files(gui)
-    env = {"C300X_QML_C100X_MARKER": str(marker), "TMPDIR": str(temp),
+    env = {**_c100x_profile_env(tmp_path), "TMPDIR": str(temp),
            "PATH": f"{tools}:/usr/bin:/bin"}
 
     result = _run_qml_patch_raw(tmp_path, gui, backup, action, no_remount=False, env_overrides=env)

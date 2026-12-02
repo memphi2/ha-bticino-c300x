@@ -64,7 +64,7 @@ export async function checkC100xControls(page, artifacts) {
       await page.evaluate(() => lab.card.shadowRoot.querySelector(".door-action").click());
       assert.equal(await page.evaluate(() => lab.calls.length), before + 1, "No cross-model/device door action");
       await page.evaluate(() => {
-        lab.hass.entities["button.synthetic_door"].device_id = "device-one";
+        lab.hass.entities["button.synthetic_door"].device_id = "front-unit";
         lab.card.hass = { ...lab.hass };
       });
       await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -75,7 +75,7 @@ export async function checkC100xControls(page, artifacts) {
       navigator.mediaDevices.getUserMedia = lab.savedGetUserMedia;
       lab.hass.states[lab.camera] = lab.savedCamera;
       lab.hass.devices["device-one"] = lab.savedDevice;
-      lab.hass.entities["button.synthetic_door"].device_id = "device-one";
+      lab.hass.entities["button.synthetic_door"].device_id = "front-unit";
       lab.card.setConfig(lab.savedConfig);
       lab.card.hass = { ...lab.hass };
       lab.calls.length = lab.savedCallCount;

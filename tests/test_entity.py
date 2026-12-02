@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.helpers.device_registry import DeviceInfo
 
 from custom_components.bticino_c300x.entity import C300XEntity
 
@@ -44,6 +45,7 @@ def _entry(available: bool = True) -> SimpleNamespace:
     return SimpleNamespace(
         entry_id="entry-1",
         title="C300X",
+        data={"station_id": "c300x-0123456789ab"},
         runtime_data=SimpleNamespace(
             connection_state=SimpleNamespace(available=available), agent_info={}
         ),
@@ -250,8 +252,13 @@ def test_an_offline_entry_names_the_model_its_agent_named_last(stored, model) ->
     from custom_components.bticino_c300x.entity import _device_info
 
     entry = _entry(available=False)
-    entry.data = {STATION_MODEL: stored} if stored else {}
+    if stored:
+        entry.data[STATION_MODEL] = stored
     entry.runtime_data.agent_info = {"model": None, "display_kind": None, "offline_error": "down"}
-    assert _device_info(entry)["model"] == model
+    expected = DeviceInfo(
+        identifiers={("bticino_c300x", "c300x-0123456789ab")}, connections={("mac", "01:23:45:67:89:ab")},
+        manufacturer="BTicino", model=model, name="C300X",
+    )
+    assert _device_info(entry) == expected
     del entry.runtime_data
-    assert _device_info(entry)["model"] == model
+    assert _device_info(entry) == expected

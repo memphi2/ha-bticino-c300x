@@ -165,9 +165,25 @@ if [[ "$station" != *station* ]]; then
     exit 1
 fi
 
-# This installer knows the Classe 300X only. A Classe 100X is set up through
-# Home Assistant, which asks for it explicitly and installs its own display.
-if [[ "$(ssh_cmd "if [ -e /home/bticino/bin/gui/BtClass100 ] || grep -q '<webserver_type>[[:space:]]*C100X' /home/bticino/sp/dbfiles_ws.xml 2>/dev/null; then echo c100x; fi" || true)" == *c100x* ]]; then
+# This installer only serves the Classe 300X. Match HA's two independent
+# Classe 300X2 signals before any write.
+profile="$(ssh_cmd '
+    xml=/home/bticino/sp/dbfiles_ws.xml
+    if [ "$(uname -m 2>/dev/null)" = aarch64 ] ||
+        grep -q "<webserver_type>[[:space:]]*C3X2[[:space:]]*</webserver_type>" "$xml" 2>/dev/null; then
+        echo c3x2
+    elif [ -e /home/bticino/bin/gui/BtClass100 ] ||
+        grep -q "<webserver_type>[[:space:]]*C100X[[:space:]]*</webserver_type>" "$xml" 2>/dev/null; then
+        echo c100x
+    fi
+')" || {
+    printf 'Could not check the station model; nothing was installed.\n' >&2
+    exit 1
+}
+if [[ "$profile" == *c3x2* ]]; then
+    printf 'This station is a Classe 300X2. It is not supported; nothing was installed.\n' >&2
+    exit 1
+elif [[ "$profile" == *c100x* ]]; then
     printf 'This station is a Classe 100X. Set it up through the Home Assistant integration; this installer is for the Classe 300X only.\n' >&2
     exit 1
 fi

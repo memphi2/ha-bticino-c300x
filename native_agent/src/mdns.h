@@ -17,7 +17,6 @@ struct c300x_mdns {
     int wanted;
     uint32_t ipv4;
     char instance_id[33];
-    char device_id[64]; /* Read once from the interface MAC. */
     long long last_response_ms;
 };
 
@@ -46,6 +45,6 @@ void c300x_mdns_announce_if_due(
     const struct c300x_config *config,
     time_t now
 );
-void c300x_mdns_device_id(char *out, size_t out_len);
+int c300x_mdns_device_id(char *out, size_t out_len);
 
 #endif

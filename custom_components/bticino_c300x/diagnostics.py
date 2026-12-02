@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from homeassistant.core import HomeAssistant
 
+from .assist_support import assist_diagnostics
 from .callback_target import (
     callback_address_type,
     callback_host_type,
@@ -19,6 +20,8 @@ from .callback_target import (
     callback_target_is_supported,
     clean_callback_host,
 )
+from .camera_media.bridge_attributes import dial_address, media_error, start_failures
+from .config_flow_video_resolution import video_resolution_offered
 from .const import (
     CONF_ACTIONS,
     CONF_AGENT_HOST,
@@ -293,6 +296,7 @@ async def async_get_config_entry_diagnostics(
                 entry,
             ),
             "activations": _safe_activation_diagnostics(runtime),
+            "assist": assist_diagnostics(runtime),
         },
         "agent_write_diagnostics": _agent_write_diagnostics(entry),
     }
@@ -349,13 +353,16 @@ def _safe_activation_diagnostics(runtime: Any | None) -> dict[str, Any] | None:
                     "type": str(item.get("type") or ""),
                     "source": str(item.get("source") or ""),
                     "executable": bool(item.get("executable")),
-                    "address_mode": str(item.get("address_mode") or item.get("addressMode") or ""),
+                    "address_mode": str(item.get("address_mode") or ""),
                     "address_configured": bool(item.get("address")),
+                    "unit": item.get("unit"),
                 }
             )
     return {
-        "available": bool(activations.get("available", True)),
+        "enabled": bool(activations.get("enabled")),
         "supported": bool(activations.get("supported")),
+        "auto_discover": bool(activations.get("auto_discover")),
+        "station": activations.get("station"),
         "count": activations.get("count"),
         "item_count": len(safe_items),
         "items": safe_items,
@@ -414,6 +421,9 @@ def _connection_diagnostics(runtime: Any | None) -> dict[str, Any] | None:
             ),
             "last_error": _safe_error_summary(
                 getattr(state, "event_subscription_last_error", None)
+            ),
+            "last_delivery_error": _safe_error_summary(
+                getattr(state, "event_subscription_delivery_error", None)
             ),
         },
     }
@@ -706,8 +716,14 @@ async def _async_video_bridge_diagnostics(
     result: dict[str, Any] = {
         key: bridge.get(key) for key in _VIDEO_BRIDGE_DIAGNOSTIC_KEYS
     }
-    # Presence, not text: a device error message is not redactable in general.
-    result["last_error_present"] = bool(bridge.get("last_error"))
+    # The step a start failed at, but only as a fixed code: anything else the
+    # agent might report is not redactable in general and is dropped.
+    result["last_error"], result["last_error_at"] = media_error(bridge)
+    # last_error is cleared by any session that starts; these stay until a
+    # start of the same kind succeeds. A unit's bus address is no secret: the
+    # report shows unit ids, which are these addresses, elsewhere too.
+    result["station_dial"] = dial_address(bridge.get("station_dial"))
+    result["last_start_failure"] = start_failures(bridge)
     level = agent_audio_level(status)
     result["audio_level"] = {
         key: value
@@ -718,7 +734,20 @@ async def _async_video_bridge_diagnostics(
         "door_level_db": door_audio_level_db(entry),
         "fine_gain_db": audio_fine_gain_db(entry),
     }
+    result["video_resolution"] = await _async_video_resolution_diagnostics(entry, api)
     return result
+
+
+async def _async_video_resolution_diagnostics(entry: BticinoC300XConfigEntry, api: Any) -> dict[str, Any] | None:
+    """Which views use High: only the station holds the setting."""
+
+    if not video_resolution_offered(entry):
+        return None
+    try:
+        answer = await api.async_video_resolution()
+    except Exception as err:  # noqa: BLE001 - diagnostics must survive an offline agent
+        return {"error": type(err).__name__}
+    return {key: answer.get(key) for key in ("live_high", "ring_high") if isinstance(answer.get(key), bool)}
 
 
 def _media_readiness_diagnostics(
@@ -913,6 +942,12 @@ def _safe_system_metrics(runtime: Any | None) -> dict[str, Any] | None:
             "memory_usage_percent",
             "temperature_c",
             "temperature_source",
+            "wifi_connected",
+            "wifi_power_save",
+            "wifi_signal_dbm",
+            "wifi_tx_bitrate_mbps",
+            "wifi_rx_bitrate_mbps",
+            "wifi_frequency_mhz",
         )
     }
 

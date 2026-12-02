@@ -18,27 +18,41 @@ remove the integration and the device agent.
 4. If Repairs offers **Add the C300X Lovelace card**, run it. If the card
    still looks old, reload the browser page without cache.
 5. Check **Media readiness**.
+6. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)
+   to check automations and blueprints, then ignore the migration notice in Repairs.
 
 Updating the integration alone does not change the station: always run the
 agent update Repair.
 
 ### Beta Versions
 
-Betas are versions like `3.0.0b3`. They are opt-in.
+Choose a pre-release only when you want to test it.
 
 1. Make a Home Assistant backup and read the beta's release notes.
 2. In Marketplace, turn on **Pre-release** for this repository. In HACS, open
    **Redownload**, enable beta versions and pick the beta.
 3. Follow the [update steps](#update), including the agent update Repair.
 
-To leave the beta, pick the stable release the same way and run the agent
-update Repair again. A Home Assistant backup does not restore the agent on
-the station.
+To return to stable within the same line, select the stable version
+and run the agent update Repair again. To return from 3.1 to 3.0.x, follow
+[Going back from 3.1 to 3.0.x](#going-back-from-31-to-30x). A Home Assistant
+backup does not restore the agent on the station.
+
+### Going Back from 3.1 to 3.0.x
+
+3.1 stores the station's entry in a form that 3.0.x cannot load. To go back,
+restore the Home Assistant backup made before the update, then run the agent
+update Repair. It installs the 3.0 agent again over SSH and asks for the SSH
+login.
 
 ### Going Back to 2.10.0 or Older
 
+No release before 3.1 can load the 3.1 entry either: restore the Home
+Assistant backup made before the update, as
+[above](#going-back-from-31-to-30x).
+
 A **Door level** above Stock replaces the station's audio script and also
-makes calls in the BTicino app louder. Set it to **Stock**, or remove the
+makes calls in the manufacturer's app louder. Set it to **Stock**, or remove the
 agent, before you pick the older release and run the agent update Repair
 again.
 
@@ -68,8 +82,8 @@ Setup creates two keys: the **Access key** for daily use and the
 
 ## Maintenance Switches and Buttons
 
-These entities on the device page change the station. **SSH**, **Agent
-noAuth**, **Agent noAuth maintenance** and **Remove device agent** are
+These entities on the device page change the station. All of them except
+**Reboot**, **Restart device agent** and **Reload device display** are
 disabled by default; enable them only when you need them.
 
 | Entity | Use |
@@ -83,7 +97,9 @@ disabled by default; enable them only when you need them.
 | **Reboot**, **Restart device agent**, **Reload device display** | Restart the station, the agent or the display. |
 | **Remove device agent** | See [below](#remove-the-device-agent). |
 
-Home Assistant's own start never changes anything on the station.
+Starting Home Assistant only applies your saved settings to the station
+again (door level, media user, a pending display setting) and, after a new
+installation on `1.7.x` or `2.0.2`, the one PCMU switch with its restart.
 
 ## Remove the Integration
 

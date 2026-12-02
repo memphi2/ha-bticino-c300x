@@ -78,55 +78,38 @@ static double load_percent(double load_average, long cpu_count)
     return (load_average / (double)cpu_count) * 100.0;
 }
 
-static int read_cpu_jiffies(unsigned long long *total, unsigned long long *idle)
+static int read_cpu_idle_seconds(double *idle)
 {
-    FILE *file = fopen("/proc/stat", "r");
-    char label[8];
-    unsigned long long user;
-    unsigned long long nice;
-    unsigned long long system;
-    unsigned long long idle_time;
-    unsigned long long iowait;
-    unsigned long long irq;
-    unsigned long long softirq;
-    unsigned long long steal;
-    int fields;
+    FILE *file = fopen("/proc/uptime", "r");
+    double uptime, idle_time;
 
     if (file == NULL) {
         return 0;
     }
-    fields = fscanf(
-        file,
-        "%7s %llu %llu %llu %llu %llu %llu %llu %llu",
-        label,
-        &user,
-        &nice,
-        &system,
-        &idle_time,
-        &iowait,
-        &irq,
-        &softirq,
-        &steal
-    );
+    int fields = fscanf(file, "%lf %lf", &uptime, &idle_time);
     fclose(file);
-    if (fields < 5 || strcmp(label, "cpu") != 0) {
+    if (fields != 2 || !(uptime >= 0.0) || !(idle_time >= 0.0)) {
         return 0;
     }
-    if (fields < 6) {
-        iowait = 0;
+    *idle = idle_time;
+    return 1;
+}
+
+static void read_cpu_usage(struct system_metrics_sample *sample, const struct system_metrics_sample *previous)
+{
+    sample->cpu_count = online_cpu_count();
+    sample->has_cpu_idle = read_cpu_idle_seconds(&sample->cpu_idle_seconds);
+    if (!sample->has_cpu_idle || previous == NULL || !previous->has_cpu_idle
+        || previous->sampled_monotonic_ms <= 0 || sample->sample_interval_ms <= 0
+        || previous->cpu_count != sample->cpu_count || sample->cpu_idle_seconds < previous->cpu_idle_seconds) {
+        return;
     }
-    if (fields < 7) {
-        irq = 0;
+    double budget = (double)sample->sample_interval_ms * sample->cpu_count / 1000.0;
+    double idle = sample->cpu_idle_seconds - previous->cpu_idle_seconds;
+    if (idle <= budget + 0.02 * sample->cpu_count) {
+        sample->cpu_usage_percent = idle < budget ? 100.0 * (budget - idle) / budget : 0.0;
+        sample->has_cpu_usage = 1;
     }
-    if (fields < 8) {
-        softirq = 0;
-    }
-    if (fields < 9) {
-        steal = 0;
-    }
-    *idle = idle_time + iowait;
-    *total = user + nice + system + idle_time + iowait + irq + softirq + steal;
-    return *total > 0;
 }
 
 static int read_memory_metrics(
@@ -209,6 +192,7 @@ int c300x_system_metrics_read_sample(
         sample->sample_interval_seconds = previous->sample_interval_seconds;
         sample->heartbeat_seconds = previous->heartbeat_seconds;
     }
+    read_cpu_usage(sample, previous);
     load_file = fopen("/proc/loadavg", "r");
     if (load_file != NULL) {
         if (fscanf(load_file, "%lf %lf %lf", &loads[0], &loads[1], &loads[2]) != 3) {
@@ -217,23 +201,6 @@ int c300x_system_metrics_read_sample(
             loads[2] = 0.0;
         }
         fclose(load_file);
-    }
-    sample->cpu_count = online_cpu_count();
-    if (read_cpu_jiffies(&sample->cpu_total_jiffies, &sample->cpu_idle_jiffies)) {
-        sample->has_cpu_jiffies = 1;
-        if (
-            previous != NULL
-            && previous->has_cpu_jiffies
-            && sample->cpu_total_jiffies > previous->cpu_total_jiffies
-            && sample->cpu_idle_jiffies >= previous->cpu_idle_jiffies
-        ) {
-            unsigned long long total_delta = sample->cpu_total_jiffies - previous->cpu_total_jiffies;
-            unsigned long long idle_delta = sample->cpu_idle_jiffies - previous->cpu_idle_jiffies;
-            if (total_delta > 0 && idle_delta <= total_delta) {
-                sample->cpu_usage_percent = ((double)(total_delta - idle_delta) / (double)total_delta) * 100.0;
-                sample->has_cpu_usage = 1;
-            }
-        }
     }
     sample->load_1m = loads[0];
     sample->load_5m = loads[1];
@@ -259,6 +226,8 @@ int c300x_system_metrics_read_sample(
             temperature_source
         );
     }
+    /* The monitor fills in the Wi-Fi worker's last reading. */
+    sample->wifi.power_save = -1;
     return 1;
 }
 
@@ -273,6 +242,7 @@ int c300x_system_metrics_json(
     char cpu_usage_json[512];
     char memory_json[1024];
     char temperature_json[2048];
+    char wifi_json[512];
     size_t used = 0;
     long long sample_age_ms = c300x_system_metrics_monotonic_ms() - sample->sampled_monotonic_ms;
     if (sample_age_ms < 0) {
@@ -316,11 +286,14 @@ int c300x_system_metrics_json(
             "\"temperature_c\":null,\"temperature_source\":null"
         );
     }
+    if (!c300x_wifi_link_json(&sample->wifi, "wifi_", wifi_json, sizeof(wifi_json))) {
+        return 0;
+    }
     return c300x_appendf(
         body,
         body_len,
         &used,
-        "%s\"instance_id\":\"%s\",\"sample_sequence\":%llu,\"sample_age_ms\":%lld,\"sample_interval_ms\":%lld,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"cpu_count\":%ld,\"cpu_usage_percent\":%s,\"load_1m\":%.2f,\"load_5m\":%.2f,\"load_15m\":%.2f,\"load_1m_percent\":%.1f,\"load_5m_percent\":%.1f,\"load_15m_percent\":%.1f,%s,%s}",
+        "%s\"instance_id\":\"%s\",\"sample_sequence\":%llu,\"sample_age_ms\":%lld,\"sample_interval_ms\":%lld,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"cpu_count\":%ld,\"cpu_usage_percent\":%s,\"load_1m\":%.2f,\"load_5m\":%.2f,\"load_15m\":%.2f,\"load_1m_percent\":%.1f,\"load_5m_percent\":%.1f,\"load_15m_percent\":%.1f,%s,%s,%s}",
         prefix,
         sample->instance_id,
         sample->sample_sequence,
@@ -337,6 +310,7 @@ int c300x_system_metrics_json(
         sample->load_5m_percent,
         sample->load_15m_percent,
         memory_json,
-        temperature_json
+        temperature_json,
+        wifi_json
     );
 }

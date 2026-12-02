@@ -3,12 +3,14 @@
 #include "audio_level.h"
 #include "camera_quality.h"
 #include "device_routing.h"
+#include "device_detect.h"
 #include "display_qt5.h"
 #include "camera_running.h"
 #include "display_touch.h"
 #include "https_client.h"
 #include "c100x_gui_response.h"
 #include "media_geometry_patch.h"
+#include "mdns.h"
 
 #include <signal.h>
 #include <stdio.h>
@@ -200,6 +202,14 @@ int main(int argc, char **argv)
         }
     }
 
+    if ((restore_media_patches
+         || (audio_codec_action && strcmp(audio_codec_action, "status") != 0)
+         || (display_touch_action && strcmp(display_touch_action, "status") != 0))
+        && !c300x_device_identity_allows_writes()) {
+        fprintf(stderr, "Device identity mismatch; no hardware maintenance performed\n");
+        return 1;
+    }
+
     if (restore_media_patches) {
         if (!c300x_device_routing_remove_patches(error, sizeof(error))) {
             fprintf(stderr, "Failed to restore device routing: %s\n", error);
@@ -219,7 +229,7 @@ int main(int argc, char **argv)
             return 1;
         }
         int pending = c300x_media_geometry_state(NULL) == C300X_MEDIA_GEOMETRY_STOCK
-            && c300x_camera_running_current_geometry() == C300X_MEDIA_GEOMETRY_PATCHED;
+            && c300x_camera_running_current_geometry() > C300X_MEDIA_GEOMETRY_STOCK;
         printf("{\"ok\":true,\"media_reboot_required\":%s}\n", json_bool(pending));
         return 0;
     }
@@ -245,6 +255,22 @@ int main(int argc, char **argv)
     if (check_config) {
         printf("config ok\n");
         return 0;
+    }
+
+    const int new_station_id = config.station_id[0] == '\0';
+    if (new_station_id && !c300x_mdns_device_id(config.station_id, sizeof(config.station_id))) {
+        fprintf(stderr, "fatal: station_id_unavailable: no interface MAC address\n");
+        return 1;
+    }
+    if (new_station_id || config.config_migrated) {
+        int changed = 0;
+        if (!c300x_save_config_if_changed(&config, error, sizeof(error), &changed)) {
+            if (new_station_id) {
+                fprintf(stderr, "fatal: station_id_not_saved: %s\n", error);
+                return 1;
+            }
+            fprintf(stderr, "warning: config_migration_not_saved: %s\n", error);
+        }
     }
 
     /* Patch subprocesses must use this listener, including custom --config paths. */

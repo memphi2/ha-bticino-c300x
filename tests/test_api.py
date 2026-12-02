@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from aiohttp import ClientError
 
+from custom_components.bticino_c300x import _api_media
 from custom_components.bticino_c300x.agent_contracts import (
     AgentDiagnosticsStatus,
     AuthConfigStatus,
@@ -52,6 +53,12 @@ from custom_components.bticino_c300x.api import (
     normalize_system_metrics,
     normalize_text_memo_text,
     normalize_video_message_id,
+)
+from custom_components.bticino_c300x.api_errors import (
+    C300XCallNotCurrentError,
+    C300XCallUnitPendingError,
+    C300XUnitVideoUnsupportedError,
+    C300XUnknownUnitError,
 )
 from custom_components.bticino_c300x.const import HEADER_MAINTENANCE_TOKEN
 
@@ -125,6 +132,7 @@ class _FakeSession:
         response_body: bytes | None = None,
         content_type: str = "application/json",
         response_content_length: object = _CONTENT_LENGTH_AUTO,
+        response_headers: dict[str, str] | None = None,
     ) -> None:
         self.requests: list[dict[str, object]] = []
         self._response_text = response_text
@@ -132,16 +140,19 @@ class _FakeSession:
         self._response_body = response_body
         self._content_type = content_type
         self._response_content_length = response_content_length
+        self._response_headers = response_headers or {}
 
     def request(self, *args: object, **kwargs: object) -> _FakeResponse:
         self.requests.append({"args": args, "kwargs": kwargs})
-        return _FakeResponse(
+        response = _FakeResponse(
             status=self._response_status,
             text=self._response_text,
             body=self._response_body,
             content_type=self._content_type,
             content_length=self._response_content_length,
         )
+        response.headers.update(self._response_headers)
+        return response
 
 
 class _QueuedSession:
@@ -188,6 +199,48 @@ def test_snapshot_endpoint_rejects_oversized_response(content_length) -> None:
     api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
     with pytest.raises(C300XAgentApiResponseError, match="too large"):
         asyncio.run(api.async_doorbell_snapshot(688, 480))
+
+
+@pytest.mark.parametrize(("fields", "path"), [
+    ({"unit_id": "20_2"}, "/outdoor-units/20_2/video/snapshot"),
+    ({"source_id": "tvcc_41_2"}, "/cameras/tvcc_41_2/video/snapshot"),
+])
+def test_scoped_video_snapshot_uses_exact_authenticated_read_only_path(fields, path):
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+
+    session = _FakeSession(
+        response_body=b"idr", content_type="video/h264",
+        response_headers={"X-C300X-Video-Generation": "18446744073709551615"},
+    )
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
+    assert asyncio.run(api.async_scoped_video_snapshot(MediaOrigin(**fields))) == (b"idr", 2**64 - 1)
+    request, = session.requests
+    assert request["args"] == ("GET", f"http://agent.local:8080/api/v1{path}")
+    assert request["kwargs"]["headers"]["Authorization"] == "Bearer agent-token"
+    assert request["kwargs"]["allow_redirects"] is False
+
+
+@pytest.mark.parametrize(("status", "content_type", "generation", "body"), [
+    (200, "video/h264", "", b"idr"),
+    (200, "video/h264", "-7", b"idr"),
+    (200, "video/h264", "0", b"idr"),
+    (200, "video/h264", "18446744073709551616", b"idr"),
+    (200, "video/h264", "7", b""),
+    (200, "video/h264", "7", b"x" * (256 * 1024 + 1)),
+    (200, "image/jpeg", "7", b"idr"),
+    (206, "video/h264", "7", b"idr"),
+])
+def test_scoped_video_snapshot_rejects_untrusted_success(status, content_type, generation, body):
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+
+    session = _FakeSession(
+        response_status=status, response_body=body, content_type=content_type,
+        response_headers={"X-C300X-Video-Generation": generation}, response_content_length=None,
+    )
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")
+    with pytest.raises(C300XAgentApiResponseError):
+        asyncio.run(api.async_scoped_video_snapshot(MediaOrigin(source_id="tvcc_41")))
+    assert len(session.requests) == 1
 
 
 def test_build_agent_base_url_defaults_to_http() -> None:
@@ -489,17 +542,31 @@ def test_notify_display_bridge_event_posts_topic(payload) -> None:
         ),
         (
             "async_answer_doorbell_call",
-            (),
+            ("0badc0de-3",),
             {},
-            "/api/v1/calls/doorbell/actions/answer",
+            "/api/v1/calls/0badc0de-3/actions/answer",
             None,
         ),
         (
             "async_hangup_doorbell_call",
-            (),
+            ("0badc0de-3",),
             {},
-            "/api/v1/calls/doorbell/actions/hangup",
+            "/api/v1/calls/0badc0de-3/actions/hangup",
             None,
+        ),
+        (
+            "async_unlock_call",
+            ("20_2", "0badc0de-3"),
+            {},
+            "/api/v1/outdoor-units/20_2/actions/unlock-call",
+            {"call_id": "0badc0de-3"},
+        ),
+        (
+            "async_unlock_outdoor_unit",
+            ("20_2",),
+            {"call_id": "0badc0de-3"},
+            "/api/v1/outdoor-units/20_2/actions/unlock",
+            {"call_id": "0badc0de-3"},
         ),
         (
             "async_capture_doorbell_call",
@@ -589,10 +656,12 @@ def test_api_control_methods_normalize_payloads_before_posting() -> None:
 
     forwarding = asyncio.run(api.async_set_smartphone_forwarding_mode(" enabled "))
     stair_light = asyncio.run(api.async_stair_light(" 21 "))
+    own_stair_light = asyncio.run(api.async_stair_light())
     unlock = asyncio.run(api.async_unlock_door(" front_door "))
 
     assert forwarding["state"] == "enabled"
     assert stair_light == {"ok": True}
+    assert own_stair_light == {"ok": True}
     assert unlock == {"ok": True}
     assert calls == [
         (
@@ -604,6 +673,12 @@ def test_api_control_methods_normalize_payloads_before_posting() -> None:
             "POST",
             "/api/v1/stair-light/actions/activate",
             {"json_data": {"address": "21"}},
+        ),
+        # Without an address the agent takes its own.
+        (
+            "POST",
+            "/api/v1/stair-light/actions/activate",
+            {"json_data": {}},
         ),
         (
             "POST",
@@ -677,6 +752,7 @@ def test_api_maintenance_auth_methods_include_safe_payloads_and_headers() -> Non
                     "address": "22",
                 }
             ],
+            stair_light_address="22",
         )
     )["maintenance_enabled"] is True
     assert asyncio.run(api.async_set_ipv6_firewall_enabled(True))["ipv6_firewall_enabled"] is True
@@ -706,6 +782,7 @@ def test_api_maintenance_auth_methods_include_safe_payloads_and_headers() -> Non
                 '[{"id":"stair_light","name":"Stair light",'
                 '"type":"stair_light","addressMode":"manual","address":"22"}]'
             ),
+            "stairLightDefaultAddress": "22",
         },
         {"ipv6FirewallEnabled": True, "maintenanceEnabled": True},
         {"firewallEnabled": True, "maintenanceEnabled": True},
@@ -1288,6 +1365,7 @@ def test_configure_device_activations_sends_maintenance_update() -> None:
                     "address": "10",
                 }
             ],
+            stair_light_address="",
         )
     )
 
@@ -1308,6 +1386,7 @@ def test_configure_device_activations_sends_maintenance_update() -> None:
             '[{"id":"front_lock","name":"Front lock","type":"lock",'
             '"addressMode":"manual","address":"10"}]'
         ),
+        "stairLightDefaultAddress": "",
     }
 
 
@@ -1492,7 +1571,7 @@ def test_requests_refused_for_a_running_maintenance_job_are_repeated(monkeypatch
         "device_user": lambda api: api.async_device_user_status(),
         "ensure_user": lambda api: api.async_ensure_homeassistant_user(account_label="Home"),
         "ssh": lambda api: api.async_set_ssh_enabled(True),
-        "camera_resolution": lambda api: api.async_camera_resolution(high_resolution=False),
+        "video_resolution": lambda api: api.async_video_resolution(live_high=False, ring_high=True),
         "camera_quality": lambda api: api.async_camera_quality(fps=25),
         "qml_status": lambda api: api.async_qml_patch_status(),
     }
@@ -2420,42 +2499,158 @@ def test_doorbell_call_status_requests_authenticated_endpoint() -> None:
     )
 
 
-def test_answer_doorbell_call_requests_authenticated_endpoint() -> None:
-    session = _FakeSession('{"ok": true, "audio": true, "answer_requested": true}')
-    api = C300XAgentApi(
-        session,  # type: ignore[arg-type]
-        "http://agent.local:8080",
-        "agent-token",
-    )
-
-    assert asyncio.run(api.async_answer_doorbell_call()) == {
-        "ok": True,
-        "audio": True,
-        "answer_requested": True,
-    }
-    assert session.requests[0]["args"] == (
-        "POST",
-        "http://agent.local:8080/api/v1/calls/doorbell/actions/answer",
-    )
-    assert session.requests[0]["kwargs"]["headers"] == {
-        "Authorization": "Bearer agent-token",
-    }
-    assert session.requests[0]["kwargs"]["json"] is None
+_CALLS = (
+    '{"ok": true, "boot_id": "0badc0de", "current_call_id": "0badc0de-2", "calls": ['
+    '{"call_id": "0badc0de-2", "kind": "ring", "state": "ringing", "unit": "21",'
+    ' "attribution": "caller_frame", "answered_by": null, "end_reason": null, "can_hangup": true},'
+    '{"call_id": "0badc0de-1", "kind": "ring", "state": "answered", "unit": null,'
+    ' "attribution": "pending", "answered_by": "ha", "end_reason": null, "can_hangup": true}]}'
+)
 
 
-def test_hangup_doorbell_call_requests_authenticated_endpoint() -> None:
-    session = _FakeSession('{"ok": true}')
-    api = C300XAgentApi(
-        session,  # type: ignore[arg-type]
-        "http://agent.local:8080",
-        "agent-token",
-    )
+def test_answer_without_a_call_id_answers_the_agents_current_call() -> None:
+    session = _QueuedSession([(200, _CALLS), (200, '{"ok": true, "answer_requested": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
 
+    assert asyncio.run(api.async_answer_doorbell_call()) == {"ok": True, "answer_requested": True}
+    assert [request["args"] for request in session.requests] == [
+        ("GET", "http://agent.local:8080/api/v1/calls"),
+        ("POST", "http://agent.local:8080/api/v1/calls/0badc0de-2/actions/answer"),
+    ]
+
+
+_VIEW = (
+    '{"ok": true, "boot_id": "0badc0de", "current_call_id": "0badc0de-5", "calls": ['
+    '{"call_id": "0badc0de-5", "kind": "view", "state": "viewing", "unit": "20",'
+    ' "attribution": "caller_frame", "answered_by": null, "end_reason": null, "can_hangup": true}]}'
+)
+
+
+def test_a_live_view_is_hung_up_but_never_answered() -> None:
+    # Without a ring the agent's current call is the on-demand view.
+    session = _QueuedSession([(200, _VIEW)])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XCallNotCurrentError) as raised:
+        asyncio.run(api.async_answer_doorbell_call())
+    assert raised.value.current_call_id == "0badc0de-5"
+    assert len(session.requests) == 1
+
+    session = _QueuedSession([(200, _VIEW), (200, '{"ok": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
     assert asyncio.run(api.async_hangup_doorbell_call()) == {"ok": True}
-    assert session.requests[0]["args"] == (
-        "POST",
-        "http://agent.local:8080/api/v1/calls/doorbell/actions/hangup",
+    assert session.requests[-1]["args"] == (
+        "POST", "http://agent.local:8080/api/v1/calls/0badc0de-5/actions/hangup",
     )
+
+
+def test_hangup_without_a_current_call_sends_nothing() -> None:
+    session = _QueuedSession([(200, '{"ok": true, "boot_id": "0badc0de", "current_call_id": null, "calls": []}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+
+    with pytest.raises(C300XCallNotCurrentError) as raised:
+        asyncio.run(api.async_hangup_doorbell_call())
+    assert raised.value.current_call_id is None
+    assert len(session.requests) == 1
+
+
+def test_a_stale_call_id_raises_call_not_current_with_the_current_call() -> None:
+    session = _FakeSession(
+        '{"ok": false, "error": "call_not_current", "current_call_id": "0badc0de-4"}',
+        response_status=409,
+    )
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+
+    with pytest.raises(C300XCallNotCurrentError) as raised:
+        asyncio.run(api.async_hangup_doorbell_call("0badc0de-3"))
+    assert raised.value.current_call_id == "0badc0de-4"
+    assert raised.value.http_status == 409
+
+
+_UNIT_PENDING = (409, '{"ok": false, "error": "call_unit_pending", "call_id": "0badc0de-6", "retry_after_ms": 700}')
+
+
+@pytest.mark.parametrize("status", [404, 501])
+def test_unsupported_strict_unlock_never_retries_ordinary_unlock(status: int) -> None:
+    session = _QueuedSession([(status, '{"ok":false,"error":"not_implemented"}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XAgentApiUnsupportedError):
+        asyncio.run(api.async_unlock_call("22_1", "0badc0de-3"))
+    assert [r["args"] for r in session.requests] == [
+        ("POST", "http://agent.local:8080/api/v1/outdoor-units/22_1/actions/unlock-call"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "success"),
+    [
+        ("async_unlock_outdoor_unit", "/api/v1/outdoor-units/current/actions/unlock", '{"ok": true, "unit": "21"}'),
+        ("async_activate_doorbell_video", "/api/v1/video/doorbell/actions/activate", '{"ok": true, "audio": true}'),
+    ],
+)
+def test_the_current_unit_is_asked_again_until_the_ring_names_it(
+    monkeypatch: pytest.MonkeyPatch, method: str, path: str, success: str,
+) -> None:
+    # Right after a ring the agent does not know the calling unit yet; the
+    # request is repeated, never turned into the default unit's.
+    monkeypatch.setattr(_api_media, "_UNIT_PENDING_POLL_SECONDS", 0)
+    session = _QueuedSession([_UNIT_PENDING, _UNIT_PENDING, (200, success)])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+
+    assert asyncio.run(getattr(api, method)())["ok"] is True
+    assert [request["args"] for request in session.requests] == [("POST", "http://agent.local:8080" + path)] * 3
+
+
+def test_a_ring_whose_unit_stays_unknown_raises_call_unit_pending(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter([0.0, 0.5, 0.99, 1.0])
+    monkeypatch.setattr(_api_media, "_UNIT_PENDING_POLL_SECONDS", 0)
+    monkeypatch.setattr(_api_media, "time", type("Clock", (), {"monotonic": staticmethod(lambda: next(clock))}))
+    session = _QueuedSession([_UNIT_PENDING] * 4)
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+
+    with pytest.raises(C300XCallUnitPendingError) as raised:
+        asyncio.run(api.async_unlock_outdoor_unit())
+    assert raised.value.retry_after_ms == 700
+    # Asked until 0.3 s after the agent's own deadline (0.7 s), then given up.
+    assert len(session.requests) == 4
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (404, '{"ok": false, "error": "unknown_unit"}', C300XUnknownUnitError),
+        (409, '{"ok": false, "error": "unit_video_unsupported"}', C300XUnitVideoUnsupportedError),
+    ],
+)
+def test_unit_errors_have_their_own_exceptions(status: int, body: str, error: type[Exception]) -> None:
+    api = C300XAgentApi(
+        _FakeSession(body, response_status=status), "http://agent.local:8080", "agent-token",  # type: ignore[arg-type]
+    )
+
+    with pytest.raises(error):
+        asyncio.run(api.async_activate_doorbell_video(unit="21"))
+
+
+def test_calls_and_outdoor_units_are_normalized() -> None:
+    api = C300XAgentApi(_FakeSession(_CALLS), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    calls = asyncio.run(api.async_calls())
+    assert calls.current_call_id == "0badc0de-2"
+    assert [(call.call_id, call.state, call.unit) for call in calls.calls] == [
+        ("0badc0de-2", "ringing", "21"), ("0badc0de-1", "answered", None),
+    ]
+
+    units = (
+        '{"ok": true, "default_unit": "20_2", "archive": "ok", "units": ['
+        '{"id": "20_2", "where": "20#2", "action_where": "20", "lock_where": "20",'
+        ' "name": "Gate", "source": "archive", "default": true},'
+        '{"id": "21", "where": "21", "name": "", "source": "seen", "default": false},'
+        '{"id": "../x", "where": "21"}, {"id": "21", "where": "21"}]}'
+    )
+    api = C300XAgentApi(_FakeSession(units), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    payload = asyncio.run(api.async_outdoor_units())
+    assert payload.default_unit == "20_2"
+    assert [(unit.id, unit.action_where, unit.lock_where, unit.name) for unit in payload.units] == [
+        ("20_2", "20", "20", "Gate"), ("21", "21", "21", ""),
+    ]
 
 
 def test_capture_doorbell_call_requests_authenticated_endpoint() -> None:
@@ -2952,7 +3147,8 @@ def test_activations_requests_authenticated_endpoint() -> None:
     activations = asyncio.run(api.async_activations())
 
     assert activations["supported"] is True
-    assert activations["count"] == 2
+    # The items Home Assistant can use: the malformed one is not counted.
+    assert activations["count"] == 1
     assert activations["items"] == [
         {
             "id": "front_lock",
@@ -2962,6 +3158,7 @@ def test_activations_requests_authenticated_endpoint() -> None:
             "address": "20",
             "source": "config",
             "executable": True,
+            "unit": None,
         }
     ]
     assert session.requests[0]["args"] == (
@@ -3196,32 +3393,42 @@ def test_normalize_activation_id_rejects_paths_or_raw_commands() -> None:
 def test_normalize_activations_hides_incomplete_or_invalid_items() -> None:
     assert normalize_activations(
         {
+            "ok": True,
+            "enabled": True,
             "supported": True,
             "items": [
                 [],
-                {"id": "scene_1", "name": "", "type": "scenario", "executable": True},
-                {"id": "broken/path", "name": "Broken", "executable": True},
+                {"id": "scene_1", "name": "", "type": "scenario", "source": "config", "executable": True},
+                {"id": "broken/path", "name": "Broken", "source": "config", "executable": True},
+                # Sources other than the two the agent has are not taken.
+                {"id": "old_lock", "name": "Old", "type": "lock", "source": "device", "executable": True},
                 {
                     "id": "unknown",
                     "name": "Unknown",
                     "type": "bad",
                     "addressMode": "bad",
+                    "source": "station",
+                    "unit": "../20",
                 },
             ],
         }
     ) == {
-        "available": True,
+        "enabled": True,
         "supported": True,
+        "auto_discover": False,
+        "station": None,
         "count": 2,
         "items": [
             {
                 "id": "scene_1",
-                "name": "Scene 1",
+                # No name is made up: Home Assistant names an item without one.
+                "name": "",
                 "type": "scenario",
                 "address_mode": "manual",
                 "address": None,
-                "source": "agent",
+                "source": "config",
                 "executable": True,
+                "unit": None,
             },
             {
                 "id": "unknown",
@@ -3229,25 +3436,42 @@ def test_normalize_activations_hides_incomplete_or_invalid_items() -> None:
                 "type": "unknown",
                 "address_mode": "manual",
                 "address": None,
-                "source": "agent",
+                "source": "station",
                 "executable": False,
+                "unit": None,
             },
         ],
-        "raw": {
-            "supported": True,
-            "items": [
-                [],
-                {"id": "scene_1", "name": "", "type": "scenario", "executable": True},
-                {"id": "broken/path", "name": "Broken", "executable": True},
-                {
-                    "id": "unknown",
-                    "name": "Unknown",
-                    "type": "bad",
-                    "addressMode": "bad",
-                },
-            ],
-        },
     }
+
+
+def test_normalize_activations_reads_the_station_items_of_agent_api_2() -> None:
+    """The documented answer: configured items, then the station's from its archive."""
+
+    answer = {
+        "ok": True, "enabled": True, "supported": True, "auto_discover": True,
+        "station": "ok", "count": 3,
+        "items": [
+            {"id": "gate", "name": "Gate", "type": "actuator", "addressMode": "manual",
+             "address": "25", "source": "config", "executable": True, "unit": None},
+            {"id": "station_lock_21", "name": "Garden lock", "type": "lock", "addressMode": "manual",
+             "address": "21", "source": "station", "executable": True, "unit": "21"},
+            {"id": "station_stair_light", "name": "Stairs", "type": "stair_light",
+             "addressMode": "manual", "address": "11", "source": "station", "executable": True,
+             "unit": None},
+        ],
+    }
+    result = normalize_activations(answer)
+    assert {key: result[key] for key in ("enabled", "supported", "auto_discover", "station", "count")} == {
+        "enabled": True, "supported": True, "auto_discover": True, "station": "ok", "count": 3,
+    }
+    assert [(item["id"], item["type"], item["source"], item["unit"]) for item in result["items"]] == [
+        ("gate", "actuator", "config", None),
+        ("station_lock_21", "lock", "station", "21"),
+        ("station_stair_light", "stair_light", "station", None),
+    ]
+    for station in ("empty", "missing", "unreadable", None):
+        assert normalize_activations({**answer, "station": station})["station"] == station
+    assert normalize_activations({**answer, "station": "bogus"})["station"] is None
 
 
 def test_normalize_doorbell_video_from_agent_bridge() -> None:
@@ -3394,6 +3618,12 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
         "memory_usage_percent": 25.0,
         "temperature_c": None,
         "temperature_source": None,
+        "wifi_connected": None,
+        "wifi_power_save": None,
+        "wifi_signal_dbm": None,
+        "wifi_tx_bitrate_mbps": None,
+        "wifi_rx_bitrate_mbps": None,
+        "wifi_frequency_mhz": None,
         "raw": {
             "cpu_count": "2",
             "cpu_usage_percent": "3.5",
@@ -4147,3 +4377,102 @@ def test_reboot_and_removal_wait_for_the_ssh_start_before_them() -> None:
     asyncio.run(api.async_reboot())
     asyncio.run(api.async_remove_agent())
     assert [request["kwargs"]["timeout"] for request in session.requests] == [75.0, 75.0]
+
+
+def test_a_call_id_of_another_unit_is_refused_for_a_unit_target() -> None:
+    # 0badc0de-2 is unit 21's call; 0badc0de-1 has no unit yet.
+    for call_id, unit in (("0badc0de-2", "20"), ("0badc0de-1", "21"), ("0badc0de-9", "21")):
+        session = _QueuedSession([(200, _CALLS)])
+        api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+        with pytest.raises(C300XCallNotCurrentError) as raised:
+            asyncio.run(api.async_hangup_doorbell_call(call_id, unit=unit))
+        assert raised.value.current_call_id == "0badc0de-2"
+        assert len(session.requests) == 1, (call_id, unit)
+
+    session = _QueuedSession([(200, _CALLS), (200, '{"ok": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    assert asyncio.run(api.async_answer_doorbell_call("0badc0de-2", unit="21")) == {"ok": True}
+    assert session.requests[-1]["args"] == (
+        "POST", "http://agent.local:8080/api/v1/calls/0badc0de-2/actions/answer",
+    )
+    # Without a unit the agent alone checks the call id: one request.
+    session = _QueuedSession([(200, '{"ok": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    assert asyncio.run(api.async_hangup_doorbell_call("0badc0de-1")) == {"ok": True}
+    assert len(session.requests) == 1
+
+
+_PENDING_RING = (
+    '{"ok": true, "boot_id": "0badc0de", "current_call_id": "0badc0de-2", "calls": ['
+    '{"call_id": "0badc0de-2", "kind": "ring", "state": "ringing", "unit": null,'
+    ' "attribution": "pending", "answered_by": null, "end_reason": null, "can_hangup": true}]}'
+)
+
+
+@pytest.mark.parametrize("call_id", [None, "0badc0de-2"])
+def test_a_unit_target_waits_while_the_ringing_unit_is_pending(
+    monkeypatch: pytest.MonkeyPatch, call_id: str | None,
+) -> None:
+    # As unlock and video: right after the ring the current call has no unit
+    # yet; answer and hangup with a unit target ask again, then decide.
+    monkeypatch.setattr(_api_media, "_UNIT_PENDING_POLL_SECONDS", 0)
+    session = _QueuedSession([(200, _PENDING_RING), (200, _PENDING_RING), (200, _CALLS),
+                              (200, '{"ok": true, "answer_requested": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    assert asyncio.run(api.async_answer_doorbell_call(call_id, unit="21"))["ok"] is True
+    assert [request["args"] for request in session.requests] == [
+        ("GET", "http://agent.local:8080/api/v1/calls")] * 3 + [
+        ("POST", "http://agent.local:8080/api/v1/calls/0badc0de-2/actions/answer")]
+
+    # The ring turns out to be another unit's: refused, nothing sent.
+    session = _QueuedSession([(200, _PENDING_RING), (200, _CALLS)])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XCallNotCurrentError) as raised:
+        asyncio.run(api.async_hangup_doorbell_call(call_id, unit="20"))
+    assert raised.value.current_call_id == "0badc0de-2"
+    assert len(session.requests) == 2
+
+
+def test_a_unit_target_gives_up_when_the_ringing_unit_stays_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
+    clock = iter([0.0, 0.5, 1.0, 1.29, 1.3])
+    monkeypatch.setattr(_api_media, "_UNIT_PENDING_POLL_SECONDS", 0)
+    monkeypatch.setattr(_api_media, "time", type("Clock", (), {"monotonic": staticmethod(lambda: next(clock))}))
+    session = _QueuedSession([(200, _PENDING_RING)] * 5)
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+
+    with pytest.raises(C300XCallUnitPendingError):
+        asyncio.run(api.async_hangup_doorbell_call(unit="21"))
+    # Until 0.3 s after the agent's latest stand-in (1 s); no action was sent.
+    assert [request["args"][0] for request in session.requests] == ["GET"] * 5
+
+
+def test_a_unit_answers_only_its_own_current_call() -> None:
+    # A unit target without call_id: the current call must be that unit's.
+    session = _QueuedSession([(200, _CALLS), (200, '{"ok": true, "answer_requested": true}')])
+    api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    assert asyncio.run(api.async_answer_doorbell_call(unit="21")) == {"ok": True, "answer_requested": True}
+    assert session.requests[-1]["args"] == (
+        "POST", "http://agent.local:8080/api/v1/calls/0badc0de-2/actions/answer",
+    )
+
+    for unit in ("20", "22"):
+        session = _QueuedSession([(200, _CALLS)])
+        api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+        with pytest.raises(C300XCallNotCurrentError) as raised:
+            asyncio.run(api.async_hangup_doorbell_call(unit=unit))
+        assert raised.value.current_call_id == "0badc0de-2"
+        assert len(session.requests) == 1
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_a_foreign_active_route_is_named_instead_of_a_generic_setup_failure(refusal: str) -> None:
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
+
+    # The body http_device_user.c sends when the agent refuses route.conf.
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}\n'
+    api = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    with pytest.raises(C300XAgentApiConnectionError) as raised:
+        api._raise_for_agent_status(500, body, "/api/v1/maintenance/device-user/actions/ensure-homeassistant")
+    assert type(raised.value).__name__ == "C300XUnsupportedActiveRouteError"
+    assert raised.value.agent_state == refusal
+    assert raised.value.refusal == refusal  # type: ignore[attr-defined]

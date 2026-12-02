@@ -96,6 +96,12 @@ class ModelTextConfigFlow(ModelTextFlow):
 
     def _text_model(self) -> str:
         source = getattr(self, "context", {}).get("source")
+        # A setup that installs the agent for the entry at its address is about that entry's station.
+        reinstall = getattr(self, "_setup_reinstall_entry", None)
+        if reinstall is not None:
+            entry = self.hass.config_entries.async_get_entry(reinstall)  # type: ignore[attr-defined]
+            if entry is not None:
+                return entry_model(entry)
         if source in (SOURCE_RECONFIGURE, SOURCE_REAUTH):
             try:
                 getter = self._get_reauth_entry if source == SOURCE_REAUTH else self._get_reconfigure_entry

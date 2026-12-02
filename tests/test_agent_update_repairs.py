@@ -21,7 +21,6 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
-    DOMAIN,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
 )
 from custom_components.bticino_c300x.repair_flows_frontend import (  # noqa: E402
@@ -198,6 +197,13 @@ class FakeRuntimeData:
     diagnostics: Any = None
 
 
+# A 3.1 entry: the station id and its units are known.
+_ENTRY_DATA = {
+    "station_id": "c300x-0123456789ab",
+    "outdoor_units": {"default_unit": "20", "units": [{"id": "20", "where": "20", "default": True}]},
+}
+
+
 @dataclass(slots=True)
 class FakeEntry:
     runtime_data: FakeRuntimeData
@@ -205,6 +211,12 @@ class FakeEntry:
     data: dict[str, Any] = field(default_factory=dict)
     options: dict[str, Any] = field(default_factory=dict)
     unique_id: str | None = None
+
+
+class _EnabledCardRegistry:
+    def async_get(self, entity_id: str):
+        assert entity_id
+        return types.SimpleNamespace(config_entry_id="entry-1", disabled_by=None, hidden_by=None)
 
 
 class FakeConfigEntries:
@@ -1020,6 +1032,10 @@ def test_frontend_card_repair_confirm_shows_form(monkeypatch) -> None:
     assert result["type"] == "form"
     assert result["step_id"] == "confirm"
     assert result["description_placeholders"] == {
+        "additional_units": "0",
+        "named_cameras": "0",
+        "equipment_count": "0",
+        "target_names": "",
         "dashboard_path": "/lovelace/c300x",
         "entry_title": "entry-1",
     }
@@ -1132,9 +1148,7 @@ def test_frontend_card_repair_can_be_ignored() -> None:
         entry.data[CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION]
         == FRONTEND_CARD_SETUP_REPAIR_VERSION
     )
-    assert IGNORED_ISSUES == [
-        (DOMAIN, "frontend_card_setup_hint_entry-1", True),
-    ]
+    assert not IGNORED_ISSUES  # A later inventory must not inherit a registry-wide dismissal.
 
 
 def test_frontend_card_helpers_reject_invalid_lovelace_cards_container() -> None:
@@ -1211,14 +1225,14 @@ def test_frontend_card_helpers_normalize_dashboard_targets(monkeypatch) -> None:
         "door",
     )
     assert _normalize_lovelace_target("wall", "/lovelace/door") == (
-        None,
+        "__default__",
         "door",
     )
     assert (
         _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "/wall/"})
         == "wall"
     )
-    assert _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "__default__"}) is None
+    assert _submitted_dashboard_path({_LOVELACE_DASHBOARD_FIELD: "__default__"}) == "__default__"
     assert _submitted_view_path({_LOVELACE_VIEW_FIELD: ""}) == "c300x"
     assert _submitted_view_path({_LOVELACE_VIEW_FIELD: "/door/"}) == "door"
 
@@ -1230,7 +1244,7 @@ def test_frontend_card_repair_initializes_missing_lovelace_config(monkeypatch) -
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -1238,7 +1252,7 @@ def test_frontend_card_repair_initializes_missing_lovelace_config(monkeypatch) -
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             return None
 
@@ -1255,7 +1269,7 @@ def test_frontend_card_repair_initializes_missing_lovelace_config(monkeypatch) -
             self.saved = config
 
     dashboard = FailingLoadDashboard()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     hass.entity_registry = FakeEntityRegistry()
     hass.data["lovelace"] = types.SimpleNamespace(dashboards={None: dashboard})
@@ -1292,7 +1306,7 @@ def test_frontend_card_repair_rejects_invalid_lovelace_configs(monkeypatch) -> N
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -1300,7 +1314,7 @@ def test_frontend_card_repair_rejects_invalid_lovelace_configs(monkeypatch) -> N
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             return None
 
@@ -1316,7 +1330,7 @@ def test_frontend_card_repair_rejects_invalid_lovelace_configs(monkeypatch) -> N
         async def async_save(self, _config: dict[str, Any]) -> None:
             raise AssertionError("invalid config must not be saved")
 
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     hass.entity_registry = FakeEntityRegistry()
     monkeypatch.setitem(sys.modules, "homeassistant.components.lovelace", lovelace_package)
@@ -1353,7 +1367,7 @@ def test_frontend_card_repair_reports_missing_camera_entity(monkeypatch) -> None
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             _domain: str,
@@ -1435,6 +1449,26 @@ def test_callback_url_repair_flow_stores_valid_override_and_reloads(monkeypatch)
     assert result["type"] == "create_entry"
     assert entry.options[CONF_CALLBACK_BASE_URL] == "http://192.0.2.10:8123"
     assert hass.config_entries.reloads == ["entry-1"]
+
+
+def test_callback_url_repair_flow_suggests_no_https_address_by_ip(monkeypatch) -> None:
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry.data = {"agent_host": "192.0.2.60", "agent_port": 8091}
+    hass = FakeHass(entry)
+    hass.config.api = types.SimpleNamespace(use_ssl=True, port=8123)
+    flow = CallbackUrlRepairFlow(hass, "entry-1")  # type: ignore[arg-type]
+    monkeypatch.setattr(
+        "custom_components.bticino_c300x.callback_url._select_non_link_local_source_ip",
+        lambda *_args: "192.0.2.10",
+    )
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+
+    form = asyncio.run(flow.async_step_configure(None))
+
+    placeholder = form["description_placeholders"]["suggested_callback_base_url"]
+    assert placeholder == "https://HA_HOST_NAME:8123"
+    (field,) = form["data_schema"].schema
+    assert field.default() == ""
 
 
 def test_callback_url_repair_flow_aborts_when_entry_missing() -> None:
@@ -2052,7 +2086,7 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2060,7 +2094,7 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             if domain == "sensor" and unique_id == "entry-1_doorbell_state":
                 return "sensor.bticino_c300x_tuerklingel_status"
@@ -2081,7 +2115,7 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
             self.config = config
 
     dashboard = FakeLovelaceDashboard()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     hass.entity_registry = FakeEntityRegistry()
     hass.data["lovelace"] = types.SimpleNamespace(dashboards={None: dashboard})
@@ -2116,6 +2150,8 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     assert cards == [
         {
             "type": "custom:c300x-doorbell-call-card",
+            "card_type": "station",
+            "entry_id": entry.entry_id,
             "entity": "camera.bticino_c300x_doorbell_camera",
             "mode": "auto",
             "grid_options": {"columns": 12},
@@ -2126,14 +2162,14 @@ def test_frontend_card_repair_adds_storage_lovelace_view(monkeypatch) -> None:
     assert "doorbell_state_entity" not in str(cards)
 
 
-def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
+def test_frontend_card_repair_preserves_legacy_split_cards(monkeypatch) -> None:
     lovelace_package = types.ModuleType("homeassistant.components.lovelace")
     lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
     lovelace_const.LOVELACE_DATA = "lovelace"
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2141,7 +2177,7 @@ def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             return None
 
@@ -2183,7 +2219,7 @@ def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
             self.config = config
 
     dashboard = FakeLovelaceDashboard()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     hass.entity_registry = FakeEntityRegistry()
     hass.data["lovelace"] = types.SimpleNamespace(dashboards={None: dashboard})
@@ -2214,20 +2250,20 @@ def test_frontend_card_repair_replaces_legacy_split_cards(monkeypatch) -> None:
         {
             "type": "custom:c300x-doorbell-call-card",
             "entity": "camera.bticino_c300x_doorbell_camera",
-            "mode": "auto",
-            "grid_options": {"columns": 12},
+            "mode": mode,
         }
+        for mode in ("doorbell_call", "home_call")
     ]
 
 
-def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
+def test_frontend_card_repair_keeps_overrides_and_other_views(monkeypatch) -> None:
     lovelace_package = types.ModuleType("homeassistant.components.lovelace")
     lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
     lovelace_const.LOVELACE_DATA = "lovelace"
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2235,7 +2271,7 @@ def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             return None
 
@@ -2296,7 +2332,7 @@ def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
             self.config = config
 
     dashboard = FakeLovelaceDashboard()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     hass.entity_registry = FakeEntityRegistry()
     hass.data["lovelace"] = types.SimpleNamespace(dashboards={None: dashboard})
@@ -2323,10 +2359,10 @@ def test_frontend_card_repair_cleans_all_lovelace_views(monkeypatch) -> None:
 
     assert path == "/lovelace/c300x"
     dashboard_text = str(dashboard.config)
-    assert "doorbell_state_entity" not in dashboard_text
-    assert "home_call_entity" not in dashboard_text
-    assert "'mode': 'doorbell_call'" not in dashboard_text
-    assert "'mode': 'home_call'" not in dashboard_text
+    assert "'doorbell_state_entity': 'sensor.old'" in dashboard_text
+    assert "'home_call_entity': 'binary_sensor.old'" in dashboard_text
+    assert dashboard_text.count("'mode': 'doorbell_call'") == 1
+    assert dashboard_text.count("'mode': 'home_call'") == 1
     assert dashboard_text.count("'mode': 'auto'") == 1
 
 
@@ -2339,7 +2375,7 @@ def test_frontend_card_repair_adds_cards_to_selected_dashboard_and_view(
     lovelace_const.MODE_STORAGE = "storage"
     entity_registry = types.ModuleType("homeassistant.helpers.entity_registry")
 
-    class FakeEntityRegistry:
+    class FakeEntityRegistry(_EnabledCardRegistry):
         def async_get_entity_id(
             self,
             domain: str,
@@ -2347,7 +2383,7 @@ def test_frontend_card_repair_adds_cards_to_selected_dashboard_and_view(
             unique_id: str,
         ) -> str | None:
             assert platform == "bticino_c300x"
-            if domain == "camera" and unique_id == "entry-1_doorbell_camera":
+            if domain == "camera" and unique_id == "c300x-0123456789ab_doorbell_camera":
                 return "camera.bticino_c300x_doorbell_camera"
             if domain == "sensor" and unique_id == "entry-1_doorbell_state":
                 return "sensor.bticino_c300x_tuerklingel_status"
@@ -2383,7 +2419,7 @@ def test_frontend_card_repair_adds_cards_to_selected_dashboard_and_view(
             }
         ]
     }
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), data=dict(_ENTRY_DATA))
     hass = FakeHass(entry)
     frontend_setups: list[Any] = []
     hass.entity_registry = FakeEntityRegistry()
@@ -2998,7 +3034,7 @@ def test_lovelace_repair_helpers_normalize_paths_and_fallback_options() -> None:
         {"value": "__default__", "label": "Lovelace (/lovelace)"}
     ]
     assert _normalize_lovelace_target("__default__", "/lovelace/front-door") == (
-        None,
+        "__default__",
         "front-door",
     )
     assert _normalize_lovelace_target("panel", "/panel/c300x") == ("panel", "c300x")
@@ -3249,7 +3285,7 @@ def test_update_mqtt_migration_waits_for_a_busy_agent(monkeypatch) -> None:
 def test_device_user_repair_asks_to_add_an_unregistered_device_in_the_app(
     monkeypatch, cause
 ) -> None:
-    """A device never added in the Door Entry app has no SIP domain yet."""
+    """A device never added in the manufacturer's app has no SIP domain yet."""
 
     import custom_components.bticino_c300x.repair_flows_device_user as device_user_flow
     from custom_components.bticino_c300x.api_errors import C300XDeviceNotRegisteredError
@@ -3274,6 +3310,96 @@ def test_device_user_repair_asks_to_add_an_unregistered_device_in_the_app(
 
     assert result["errors"] == {"base": "device_not_registered"}
     assert deleted == []
+
+
+def _refuse_foreign_route(refusal: str) -> None:
+    from custom_components.bticino_c300x.api import C300XAgentApi
+
+    # The answer http_device_user.c gives when it refuses route.conf.
+    body = '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}\n'
+    api = C300XAgentApi(object(), "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
+    api._raise_for_agent_status(
+        500, body, "/api/v1/maintenance/device-user/actions/ensure-homeassistant"
+    )
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_device_user_repair_names_a_foreign_active_route(monkeypatch, refusal) -> None:
+    """No maintenance access or retry helps when the agent refuses route.conf."""
+
+    import custom_components.bticino_c300x.repair_flows_device_user as device_user_flow
+
+    class ForeignRouteApi(FakePatchApi):
+        async def async_ensure_homeassistant_user(self, *, account_label: str) -> dict[str, Any]:
+            _refuse_foreign_route(refusal)
+            raise AssertionError("refusal not raised")
+
+    entry = FakeEntry(runtime_data=FakeRuntimeData(ForeignRouteApi()))
+    flow = DeviceUserRepairFlow(FakeHass(entry), "entry-1")  # type: ignore[arg-type]
+    deleted: list[str] = []
+    monkeypatch.setattr(
+        device_user_flow.ir, "async_delete_issue", lambda **kwargs: deleted.append(kwargs["issue_id"])
+    )
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert result["errors"] == {"base": refusal}
+    assert deleted == []
+    strings = json.loads(
+        (Path(__file__).resolve().parents[1] / "custom_components/bticino_c300x/strings.json")
+        .read_text(encoding="utf-8")
+    )
+    text = strings["issues"]["device_user_required"]["fix_flow"]["error"][refusal]
+    assert ("another tool" in text.lower()) is (refusal == "foreign_active_route")
+    assert "maintenance access" not in text
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_media_setup_repair_does_not_run_the_media_user_setup_on_a_foreign_route(refusal) -> None:
+    api = FakePatchApi()
+    runtime_data = FakeRuntimeData(
+        api,
+        capabilities={"doorbell_video": {"supported": True}, "doorbell_call": {"supported": True}},
+        self_test_status={
+            "ok": False,
+            "checks": {
+                "capabilities": {"ok": True},
+                "firewall": {"ok": False, "reason": "ipv4_media_ports_missing"},
+                "rtsp": {"ok": True},
+                "talkback_rtp": {"ok": True},
+                "homeassistant_user": {"ok": False, "reason": refusal},
+                "device_routing": {"ok": False, "reason": f"not_checked_{refusal}"},
+                "startup": {"ok": True},
+            },
+        },
+    )
+    entry = FakeEntry(runtime_data=runtime_data, options={"video_enabled": True})
+    flow = MediaSetupRepairFlow(FakeHass(entry), "entry-1")  # type: ignore[arg-type]
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+    flow.async_create_entry = lambda **kwargs: {"type": "create_entry", **kwargs}  # type: ignore[method-assign]
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert result == {"type": "create_entry", "data": {"repaired": ["firewall"]}}
+    assert not any(call.startswith("ensure_homeassistant_user") for call in api.calls)
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_media_setup_repair_names_the_route_refusal(monkeypatch, refusal) -> None:
+    import custom_components.bticino_c300x.repairs as repairs_module
+
+    async def refused(_hass, _entry):
+        _refuse_foreign_route(refusal)
+
+    monkeypatch.setattr(repairs_module, "_async_repair_media_setup", refused)
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), options={"video_enabled": True})
+    flow = MediaSetupRepairFlow(FakeHass(entry), "entry-1")  # type: ignore[arg-type]
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+
+    result = asyncio.run(flow.async_step_confirm({}))
+
+    assert result["errors"] == {"base": refusal}
 
 
 @pytest.mark.parametrize(

@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "c300x_agent.h"
+#include "wifi_nl80211.h"
 
 struct c300x_video;
 
@@ -15,9 +16,8 @@ struct system_metrics_sample {
     int sample_interval_seconds;
     int heartbeat_seconds;
     long cpu_count;
-    unsigned long long cpu_total_jiffies;
-    unsigned long long cpu_idle_jiffies;
-    int has_cpu_jiffies;
+    double cpu_idle_seconds;
+    int has_cpu_idle;
     int has_cpu_usage;
     double cpu_usage_percent;
     double load_1m;
@@ -34,6 +34,7 @@ struct system_metrics_sample {
     int has_temperature;
     double temperature_c;
     char temperature_source[C300X_MAX_PATH_LEN];
+    struct c300x_wifi_link wifi;
 };
 
 int c300x_system_metrics_changed(

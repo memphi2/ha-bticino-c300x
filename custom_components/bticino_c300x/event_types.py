@@ -1,4 +1,4 @@
-"""Canonical C300X event type mappings and normalization helpers."""
+"""The agent's event types and their stable Home Assistant keys."""
 
 from __future__ import annotations
 
@@ -6,11 +6,21 @@ from collections.abc import Mapping
 from typing import Any
 
 DOORBELL_EVENTS = ("doorbell.pressed", "doorbell.view_requested")
-DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed",)
+FLOOR_BELL_EVENTS = ("floor_bell.pressed",)
+# video.view_changed: a view started or ended; HA reads the view anew.
+DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed", "video.view_changed")
 DOOR_UNLOCK_EVENTS = ("door_unlock.started", "door_unlock.ended")
 STAIR_LIGHT_EVENTS = ("stair_light.activated", "stair_light.released")
 ACTIVATION_EVENTS = ("activation.executed",)
-CALL_EVENTS = ("call.started", "call.ended")
+# Calls owned by the agent (API 2), see docs/dev/multi-outdoor-units.md.
+CALL_EVENTS = (
+    "call.caller_identified", "call.answered", "call.view_started", "call.ended",
+)
+# The station's own call state (bt_answering_machine, *#8**35*<code>##).
+STATION_CALL_STATE_EVENTS = ("station.call_state",)
+OUTDOOR_UNIT_EVENTS = ("outdoor_units.changed",)
+# A unit's door contact (bt_vct, *8*66/65*<where>##).
+DOOR_CONTACT_EVENTS = ("door.opened", "door.closed")
 HOME_CALL_EVENTS = ("home_call.started", "home_call.answered", "home_call.ended")
 RINGER_EVENTS = ("ringer.muted", "ringer.unmuted", "ringer.volume_changed")
 TOUCH_TONE_EVENTS = ("display.touch_tone_changed",)
@@ -23,15 +33,23 @@ ALWAYS_REGISTERED_EVENTS = ("agent.restarted",)
 
 HA_EVENT_TYPES: dict[str, str] = {
     "doorbell.pressed": "doorbell_pressed",
+    "floor_bell.pressed": "floor_bell_pressed",
     "doorbell.view_requested": "doorbell_view_requested",
     "doorbell.media.closed": "doorbell_media_closed",
+    "video.view_changed": "video_view_changed",
     "door_unlock.started": "door_unlock_started",
     "door_unlock.ended": "door_unlock_ended",
     "stair_light.activated": "stair_light_activated",
     "stair_light.released": "stair_light_released",
     "activation.executed": "activation_executed",
-    "call.started": "call_started",
+    "call.caller_identified": "call_caller_identified",
+    "call.answered": "call_answered",
+    "call.view_started": "call_view_started",
     "call.ended": "call_ended",
+    "station.call_state": "station_call_state",
+    "outdoor_units.changed": "outdoor_units_changed",
+    "door.opened": "door_opened",
+    "door.closed": "door_closed",
     "home_call.started": "home_call_started",
     "home_call.answered": "home_call_answered",
     "home_call.ended": "home_call_ended",
@@ -48,64 +66,16 @@ HA_EVENT_TYPES: dict[str, str] = {
 }
 SUPPORTED_HA_EVENT_TYPES = frozenset(HA_EVENT_TYPES.values())
 
-_PAYLOAD_EVENT_KEYS = (
-    "event_key",
-    "event_type_key",
-    "type",
-    "event_type",
-    "event",
-    "event_value",
-)
-
-
-def normalize_event_type(value: Any) -> str | None:
-    """Normalize any raw callback event value into a canonical HA event key."""
-
-    if value is None:
-        return None
-    key = _normalize_event_key(str(value))
-    if not key:
-        return None
-    if key in SUPPORTED_HA_EVENT_TYPES:
-        return key
-
-    mapped = HA_EVENT_TYPES.get(key)
-    if mapped is not None:
-        return mapped
-
-    if "_" in key:
-        dotted = key.replace("_", ".")
-        mapped = HA_EVENT_TYPES.get(dotted)
-        if mapped is not None:
-            return mapped
-
-    return None
-
 
 def agent_event_key(data: Mapping[str, Any]) -> str | None:
-    """Extract and normalize a agent event key from an event payload mapping."""
+    """The key of a bticino_c300x_agent_event_received event: its event_type."""
 
-    for key in _PAYLOAD_EVENT_KEYS:
-        normalized = normalize_event_type(data.get(key))
-        if normalized is not None:
-            return normalized
-    return None
+    value = data.get("event_type")
+    return value if isinstance(value, str) and value in SUPPORTED_HA_EVENT_TYPES else None
 
 
 def payload_event_key(payload: Mapping[str, Any]) -> str | None:
-    """Extract and normalize a agent event key from root or nested payload keys."""
+    """The key of the agent's push: its "type", in the agent's dotted form."""
 
-    normalized = agent_event_key(payload)
-    if normalized is not None:
-        return normalized
-    nested = payload.get("data")
-    if isinstance(nested, Mapping):
-        return agent_event_key(nested)
-    return None
-
-
-def _normalize_event_key(value: str) -> str:
-    normalized = value.strip().lower()
-    if not normalized:
-        return ""
-    return normalized.replace(":", ".").replace(" ", "_")
+    value = payload.get("type")
+    return HA_EVENT_TYPES.get(value) if isinstance(value, str) else None

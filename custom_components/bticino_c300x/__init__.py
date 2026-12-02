@@ -10,12 +10,15 @@ from homeassistant.helpers import config_validation as cv
 
 from .const import (
     CONF_AGENT_HOST,
+    CONF_DEVICE_ACTIVATIONS,
     CONF_EVENT_WEBHOOK_ID,
     CONF_EVENT_WEBHOOK_TOKEN,
     CONF_SHARED_SECRET,
     CONF_WEBHOOK_ID,
     DOMAIN,
+    ENTRY_MINOR_VERSION,
 )
+from .device_activations import activation_items_without_light
 from .entry_config import (
     normalized_update_options,
 )
@@ -27,9 +30,11 @@ from .runtime_manager import (
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.device_registry import DeviceEntry
 
 __all__ = (
     "async_migrate_entry",
+    "async_remove_config_entry_device",
     "async_remove_entry",
     "async_setup",
     "async_setup_entry",
@@ -44,6 +49,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     from .blueprint_installer import async_install_bundled_blueprints
     from .camera import async_register_home_call_ws
+    from .camera_media.ring_preview_ws import async_register_ring_preview_ws
     from .debug_ws import async_register_debug_ws
     from .frontend import async_setup_frontend
     from .services import async_setup_services
@@ -54,6 +60,7 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     await async_setup_services(hass)
     async_register_debug_ws(hass)
     async_register_home_call_ws(hass)
+    async_register_ring_preview_ws(hass)
     return True
 
 
@@ -75,18 +82,26 @@ async def async_migrate_entry(
     _ensure_generated_setup_secret(data, CONF_SHARED_SECRET, 32)
     _ensure_generated_setup_secret(data, CONF_EVENT_WEBHOOK_ID, 24)
     _ensure_generated_setup_secret(data, CONF_EVENT_WEBHOOK_TOKEN, 32)
+    minor_version = getattr(entry, "minor_version", 1)
+    if minor_version < 4:
+        for stored in (data, options):
+            if CONF_DEVICE_ACTIVATIONS in stored:
+                stored[CONF_DEVICE_ACTIVATIONS] = activation_items_without_light(
+                    stored[CONF_DEVICE_ACTIVATIONS]
+                )
 
     if (
         data != original_data
         or options != original_options
-        or getattr(entry, "minor_version", 1) < 3
+        or minor_version < ENTRY_MINOR_VERSION
     ):
         hass.config_entries.async_update_entry(
             entry,
             data=data,
             options=options,
-            version=1,
-            minor_version=3,
+            # The major version moves to 2 in setup, with the station's identity.
+            version=getattr(entry, "version", 1),
+            minor_version=ENTRY_MINOR_VERSION,
         )
     return True
 
@@ -141,6 +156,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     return unload_ok
 
 
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: BticinoC300XConfigEntry, device_entry: DeviceEntry,
+) -> bool:
+    """Let the user delete the device of an outdoor unit the station no longer reports."""
+
+    from .unit_entity import unit_device_removable
+
+    runtime = getattr(entry, "runtime_data", None)
+    return bool(device_entry.identifiers & getattr(runtime, "absent_inventory_identifiers", set())) or (
+        unit_device_removable(entry, device_entry.identifiers)
+    )
+
+
 async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
     """Clean up after a permanently removed config entry.
 
@@ -152,13 +180,14 @@ async def async_remove_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     from .discovery_move import async_cancel_move_recheck
     from .notify_names import async_remove_name
     from .repair_issues import async_clear_entry_repair_issues
+    from .scoped_media_index import async_remove_scoped_index
     from .visitor_journal import async_remove_journal
 
     async_cancel_move_recheck(hass, entry.entry_id)
     cleanup_entry_runtime_resources(hass, entry)
     async_clear_entry_repair_issues(hass, entry.entry_id)
     errors: list[Exception] = []
-    for remove in (async_remove_journal, async_remove_name):
+    for remove in (async_remove_journal, async_remove_name, async_remove_scoped_index):
         try:
             await remove(hass, entry.entry_id)
         except asyncio.CancelledError as err:

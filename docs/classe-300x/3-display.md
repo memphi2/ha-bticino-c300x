@@ -32,7 +32,7 @@ The **Display patch** switch on the device page does the same.
 
 | Field | Meaning |
 | --- | --- |
-| **Home Assistant pages on the display** | On adds the pages. Off restores the original display and forgets the page and tile settings (the Alarmo settings stay). |
+| **Home Assistant pages on the display** | On adds the pages. Off restores the original display and forgets the weather, page, tile and action settings (the Alarmo settings stay). |
 | **Keep the page open on screen standby** | Off (default): the pages go back to the home page when the screen sleeps. On: they stay open. |
 | **Page navigation** | **Favourites bar** (default) or **Arrows (previous / next)**. |
 | **Home page buttons** | Where **Alarm** and **Home Assistant** sit. **Stock view (when needed, also stacked)** (default): each button appears only when it has something to open, among the station's own buttons. **Fixed side by side**: both keep two fixed places after **Settings**. A change restarts the display once. |
@@ -43,7 +43,9 @@ The Display patch also:
 - adds an **Integration** tab to the station's **Settings** menu
   ([below](#integration-tab));
 - shows a house symbol next to the power button; a yellow exclamation mark
-  means the station cannot reach Home Assistant;
+  means the station cannot reach Home Assistant. Where the station is an
+  Assist satellite, the symbol is also its talk key
+  ([Assist Satellite](../reference.md#assist-satellite));
 - makes taps more reliable: a tap that moves a little is no longer taken for a
   swipe (not on `3.0.6`).
 
@@ -99,8 +101,10 @@ opening a lock needs a second tap ("Sure?").
 
 **Picture tiles:** a camera or image entity shows a still picture that
 refreshes (a camera about every five minutes). Picture tiles need the
-station to reach Home Assistant over `http://`, which is the default. With an
-`https://` **Address of Home Assistant for the C300X** they are left out.
+station to reach Home Assistant over `http://`. When the station reaches it
+over `https://` (an `https://` **Address of Home Assistant for the C300X**, or
+that field empty and an `https://` internal URL in Home Assistant) they are
+left out; enter a local `http://` address there to keep them.
 
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.
@@ -140,9 +144,9 @@ water are not shown.
   lights and up to eight **Actions**. An action runs only after a second tap
   on **Confirm**. **Show Alarmo readiness** adds a button to the Alarm page;
   it never arms the alarm by itself.
-- **Situations:** turn on **Show Situations** and pick up to 24 entities. The
-  page lists only open doors and windows, open garage doors, lights that are
-  on and to-do lists with open items.
+- **Situations:** turn on **Show Situations** and pick up to 24 entities of
+  each kind. The page lists only open doors and windows, open garage doors,
+  lights that are on and to-do lists with open items.
 
 An entity that is unknown or unavailable is never counted as closed or off.
 
@@ -176,7 +180,8 @@ data:
 ```
 
 `bticino_c300x.dismiss_display_notification` with the same `notification_id`
-removes it. Up to eight notices are kept. A restart of Home Assistant clears
+removes it. With more than one station, add a `target` with the station's
+device. Up to eight notices are kept. A restart of Home Assistant clears
 them. All fields: [Reference](../reference.md#actions). For notices that wake
 the screen or speak, use [Notifications](2-use.md#notifications-on-the-station).
 

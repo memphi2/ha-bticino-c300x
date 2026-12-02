@@ -55,7 +55,7 @@ class DeviceHandler(socketserver.BaseRequestHandler):
                         device.muted = frame == "*#8**#33*0##"
                     reply = device.write_reply
                 elif frame == "*#8**41##":
-                    reply = f"*#8**41*{device.volume * 10}##"
+                    reply = device.volume_read_reply or f"*#8**41*{device.volume * 10}##"
                 elif frame.startswith("*#8**#41*"):
                     device.volume = int(frame.split("*")[-1][:-2]) // 10
                     reply = "*#*1##"
@@ -72,6 +72,7 @@ class Device(socketserver.ThreadingTCPServer):
         self.frames: list[str] = []
         self.muted = False
         self.volume = 3
+        self.volume_read_reply: str | None = None
         self.write_reply = "*#*1##"
         self.read_reply: str | None = None
         self.ringer_read_hook: Callable[[], None] | None = None
@@ -100,10 +101,14 @@ class Lab:
         return self.request(self.api_port, PATH, payload=payload,
                             headers={"Authorization": "Bearer " + TOKEN})
 
-    def next(self, completed: str = "", muted: bool = False) -> HTTPConnection:
-        path = GUI_PATH
+    def next(self, completed: str = "", muted: bool | None = None, volume: int | None = None) -> HTTPConnection:
+        path = GUI_PATH + "?volume_sync=1"
         if completed:
-            path += f"?completed={completed}&muted={int(muted)}"
+            path += f"&completed={completed}"
+            if muted is not None:
+                path += f"&muted={int(muted)}"
+            if volume is not None:
+                path += f"&volume={volume}"
         conn = self.request(self.ui_port, path, headers={"X-C300X-GUI": "ringer-v1"})
         # A later request on the same listener is a barrier, without sleeps.
         api_get(self.ui_port, "/ui/events/status", authorized=False)
@@ -495,8 +500,21 @@ def test_unconfirmed_hardware_does_not_report_success(lab: Lab, reply: str) -> N
     assert lab.device.frames == ["*#8**33##"]
 
 
-def test_volume_only_does_not_require_gui(lab: Lab) -> None:
-    assert api_post(lab.api_port, PATH, {"volume": 4})["volume"] == 4
+def test_dim41_alone_cannot_confirm_stored_volume(lab: Lab) -> None:
+    assert api_post(lab.api_port, PATH, {"volume": 4}, expected_status=503)["error"] == "ringer_gui_unavailable"
+    lab.request(lab.ui_port, GUI_PATH, headers={"X-C300X-GUI": "ringer-v1"})
+    api_get(lab.ui_port, "/ui/events/status", authorized=False)
+    assert api_post(lab.api_port, PATH, {"volume": 4}, expected_status=503)["error"] == "ringer_gui_unavailable"
+    assert not lab.device.frames
+
+
+def test_volume_only_requires_matching_gui_volume(lab: Lab) -> None:
+    gui = lab.next()
+    post = lab.post({"volume": 4})
+    command = response(gui)
+    assert command["volume"] == 4 and "muted" not in command
+    lab.next(command["id"], volume=4)
+    assert response(post)["volume"] == 4
     assert lab.device.frames == ["*#8**#41*40##", "*#8**41##"]
     events = api_get(lab.api_port, "/api/v1/events/recent")["events"]
     assert len(events) == 1 and events[0]["snapshot"] is False
@@ -504,16 +522,46 @@ def test_volume_only_does_not_require_gui(lab: Lab) -> None:
     assert events[0]["data"]["raw"] == "*#8**41*40##"
 
 
+def test_volume_gui_cannot_confirm_with_wrong_slot_or_mute_ack(lab: Lab) -> None:
+    gui = lab.next()
+    for wrong in ({"volume": 3}, {"muted": False}):
+        post = lab.post({"volume": 0})
+        command = response(gui)
+        assert command["volume"] == 0
+        gui = lab.next(command["id"], **wrong)
+        assert response(post, 502)["error"] == "ringer_gui_not_applied"
+    assert all("33" not in frame for frame in lab.device.frames)
+
+
+def test_volume_read_ack_is_not_a_value(lab: Lab) -> None:
+    lab.next()
+    lab.device.volume_read_reply = "*#*1##"
+    result = api_post(lab.api_port, PATH, {"volume": 4}, expected_status=502)
+    assert result["error"] == "openwebnet_readback_response_timeout"
+    assert not api_get(lab.api_port, "/api/v1/diagnostics")["ringer_command_pending"]
+    assert lab.device.frames == ["*#8**#41*40##", "*#8**41##"]
+
+
 def test_combined_volume_waits_for_gui_confirmation(lab: Lab) -> None:
     gui = lab.next()
     post = lab.post({"muted": True, "volume": 4})
     command = response(gui)
     assert lab.device.frames == []
+    assert command["volume"] == 4
     lab.device.muted = True
-    lab.next(command["id"], True)
+    lab.next(command["id"], True, 4)
     send_udp_event(lab.udp_port, "*#8**33*0##")
     data = response(post)
     assert data["muted"] is True and data["volume"] == 4
+
+
+def test_refused_combined_mute_never_writes_bus_volume(lab: Lab) -> None:
+    gui = lab.next()
+    post = lab.post({"muted": True, "volume": 4})
+    command = response(gui)
+    lab.next(command["id"], False)
+    assert response(post, 502)["error"] == "ringer_gui_not_applied"
+    assert lab.device.frames == []
 
 
 def test_ringer_changed_get_before_queued_udp_publishes_once_per_value(lab):
@@ -560,7 +608,10 @@ def test_first_ringer_read_is_snapshot_and_same_read_is_quiet(lab):
 
 @pytest.mark.parametrize("lab", [False], indirect=True)
 def test_first_explicit_volume_write_reads_baseline_before_mutation(lab):
-    assert api_post(lab.api_port, PATH, {"volume": 4})["volume"] == 4
+    gui = lab.next()
+    post = lab.post({"volume": 4})
+    lab.next(response(gui)["id"], volume=4)
+    assert response(post)["volume"] == 4
     assert lab.device.frames == ["*#8**33##", "*#8**41##", "*#8**#41*40##", "*#8**41##"]
     events = api_get(lab.api_port, "/api/v1/events/recent")["events"]
     assert [event["snapshot"] for event in events] == [True, True, False]

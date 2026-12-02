@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { resolve, dirname, sep } from "node:path";
 import puppeteer from "puppeteer-core";
 import { checkSnapshotLayout } from "./snapshot_layout.mjs";
+import { checkEquipment } from "./equipment.mjs";
+import { checkFixedWebRTC } from "./fixed_webrtc.mjs";
 import { checkC100xControls } from "./c100x_controls.mjs";
 import { checkMatchingPictureLayout } from "./matching_picture_layout.mjs";
 import { checkMediaAvailability } from "./media_availability.mjs";
@@ -59,7 +61,36 @@ try {
   await mkdir(artifacts, { recursive: true });
   await page.goto(origin);
   await page.waitForFunction(() => !!window.lab);
+  const stationChoice = await page.evaluate(async () => {
+    const card = document.createElement("c300x-doorbell-call-card");
+    card.setConfig({ringback_tone: false});
+    const second = "camera.offline_station";
+    const entries = [[lab.camera, lab.hass.entities[lab.camera]], [second, {
+      device_id: "offline-station", platform: "bticino_c300x", translation_key: "doorbell_camera",
+    }]];
+    document.body.append(card);
+    const snapshots = [];
+    try {
+      for (const entities of [Object.fromEntries(entries), Object.fromEntries([...entries].reverse())]) {
+        for (const offlineState of [{state: "unavailable", attributes: {}}, undefined]) {
+          card.hass = {...lab.hass, language: "en", entities, states: {...lab.hass.states, [second]: offlineState}};
+          await new Promise(requestAnimationFrame);
+          snapshots.push({
+            message: card.shadowRoot.querySelector(".secondary").textContent,
+            doorDisabled: card.shadowRoot.querySelector(".door-action").disabled,
+            mediaDisabled: card.shadowRoot.querySelector(".row-action").disabled,
+          });
+        }
+      }
+      return snapshots;
+    } finally { card.remove(); }
+  });
+  assert.deepEqual(stationChoice, Array.from({length: 4}, () => ({
+    message: "Choose a station camera in the card editor.", doorDisabled: true, mediaDisabled: true,
+  })));
   await checkMediaAvailability(page, artifacts);
+  await checkEquipment(page, artifacts);
+  await checkFixedWebRTC(page);
   await checkC100xControls(page, artifacts);
   await checkPendingMicrophone(page);
   await checkRingEndStart(page);
@@ -210,6 +241,19 @@ try {
   await click(".light-action");
   await page.waitForFunction(() => lab.calls.length === 2);
   assert.deepEqual(await page.evaluate(() => lab.calls.map((call) => call.data.entity_id)), ["button.synthetic_door", "button.synthetic_light"]);
+  for (const [on, icon] of [[true, "mdi:lightbulb-on"], [false, "mdi:lightbulb-on-outline"]]) {
+    await page.evaluate((on) => {
+      lab.hass.states["button.synthetic_light"].attributes.stair_light_on = on;
+      lab.card.hass = { ...lab.hass };
+    }, on);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    const light = await page.evaluate(() => {
+      const element = lab.card.shadowRoot.querySelector(".light-action");
+      return [element.classList.contains("active"), element.querySelector("ha-icon").getAttribute("icon"),
+        element.disabled, lab.calls.length];
+    });
+    assert.deepEqual(light, [on, icon, false, 2]);
+  }
   await page.evaluate(() => {
     lab.hass.states["button.synthetic_door"].state = "unavailable";
     lab.card.hass = { ...lab.hass };
@@ -221,7 +265,8 @@ try {
     lab.hass.states["button.synthetic_door"].state = "unknown";
     lab.hass.callService = async (domain, service, data) => {
       lab.calls.push({ domain, service, data });
-      if (domain === "button") await new Promise((resolve) => { lab.releaseAction = resolve; });
+      // Only the door press stays pending; the stop video button answers.
+      if (data?.entity_id === "button.synthetic_door") await new Promise((resolve) => { lab.releaseAction = resolve; });
     };
     lab.card.hass = { ...lab.hass };
   });

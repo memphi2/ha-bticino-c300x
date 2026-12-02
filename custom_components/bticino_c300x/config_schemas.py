@@ -43,6 +43,7 @@ from .const import (
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_ROTATE_SHARED_SECRET,
+    CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_WEBRTC_ICE_POLICY,
     DEFAULT_AUDIO_FINE_GAIN_DB,
@@ -60,6 +61,7 @@ from .const import (
     WEBRTC_ICE_POLICIES,
 )
 from .schema_compat import vol
+from .stair_light import MAX_STAIR_LIGHT_ON_TIME, stair_light_seconds
 
 CREATE_HOMEASSISTANT_USER_DEFAULT = True
 _ACTIVATION_ITEM_EXAMPLES = {
@@ -115,40 +117,41 @@ def reconfigure_connection_schema(
     )
 
 
-def device_activation_manage_schema(
-    items: list[dict[str, Any]],
-    feature_data: dict[str, Any],
-) -> vol.Schema:
-    """Return the activation management action schema."""
+def devices_schema() -> vol.Schema:
+    return vol.Schema({vol.Required("inventory_action", default="done"):
+                       _translated_select("inventory_action", ["done", "manual", "stair_light", "refresh"])})
 
-    default_mode = _device_activation_mode_default(
-        feature_data.get(CONF_DEVICE_ACTIVATION_MODE, DEVICE_ACTIVATION_MODE_AUTO)
-    )
-    default_p = _stair_light_part_default(
-        feature_data.get(CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, DEFAULT_STAIR_LIGHT_P),
-        default=DEFAULT_STAIR_LIGHT_P,
-    )
-    default_n = _stair_light_part_default(
-        feature_data.get(CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, DEFAULT_STAIR_LIGHT_N),
-        default=DEFAULT_STAIR_LIGHT_N,
-    )
+
+def stair_light_schema(feature_data: dict[str, Any], *, new_address: bool = False) -> vol.Schema:
+    mode = _device_activation_mode_default(feature_data.get(CONF_DEVICE_ACTIVATION_MODE))
     fields: dict[Any, Any] = {
+        vol.Required(CONF_DEVICE_ACTIVATION_MODE, default=mode): _device_activation_mode_selector(),
         vol.Optional(
-            CONF_DEVICE_ACTIVATION_MODE,
-            default=default_mode,
-        ): _device_activation_mode_selector(),
-        vol.Optional(
-            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
-            default=default_p,
-        ): str,
-        vol.Optional(
-            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
-            default=default_n,
-        ): str,
-        vol.Required(
-            CONF_DEVICE_ACTIVATION_FLOW_ACTION,
-            default=DEVICE_ACTIVATION_FLOW_ACTION_DONE,
-        ): _device_activation_action_selector(has_items=bool(items)),
+            CONF_STAIR_LIGHT_ON_TIME,
+            default=stair_light_seconds(feature_data.get(CONF_STAIR_LIGHT_ON_TIME)) or 0,
+        ): selector.NumberSelector(
+            selector.NumberSelectorConfig(
+                min=0, max=MAX_STAIR_LIGHT_ON_TIME, step=1,
+                unit_of_measurement="s", mode=selector.NumberSelectorMode.BOX,
+            )
+        ),
+    }
+    if mode == "manual":
+        for key, default in ((CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, DEFAULT_STAIR_LIGHT_P),
+                             (CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, DEFAULT_STAIR_LIGHT_N)):
+            # Switching from automatic is not evidence for either address part.
+            field = vol.Required(key) if new_address else vol.Required(
+                key, default=_stair_light_part_default(feature_data.get(key), default=default))
+            fields[field] = str
+    return vol.Schema(fields)
+
+
+def device_activation_manage_schema(items: list[dict[str, Any]]) -> vol.Schema:
+    """Only manually configured items can be selected for editing or removal."""
+
+    fields: dict[Any, Any] = {
+        vol.Required(CONF_DEVICE_ACTIVATION_FLOW_ACTION, default=DEVICE_ACTIVATION_FLOW_ACTION_DONE):
+            _device_activation_action_selector(has_items=bool(items)),
     }
     if items:
         fields[
@@ -278,7 +281,7 @@ def _device_activation_target_selector(items: list[dict[str, Any]]) -> Any:
 
 
 def _device_activation_type_selector() -> Any:
-    return _translated_select("device_activation_item_type", ["lock", "light", "stair_light"])
+    return _translated_select("device_activation_item_type", ["lock", "actuator", "stair_light"])
 
 
 def _device_activation_mode_default(value: Any) -> str:

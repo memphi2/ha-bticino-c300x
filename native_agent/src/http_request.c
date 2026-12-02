@@ -22,6 +22,10 @@ static int request_path_and_query(
     if (line_path[0] != '/' || path_size >= path_len || query_size >= query_len) {
         return 0;
     }
+    /* Query fields are decoded once and consumed as NUL-terminated strings. */
+    if (query_start && strstr(query_start + 1, "%00") != NULL) {
+        return 0;
+    }
     memcpy(path, line_path, path_size);
     path[path_size] = '\0';
     if (query_start) {

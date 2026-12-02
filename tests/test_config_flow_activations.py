@@ -9,6 +9,7 @@ from custom_components.bticino_c300x.config_flow_activations import (
 from custom_components.bticino_c300x.config_schemas import (
     device_activation_item_schema,
     device_activation_manage_schema,
+    stair_light_schema,
 )
 from custom_components.bticino_c300x.const import (
     CONF_DEVICE_ACTIVATION_FLOW_ACTION,
@@ -65,9 +66,10 @@ def test_activation_manage_step_rejects_done_when_current_mode_exceeds_limit() -
     assert result.errors == {"base": "invalid_device_activations"}
 
 
-def test_activation_manage_schema_contains_address_settings() -> None:
-    result = device_activation_manage_schema(
-        [],
+def test_only_the_manual_stair_light_form_contains_address_parts() -> None:
+    assert CONF_DEVICE_ACTIVATION_MODE not in device_activation_manage_schema([])({})
+    assert CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P not in stair_light_schema({})({})
+    result = stair_light_schema(
         {
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
@@ -97,7 +99,10 @@ def test_activation_settings_step_updates_address_mode_on_manage_page() -> None:
 
 
 def test_activation_item_schema_shows_examples_for_new_items() -> None:
-    fields = {getattr(key, "schema", key): key for key in device_activation_item_schema().schema}
+    fields = {
+        getattr(key, "schema", key): key
+        for key in device_activation_item_schema().schema
+    }
 
     assert fields[CONF_DEVICE_ACTIVATION_ITEM_ID].description == {
         "suggested_value": "front_gate"
@@ -115,7 +120,7 @@ def test_activation_item_step_rejects_stair_light_id_in_auto_mode() -> None:
         {
             CONF_DEVICE_ACTIVATION_ITEM_ID: "stair_light",
             CONF_DEVICE_ACTIVATION_ITEM_NAME: "Conflicting stair light",
-            CONF_DEVICE_ACTIVATION_ITEM_TYPE: "light",
+            CONF_DEVICE_ACTIVATION_ITEM_TYPE: "actuator",
             CONF_DEVICE_ACTIVATION_ITEM_ADDRESS: "10",
         },
         [],

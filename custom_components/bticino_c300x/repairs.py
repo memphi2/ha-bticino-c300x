@@ -28,9 +28,13 @@ from .agent_update_followup import (
     followup_unconfirmed,
 )
 from .api import C300XAgentApiError
-from .api_errors import C300XAgentApiUnsupportedError, C300XAgentUpdateError
+from .api_errors import (
+    C300XAgentApiUnsupportedError,
+    C300XAgentUpdateError,
+    C300XUnsupportedActiveRouteError,
+)
 from .c100x_display_activation import async_renew_c100x_display_after_update
-from .callback_url import async_suggest_callback_base_url
+from .callback_url import async_suggest_callback_base_url, ha_serves_only_https
 from .callback_url import (
     validated_callback_base_url as _validated_callback_base_url,
 )
@@ -73,7 +77,11 @@ from .device_installer import (
     async_ensure_installer_dependencies,
     async_install_device_agent,
 )
-from .device_profile import NOT_A_BTICINO_STATION, remember_station_model
+from .device_profile import (
+    C3X2_NOT_SUPPORTED,
+    NOT_A_BTICINO_STATION,
+    remember_station_model,
+)
 from .device_ssh_login import (
     INVALID_SSH_KEY,
     SSH_PASSWORD_LOGIN_DISABLED,
@@ -215,6 +223,12 @@ class MediaSetupRepairFlow(RepairsFlow):
             )
         try:
             repaired = await _async_repair_media_setup(self.hass, entry)
+        except C300XUnsupportedActiveRouteError as err:
+            return self.async_show_form(
+                step_id="confirm",
+                errors={"base": err.refusal},
+                description_placeholders=placeholders,
+            )
         except C300XAgentApiError:
             return self.async_show_form(
                 step_id="confirm",
@@ -396,7 +410,11 @@ class CallbackUrlRepairFlow(RepairsFlow):
             ),
             errors=errors,
             description_placeholders={
-                "suggested_callback_base_url": suggested or "http://HA_LOCAL_IP:8123",
+                "suggested_callback_base_url": suggested or (
+                    "https://HA_HOST_NAME:8123"
+                    if ha_serves_only_https(self.hass)
+                    else "http://HA_LOCAL_IP:8123"
+                ),
             },
         )
 
@@ -502,7 +520,8 @@ def _ssh_install_error(err: BaseException) -> str:
     reason = err.reason if isinstance(err, C300XDeviceInstallError) else ""
     shown = (
         LOGIN_REFUSED, DISPLAY_WRITE_TIMEOUT, NOT_A_BTICINO_STATION, INVALID_SSH_KEY, SSH_USER_NOT_ROOT,
-        SSH_UNREACHABLE, SSH_PASSWORD_LOGIN_DISABLED, FIREWALL_HOOK_CHANGED, WRONG_STATION,
+        SSH_UNREACHABLE, SSH_PASSWORD_LOGIN_DISABLED, FIREWALL_HOOK_CHANGED, C3X2_NOT_SUPPORTED,
+        WRONG_STATION,
     )
     return reason if reason in shown else "ssh_install_failed"
 

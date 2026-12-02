@@ -21,14 +21,15 @@ from native_agent.test.smoke import (
     TOKEN,
     api_get,
     free_tcp_ports,
+    free_udp_port,
     managed_tcp_server,
+    send_udp_event,
     wait_for_health,
 )
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 ACTIVATE = "/api/v1/video/doorbell/actions/activate"
 STOP = "/api/v1/video/doorbell/actions/stop"
-HANGUP = "/api/v1/calls/doorbell/actions/hangup"
 HOME_START = "/api/v1/calls/home/actions/start"
 HOME_STOP = "/api/v1/calls/home/actions/stop"
 
@@ -177,8 +178,28 @@ def test_operations_run_one_after_the_other_and_once_each(lab: Lab) -> None:
     assert lab.log() == ["stop begin", "stop end", "home_start 7", "home_stop"]
 
 
+EVENT_PORT = free_udp_port()
+
+
+@pytest.mark.parametrize(
+    "lab", [{"events": {"udp": {"enabled": True, "group": "239.255.76.67", "port": EVENT_PORT}}}],
+    indirect=True,
+)
 def test_an_activation_answers_with_its_own_result(lab: Lab) -> None:
-    hangup = lab.held_stop(HANGUP)
+    # The caller frame names the ring's unit: before it, an activation
+    # without a unit is refused (call_unit_pending) instead of waiting.
+    send_udp_event(EVENT_PORT, "*8*1#1#4#21*11##")
+    send_udp_event(EVENT_PORT, "*8*9#1#4*20##")
+    deadline = time.monotonic() + 5
+    while not (calls := api_get(lab.api_port, "/api/v1/calls"))["calls"] or calls["calls"][0]["unit"] != "20":
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    call_id = calls["current_call_id"]
+    # The agent's ring leg is up: only then is the ring call's hang-up taken.
+    # Once it runs, the ring's media is gone and the activation is a view.
+    (lab.root / "ring").touch()
+    hangup = lab.held_stop(f"/api/v1/calls/{call_id}/actions/hangup")
+    (lab.root / "ring").unlink()
     activate = lab.post(ACTIVATE, {"audio": False})
     lab.health_ms()
 
@@ -186,6 +207,49 @@ def test_an_activation_answers_with_its_own_result(lab: Lab) -> None:
     assert finish(hangup) == {"ok": True}
     assert finish(activate) == {"ok": True, "audio": False}
     assert lab.log() == ["stop begin", "stop end", "activate"]
+
+
+@pytest.mark.parametrize(
+    "lab", [{"events": {"udp": {"enabled": True, "group": "239.255.76.67", "port": EVENT_PORT}}}],
+    indirect=True,
+)
+@pytest.mark.parametrize(
+    ("frame", "state"),
+    [("*8*1#1#4#21*11##", "ringing"), ("*8*1#5#4#21*11##", "viewing")],
+    ids=["ring", "view"],
+)
+def test_an_activation_keeps_the_unit_it_started_with(lab: Lab, frame: str, state: str) -> None:
+    if state == "viewing":
+        # Without a camera archive, a view echo alone cannot identify an entrance.
+        send_udp_event(EVENT_PORT, "*8*66*21##")
+        deadline = time.monotonic() + 5
+        while True:
+            catalog = api_get(lab.api_port, "/api/v1/outdoor-units")
+            if any(unit["id"] == "21" for unit in catalog["units"]):
+                break
+            assert time.monotonic() < deadline, "door contact did not establish entrance 21"
+            time.sleep(0.02)
+        assert catalog["default_unit"] == "20"
+        assert not api_get(lab.api_port, "/api/v1/calls")["calls"]
+
+    # A ring whose unit is still pending, or a display view of another
+    # unit, that comes while the activation runs changes neither its answer
+    # nor its unit: it was started and is not started again.
+    (lab.root / "hold-activate").write_text("")
+    activate = lab.post(ACTIVATE, {"audio": False})
+    lab.wait_for("activate")
+    send_udp_event(EVENT_PORT, frame)
+    deadline = time.monotonic() + 5
+    while not (calls := api_get(lab.api_port, "/api/v1/calls"))["calls"]:
+        assert time.monotonic() < deadline
+        time.sleep(0.02)
+    assert calls["calls"][0]["state"] == state
+    assert calls["calls"][0]["unit"] == (None if state == "ringing" else "21")
+
+    lab.release()
+    assert finish(activate) == {"ok": True, "audio": False}
+    lab.health_ms()
+    assert lab.log() == ["activate"]
 
 
 def test_a_stop_whose_caller_left_ends_and_frees_the_worker(lab: Lab) -> None:

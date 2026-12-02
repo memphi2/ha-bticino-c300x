@@ -17,7 +17,6 @@ from custom_components.bticino_c300x.button import (
     C300XDeleteLatestVideoMessageButton,
     C300XDeleteLatestVoiceMemoButton,
     C300XDeviceActivationButton,
-    C300XDoorUnlockButton,
     C300XRebootButton,
     C300XReloadGuiButton,
     C300XRemoveAgentButton,
@@ -34,9 +33,14 @@ from custom_components.bticino_c300x.capabilities import (
     memo_delete_supported,
 )  # noqa: E402
 from custom_components.bticino_c300x.const import (  # noqa: E402
+    CONF_DEVICE_ACTIVATION_MODE,
+    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
+    CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_DEVICE_UI_ENABLED,
     CONF_MAINTENANCE_TOKEN,
     CONF_VIDEO_ENABLED,
+    DEVICE_ACTIVATION_MODE_AUTO,
+    DEVICE_ACTIVATION_MODE_MANUAL,
 )
 from custom_components.bticino_c300x.data import C300XRuntimeResources
 from custom_components.bticino_c300x.qml_patch import (  # noqa: E402
@@ -123,7 +127,7 @@ class _FakeMemoApi:
 
     async def async_activations(self) -> dict[str, Any]:
         return {
-            "available": True,
+            "enabled": True,
             "supported": True,
             "items": [
                 {
@@ -134,6 +138,7 @@ class _FakeMemoApi:
                     "address": "20",
                     "source": "config",
                     "executable": True,
+                    "unit": None,
                 },
                 {
                     "id": "unknown",
@@ -365,6 +370,13 @@ class _FakeEntry:
     options: dict[str, Any] = field(default_factory=dict)
     runtime_data: _FakeRuntimeData = field(default_factory=_FakeRuntimeData)
 
+    def __post_init__(self) -> None:
+        # A set-up 3.1 entry: the config flow stored the station id.
+        self.data.setdefault("station_id", "c300x-0123456789ab")
+
+    def async_on_unload(self, _cancel: Any) -> None:
+        return None
+
 
 def test_supports_maintenance_action_requires_agent_capability_and_token() -> None:
     entry = _FakeEntry(
@@ -499,19 +511,13 @@ def test_maintenance_buttons_are_always_created_but_capability_gated() -> None:
     asyncio.run(_run())
 
 
-def test_setup_entry_adds_stair_light_and_lock_buttons_from_capabilities() -> None:
+def test_setup_entry_adds_the_stair_light_and_leaves_doors_to_the_outdoor_units() -> None:
     async def _run() -> None:
         entry = _FakeEntry(
             runtime_data=_FakeRuntimeData(
                 capabilities={
                     "stair_light": {"supported": True},
-                    "locks": {
-                        "supported": True,
-                        "locks": [
-                            {"id": "front", "name": "Front door"},
-                            {"id": "", "name": "Ignored"},
-                        ],
-                    },
+                    "locks": {"supported": True, "locks": [{"id": "default", "name": "default"}]},
                 },
             ),
         )
@@ -524,15 +530,8 @@ def test_setup_entry_adds_stair_light_and_lock_buttons_from_capabilities() -> No
         )
 
         assert any(isinstance(entity, C300XStairLightButton) for entity in entities)
-        unlock_buttons = [
-            entity for entity in entities if isinstance(entity, C300XDoorUnlockButton)
-        ]
-        assert len(unlock_buttons) == 1
-        assert unlock_buttons[0]._attr_unique_id == f"{entry.entry_id}_door_unlock_front"
-        assert unlock_buttons[0]._attr_extra_state_attributes == {
-            "lock_id": "front",
-            "lock_name": "Front door",
-        }
+        # Each outdoor unit has its own door button (tests/test_outdoor_unit_entities.py).
+        assert not any("door_unlock" in str(entity.unique_id) for entity in entities)
 
     asyncio.run(_run())
 
@@ -591,11 +590,186 @@ def test_activation_buttons_are_created_from_agent_discovery() -> None:
             "address_mode": "manual",
             "address": "20",
             "source": "config",
+            "unit": None,
         }
 
         await button.async_press()
 
         assert api.activation_calls == ["front_lock"]
+
+    asyncio.run(_run())
+
+
+def test_the_station_has_one_stair_light_button() -> None:
+    def stair_light(item_id: str, address: str, source: str) -> dict[str, Any]:
+        return {"id": item_id, "name": item_id, "type": "stair_light", "address_mode": "manual",
+                "address": address, "source": source, "executable": True, "unit": None}
+
+    def buttons(options: dict[str, Any], *items: dict[str, Any], stair_light_supported: bool = True) -> list[Any]:
+        class _Api(_FakeMemoApi):
+            async def async_activations(self) -> dict[str, Any]:
+                return {"enabled": True, "supported": True, "items": list(items)}
+
+        capabilities: dict[str, Any] = {"activations": {"supported": True}}
+        if stair_light_supported:
+            capabilities["stair_light"] = {"supported": True, "default_address": ""}
+        entry = _FakeEntry(options=options, runtime_data=_FakeRuntimeData(capabilities=capabilities, api=_Api()))
+        entities: list[Any] = []
+        asyncio.run(async_setup_entry(_FakeHass(), entry, entities.extend))  # type: ignore[arg-type]
+        return entities
+
+    def activations(entities: list[Any]) -> dict[str, str | None]:
+        return {
+            entity._activation_id: entity.icon
+            for entity in entities
+            if isinstance(entity, C300XDeviceActivationButton)
+        }
+
+    porch = stair_light("porch", "15", "config")
+    # Automatic: the station's own stair light is where the agent switches
+    # the Stair light button's light.
+    automatic = buttons(
+        {CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO},
+        stair_light("station_stair_light", "11", "station"), porch,
+    )
+    assert sum(isinstance(entity, C300XStairLightButton) for entity in automatic) == 1
+    assert activations(automatic) == {"porch": "mdi:lightbulb-on"}
+    # Manual: the generated item is at the address the user set. The station's
+    # items are read in Manual too; its stair light is listed where the agent
+    # has it and gets no button either.
+    actuator = {**stair_light("station_actuator_26", "26", "station"), "type": "actuator"}
+    manual = buttons(
+        {CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+         CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "01", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "02"},
+        stair_light("stair_light", "12", "config"), porch,
+        stair_light("station_stair_light", "11", "station"), actuator,
+    )
+    assert sum(isinstance(entity, C300XStairLightButton) for entity in manual) == 1
+    assert activations(manual) == {"porch": "mdi:lightbulb-on", "station_actuator_26": "mdi:electric-switch"}
+    # Without the Stair light button the station's light keeps its own.
+    alone = buttons({}, stair_light("station_stair_light", "11", "station"), stair_light_supported=False)
+    assert not any(isinstance(entity, C300XStairLightButton) for entity in alone)
+    assert activations(alone) == {"station_stair_light": "mdi:lightbulb-on"}
+
+
+def test_the_stair_light_button_tracks_the_address_the_agent_switches() -> None:
+    # The agent reports where it switches the light without an address: its
+    # configured default, else the station's own. A discovered item is no source.
+    def address(options: dict[str, Any], reported: str) -> str | None:
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": reported}})
+        runtime.activations = {"items": [{"id": "station_stair_light", "type": "stair_light",  # type: ignore[attr-defined]
+                                          "address": "13", "source": "station"}]}
+        return C300XStairLightButton(_FakeEntry(options=options, runtime_data=runtime))._stair_light_address()
+
+    manual = {CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+              CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "01", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "02"}
+    assert address({}, "11") == "11"
+    assert address(manual, "11") == "12"
+    assert address({}, "") is None
+
+
+def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Its agent started before the station wrote conf.xml and reported none.
+    # Home Assistant's own press then gets 503 stair_light_address_unknown, so
+    # the light is lit by presses at the station, which the agent reports.
+    from custom_components.bticino_c300x import entity as base_entity
+
+    class _Timer:
+        """Notifies as StairLightTimer does: on only when the address was off."""
+
+        def __init__(self) -> None:
+            self.targets: list[Any] = []
+            self.lit: set[str] = set()
+
+        def subscribe(self, target: Any) -> Any:
+            self.targets.append(target)
+            return lambda: None
+
+        def is_on(self, address: str) -> bool:
+            return address in self.lit
+
+        def _notify(self, address: str, on: bool) -> None:
+            for target in self.targets:
+                target(address, on)
+
+        def pulse(self, address: str) -> None:
+            if address not in self.lit:
+                self.lit.add(address)
+                self._notify(address, True)
+
+        def expire(self, address: str) -> None:
+            self.lit.discard(address)
+            self._notify(address, False)
+
+    class _Api:
+        """The first read waits for the gate; conf.xml is written after the second."""
+
+        def __init__(self) -> None:
+            self.reads = 0
+            self.gate = asyncio.Event()
+
+        async def async_validate_setup(self) -> dict[str, Any]:
+            self.reads += 1
+            if self.reads == 1:
+                await self.gate.wait()
+            address = "11" if self.reads >= 3 else ""
+            return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
+
+    async def _run() -> None:
+        timer, api = _Timer(), _Api()
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": ""}})
+        runtime.api = api  # type: ignore[assignment]
+        runtime.event_state = types.SimpleNamespace(stair_light_timer=timer)  # type: ignore[attr-defined]
+        entry = _FakeEntry(runtime_data=runtime)
+        tasks: list[asyncio.Task[None]] = []
+        # Started eagerly, as Home Assistant does: a read may end before it is stored.
+        entry.async_create_background_task = (  # type: ignore[attr-defined]
+            lambda _hass, coro, _name: tasks.append(asyncio.Task(coro, loop=asyncio.get_running_loop(), eager_start=True)) or tasks[-1]
+        )
+        monkeypatch.setattr(base_entity, "async_dispatcher_connect", lambda *_args: lambda: None)
+        light = C300XStairLightButton(entry)  # type: ignore[arg-type]
+        light.hass = _FakeHass()  # type: ignore[assignment]
+        writes: list[dict[str, Any] | None] = []
+        light.async_write_ha_state = lambda: writes.append(light.extra_state_attributes)  # type: ignore[method-assign]
+        await light.async_added_to_hass()
+        assert light.extra_state_attributes is None
+
+        # A press at the station; the agent still has no conf.xml to read.
+        timer.pulse("11")
+        assert api.reads == 1
+        # Another address lit while that read is in flight: no second read.
+        timer.pulse("12")
+        assert (api.reads, len(tasks)) == (1, 1)
+        api.gate.set()
+        await asyncio.gather(*tasks)
+        assert (api.reads, light.extra_state_attributes) == (1, None)
+        # Pressed again while lit: the timer only restarts, nothing is read.
+        timer.pulse("11")
+        assert api.reads == 1
+        # A light going off is no press: nothing is read.
+        timer.expire("11")
+        assert api.reads == 1
+        timer.expire("12")
+        assert api.reads == 1
+
+        # The next press; this read ends at once, still without conf.xml.
+        timer.pulse("11")
+        assert api.reads == 2
+        await asyncio.gather(*tasks)
+        assert light.extra_state_attributes is None
+        timer.expire("11")
+        assert api.reads == 2
+
+        # A read that ended at once does not hold back the next: conf.xml is there now.
+        timer.pulse("11")
+        await asyncio.gather(*tasks)
+        assert api.reads == 3
+        assert light.extra_state_attributes == {"stair_light_on": True}
+        assert writes[-1] == {"stair_light_on": True}
+        # Known now: later presses read nothing again.
+        timer.expire("11")
+        timer.pulse("11")
+        assert (api.reads, len(tasks)) == (3, 3)
 
     asyncio.run(_run())
 
@@ -624,7 +798,7 @@ def test_activation_discovery_ignores_agent_failures() -> None:
                 isinstance(entity, C300XDeviceActivationButton) for entity in entities
             )
             assert entry.runtime_data.activations == {
-                "available": False,
+                "enabled": False,
                 "supported": False,
                 "items": [],
             }
@@ -764,21 +938,15 @@ def test_c100x_standalone_buttons_do_not_need_video_or_actuate_on_setup(monkeypa
             }},
         ))
         hass = _FakeHass()
-        stair, unlock = AsyncMock(), AsyncMock()
+        stair = AsyncMock()
         monkeypatch.setattr(button_module, "async_trigger_stair_light", stair)
-        monkeypatch.setattr(button_module, "async_unlock_door", unlock)
         entities: list[Any] = []
         await async_setup_entry(hass, entry, entities.extend)  # type: ignore[arg-type]
         stair.assert_not_awaited()
-        unlock.assert_not_awaited()
         light_button, = [e for e in entities if isinstance(e, C300XStairLightButton)]
-        lock_button, = [e for e in entities if isinstance(e, C300XDoorUnlockButton)]
-        light_button.hass = lock_button.hass = hass
+        light_button.hass = hass
         await light_button.async_press()
         stair.assert_awaited_once_with(hass, entry)
-        unlock.assert_not_awaited()
-        await lock_button.async_press()
-        unlock.assert_awaited_once_with(hass, entry, "entry")
 
     asyncio.run(run())
 
@@ -787,7 +955,6 @@ def test_action_buttons_translate_executor_agent_errors(monkeypatch) -> None:  #
     async def _run() -> None:
         for button_class, patched_name, expected_call in [
             (C300XStairLightButton, "async_trigger_stair_light", "stair"),
-            (C300XDoorUnlockButton, "async_unlock_door", "unlock"),
         ]:
             for error in (
                 C300XAgentApiUnsupportedError("unsupported"),
@@ -811,14 +978,7 @@ def test_action_buttons_translate_executor_agent_errors(monkeypatch) -> None:  #
                     _make_failing(calls, expected_call, error),
                 )
                 entry = _FakeEntry()
-                if button_class is C300XDoorUnlockButton:
-                    button = button_class(  # type: ignore[call-arg]
-                        entry,  # type: ignore[arg-type]
-                        "default",
-                        "Front door",
-                    )
-                else:
-                    button = button_class(entry)  # type: ignore[call-arg,arg-type]
+                button = button_class(entry)  # type: ignore[call-arg,arg-type]
                 button.hass = _FakeHass()
 
                 try:
@@ -1013,7 +1173,7 @@ def test_maintenance_buttons_translate_agent_errors() -> None:
 
 
 def test_activation_icon_maps_known_and_unknown_types() -> None:
-    assert _activation_icon("light") == "mdi:lightbulb-on"
+    assert _activation_icon("actuator") == "mdi:electric-switch"
     assert _activation_icon("stair_light") == "mdi:lightbulb-on"
     assert _activation_icon("scenario") == "mdi:play-box"
     assert _activation_icon("unknown") == "mdi:gesture-tap-button"
@@ -1765,7 +1925,7 @@ def test_delete_latest_memo_button_refreshes_from_agent_event_without_sensor() -
 
         entity._handle_agent_event(
             types.SimpleNamespace(
-                data={"entry_id": entry.entry_id, "event_key": "memos_changed"}
+                data={"entry_id": entry.entry_id, "event_type": "memos_changed"}
             )
         )
         task = entry.runtime_data.resources.memos_refresh_task
@@ -1809,7 +1969,7 @@ def test_delete_latest_video_button_refreshes_from_agent_event_without_sensor() 
             types.SimpleNamespace(
                 data={
                     "entry_id": entry.entry_id,
-                    "event_key": "answering_machine_messages_changed",
+                    "event_type": "answering_machine_messages_changed",
                 }
             )
         )
@@ -1842,7 +2002,7 @@ def test_delete_button_callbacks_ignore_other_entries_and_refresh_on_own_entry()
 
     entity._handle_agent_event(
         types.SimpleNamespace(
-            data={"entry_id": "other-entry", "event_key": "memos_changed"}
+            data={"entry_id": "other-entry", "event_type": "memos_changed"}
         )
     )
     assert entry.runtime_data.resources.memos_refresh_task is None
@@ -1877,7 +2037,7 @@ def test_delete_video_button_callbacks_ignore_other_entries_and_refresh_on_own_e
         types.SimpleNamespace(
             data={
                 "entry_id": "other-entry",
-                "event_key": "answering_machine_messages_changed",
+                "event_type": "answering_machine_messages_changed",
             }
         )
     )

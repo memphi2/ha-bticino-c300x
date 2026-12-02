@@ -25,6 +25,7 @@
             item.vendor = global
             item.events = eventManager
             item.muteState = AudioState.RingtoneMute
+            item.ringVolumeType = AudioState.RingtoneVolume
             item.commissionedState = Commissioning.Commissioned
             item.normalState = ScreenState.Normal
             item.offState = ScreenState.ScreenOff

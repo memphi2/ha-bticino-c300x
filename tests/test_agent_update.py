@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -185,7 +186,7 @@ def test_compare_agent_bundle_detects_version_and_api_metadata_problems() -> Non
     api_mismatch = compare_agent_bundle(
         {
             "version": "0.3.1",
-            "api_version": "1",
+            "api_version": "3",
             "agent": {"self_update_supported": True},
         },
         {"agent_version": "0.3.1", "api_version": "2", "bundle_hash": "sha256:abc"},
@@ -722,3 +723,45 @@ def test_apply_packaged_agent_update_uploads_empty_files(
     assert empty_upload["data"] == b""
     assert empty_upload["offset"] == 0
     assert empty_upload["final"] is True
+
+
+def test_packaged_bundle_names_the_api_the_agent_reports(monkeypatch):
+    # 3.1.0: the agent reports API 2; a bundle staged as API 1 kept every
+    # current agent "incompatible" and the update Repair open for good.
+    root = Path(__file__).resolve().parents[1]
+    monkeypatch.syspath_prepend(str(root / "scripts"))
+    import stage_device_agent_bundle as stager
+
+    source = (root / "native_agent/src/capabilities.c").read_text(encoding="utf-8")
+    reported = set(re.findall(r'\\"api_version\\":\\"([0-9.]+)\\"', source))
+    assert reported == {stager.AGENT_API_VERSION}
+    version = "3.1.0"
+    agent = {"version": version, "api_version": stager.AGENT_API_VERSION,
+             "agent": {"bundle_hash": "sha256:same", "self_update_supported": True,
+                       "self_update_file_set_version": stager.AGENT_UPDATE_FILE_SET_VERSION}}
+    bundle = {"agent_version": version, "api_version": stager.AGENT_API_VERSION,
+              "bundle_hash": "sha256:same", "update_file_set_version": stager.AGENT_UPDATE_FILE_SET_VERSION}
+    assert compare_agent_bundle(agent, bundle).state == UPDATE_STATE_UP_TO_DATE
+
+
+@pytest.mark.parametrize(("installed_api", "self_update", "version", "expected", "reason"), [
+    # An older API is an update like an older version: the old agent installs
+    # the bundle through its maintenance routes (2.x/3.0.x API 1 -> 3.1.0 API 2).
+    ("1", True, "3.0.0", UPDATE_STATE_UPDATE_AVAILABLE, "version_mismatch"),
+    ("1", True, "3.1.0", UPDATE_STATE_UPDATE_AVAILABLE, "version_mismatch"),
+    ("1", False, "3.0.0", UPDATE_STATE_INCOMPATIBLE, "api_version_mismatch"),
+    ("3", True, "3.0.0", UPDATE_STATE_INCOMPATIBLE, "api_version_mismatch"),
+    ("x", True, "3.0.0", UPDATE_STATE_INCOMPATIBLE, "api_version_mismatch"),
+], ids=["older api", "older api same version", "older api without self-update", "newer api", "unreadable api"])
+def test_an_older_agent_api_is_a_self_update(installed_api, self_update, version, expected, reason) -> None:
+    state = compare_agent_bundle(
+        {"version": version, "api_version": installed_api,
+         "agent": {"bundle_hash": "sha256:old", "self_update_supported": self_update,
+                   "self_update_file_set_version": 7}},
+        {"agent_version": "3.1.0", "api_version": "2", "bundle_hash": "sha256:new",
+         "update_file_set_version": 7},
+    )
+
+    assert (state.state, state.reason) == (expected, reason)
+    assert state.update_required
+    assert state.self_update_repair_supported is (expected == UPDATE_STATE_UPDATE_AVAILABLE)

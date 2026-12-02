@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.bticino_c300x import ring_capture_ledger as ledger
 from custom_components.bticino_c300x.ring_decision import async_evaluate_ring_analysis
@@ -70,22 +70,24 @@ def test_capture_a_b_a_is_not_reusable(tmp_path):
 def test_unlock_is_reserved_once_even_if_action_fails(tmp_path, outcome):
     async def run():
         hass = SimpleNamespace(
-            config=SimpleNamespace(path=lambda *parts: str(tmp_path.joinpath(*parts)))
+            config=SimpleNamespace(path=lambda *parts: str(tmp_path.joinpath(*parts))),
+            bus=SimpleNamespace(async_fire=lambda *_args: None),
         )
-        params = analysis(tmp_path, "same")
+        params = _rang(tmp_path, "same", entry_id="test", call_id="0badc0de-7", unit_id="21")
         started, release = asyncio.Event(), asyncio.Event()
         calls = []
 
-        async def unlock(lock_id):
-            calls.append(lock_id)
+        async def unlock(unit_id, call_id, press_seq):
+            calls.append((unit_id, call_id, press_seq))
             started.set()
             await release.wait()
             if outcome == "error":
                 raise HomeAssistantError("uncertain device response")
+            return {"ok": True}
 
         entry = SimpleNamespace(
             entry_id="test",
-            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_door=unlock)),
+            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_recorded_ring=unlock)),
         )
         first = asyncio.create_task(
             RingAnalysisUseCase(hass).evaluate(
@@ -104,7 +106,7 @@ def test_unlock_is_reserved_once_even_if_action_fails(tmp_path, outcome):
         await RingAnalysisUseCase(hass).evaluate(
             **params, unlock_on_match=True, unlock_entry=entry
         )
-        assert calls == ["default"]
+        assert calls == [("21", "0badc0de-7", 1)]
 
     asyncio.run(run())
 
@@ -163,3 +165,48 @@ def test_legacy_reservation_is_preserved_and_atomic_write_failure_denies(
     with pytest.raises(HomeAssistantError, match="disk full"):
         ledger.reserve_capture(path, "never-unlock")
     assert path.read_bytes() == before
+
+
+def _rang(root, capture_id, **call):
+    params = analysis(root, capture_id)
+    capture = root / "c300x" / f"{capture_id}.capture.json"
+    capture.write_text(json.dumps({**json.loads(capture.read_text()), "capture_mode": "ring", "press_seq": 1, **call}))
+    return params
+
+
+@pytest.mark.parametrize(("target", "opened"), [
+    (None, [("21", "0badc0de-7", 1)]),
+    ("21", [("21", "0badc0de-7", 1)]),
+    ("20", []),
+], ids=["station", "the unit that rang", "another unit"])
+def test_unlock_opens_the_unit_that_rang_not_a_later_one(tmp_path, target, opened):
+    # The capture recorded the ring at unit 21. A ring at another unit since
+    # then is the current call: "current" would open that one instead.
+    async def run():
+        hass = SimpleNamespace(
+            config=SimpleNamespace(path=lambda *parts: str(tmp_path.joinpath(*parts))),
+            bus=SimpleNamespace(async_fire=lambda *_args: None),
+        )
+        params = _rang(tmp_path, "rang", entry_id="test", call_id="0badc0de-7", unit_id="21")
+        calls = []
+
+        async def unlock(unit_id, call_id, press_seq):
+            calls.append((unit_id, call_id, press_seq))
+            return {"ok": True, "unit": unit_id}
+
+        entry = SimpleNamespace(
+            entry_id="test",
+            runtime_data=SimpleNamespace(api=SimpleNamespace(async_unlock_recorded_ring=unlock)),
+        )
+        evaluate = RingAnalysisUseCase(hass).evaluate(
+            **params, unlock_on_match=True, unlock_target_provider=lambda: (entry, target),
+        )
+        if opened:
+            await evaluate
+        else:
+            with pytest.raises(ServiceValidationError) as refused:
+                await evaluate
+            assert refused.value.translation_key == "ring_capture_other_unit"
+        assert calls == opened
+
+    asyncio.run(run())

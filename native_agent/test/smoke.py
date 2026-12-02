@@ -4,10 +4,13 @@
 from __future__ import annotations
 
 import base64
+import collections
 import contextlib
+import fcntl
 import http.server
 import json
 import os
+import random
 import shutil
 import socket
 import socketserver
@@ -524,7 +527,6 @@ def run_smoke(
         messages_root = temp_path / "messages"
         text_memos_root = temp_path / "memos_text"
         voice_memos_root = temp_path / "memos_voice"
-        activation_root = temp_path / "device_activations"
         qml_patch_script = temp_path / "qml_patch.sh"
         qml_patch_log = temp_path / "qml_patch_actions.txt"
         remove_agent_script = temp_path / "remove_agent.sh"
@@ -555,7 +557,6 @@ def run_smoke(
         records_dir.mkdir()
         openwebnet.text_memos_root = text_memos_root
         openwebnet.records_dir = records_dir
-        activation_root.mkdir()
         firewall_runtime_bin.mkdir()
         for tool_name in ("iptables", "ip6tables"):
             tool = firewall_runtime_bin / tool_name
@@ -575,28 +576,6 @@ def run_smoke(
                 encoding="utf-8",
             )
             tool.chmod(0o700)
-        (activation_root / "quick_actions.json").write_text(
-            json.dumps(
-                {
-                    "actions": [
-                        {
-                            "name": "Garden gate",
-                            "command": "*8*19*40##",
-                            "release": "*8*20*40##",
-                        },
-                        {
-                            "label": "Path light",
-                            "openwebnet": "*8*21*42##",
-                        },
-                        {
-                            "name": "Unsafe delete must not be imported",
-                            "openwebnet": "*8*94#1#0##",
-                        },
-                    ]
-                }
-            ),
-            encoding="utf-8",
-        )
         firewall_path.write_text("#!/bin/sh\n# stock firewall\n", encoding="utf-8")
         ipv6_firewall_path.write_text(
             "#!/bin/sh\n# stock ipv6 firewall\n",
@@ -660,7 +639,6 @@ def run_smoke(
                     "activations": {
                         "enabled": True,
                         "autoDiscover": True,
-                        "discoveryRoots": [str(activation_root)],
                         "items": [
                             {
                                 "id": "front_gate",
@@ -899,7 +877,7 @@ def run_smoke(
                 "/api/v1/capabilities",
                 authorized=False,
             )
-            assert_json_field(unauthenticated_capabilities, "api_version", "1")
+            assert_json_field(unauthenticated_capabilities, "api_version", "2")
             no_auth_read = api_request(
                 api_port,
                 "GET",
@@ -973,7 +951,7 @@ def run_smoke(
             assert_json_field(auth_status, "noAuth", False)
             assert_json_field(auth_status, "api_token_configured", True)
             capabilities = api_get(api_port, "/api/v1/capabilities")
-            assert_json_field(capabilities, "api_version", "1")
+            assert_json_field(capabilities, "api_version", "2")
             assert_json_field(capabilities["device"], "model", "C300X")
             assert_json_field(capabilities["device"], "firmware", "1.7.19")
             self_test = api_get(api_port, "/api/v1/self-test")
@@ -1014,7 +992,7 @@ def run_smoke(
             assert_json_field(capabilities["capabilities"]["memos"], "supported", True)
             assert_json_field(capabilities["capabilities"]["memos"], "delete", True)
             assert_json_field(capabilities["capabilities"]["activations"], "supported", True)
-            assert_json_field(capabilities["capabilities"]["activations"], "count", 5)
+            assert_json_field(capabilities["capabilities"]["activations"], "count", 3)
             assert_json_field(capabilities["capabilities"]["maintenance"], "qml_status", True)
             assert_json_field(capabilities["capabilities"]["maintenance"], "qml_patch", True)
             assert_json_field(capabilities["capabilities"]["maintenance"], "qml_core_patch", True)
@@ -1169,15 +1147,13 @@ def run_smoke(
             assert_json_field(api_get(api_port, "/api/v1/ringer"), "volume", 2)
             ringer_before = len(openwebnet.frames)
             assert_json_field(
-                api_post(api_port, "/api/v1/ringer", {"volume": 4}),
-                "volume",
-                4,
+                api_post(api_port, "/api/v1/ringer", {"volume": 4}, expected_status=503),
+                "error",
+                "ringer_gui_unavailable",
             )
             ringer_frames = openwebnet.frames[ringer_before:]
-            if "*#8**#41*40##" not in ringer_frames:
-                raise AssertionError("ringer volume 4 must send OpenWebNet code 40")
-            if "*#8**41##" not in ringer_frames:
-                raise AssertionError("ringer volume write must be confirmed by readback")
+            if "*#8**#41*40##" in ringer_frames:
+                raise AssertionError("headless volume request performed a partial write")
             assert_json_field(
                 api_get(api_port, "/api/v1/smartphone-forwarding"),
                 "mode",
@@ -1416,11 +1392,16 @@ def run_smoke(
             assert_json_field(diagnostics, "last_write_reason", "apply")
             self_test = api_get(api_port, "/api/v1/self-test")
             assert_json_field(self_test["checks"]["firewall"], "ok", True)
-            assert_json_field(
-                self_test["checks"]["firewall"],
-                "reason",
-                "media_ports_open_ipv6_optional_missing",
-            )
+            # The IPv6 script lacks the block and filters nothing; the
+            # verdict then rests on the kernel's IPv6 filter, which only root
+            # can read.
+            assert_json_field(self_test["checks"]["firewall"], "ipv6_script_filter", "off")
+            ipv6_reason = {
+                "off": "media_ports_open",
+                "on": "media_ports_open_ipv6_optional_missing",
+                "unknown": "media_ports_open_ipv6_optional_unknown",
+            }.get(self_test["checks"]["firewall"].get("ipv6_filter"))
+            assert_json_field(self_test["checks"]["firewall"], "reason", ipv6_reason)
             assert_json_field(self_test["checks"]["firewall"], "ipv6_state", "original")
             assert_json_field(self_test["checks"]["firewall"], "ipv6_enabled", True)
             assert_json_field(self_test["checks"]["talkback_rtp"], "ok", True)
@@ -1685,10 +1666,13 @@ def run_smoke(
             )
             activations = api_get(api_port, "/api/v1/activations")
             assert_json_field(activations, "supported", True)
-            if len(activations.get("items", [])) != 5:
-                raise AssertionError("activation discovery did not return configured and device items")
+            # The host has no station archive: the configured items only.
+            assert_json_field(activations, "station", "missing")
+            if len(activations.get("items", [])) != 3:
+                raise AssertionError("activations did not return the configured items")
             assert_json_field(activations["items"][0], "id", "front_gate")
             assert_json_field(activations["items"][0], "addressMode", "manual")
+            assert_json_field(activations["items"][0], "source", "config")
             assert_json_field(activations["items"][0], "executable", True)
             assert_json_field(activations["items"][1], "id", "activation_id_0123456789abcdef01")
             assert_json_field(activations["items"][1], "addressMode", "manual")
@@ -1696,19 +1680,6 @@ def run_smoke(
             assert_json_field(activations["items"][2], "id", "unknown_only")
             assert_json_field(activations["items"][2], "addressMode", "auto")
             assert_json_field(activations["items"][2], "executable", False)
-            assert_json_field(activations["items"][3], "id", "device_lock_40")
-            assert_json_field(activations["items"][3], "name", "Garden gate")
-            assert_json_field(activations["items"][3], "source", "device")
-            assert_json_field(activations["items"][3], "executable", True)
-            assert_json_field(activations["items"][4], "id", "device_stair_42")
-            assert_json_field(activations["items"][4], "name", "Path light")
-            assert_json_field(activations["items"][4], "source", "device")
-            assert_json_field(activations["items"][4], "executable", True)
-            if any(
-                item.get("name") == "Unsafe delete must not be imported"
-                for item in activations.get("items", [])
-            ):
-                raise AssertionError("unsafe discovered OpenWebNet frame was imported")
             callback_seen = len(callback.requests)
             subscription = api_post(
                 api_port,
@@ -1760,24 +1731,6 @@ def run_smoke(
                 ),
                 "id",
                 "activation_id_0123456789abcdef01",
-            )
-            assert_json_field(
-                api_post(
-                    api_port,
-                    "/api/v1/activations/device_lock_40/actions/run",
-                    {},
-                ),
-                "id",
-                "device_lock_40",
-            )
-            assert_json_field(
-                api_post(
-                    api_port,
-                    "/api/v1/activations/device_stair_42/actions/run",
-                    {},
-                ),
-                "id",
-                "device_stair_42",
             )
             callback_seen = len(callback.requests)
             assert_json_field(
@@ -1957,10 +1910,6 @@ def run_smoke(
                 raise AssertionError("device activation command sequence was not sent")
             if "*8*19*31##" not in openwebnet.frames or "*8*20*31##" not in openwebnet.frames:
                 raise AssertionError("long-id activation command sequence was not sent")
-            if "*8*19*40##" not in openwebnet.frames or "*8*20*40##" not in openwebnet.frames:
-                raise AssertionError("discovered lock activation command sequence was not sent")
-            if "*8*21*42##" not in openwebnet.frames:
-                raise AssertionError("discovered stair-light activation command was not sent")
             if "*8*94#1#0##" not in openwebnet.frames:
                 raise AssertionError("video message delete command was not sent")
             callback_seen = len(callback.requests)
@@ -2269,28 +2218,97 @@ def managed_tcp_server(server: socketserver.BaseServer):
         thread.join(timeout=3)
 
 
+# Ports for native agent listeners and mocks. A port found by binding port 0
+# and closing the socket is free only for that moment: under xdist another
+# worker's client connection or bind(0) can take it before the agent binds,
+# and the agent exits with ui_bind_failed. The kernel hands out ports only
+# from the ephemeral range, so test ports come from just below it, and a lock
+# file per port keeps two test processes from picking the same one. A process
+# holds its last TEST_PORTS_HELD locks, long after the agent that used the
+# port has stopped; the locks end with the process.
+TEST_PORTS_SPAN = 8192
+TEST_PORTS_HELD = 64
+_held_test_ports: collections.deque[tuple[int, int]] = collections.deque()
+_test_port_cursor: dict[str, int] = {}
+
+
+def listener_port_range() -> range:
+    """Return the ports outside the kernel's ephemeral range that tests use."""
+    try:
+        bounds = Path("/proc/sys/net/ipv4/ip_local_port_range").read_text(encoding="ascii").split()
+        low, high = int(bounds[0]), int(bounds[1])
+    except (OSError, ValueError, IndexError):
+        low, high = 32768, 60999
+    if low - 1024 >= 1024:
+        return range(max(1024, low - TEST_PORTS_SPAN), low)
+    if 65535 - high >= 1024:
+        return range(high + 1, min(65536, high + 1 + TEST_PORTS_SPAN))
+    raise RuntimeError(f"no test ports outside the ephemeral range {low}-{high}")
+
+
+def _test_port_lock_dir() -> Path:
+    path = Path(tempfile.gettempdir()) / f"c300x-test-ports-{os.getuid()}"
+    path.mkdir(mode=0o700, exist_ok=True)
+    return path
+
+
+def _port_is_unbound(port: int, kind: int) -> bool:
+    with socket.socket(socket.AF_INET, kind) as probe:
+        try:
+            probe.bind(("0.0.0.0", port))
+        except OSError:
+            return False
+    return True
+
+
+def reserve_test_ports(count: int, kind: int = socket.SOCK_STREAM, candidates: range | None = None) -> tuple[int, ...]:
+    """Reserve distinct ports no other test process holds and nothing has bound."""
+    if count < 1:
+        raise ValueError("At least one port is required")
+    candidates = listener_port_range() if candidates is None else candidates
+    lock_dir = _test_port_lock_dir()
+    key = f"{candidates.start}-{candidates.stop}"
+    cursor = _test_port_cursor.get(key)
+    if cursor is None:
+        cursor = random.randrange(len(candidates))
+    ports: list[int] = []
+    for _ in range(len(candidates)):
+        port = candidates[cursor]
+        cursor = (cursor + 1) % len(candidates)
+        fd = os.open(lock_dir / f"{port}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            os.close(fd)
+            continue
+        except BaseException:
+            os.close(fd)
+            raise
+        if not _port_is_unbound(port, kind):
+            os.close(fd)
+            continue
+        _held_test_ports.append((port, fd))
+        while len(_held_test_ports) > TEST_PORTS_HELD:
+            os.close(_held_test_ports.popleft()[1])
+        ports.append(port)
+        if len(ports) == count:
+            _test_port_cursor[key] = cursor
+            return tuple(ports)
+    _test_port_cursor[key] = cursor
+    raise RuntimeError(f"no {count} free test ports in {candidates.start}-{candidates.stop - 1}")
+
+
 def free_tcp_port() -> int:
     return free_tcp_ports(1)[0]
 
 
 def free_tcp_ports(count: int) -> tuple[int, ...]:
-    """Select distinct unused ports after binding mocks, not a lasting reservation."""
-    if count < 1:
-        raise ValueError("At least one port is required")
-    with contextlib.ExitStack() as cleanup:
-        sockets = [
-            cleanup.enter_context(socket.socket(socket.AF_INET, socket.SOCK_STREAM))
-            for _ in range(count)
-        ]
-        for sock in sockets:
-            sock.bind(("127.0.0.1", 0))
-        return tuple(int(sock.getsockname()[1]) for sock in sockets)
+    """Reserve distinct TCP ports for agent listeners and mocks."""
+    return reserve_test_ports(count, socket.SOCK_STREAM)
 
 
 def free_udp_port() -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
+    return reserve_test_ports(1, socket.SOCK_DGRAM)[0]
 
 
 # Waiting for a freshly spawned agent to bind its HTTP port. This is process

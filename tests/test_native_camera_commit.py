@@ -23,6 +23,7 @@ HARNESS = r'''
 #include <string.h>
 static int committed, disk_reads, config_reads, low, state, drop_running;
 int c300x_device_camera_resolution_fixed(void) { return low; }
+int c300x_device_camera_has_dual_quality(void) { return !low; }
 enum c300x_media_geometry_state c300x_media_geometry_state(const char *path) {
     if (path) return drop_running && committed ? C300X_MEDIA_GEOMETRY_UNKNOWN : state;
     if (committed) { disk_reads++; return C300X_MEDIA_GEOMETRY_UNKNOWN; }
@@ -57,7 +58,7 @@ int main(int argc,char **argv) {
     state = !strcmp(argv[1],"unknown") ? C300X_MEDIA_GEOMETRY_UNKNOWN : C300X_MEDIA_GEOMETRY_STOCK;
     drop_running = !strcmp(argv[1],"drop_running");
     c300x_camera_quality_note_running();
-    struct c300x_camera_quality quality;
+    struct c300x_camera_quality quality = {0};
     const char *error = "";
     int ok = c300x_camera_quality_apply(&quality,low ? 180 : 800,24,
         !strcmp(argv[1],"geometry") ? "960x576" : NULL,&error);
@@ -66,10 +67,10 @@ int main(int argc,char **argv) {
         getenv("C300X_CAMERA_CROP_FILE"),&actual)) return 3;
     printf("{\"ok\":%d,\"error\":\"%s\",\"actual_fps\":%d,\"response_fps\":%d,"
         "\"config_reads_after_commit\":%d,\"disk_reads_after_commit\":%d,\"changed\":%d,"
-        "\"restart_required\":%d,\"ro_failed\":%d,\"geometry_supported\":%d,\"geometry_enabled\":%d,"
+        "\"restart_required\":%d,\"ro_failed\":%d,\"geometry_supported\":%d,\"geometry_mode\":%d,"
         "\"size\":\"%s\",\"running_fps\":%d}\n",ok,error,actual.fps,quality.saved.fps,
         config_reads,disk_reads,quality.changed,quality.restart_required,quality.remount_ro_failed,
-        quality.geometry_supported,quality.geometry_enabled,quality.size,quality.running.fps);
+        quality.geometry_supported,quality.geometry_mode,quality.size,quality.running.fps);
     return 0;
 }
 '''
@@ -115,6 +116,6 @@ def test_committed_response_uses_verified_values_despite_read_failures(
     assert body["config_reads_after_commit"] == body["disk_reads_after_commit"] == 0
     assert body["changed"] == body["restart_required"] == body["ro_failed"] == 1
     assert body["geometry_supported"] == int(mode not in ("low", "unknown"))
-    assert body["geometry_enabled"] == int(mode == "geometry")
+    assert body["geometry_mode"] == int(mode == "geometry")
     assert body["size"] == {"low": "400x288", "geometry": "960x576"}.get(mode, "688x480")
     assert body["running_fps"] == (0 if mode in ("geometry", "drop_running") else 10 if mode == "low" else 15)

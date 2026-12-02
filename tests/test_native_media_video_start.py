@@ -9,10 +9,15 @@ import pytest
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 BRIDGE_SOURCES = [
     "config", "json_parse", "json_util", "string_util", "time_util", "video_rtsp", "sha256", "audio_codec",
-    "device_file", "media_audio", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io",
+    "device_file", "media_audio", "media_audio_out", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io",
     "media_sip_dialog", "media_base64",
     "media_session_guard", "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711",
-    "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache",
+    "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "media_unit", "station_archive", "archive_xml",
+    "media_default_route", "station_inventory", "station_inventory_schema",
+    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
+    "media_local_high", "view_start_failure", "station_view_unit", "station_view_rule",
+    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status", "station_file_mark",
+    "outdoor_units", "camera_catalog", "firmware_version",
 ]
 CACHE_CASES = [
     "late_join", "cap", "age", "station_group", "stale", "restart", "resume", "loss", "slow", "slow_burst", "two_sources", "malformed",

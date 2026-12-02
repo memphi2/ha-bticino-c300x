@@ -32,10 +32,12 @@ from test_installer_refuses_a_foreign_host import _Host, _host, package  # noqa:
 from custom_components.bticino_c300x import device_installer as installer
 from custom_components.bticino_c300x import repairs
 from custom_components.bticino_c300x.station_identity import (
+    STATION_UNREADABLE,
     WRONG_STATION,
     StationNames,
     read_station_names,
     station_is_another,
+    station_matches,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,12 +68,12 @@ def _station(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, names: str) -> _St
     return station
 
 
-def _install(tmp_path: Path, station_id: str) -> None:
+def _install(tmp_path: Path, station_id: str, *, require_station: bool = False) -> None:
     asyncio.run(installer.async_install_device_agent(
         installer.C300XDeviceInstallRequest(
             host="unused.invalid", ssh_username="unused", ssh_password="unused",
             remote_dir=str(tmp_path / "remote-agent"), apply_firewall_patch=False,
-            c100x_confirmed=True, station_id=station_id,
+            c100x_confirmed=True, station_id=station_id, require_station=require_station,
         ),
         api_token="a" * 32, maintenance_token="m" * 32,
     ))
@@ -100,6 +102,59 @@ def test_the_entry_s_station_is_installed_without_its_agent(tmp_path, monkeypatc
     with pytest.raises(RuntimeError, match="reached a write"):
         _install(tmp_path, ENTRY_STATION)
     assert station.writes == [f"mkdir -p {tmp_path / 'remote-agent'}"]
+
+
+# A setup that installs the agent for the entry at its address proves the
+# station before any write: unreadable facts stop it as well.
+@pytest.mark.usefixtures("package")
+@pytest.mark.parametrize(("names", "reason"), [
+    pytest.param(OTHER, WRONG_STATION, id="another"),
+    pytest.param("", STATION_UNREADABLE, id="unreadable"),
+    pytest.param("host \n", STATION_UNREADABLE, id="no-names"),
+    # Named after a MAC address: a host name alone does not prove it.
+    pytest.param("host C3X-aabbccddeeff\n", STATION_UNREADABLE, id="host-only"),
+])
+def test_a_required_station_that_is_not_proven_gets_nothing(tmp_path, monkeypatch, names, reason):
+    station = _station(tmp_path, monkeypatch, names)
+    with pytest.raises(installer.C300XDeviceInstallError, match=reason):
+        _install(tmp_path, ENTRY_STATION, require_station=True)
+    assert station.writes == [] and station.closed
+    assert not (tmp_path / "remote-agent").exists()
+
+
+@pytest.mark.usefixtures("package")
+@pytest.mark.parametrize("names", [OWN, OTHER, ""])
+def test_a_required_station_without_an_entry_name_gets_nothing(tmp_path, monkeypatch, names):
+    """Nothing can prove the station of an entry without a name: the install fails closed."""
+    station = _station(tmp_path, monkeypatch, names)
+    with pytest.raises(installer.C300XDeviceInstallError, match=STATION_UNREADABLE):
+        _install(tmp_path, "", require_station=True)
+    assert station.writes == [] and station.closed
+    assert not (tmp_path / "remote-agent").exists()
+
+
+@pytest.mark.usefixtures("package")
+def test_a_required_station_that_is_proven_is_installed(tmp_path, monkeypatch):
+    station = _station(tmp_path, monkeypatch, OWN)
+    with pytest.raises(RuntimeError, match="reached a write"):
+        _install(tmp_path, ENTRY_STATION, require_station=True)
+    assert station.writes == [f"mkdir -p {tmp_path / 'remote-agent'}"]
+
+
+@pytest.mark.parametrize("entry_id,names,match", [
+    ("c300x-aabbccddeeff", StationNames(frozenset({"c300x-aabbccddeeff", "c300x-001122334455"}), "c300x-h"), True),
+    ("c300x-aabbccddeeff", StationNames(frozenset({"c300x-001122334455"}), "c300x-h"), False),
+    ("c300x-aabbccddeeff", StationNames(frozenset(), "c300x-h"), None),
+    ("c300x-aabbccddeeff", StationNames(frozenset(), None), None),
+    ("c300x-door", StationNames(frozenset(), "c300x-door"), True),
+    ("c300x-door", StationNames(frozenset(), "c300x-gate"), False),
+    # Entries without a station name prove nothing either way.
+    ("bticino_c300x:192.0.2.10:8091", StationNames(frozenset({"c300x-001122334455"}), "c300x-h"), None),
+    ("c300x-agent", StationNames(frozenset(), "c300x-agent"), None),
+    ("", StationNames(frozenset({"c300x-001122334455"}), "c300x-h"), None),
+])
+def test_a_station_matches_only_when_proven(entry_id, names, match):
+    assert station_matches(entry_id, names) is match
 
 
 @pytest.mark.usefixtures("package")

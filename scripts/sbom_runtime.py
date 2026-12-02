@@ -21,8 +21,9 @@ _PYTHON_PACKAGES = {
     "probatio": True,
     "propcache": False,
     "voluptuous": True,
+    "webrtc_models": False,
 }
-_PYTHON_DISTRIBUTIONS = {"PIL": "pillow"}
+_PYTHON_DISTRIBUTIONS = {"PIL": "pillow", "webrtc_models": "webrtc-models"}
 _ROOT_ID = "SPDXRef-Package-ha-bticino-c300x"
 
 
@@ -86,6 +87,14 @@ def runtime_inventory(
         packages.append(package)
         relationships.append(_dependency(_ROOT_ID, package_id, _PYTHON_PACKAGES[name]))
 
+    if {"announcements.py", "ring_capture.py"}.intersection(archive.namelist()):
+        ffmpeg_id = "SPDXRef-Runtime-FFmpeg"
+        packages.append(_external_package(
+            ffmpeg_id, "ffmpeg",
+            "External executable used by Home Assistant for recordings and speaker audio; not bundled.",
+        ))
+        relationships.append(_dependency(_ROOT_ID, ffmpeg_id, True))
+
     native_file = "device_agent/armhf/c300x-agent-native"
     if native_file in archive.namelist():
         native_id = "SPDXRef-Native-Agent"
@@ -119,6 +128,8 @@ def runtime_inventory(
             ("libsrtp", "libsrtp.so.1", True),
             ("speex", "libspeex.so.1", True),
             ("curl", "libcurl.so.4", True),
+            ("expat", "libexpat.so.1", True),
+            ("zlib", "libz.so.1", True),
         ):
             package_id = f"SPDXRef-Runtime-Native-{name}"
             packages.append(

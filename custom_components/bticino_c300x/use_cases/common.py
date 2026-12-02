@@ -11,7 +11,17 @@ from homeassistant.core import HomeAssistant, async_get_hass
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..agent_diagnostics import async_refresh_agent_diagnostics
-from ..api_errors import C300XAgentApiAuthError, C300XStationBusyError
+from ..api_errors import (
+    VIEW_UNIT_RETRY_WAIT,
+    C300XAgentApiAuthError,
+    C300XCallNotCurrentError,
+    C300XCallUnitPendingError,
+    C300XRingCallNotActiveError,
+    C300XStationBusyError,
+    C300XUnitVideoUnsupportedError,
+    C300XUnknownUnitError,
+    C300XViewUnitRetryWaitError,
+)
 from ..capabilities import (
     capability_is_supported,
     entry_gui_function_patch_active,
@@ -66,6 +76,22 @@ async def raise_agent_command_failed[T](awaitable: Awaitable[T], *, entry: Any) 
         raise home_assistant_error("agent_command_failed", entry=entry) from failure
     except C300XStationBusyError as err:
         raise home_assistant_error("station_busy") from err
+    except C300XViewUnitRetryWaitError as err:
+        # The unit did not answer a moment ago: the agent did not ask the station again.
+        raise home_assistant_error(VIEW_UNIT_RETRY_WAIT) from err
+    except C300XRingCallNotActiveError as err:
+        # Only the station rings: Home Assistant has no leg to answer or hang up.
+        raise home_assistant_error("ring_call_not_active") from err
+    except C300XCallUnitPendingError as err:
+        # The station did not name the ringing unit in time: nothing was sent.
+        raise home_assistant_error("call_unit_pending") from err
+    except C300XCallNotCurrentError as err:
+        # Asked for a call that is over or not the current one: nothing was sent.
+        raise service_validation_error("call_not_current") from err
+    except C300XUnknownUnitError as err:
+        raise service_validation_error("unknown_unit") from err
+    except C300XUnitVideoUnsupportedError as err:
+        raise service_validation_error("unit_video_unsupported") from err
     except Exception as err:
         raise home_assistant_error("agent_command_failed", entry=entry) from err
 

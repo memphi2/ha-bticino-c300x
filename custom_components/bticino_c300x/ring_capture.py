@@ -9,8 +9,9 @@ import logging
 import math
 import shutil
 import threading
+import time
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -19,6 +20,9 @@ from uuid import uuid4
 
 from homeassistant.exceptions import HomeAssistantError
 
+from .audio_codec_cache import cached_audio_codec, remember_audio_codec
+from .call_sync import entry_call_registry
+from .camera_media.capture_binding import RingCaptureBinding
 from .camera_media.rtsp_policy import (
     RtspConsumer,
     RtspSessionOwner,
@@ -84,8 +88,15 @@ async def async_capture_doorbell_ring_call(
     include_audio: bool = True,
     announcement_path: str | None = None,
     capture_mode: str = "ring",
+    binding: RingCaptureBinding | None = None,
+    after_recording: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
-    """Record a short C300X doorbell RTSP clip on Home Assistant."""
+    """Record a short C300X doorbell RTSP clip on Home Assistant.
+
+    ``after_recording`` runs once the clip is recorded and its call read,
+    before the clip's unit is proven: the ring's owner hangs up there, so a
+    slow agent read does not keep the station's call open.
+    """
 
     duration = _validate_duration(duration_seconds)
     # Path.resolve() reads the filesystem: never on the event loop.
@@ -94,14 +105,15 @@ async def async_capture_doorbell_ring_call(
         return await _async_capture_to_output(
             hass, entry, target, wav_output_dir=wav_output_dir, duration=duration,
             include_audio=include_audio, announcement_path=announcement_path,
-            capture_mode=capture_mode,
+            capture_mode=capture_mode, binding=binding, after_recording=after_recording,
         )
 
 
 async def _async_capture_to_output(
     hass: Any, entry: Any, target: Path, *, wav_output_dir: str | None,
     duration: int, include_audio: bool, announcement_path: str | None,
-    capture_mode: str = "ring",
+    capture_mode: str = "ring", binding: RingCaptureBinding | None = None,
+    after_recording: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     if capture_mode not in {"ring", "on_demand"}:
         raise ValueError("Invalid C300X capture mode")
@@ -137,6 +149,7 @@ async def _async_capture_to_output(
     )
     capture_id = uuid4().hex
     work_dir = await asyncio.to_thread(prepare_capture_directory, root, capture_id)
+    bound_start = None
     if on_demand:
         # OPTIONS only checks the listener. Media begins with FFmpeg's PLAY;
         # recheck admission after readiness/filesystem awaits, before that PLAY.
@@ -148,11 +161,23 @@ async def _async_capture_to_output(
         except BaseException:
             await asyncio.to_thread(shutil.rmtree, work_dir, True)
             raise
+    elif binding is not None:
+        try:
+            bound_start = await binding.confirm(entry, runtime)
+        except BaseException:
+            await asyncio.to_thread(shutil.rmtree, work_dir, True)
+            raise
     # The run directory stays only once its results are published; a run that
     # fails or is cancelled before that would otherwise sit until it expires and
     # count against the limit of workspaces.
     published = False
     captured_at = datetime.now(UTC).timestamp()
+    # The ring this clip records: an unlock after its analysis opens only
+    # the unit that rang, and only while the agent keeps that call.
+    registry = entry_call_registry(entry)
+    current = registry.current_call if registry is not None and not on_demand else None
+    # An on-demand view can be the current call; it is no ring.
+    call_id = current.call_id if current is not None and current.kind == "ring" else None
     capture_task = asyncio.create_task(
         _async_run_ffmpeg(
             rtsp_url,
@@ -213,6 +238,27 @@ async def _async_capture_to_output(
         )
         metadata["entry_id"] = entry.entry_id
         metadata["captured_at"] = captured_at
+        # The ring this clip recorded, for automations. Its unit, named by the
+        # caller frame of the recorded press, also lists the clip in that
+        # unit's history; no unit when the station did not name one.
+        call = registry.call(call_id) if registry is not None else None
+        press_seq = current.press_seq if current is not None else None
+        bound = (call is not None and current is not None and press_seq is not None
+                 and call.press_seq == press_seq and call.attribution == "caller_frame"
+                 and (current.attribution != "caller_frame" or current.unit == call.unit))
+        metadata["call_id"] = call_id if bound else None
+        metadata["unit_id"] = call.unit if bound and call is not None else None
+        metadata["press_seq"] = press_seq if bound else None
+        bound_end = None
+        if binding is not None:
+            bound_end = await binding.confirm(entry, runtime)
+            unit = bound_end.unit if bound_end.attribution == "caller_frame" else None
+            if bound_start is not None and bound_start.attribution == "caller_frame" and bound_start.unit != unit:
+                unit = None
+            metadata.update(call_id=binding.call_id, unit_id=unit, press_seq=binding.press_seq)
+        if after_recording is not None:
+            await after_recording()
+        await _async_prove_clip_unit(entry, registry, metadata, bound_end)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)
@@ -234,6 +280,42 @@ async def _async_capture_to_output(
             if await asyncio.to_thread(_output_signature, target) != output_before:
                 await asyncio.to_thread(_unlink_quietly, target)
     return metadata
+
+
+async def _async_prove_clip_unit(entry: Any, registry: Any, metadata: dict[str, Any], agent_call: Any) -> None:
+    """Keep the clip's unit only as far as the ring's record proves it and the agent confirms it.
+
+    Decided now that the clip is complete: a view frame since the ring began
+    that showed something else drops the unit, and names why. The agent,
+    which sees every frame (see agent_display), must say the same; its call
+    as read right after the clip (``agent_call``, the binding's), else read
+    now. A read that fails, or a call it no longer lists, keeps no unit.
+    """
+
+    from .agent_display import DISPLAY_SWITCHED, async_display_doubt, display_doubt
+    from .call_evidence import proven_unit
+
+    unit, call_id = metadata.get("unit_id"), metadata.get("call_id")
+    if unit is None or registry is None or not isinstance(call_id, str):
+        metadata["unit_id"] = None
+        return
+    proof = proven_unit(
+        registry.call(call_id), registry.call_evidence(call_id), press_seq=metadata.get("press_seq"),
+        read_at=None, decided_at=time.monotonic(),
+    )
+    if proof.unit != unit:
+        metadata["unit_id"] = None
+        if proof.switched:
+            # The station showed another unit or a camera meanwhile, or the
+            # record of what it showed is incomplete.
+            metadata.update(unit_withheld="unit_unproven", unit_unproven_reason=DISPLAY_SWITCHED)
+        return
+    press_seq = metadata.get("press_seq")
+    doubt = (display_doubt(agent_call, unit, press_seq) if agent_call is not None
+             else await async_display_doubt(entry, call_id, unit, press_seq))
+    if doubt is not None:
+        # The agent saw another frame, or cannot say.
+        metadata.update(unit_id=None, unit_withheld="unit_unproven", unit_unproven_reason=doubt)
 
 
 def _output_signature(path: Path) -> tuple[int, int, int] | None:
@@ -262,13 +344,6 @@ def _normalized_audio_codec(value: Any) -> str | None:
     return None
 
 
-def _record_talkback_codec(entry: Any, codec: str) -> None:
-    try:
-        entry.runtime_data.event_state.audio_codec = codec
-    except Exception:  # noqa: BLE001
-        return
-
-
 def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
     bridge = optional_mapping(status.get("bridge"))
     for value in (
@@ -285,18 +360,11 @@ def _status_talkback_codec(status: Mapping[str, Any]) -> str | None:
     return None
 
 
-def _cached_talkback_codec(entry: Any) -> str | None:
-    try:
-        return _normalized_audio_codec(entry.runtime_data.event_state.audio_codec)
-    except Exception:  # noqa: BLE001
-        return None
-
-
 async def _async_talkback_codec_is_pcmu(
     entry: Any,
     status: Mapping[str, Any],
 ) -> bool:
-    codec = _status_talkback_codec(status) or _cached_talkback_codec(entry)
+    codec = _status_talkback_codec(status) or cached_audio_codec(entry)
     if codec is None:
         api = getattr(getattr(entry, "runtime_data", None), "api", None)
         status_fn = getattr(api, "async_audio_codec_status", None)
@@ -314,7 +382,7 @@ async def _async_talkback_codec_is_pcmu(
             )
     if codec is None:
         raise HomeAssistantError("C300X talkback codec is unknown")
-    _record_talkback_codec(entry, codec)
+    remember_audio_codec(entry, codec)
     return codec == "pcmu"
 
 

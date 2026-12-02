@@ -71,7 +71,7 @@ const r = runtime();
 r.context.waitForCommand();
 r.context.waitForCommand();
 assert.equal(r.requests.length, 1, "only one sleeping request");
-assert.equal(r.requests[0].url, "http://127.0.0.1:18090/ui/ringer/next?picture=1");
+assert.equal(r.requests[0].url, "http://127.0.0.1:18090/ui/ringer/next?picture=1&volume_sync=1");
 r.requests[0].reply(command(false));
 assert.equal(r.mute, false);
 assert.deepEqual(r.operations, ["disable"]);
@@ -124,6 +124,42 @@ assert.equal(second.mute, false);
 assert.equal(second.requests.length, 2);
 second.shutdown();
 const idle = runtime();
+const stored = runtime();
+const slider = {volumePercentage: 70, startPreview() { assert.fail("no preview"); }};
+const other = {volumePercentage: 30, startPreview() { assert.fail("not a ringtone"); }};
+stored.context.settingsPage = {item: {objectName: "pageBackgroundSettings", children: [
+    {sourceUrl: "DisplayChoice.qml", item: {children: [other]}},
+    {sourceUrl: "Components/Settings/RingtoneChoice.qml", _pageName: "RingtoneChoice", item: {children: [slider]}},
+]}};
+const slots = new Map([[1, 70], [2, 30]]);
+stored.context.AudioState.RingtoneVolume = 1;
+stored.context.global.audioState.setVolume = (type, percent) => {
+    assert.equal(type, 1);
+    slots.set(type, percent);
+};
+stored.context.global.audioState.getVolume = type => slots.get(type);
+stored.context.waitForCommand();
+stored.requests[0].reply(command(undefined, {volume: 4}));
+assert.equal(slots.get(1), 40, "change the value the OEM uses on the next ring");
+assert.equal(slots.get(2), 30);
+assert.equal(slider.volumePercentage, 40);
+assert.equal(other.volumePercentage, 30);
+assert.equal(stored.context.Ringer.syncRingSlider({objectName: "pageBackgroundSettings", children: [
+    {_pageName: "RingtoneChoice", sourceUrl: "Components/Settings/RingtoneChoice.qml", item: null},
+]}, 40), true, "do not load the settings page");
+assert.equal(stored.context.Ringer.syncRingSlider({objectName: "unexpected"}, 40), false);
+assert.equal(stored.mute, true, "volume alone must not unmute");
+assert.deepEqual(stored.operations, []);
+assert.ok(stored.requests[1].url.includes("volume=4"));
+stored.context.global.audioState.getVolume = () => null;
+stored.requests[1].reply(command(undefined, {volume: 0}));
+assert.ok(stored.requests[2].url.includes("volume=-1"));
+assert.deepEqual(stored.operations, [], "failed zero readback must not unmute");
+stored.context.global.audioState.disableState = () => {};
+stored.requests[2].reply(command(false, {volume: 9}));
+assert.ok(stored.requests[3].url.endsWith("&muted=1"));
+assert.equal(slots.get(1), 0, "do not change volume after a rejected mute transition");
+stored.shutdown();
 const picture = runtime();
 const callObj = {callInProgress: true, brightness: 10, contrast: 20, color: 30};
 picture.context.videocallPage = {item: {callObj}};

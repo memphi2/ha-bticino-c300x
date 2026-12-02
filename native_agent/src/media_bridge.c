@@ -4,12 +4,19 @@
 #include "device_detect.h"
 #include "device_user.h"
 #include "audio_level.h"
+#include "media_unit.h"
+#include "station_view_unit.h"
+#include "view_start_failure.h"
+#include "media_scoped.h"
+#include "media_view_join.h"
+#include "media_ring_preview.h"
 #include "media_audio.h"
 #include "talkback_g711.h"
 #include "media_base64.h"
 #include "media_bridge.h"
 #include "device_media.h"
 #include "media_gop_cache.h"
+#include "media_local_high.h"
 #include "media_rtsp_clients.h"
 #include "media_rtsp_auth.h"
 #include "media_rtsp_io.h"
@@ -27,6 +34,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <dlfcn.h>
 #include <pthread.h>
 #include <stdbool.h>
@@ -74,7 +82,6 @@
 #define MEDIA_VIDEO_RELAY_DRAIN_BURST 64
 #define MEDIA_RENEW_SECONDS 20
 #define MEDIA_SIP_KEEPALIVE_SECONDS 10
-#define MEDIA_INSTANCE_UUID_LEN 37
 #define MEDIA_INSTANCE_UUID_NAMESPACE "ha-bticino-c300x:sip-instance:"
 #define HOME_CALL_AUDIO_RTP_PORT 45544
 #define HOME_CALL_AUDIO_RTCP_PORT 45545
@@ -84,14 +91,9 @@
 #define RING_VIDEO_RTP_PORT 16718
 #define RING_VIDEO_RTCP_PORT 16719
 #define RING_AUDIO_PAYLOAD_TYPE 96
-#define RTSP_AUDIO_PAYLOAD_TYPE 0
 #define RTSP_BACKCHANNEL_STREAM_ID 2
 #define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8
 #define RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE 0
-#define RTSP_AUDIO_FRAME_SAMPLES 160
-#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES
-#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16
-#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256
 #define RTSP_BACKCHANNEL_SPEEX_BITS_STORAGE 2048
 #define RING_REGISTER_EXPIRES_SECONDS 300
 #define RING_REGISTER_RENEW_SECONDS 240
@@ -110,7 +112,6 @@ static void fill_random_bytes(unsigned char *out, size_t len);
 static void secure_zero(void *ptr, size_t len);
 static void store_be16(unsigned char *out, uint16_t value);
 static uint16_t load_be16(const unsigned char *in);
-static uint32_t load_be32(const unsigned char *in);
 static void store_be32(unsigned char *out, uint32_t value);
 
 static int video_rtp_port(const struct c300x_config *config) {
@@ -121,10 +122,6 @@ static int audio_rtp_port(const struct c300x_config *config) {
     return (int)config->video_rtp_port_start;
 }
 
-static int doorbell_devaddr(const struct c300x_config *config) {
-    int devaddr = atoi(config->video_sip_devaddr);
-    return devaddr > 0 ? devaddr : 20;
-}
 
 typedef struct {
     int fd;
@@ -132,149 +129,7 @@ typedef struct {
     struct sockaddr_storage peer;
 } rtsp_client_thread_arg_t;
 
-typedef struct {
-    unsigned char payload[RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX];
-    size_t payload_len;
-    bool marker;
-} talkback_queue_frame_t;
-
-typedef struct {
-    pthread_mutex_t mutex;
-    pthread_cond_t ready_cond;
-    pthread_t server_thread;
-    pthread_t relay_thread;
-    pthread_t sip_thread;
-    pthread_t ondemand_media_thread;
-    pthread_t talkback_thread;
-    pthread_t ring_thread;
-    pthread_t home_call_thread;
-    int rtsp_client_threads;
-    /* All sockets, including clients awaiting authentication or closing after TEARDOWN. */
-    int rtsp_connection_fds[RTSP_CONNECTION_LIMIT]; /* fd + 1; zero means unused. */
-    /* Accept time while unauthenticated, 0 once authenticated, -1 once evicted. */
-    long long rtsp_connection_since[RTSP_CONNECTION_LIMIT];
-    bool running;
-    bool startup_done;
-    bool startup_ok;
-    bool relay_started;
-    bool sip_monitor_started;
-    bool sip_monitor_joinable;
-    bool ondemand_media_started;
-    bool ondemand_media_joinable;
-    bool talkback_started;
-    bool ring_started;
-    bool home_call_started;
-    bool home_call_joinable;
-    bool home_call_joining;
-    bool ring_registered;
-    bool relay_stop;
-    bool sip_stop;
-    bool ondemand_media_stop;
-    bool talkback_stop;
-    bool talkback_joining;
-    bool ring_stop;
-    bool home_call_stop;
-    bool home_call_send_bye;
-    bool ring_call_active;
-    bool ring_media_active;
-    bool ring_audio_active;
-    bool ring_answered;
-    bool ring_answer_requested;
-    bool ring_call_stop;
-    bool ring_send_bye;
-    bool home_call_active;
-    bool home_call_answered;
-    bool home_call_rtp_proxy;
-    bool media_active;
-    bool media_starting;
-    bool stop_in_progress;
-    unsigned long media_generation;
-    unsigned long picture_session;
-    unsigned long rtsp_video_serial;
-    c300x_media_session_guard_t ondemand_guard;
-    int listen_fd;
-    int client_fd;
-    int rtp_fd;
-    int audio_rtp_fd;
-    int ondemand_audio_rtp_fd;
-    int ondemand_audio_rtcp_fd;
-    int ondemand_video_rtp_fd;
-    int ondemand_video_rtcp_fd;
-    int talkback_fd;
-    int sip_fd;
-    int ring_sip_fd;
-    int home_call_sip_fd;
-    int ring_audio_rtp_fd;
-    int ring_audio_rtcp_fd;
-    int ring_video_rtp_fd;
-    int ring_video_rtcp_fd;
-    int home_call_audio_rtp_fd;
-    int home_call_audio_rtcp_fd;
-    int ondemand_target_audio_port;
-    int ondemand_target_video_port;
-    int ring_target_audio_port;
-    int ring_target_video_port;
-    int home_call_target_audio_port;
-    int home_call_duration_seconds;
-    unsigned long long home_call_rtp_packets;
-    unsigned long long home_call_rtcp_packets;
-    unsigned long long rtsp_options_requests;
-    unsigned long long rtsp_describe_requests;
-    unsigned long long rtsp_setup_requests;
-    unsigned long long rtsp_play_requests;
-    unsigned long long rtsp_teardown_requests;
-    unsigned long long rtsp_rejected_clients;
-    unsigned long long rtsp_rejected_describes;
-    unsigned long long rtsp_play_failures;
-    long long ondemand_last_talkback_ms;
-    long long ring_last_talkback_ms;
-    long long home_call_last_talkback_ms;
-    talkback_queue_frame_t talkback_queue[RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES];
-    size_t talkback_queue_head;
-    size_t talkback_queue_len;
-    int16_t talkback_pcm_buffer[RTSP_BACKCHANNEL_FRAME_SAMPLES];
-    size_t talkback_pcm_count;
-    bool talkback_pcm_seq_initialized;
-    uint16_t talkback_pcm_next_seq;
-    unsigned int talkback_backchannel_generation;
-    void *ondemand_srtp_state;
-    void *ring_srtp_state;
-    void *home_call_srtp_state;
-    unsigned char ondemand_audio_srtp_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
-    unsigned char ondemand_video_srtp_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
-    unsigned char ondemand_audio_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
-    unsigned char ondemand_video_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
-    bool transport_tcp;
-    bool rtsp_audio_enabled;
-    bool rtsp_audio_out_initialized;
-    uint16_t rtsp_audio_out_seq;
-    uint32_t rtsp_audio_out_timestamp;
-    int video_interleaved_channel;
-    int audio_interleaved_channel;
-    struct sockaddr_in udp_client;
-    char session_id[32];
-    rtsp_client_slot_t rtsp_clients[C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS];
-    char domain[128];
-    char from_aor[256];
-    char to_aor[256];
-    char sip_local_ip[64];
-    char sip_transport[4];
-    uint16_t sip_local_port;
-    char call_id[128];
-    char from_tag[64];
-    char to_header[512];
-    char contact_uri[512];
-    char ondemand_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
-    char ondemand_sip_fail[32];
-    char ring_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
-    char home_call_instance_uuid[MEDIA_INSTANCE_UUID_LEN];
-    char last_rtsp_method[16];
-    char last_rtsp_reject_reason[64];
-    int invite_cseq;
-    const struct c300x_config *config;
-    int device_codec_pcmu;
-    struct c300x_video *video;
-} media_bridge_t;
+#include "media_bridge_state.h"
 
 static bool start_talkback_proxy(media_bridge_t *bridge);
 
@@ -283,6 +138,7 @@ static media_bridge_t g_bridge = {
     .mutex = PTHREAD_MUTEX_INITIALIZER,
     .ready_cond = PTHREAD_COND_INITIALIZER,
     .listen_fd = -1,
+    .scoped_register_fd = -1,
     .client_fd = -1,
     .rtp_fd = -1,
     .audio_rtp_fd = -1,
@@ -315,7 +171,7 @@ static media_bridge_t g_bridge = {
 #define rtsp_client_slot_for_fd_locked(bridge, slot_index, fd) \
     c300x_rtsp_client_slot_for_fd((bridge)->rtsp_clients, slot_index, fd)
 #define rtsp_send_targets_locked(bridge, audio, targets, targets_len) \
-    c300x_rtsp_client_slots_send_targets((bridge)->rtsp_clients, audio, targets, targets_len)
+    c300x_rtsp_client_slots_send_targets((bridge)->rtsp_clients, audio, false, targets, targets_len)
 
 static void close_fd_if_open(int *fd) {
     if (fd != NULL && *fd >= 0) {
@@ -437,7 +293,8 @@ static bool register_rtsp_client_locked(
         slot->video_interleaved_channel = 0;
         slot->audio_interleaved_channel = 0;
         slot->backchannel_interleaved_channel = -1;
-        slot->video_id = ++bridge->rtsp_video_serial;
+        if (++bridge->rtsp_video_serial == 0) bridge->rtsp_video_serial++;
+        slot->video_id = bridge->rtsp_video_serial;
         snprintf(slot->session_id, sizeof(slot->session_id), "%ld-%zu", (long)time(NULL), index);
         if (slot_index != NULL) {
             *slot_index = (int)index;
@@ -466,44 +323,6 @@ static void rtsp_note_request(media_bridge_t *bridge, const char *method) {
     if (strcmp(method, "TEARDOWN") == 0) {
         bridge->rtsp_teardown_requests++;
     }
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
-/* Record why a request was turned away without touching a request counter --
- * used where an existing counter already covers the event, so the reason still
- * reaches diagnostics instead of the client just seeing a closed socket. */
-static void rtsp_note_reject_reason(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
-static void rtsp_note_describe_reject(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    bridge->rtsp_rejected_describes++;
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
-    pthread_mutex_unlock(&bridge->mutex);
-}
-
-static void rtsp_note_play_failure(media_bridge_t *bridge, const char *reason) {
-    pthread_mutex_lock(&bridge->mutex);
-    bridge->rtsp_play_failures++;
-    snprintf(
-        bridge->last_rtsp_reject_reason,
-        sizeof(bridge->last_rtsp_reject_reason),
-        "%s",
-        reason
-    );
     pthread_mutex_unlock(&bridge->mutex);
 }
 
@@ -538,6 +357,29 @@ static void shutdown_all_rtsp_clients_locked(media_bridge_t *bridge) {
     }
 }
 
+void c300x_media_scoped_view_seen(const char *where) {
+    pthread_mutex_lock(&g_bridge.mutex);
+    if (g_bridge.scoped_owner && strcmp(where, g_bridge.scoped_where)
+        && (!g_bridge.scoped_unit_dial[0] || strcmp(where, g_bridge.scoped_unit_dial)))
+        revoke_scoped_locked(&g_bridge);
+    pthread_mutex_unlock(&g_bridge.mutex);
+}
+
+unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
+                                            size_t *len, unsigned long *generation) {
+    return scoped_snapshot_copy(&g_bridge, path, where, dial, len, generation);
+}
+
+void c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int press,
+                                  const char *preview_id, const char *preview_unit) {
+    pthread_mutex_lock(&g_bridge.mutex);
+    g_bridge.scoped_call_busy = busy;
+    if (ring_id) revoke_scoped_locked(&g_bridge);
+    ring_high_call_state_locked(&g_bridge, ring_id, press);
+    c300x_ring_preview_publish(&g_bridge, preview_id, preview_unit);
+    pthread_mutex_unlock(&g_bridge.mutex);
+}
+
 static int park_rtsp_clients_locked(media_bridge_t *bridge) {
     int parked = 0;
 
@@ -561,7 +403,8 @@ static bool unpark_played_rtsp_clients_locked(media_bridge_t *bridge) {
 
     for (size_t index = 0; index < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; index++) {
         rtsp_client_slot_t *slot = &bridge->rtsp_clients[index];
-        if (!slot->active || slot->fd < 0 || !slot->parked || !slot->played) {
+        if (!slot->active || slot->source_bound || slot->unit_view || slot->fd < 0 || !slot->parked || !slot->played
+            || c300x_rtsp_writer_retired(slot->writer)) {
             continue;
         }
         // Unpark every parked+played client regardless of audio mode:
@@ -589,32 +432,7 @@ static void close_all_rtsp_clients_locked(media_bridge_t *bridge) {
     sync_legacy_rtsp_client_locked(bridge);
 }
 
-typedef void *c300x_srtp_t;
-
-typedef struct {
-    int cipher_type;
-    int cipher_key_len;
-    int auth_type;
-    int auth_key_len;
-    int auth_tag_len;
-    int sec_serv;
-} c300x_srtp_crypto_policy_t;
-
-typedef struct {
-    int type;
-    uint32_t value;
-} c300x_srtp_ssrc_t;
-
-typedef struct c300x_srtp_policy {
-    c300x_srtp_ssrc_t ssrc;
-    c300x_srtp_crypto_policy_t rtp;
-    c300x_srtp_crypto_policy_t rtcp;
-    unsigned char *key;
-    void *ekt;
-    unsigned long window_size;
-    int allow_repeat_tx;
-    struct c300x_srtp_policy *next;
-} c300x_srtp_policy_t;
+#include "media_srtp_abi.h"
 
 typedef struct {
     void *handle;
@@ -1210,7 +1028,7 @@ static void shutdown_rtsp_clients_after_drain(media_bridge_t *bridge) {
     }
 
     pthread_mutex_lock(&bridge->mutex);
-    shutdown_all_rtsp_clients_locked(bridge);
+    c300x_rtsp_shutdown_except_retiring(bridge);
     pthread_mutex_unlock(&bridge->mutex);
 }
 
@@ -1247,9 +1065,7 @@ static void reset_backchannel_talkback_locked(media_bridge_t *bridge) {
     bridge->talkback_pcm_seq_initialized = false;
     bridge->talkback_pcm_next_seq = 0;
     bridge->talkback_backchannel_generation++;
-    bridge->rtsp_audio_out_initialized = false;
-    bridge->rtsp_audio_out_seq = 0;
-    bridge->rtsp_audio_out_timestamp = 0;
+    c300x_audio_out_reset(&bridge->rtsp_audio_out);
 }
 
 static bool queue_talkback_payload_locked(
@@ -1775,7 +1591,8 @@ static void forward_rtsp_video_packet(media_bridge_t *bridge, enum c300x_media_g
         return;
     }
     pthread_mutex_lock(&bridge->mutex);
-    size_t target_count = rtsp_send_targets_locked(bridge, false, targets, C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS);
+    size_t target_count = c300x_rtsp_client_slots_send_targets(bridge->rtsp_clients, false,
+        source == C300X_MEDIA_GOP_RING, targets, C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS);
     pthread_mutex_unlock(&bridge->mutex);
     if (target_count > 0) {
         c300x_video_bridge_rtp_packet(bridge->video);
@@ -1801,89 +1618,37 @@ static unsigned char talkback_output_payload_type(
         : speex_payload_type;
 }
 
-static bool next_rtsp_audio_output_timestamp(
-    media_bridge_t *bridge,
-    const unsigned char *source_packet,
-    size_t sample_count,
-    uint16_t *sequence,
-    uint32_t *timestamp
-) {
-    if (
-        bridge == NULL
-        || source_packet == NULL
-        || sample_count == 0
-        || sequence == NULL
-        || timestamp == NULL
-    ) {
-        return false;
-    }
-
-    pthread_mutex_lock(&bridge->mutex);
-    if (!bridge->rtsp_audio_out_initialized) {
-        bridge->rtsp_audio_out_seq = load_be16(source_packet + 2);
-        bridge->rtsp_audio_out_timestamp = load_be32(source_packet + 4);
-        bridge->rtsp_audio_out_initialized = true;
-    }
-    *sequence = bridge->rtsp_audio_out_seq++;
-    *timestamp = bridge->rtsp_audio_out_timestamp;
-    bridge->rtsp_audio_out_timestamp += (uint32_t)sample_count;
-    pthread_mutex_unlock(&bridge->mutex);
-    return true;
+static void send_shared_audio(void *bridge, const unsigned char *packet, size_t len) {
+    forward_rtsp_packet(bridge, packet, (int)len, true);
 }
 
+/* The shared output; a fixed view's audio goes to its own output first, and
+ * to neither while the view is not admitted. */
 static bool forward_rtsp_audio_pcmu_payload(
     media_bridge_t *bridge,
     const unsigned char *source_packet,
     const unsigned char *payload,
     size_t payload_len,
-    bool marker
+    bool marker,
+    unsigned long owner,
+    unsigned long generation
 ) {
-    unsigned char out[12 + RTSP_AUDIO_FRAME_SAMPLES];
-    size_t offset = 0;
-
-    if (
-        bridge == NULL
-        || source_packet == NULL
-        || payload == NULL
-        || payload_len == 0
-    ) {
+    if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))
         return false;
-    }
-
-    while (offset < payload_len) {
-        uint16_t sequence;
-        uint32_t timestamp;
-        size_t take = payload_len - offset;
-        if (take > RTSP_AUDIO_FRAME_SAMPLES) {
-            take = RTSP_AUDIO_FRAME_SAMPLES;
-        }
-        if (!next_rtsp_audio_output_timestamp(bridge, source_packet, take, &sequence, &timestamp)) {
-            return false;
-        }
-
-        memset(out, 0, sizeof(out));
-        out[0] = 0x80;
-        out[1] = (unsigned char)(
-            ((offset + take >= payload_len && marker) ? 0x80 : 0)
-            | RTSP_AUDIO_PAYLOAD_TYPE
-        );
-        store_be16(out + 2, sequence);
-        store_be32(out + 4, timestamp);
-        memcpy(out + 8, source_packet + 8, 4);
-        memcpy(out + 12, payload + offset, take);
-        forward_rtsp_packet(bridge, out, (int)(12 + take), true);
-        offset += take;
-    }
-    return true;
+    return c300x_audio_out_send(&bridge->rtsp_audio_out, &bridge->mutex, source_packet, payload, payload_len,
+                                marker, send_shared_audio, bridge);
 }
 
 /* Every codec leaves as PCMU with the door level and fine adjustment
- * applied once, before the fan-out; door_level false for calls with the home. */
+ * applied once, before the fan-out; door_level false for calls with the home.
+ * Owner 0 fans out to the shared clients; a scoped view's owner first, then the joined. */
 static bool forward_rtsp_audio_pcmu_packet(
     media_bridge_t *bridge,
     const unsigned char *packet,
     int packet_len,
-    bool door_level
+    bool door_level,
+    unsigned long owner,
+    unsigned long generation
 ) {
     unsigned char payload_type;
     size_t payload_offset;
@@ -1901,7 +1666,7 @@ static bool forward_rtsp_audio_pcmu_packet(
     payload_len = (size_t)packet_len - payload_offset;
     marker = (packet[1] & 0x80) != 0;
     if (payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE && !door_level) {
-        return forward_rtsp_audio_pcmu_payload(bridge, packet, packet + payload_offset, payload_len, marker);
+        return forward_rtsp_audio_pcmu_payload(bridge, packet, packet + payload_offset, payload_len, marker, owner, generation);
     }
     if (payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE || payload_type == RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE) {
         while (offset < payload_len) {
@@ -1923,7 +1688,9 @@ static bool forward_rtsp_audio_pcmu_packet(
                 packet,
                 pcmu_payload,
                 take,
-                offset + take >= payload_len && marker
+                offset + take >= payload_len && marker,
+                owner,
+                generation
             )) {
                 return false;
             }
@@ -1943,7 +1710,9 @@ static bool forward_rtsp_audio_pcmu_packet(
         packet,
         pcmu_payload,
         sizeof(pcmu_payload),
-        marker
+        marker,
+        owner,
+        generation
     );
 }
 
@@ -1953,7 +1722,8 @@ static void drain_ring_srtp_socket(
     c300x_srtp_t session,
     bool rtcp,
     bool audio,
-    uint32_t *video_ssrc
+    uint32_t *video_ssrc,
+    struct c300x_local_high *high
 ) {
     c300x_srtp_api_t *api = srtp_api();
     unsigned char packet[2048];
@@ -1971,12 +1741,7 @@ static void drain_ring_srtp_socket(
             : api->srtp_unprotect(session, packet, &packet_len) == 0;
         if (ok && !rtcp) {
             if (audio) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    true
-                );
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, 0, 0);
                 from_len = sizeof(from);
                 continue;
             }
@@ -1986,7 +1751,8 @@ static void drain_ring_srtp_socket(
                     | ((uint32_t)packet[10] << 8)
                     | (uint32_t)packet[11];
             }
-            forward_rtsp_video_packet(bridge, C300X_MEDIA_GOP_RING, packet, packet_len);
+            if (!c300x_local_high_hold_low(high))
+                forward_rtsp_video_packet(bridge, C300X_MEDIA_GOP_RING, packet, packet_len);
         }
         from_len = sizeof(from);
     }
@@ -1994,6 +1760,11 @@ static void drain_ring_srtp_socket(
 
 static bool ring_call_active_locked(const media_bridge_t *bridge) {
     return bridge->ring_call_active && !bridge->ring_call_stop;
+}
+
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high) {
+    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed, ring_high);
 }
 
 static bool request_ring_answer_if_active(media_bridge_t *bridge) {
@@ -2124,6 +1895,7 @@ static void ring_call_cleanup(media_bridge_t *bridge) {
     was_unanswered = was_active && !bridge->ring_answered;
     close_ring_media_fds_locked(bridge);
     bridge->ring_call_active = false;
+    c300x_ring_preview_publish(bridge, NULL, NULL);
     bridge->ring_media_active = false;
     bridge->ring_audio_active = false;
     bridge->ring_answered = false;
@@ -2146,7 +1918,7 @@ static void ring_call_cleanup(media_bridge_t *bridge) {
         shutdown_rtsp_clients_after_drain(bridge);
     }
     if (closed_owed) {
-        c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", "{}", 0);
+        c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0);
     }
 }
 
@@ -2169,6 +1941,11 @@ static void ring_media_loop(
     uint32_t video_ssrc = 0;
     char message[SIP_BUFFER_SIZE];
     bool remote_ended = false;
+    struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
+    bool local_high = c300x_local_high_ring_enabled(bridge->config);
+    pthread_mutex_lock(&bridge->mutex);
+    bridge->ring_high_choice = local_high ? 2 : 1;
+    pthread_mutex_unlock(&bridge->mutex);
 
     while (!remote_ended) {
         bool stop;
@@ -2216,7 +1993,7 @@ static void ring_media_loop(
             pthread_mutex_unlock(&bridge->mutex);
             c300x_audio_level_session_boundary();
             c300x_video_bridge_ring_media_started(bridge->video, 1);
-            c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", "{}", 0);
+            c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", C300X_VIDEO_EVENT_RING, 0);
             answered = true;
             last_inbound_activity = c300x_monotonic_ms();
         }
@@ -2262,22 +2039,32 @@ static void ring_media_loop(
             }
             if (audio_fd >= 0 && FD_ISSET(audio_fd, &readfds)) {
                 last_inbound_activity = c300x_monotonic_ms();
-                drain_ring_srtp_socket(bridge, audio_fd, srtp->audio_in, false, true, NULL);
+                drain_ring_srtp_socket(bridge, audio_fd, srtp->audio_in, false, true, NULL, NULL);
             }
             if (audio_rtcp_fd >= 0 && FD_ISSET(audio_rtcp_fd, &readfds)) {
                 last_inbound_activity = c300x_monotonic_ms();
-                drain_ring_srtp_socket(bridge, audio_rtcp_fd, srtp->audio_in, true, true, NULL);
+                drain_ring_srtp_socket(bridge, audio_rtcp_fd, srtp->audio_in, true, true, NULL, NULL);
             }
-            if (video_fd >= 0 && FD_ISSET(video_fd, &readfds)) {
+            if (!remote_ended && video_fd >= 0 && FD_ISSET(video_fd, &readfds)) {
                 last_inbound_activity = c300x_monotonic_ms();
-                drain_ring_srtp_socket(bridge, video_fd, srtp->video_in, false, false, &video_ssrc);
+                drain_ring_srtp_socket(bridge, video_fd, srtp->video_in, false, false, &video_ssrc,
+                                       local_high ? &high : NULL);
             }
             if (video_rtcp_fd >= 0 && FD_ISSET(video_rtcp_fd, &readfds)) {
                 last_inbound_activity = c300x_monotonic_ms();
-                drain_ring_srtp_socket(bridge, video_rtcp_fd, srtp->video_in, true, false, NULL);
+                drain_ring_srtp_socket(bridge, video_rtcp_fd, srtp->video_in, true, false, NULL, NULL);
             }
         }
 
+        for (int i = 0, n; i < 32 && !remote_ended && (n = c300x_local_high_read(&high)) > 0; ++i) {
+            pthread_mutex_lock(&bridge->mutex);
+            bool current = ring_call_active_locked(bridge) && !bridge->ring_stop;
+            if (current) ring_high_snapshot_feed_locked(bridge, high.packet, (size_t)n);
+            pthread_mutex_unlock(&bridge->mutex);
+            if (!current) break;
+            high.packet[1] = (high.packet[1] & 128) | 96;
+            forward_rtsp_video_packet(bridge, C300X_MEDIA_GOP_RING, high.packet, n);
+        }
         long long now = c300x_monotonic_ms();
         if (
             (!answered || rtsp_clients <= 0)
@@ -2336,6 +2123,8 @@ static void ring_media_loop(
             next_rtcp = now + 1000;
         }
     }
+    ring_high_snapshot_clear(bridge);
+    c300x_local_high_close(&high);
 }
 
 static void handle_ring_invite(
@@ -2406,6 +2195,10 @@ static void handle_ring_invite(
     bridge->ring_target_video_port = c300x_media_sip_parse_sdp_media_port(invite, "\r\nm=video ", 9078);
     bridge->picture_session++;
     bridge->ring_call_active = true;
+    bridge->ring_high_snapshot_revoked = bridge->ring_high_press > 1;
+    c300x_ring_preview_publish(bridge, NULL, NULL);
+    bridge->ring_preview_revoked = false;
+    revoke_scoped_locked(bridge);
     bridge->ring_media_active = false;
     bridge->ring_audio_active = false;
     bridge->ring_answered = false;
@@ -2678,9 +2471,10 @@ static void *sip_monitor_thread(void *arg) {
         }
         if (now >= next_device_media_renew) {
             pthread_mutex_lock(&bridge->mutex);
-            bool renew = bridge->media_active && !bridge->sip_stop;
+            bool renew = bridge->media_active && !bridge->sip_stop && !bridge->scoped_owner;
+            int quality = bridge->ondemand_quality;
             pthread_mutex_unlock(&bridge->mutex);
-            if (renew) (void)c300x_device_media_start(bridge->config);
+            if (renew) (void)c300x_device_media_start(bridge->config, quality);
             next_device_media_renew = now + ((long long)MEDIA_RENEW_SECONDS * 1000LL);
         }
         int n = read_message_poll(fd, message, sizeof(message), 1);
@@ -2700,11 +2494,22 @@ static void *sip_monitor_thread(void *arg) {
 
         char method[16] = {0};
         (void)sscanf(message, "%15s", method);
+        if (!strcmp(method, "INVITE") || !strcmp(method, "UPDATE")) {
+            /* There is no source-binding contract for a renegotiated dialog. */
+            pthread_mutex_lock(&bridge->mutex);
+            bool changed = bridge->scoped_owner != 0;
+            if (changed) revoke_scoped_locked(bridge);
+            pthread_mutex_unlock(&bridge->mutex);
+            if (changed) break;
+        }
         if (strcmp(method, "BYE") == 0) {
             c300x_media_sip_send_ok(fd, message);
             pthread_mutex_lock(&bridge->mutex);
-            bridge->relay_stop = true;
-            shutdown_all_rtsp_clients_locked(bridge);
+            if (bridge->scoped_owner) revoke_scoped_locked(bridge);
+            else {
+                bridge->relay_stop = true;
+                shutdown_all_rtsp_clients_locked(bridge);
+            }
             pthread_mutex_unlock(&bridge->mutex);
             break;
         }
@@ -2712,6 +2517,7 @@ static void *sip_monitor_thread(void *arg) {
 
     pthread_mutex_lock(&bridge->mutex);
     bridge->sip_monitor_started = false;
+    if (bridge->scoped_owner) revoke_scoped_locked(bridge);
     pthread_mutex_unlock(&bridge->mutex);
     return NULL;
 }
@@ -2746,13 +2552,6 @@ static void store_be16(unsigned char *out, uint16_t value) {
 
 static uint16_t load_be16(const unsigned char *in) {
     return (uint16_t)(((uint16_t)in[0] << 8) | in[1]);
-}
-
-static uint32_t load_be32(const unsigned char *in) {
-    return ((uint32_t)in[0] << 24)
-        | ((uint32_t)in[1] << 16)
-        | ((uint32_t)in[2] << 8)
-        | (uint32_t)in[3];
 }
 
 static void store_be32(unsigned char *out, uint32_t value) {
@@ -3285,13 +3084,14 @@ static bool handle_rtsp_backchannel_frame(
     return true;
 }
 
+
 static void drain_ondemand_media_socket(
     media_bridge_t *bridge,
     int fd,
     c300x_srtp_t session,
     bool rtcp,
     bool audio,
-    uint32_t *video_ssrc
+    uint32_t *video_ssrc, unsigned long owner, unsigned long generation, struct c300x_local_high *high
 ) {
     c300x_srtp_api_t *api = srtp_api();
     unsigned char packet[2048];
@@ -3309,16 +3109,13 @@ static void drain_ondemand_media_socket(
             : api->srtp_unprotect(session, packet, &packet_len) == 0;
         if (ok && !rtcp) {
             if (audio) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    true
-                );
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, owner, generation);
                 from_len = sizeof(from);
                 continue;
             }
             if (video_ssrc != NULL && packet_len >= 12 && (packet[0] & 0xc0) == 0x80) {
+                if ((packet[1] & 127) != 98 || !c300x_local_high_hold_low(high))
+                    scoped_video_packet(bridge, owner, generation, packet, packet_len, false);
                 *video_ssrc = ((uint32_t)packet[8] << 24)
                     | ((uint32_t)packet[9] << 16)
                     | ((uint32_t)packet[10] << 8)
@@ -3340,10 +3137,13 @@ static void *ondemand_media_thread(void *arg) {
     long long next_media_keepalive = 0;
     long long next_audio_rtp = 0;
     long long next_rtcp = 0;
+    struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
 
     memset(&srtp, 0, sizeof(srtp));
     pthread_mutex_lock(&bridge->mutex);
     memcpy(audio_key, bridge->ondemand_audio_srtp_key, sizeof(audio_key));
+    unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;
+    bool local_high = scoped_unit_high_locked(bridge, owner);
     memcpy(video_key, bridge->ondemand_video_srtp_key, sizeof(video_key));
     memcpy(audio_in_key, bridge->ondemand_audio_srtp_in_key, sizeof(audio_in_key));
     memcpy(video_in_key, bridge->ondemand_video_srtp_in_key, sizeof(video_in_key));
@@ -3385,7 +3185,8 @@ static void *ondemand_media_thread(void *arg) {
 
     pthread_mutex_lock(&bridge->mutex);
     bridge->ondemand_last_talkback_ms = 0;
-    bridge->ondemand_srtp_state = &srtp;
+    /* A camera's or a revoked view's dialog never consumes the ring's microphone queue. */
+    if (scoped_talk_locked(bridge, owner, generation)) bridge->ondemand_srtp_state = &srtp;
     pthread_mutex_unlock(&bridge->mutex);
 
     while (true) {
@@ -3398,7 +3199,8 @@ static void *ondemand_media_thread(void *arg) {
         int target_video_port;
 
         pthread_mutex_lock(&bridge->mutex);
-        stop = bridge->ondemand_media_stop || bridge->sip_stop;
+        stop = bridge->ondemand_media_stop || bridge->sip_stop
+            || (owner && (bridge->relay_stop || bridge->media_generation != generation));
         audio_rtp_fd = bridge->ondemand_audio_rtp_fd;
         audio_rtcp_fd = bridge->ondemand_audio_rtcp_fd;
         video_rtp_fd = bridge->ondemand_video_rtp_fd;
@@ -3439,18 +3241,21 @@ static void *ondemand_media_thread(void *arg) {
         struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
         if (select(max_fd + 1, &readfds, NULL, NULL, &timeout) > 0) {
             if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation,
+                                            NULL);
             }
             if (audio_rtcp_fd >= 0 && FD_ISSET(audio_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL);
             }
             if (video_rtp_fd >= 0 && FD_ISSET(video_rtp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc);
+                drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,
+                                            owner, generation, local_high ? &high : NULL);
             }
             if (video_rtcp_fd >= 0 && FD_ISSET(video_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL);
+                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL, 0, 0, NULL);
             }
         }
+        scoped_high_packets(bridge, owner, generation, &high);
 
         long long now = c300x_monotonic_ms();
         if (next_media_keepalive == 0 || now >= next_media_keepalive) {
@@ -3462,7 +3267,7 @@ static void *ondemand_media_thread(void *arg) {
         }
         if (next_audio_rtp == 0 || now >= next_audio_rtp) {
             pthread_mutex_lock(&bridge->mutex);
-            if (bridge->ondemand_srtp_state == &srtp) {
+            if (bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)) {
                 if (!send_queued_talkback_payload_locked(
                     bridge,
                     audio_rtp_fd,
@@ -3496,6 +3301,7 @@ static void *ondemand_media_thread(void *arg) {
         }
     }
 
+    c300x_local_high_close(&high);
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->ondemand_srtp_state == &srtp) {
         bridge->ondemand_srtp_state = NULL;
@@ -3524,7 +3330,9 @@ static void *ondemand_media_thread(void *arg) {
     return NULL;
 }
 
-static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
+static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
+    const bool scoped = bridge->scoped_owner != 0; /* Session lifecycle is held by caller. */
+    int video_port = MEDIA_VIDEO_RTP_PORT;
     char domain[128];
     char domain_hint[128] = "";
     char from_user[128];
@@ -3589,8 +3397,12 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
 
     ondemand_audio_rtp_fd = bind_udp_loopback_port(MEDIA_AUDIO_RTP_PORT);
     ondemand_audio_rtcp_fd = bind_udp_loopback_port(MEDIA_AUDIO_RTCP_PORT);
-    ondemand_video_rtp_fd = bind_udp_loopback_port(MEDIA_VIDEO_RTP_PORT);
-    ondemand_video_rtcp_fd = bind_udp_loopback_port(MEDIA_VIDEO_RTCP_PORT);
+    if (scoped) {
+        video_port = c300x_scoped_ports(&ondemand_video_rtp_fd, &ondemand_video_rtcp_fd);
+    } else {
+        ondemand_video_rtp_fd = bind_udp_loopback_port(MEDIA_VIDEO_RTP_PORT);
+        ondemand_video_rtcp_fd = bind_udp_loopback_port(MEDIA_VIDEO_RTCP_PORT);
+    }
     if (ondemand_audio_rtp_fd < 0 || ondemand_audio_rtcp_fd < 0 || ondemand_video_rtp_fd < 0 || ondemand_video_rtcp_fd < 0) {
         if (ondemand_audio_rtp_fd >= 0) {
             close(ondemand_audio_rtp_fd);
@@ -3624,12 +3436,12 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
     if (
         !generate_sdes_key(audio_key_raw, sizeof(audio_key_raw), audio_key, sizeof(audio_key))
         || !generate_sdes_key(video_key_raw, sizeof(video_key_raw), video_key, sizeof(video_key))
-        || !generate_random_sdes_key(28, audio_crypto_aead128, sizeof(audio_crypto_aead128))
-        || !generate_random_sdes_key(44, audio_crypto_aead256, sizeof(audio_crypto_aead256))
-        || !generate_random_sdes_key(46, audio_crypto_aes256, sizeof(audio_crypto_aes256))
-        || !generate_random_sdes_key(28, video_crypto_aead128, sizeof(video_crypto_aead128))
-        || !generate_random_sdes_key(44, video_crypto_aead256, sizeof(video_crypto_aead256))
-        || !generate_random_sdes_key(46, video_crypto_aes256, sizeof(video_crypto_aes256))
+        || (!scoped && (!generate_random_sdes_key(28, audio_crypto_aead128, sizeof(audio_crypto_aead128))
+            || !generate_random_sdes_key(44, audio_crypto_aead256, sizeof(audio_crypto_aead256))
+            || !generate_random_sdes_key(46, audio_crypto_aes256, sizeof(audio_crypto_aes256))
+            || !generate_random_sdes_key(28, video_crypto_aead128, sizeof(video_crypto_aead128))
+            || !generate_random_sdes_key(44, video_crypto_aead256, sizeof(video_crypto_aead256))
+            || !generate_random_sdes_key(46, video_crypto_aes256, sizeof(video_crypto_aes256))))
     ) {
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3672,7 +3484,8 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
         transport,
         instance_uuid
     );
-    if (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0) {
+    if (scoped ? !scoped_register(bridge, generation, fd, request, response, sizeof(response))
+               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0)) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "register_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3724,45 +3537,56 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
         "b=AS:380\r\n"
         "t=0 0\r\n"
         "a=rtcp-xr:rcvr-rtt=all:10000 stat-summary=loss,dup,jitt,TTL voip-metrics\r\n"
-        "a=DEVADDR:%d\r\n"
+        "a=DEVADDR:%s\r\n"
+        "%s"
         "a=nortpproxy:yes\r\n"
         "m=audio %d RTP/SAVP %s\r\n"
-        "%s"
-        "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
-        "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
-        "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
-        "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n"
-        "a=rtcp-fb:* trr-int 1000\r\n"
-        "a=rtcp-fb:* ccm tmmbr\r\n"
-        "m=video %d RTP/SAVP 96 97 98 99\r\n"
-        "a=rtpmap:96 AV1/90000\r\n"
-        "a=rtpmap:97 VP8/90000\r\n"
-        "a=rtpmap:98 H264/90000\r\n"
-        "a=fmtp:98 profile-level-id=42801F\r\n"
-        "a=rtpmap:99 H265/90000\r\n"
-        "a=recvonly\r\n",
+        "%s",
         from_user,
         local_ip,
         local_ip,
-        doorbell_devaddr(bridge->config),
+        devaddr,
+        tvcc ? "a=TVCC:1\r\n" : "",
         MEDIA_AUDIO_RTP_PORT,
         audio_formats,
-        audio_codec_attributes,
-        audio_crypto_aead128,
-        audio_key,
-        audio_crypto_aead256,
-        audio_crypto_aes256,
-        MEDIA_VIDEO_RTP_PORT
+        audio_codec_attributes
     );
     size_t sdp_used = strlen(sdp);
-    (void)c300x_appendf(
-        sdp,
-        sizeof(sdp),
-        &sdp_used,
-        "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
-        "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
-        "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
-        "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n"
+    if (scoped) {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, C300X_SCOPED_SDES "%s\r\n", audio_key);
+    } else {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+            "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
+            "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
+            "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
+            "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n",
+            audio_crypto_aead128, audio_key, audio_crypto_aead256, audio_crypto_aes256);
+    }
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+        "a=rtcp-fb:* trr-int 1000\r\n"
+        "a=rtcp-fb:* ccm tmmbr\r\n");
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+        scoped ? "m=video %d RTP/SAVP 98\r\n"
+                 "a=rtpmap:98 H264/90000\r\n"
+                 "a=fmtp:98 profile-level-id=42801F;packetization-mode=1\r\n"
+               : "m=video %d RTP/SAVP 96 97 98 99\r\n"
+                 "a=rtpmap:96 AV1/90000\r\n"
+                 "a=rtpmap:97 VP8/90000\r\n"
+                 "a=rtpmap:98 H264/90000\r\n"
+                 "a=fmtp:98 profile-level-id=42801F\r\n"
+                 "a=rtpmap:99 H265/90000\r\n", video_port);
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, "a=recvonly\r\n");
+    if (scoped) {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used, C300X_SCOPED_SDES "%s\r\n", video_key);
+    } else {
+        (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
+            "a=crypto:1 AEAD_AES_128_GCM inline:%s\r\n"
+            "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
+            "a=crypto:3 AEAD_AES_256_GCM inline:%s\r\n"
+            "a=crypto:4 AES_256_CM_HMAC_SHA1_80 inline:%s\r\n",
+            video_crypto_aead128, video_key, video_crypto_aead256, video_crypto_aes256);
+    }
+    (void)c300x_appendf(sdp, sizeof(sdp), &sdp_used,
         "a=rtcp-fb:* trr-int 1000\r\n"
         "a=rtcp-fb:* ccm tmmbr\r\n"
         "a=rtcp-fb:97 nack pli\r\n"
@@ -3772,12 +3596,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
         "a=rtcp-fb:98 nack pli\r\n"
         "a=rtcp-fb:98 ccm fir\r\n"
         "a=rtcp-fb:99 nack pli\r\n"
-        "a=rtcp-fb:99 ccm fir\r\n",
-        video_crypto_aead128,
-        video_key,
-        video_crypto_aead256,
-        video_crypto_aes256
-    );
+        "a=rtcp-fb:99 ccm fir\r\n");
 
     snprintf(
         request,
@@ -3809,7 +3628,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
         strlen(sdp),
         sdp
     );
-    if (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0) {
+    if (scoped ? !scoped_invite(bridge, generation, fd, request) : c300x_media_sip_send_all(fd, request, strlen(request)) <= 0) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "invite_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3828,45 +3647,30 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
         }
         status = c300x_media_sip_status_code(response);
         if (status >= 200) {
+            if (scoped && !c300x_scoped_invite_reply(response, call_id)) {
+                status = 0;
+                continue;
+            }
             break;
         }
     }
     if (status < 200 || status >= 300) {
-        if (status > 0) {
+        if (status > 0 && (!scoped || status >= 300)) {
             snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail),
                      "answer_%d", status);
         } else {
             snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail),
                      "answer_timeout");
         }
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
+        goto discard_setup;
     }
     target_audio_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=audio ", target_audio_port);
     target_video_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=video ", target_video_port);
-    if (
-        !c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
-        || !c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw))
-    ) {
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
-    }
+    bool usable_sdp = (!scoped || c300x_scoped_answer(response))
+        && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
+        && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw));
+    if (!scoped && !usable_sdp) goto discard_setup;
+    if (!usable_sdp) strcpy(bridge->ondemand_sip_fail, "sdp_unusable");
 
     char to_header[512];
     char contact_header[512];
@@ -3884,20 +3688,11 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
     c300x_media_sip_send_ack(fd, from_aor, to_aor, local_ip, local_port, transport, to_header, from_tag, call_id, contact_uri, 21);
 
     pthread_mutex_lock(&bridge->mutex);
-    if (bridge->media_generation != generation) {
+    if (bridge->media_generation != generation || !usable_sdp) {
         pthread_mutex_unlock(&bridge->mutex);
-        secure_zero(audio_key_raw, sizeof(audio_key_raw));
-        secure_zero(video_key_raw, sizeof(video_key_raw));
-        secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
-        secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
         c300x_media_sip_send_bye(fd, from_aor, to_aor, local_ip, local_port, transport,
                      to_header, from_tag, call_id, contact_uri);
-        close(fd);
-        close(ondemand_audio_rtp_fd);
-        close(ondemand_audio_rtcp_fd);
-        close(ondemand_video_rtp_fd);
-        close(ondemand_video_rtcp_fd);
-        return false;
+        goto discard_setup;
     }
     bridge->sip_fd = fd;
     bridge->sip_stop = false;
@@ -3937,6 +3732,18 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation) {
     secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
     secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
     return monitor_started && ondemand_media_started;
+
+discard_setup:
+    secure_zero(audio_key_raw, sizeof(audio_key_raw));
+    secure_zero(video_key_raw, sizeof(video_key_raw));
+    secure_zero(answer_audio_key_raw, sizeof(answer_audio_key_raw));
+    secure_zero(answer_video_key_raw, sizeof(answer_video_key_raw));
+    close(fd);
+    close(ondemand_audio_rtp_fd);
+    close(ondemand_audio_rtcp_fd);
+    close(ondemand_video_rtp_fd);
+    close(ondemand_video_rtcp_fd);
+    return false;
 }
 
 static void close_home_call_fds_locked(media_bridge_t *bridge) {
@@ -4009,12 +3816,7 @@ static void drain_home_call_srtp_socket(
             }
             pthread_mutex_unlock(&bridge->mutex);
             if (!rtcp) {
-                (void)forward_rtsp_audio_pcmu_packet(
-                    bridge,
-                    packet,
-                    packet_len,
-                    false
-                );
+                (void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, false, 0, 0);
             }
         }
         from_len = sizeof(from);
@@ -4621,11 +4423,12 @@ cleanup:
     return NULL;
 }
 
-static void drain_relay_video_packets(media_bridge_t *bridge, int rtp_fd) {
+static bool drain_relay_video_packets(media_bridge_t *bridge, int rtp_fd) {
     unsigned char packet[2048];
+    bool received = false;
 
     if (bridge == NULL || rtp_fd < 0) {
-        return;
+        return false;
     }
 
     for (size_t drained = 0; drained < MEDIA_VIDEO_RELAY_DRAIN_BURST; drained++) {
@@ -4634,10 +4437,12 @@ static void drain_relay_video_packets(media_bridge_t *bridge, int rtp_fd) {
             continue;
         }
         if (n <= 0) {
-            return;
+            break;
         }
+        received = true;
         forward_rtsp_video_packet(bridge, C300X_MEDIA_GOP_ONDEMAND, packet, (int)n);
     }
+    return received;
 }
 
 static void drain_relay_audio_packet(media_bridge_t *bridge, int audio_rtp_fd) {
@@ -4652,16 +4457,12 @@ static void drain_relay_audio_packet(media_bridge_t *bridge, int audio_rtp_fd) {
     if (n <= 0) {
         return;
     }
-    (void)forward_rtsp_audio_pcmu_packet(
-        bridge,
-        packet,
-        (int)n,
-        true
-    );
+    (void)forward_rtsp_audio_pcmu_packet(bridge, packet, (int)n, true, 0, 0);
 }
 
 static void *rtp_relay_thread(void *arg) {
     media_bridge_t *bridge = arg;
+    bool video_seen = false;
 
     while (true) {
         pthread_mutex_lock(&bridge->mutex);
@@ -4690,12 +4491,16 @@ static void *rtp_relay_thread(void *arg) {
             continue;
         }
 
-        if (FD_ISSET(rtp_fd, &readfds)) {
-            drain_relay_video_packets(bridge, rtp_fd);
-        }
+        bool video = FD_ISSET(rtp_fd, &readfds) && drain_relay_video_packets(bridge, rtp_fd);
         if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
             drain_relay_audio_packet(bridge, audio_rtp_fd);
-            drain_relay_video_packets(bridge, rtp_fd);
+            video = drain_relay_video_packets(bridge, rtp_fd) || video;
+        }
+        if (video && !video_seen) {
+            video_seen = true;
+            pthread_mutex_lock(&bridge->mutex);
+            bridge->ondemand_video_seen = true;
+            pthread_mutex_unlock(&bridge->mutex);
         }
     }
 
@@ -4772,8 +4577,8 @@ static bool udp_talkback_peer_allowed_locked(media_bridge_t *bridge, const struc
             struct sockaddr_storage peer;
             socklen_t size = sizeof(peer);
             unsigned char pending;
-            if (!slot->active || !slot->played || slot->parked || slot->fd < 0
-                || getpeername(slot->fd, (struct sockaddr *)&peer, &size) != 0) {
+            if (!slot->active || slot->source_bound || slot->unit_view || slot->view_guest || !slot->played
+                || slot->parked || slot->fd < 0 || getpeername(slot->fd, (struct sockaddr *)&peer, &size) != 0) {
                 continue;
             }
             /* A disconnected/shutdown socket can retain its peer address
@@ -4944,6 +4749,28 @@ static bool media_start_cancelled(media_bridge_t *bridge, unsigned long generati
     return cancelled;
 }
 
+typedef struct {
+    media_bridge_t *bridge;
+    unsigned long generation;
+} ondemand_video_wait_t;
+
+/* The takeover's condition: the station's stream reached the agent's video
+ * port. Polled on the monotonic clock like the other bridge waits. */
+static int wait_for_ondemand_video(void *context, int timeout_ms) {
+    const ondemand_video_wait_t *start = context;
+    long long deadline = c300x_monotonic_ms() + timeout_ms;
+    for (;;) {
+        pthread_mutex_lock(&start->bridge->mutex);
+        bool seen = start->bridge->ondemand_video_seen;
+        bool cancelled = start->bridge->media_generation != start->generation || start->bridge->relay_stop;
+        pthread_mutex_unlock(&start->bridge->mutex);
+        if (seen) return 1;
+        if (cancelled) return -1;
+        if (c300x_monotonic_ms() >= deadline) return 0;
+        usleep(5000);
+    }
+}
+
 static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_lock(&media_lifecycle_mutex);
     /* No SIP while the station is known busy: it answers 486 to each try. */
@@ -4961,9 +4788,10 @@ static bool start_media_session(media_bridge_t *bridge) {
         return false;
     }
     if (bridge->media_active || bridge->media_starting) {
+        bool generic = !bridge->scoped_owner;
         pthread_mutex_unlock(&bridge->mutex);
         pthread_mutex_unlock(&media_lifecycle_mutex);
-        return true;
+        return generic;
     }
     unsigned long generation = bridge->media_generation;
     reset_backchannel_talkback_locked(bridge);
@@ -4977,58 +4805,67 @@ static bool start_media_session(media_bridge_t *bridge) {
         pthread_mutex_unlock(&media_lifecycle_mutex);
         return false;
     }
+    /* A connection that sees the view starting already knows its unit. */
+    char target[C300X_MEDIA_TARGET_LEN], devaddr[C300X_MEDIA_DEVADDR_LEN];
+    const char *why = NULL;
+    c300x_station_view_unit(bridge->config, devaddr, sizeof(devaddr));
+    c300x_media_unit_begin(devaddr, target, sizeof(target));
+    int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
+    if (tvcc >= 0) view_dialed_locked(bridge, devaddr, tvcc);
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 
-    if (!send_sip_setup(bridge, generation)) {
-        char sip_error[64];
-        snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s",
-                 bridge->ondemand_sip_fail);
-        c300x_video_bridge_set_error(bridge->video, sip_error);
-        if (strcmp(bridge->ondemand_sip_fail, "answer_486") == 0) {
-            c300x_video_bridge_station_busy(bridge->video);
-        }
+    if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
+        c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);
         goto failed;
     }
     if (media_start_cancelled(bridge, generation)) goto failed;
     if (!start_talkback_proxy(bridge)) {
-        c300x_video_bridge_set_error(bridge->video, "talkback_start_failed");
+        why = "talkback_start_failed";
         goto failed;
     }
     if (media_start_cancelled(bridge, generation)) goto failed;
-    /* The station streams from the first media command on, through the
-     * takeover's waits: read it from then on, so the cache holds the newest
-     * IDR when the client plays and nothing piles up in the socket. */
+    /* The station streams from the first media command on: read it from then
+     * on, so the cache holds the whole first IDR, the takeover sees the stream
+     * arrive and nothing piles up in the socket. */
+    int quality = c300x_local_high_camera_quality(bridge->config);
     pthread_mutex_lock(&bridge->mutex);
+    bridge->ondemand_video_seen = false;
+    bridge->ondemand_quality = quality;
     bridge->relay_started = pthread_create(&bridge->relay_thread, NULL, rtp_relay_thread, bridge) == 0;
     bool started = bridge->relay_started;
     pthread_mutex_unlock(&bridge->mutex);
     if (!started) {
-        c300x_video_bridge_set_error(bridge->video, "rtp_relay_start_failed");
+        why = "rtp_relay_start_failed";
         goto failed;
     }
-    if (!c300x_device_media_takeover(bridge->config)) {
-        c300x_video_bridge_set_error(bridge->video, "media_takeover_failed");
+    ondemand_video_wait_t video_wait = {bridge, generation};
+    if (!c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)) {
+        if (!media_start_cancelled(bridge, generation)) why = "media_takeover_failed";
         goto failed;
     }
 
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->media_generation != generation) {
         pthread_mutex_unlock(&bridge->mutex);
-        c300x_device_media_stop(bridge->config);
+        c300x_device_media_stop(bridge->config, quality);
         goto failed;
     }
     bridge->media_active = true;
+    snprintf(bridge->source_id, sizeof(bridge->source_id), "%s", strchr(target, '_') ? target : "");
     bridge->media_starting = false;
     bridge->picture_session++;
     pthread_mutex_unlock(&bridge->mutex);
 
     c300x_audio_level_session_boundary();
     c300x_video_bridge_media_started(bridge->video, true);
-    c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", "{}", 0);
+    c300x_view_start_ok(C300X_VIEW_START_STATION, strchr(target, '_') ? "" : devaddr);
+    c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", C300X_VIDEO_EVENT_VIEW, 0);
+    view_announce(bridge, true);
     pthread_mutex_unlock(&media_lifecycle_mutex);
     return true;
 failed:
+    if (why) c300x_view_start_failed(bridge->video, why, target);
     stop_media_session_locked(false, false);
     c300x_video_bridge_media_stopped(bridge->video);
     pthread_mutex_unlock(&media_lifecycle_mutex);
@@ -5039,6 +4876,7 @@ static void stop_media_session(bool close_client, bool explicit_stop) {
     /* Invalidate in-flight setup before waiting for its owned resources. */
     pthread_mutex_lock(&g_bridge.mutex);
     g_bridge.media_generation++;
+    revoke_scoped_locked(&g_bridge);
     c300x_media_session_guard_note_stop(&g_bridge.ondemand_guard, explicit_stop);
     pthread_mutex_unlock(&g_bridge.mutex);
     pthread_mutex_lock(&media_lifecycle_mutex);
@@ -5067,6 +4905,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     pthread_t ondemand_media_thread_id;
     pthread_t talkback_thread;
 
+    c300x_media_unit_end();
     from_aor[0] = '\0';
     to_aor[0] = '\0';
     local_ip[0] = '\0';
@@ -5115,24 +4954,30 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
         }
         return;
     }
-    g_bridge.stop_in_progress = true;
+    /* Scoped rollback owns only the on-demand dialog. An incoming ring
+     * starts the shared talkback proxy without taking the lifecycle lock. */
+    bool scoped_only = !close_client && g_bridge.scoped_owner != 0;
+    g_bridge.stop_in_progress = !scoped_only;
     g_bridge.relay_stop = true;
     g_bridge.sip_stop = true;
     g_bridge.ondemand_media_stop = true;
-    g_bridge.talkback_stop = true;
     /* A start that fails or is cancelled during the takeover stops the
      * device media itself, or never had it. */
-    send_media_stop = g_bridge.media_active || (g_bridge.relay_started && !g_bridge.media_starting);
+    send_media_stop = !g_bridge.scoped_owner && (g_bridge.media_active || (g_bridge.relay_started && !g_bridge.media_starting));
+    int media_quality = g_bridge.ondemand_quality;
     relay_started = g_bridge.relay_started;
     sip_monitor_started = g_bridge.sip_monitor_joinable;
     ondemand_media_started = g_bridge.ondemand_media_joinable;
-    talkback_started = g_bridge.talkback_started;
-    g_bridge.talkback_joining = talkback_started;
+    if (!scoped_only) {
+        g_bridge.talkback_stop = true;
+        talkback_started = g_bridge.talkback_started;
+        g_bridge.talkback_joining = talkback_started;
+        g_bridge.talkback_started = false;
+    }
     sip_thread = g_bridge.sip_thread;
     ondemand_media_thread_id = g_bridge.ondemand_media_thread;
     talkback_thread = g_bridge.talkback_thread;
     g_bridge.relay_started = false;
-    g_bridge.talkback_started = false;
     sip_fd = g_bridge.sip_fd;
     snprintf(from_aor, sizeof(from_aor), "%s", g_bridge.from_aor);
     snprintf(to_aor, sizeof(to_aor), "%s", g_bridge.to_aor);
@@ -5163,7 +5008,6 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
 
     if (relay_started) {
         pthread_join(g_bridge.relay_thread, NULL);
-        c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
         c300x_audio_level_session_boundary();
     }
     if (talkback_started) {
@@ -5175,20 +5019,23 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     if (ondemand_media_started && !pthread_equal(ondemand_media_thread_id, pthread_self())) {
         pthread_join(ondemand_media_thread_id, NULL);
     }
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND); /* Also a fixed view's, for station clients that joined it. */
 
     if (sip_fd >= 0) {
         close(sip_fd);
     }
     if (send_media_stop) {
-        c300x_device_media_stop(g_bridge.config);
+        c300x_device_media_stop(g_bridge.config, media_quality);
     }
 
     pthread_mutex_lock(&g_bridge.mutex);
     g_bridge.media_active = false;
+    g_bridge.scoped_owner = 0;
+    g_bridge.view.dial[0] = '\0';
     g_bridge.media_starting = false;
     g_bridge.sip_stop = false;
     g_bridge.ondemand_media_stop = false;
-    g_bridge.talkback_stop = false;
+    if (!scoped_only) g_bridge.talkback_stop = false;
     g_bridge.sip_monitor_started = false;
     g_bridge.ondemand_media_started = false;
     if (sip_monitor_started && !pthread_equal(sip_thread, pthread_self())) g_bridge.sip_monitor_joinable = false;
@@ -5231,45 +5078,61 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     g_bridge.ondemand_target_video_port = 0;
     g_bridge.ondemand_last_talkback_ms = 0;
     g_bridge.ondemand_srtp_state = NULL;
-    reset_backchannel_talkback_locked(&g_bridge);
+    if (!scoped_only) reset_backchannel_talkback_locked(&g_bridge);
     secure_zero(g_bridge.ondemand_audio_srtp_key, sizeof(g_bridge.ondemand_audio_srtp_key));
     secure_zero(g_bridge.ondemand_video_srtp_key, sizeof(g_bridge.ondemand_video_srtp_key));
     secure_zero(g_bridge.ondemand_audio_srtp_in_key, sizeof(g_bridge.ondemand_audio_srtp_in_key));
     secure_zero(g_bridge.ondemand_video_srtp_in_key, sizeof(g_bridge.ondemand_video_srtp_in_key));
     g_bridge.stop_in_progress = false;
     pthread_mutex_unlock(&g_bridge.mutex);
+    view_announce(&g_bridge, false);
+}
+
+/* Stops the ring leg when one is up; false when there was none. */
+static bool stop_ring_session(struct c300x_video *video) {
+    bool ring_dispatch_closed;
+
+    pthread_mutex_lock(&g_bridge.mutex);
+    ring_dispatch_closed = (
+        g_bridge.video == video
+        && !home_call_active_locked(&g_bridge)
+        && !g_bridge.ring_call_stop
+        && (g_bridge.ring_call_active || g_bridge.ring_media_active)
+    );
+    pthread_mutex_unlock(&g_bridge.mutex);
+    if (!stop_ring_call_if_active(true, true)) {
+        return false;
+    }
+    c300x_video_bridge_media_stopped(g_bridge.video);
+    if (ring_dispatch_closed && c300x_video_consume_media_closed_event(video)) {
+        c300x_video_dispatch_event(video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0);
+    }
+    return true;
+}
+
+int c300x_media_session_keeps(const char *target) {
+    pthread_mutex_lock(&g_bridge.mutex);
+    int keeps = session_keeps_locked(&g_bridge, target);
+    pthread_mutex_unlock(&g_bridge.mutex);
+    return keeps;
 }
 
 void c300x_media_session_stop(struct c300x_video *video) {
     bool dispatch_closed;
     bool owned;
-    bool ring_dispatch_closed;
 
     pthread_mutex_lock(&g_bridge.mutex);
     owned = g_bridge.video == video;
-    ring_dispatch_closed = (
-        owned
-        && !home_call_active_locked(&g_bridge)
-        && !g_bridge.ring_call_stop
-        && (g_bridge.ring_call_active || g_bridge.ring_media_active)
-    );
     dispatch_closed = owned && doorbell_media_session_active_locked(&g_bridge);
     pthread_mutex_unlock(&g_bridge.mutex);
 
-    if (stop_ring_call_if_active(true, true)) {
-        c300x_video_bridge_media_stopped(g_bridge.video);
-        if (
-            ring_dispatch_closed
-            && c300x_video_consume_media_closed_event(video)
-        ) {
-            c300x_video_dispatch_event(video, "doorbell.media.closed", "{}", 0);
-        }
+    if (stop_ring_session(video)) {
         return;
     }
     stop_media_session(true, true);
     c300x_video_bridge_media_stopped(g_bridge.video);
     if (dispatch_closed && c300x_video_consume_media_closed_event(video)) {
-        c300x_video_dispatch_event(video, "doorbell.media.closed", "{}", 0);
+        c300x_video_dispatch_event(video, "doorbell.media.closed", C300X_VIDEO_EVENT_VIEW, 0);
     }
 }
 
@@ -5373,10 +5236,10 @@ void c300x_media_ring_call_hangup(struct c300x_video *video) {
     pthread_mutex_lock(&g_bridge.mutex);
     owned = g_bridge.video == video;
     pthread_mutex_unlock(&g_bridge.mutex);
-    if (!owned) {
-        return;
+    /* A ring call's hang-up ends its ring leg, never the on-demand view. */
+    if (owned) {
+        (void)stop_ring_session(video);
     }
-    c300x_media_session_stop(video);
 }
 
 bool c300x_media_talkback_running(const struct c300x_video *video) {
@@ -5403,7 +5266,14 @@ void c300x_media_bridge_status(const struct c300x_video *video, struct c300x_vid
     pthread_mutex_lock(&g_bridge.mutex);
     if (g_bridge.video == video) {
         status->bridge_running = g_bridge.running ? 1 : 0;
+        status->unit_view_clients = view_unit_clients_locked(&g_bridge);
+        status->view_running = view_status_locked(&g_bridge, &status->view, &status->view_fixed);
+        status->view_station_joins = view_station_joins_locked(&g_bridge);
         status->picture_session = g_bridge.picture_session;
+        if (g_bridge.media_active && !g_bridge.stop_in_progress && !g_bridge.ring_call_active
+            && !g_bridge.ring_media_active && !g_bridge.home_call_active && !g_bridge.home_call_started) {
+            snprintf(status->source_id, sizeof(status->source_id), "%s", g_bridge.source_id);
+        }
         status->device_codec_known = g_bridge.running ? 1 : 0;
         status->device_codec_pcmu = g_bridge.device_codec_pcmu ? 1 : 0;
         status->bridge_media_active = (
@@ -5495,6 +5365,8 @@ static void mark_rtsp_connection_authenticated(media_bridge_t *bridge, int fd) {
     pthread_mutex_unlock(&bridge->mutex);
 }
 
+#include "media_scoped_play.h"
+
 static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
     (void)peer;
     struct c300x_rtsp_writer *writer = c300x_rtsp_writer_create();
@@ -5515,6 +5387,9 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
     int evicted_clients = 0;
     bool authenticated = false;
     bool ever_authenticated = false;
+    bool ring_preview = false;
+    struct c300x_scoped_view scoped = {0};
+    int joined = 0; /* C300X_VIEW_JOIN_*: this connection joined a view it did not start. */
     int auth_rejections = 0;
     long long unauth_deadline = c300x_monotonic_ms() + (long long)RTSP_UNAUTH_LIFETIME_SECONDS * 1000LL;
 
@@ -5588,18 +5463,59 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             mark_rtsp_connection_authenticated(&g_bridge, fd);
         }
         ever_authenticated = true;
-        if (slot_index < 0 && !teardown_seen) {
+        const char *bound = joined ? NULL : c300x_scoped_path(uri);
+        const char *ring_path = c300x_ring_preview_path(uri);
+        if (ring_path || ring_preview) {
             pthread_mutex_lock(&g_bridge.mutex);
-            bool accepted = g_bridge.running && register_rtsp_client_locked(
+            bool matches = c300x_ring_preview_request_locked(&g_bridge, ring_path, method, writer,
+                                                            ring_preview, slot_index < 0 && !teardown_seen);
+            pthread_mutex_unlock(&g_bridge.mutex);
+            if (!matches) { send_rtsp_response(writer, fd, 404, cseq, NULL, NULL); break; }
+        }
+        bool scoped_play_request = (bound || scoped.owner) && !strcmp(method, "PLAY");
+        if (scoped_play_request) rtsp_note_request(&g_bridge, method);
+        if (bound && (teardown_seen || (slot_index >= 0 && !scoped.owner))) {
+            if (scoped_play_request) rtsp_note_play_failure(&g_bridge, "scoped_invalid_play");
+            send_rtsp_response(writer, fd, 404, cseq, NULL, NULL);
+            break;
+        }
+        if (slot_index < 0 && !teardown_seen) {
+            struct c300x_media_view view;
+            bool keyed = !ring_path && !ring_preview && c300x_view_for_path(g_bridge.config, bound, uri, &view);
+            pthread_mutex_lock(&g_bridge.mutex);
+            bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);
+            int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;
+            bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view)
+                && (!bound || view_fixed_room_locked(&g_bridge, &evicted_clients)))) && register_rtsp_client_locked(
                 &g_bridge,
                 fd,
                 writer,
                 &slot_index,
                 &evicted_clients
             );
+            if (accepted && join > 0) {
+                joined = join;
+                view_joined_locked(&g_bridge, slot_index, join, bound != NULL);
+                bound = NULL;
+            } else if (accepted && bound) {
+                rtsp_client_slot_t *s = &g_bridge.rtsp_clients[slot_index];
+                s->source_bound = true;
+                scoped.owner = s->video_id;
+                scoped.generation = g_bridge.media_generation;
+            }
+            if (accepted && ring_path) {
+                ring_preview = true;
+                g_bridge.rtsp_clients[slot_index].ring_preview = true;
+                if (!c300x_ring_preview_matches(&g_bridge, ring_path, method))
+                    shutdown(fd, SHUT_RDWR);
+            }
+            char refusal[64];
+            snprintf(refusal, sizeof(refusal), "X-C300X-Refusal: %s\r\n", view_refusal_locked(&g_bridge, join));
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!accepted) {
-                send_rtsp_response(writer, fd, 453, cseq, NULL, NULL);
+                if (join < 0) rtsp_note_reject_reason(&g_bridge, "view_other_unit");
+                else if (scoped_play_request) rtsp_note_play_failure(&g_bridge, "scoped_busy");
+                send_rtsp_response(writer, fd, 453, cseq, refusal, NULL);
                 break;
             }
             // Count the new client before releasing evicted parked clients.
@@ -5610,13 +5526,20 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             }
         }
         c300x_media_sip_header_value(request, "Transport:", transport, sizeof(transport));
+        if (scoped.owner) {
+            if (!scoped_play_request) rtsp_note_request(&g_bridge, method);
+            if (!c300x_scoped_request(&scoped, &g_bridge, writer, fd, method, uri, cseq, transport, scoped_play)) break;
+            if (scoped.playing && !playing && !(playing = c300x_scoped_mark_played(&scoped, &g_bridge, slot_index, fd)))
+                break;
+            continue;
+        }
         bool recorder = strstr(uri, "/doorbell-recorder") != NULL;
-        bool preview_path = strstr(uri, "/doorbell-video") != NULL || recorder;
+        bool preview_path = strstr(uri, "/doorbell-video") != NULL || recorder || ring_preview;
         rtsp_note_request(&g_bridge, method);
 
         if (strcmp(method, "DESCRIBE") == 0) {
-            bool wants_audio = strstr(uri, "/doorbell") != NULL && strstr(uri, "/doorbell-video") == NULL && strstr(uri, "/doorbell-recorder") == NULL;
             pthread_mutex_lock(&g_bridge.mutex);
+            bool wants_audio = view_wants_audio_locked(&g_bridge, joined, uri);
             bool ring_audio = ring_call_active_locked(&g_bridge);
             bool home_call_audio = home_call_active_locked(&g_bridge);
             bool shared_client = rtsp_client_count_locked(&g_bridge) > 1;
@@ -5634,7 +5557,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 wants_audio,
                 recorder
             );
-            bool allow_shared_path = !shared_client
+            bool allow_shared_path = !shared_client || joined == C300X_VIEW_JOIN_FIXED || (joined && compatible_shared_path)
                 || (
                     ring_preview_sharing
                     && preview_path
@@ -5694,7 +5617,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!allow_shared_path) {
                 rtsp_note_describe_reject(&g_bridge, "incompatible_path");
-                send_rtsp_response(writer, fd, 453, cseq, NULL, NULL);
+                send_rtsp_response(writer, fd, 453, cseq, "X-C300X-Refusal: incompatible_path\r\n", NULL);
                 break;
             }
             const char *sdp_audio_video =
@@ -5770,7 +5693,9 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 "a=rtcp-fb:96 ccm fir\r\n"
                 "a=control:streamid=1\r\n";
             const char *sdp = sdp_video;
-            if (wants_audio) {
+            if (wants_audio && joined) {
+                sdp = C300X_SCOPED_SDP; /* Listen only: no backchannel track. */
+            } else if (wants_audio) {
                 sdp = home_call_audio
                     ? sdp_home_call_audio
                     : (ring_audio ? sdp_ring_audio_video : sdp_audio_video);
@@ -5798,6 +5723,10 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     strstr(uri, "streamid=2") != NULL
                     || strstr(uri, "backchannel") != NULL
                 );
+            if (is_backchannel && joined) {
+                send_rtsp_response(writer, fd, 461, cseq, NULL, NULL);
+                continue;
+            }
             bool is_audio = rtsp_audio_enabled
                 && !is_backchannel
                 && strstr(uri, "streamid=0") != NULL;
@@ -5854,7 +5783,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             if (slot != NULL) {
                 rtsp_audio_enabled = slot->audio_enabled;
                 slot->played = false;
-                slot->parked = false;
+                if (!c300x_rtsp_writer_retired(writer)) slot->parked = false;
                 snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
                 sync_legacy_rtsp_client_locked(&g_bridge);
             } else {
@@ -5866,8 +5795,12 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);
                 break;
             }
-            bool home_call_session = request_home_call_media_if_active(&g_bridge, rtsp_audio_enabled);
+            bool home_call_session = !ring_preview && request_home_call_media_if_active(&g_bridge, rtsp_audio_enabled);
             bool ring_session = !home_call_session && ring_session_active(&g_bridge);
+            if (ring_preview && !ring_session) {
+                send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);
+                break;
+            }
             if (recorder && !ring_session && !home_call_session) {
                 ring_session = wait_for_ring_session_active(&g_bridge, 1500);
                 if (!ring_session) {
@@ -5876,7 +5809,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     break;
                 }
             }
-            if (!ring_session && !home_call_session) {
+            if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {
                 if (c300x_media_session_stop_in_progress(g_bridge.video)) {
                     send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);
                     break;
@@ -5901,7 +5834,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     break;
                 }
             }
-            media_started = !ring_session && !home_call_session;
+            media_started = !ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED;
             playing = true;
             char headers[256];
             snprintf(
@@ -5913,18 +5846,33 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 home_call_session ? 0 : 1
             );
             send_rtsp_response(writer, fd, 200, cseq, headers, NULL);
+            bool resume_view = false;
             pthread_mutex_lock(&g_bridge.mutex);
             slot = rtsp_client_slot_for_fd_locked(
                 &g_bridge,
                 slot_index,
                 fd
             );
-            if (slot != NULL) {
+            if (slot != NULL && (!ring_preview || c300x_ring_preview_matches(&g_bridge, ring_path, method))) {
                 slot->played = true;
+                /* A unit switch parked this client before it counted as
+                 * played, and the resume after it skipped the client. Unless
+                 * HA stopped the view, it joins the running view or starts
+                 * one; while a stop still runs, the resume after it does. */
+                if (
+                    media_started && slot->parked && !g_bridge.stop_in_progress
+                    && !c300x_media_session_guard_blocks_start(&g_bridge.ondemand_guard)
+                ) {
+                    resume_view = !g_bridge.media_active && !g_bridge.media_starting;
+                    if (!resume_view) slot->parked = false;
+                }
                 sync_legacy_rtsp_client_locked(&g_bridge);
                 pthread_cond_broadcast(&g_bridge.ready_cond);
             }
             pthread_mutex_unlock(&g_bridge.mutex);
+            if (resume_view) {
+                (void)c300x_media_session_resume_parked_rtsp(g_bridge.video, rtsp_audio_enabled);
+            }
         } else if (strcmp(method, "GET_PARAMETER") == 0) {
             char headers[128];
             pthread_mutex_lock(&g_bridge.mutex);
@@ -5974,6 +5922,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
     }
 
     if (slot_index >= 0) {
+        if (scoped.playing) scoped_close(scoped.owner);
         bool unregistered;
         pthread_mutex_lock(&g_bridge.mutex);
         unregistered = unregister_rtsp_client_locked(
@@ -6066,6 +6015,15 @@ static void *rtsp_client_thread(void *arg) {
     return NULL;
 }
 
+/* Each interleaved packet is its own small write. Nagle would hold it until
+ * the client acknowledged the previous one, by up to its delayed-ACK time. */
+static void set_rtsp_nodelay(int fd) {
+    int one = 1;
+    if (setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one)) != 0) {
+        fprintf(stderr, "warning: rtsp: TCP_NODELAY not set, media may lag: %s\n", strerror(errno));
+    }
+}
+
 static void start_rtsp_client(media_bridge_t *bridge, int fd, const struct sockaddr_storage *peer) {
     int index = reserve_rtsp_client(bridge, fd);
     if (index < 0) {
@@ -6073,6 +6031,7 @@ static void start_rtsp_client(media_bridge_t *bridge, int fd, const struct socka
         close(fd);
         return;
     }
+    set_rtsp_nodelay(fd);
     rtsp_client_thread_arg_t *client = calloc(1, sizeof(*client));
     if (client == NULL) {
         release_rtsp_client(bridge, fd, index);
@@ -6194,6 +6153,7 @@ bool c300x_media_bridge_start(const struct c300x_config *config, struct c300x_vi
     }
     close_fd_if_open(&g_bridge.listen_fd);
     close_all_rtsp_clients_locked(&g_bridge);
+    g_bridge.scoped_call_busy = false;
     g_bridge.config = config;
     g_bridge.device_codec_pcmu = c300x_audio_codec_device_is_pcmu();
     g_bridge.video = video;

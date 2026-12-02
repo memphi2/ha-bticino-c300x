@@ -273,8 +273,8 @@ def test_the_view_serves_only_signed_addresses_of_configured_picture_entities(mo
 
     async def together():
         hass.data.clear()
-        first, ids = _request(hass, source)
-        second, _ = _request(hass, source)
+        first, ids = _request(hass, newer)
+        second, _ = _request(hass, newer)
         await asyncio.gather(view.get(first, *ids), view.get(second, *ids))
 
     asyncio.run(together())
@@ -283,7 +283,7 @@ def test_the_view_serves_only_signed_addresses_of_configured_picture_entities(mo
 
     # Switching the display feature off or unloading the entry ends the access.
     hass.data.clear()
-    request, ids = _request(hass, source)
+    request, ids = _request(hass, newer)
     entry.options["device_ui_enabled"] = False
     with pytest.raises(web.HTTPNotFound):
         asyncio.run(view.get(request, *ids))
@@ -292,6 +292,29 @@ def test_the_view_serves_only_signed_addresses_of_configured_picture_entities(mo
     with pytest.raises(web.HTTPNotFound):
         asyncio.run(view.get(request, *ids))
     assert len(fetched) == 2
+
+
+@pytest.mark.parametrize("change_during_read", [False, True])
+def test_superseded_signed_tile_revision_cannot_return_picture(monkeypatch, change_during_read):
+    hass, entry = _environment([_camera()])
+    source = next(item["source"] for item in _items(hass, entry) if item.get("kind") == "image")
+    request, ids = _request(hass, source)
+    reads = []
+
+    def rotate():
+        hass.states = SimpleNamespace(get={"camera.door": _camera("tok-2")}.get)
+
+    async def fetch(*_args):
+        reads.append(1)
+        rotate()
+        return _jpeg(80, 60)
+
+    monkeypatch.setattr(dashboard_images, "_async_source_image", fetch)
+    if not change_during_read:
+        rotate()
+    with pytest.raises(web.HTTPNotFound):
+        asyncio.run(C300XTileImageView().get(request, *ids))
+    assert len(reads) == int(change_during_read)
 
 
 def test_a_camera_that_fails_gives_an_error_instead_of_a_broken_picture(monkeypatch):

@@ -150,6 +150,18 @@ test("the answered ring key is the same for state objects and state events", () 
   assert.equal(c300xAnsweredRingKey("", ring("ring_active", "2026-11-24T10:00:00Z")), "");
 });
 
+test("reported call IDs, not camera state timestamps, identify answered rings", () => {
+  const key = (id, when) => c300xAnsweredRingKey("camera.door",
+    {last_changed: when, attributes: {call_id: id, media_state: "ring_active"}});
+  const first = key("aabbccdd-1", "2026-11-24T10:00:00Z");
+  const next = key("aabbccdd-2", "2026-11-24T10:00:00Z");
+  assert.notEqual(first, next);
+  assert.equal(first, key("aabbccdd-1", "2026-11-24T10:01:00Z"));
+  const lifecycle = new C300XCardLifecycleState();
+  lifecycle.rememberAnsweredRing(first);
+  assert.equal(lifecycle.followAnsweredRing(next), false);
+});
+
 test("an answered ring outlives its peer until the ring ends", () => {
   const lifecycle = new C300XCardLifecycleState();
   assert.equal(lifecycle.rememberAnsweredRing("camera.door@1"), true);

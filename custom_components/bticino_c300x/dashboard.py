@@ -14,6 +14,7 @@ from .alarm_state import (
     _alarm_sensor_payload,
     _state_active_since,
 )
+from .assist_display import assist_display_status
 from .capabilities import entry_device_ui_enabled_or_patch_active
 from .const import (
     CONF_AGENDA_PAGE,
@@ -97,6 +98,7 @@ from .dashboard_weather import async_dashboard_weather_payload
 from .display_notifications import notification_payload
 from .display_settings import display_status_details
 from .entry_types import BticinoC300XConfigEntry
+from .stair_light import STAIR_LIGHT_ON
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -180,6 +182,7 @@ async def async_status(
             or bool(notification_payload(entry))
         ),
         **display_status_details(hass, entry),
+        **assist_display_status(entry),
         "device_ui_enabled": device_ui_enabled,
         "actions": sorted(actions.keys()) if device_ui_enabled else [],
     }
@@ -593,6 +596,9 @@ def _dashboard_item_for_state(
         return item
     if domain in _DASHBOARD_BUTTON_ENTITY_DOMAINS:
         item["_kind"] = "button"
+        timed_on = state.attributes.get(STAIR_LIGHT_ON) if state is not None and state.state != "unavailable" else None
+        if timed_on is True:
+            item["color"] = _DASHBOARD_COLOR_GOOD
         item["state_label"] = _button_secondary_label(
             state,
             entity_id,
@@ -807,6 +813,13 @@ def _button_secondary_label(
     *,
     language: str = "en",
 ) -> str:
+    if (
+        secondary_info == DASHBOARD_ENTITY_SECONDARY_INFO_STATE
+        and state is not None
+        and state.state != "unavailable"
+        and isinstance(on := state.attributes.get(STAIR_LIGHT_ON), bool)
+    ):
+        return _dashboard_state_label("on" if on else "off", language)
     if secondary_info in {
         DASHBOARD_ENTITY_SECONDARY_INFO_STATE,
         DASHBOARD_ENTITY_SECONDARY_INFO_LAST_CHANGED,

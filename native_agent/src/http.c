@@ -48,6 +48,7 @@
 #include "memo_led.h"
 #include "floor_bell.h"
 #include "media_bridge.h"
+#include "media_gop_cache.h"
 #include "mdns.h"
 #include "mqtt_bridge.h"
 #include "recent_events.h"
@@ -5045,7 +5046,8 @@ static void handle_doorbell_video_get(
     struct agent_runtime *runtime
 )
 {
-    enum { VIDEO_STATUS_BODY_LEN = 12800 + C300X_VIEW_START_JSON_SIZE }; /* Room for bridge.view and the start failures as well. */
+    /* Room for bridge.view, the start failures and the first keyframe as well. */
+    enum { VIDEO_STATUS_BODY_LEN = 12800 + C300X_VIEW_START_JSON_SIZE + C300X_MEDIA_GOP_START_JSON_SIZE };
     char *body = malloc(VIDEO_STATUS_BODY_LEN);
     struct c300x_video_status video_status = {0};
     int running = 0;
@@ -5092,6 +5094,7 @@ static void handle_doorbell_video_get(
     unsigned long long rtsp_rejected_describes = 0;
     unsigned long long rtsp_play_failures = 0;
     char audio_level_json[C300X_AUDIO_LEVEL_JSON_MAX], view_json[256], view_start_json[C300X_VIEW_START_JSON_SIZE];
+    char first_keyframe_json[C300X_MEDIA_GOP_START_JSON_SIZE];
     unsigned long long bt_media_start_attempts = 0;
     unsigned long long bt_media_stop_attempts = 0;
     const char *last_rtp_at_json = "null";
@@ -5209,6 +5212,7 @@ static void handle_doorbell_video_get(
     );
     c300x_view_source_json(config, &video_status, view_json, sizeof(view_json));
     c300x_view_start_json(config, view_start_json, sizeof(view_start_json));
+    c300x_media_gop_start_json(first_keyframe_json, sizeof(first_keyframe_json));
     if (c300x_audio_level_json(audio_level_json, sizeof(audio_level_json)) == 0) {
         snprintf(audio_level_json, sizeof(audio_level_json), "null");
     }
@@ -5280,6 +5284,7 @@ static void handle_doorbell_video_get(
         "\"last_error\":%s,"
         "\"last_error_at\":%s,"
         "%s,"
+        "\"first_keyframe\":%s,"
         "\"stream_path\":\"%s\","
         "\"audio_stream_path\":\"%s\","
         "\"recorder_stream_path\":\"%s\","
@@ -5353,7 +5358,7 @@ static void handle_doorbell_video_get(
         last_media_started_at_json,
         last_error_json,
         last_error_at_json,
-        view_start_json,
+        view_start_json, first_keyframe_json,
         stream_path,
         audio_stream_path,
         recorder_stream_path,

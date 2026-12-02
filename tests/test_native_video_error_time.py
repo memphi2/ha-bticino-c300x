@@ -90,3 +90,5 @@ def test_video_status_reports_the_station_dial_and_no_failure_at_start(tmp_path_
     assert bridge["station_fallback"] is None
     assert bridge["last_start_failure"] == {"station": None, "fixed": None}
     assert bridge["last_error"] is None
+    # No stream since the agent's start.
+    assert bridge["first_keyframe"] is None

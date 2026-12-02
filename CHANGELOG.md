@@ -10,6 +10,9 @@
   your Camera resolution value; Doorbell calls start on High on C300X
   firmware 1.7.19 and 2.0.2. **The Camera resolution select is removed:
   automations that set it need a change.**
+- With **Doorbell calls** on High, a ring's visitor image waits until the
+  station has the High picture, about 2 s into the ring, instead of taking
+  the display picture.
 - **Audio codec** moves from a select on the device page to **Configure >
   Video and audio > Audio codec** on C300X firmware 1.7.x and 2.0.2. It
   shows the codec the station runs and why a change was refused. **The

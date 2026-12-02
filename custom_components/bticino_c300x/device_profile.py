@@ -164,6 +164,17 @@ def remember_station_model(hass: Any, entry: Any, setup: Any) -> None:
         hass.config_entries.async_update_entry(entry, data={**entry.data, STATION_MODEL: model})
 
 
+def entry_known_model(entry: Any) -> str | None:
+    """The model the entry's agent named, live or kept in the entry; None when it never named one."""
+
+    live = reported_model(getattr(getattr(entry, "runtime_data", None), "agent_info", None))
+    if live is not None:
+        return live
+    data = getattr(entry, "data", None)
+    stored = data.get(STATION_MODEL) if isinstance(data, Mapping) else None
+    return stored if stored in (C300X, C100X) else None
+
+
 def entry_profile(entry: Any) -> DeviceProfile:
     """Profile of a config entry: the live agent answer, else the model it last named."""
 

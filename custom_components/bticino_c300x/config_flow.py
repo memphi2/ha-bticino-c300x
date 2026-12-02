@@ -372,7 +372,7 @@ class BticinoC300XConfigFlow(
             api_token, maintenance_token = self._setup_install_keys()
             request = C300XDeviceInstallRequest(
                 host=self._setup_connection[CONF_AGENT_HOST],
-                **install_login(user_input, login_model(self._setup_agent_info)),
+                **install_login(user_input, self._setup_login_model()),
                 agent_port=int(
                     self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
                 ),

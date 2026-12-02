@@ -1979,6 +1979,10 @@
       "title": "{model} device agent self-test found a problem",
       "description": "{entry_title} reached the {model} device agent, but the read-only self-test reported a failed setup check. Failed checks: {failed_checks}. Reasons: {reasons}. What to do: {actions}. No automatic repair was run. IPv6 firewall is optional unless this HA instance reaches the device over IPv6."
     },
+    "firewall_blocked_before_block": {
+      "title": "{model} firewall rule blocks the media ports",
+      "description": "{entry_title}: the {model} firewall boot script has a rule of its own before the integration's rules that blocks incoming traffic, so the video, API and talkback ports stay closed. Turning on or applying the \"API firewall patch\" switch cannot change this: it only adds the integration's rules after that rule. Remove the rule from the station's firewall boot script, or limit it so it no longer blocks these ports, then refresh the self-test."
+    },
     "device_agent_ui_event_watchdog": {
       "title": "{model} display event watcher was protected",
       "description": "{entry_title} detected too many simultaneous {model} display event watchers. The device agent rejected the extra watcher to prevent a local display polling loop that can overload the {model}. Active watchers: {waiters}/{capacity}. Rejected watchers: {overflows}. Reload the {model} display GUI from the integration if the display dashboard or memo view no longer updates, then refresh diagnostics."

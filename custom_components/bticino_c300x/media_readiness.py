@@ -19,6 +19,7 @@ from .forwarding import forwarding_state_from_value
 from .media_setup import (
     ACTIVE_ROUTE_CHECK,
     ACTIVE_ROUTE_SELF_TEST_REASONS,
+    BLOCKED_BEFORE_BLOCK_REASONS,
     media_readiness_action,
     self_test_failure_is_optional_ipv6_only,
 )
@@ -33,6 +34,8 @@ MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
     "device_routing",
     "startup",
 )
+# Checks whose "ok": null (the state could not be read) the user should see.
+MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS = ("firewall", "talkback_rtp")
 
 
 def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
@@ -75,8 +78,16 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
                 # One cause, not a media-user problem a repair could fix.
                 if ACTIVE_ROUTE_CHECK not in failed:
                     failed.append(ACTIVE_ROUTE_CHECK)
+            elif reason in BLOCKED_BEFORE_BLOCK_REASONS:
+                warnings.append(f"{name}:blocked_before_block")
             else:
                 failed.append(name)
+        elif (
+            ok is None
+            and name in MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS
+            and isinstance(checks.get(name), Mapping)
+        ):
+            warnings.append(f"{name}_unknown")
     if isinstance(self_test, Mapping) and not self_test:
         warnings.append("self_test_not_loaded")
 

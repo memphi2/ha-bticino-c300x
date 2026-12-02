@@ -82,8 +82,14 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     else:
         paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(paths["FLEXISIP_ROUTE_INT_FILE"])
     firewall = tmp_path / "firewall.conf"
+    rules = "".join(
+        f"    if ! iptables -C INPUT -p {proto} --dport {port} -j ACCEPT 2>/dev/null; then\n"
+        f"        iptables -A INPUT -p {proto} --dport {port} -j ACCEPT\n    fi\n"
+        for proto, port in (("tcp", 8091), ("tcp", 6554), ("udp", 40004))
+    )
     firewall.write_text(
-        "# c300x-native-agent firewall begin\n# c300x-native-agent firewall end\n",
+        "# c300x-native-agent firewall begin\nif command -v iptables >/dev/null 2>&1; then\n"
+        f"{rules}fi\n# c300x-native-agent firewall end\n",
         encoding="utf-8",
     )
     webserver_db = tmp_path / "dbfiles_ws.xml"
@@ -104,6 +110,9 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
             f"-DC300X_C100X_DISPLAY_MARKER={json.dumps(str(c100x_display))}",
             str(NATIVE / "test/self_test_user_test.c"),
             str(NATIVE / "src/self_test.c"),
+            str(NATIVE / "src/firewall_live.c"),
+            str(NATIVE / "src/firewall_script.c"),
+            str(NATIVE / "src/firewall_block.c"),
             str(NATIVE / "src/firmware_version.c"),
             str(NATIVE / "src/file_io.c"),
             str(NATIVE / "src/device_user.c"),

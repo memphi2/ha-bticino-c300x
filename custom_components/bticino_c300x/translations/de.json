@@ -1979,6 +1979,10 @@
       "title": "{model} Device-Agent-Self-Test meldet ein Problem",
       "description": "{entry_title} erreicht den {model} Device-Agent, aber der read-only Self-Test meldet eine fehlgeschlagene Setup-Prüfung. Fehlgeschlagene Checks: {failed_checks}. Gründe: {reasons}. Was zu tun ist: {actions}. Es wurde keine automatische Reparatur ausgeführt. IPv6-Firewall ist optional, ausser diese HA-Instanz erreicht das Gerät über IPv6."
     },
+    "firewall_blocked_before_block": {
+      "title": "{model}-Firewall-Regel blockiert die Medien-Ports",
+      "description": "{entry_title}: Das Firewall-Startskript der {model} enthält vor den Regeln der Integration eine eigene Regel, die eingehenden Verkehr blockiert. Die Ports für Video, API und Gegensprechen bleiben deshalb geschlossen. Den Schalter „Firewall“ einzuschalten oder anzuwenden ändert daran nichts: Er fügt die Regeln der Integration nur nach dieser Regel ein. Entferne die Regel aus dem Firewall-Startskript der Station oder schränke sie so ein, dass sie diese Ports nicht mehr blockiert, und aktualisiere dann den Self-Test."
+    },
     "device_agent_ui_event_watchdog": {
       "title": "{model} Display-Ereignis-Watcher wurde geschützt",
       "description": "{entry_title} hat zu viele gleichzeitige {model} Display-Ereignis-Watcher erkannt. Der Device Agent hat den zusätzlichen Watcher abgelehnt, damit keine lokale Display-Polling-Schleife den {model} überlastet. Aktive Watcher: {waiters}/{capacity}. Abgelehnte Watcher: {overflows}. Lade die {model} Display-GUI über die Integration neu, wenn Dashboard oder Memos am Display nicht mehr aktualisiert werden, und aktualisiere danach die Diagnose."

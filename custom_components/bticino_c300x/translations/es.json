@@ -1979,6 +1979,10 @@
       "title": "La autocomprobación del agente del dispositivo del {model} ha encontrado un problema",
       "description": "{entry_title} ha accedido al agente del dispositivo del {model}, pero la autocomprobación de solo lectura ha informado de una comprobación de configuración fallida. Comprobaciones fallidas: {failed_checks}. Motivos: {reasons}. Qué hacer: {actions}. No se ha ejecutado ninguna reparación automática. El cortafuegos IPv6 es opcional salvo que esta instancia de HA acceda al dispositivo por IPv6."
     },
+    "firewall_blocked_before_block": {
+      "title": "Una regla del cortafuegos del {model} bloquea los puertos multimedia",
+      "description": "{entry_title}: el script de arranque del cortafuegos del {model} tiene una regla propia antes de las reglas de la integración que bloquea el tráfico entrante, así que los puertos de vídeo, API y conversación siguen cerrados. Activar o aplicar el interruptor «Parche de cortafuegos de la API» no lo cambia: solo añade las reglas de la integración después de esa regla. Elimina la regla del script de arranque del cortafuegos de la estación o limítala para que deje de bloquear estos puertos y luego actualiza la autocomprobación."
+    },
     "device_agent_ui_event_watchdog": {
       "title": "Se ha protegido el observador de eventos de pantalla del {model}",
       "description": "{entry_title} ha detectado demasiados observadores de eventos de pantalla simultáneos del {model}. El agente del dispositivo ha rechazado el observador adicional para evitar un bucle local de consultas de pantalla que puede sobrecargar el {model}. Observadores activos: {waiters}/{capacity}. Observadores rechazados: {overflows}. Recarga la interfaz de pantalla del {model} desde la integración si el panel de pantalla o la vista de notas ya no se actualizan, y después actualiza el diagnóstico."

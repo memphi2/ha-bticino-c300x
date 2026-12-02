@@ -328,8 +328,9 @@ there. A start without a unit dials the same address; only after it did
 not answer a view request, and while nothing shows a unit there (not
 listed, never rang, never viewed), it dials another unit the station knows
 (the archive's first, then the first `seen` one), kept in
-`station-view-fallback` until that one fails, the default unit rings or is
-viewed, or the station's default or unit list change (see
+`station-view-fallback` until that one fails or the default unit rings or is
+viewed. The agent reads the station's files for this once and keeps them
+while it runs; a changed installation takes an agent restart (see
 `native_agent/API.md`). Any other unit sends its full `where`
 verbatim (`21`, `20#2`), which bt_answering_machine turns into
 `*8*4#1<own>*<DEVADDR>##` when it starts with `2` and the number after that

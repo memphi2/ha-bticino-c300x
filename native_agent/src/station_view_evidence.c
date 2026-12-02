@@ -9,14 +9,14 @@
 #include "station_archive.h"
 #include "station_view_store.h"
 
-struct c300x_outdoor_units *c300x_station_view_units(const struct c300x_config *config)
+struct c300x_outdoor_units *c300x_station_view_units(const struct c300x_config *config,
+                                                     const struct c300x_outdoor_units *station)
 {
-    struct c300x_outdoor_units *units = calloc(1, sizeof(*units));
+    struct c300x_outdoor_units *units = malloc(sizeof(*units));
     char seen[C300X_UNIT_PATH_LEN];
 
     if (units == NULL) return NULL;
-    c300x_outdoor_units_load(units, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH,
-                             config ? config->video_sip_devaddr : "", config ? config->lock_address : "");
+    *units = *station;
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(units, seen);
     return units;
@@ -68,5 +68,5 @@ int c300x_station_view_known_load(const char *path, const char *address)
 
 void c300x_station_view_known_save(const char *path, const char *address)
 {
-    c300x_station_view_store_line(path, address, "", "");
+    c300x_station_view_store_line(path, address, "");
 }

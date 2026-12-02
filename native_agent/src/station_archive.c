@@ -240,6 +240,8 @@ static void parse_conf(struct c300x_station_archive *archive, const char *xml)
 
     block_address(block, block_end, archive->default_where, sizeof(archive->default_where));
     conf_own_where(xml, archive->own_where, sizeof(archive->own_where));
+    /* Whole: the station writes the file while it boots. */
+    archive->conf_read = strstr(xml, "</configuratore>") != NULL;
 }
 
 void c300x_station_archive_parse(struct c300x_station_archive *archive, const char *archive_xml,

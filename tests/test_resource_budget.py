@@ -80,7 +80,6 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "station_view_rule.c": (3_000, 70),
         "station_view_store.c": (2_500, 70),
         "station_view_status.c": (1_800, 35),
-        "station_file_mark.c": (1_200, 40),
         "station_view_learn.c": (2_800, 70),
         "station_view_evidence.c": (3_000, 85),
     }

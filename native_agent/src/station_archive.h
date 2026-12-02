@@ -37,6 +37,7 @@ struct c300x_station_archive {
     char stair_light_name[C300X_UNIT_NAME_LEN];
     char default_where[C300X_UNIT_WHERE_LEN]; /* conf.xml p_default, empty when unknown */
     char own_where[C300X_UNIT_WHERE_LEN];     /* conf.xml communication: the station itself */
+    int conf_read;                            /* conf.xml was there, whole */
 };
 
 int c300x_unit_where_valid(const char *where);

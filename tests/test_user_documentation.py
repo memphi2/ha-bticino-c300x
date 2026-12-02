@@ -903,3 +903,23 @@ def test_the_device_camera_field_says_what_the_agent_decides_it_from():
     assert 'context->camera_resolution_fixed ? "fixed" : "high_res",' in capabilities
     api = " ".join((ROOT / "native_agent/API.md").read_text(encoding="utf-8").split())
     assert "- `device.camera`: `high_res` when the camera resolution can be switched, `fixed` otherwise" in api
+
+
+def test_the_video_resolution_firmware_scope_is_the_agents():
+    """Live view on every Qt 4 firmware; Doorbell calls on 1.7.19 and 2.0.2 only."""
+
+    detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
+    # Only C300X 3.0.x is not Qt 4; only 1.7.19 and 2.0.2 send both streams on.
+    assert 'declared = strncmp(firmware, "3.0.", 4) == 0' in detect and "? STOCK_RCC : STOCK_QT4;" in detect
+    assert 'if (strcmp(firmware, "1.7.19") == 0 || strcmp(firmware, "2.0.2") == 0)' in detect
+    use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
+    assert ("On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind of view." in use
+            and "**Doorbell calls** is offered on 1.7.19 and 2.0.2 only, where the station sends a second "
+            "High stream; other 1.7.x and 2.0.x versions show **Live view** alone." in use)
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    assert ("| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 "
+            "on `1.7.19` and `2.0.2` only |") in reference
+    assert "| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) |" in reference
+    assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only, where the station sends a second High stream)" in reference
+    rows = [line for line in reference.splitlines() if line.startswith(("| Video resolution", "| Video and audio > Video resolution"))]
+    assert len(rows) == 2 and not any("`1.7.x` and `2.0.2`" in row for row in rows)

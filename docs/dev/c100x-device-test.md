@@ -110,10 +110,11 @@ media user, as on a C300X:
   route in `route_int.conf` gains that user as one more target. Every existing
   account and target stays.
 
-A `route.conf` that is a regular file, or a link to anything but
-`route_int.conf` or `route_ext.conf` (for example Companion's), is refused with
-`unsupported_active_route`; nothing is written and video and calls cannot be
-tested on that station.
+A `route.conf` that is a regular file (another tool replaced the link, for
+example Companion) is refused with `foreign_active_route`; a link to anything
+but `route_int.conf` or `route_ext.conf`, or a route that cannot be read, with
+`unsupported_active_route`. Nothing is written either way, and video and calls
+cannot be tested on that station.
 
 ## Test Plan
 

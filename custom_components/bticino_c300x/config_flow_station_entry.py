@@ -17,9 +17,11 @@ from typing import Any, cast
 
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigFlowResult
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import AbortFlow
 
 from . import config_flow_agent
 from .api_errors import C300XAgentApiError
+from .capabilities import entry_device_ui_configured
 from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_identity import (
     entry_uses_manual_setup_unique_id,
@@ -34,14 +36,29 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
+from .device_profile import QT4_ONDISK, QT5_ONDISK, QT5_RCC, entry_known_model
+from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import async_identity_proven, async_ipv4_addresses
 from .entry_config import entry_config_value
+from .factory_login import login_model
+from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
+# The same for a Classe 100X, whose display pages come back only by the user's activation.
+ENTRY_UPDATED_C100X = "reinstall_entry_updated_c100x"
 # A setup with keys that work reached the station of an older entry.
 KEYS_ENTRY_UPDATED = "station_entry_updated"
+# The entry the setup installs the agent for was removed while it ran.
+REINSTALL_ENTRY_REMOVED = "reinstall_entry_removed"
+# How an install for the entry at the setup's address ended before it wrote
+# anything: another station there, no SSH, or a station it cannot identify.
+REINSTALL_REFUSALS = {
+    WRONG_STATION: "address_of_another_station",
+    SSH_UNREACHABLE: "reinstall_ssh_unreachable",
+    STATION_UNREADABLE: "reinstall_station_unreadable",
+}
 
 
 async def async_station_entry(
@@ -121,12 +138,15 @@ async def async_hand_keys_to_entry(
     *,
     unique_id: str | None,
     display_pending: bool,
+    pages_owed: bool = False,
 ) -> bool:
     """Save the keys on the station and the address that reached it in the entry.
 
     A key the setup did not get (an empty maintenance key typed) leaves the
     entry's own. An older entry takes the station's identity; when another
-    entry that is not ignored holds it, nothing changes (False).
+    entry that is not ignored holds it, nothing changes (False). With
+    ``pages_owed`` the entry records the whole display follow-up, pages
+    included, for the core Repair.
     """
 
     takes_identity = unique_id is not None and entry_uses_manual_setup_unique_id(entry)
@@ -135,9 +155,9 @@ async def async_hand_keys_to_entry(
     data = {key: connection[key] for key in KEYS if connection.get(key)}
     data[CONF_AGENT_HOST] = connection[CONF_AGENT_HOST]
     data[CONF_AGENT_PORT] = int(connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT))
-    if display_pending:
+    if display_pending or pages_owed:
         # As a reauth reinstall: the core Repair runs the display step it owes.
-        data[CONF_DISPLAY_FOLLOWUP_PENDING] = entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING, False)
+        data[CONF_DISPLAY_FOLLOWUP_PENDING] = pages_owed or entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING, False)
     updates: dict[str, Any] = {
         "data": {**entry.data, **data},
         # An option of the same name would hide the new value.
@@ -159,6 +179,93 @@ class StationEntrySteps:
     # The existing entry that got those keys (and the setup's address) then.
     # It is the station this setup installs, not a duplicate: the retry runs.
     _setup_keys_entry: str | None = None
+    # The entry at this setup's address whose station answers no agent (a
+    # reflash removed it). The install is for that entry: it proves over SSH,
+    # before any write, that the station is the entry's.
+    _setup_reinstall_entry: str | None = None
+
+    def _setup_reinstall_target(self: Any) -> Any | None:
+        """The entry this setup installs the agent for, None for a new setup.
+
+        When that entry was removed while the setup ran, the setup ends: it
+        does not go on as a new setup, which would have to ask what the
+        entry's setup once confirmed.
+        """
+
+        entry_id = self._setup_reinstall_entry
+        if entry_id is None:
+            return None
+        entry = self.hass.config_entries.async_get_entry(entry_id)
+        if entry is None:
+            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+        return entry
+
+    def _setup_login_model(self: Any) -> str:
+        """The model whose factory login an install tries: the agent's answer, else the reinstalled entry's.
+
+        Empty when neither is known: the installer then tries both.
+        """
+
+        if model := login_model(self._setup_agent_info):
+            return model
+        entry_id = self._setup_reinstall_entry
+        entry = None if entry_id is None else self.hass.config_entries.async_get_entry(entry_id)
+        return (entry_known_model(entry) or "") if entry is not None else ""
+
+    def _setup_install_scope(self: Any) -> dict[str, Any]:
+        """The station an install must reach: the reinstalled entry's, else any.
+
+        The entry's station was accepted at the entry's setup, a Classe 100X
+        with its experimental support confirmed: an install proven to reach
+        that station needs no second confirmation. A new setup confirms it
+        itself.
+        """
+
+        entry = self._setup_reinstall_target()
+        if entry is None:
+            return {"c100x_confirmed": self._c100x_confirmed}
+        return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
+
+    def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:
+        """End the setup when the install for the entry stopped before any write."""
+
+        entry = self._setup_reinstall_target()
+        reason = REINSTALL_REFUSALS.get(getattr(err, "reason", ""))
+        if entry is None or reason is None:
+            return None
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=reason, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+        ))
+
+    async def _async_hand_keys_to_reinstalled_entry(
+        self: Any, api_token: str, maintenance_token: str, *, display_pending: bool, display_kind: str = "",
+    ) -> ConfigFlowResult | None:
+        """Give the entry the keys its station now holds and end the setup.
+
+        The install proved the station is the entry's before it wrote, so no
+        read of the new agent decides this.
+
+        The install ran the core display step only. A reflash took the
+        Classe 300X display pages with the agent, and pages still there are
+        those of the earlier agent: with the entry's Display patch on, the
+        entry records the display follow-up, and the core Repair brings the
+        pages of this agent back. The Classe 100X activates its pages
+        separately: its end of the setup tells the user how.
+        """
+
+        entry = self._setup_reinstall_target()
+        if entry is None:
+            return None
+        connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
+        await async_hand_keys_to_entry(
+            self.hass, entry, connection, unique_id=None, display_pending=display_pending,
+            pages_owed=display_kind in (QT4_ONDISK, QT5_RCC) and entry_device_ui_configured(entry) is True,
+        )
+        self._setup_keys_entry = entry.entry_id
+        return cast(ConfigFlowResult, self.async_abort(
+            reason=ENTRY_UPDATED_C100X if display_kind == QT5_ONDISK else ENTRY_UPDATED,
+            description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+        ))
 
     def _setup_install_endpoint(self: Any) -> tuple[str, int]:
         connection = self._setup_connection
@@ -185,6 +292,10 @@ class StationEntrySteps:
         if not getattr(err, "keys_written", False):
             return
         self._setup_written_keys = (*self._setup_install_endpoint(), api_token, maintenance_token)
+        if self._setup_reinstall_target() is not None:
+            # Written after the station was proven to be the entry's.
+            await self._async_hand_keys_to_reinstalled_entry(api_token, maintenance_token, display_pending=False)
+            return
         connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
         try:
             setup = await config_flow_agent.async_agent_setup_data(self.hass, connection, api_token=api_token)

@@ -7,6 +7,7 @@ from typing import Any
 
 from homeassistant.core import HomeAssistant
 
+from .api_errors import ACTIVE_ROUTE_REFUSALS
 from .entry_types import BticinoC300XConfigEntry
 
 
@@ -26,10 +27,25 @@ def device_user_status_available(status: Mapping[str, Any]) -> bool:
     return status.get("available") is not False and status.get("status_available") is not False
 
 
+def device_user_route_refusal(status: Mapping[str, Any]) -> str | None:
+    """Return why the agent refuses the station's active SIP route, if it does.
+
+    `foreign_active_route` (a regular route.conf, BTicino Companion for
+    example) or `unsupported_active_route` (a route it cannot read or does
+    not know). The agent refuses the media-user setup then, so no Home
+    Assistant repair can create the user.
+    """
+
+    error = status.get("error")
+    if device_user_status_available(status) and error in ACTIVE_ROUTE_REFUSALS:
+        return str(error)
+    return None
+
+
 def device_user_bootstrap_needed(status: Mapping[str, Any]) -> bool:
     """Return true for a hard missing media-user/routing status."""
 
-    if not device_user_status_available(status):
+    if not device_user_status_available(status) or device_user_route_refusal(status) is not None:
         return False
     if status.get("homeassistant_user_present") is False:
         return True
@@ -82,9 +98,12 @@ def device_user_ready(status: Mapping[str, Any]) -> bool | None:
 
 
 def device_user_repair_reason(status: Mapping[str, Any]) -> str | None:
-    """Return the stable repair reason for a broken media-user status."""
+    """Return the stable reason for a media-user status the setup can repair.
 
-    if not device_user_status_available(status):
+    None for a refused active route as well: the setup refuses that station.
+    """
+
+    if not device_user_status_available(status) or device_user_route_refusal(status) is not None:
         return None
     if status.get("homeassistant_user_present") is False:
         return "homeassistant_user_missing"

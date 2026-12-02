@@ -26,6 +26,7 @@ The `failed_checks` attribute names what is missing:
 | `capabilities`, `rtsp`, `startup` | Run **C300X device agent update required** if Repairs offers it, else **C300X media setup checks failed**. |
 | `firewall`, `talkback_rtp` | Run **C300X media setup checks failed** in Repairs. |
 | `homeassistant_user`, `device_routing` | Run **C300X media user setup required** in Repairs. |
+| `active_route` | Nothing to run: Home Assistant does not change the station's call routing. Follow **C300X call routing was replaced by another tool** or **C300X call routing cannot be read** in Repairs ([below](#the-card-shows-stream-instead-of-answer)). |
 | `callback_url` | Fix the address of Home Assistant ([below](#events-or-display-pages-do-not-reach-home-assistant)). |
 
 After a Repair that changes the station, wait until it is done and check
@@ -55,8 +56,26 @@ The card shows **Answer** only for a real ring call.
 2. Ring again after changing it.
 3. Media readiness shows no `homeassistant_user` or `device_routing` failure.
 
-If the diagnostics show `unsupported_active_route`, another tool changed the
-station's call routing. The integration leaves it alone; report it.
+If Repairs shows **C300X call routing was replaced by another tool** (media
+readiness: `active_route`, diagnostics: `foreign_active_route`), another tool,
+for example BTicino Companion, replaced the station's call routing file. The
+integration does not change it, so the media user cannot be set up, and the
+integration can no longer manage the call routing or check that ring calls
+reach Home Assistant. Only a reflash of the station's
+firmware brings back the stock call routing. A reflash also removes the agent;
+SSH root access on the station is needed again to install it. Afterwards add
+the integration again with the station's address and tick **Install native
+agent on the C300X**. The existing entry takes over the new agent, and Home
+Assistant then sets up the media user. If the display pages were on, Repairs
+then offers **C300X display pages still have to be applied**;
+run it to bring them back.
+
+If Repairs shows **C300X call routing cannot be read** (media readiness:
+`active_route`, diagnostics: `unsupported_active_route`), the agent cannot read
+the station's call routing or finds one it does not know. The media user cannot
+be set up, and the integration can no longer manage the call routing or check
+that ring calls reach Home Assistant. If it stays, report
+it with the agent diagnostics.
 
 ## Answer Fails
 
@@ -225,7 +244,7 @@ delivery shows them again.
 
 | Problem | Do this |
 | --- | --- |
-| Repairs: **C300X display pages still have to be applied after the update** | Run it. The display goes dark and restarts. |
+| Repairs: **C300X display pages still have to be applied** | Run it. The display goes dark and restarts. |
 | Repairs: **C300X display write left unfinished** | Check the display. Turn the **Display patch** switch off and on; this rebuilds every display file. If the message stays, reboot the station. If it still stays and the display works, remove the folder `.c300x-qml-transaction.*` in `/home/bticino/bin/gui/skins/default` over SSH. |
 | Repairs: **C300X display pages are not available on this station** | The agent does not know this display. The station keeps its original display; report it. |
 | The house symbol has a yellow mark | The station cannot reach Home Assistant. Open the **Integration** tab for the reason ([list](3-display.md#integration-tab)). |

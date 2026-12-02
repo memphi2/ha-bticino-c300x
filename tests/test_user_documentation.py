@@ -1249,3 +1249,53 @@ def test_the_texts_give_no_stream_count_as_the_reason_for_doorbell_calls():
     for name, text in texts.items():
         for claim in ("second High stream", "sends both streams on", "dual-stream"):
             assert claim not in text, (name, claim)
+
+
+def test_every_failed_readiness_check_has_a_row_and_the_route_row_offers_no_fix():
+    """The failed_checks table names every check media readiness can report.
+
+    `active_route` has no fix in Repairs: its row reads the issue's text
+    instead of sending the user to run one.
+    """
+
+    from custom_components.bticino_c300x.media_readiness import (
+        MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS,
+    )
+    from custom_components.bticino_c300x.media_setup import ACTIVE_ROUTE_CHECK
+
+    readiness = section("classe-300x/4-troubleshooting.md", "Media Readiness")
+    table = readiness.split("The `failed_checks` attribute names what is missing:", 1)[1]
+    rows = {
+        name: line
+        for line in table.splitlines() if line.startswith("| `")
+        for name in re.findall(r"`([a-z_]+)`", line.split("|")[1])
+    }
+    for check in ("agent_reachable", *MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS, ACTIVE_ROUTE_CHECK, "callback_url"):
+        assert check in rows, check
+    route = rows[ACTIVE_ROUTE_CHECK]
+    assert "Run " not in route and "run the fix" not in route
+    assert "**C300X call routing was replaced by another tool**" in route
+    assert "**C300X call routing cannot be read**" in route
+
+
+@pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
+def test_a_refused_call_routing_is_described_by_what_is_proven(page):
+    """The agent does not read a route it does not own: no claim about where rings go."""
+
+    text = flat((DOCS / page).read_text(encoding="utf-8"))
+    assert "foreign_active_route" in text and "unsupported_active_route" in text
+    assert "not routed" not in text
+    assert text.count("can no longer manage the call routing or check that ring calls reach Home Assistant") == 2
+
+
+def test_the_developer_pages_name_the_refusal_the_agent_reports():
+    """A regular route.conf is foreign_active_route (device_user.c), not unsupported_active_route."""
+
+    test = flat((DOCS / "dev/c100x-device-test.md").read_text(encoding="utf-8"))
+    assert "regular file (another tool replaced the link, for example Companion) is refused with `foreign_active_route`" in test
+    assert "or a route that cannot be read, with `unsupported_active_route`" in test
+    details = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
+    assert "a regular file, for example one BTicino Companion wrote (`foreign_active_route`)" in details
+    # The field report's station has a regular route.conf.
+    report = flat((DOCS / "dev/c100x-field-report.md").read_text(encoding="utf-8"))
+    assert "The expected self-test result is `foreign_active_route`" in report

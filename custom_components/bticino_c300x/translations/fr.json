@@ -23,6 +23,13 @@
           "bootstrap_install_agent": "Installer l'agent natif sur le {model}"
         }
       },
+      "agent_missing_entry": {
+        "title": "Agent natif introuvable",
+        "description": "Home Assistant n'a pas pu joindre l'agent natif {model} à cette adresse. L'adresse appartient à {name} : l'agent est donc installé pour cette entrée. L'installation nécessite un accès root SSH à la station. Avant toute écriture, Home Assistant vérifie en SSH qu'il s'agit bien de la station de {name} ; une autre station ne reçoit rien. L'entrée garde ses appareils et ses entités et utilise le nouvel agent. Sans l'installation, la configuration s'arrête et rien n'est modifié.",
+        "data": {
+          "bootstrap_install_agent": "Installer l'agent natif sur le {model}"
+        }
+      },
       "bootstrap_install": {
         "title": "Installer l'agent {model} natif",
         "description": "Home Assistant se connecte d'abord avec l'identifiant d'usine du {model}. Saisissez l'utilisateur et le mot de passe SSH, ou une clé privée, seulement si l'appareil l'a refusé ; laissés vides, l'identifiant d'usine est réessayé. Cette étape écrit l'agent natif, une configuration avec des clés générées, le script de démarrage et les fichiers de support display sur le {model} via SSH. Les identifiants SSH et les clés ne sont utilisés que pour cette installation et ne sont pas stockés.",
@@ -762,6 +769,11 @@
       "reauth_another_station": "Cette adresse mène désormais à une autre station. Rien n'a été modifié, ni sur elle ni dans l'entrée enregistrée.",
       "reauth_successful": "Les identifiants ont été mis à jour.",
       "reinstall_entry_updated": "L'agent a été réinstallé sur une station déjà configurée sous le nom {name}. Cette entrée utilise désormais les nouvelles clés et cette adresse ; aucune deuxième entrée n'a été créée.",
+      "reinstall_entry_updated_c100x": "L'agent a été réinstallé sur une station déjà configurée sous le nom {name}. Cette entrée utilise désormais les nouvelles clés et cette adresse ; aucune deuxième entrée n'a été créée. Si le C100X affiche son écran d'origine, appuyez sur **Activer les pages de l'écran** sur sa page de l'appareil ; les pages Home Assistant reviennent avec un redémarrage du C100X.",
+      "address_of_another_station": "Cette adresse mène désormais à une autre station que celle configurée sous {name}. Rien n'y a été écrit et cette entrée n'a pas été modifiée. Si le {model} de {name} a maintenant une autre adresse, saisissez-la avec **Reconfigurer** sur cette entrée. Ne supprimez cette entrée que si sa station a été remplacée. Ajoutez ensuite la station à cette adresse.",
+      "reinstall_ssh_unreachable": "La station à cette adresse ne répond pas en SSH. L'installation de l'agent pour {name} nécessite un accès root SSH à la station. Rien n'a été écrit et l'entrée n'a pas été modifiée. Vérifiez que la station est allumée et joignable en SSH, puis ajoutez de nouveau l'intégration.",
+      "reinstall_station_unreadable": "La station à cette adresse n'a pas pu être identifiée en SSH : on ne sait donc pas s'il s'agit de la station configurée sous {name}. Rien n'a été écrit et l'entrée n'a pas été modifiée. Réessayez ; si cela persiste, signalez-le.",
+      "reinstall_entry_removed": "L'entrée pour laquelle cette configuration installait l'agent a été supprimée entre-temps ; la configuration s'est arrêtée sans créer d'entrée. Pour configurer la station comme nouvelle entrée, ajoutez de nouveau l'intégration.",
       "station_entry_updated": "Cette station est déjà configurée sous le nom {name}. Cette entrée utilise désormais ces clés et cette adresse ; aucune deuxième entrée n'a été créée.",
       "unsupported_display": "Cet appareil ne prend pas en charge les pages Home Assistant ni les notifications sur son ecran. Les dispositions enregistrees sont conservees."
     },
@@ -1783,6 +1795,12 @@
     "ssh_managed_externally": {
       "message": "Le SSH de la station est géré par un autre outil ({manager}). Activez-le ou désactivez-le avec cet outil."
     },
+    "foreign_active_route": {
+      "message": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média."
+    },
+    "unsupported_active_route": {
+      "message": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
+    },
     "gui_function_patch_required": {
       "message": "Cette action nécessite le patch display {model}. Activez et appliquez d'abord le patch display dans les options de l'intégration."
     },
@@ -1990,12 +2008,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Les pages de l'écran C300X doivent encore être appliquées après la mise à jour",
+      "title": "Les pages de l'écran C300X doivent encore être appliquées",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Appliquer à nouveau les pages de l'écran C300X",
-            "description": "{entry_title} : la mise à jour ou l'installation de l'agent appareil est terminée, mais les étapes de l'écran qui la suivent n'ont pas abouti sur l'écran de l'appareil. Les pages de l'écran du nouvel agent appareil ne sont pas encore confirmées ; l'appareil affiche peut-être encore les pages de l'agent précédent ou l'écran d'origine.\n\nHome Assistant exécute les étapes de l'écran laissées en suspens par la mise à jour : le hook média core, les pages de l'écran si le patch display est activé, et un redémarrage de l'écran de l'appareil. L'écran s'éteint et redémarre pendant la réparation ; cela peut prendre quelques minutes."
+            "description": "{entry_title} : l'agent appareil a été mis à jour ou installé, et les étapes de l'écran qui suivent restent à faire sur l'écran de l'appareil. Les pages de l'écran de cet agent appareil ne sont pas encore appliquées ; l'appareil affiche peut-être encore les pages de l'agent précédent ou l'écran d'origine.\n\nHome Assistant exécute maintenant ces étapes de l'écran : le hook média core, les pages de l'écran si le patch display est activé, et un redémarrage de l'écran de l'appareil. L'écran s'éteint et redémarre pendant la réparation ; cela peut prendre quelques minutes."
           }
         },
         "error": {
@@ -2024,12 +2042,26 @@
         },
         "error": {
           "device_user_setup_failed": "La configuration utilisateur appareil a échoué. Vérifiez l'accès maintenance et réessayez.",
-          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application du fabricant. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application du fabricant, puis réessayez. Le renvoi peut ensuite rester sur Smartphone."
+          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application du fabricant. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application du fabricant, puis réessayez. Le renvoi peut ensuite rester sur Smartphone.",
+          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
+          "unsupported_active_route": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "Le routage des appels du {model} a été remplacé par un autre outil",
+      "description": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Home Assistant ne le modifie pas : l'utilisateur média Home Assistant ne peut donc pas être configuré, et Home Assistant ne peut plus gérer le routage des appels ni vérifier que les appels entrants lui parviennent. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine. Le reflashage supprime aussi l'agent de l'appareil ; pour le réinstaller, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez **Installer l'agent natif sur le {model}**. L'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média."
+    },
+    "foreign_active_route_c100x": {
+      "title": "Le routage des appels du {model} a été remplacé par un autre outil",
+      "description": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Home Assistant ne le modifie pas : l'utilisateur média Home Assistant ne peut donc pas être configuré, et Home Assistant ne peut plus gérer le routage des appels ni vérifier que les appels entrants lui parviennent. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine. Le reflashage supprime aussi l'agent de l'appareil ; pour le réinstaller, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez **Installer l'agent natif sur le {model}**. L'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média. Si vous utilisiez les pages de l'écran Home Assistant, appuyez après l'installation sur **Activer les pages de l'écran** sur la page de l'appareil ; elles reviennent avec un redémarrage du {model}."
+    },
+    "unsupported_active_route": {
+      "title": "Le routage des appels du {model} ne peut pas être lu",
+      "description": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Home Assistant ne modifie rien sur la station : l'utilisateur média Home Assistant ne peut donc pas être configuré, et Home Assistant ne peut plus gérer le routage des appels ni vérifier que les appels entrants lui parviennent. Ce problème disparaît de lui-même dès que l'agent lit de nouveau un routage des appels d'origine. S'il persiste, signalez-le avec les diagnostics de l’agent."
     },
     "media_setup_repair_required": {
       "title": "Échec des contrôles de configuration média {model} : {failed_checks}",
@@ -2041,7 +2073,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "La réparation de la configuration média a échoué. Vérifiez l'accès maintenance et réessayez."
+          "media_setup_repair_failed": "La réparation de la configuration média a échoué. Vérifiez l'accès maintenance et réessayez.",
+          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
+          "unsupported_active_route": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."

@@ -1802,3 +1802,26 @@ def test_a_c100x_gets_no_answering_machine_switch() -> None:
         entities: list[Any] = []
         asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
         assert any(isinstance(entity, C300XAnsweringMachineSwitch) for entity in entities) is expected
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_homeassistant_media_user_setup_names_a_foreign_active_route(refusal: str) -> None:
+    from custom_components.bticino_c300x.api import C300XAgentApi
+
+    entry = _FakeEntry()
+    entity = C300XHomeAssistantMediaUserSetupSwitch(entry)  # type: ignore[arg-type]
+    entity.hass = SimpleNamespace(config=SimpleNamespace(location_name="Test"))
+
+    async def refused_ensure(*, account_label: str | None = None) -> dict[str, Any]:
+        _ = account_label
+        C300XAgentApi(object(), "http://agent.local:8080", "token")._raise_for_agent_status(  # type: ignore[arg-type]
+            500,
+            '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}',
+            "/api/v1/maintenance/device-user/actions/ensure-homeassistant",
+        )
+        raise AssertionError("refusal not raised")
+
+    entry.runtime_data.api.async_ensure_homeassistant_user = refused_ensure  # type: ignore[method-assign]
+    with pytest.raises(Exception) as raised:
+        asyncio.run(entity.async_turn_on())
+    assert getattr(raised.value, "translation_key", None) == refusal

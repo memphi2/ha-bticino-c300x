@@ -102,9 +102,10 @@ inconsistencies. To remove the user, use the C300X display's user management,
 then run setup or Repair again if media features are still enabled.
 
 On a C100X the media user is set up the same way, in test. Setup refuses a
-station whose active SIP route is not one of the stock route files, for
-example one changed by BTicino Companion (`unsupported_active_route`), and
-writes nothing then. Turning the **Home Assistant media user** switch off
+station whose active SIP route is not one of the stock route links, and
+writes nothing then: a regular file, for example one BTicino Companion wrote
+(`foreign_active_route`), or a link it does not know or a route it cannot read
+(`unsupported_active_route`). Turning the **Home Assistant media user** switch off
 restores the stock routing program from its backup; the added user lines
 stay.
 

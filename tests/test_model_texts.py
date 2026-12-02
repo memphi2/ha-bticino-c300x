@@ -427,6 +427,29 @@ ADDED_SINCE_2_10_0 = frozenset({
     "options/error/audio_codec_restart_pending",
     "selector/audio_codec/options/speex",
     "selector/audio_codec/options/pcmu",
+    # A setup that installs the agent for the entry at its address ended
+    # before any write (3.1.0).
+    "config/abort/address_of_another_station",
+    "config/abort/reinstall_ssh_unreachable",
+    "config/abort/reinstall_station_unreadable",
+    # The entry that setup installs for was removed while it ran (3.1.0).
+    "config/abort/reinstall_entry_removed",
+    # The agent_missing form of a setup at the address of an entry names that entry (3.1.0).
+    "config/step/agent_missing_entry/data/bootstrap_install_agent",
+    "config/step/agent_missing_entry/description",
+    "config/step/agent_missing_entry/title",
+    # A call routing another tool replaced, or one the agent cannot read, is
+    # named as such instead of a media-user repair (3.1.0).
+    "exceptions/foreign_active_route/message",
+    "exceptions/unsupported_active_route/message",
+    "issues/device_user_required/fix_flow/error/foreign_active_route",
+    "issues/device_user_required/fix_flow/error/unsupported_active_route",
+    "issues/foreign_active_route/description",
+    "issues/foreign_active_route/title",
+    "issues/media_setup_repair_required/fix_flow/error/foreign_active_route",
+    "issues/media_setup_repair_required/fix_flow/error/unsupported_active_route",
+    "issues/unsupported_active_route/description",
+    "issues/unsupported_active_route/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the
@@ -496,6 +519,10 @@ CHANGED_SINCE_2_10_0 = frozenset({
     "config/step/reconfigure/data_description/callback_base_url",
     "options/step/connection/data_description/callback_base_url",
     "issues/unsupported_callback_url/fix_flow/step/configure/description",
+    # The display follow-up Repair also serves the agent install for a
+    # reflashed station, where nothing failed: it says what is still to do (3.1.0).
+    "issues/device_display_followup_pending/fix_flow/step/confirm/description",
+    "issues/device_display_followup_pending/title",
 })
 # Texts of 2.10.0 that are gone: 3.1.0 removed the agent event entity, the
 # doorbell state sensor, the station's door button (each unit has its own) and
@@ -629,11 +656,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "9a339f84500c74b82433f0f78449e9b6d46a51ec78cfb49ecbef20d198e44f05",
-    "en": "9a339f84500c74b82433f0f78449e9b6d46a51ec78cfb49ecbef20d198e44f05",
-    "de": "8af541e5536505064b0e4071fac2121cf31f77ad97901551b8bc5cd36e214f61",
-    "it": "ed9b89b8ae1ed63371212e19b836a1c297b1d65604a829cd4f23b8ec817df205",
-    "fr": "68f3a3c8701f15fd9cb4bc2530d60f0ab9f381d9163897f339399999c8d75bc1",
+    "base": "6fb3d9a4f40fefa14be91d545f195f5ee2554abfdc05d369ed4f22a6a54150b9",
+    "en": "6fb3d9a4f40fefa14be91d545f195f5ee2554abfdc05d369ed4f22a6a54150b9",
+    "de": "153bf5f422f4b522ffe6ad5620e07332da41becb08db8867f9cbcaea611962a3",
+    "it": "49b0ea796095357c52f3245aafca7fdaa34506d67ab3a8c9812c42fbf58a3675",
+    "fr": "9f36d525bfa12ac4667b35c0faa84e93f9ad1b29f0e5753d06b6d1a17ccf71a1",
 }
 
 

@@ -18,6 +18,7 @@ from .agent_update import (
     async_retry_update_maintenance_busy,
 )
 from .api_errors import (
+    ACTIVE_ROUTE_REFUSALS,
     C300XAgentApiAuthError,
     C300XAgentApiConnectionError,
     C300XAgentApiResponseError,
@@ -31,6 +32,7 @@ from .api_errors import (
     C300XStationBusyError,
     C300XUnitVideoUnsupportedError,
     C300XUnknownUnitError,
+    C300XUnsupportedActiveRouteError,
 )
 from .const import (
     HEADER_MAINTENANCE_TOKEN,
@@ -258,6 +260,10 @@ class _C300XApiCore:
                 )
             if _agent_error_field(text, "detail") == "device_domain_missing":
                 raise C300XDeviceNotRegisteredError(_http_error_text(status, text))
+            if (detail := _agent_error_field(text, "detail")) in ACTIVE_ROUTE_REFUSALS:
+                raise C300XUnsupportedActiveRouteError(
+                    _http_error_text(status, text), http_status=status,
+                    agent_state=detail)
             if status == 409 and _agent_error_field(text, "error") == "station_busy":
                 raise C300XStationBusyError(_http_error_text(status, text))
             if status == 409 and _agent_error_field(text, "error") == "call_not_current":

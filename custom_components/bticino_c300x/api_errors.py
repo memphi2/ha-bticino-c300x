@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+# The agent refuses the media-user setup for an active route it does not own:
+# a regular route.conf is another tool's (foreign); a route it cannot read or
+# that links elsewhere is unknown (unsupported). Only the first names a cause.
+FOREIGN_ACTIVE_ROUTE = "foreign_active_route"
+UNSUPPORTED_ACTIVE_ROUTE = "unsupported_active_route"
+ACTIVE_ROUTE_REFUSALS = frozenset({FOREIGN_ACTIVE_ROUTE, UNSUPPORTED_ACTIVE_ROUTE})
+
 
 class C300XAgentApiError(Exception):
     """Base error for device-agent API failures."""
@@ -53,6 +60,24 @@ class C300XDeviceNotRegisteredError(C300XAgentApiConnectionError):
     Flexisip on the device gets its user, domain and certificates only from
     that registration, so the Home Assistant media user cannot be created yet.
     """
+
+
+class C300XUnsupportedActiveRouteError(C300XAgentApiConnectionError):
+    """The agent refused the media-user setup for the station's active SIP route.
+
+    ``agent_state`` is `foreign_active_route` (another tool, BTicino Companion
+    for example, replaced the stock route link with a file) or
+    `unsupported_active_route` (a route the agent cannot read or does not
+    know). The agent writes nothing to a route it does not own, so no retry
+    can succeed.
+    """
+
+    @property
+    def refusal(self) -> str:
+        """The refusal, which is also the key of its translated text."""
+
+        state = self.agent_state
+        return state if state in ACTIVE_ROUTE_REFUSALS else UNSUPPORTED_ACTIVE_ROUTE
 
 
 class C300XStationBusyError(C300XAgentApiConnectionError):

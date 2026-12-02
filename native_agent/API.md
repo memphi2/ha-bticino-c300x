@@ -501,7 +501,12 @@ Check scope:
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
   readiness. It does not send RTP packets.
 - `homeassistant_user`: reads Flexisip user and route files and reports whether
-  a usable media identity is available.
+  a usable media identity is available. An active route that is not one of the
+  vendor route links (`supported: false`) fails it before any other reason:
+  with `foreign_active_route` for a regular file (another tool replaced the
+  link), with `unsupported_active_route` for a route that cannot be read or
+  links elsewhere. `device_routing` then fails with `not_checked_` and the same
+  reason: ensure refuses such a station, so no media-user setup can repair it.
 - `device_routing`: reads local media routing setup and display setup status. It
   does not apply or restore setup changes.
 - `startup`: checks whether the agent init script and rc link are present.
@@ -1797,8 +1802,10 @@ The endpoint must derive the local SIP/domain state from device files. It must
 not hardcode device-specific SIP domains or account ids.
 
 An active route must use the recognized internal or external route symlink.
-An unrecognized link or regular active-route file reports `supported: false`,
-`routes_consistent: false` and `unsupported_active_route`. Internal readiness
+Otherwise the status reports `supported: false` and `routes_consistent: false`,
+with `error` `foreign_active_route` for a regular active-route file (another
+tool replaced the link) and `unsupported_active_route` for an unrecognized link
+or a route that cannot be read; ensure refuses with the same `detail`. Internal readiness
 requires the HA destination in the active route; external forwarding deliberately
 excludes it.
 

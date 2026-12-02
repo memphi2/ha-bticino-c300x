@@ -8,7 +8,7 @@ replacements for older events, actions and entities.
 
 [Models](#models-and-features) · [Options](#options) · [Entities](#entities) ·
 [Actions](#actions) · [Notify](#notify-fields) · [Recordings](#recording-clips) ·
-[Events and automation example](#events)
+[Assist](#assist-satellite) · [Events and automation example](#events)
 
 ## Models and Features
 
@@ -35,7 +35,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
-| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; not yet confirmed on a station | No |
+| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; not yet confirmed on a station, and on `3.0.6` the microphone path has not run at all | No |
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |
@@ -363,8 +363,10 @@ The **Speaker** attribute `last_result`:
 
 ## Assist Satellite
 
-The station is an Assist satellite where its agent reports the microphone
-and the **Speaker** exists. It has no wake word: it listens after a press.
+A Classe 300X is an Assist satellite where its agent reports the microphone
+and the **Speaker** exists; a Classe 100X is not. It has no wake word: it
+listens after a press. How to use it:
+[Classe 300X: Use](classe-300x/2-use.md#assist).
 
 - **Talk to Assist** opens the microphone. Speak; when you stop, the
   microphone closes, at the latest after 20 seconds. The answer comes over

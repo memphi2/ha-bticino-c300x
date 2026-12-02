@@ -450,6 +450,10 @@ ADDED_SINCE_2_10_0 = frozenset({
     "issues/media_setup_repair_required/fix_flow/error/unsupported_active_route",
     "issues/unsupported_active_route/description",
     "issues/unsupported_active_route/title",
+    # A rule of the station's own firewall boot script before the managed block
+    # closes the media ports; the Firewall repair cannot open them (3.1.0).
+    "issues/firewall_blocked_before_block/description",
+    "issues/firewall_blocked_before_block/title",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

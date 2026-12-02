@@ -1874,3 +1874,39 @@ def test_only_a_foreign_route_file_tells_to_reflash(language: str) -> None:
             assert "not routed" not in text and "video and calls" not in text
         # The way out the setup supports: the same address, the agent install.
         assert "with the station's address" in issues["foreign_active_route"]["description"]
+
+
+@pytest.mark.parametrize(("model", "translation_key"), [
+    ("C300X", "foreign_active_route"),
+    ("C100X", "foreign_active_route_c100x"),
+])
+def test_the_c100x_reads_how_its_display_pages_come_back_after_the_reinstall(model: str, translation_key: str) -> None:
+    entry = _foreign_route_entry(firewall_ok=True)
+    entry.runtime_data.agent_info = {"model": model}
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[repair_issue_id("foreign_active_route", entry.entry_id)]
+    assert issue["translation_key"] == translation_key
+    assert issue["translation_placeholders"]["model"] == model
+
+
+@pytest.mark.parametrize("language", ["strings", "en", "de", "fr", "es", "it"])
+def test_the_c100x_texts_after_a_reinstall_name_the_activation_button(language: str) -> None:
+    """Its pages come back only when the user activates them: the texts say how, never that it happens alone."""
+
+    texts = _texts(language)
+    button = f"**{texts['entity']['button']['activate_display_pages']['name']}**"
+    issues = texts["issues"]
+    twin, base = issues["foreign_active_route_c100x"], issues["foreign_active_route"]
+    assert twin["title"] == base["title"]
+    assert twin["description"].startswith(base["description"]) and button in twin["description"]
+    abort = texts["config"]["abort"]
+    assert abort["reinstall_entry_updated_c100x"].startswith(abort["reinstall_entry_updated"])
+    assert button in abort["reinstall_entry_updated_c100x"]
+    if language in {"strings", "en"}:
+        for text in (twin["description"], abort["reinstall_entry_updated_c100x"]):
+            assert "automatic" not in text
+        page = (Path(__file__).resolve().parents[1] / "docs/classe-100x/4-troubleshooting.md").read_text(encoding="utf-8")
+        row = next(line for line in page.splitlines() if "(`foreign_active_route`)" in line)
+        assert button in row

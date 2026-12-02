@@ -769,6 +769,7 @@
       "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
       "reauth_successful": "The credentials were updated.",
       "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
+      "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
       "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
       "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
       "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
@@ -2025,6 +2026,10 @@
     "foreign_active_route": {
       "title": "{model} call routing was replaced by another tool",
       "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "foreign_active_route_c100x": {
+      "title": "{model} call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the {model}."
     },
     "unsupported_active_route": {
       "title": "{model} call routing cannot be read",

@@ -36,7 +36,7 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
-from .device_profile import QT4_ONDISK, QT5_RCC, entry_known_model
+from .device_profile import QT4_ONDISK, QT5_ONDISK, QT5_RCC, entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import async_identity_proven, async_ipv4_addresses
@@ -46,6 +46,8 @@ from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
+# The same for a Classe 100X, whose display pages come back only by the user's activation.
+ENTRY_UPDATED_C100X = "reinstall_entry_updated_c100x"
 # A setup with keys that work reached the station of an older entry.
 KEYS_ENTRY_UPDATED = "station_entry_updated"
 # The entry the setup installs the agent for was removed while it ran.
@@ -248,7 +250,7 @@ class StationEntrySteps:
         those of the earlier agent: with the entry's Display patch on, the
         entry records the display follow-up, and the core Repair brings the
         pages of this agent back. The Classe 100X activates its pages
-        separately.
+        separately: its end of the setup tells the user how.
         """
 
         entry = self._setup_reinstall_target()
@@ -261,7 +263,8 @@ class StationEntrySteps:
         )
         self._setup_keys_entry = entry.entry_id
         return cast(ConfigFlowResult, self.async_abort(
-            reason=ENTRY_UPDATED, description_placeholders={"name": str(getattr(entry, "title", "") or "")},
+            reason=ENTRY_UPDATED_C100X if display_kind == QT5_ONDISK else ENTRY_UPDATED,
+            description_placeholders={"name": str(getattr(entry, "title", "") or "")},
         ))
 
     def _setup_install_endpoint(self: Any) -> tuple[str, int]:

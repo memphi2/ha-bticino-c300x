@@ -411,12 +411,15 @@ def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that
     ha.station = station
 
     flow, result = asyncio.run(_readd_with_install(ha))
-    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+    c100x = station.profile["kind"] == "qt5_ondisk"
+    # The C100X end of the setup says how its pages come back (Activate display pages).
+    reason = "reinstall_entry_updated_c100x" if c100x else "reinstall_entry_updated"
+    assert (result["type"], result["reason"]) == ("abort", reason)
     _assert_installed_for_the_entry(ha, flow, installs)
     assert ha.entries == [entry]
     # The install ran the core step only; the core Repair owes the pages on a
     # C300X. The C100X activates its pages separately.
-    owed = None if station.profile["kind"] == "qt5_ondisk" else True
+    owed = None if c100x else True
     assert entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING) is owed
     assert entry.options[CONF_DEVICE_UI_ENABLED] is True
     _assert_entry_holds_the_station_keys(entry, station)

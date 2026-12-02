@@ -43,7 +43,7 @@ from .media_setup import (
     self_test_route_refusal,
     summarize_self_test_failures,
 )
-from .model_names import MODEL, entry_model
+from .model_names import C100X, MODEL, entry_model
 
 er: Any
 try:
@@ -577,7 +577,12 @@ def _sync_unsupported_active_route_issue(
         if other != issue_id:
             async_delete_repair_issue(hass, entry.entry_id, other)
     if issue_id is not None:
-        _create_issue(hass, entry, issue_id, severity=ir.IssueSeverity.ERROR)
+        # The C100X text adds how its display pages come back after the reinstall.
+        c100x = issue_id == FOREIGN_ACTIVE_ROUTE_ISSUE and entry_model(entry) == C100X
+        _create_issue(
+            hass, entry, issue_id, severity=ir.IssueSeverity.ERROR,
+            translation_key=f"{issue_id}_c100x" if c100x else None,
+        )
 
 
 def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:

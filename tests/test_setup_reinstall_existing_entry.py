@@ -597,7 +597,9 @@ def test_a_reinstall_for_an_entry_with_display_pages_raises_the_display_repair(m
         existing.options[CONF_DEVICE_UI_ENABLED] = pages
     installed = SimpleNamespace(display_pending=False, display_kind=kind)
     flow, _, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"], AsyncMock(return_value=installed))
-    assert _install_for_the_entry(flow)["reason"] == "reinstall_entry_updated"
+    # The C100X end of the setup says how its pages come back (Activate display pages).
+    reason = "reinstall_entry_updated_c100x" if kind == "qt5_ondisk" else "reinstall_entry_updated"
+    assert _install_for_the_entry(flow)["reason"] == reason
     assert existing.data.get(CONF_DISPLAY_FOLLOWUP_PENDING) is owed
     assert CONF_DISPLAY_SETTING_PENDING not in existing.data
 

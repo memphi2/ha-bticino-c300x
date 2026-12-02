@@ -53,6 +53,7 @@ int c300x_media_target_decode(const char *key, char *where, size_t len)
 }
 void c300x_media_unit_forget(void) {}
 int c300x_media_unit_other(const char *devaddr) { (void)devaddr; return 0; }
+int c300x_media_session_keeps(const char *target) { return !c300x_media_unit_other(target); }
 int c300x_media_unit_request(const char *devaddr, const char *fallback, char *out, size_t out_len)
 {
     snprintf(out, out_len, "%s", devaddr && *devaddr ? devaddr : fallback ? fallback : "");

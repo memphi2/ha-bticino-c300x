@@ -5147,7 +5147,7 @@ static void api_capabilities(
         .video_resolution_ring = c300x_local_high_supported(config),
         .display_features = c300x_device_display_features(),
         .announcements_supported = runtime != NULL && c300x_announce_supported(&runtime->announce),
-        .mic_capture = runtime != NULL && c300x_mic_capture_supported(&runtime->mic),
+        .mic_capture = runtime != NULL ? c300x_mic_capture_offer(&runtime->mic) : 0,
         .https_callbacks = c300x_https_available(),
         .https_callbacks_enabled = c300x_https_enabled(),
         .ringer_min_volume = C300X_RINGER_VOLUME_ACTIVE_MIN,

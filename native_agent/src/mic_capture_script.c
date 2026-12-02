@@ -1,5 +1,6 @@
 #include "mic_capture_device.h"
 #include "mic_capture.h"
+#include "mic_cue.h"
 
 #define STR2(value) #value
 #define STR(value) STR2(value)
@@ -19,7 +20,8 @@
     "closed() { grep -q closed \"$P\" && grep -q closed \"$Q\"; }\n" \
     "ctls() { for c in 'ZL0 Mute Rout' 'ZL0 Mute Sout' 'ZL0 AEC Adaptation Disable'" \
     " 'ZL0 LEC Adaptation Disable' 'ZL0 Rout Gain Volume' 'ZL0 Sout Gain Volume' 'TPA2028D1 Volume'\n" \
-    "do \"$@\" \"$c\"; done; }\n"
+    "do \"$@\" \"$c\"; done; }\n" \
+    C300X_MIC_CUE_SHELL
 
 /* The device records its microphone in its sound state for a voice memo, with
  * the audio chip's configuration for it loaded (to RAM, never saved) and the
@@ -31,9 +33,10 @@
  * the sound after a 200, or why there is none. Nothing else reaches the
  * client: the script's own standard output is closed. While the recorder
  * runs, a sound state other than the script's own means the device took its
- * sound path back; the recorder ends and nothing is touched any more. The
- * script has no signal handling: a stop or a door call ends its whole process
- * group at once. */
+ * sound path back; the recorder ends and nothing is touched any more. Asked
+ * for with $5, the tone comes once the state is noted and before the
+ * microphone is switched, so that it is not recorded. The script has no
+ * signal handling: a stop or a door call ends its whole process group at once. */
 const char C300X_MIC_CAPTURE_SCRIPT[] =
     TOOLS
     "R=${C300X_ARECORD:-/usr/bin/arecord}\n"
@@ -42,7 +45,7 @@ const char C300X_MIC_CAPTURE_SCRIPT[] =
     "printf 'HTTP/1.1 %s\\r\\nContent-Type: application/json\\r\\nContent-Length: %s\\r\\n"
     "Connection: close\\r\\n\\r\\n%s\\n' \"$1\" \"$((${#b} + 1))\" \"$b\" >&3; }\n"
     "idle() { [ \"$(val Zia_Aud_St)\" = 0 ] && closed; }\n"
-    "busy() { rm -f \"$T/state\"; say '409 Conflict' device_busy; exit " STR(C300X_MIC_EXIT_DEVICE_BUSY) "; }\n"
+    "busy() { rm -f \"$T/state\" \"$T/cue\"; say '409 Conflict' device_busy; exit " STR(C300X_MIC_EXIT_DEVICE_BUSY) "; }\n"
     "fail() { say '500 Internal Server Error' sound_path_failed; exit 4; }\n"
     "n=0\n"
     "until idle; do n=$((n + 1)); [ \"$n\" -lt 12 ] || busy; sleep 0.1; done\n"
@@ -59,7 +62,8 @@ const char C300X_MIC_CAPTURE_SCRIPT[] =
     "sav() { echo \"$1=$(val \"$1\")\"; }\n"
     "{ echo \"profile=$best\"; ctls sav; } > state.new && mv state.new state || fail\n"
     "idle || busy\n"
-    "put Zia_Aud_St 12 && zl DOWNLOAD_CR \"$D/MEMO_RECORD.cr\" NOT_SAVE NOT_FORCE && put 'ZL0 Mute Sout' off"
+    "[ -z \"$5\" ] || { tone; calm || busy; }\n"
+    "put Zia_Aud_St 12 && rm -f cue && zl DOWNLOAD_CR \"$D/MEMO_RECORD.cr\" NOT_SAVE NOT_FORCE && put 'ZL0 Mute Sout' off"
     " && put 'ZL0 AEC Adaptation Disable' off && put 'ZL0 LEC Adaptation Disable' off || fail\n"
     "[ \"$(val Zia_Aud_St)\" = 12 ] || busy\n"
     "printf 'HTTP/1.1 200 OK\\r\\nContent-Type: audio/L16;rate=" STR(C300X_MIC_CAPTURE_RATE)
@@ -83,22 +87,32 @@ const char C300X_MIC_CAPTURE_SCRIPT[] =
  * state of its own, or that plays or records, has set its sound path itself.
  * A sound state the capture left behind is switched off: its recorder never
  * ran, or the sound driver does not switch off by itself when the card is
- * closed (firmware 3.0.x; the one of 1.7.x and 2.0.x does). Without a saved
- * state, after a capture that gave way, that is all. */
+ * closed (firmware 3.0.x; the one of 1.7.x and 2.0.x does); so is a key tone
+ * state that the file "cue" says is a tone's own. Asked for with $5, the
+ * tone that tells the end comes first, and the device is looked at again.
+ * Without a saved state, after a capture that gave way, only the amplifier
+ * and the speaker of a tone that was cut off are switched off. */
 const char C300X_MIC_RESTORE_SCRIPT[] =
     TOOLS
     "sleep \"$2\"\n"
     "n=0\n"
-    "until case \"$(val Zia_Aud_St)\" in 0|12) closed;; *) false;; esac; do\n"
-    "n=$((n + 1)); [ \"$n\" -lt 15 ] || { rm -f \"$T/state\"; exit 6; }\n"
+    "gone() { rm -f \"$T/state\" \"$T/cue\"; exit 6; }\n"
+    "off() { case \"$(val Zia_Aud_St)\" in 12) put Zia_Aud_St 0;; 1) [ ! -f \"$T/cue\" ] || put Zia_Aud_St 0;; esac; }\n"
+    "until case \"$(val Zia_Aud_St)\" in 0|12) closed;; 1) [ -f \"$T/cue\" ] && closed;; *) false;; esac; do\n"
+    "n=$((n + 1)); [ \"$n\" -lt 15 ] || gone\n"
     "sleep 0.15\n"
     "done\n"
-    "[ \"$(val Zia_Aud_St)\" != 12 ] || put Zia_Aud_St 0\n"
+    "off\n"
     "if [ -f \"$T/state\" ]; then\n"
+    "[ -z \"$5\" ] || { tone; calm || gone; off; }\n"
     "p=$(sed -n 's/^profile=//p' \"$T/state\")\n"
     "case \"$p\" in */*) ;; *.cr) [ -r \"$D/$p\" ] && zl DOWNLOAD_CR \"$D/$p\" NOT_SAVE NOT_FORCE;; esac\n"
     "back() { v=$(sed -n \"s/^$1=//p\" \"$T/state\"); [ -z \"$v\" ] || put \"$1\" \"$v\"; }\n"
     "ctls back\n"
+    "elif [ -f \"$T/cue\" ]; then put 'TPA2028D1 Volume' 0; put 'ZL0 Mute Rout' on\n"
     "fi\n"
-    "rm -f \"$T/state\" \"$T/ZLUpload_CFRegister_RAM.cr\"\n"
+    "rm -f \"$T/state\" \"$T/cue\" \"$T/ZLUpload_CFRegister_RAM.cr\"\n"
     "exit 0\n";
+
+/* A later agent finds a script by the start of its command line: 8192 bytes. */
+_Static_assert(sizeof(C300X_MIC_CAPTURE_SCRIPT) < 7800 && sizeof(C300X_MIC_RESTORE_SCRIPT) < 7800, "script too long");

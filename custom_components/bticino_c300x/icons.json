@@ -38,6 +38,9 @@
       },
       "door": {
         "default": "mdi:lock-open-variant"
+      },
+      "assist_listen": {
+        "default": "mdi:microphone-message"
       }
     },
     "camera": {
@@ -65,6 +68,12 @@
     "select": {
       "smartphone_forwarding_mode": {
         "default": "mdi:cellphone-arrow-down"
+      },
+      "pipeline": {
+        "default": "mdi:robot-happy-outline"
+      },
+      "vad_sensitivity": {
+        "default": "mdi:account-voice-off"
       }
     },
     "sensor": {
@@ -146,6 +155,16 @@
         "default": "mdi:bullhorn-outline",
         "state": {
           "playing": "mdi:bullhorn"
+        }
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "default": "mdi:account-voice",
+        "state": {
+          "listening": "mdi:microphone",
+          "processing": "mdi:chat-processing",
+          "responding": "mdi:bullhorn"
         }
       }
     }

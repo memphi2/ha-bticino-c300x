@@ -14,3 +14,12 @@ pytest-xdist==3.8.0
 ruff==0.17.3
 spdx-tools==0.8.5
 voluptuous-serialize==2.7.0
+# What Home Assistant installs for the Assist components the satellite
+# platform imports (assist_satellite, assist_pipeline, conversation, tts, ffmpeg).
+gazetteer-matcher==1.1.0
+ha-ffmpeg==3.2.2
+hassil==3.12.1
+home-assistant-intents==2026.10.27
+mutagen==1.48.1
+pymicro-vad==1.0.1
+pyspeex-noise==1.0.2

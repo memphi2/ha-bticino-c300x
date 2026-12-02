@@ -45,6 +45,7 @@ from .const import (
     SIGNAL_SETTING_STATE,
     SIGNAL_SYSTEM_METRICS_CHANGED,
     SIGNAL_VIDEO_MESSAGES_CHANGED,
+    SIGNAL_VIEW_CHANGED,
 )
 from .dashboard import (
     async_dashboard_payload,
@@ -385,6 +386,10 @@ async def _async_handle_agent_event(
     if event_type == "agent_diagnostics_changed":
         if apply_agent_diagnostics_event(hass, entry, data) is None:
             await async_refresh_agent_diagnostics(hass, entry)
+        return web.json_response({"ok": True})
+    if event_type == "video_view_changed":
+        # The cameras read the status; no logbook or recorder entry.
+        async_dispatcher_send(hass, SIGNAL_VIEW_CHANGED, entry.entry_id)
         return web.json_response({"ok": True})
 
     event_at = dt_util.utcnow().isoformat()

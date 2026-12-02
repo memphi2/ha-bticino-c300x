@@ -405,7 +405,6 @@ device.
 | `outdoor_units_changed` | The station's outdoor units changed. |
 | `door_opened`, `door_closed` | The door contact of an outdoor unit changed. |
 | `doorbell_view_requested`, `doorbell_media_closed` | The camera view started or ended. |
-| `video_view_changed` | A view of the station or of an outdoor unit or camera started or ended (`data.view`); the cameras use it, it is no doorbell event. |
 | `home_call_started`, `home_call_answered`, `home_call_ended` | Home Call steps. |
 | `door_unlock_started`, `door_unlock_ended` | Door unlock, whatever opened it. |
 | `stair_light_activated`, `stair_light_released` | Stair light. |

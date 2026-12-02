@@ -13,10 +13,10 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any, cast
 
-from homeassistant.core import Event, callback
+from homeassistant.core import callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from ..const import EVENT_AGENT_EVENT_RECEIVED
-from ..event_types import agent_event_key
+from ..const import SIGNAL_VIEW_CHANGED
 
 VIEW_CHANGED = "video_view_changed"
 
@@ -59,12 +59,12 @@ def track_view_changes(camera: Any) -> Callable[[], None]:
             camera._async_write_ha_state_if_ready()
 
     @callback
-    def changed(event: Event) -> None:
+    def changed(entry_id: str) -> None:
         nonlocal pending
-        if event.data.get("entry_id") != camera._entry.entry_id or agent_event_key(event.data) != VIEW_CHANGED:
+        if entry_id != camera._entry.entry_id:
             return
         pending = True
         camera._background_tasks.create(camera.hass, read(), key=VIEW_CHANGED)
 
-    unsubscribe: Callable[[], None] = camera.hass.bus.async_listen(EVENT_AGENT_EVENT_RECEIVED, changed)
+    unsubscribe: Callable[[], None] = async_dispatcher_connect(camera.hass, SIGNAL_VIEW_CHANGED, changed)
     return unsubscribe

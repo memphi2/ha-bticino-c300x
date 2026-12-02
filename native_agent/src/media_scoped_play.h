@@ -66,8 +66,12 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
             strcpy(reason, sip ? "scoped_video_timeout" : "scoped_sdp_unusable");
         }
         pthread_mutex_unlock(&b->mutex);
-        if (ok) c300x_video_bridge_media_started(b->video, false);
-        else scoped_stop_locked();
+        if (ok) {
+            c300x_video_bridge_media_started(b->video, false);
+            view_announce(b, true);
+        } else {
+            scoped_stop_locked();
+        }
     }
     pthread_mutex_unlock(&media_lifecycle_mutex);
     v->playing = ok;

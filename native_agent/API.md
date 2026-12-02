@@ -1180,6 +1180,15 @@ connection to any fixed path but `source` may be refused with
 and only listens. The doorbell events' `video.bridge` carries the same
 `view`.
 
+`video.view_changed` (subscribe with `doorbell_video`) goes out when a view
+starts and when one whose start went out ends, of the station path or a
+fixed path, however it ends: a stop, its last client leaving, the station's
+BYE (its 30 s limit), a ring or Home Call taking the station. A fixed path's
+view sends no `doorbell.view_requested`, and its end no
+`doorbell.media.closed` unless a stop through the API ends it. Its data is
+`{"view": <bridge.view>}` as status names it when the event goes out: a
+client reads the status anew for everything else.
+
 ### `POST /api/v1/video/doorbell/audio`
 
 Authentication: normal API token.

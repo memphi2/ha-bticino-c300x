@@ -104,3 +104,12 @@ void view_guests_end_locked(media_bridge_t *b)
         }
     }
 }
+
+void view_announce(media_bridge_t *b, bool running)
+{
+    pthread_mutex_lock(&b->mutex);
+    bool send = running || b->view_announced;
+    b->view_announced = running;
+    pthread_mutex_unlock(&b->mutex);
+    if (send) c300x_video_dispatch_event(b->video, C300X_VIEW_CHANGED_EVENT, "{}", 0);
+}

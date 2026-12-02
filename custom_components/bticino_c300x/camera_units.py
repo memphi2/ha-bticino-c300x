@@ -15,6 +15,7 @@ from .call_registry import SIGNAL_CALLS_CHANGED, SIGNAL_OUTDOOR_UNITS_CHANGED
 from .call_sync import entry_call_registry
 from .camera_media.background_tasks import CameraBackgroundTasks
 from .camera_media.ha_stream import ManagedStreamCamera
+from .camera_media.view_changes import track_view_changes
 from .camera_media.view_takeover import running_view_attributes
 from .const import DOMAIN
 from .entity import C300XEntity
@@ -98,3 +99,4 @@ class StationCallCamera(C300XEntity, ManagedStreamCamera):
 
         for signal in (SIGNAL_CALLS_CHANGED, SIGNAL_OUTDOOR_UNITS_CHANGED):
             self.async_on_remove(async_dispatcher_connect(self.hass, signal, changed))
+        self.async_on_remove(track_view_changes(self))

@@ -120,6 +120,9 @@ void c300x_video_dispatch_event(
  * on-demand view. The call hub reads it and sends {} on. */
 #define C300X_VIDEO_EVENT_RING "{\"media\":\"ring\"}"
 #define C300X_VIDEO_EVENT_VIEW "{\"media\":\"view\"}"
+/* A view started or ended, of the station path or a fixed path. Its data
+ * is the view as status names it when the event goes out. */
+#define C300X_VIEW_CHANGED_EVENT "video.view_changed"
 void c300x_video_bridge_client_connected(struct c300x_video *video);
 void c300x_video_bridge_client_disconnected(struct c300x_video *video);
 void c300x_video_bridge_media_starting(struct c300x_video *video);

@@ -77,3 +77,50 @@ def test_home_page_falls_back_and_reads_again_after_an_outage(tmp_path: Path, la
     assert result["during"] == {"unread": [-1, -1], "retry": [True, 1000]}
     assert result["back"]["total"] == 5 and result["back"]["forwarded"] == 1
     assert result["unread"] == [1, 2]
+
+
+@LAYOUTS
+def test_home_page_sleeps_through_dashboard_events(tmp_path: Path, layout: str) -> None:
+    # Home Assistant reports every change of a dashboard entity. The home page
+    # shows none of that, and used to answer each report with a new long poll.
+    result = _measure(tmp_path, layout, "idle-events")
+    home = result["home"]
+    assert (home["total"], home["woken"], home["waiting"]) == (0, 0, 1)
+    # The pages that show these entities still read once per report.
+    for name in ("dashboard", "alarm"):
+        assert (result[name]["forwarded"], result[name]["long_polls"], result[name]["woken"]) == (100, 100, 100)
+    # Its own topic reaches the home page after a hundred foreign ones.
+    own = result["home_own"]
+    assert (own["messages"], own["memos"], own["forwarded"], own["long_polls"]) == (1, 1, 0, 1)
+
+
+@LAYOUTS
+def test_each_page_is_woken_for_its_own_topics_only(tmp_path: Path, layout: str) -> None:
+    result = _measure(tmp_path, layout, "page-events")
+    woken = {name: sorted(key.split(":")[1] for key, counts in result.items()
+                          if key.startswith(name + ":") and counts[2] == 1)
+             for name in ("home", "dashboard", "alarm")}
+    assert woken == {
+        "home": ["answering_machine.messages", "assist", "display_bridge.state", "memos", "notifications"],
+        "dashboard": ["alarm", "display_bridge.state", "media.closed", "notifications"],
+        "alarm": ["alarm", "display_bridge.state", "notifications"],
+    }
+    # What it reads then: [to Home Assistant, local counts, long polls].
+    assert result["home:notifications"] == [1, 0, 1] and result["home:memos"] == [0, 2, 1]
+    assert result["dashboard:alarm"] == [1, 0, 1] and result["alarm:alarm"] == [1, 0, 1]
+    assert all(counts == [0, 0, 0] for counts in result.values() if counts[2] == 0)
+
+
+@LAYOUTS
+def test_home_page_does_not_watch_while_the_screen_is_off(tmp_path: Path, layout: str) -> None:
+    result = _measure(tmp_path, layout, "home-screen")
+    assert result["off"]["total"] == 0 and result["waiting_off"] == 0, "the long poll ends with the screen"
+    assert result["dark"]["total"] == 0, "nothing is read for events while the screen is off"
+    # One read of everything when the screen comes back, whatever was missed.
+    for wake in ("on", "on_again"):
+        counts = result[wake]
+        assert (counts["handshakes"], counts["forwarded"], counts["messages"], counts["memos"],
+                counts["long_polls"], counts["total"]) == (1, 1, 1, 1, 1, 5), wake
+    assert result["waiting_on"] == 1
+    assert result["dark_switch"]["total"] == 0
+    assert result["unread"] == [1, 2]

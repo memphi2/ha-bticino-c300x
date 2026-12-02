@@ -153,7 +153,7 @@ Page {
             } else {
                 Api.dashboard(status, page)
             }
-        }, page)
+        }, page, ["alarm", "notifications", "display_bridge.state", "media.closed"])
     }
 
     function refreshSelectedItem() {

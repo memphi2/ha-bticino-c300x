@@ -105,7 +105,7 @@ Page {
     function startStatusWatch() {
         pageActive = true
         watchFailed = false
-        Api.startEventWatch(handleStatusEvent, page)
+        Api.startEventWatch(handleStatusEvent, page, ["alarm", "notifications", "display_bridge.state"])
     }
 
     function stopStatusWatch() {
@@ -135,7 +135,7 @@ Page {
             refreshAlarmStatus(false)
             return
         }
-        if (event && (event.missedRevisions === true || event.topic === "alarm" || event.topic === "notifications" || event.topic === "display_bridge.state")) {
+        if (event && event.topic === "watch.change") {
             activeFeedbackCommand = ""
             clearCommandFeedback()
             refreshAlarmStatus(true)

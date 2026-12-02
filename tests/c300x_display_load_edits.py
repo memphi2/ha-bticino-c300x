@@ -5,11 +5,16 @@ writes it now and the text 3.1.0 wrote in its place; every current text occurs
 exactly once in its file. Putting the 3.1.0 texts back gives the files the
 older declared edits of that test then reduce to release 2.10.0.
 
-What changed (3.2.0, display load): one event watch for all pages, in
-c300x_ha.js. It starts with one local request for the agent's revision, the
-page reads its state once when that is answered, and the long poll continues
-from that revision. The watch of c300x_memos.js and the second read on every
-page open are gone.
+What changed (3.2.0, display load):
+
+- One event watch for all pages, in c300x_ha.js. It starts with one local
+  request for the agent's revision, the page reads its state once when that
+  is answered, and the long poll continues from that revision. The watch of
+  c300x_memos.js and the second read on every page open are gone.
+- A page names the topics it shows (`&topics=`), and the agent's answer names
+  the ones that changed. The home page no longer wakes for dashboard events.
+- The home page watches only while the screen is on and reads once when it
+  comes back (the vendor's screen-state signal).
 """
 
 DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
@@ -37,8 +42,8 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '            return\n'
             '        }\n'
             '        var started = event.topic === "watch.sync"\n'
-            '        var registrationPossible = event.missedRevisions || event.topic === "display_bridge.state"\n'
-            '        if (registrationPossible || (started && event.recovered) || event.topic === "notifications" || event.topic === "assist") {\n',
+            '        var registrationPossible = event.changed["display_bridge.state"] === true\n'
+            '        if (registrationPossible || (started && event.recovered) || event.changed["notifications"] || event.changed["assist"]) {\n',
             '        MemoSync.syncHomeNotifications(page)\n'
             '    }\n'
             '\n'
@@ -47,11 +52,12 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        if (registrationPossible || (event && (event.topic === "notifications" || event.topic === "assist"))) {\n',
         ),
         (
-            '        if (started || event.missedRevisions || event.topic === "memos" || event.topic === "answering_machine.messages") {\n',
+            '        if (started || event.changed["memos"] || event.changed["answering_machine.messages"]) {\n',
             '        if (event && (event.topic === "memos" || event.topic === "answering_machine.messages")) {\n',
         ),
         (
-            '        HAConfig.startEventWatch(handleMessageNotificationEvent, page)\n'
+            '        HAConfig.startEventWatch(handleMessageNotificationEvent, page,\n'
+            '            ["notifications", "assist", "display_bridge.state", "memos", "answering_machine.messages"])\n'
             '    }\n'
             '\n'
             '    function stopMessageNotificationWatch() {\n'
@@ -66,10 +72,24 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        MemoSync.stopEventWatch()\n',
         ),
         (
+            '    property bool screenOff: false\n'
+            '    property bool watching: visible && !screenOff\n'
+            '    onWatchingChanged: {\n'
+            '        if (watching) {\n'
             '            page.startMessageNotificationWatch()\n'
             '            page.refreshDisplayBridgeButtons()\n',
+            '    onVisibleChanged: {\n'
+            '        if (visible) {\n'
             '            page.refreshDisplayBridgeButtons()\n'
             '            page.startMessageNotificationWatch()\n',
+        ),
+        (
+            '    }\n'
+            '\n'
+            '    Connections {\n'
+            '        target: global.screenState\n'
+            '        onStateChangedInt: page.screenOff = new_state === ScreenState.ScreenOff\n',
+            "",
         ),
     ),
     "Alarm.qml": (
@@ -88,7 +108,7 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        startStatusWatch()\n',
         ),
         (
-            '        Api.startEventWatch(handleStatusEvent, page)\n'
+            '        Api.startEventWatch(handleStatusEvent, page, ["alarm", "notifications", "display_bridge.state"])\n'
             '    }\n'
             '\n'
             '    function stopStatusWatch() {\n'
@@ -100,11 +120,12 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        Api.stopEventWatch()\n',
         ),
         (
+            '        if (event && event.topic === "watch.sync") {\n'
+            '            refreshAlarmStatus(false)\n'
             '            return\n'
             '        }\n'
-            '        if (event && event.topic === "watch.sync") {\n'
-            '            refreshAlarmStatus(false)\n',
-            "",
+            '        if (event && event.topic === "watch.change") {\n',
+            '        if (event && (event.missedRevisions === true || event.topic === "alarm" || event.topic === "notifications" || event.topic === "display_bridge.state")) {\n',
         ),
         (
             '            if (Api.eventWatchActive(page)) {\n'
@@ -126,7 +147,7 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        startWatch()\n',
         ),
         (
-            '        }, page)\n',
+            '        }, page, ["alarm", "notifications", "display_bridge.state", "media.closed"])\n',
             '        })\n',
         ),
         (
@@ -144,11 +165,12 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
         (
             'var eventOwner = null\n'
             'var eventRetryDelay = 1000\n'
-            'var eventFailed = false\n',
+            'var eventFailed = false\n'
+            'var eventTopics = []\n',
             "",
         ),
         (
-            'function startEventWatch(callback, owner) {\n'
+            'function startEventWatch(callback, owner, topics) {\n'
             '    if (owner && owner.uiBaseUrl) useBaseUrl(owner.uiBaseUrl)\n'
             '    if (eventWatching === true && eventOwner === (owner || null)) {\n'
             '        eventCallback = callback\n'
@@ -156,6 +178,7 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '    }\n'
             '    stopEventWatch()\n'
             '    eventCallback = callback\n'
+            '    eventTopics = topics\n'
             '    eventOwner = owner || null\n'
             '    eventRetryDelay = 1000\n'
             '    eventFailed = false\n'
@@ -204,7 +227,7 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        eventRetryDelay = Math.min(eventRetryDelay * 2, 30000)\n'
             '        timer.restart()\n'
             '    }\n'
-            '    if (eventCallback) eventCallback({topic: "connection.error"})\n'
+            '    if (eventCallback) eventCallback({topic: "connection.error", changed: {}})\n'
             '}\n'
             '\n'
             'function failEventWatch(owner) {\n'
@@ -236,13 +259,14 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        }\n'
             '        var event = null\n'
             '        if (sync) {\n'
-            '            event = {topic: "watch.sync", recovered: eventFailed}\n'
+            '            event = {topic: "watch.sync", recovered: eventFailed, changed: {}}\n'
             '            eventFailed = false\n'
             '        } else {\n'
             '            eventRetryDelay = 1000\n'
             '            if (data.changed === true) {\n'
-            '                data.missedRevisions = data.revision !== eventRevision + 1\n'
-            '                event = data\n'
+            '                var named = data.reset === true || !data.topics ? eventTopics : data.topics\n'
+            '                event = {topic: "watch.change", changed: {}}\n'
+            '                for (var index = 0; index < named.length; index++) event.changed[named[index]] = true\n'
             '            }\n'
             '        }\n'
             '        eventRevision = data.revision\n'
@@ -254,7 +278,8 @@ DISPLAY_LOAD_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
             '        }\n'
             '        requestNextEvent(false)\n'
             '    }\n'
-            '    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status" : "/ui/events/next?since=" + eventRevision))\n',
+            '    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status"\n'
+            '        : "/ui/events/next?since=" + eventRevision + "&topics=" + eventTopics.join(",")))\n',
             '        if (eventRequest !== xhr) return\n'
             '        eventRequest = null\n'
             '        if (xhr.status === 200 && eventWatching === true) {\n'

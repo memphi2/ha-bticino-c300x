@@ -36,8 +36,8 @@ def test_alarm_qml_contains_alarmo_card_feedback_hooks() -> None:
     assert "feedbackTitle()" in alarm_qml
     assert "feedbackDetail()" in alarm_qml
     assert "feedbackColor()" in alarm_qml
-    assert "Api.startEventWatch(handleStatusEvent, page)" in alarm_qml
-    assert 'event.topic === "alarm"' in alarm_qml
+    assert 'Api.startEventWatch(handleStatusEvent, page, ["alarm", "notifications", "display_bridge.state"])' in alarm_qml
+    assert 'event.topic === "watch.change"' in alarm_qml
 
 
 def test_alarm_qml_uses_configured_return_to_home_and_refreshes_on_resume() -> None:

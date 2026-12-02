@@ -35,24 +35,25 @@ function network() {
 // The agent as the display sees it: the event revision and its long poll,
 // the local reads, and the routes it forwards to Home Assistant.
 function agent(net, options) {
-    const state = Object.assign({revision: 0, topic: "", topics: {}}, options);
+    const state = Object.assign({revision: 0, topic: "", topics: {}, woken: 0}, options);
     const waiting = [];
+    // As changed_topics() in ui_events.c: the topics of the request that had an
+    // event after `since`; every topic for a request that names none.
     function matching(request, since) {
-        if (!request.topics) return state.revision !== since ? [state.topic] : [];
-        return request.topics.filter(topic => (state.topics[topic] || 0) > since);
+        return Object.keys(state.topics).filter(topic => state.topics[topic] > since
+            && (!request.topics || request.topics.includes(topic)));
     }
     function answerNext(request) {
         const query = net.pathOf(request).split("?")[1] || "";
         const since = /(?:^|&)since=(\d+)/.exec(query);
         const topics = /(?:^|&)topics=([^&]*)/.exec(query);
-        request.topics = topics ? decodeURIComponent(topics[1]).split(",") : null;
+        request.topics = topics && topics[1] ? decodeURIComponent(topics[1]).split(",") : null;
         if (!since) return request.finish(400, {ok: false, error: "invalid_revision"});
         const number = Number(since[1]);
-        const changed = number > state.revision ? [state.topic] : matching(request, number);
-        if (changed.length === 0) { request.since = number; waiting.push(request); return; }
-        request.finish(200, {ok: true, changed: true, revision: state.revision,
-            topic: changed[changed.length - 1] || null, topics: request.topics ? changed : undefined,
-            reset: number > state.revision ? true : undefined});
+        const reset = number > state.revision;
+        const changed = reset ? [] : matching(request, number);
+        if (!reset && changed.length === 0) { request.since = number; waiting.push(request); return; }
+        request.finish(200, {ok: true, changed: true, revision: state.revision, topics: changed, reset});
     }
     const routes = {
         "/ui/events/status": request => request.finish(200, {ok: true, revision: state.revision}),
@@ -89,8 +90,8 @@ function agent(net, options) {
                 if (request.readyState === 4) continue;
                 const changed = matching(request, request.since);
                 if (changed.length === 0) { waiting.push(request); continue; }
-                request.finish(200, {ok: true, changed: true, revision: state.revision, topic: topic,
-                    topics: request.topics ? changed : undefined});
+                state.woken++;
+                request.finish(200, {ok: true, changed: true, revision: state.revision, topics: changed, reset: false});
             }
             api.serve();
         },
@@ -137,10 +138,12 @@ function tabView(page) {
         if (page.aboutToShow) page.aboutToShow();
         page.visible = true;
         page.visibleChanged();
+        if (page.bindings) page.bindings();
     };
     page.hide = function() {
         page.visible = false;
         page.visibleChanged();
+        if (page.bindings) page.bindings();
         if (page.hidden) page.hidden();
     };
     return page;
@@ -161,10 +164,25 @@ function home(net, libraries) {
     page.uiBaseUrl = "http://127.0.0.1:8090";
     page.memoEventRetryTimer = page.memoRetryTimer;
     page.eventRetryTimer = page.memoRetryTimer;
+    // `property bool watching: visible && !screenOff` and its change handler.
+    const binding = source.match(/^    property bool watching: (.*)$/m);
+    const handler = source.match(/^    onWatchingChanged: \{([\s\S]*?)^    \}/m);
+    if (binding) {
+        page.watching = false;
+        vm.runInContext("function watchingChanged() {" + handler[1] + "}", page);
+        page.bindings = function() {
+            const value = vm.runInContext(binding[1], page);
+            if (value === page.watching) return;
+            page.watching = value;
+            page.watchingChanged();
+        };
+    }
+    // The vendor's screen-state signal, as the page's Connections takes it.
     const screen = source.match(/^        onStateChangedInt: (.*)$/m);
     page.screenState = function(state) {
         page.global.screenState.state = state;
         if (screen) vm.runInContext("(function(new_state) { " + screen[1] + " })", page)(state);
+        if (page.bindings) page.bindings();
     };
     return tabView(page);
 }
@@ -249,6 +267,43 @@ const scenarios = {
             }
             s.during(() => s[name].hide());
         }
+        return result;
+    },
+    // Home Assistant reports dashboard changes all day while a page is shown.
+    "idle-events"() {
+        const s = station({});
+        const result = {};
+        const burst = () => { for (let i = 0; i < 100; i++) s.device.event("alarm"); };
+        for (const name of ["home", "dashboard", "alarm"]) {
+            s.during(() => s[name].show());
+            const woken = s.device.state.woken;
+            result[name] = s.during(burst);
+            result[name].woken = s.device.state.woken - woken;
+            result[name].waiting = s.device.waiting.filter(r => r.readyState !== 4).length;
+            s.during(() => s[name].hide());
+        }
+        // The home page's own topic still arrives after the burst.
+        s.home.show();
+        result.home_own = s.during(() => s.device.event("memos"));
+        return result;
+    },
+    // The screen goes off on the home page and comes back.
+    "home-screen"() {
+        const s = station({});
+        const result = {};
+        s.home.show();
+        result.off = s.during(() => s.home.screenState(0));
+        result.waiting_off = s.device.waiting.filter(r => r.readyState !== 4).length;
+        result.dark = s.during(() => {
+            for (const topic of ["memos", "notifications", "alarm", "assist"]) s.device.event(topic);
+        });
+        result.on = s.during(() => s.home.screenState(2));
+        result.waiting_on = s.device.waiting.filter(r => r.readyState !== 4).length;
+        // Hidden while dark, shown while dark: nothing until the screen is on.
+        s.home.screenState(0);
+        result.dark_switch = s.during(() => { s.home.hide(); s.home.show(); });
+        result.on_again = s.during(() => s.home.screenState(2));
+        result.unread = [s.home.externalUnreadMessages, s.home.externalUnreadMemos];
         return result;
     },
     // The agent is gone while the home page is shown, then back.

@@ -524,6 +524,21 @@ EXPECTED_LIVE = {
     "target_size_beyond_entry": "unknown",
     "named_target_below_header_size": "unknown",
     "named_policy": "unknown",
+    # The replies leave through filter OUTPUT; raw and mangle see both ways.
+    "output_drop_policy": "unknown",
+    "output_drop_rule": "unknown",
+    "output_reject_rule": "unknown",
+    "output_accept_rule": "off",
+    "raw_mangle_accept": "off",
+    "raw_drop_rule": "unknown",
+    "raw_drop_policy": "unknown",
+    "mangle_output_drop": "unknown",
+    "mangle_mark_rule": "unknown",
+    "mangle_forward_drop": "off",
+    "mangle_info_refused": "unknown",
+    "raw_entries_refused": "unknown",
+    "input_on_raw_drop": "on",
+    "no_filter_table_raw_drop": "unknown",
 }
 
 

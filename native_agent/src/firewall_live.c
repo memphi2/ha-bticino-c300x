@@ -19,10 +19,10 @@
 #define C300X_VERDICT_ACCEPT (-NF_ACCEPT - 1)
 #define C300X_VERDICT_DROP (-NF_DROP - 1)
 
-struct filter_info {
+struct table_info {
     unsigned int valid_hooks;
-    unsigned int hook_entry;
-    unsigned int underflow;
+    unsigned int hook_entry[NF_INET_NUMHOOKS];
+    unsigned int underflow[NF_INET_NUMHOOKS];
     unsigned int size;
 };
 
@@ -118,42 +118,36 @@ enum c300x_input_filter c300x_firewall_classify_input(
     }
 }
 
-static int read_filter_info(int fd, int family, struct filter_info *out)
+_Static_assert(
+    sizeof(struct ipt_getinfo) == sizeof(struct ip6t_getinfo),
+    "IPT_SO_GET_INFO and IP6T_SO_GET_INFO share one layout"
+);
+
+static int read_table_info(int fd, int family, const char *name, struct table_info *out)
 {
-    socklen_t len;
+    struct ipt_getinfo info;
+    socklen_t len = sizeof(info);
 
-    if (family == AF_INET6) {
-        struct ip6t_getinfo info;
-
-        memset(&info, 0, sizeof(info));
-        memcpy(info.name, "filter", sizeof("filter"));
-        len = sizeof(info);
-        if (getsockopt(fd, IPPROTO_IPV6, IP6T_SO_GET_INFO, &info, &len) != 0) {
-            return 0;
-        }
-        out->valid_hooks = info.valid_hooks;
-        out->hook_entry = info.hook_entry[NF_INET_LOCAL_IN];
-        out->underflow = info.underflow[NF_INET_LOCAL_IN];
-        out->size = info.size;
-    } else {
-        struct ipt_getinfo info;
-
-        memset(&info, 0, sizeof(info));
-        memcpy(info.name, "filter", sizeof("filter"));
-        len = sizeof(info);
-        if (getsockopt(fd, IPPROTO_IP, IPT_SO_GET_INFO, &info, &len) != 0) {
-            return 0;
-        }
-        out->valid_hooks = info.valid_hooks;
-        out->hook_entry = info.hook_entry[NF_INET_LOCAL_IN];
-        out->underflow = info.underflow[NF_INET_LOCAL_IN];
-        out->size = info.size;
+    memset(&info, 0, sizeof(info));
+    memcpy(info.name, name, strlen(name) + 1);
+    if (getsockopt(
+            fd,
+            family == AF_INET6 ? IPPROTO_IPV6 : IPPROTO_IP,
+            family == AF_INET6 ? IP6T_SO_GET_INFO : IPT_SO_GET_INFO,
+            &info,
+            &len
+        ) != 0) {
+        return 0;
     }
+    out->valid_hooks = info.valid_hooks;
+    memcpy(out->hook_entry, info.hook_entry, sizeof(out->hook_entry));
+    memcpy(out->underflow, info.underflow, sizeof(out->underflow));
+    out->size = info.size;
     return 1;
 }
 
 /* Returns the entries (after *start bytes of header), or NULL with errno. */
-static unsigned char *read_filter_entries(int fd, int family, unsigned int size, size_t *start)
+static unsigned char *read_table_entries(int fd, int family, const char *name, unsigned int size, size_t *start)
 {
     size_t header = family == AF_INET6 ? sizeof(struct ip6t_get_entries) : sizeof(struct ipt_get_entries);
     unsigned char *buffer = calloc(1, header + size);
@@ -167,7 +161,7 @@ static unsigned char *read_filter_entries(int fd, int family, unsigned int size,
     if (family == AF_INET6) {
         struct ip6t_get_entries *entries = (struct ip6t_get_entries *)(void *)buffer;
 
-        memcpy(entries->name, "filter", sizeof("filter"));
+        memcpy(entries->name, name, strlen(name) + 1);
         entries->size = size;
         *start = offsetof(struct ip6t_get_entries, entrytable);
         if (getsockopt(fd, IPPROTO_IPV6, IP6T_SO_GET_ENTRIES, buffer, &len) == 0) {
@@ -176,7 +170,7 @@ static unsigned char *read_filter_entries(int fd, int family, unsigned int size,
     } else {
         struct ipt_get_entries *entries = (struct ipt_get_entries *)(void *)buffer;
 
-        memcpy(entries->name, "filter", sizeof("filter"));
+        memcpy(entries->name, name, strlen(name) + 1);
         entries->size = size;
         *start = offsetof(struct ipt_get_entries, entrytable);
         if (getsockopt(fd, IPPROTO_IP, IPT_SO_GET_ENTRIES, buffer, &len) == 0) {
@@ -189,49 +183,82 @@ static unsigned char *read_filter_entries(int fd, int family, unsigned int size,
     return NULL;
 }
 
-enum c300x_input_filter c300x_firewall_live_input(int family)
+/* The built-in chains of one table in `hooks`: OFF when the table does not
+ * exist or each of these chains it has accepts everything (policy ACCEPT,
+ * only ACCEPT, RETURN and counting rules); ON as soon as one may drop,
+ * reject, mark or jump; UNKNOWN when the table cannot be read. */
+static enum c300x_input_filter table_chains(int fd, int family, const char *name, unsigned int hooks)
 {
-    enum c300x_input_filter result = C300X_INPUT_FILTER_UNKNOWN;
-    int fd;
+    /* The chains filter always has; raw and mangle have theirs too. */
+    unsigned int required = strcmp(name, "filter") == 0 ? hooks : 0;
 
-    if (family != AF_INET && family != AF_INET6) {
-        return result;
-    }
-    /* The same read-only query iptables -S makes; it needs root. */
-    fd = socket(family, SOCK_RAW | SOCK_CLOEXEC, IPPROTO_RAW);
-    if (fd < 0) {
-        return result;
-    }
     for (int attempt = 0; attempt < C300X_FIREWALL_LIVE_ATTEMPTS; attempt++) {
-        struct filter_info info;
+        enum c300x_input_filter result = C300X_INPUT_FILTER_OFF;
+        struct table_info info;
         unsigned char *buffer;
         size_t start = 0;
 
-        if (!read_filter_info(fd, family, &info)) {
+        if (!read_table_info(fd, family, name, &info)) {
             /* ENOPROTOOPT: no iptables for this family in the kernel;
-             * ENOENT: no filter table. Nothing filters then: the station
-             * kernels have no nftables. Any other error says nothing. */
-            if (errno == ENOPROTOOPT || errno == ENOENT) {
-                result = C300X_INPUT_FILTER_OFF;
-            }
-            break;
+             * ENOENT: no such table. Nothing filters there then: the
+             * station kernels have no nftables. Any other error says
+             * nothing. */
+            return errno == ENOPROTOOPT || errno == ENOENT ? C300X_INPUT_FILTER_OFF : C300X_INPUT_FILTER_UNKNOWN;
         }
-        if ((info.valid_hooks & (1U << NF_INET_LOCAL_IN)) == 0
-            || info.size == 0 || info.size > C300X_FIREWALL_LIVE_TABLE_MAX) {
-            break;
+        if ((info.valid_hooks & required) != required || info.size == 0
+            || info.size > C300X_FIREWALL_LIVE_TABLE_MAX) {
+            return C300X_INPUT_FILTER_UNKNOWN;
         }
-        buffer = read_filter_entries(fd, family, info.size, &start);
+        buffer = read_table_entries(fd, family, name, info.size, &start);
         if (buffer == NULL) {
             if (errno == EAGAIN) {
                 continue;
             }
-            break;
+            return C300X_INPUT_FILTER_UNKNOWN;
         }
-        result = c300x_firewall_classify_input(
-            family, buffer + start, info.size, info.hook_entry, info.underflow
-        );
+        for (unsigned int hook = 0; hook < NF_INET_NUMHOOKS && result == C300X_INPUT_FILTER_OFF; hook++) {
+            if ((hooks & (1U << hook)) != 0 && (info.valid_hooks & (1U << hook)) != 0) {
+                result = c300x_firewall_classify_input(
+                    family, buffer + start, info.size, info.hook_entry[hook], info.underflow[hook]
+                );
+            }
+        }
         free(buffer);
-        break;
+        return result;
+    }
+    return C300X_INPUT_FILTER_UNKNOWN;
+}
+
+enum c300x_input_filter c300x_firewall_live_input(int family)
+{
+    /* Chains the media traffic passes through, besides filter INPUT: the
+     * replies leave through OUTPUT, and raw and mangle see both ways.
+     * Anything there that is not plain ACCEPT is not judged. */
+    static const struct {
+        const char *name;
+        unsigned int hooks;
+    } others[] = {
+        {"filter", 1U << NF_INET_LOCAL_OUT},
+        {"raw", (1U << NF_INET_PRE_ROUTING) | (1U << NF_INET_LOCAL_OUT)},
+        {"mangle", (1U << NF_INET_PRE_ROUTING) | (1U << NF_INET_LOCAL_IN) | (1U << NF_INET_LOCAL_OUT)
+            | (1U << NF_INET_POST_ROUTING)},
+    };
+    enum c300x_input_filter result;
+    int fd;
+
+    if (family != AF_INET && family != AF_INET6) {
+        return C300X_INPUT_FILTER_UNKNOWN;
+    }
+    /* The same read-only queries iptables -S makes; they need root. */
+    fd = socket(family, SOCK_RAW | SOCK_CLOEXEC, IPPROTO_RAW);
+    if (fd < 0) {
+        return C300X_INPUT_FILTER_UNKNOWN;
+    }
+    result = table_chains(fd, family, "filter", 1U << NF_INET_LOCAL_IN);
+    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]) && result == C300X_INPUT_FILTER_OFF; i++) {
+        if (table_chains(fd, family, others[i].name, others[i].hooks) != C300X_INPUT_FILTER_OFF) {
+            result = C300X_INPUT_FILTER_UNKNOWN;
+        }
     }
     close(fd);
     return result;

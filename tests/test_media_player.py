@@ -462,7 +462,7 @@ def test_a_failure_nobody_waits_for_any_more_is_logged(
     assert "using its speaker" in caplog.text
 
 
-def test_nothing_is_played_once_the_speaker_was_removed(
+def test_nothing_is_played_once_the_entry_was_unloaded(
     speaker: Any, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     entity = speaker("played")
@@ -478,7 +478,7 @@ def test_nothing_is_played_once_the_speaker_was_removed(
         monkeypatch.setattr(speaker_queue, "async_sound_for_device", slow)
         play = asyncio.create_task(entity.async_play_media("music", "x"))
         await converting.wait()
-        await entity.async_will_remove_from_hass()
+        entity._queue.close()
         release.set()
         with pytest.raises(HomeAssistantError, match="removed"):
             await play
@@ -488,7 +488,7 @@ def test_nothing_is_played_once_the_speaker_was_removed(
     assert entity._entry.runtime_data.api.played == []
 
 
-def test_a_caller_gets_an_answer_when_the_speaker_is_removed_while_its_sound_starts(speaker: Any) -> None:
+def test_a_caller_gets_an_answer_when_the_entry_is_unloaded_while_its_sound_starts(speaker: Any) -> None:
     entity = speaker()
     api = entity._entry.runtime_data.api
 
@@ -500,7 +500,7 @@ def test_a_caller_gets_an_answer_when_the_speaker_is_removed_while_its_sound_sta
             await asyncio.sleep(0)
         sound = entity._queue._sound
         assert sound is not None
-        await entity.async_will_remove_from_hass()
+        entity._queue.close()
         with pytest.raises(HomeAssistantError, match="removed while the sound started"):
             await asyncio.wait_for(play, 2)
         await asyncio.wait({sound})
@@ -528,6 +528,21 @@ def test_plays_again_after_its_id_was_renamed(speaker: Any) -> None:
 
 async def _no_saved_data() -> None:
     return None
+
+
+def test_the_queue_keeps_playing_for_others_when_the_speaker_entity_is_removed(speaker: Any) -> None:
+    entity = speaker("played")
+    queue = entity._queue
+
+    async def run() -> str:
+        entity.async_get_last_extra_data = _no_saved_data  # type: ignore[method-assign]
+        await entity.async_added_to_hass()
+        # Disabled or removed in the entity registry: the entry stays loaded.
+        await entity.async_will_remove_from_hass()
+        return await queue.async_play_and_wait("x", entity_id="assist_satellite.c300x")
+
+    assert asyncio.run(run()) == SPEAKER_RESULT_PLAYED
+    assert queue._listeners == []
 
 
 def test_a_caller_that_gives_up_does_not_lose_the_playing_sound(speaker: Any) -> None:

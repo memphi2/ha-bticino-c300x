@@ -1667,13 +1667,6 @@
       "wifi_link_rate": {
         "name": "Débit de la liaison Wi-Fi"
       },
-      "wifi_power_save_state": {
-        "name": "Économie d'énergie Wi-Fi (état)",
-        "state": {
-          "on": "Activée",
-          "off": "Désactivée"
-        }
-      },
       "voicemail_messages": {
         "name": "Messages vidéo"
       },

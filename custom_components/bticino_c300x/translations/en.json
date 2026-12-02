@@ -1667,13 +1667,6 @@
       "wifi_link_rate": {
         "name": "Wi-Fi link rate"
       },
-      "wifi_power_save_state": {
-        "name": "Wi-Fi power save state",
-        "state": {
-          "on": "On",
-          "off": "Off"
-        }
-      },
       "voicemail_messages": {
         "name": "Video messages"
       },

@@ -1,3 +1,4 @@
+#include "file_atomic.h"
 #include "outdoor_units.h"
 #include "c300x_agent.h"
 #include "media_unit.h"
@@ -237,13 +238,9 @@ static int kept(const struct c300x_outdoor_unit *unit)
 int c300x_outdoor_units_save_seen(const struct c300x_outdoor_units *units, const char *path)
 {
     char temp[C300X_UNIT_PATH_LEN + 8];
-    FILE *file;
+    FILE *file = c300x_atomic_open(path, temp, sizeof(temp));
     int ok;
 
-    if (path == NULL || path[0] == '\0' || snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) {
-        return 0;
-    }
-    file = fopen(temp, "w");
     if (file == NULL) {
         return 0;
     }
@@ -254,13 +251,7 @@ int c300x_outdoor_units_save_seen(const struct c300x_outdoor_units *units, const
             ok = 0;
         }
     }
-    ok = fflush(file) == 0 && fsync(fileno(file)) == 0 && ok;
-    ok = fclose(file) == 0 && ok;
-    if (!ok || rename(temp, path) != 0) {
-        (void)unlink(temp);
-        return 0;
-    }
-    return 1;
+    return c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
 }
 
 void c300x_outdoor_units_load_seen(struct c300x_outdoor_units *units, const char *path)

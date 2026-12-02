@@ -2009,6 +2009,31 @@ static void station_unit_listed(void) {
     wait_clients(0);
 }
 
+/* The station path dials an address without an outdoor unit: the station
+ * declines with 481, and the code names that and the address. */
+static void view_unit_no_answer(void) {
+    struct c300x_video_status current;
+    atomic_store(&station_busy, 0);
+    atomic_store(&only_unit, 21);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_clients(0);
+    expect_log("I20 G");
+    status(&current);
+    assert(strcmp(current.last_error, "view_unit_no_answer:20") == 0);
+    assert(current.last_error_at[0] != '\0');
+    /* An address behind an apartment interface, as a unit's id spells it. */
+    assert(c300x_video_activate(runtime->video, 1, "22#3"));
+    fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_clients(0);
+    expect_log("I20 G I22#3 G");
+    status(&current);
+    assert(strcmp(current.last_error, "view_unit_no_answer:22_3") == 0);
+}
+
 static uint16_t bound_port(int fd) {
     struct sockaddr_in address;
     socklen_t length = sizeof(address);
@@ -3599,6 +3624,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "unanswered_bus_ring_end_frame") == 0) unanswered_bus_ring_end_frame();
     else if (strcmp(argv[1], "boot_id_at_start") == 0) boot_id_at_start();
     else if (strcmp(argv[1], "station_unit_listed") == 0) station_unit_listed();
+    else if (strcmp(argv[1], "view_unit_no_answer") == 0) view_unit_no_answer();
     else if (strcmp(argv[1], "station_busy_bus_end") == 0) station_busy_case(true);
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);

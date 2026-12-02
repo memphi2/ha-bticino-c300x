@@ -6,6 +6,7 @@
 #include "audio_level.h"
 #include "media_unit.h"
 #include "station_view_unit.h"
+#include "view_start_failure.h"
 #include "media_scoped.h"
 #include "media_view_join.h"
 #include "media_ring_preview.h"
@@ -4814,13 +4815,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     c300x_video_bridge_media_starting(bridge->video);
 
     if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
-        char sip_error[64];
-        snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s",
-                 bridge->ondemand_sip_fail);
-        c300x_video_bridge_set_error(bridge->video, sip_error);
-        if (strcmp(bridge->ondemand_sip_fail, "answer_486") == 0) {
-            c300x_video_bridge_station_busy(bridge->video);
-        }
+        c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);
         goto failed;
     }
     if (media_start_cancelled(bridge, generation)) goto failed;

@@ -42,6 +42,23 @@ def test_parity_inventory_is_complete_and_sources_are_separate(tmp_path):
             assert (tmp_path / "js" / path.name).read_text() == strip_device_source(path.read_text())
 
 
+def test_pages_keep_no_c300x_screen_state_code(tmp_path):
+    """C100XPage owns the lifecycle; ScreenState is a type of the C300X's BtObjects 2.0 only."""
+    source = ROOT / "device_qml"
+    for name in ("Alarm.qml", "HomeAssistant.qml"):
+        shared = (source / name).read_text()
+        assert "target: global.screenState" in shared and "ScreenState.ScreenOff" in shared, name
+    builder.build(tmp_path)
+    for name in builder.PAGES:
+        if name == "C300XAlerts.qml":
+            continue
+        page = (tmp_path / name).read_text()
+        for vendor in ("global.", "ScreenState", "screenStateChanged", "onStateChangedInt"):
+            assert vendor not in page, (name, vendor)
+    with pytest.raises(ValueError, match="Unadapted C300X vendor dependency"):
+        builder.adapt_page("C300XChecks.qml", "import QtQuick 1.1\nItem { property int s: ScreenState.Normal }\n")
+
+
 def test_every_delivered_script_is_imported_and_every_import_is_delivered(tmp_path):
     builder.build(tmp_path)
     delivered = {path.name for path in (tmp_path / "js").glob("*.js")}

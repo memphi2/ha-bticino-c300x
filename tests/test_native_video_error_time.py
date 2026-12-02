@@ -1,0 +1,45 @@
+"""The agent reports when its last media error code was set.
+
+Nothing clears the code until a later start succeeds, and the RTSP PLAY path
+starts without clearing it, so a code without its time can belong to an
+attempt hours earlier.
+"""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+
+NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
+
+
+@pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
+def test_video_status_carries_the_time_of_the_error_code(tmp_path, sanitize):
+    binary = tmp_path / "probe"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    build = subprocess.run([
+        "cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror",
+        "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
+        str(NATIVE / "test/video_error_time_test.c"),
+        str(NATIVE / "src/video_rtsp.c"), str(NATIVE / "src/string_util.c"),
+        str(NATIVE / "src/time_util.c"), "-lpthread",
+        "-o", str(binary),
+    ], capture_output=True, text=True, timeout=60)
+    assert build.returncode == 0, build.stderr
+
+    result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "ok\n"
+
+
+def test_video_status_json_reports_the_error_time() -> None:
+    http = (NATIVE / "src" / "http.c").read_text(encoding="utf-8")
+    body = http[
+        http.index("static void handle_doorbell_video_get") :
+        http.index("static void handle_doorbell_call_capture")
+    ]
+
+    assert '"\\"last_error_at\\":%s,"' in body
+    assert "video_status.last_error_at," in body
+    assert "last_error_at_json," in body

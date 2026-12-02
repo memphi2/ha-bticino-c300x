@@ -42,6 +42,10 @@ readiness again.
 5. On a network with VLANs or IPv6, try another
    [connection path](../reference.md#connection-paths-for-the-live-picture),
    then close the stream and open it again.
+6. If it still fails, use **Download diagnostics** on the integration right
+   after the failed attempt. In the `video_bridge` section, `last_error`
+   names the step the start failed at and `last_error_at` says when (UTC).
+   Add the file to a report.
 
 ## The Card Shows Stream Instead of Answer
 

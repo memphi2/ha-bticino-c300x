@@ -15,6 +15,15 @@ applies to the Classe 100X as well.
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
 | `unsupported_active_route` | The station's call routing was changed by another tool, for example BTicino Companion. Nothing was written. | Video and calls cannot be set up on this station. |
 
+## Stream Shows No Picture
+
+Go through
+[Stream Shows No Picture](../classe-300x/4-troubleshooting.md#stream-shows-no-picture)
+first. If it still fails, use **Download diagnostics** on the integration
+right after the failed attempt. In the `video_bridge` section, `last_error`
+names the step the start failed at and `last_error_at` says when (UTC). Add
+the file to a report.
+
 ## Display Pages
 
 | Problem | Do this |

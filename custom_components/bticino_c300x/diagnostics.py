@@ -19,6 +19,7 @@ from .callback_target import (
     callback_target_is_supported,
     clean_callback_host,
 )
+from .camera_media.bridge_attributes import media_error
 from .const import (
     CONF_ACTIONS,
     CONF_AGENT_HOST,
@@ -709,8 +710,9 @@ async def _async_video_bridge_diagnostics(
     result: dict[str, Any] = {
         key: bridge.get(key) for key in _VIDEO_BRIDGE_DIAGNOSTIC_KEYS
     }
-    # Presence, not text: a device error message is not redactable in general.
-    result["last_error_present"] = bool(bridge.get("last_error"))
+    # The step a start failed at, but only as a fixed code: anything else the
+    # agent might report is not redactable in general and is dropped.
+    result["last_error"], result["last_error_at"] = media_error(bridge)
     level = agent_audio_level(status)
     result["audio_level"] = {
         key: value

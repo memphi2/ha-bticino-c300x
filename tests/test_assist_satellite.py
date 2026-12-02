@@ -20,6 +20,7 @@ from aiohttp import ClientConnectionError  # noqa: E402
 from homeassistant.components.assist_pipeline import (  # noqa: E402
     PipelineEvent,
     PipelineEventType,
+    PipelineNotFound,
 )
 from homeassistant.components.assist_pipeline import (  # noqa: E402
     select as pipeline_select,
@@ -255,6 +256,10 @@ async def _whole_run(emit: Callable[[PipelineEvent], None], audio: Any) -> None:
     emit(_event(PipelineEventType.RUN_END))
 
 
+def _pipeline(name: str, *, stt: str | None = "stt.local", tts: str | None = "tts.local") -> Any:
+    return SimpleNamespace(id=f"id-{name}", name=name, stt_engine=stt, tts_engine=tts)
+
+
 @dataclass
 class _Lab:
     """A satellite on a fake station, with a pipeline the test writes."""
@@ -270,6 +275,7 @@ class _Lab:
     # What follows the satellite's state for the display: (entity id, callback).
     watches: list[tuple[str, Callable[[Any], None]]] = field(default_factory=list)
     unwatched: list[str] = field(default_factory=list)
+    pipelines: list[Any] = field(default_factory=lambda: [_pipeline("Home Assistant")])
 
     @property
     def api(self) -> _FakeApi:
@@ -365,6 +371,16 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
         satellite_base, "async_get_pipeline",
         lambda _hass, _pipeline_id: SimpleNamespace(conversation_engine="conversation.llm"),
     )
+    # The assistants of Home Assistant; the first is the preferred one.
+    monkeypatch.setattr(assist_satellite, "async_get_pipelines", lambda _hass: list(made.pipelines))
+
+    def chosen(_hass: Any, pipeline_id: str | None = None) -> Any:
+        for candidate in made.pipelines:
+            if pipeline_id in (None, candidate.id):
+                return candidate
+        raise PipelineNotFound("pipeline_not_found", f"Pipeline {pipeline_id} not found")
+
+    monkeypatch.setattr(assist_satellite, "async_get_pipeline", chosen)
     # The address of a sound as it is; resolving it needs a whole Home Assistant.
     monkeypatch.setattr(satellite_base, "async_process_play_media_url", lambda _hass, url: url)
     monkeypatch.setattr(assist_satellite, "_RETRY_AFTER_SECONDS", 0)
@@ -1799,6 +1815,75 @@ def test_a_tap_the_microphone_refuses_brings_the_display_back_to_idle(lab: _Lab)
     assert asyncio.run(run()) == {"ok": True, "action_id": "assist_key", "assist": "listening"}
     assert shown == ["idle"] and lab.api.woken == ["assist"]
     assert lab.events == ["open"] and lab.states == []
+
+
+@pytest.mark.parametrize(("stt", "tts"), [(None, "tts.local"), ("stt.local", None), (None, None)])
+def test_an_assistant_that_cannot_hear_or_speak_leaves_the_symbol_as_it_was(
+    lab: _Lab, stt: str | None, tts: str | None,
+) -> None:
+    """Home Assistant's default assistant without a speech engine: the tap opened the
+    microphone, the run ended at once and the display kept a green dot for good."""
+
+    lab.pipelines[:] = [_pipeline("Home Assistant", stt=stt, tts=tts)]
+
+    async def run() -> None:
+        await lab.entity.async_added_to_hass()
+        # No `assist` in the state read: the tap opens the Integration tab on the station.
+        assert assist_display_state(lab.entry) is None and assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+        with pytest.raises(KeyError):
+            await async_execute_dashboard_action(lab.hass, lab.entry, "assist_key")  # type: ignore[arg-type]
+        # The next read after the assistant got its engines has the key.
+        lab.pipelines[:] = [_pipeline("Home Assistant")]
+        assert assist_display_status(lab.entry) == {"assist": "idle"}  # type: ignore[arg-type]
+
+    asyncio.run(run())
+
+    assert lab.events == []
+
+
+def test_the_talk_key_follows_the_assistant_chosen_for_the_station(lab: _Lab) -> None:
+    lab.pipelines[:] = [_pipeline("Home Assistant", stt=None), _pipeline("Voice")]
+    lab.registry[f"select.bticino_c300x.{SATELLITE_ID}-pipeline"] = "select.c300x_assistant"
+
+    async def run() -> None:
+        await lab.entity.async_added_to_hass()
+        seen = []
+        for chosen in ("preferred", "Voice", "Home Assistant", "Removed"):
+            lab.hass.state_values["select.c300x_assistant"] = chosen
+            seen.append(assist_display_status(lab.entry))  # type: ignore[arg-type]
+        # A name no assistant has runs the preferred one, as the satellite does.
+        assert seen == [{}, {"assist": "idle"}, {}, {}]
+        # Without the select the preferred assistant counts.
+        lab.hass.state_values["select.c300x_assistant"] = "unavailable"
+        assert assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+        lab.pipelines[:] = []
+        assert assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+
+    asyncio.run(run())
+
+
+def test_a_run_that_ends_without_listening_takes_the_mark_off_the_display(lab: _Lab) -> None:
+    """The run of a tap ended with an error before it listened: no state changed, nothing told the display."""
+
+    shown: list[str | None] = []
+
+    async def script(emit: Any, _audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.ERROR, {"code": "stt-provider-missing"}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> dict[str, Any]:
+        lab.script = script
+        await lab.entity.async_added_to_hass()
+        answer = await async_assist_key(lab.entry)  # type: ignore[arg-type]
+        await lab.quiet()
+        shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+        return answer
+
+    assert asyncio.run(run()) == {"ok": True, "action_id": "assist_key", "assist": "listening"}
+    # The satellite never left idle; the display was told once to read the state again.
+    assert "listening" not in lab.states and shown == ["idle"]
+    assert lab.api.woken == ["assist"]
 
 
 def test_without_a_satellite_the_key_is_no_display_action(lab: _Lab) -> None:

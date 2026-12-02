@@ -16,7 +16,17 @@ import time
 from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.components.assist_pipeline import PipelineEvent, PipelineEventType
+from homeassistant.components.assist_pipeline import (
+    OPTION_PREFERRED,
+    PipelineEvent,
+    PipelineEventType,
+    PipelineNotFound,
+    async_get_pipelines,
+)
+
+# Home Assistant's own satellite reads the pipeline with this; the package
+# offers it without listing it in `__all__`.
+from homeassistant.components.assist_pipeline.pipeline import async_get_pipeline
 from homeassistant.components.assist_satellite import (
     AssistSatelliteAnnouncement,
     AssistSatelliteConfiguration,
@@ -138,6 +148,33 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         return self._capture is not None
 
     @property
+    def speech_ready(self) -> bool:
+        """True when the assistant a press would run can hear and speak.
+
+        The pipeline is the one the satellite runs: the one chosen with the
+        **Assistant** select, else the preferred one. Without a
+        speech-to-text or a text-to-speech engine a run ends at once and the
+        satellite stays idle, so the display offers no talk key for it.
+        """
+
+        try:
+            pipeline = async_get_pipeline(self.hass, self._pipeline_id())
+        except PipelineNotFound:
+            return False
+        return bool(pipeline.stt_engine) and bool(pipeline.tts_engine)
+
+    def _pipeline_id(self) -> str | None:
+        """The chosen pipeline's id; None stands for the preferred one."""
+
+        entity_id = self.pipeline_entity_id
+        state = self.hass.states.get(entity_id) if entity_id is not None else None
+        if state is not None and state.state != OPTION_PREFERRED:
+            for pipeline in async_get_pipelines(self.hass):
+                if pipeline.name == state.state:
+                    return pipeline.id
+        return None
+
+    @property
     def opening(self) -> bool:
         """True from a press until the microphone has answered or refused."""
 
@@ -217,7 +254,8 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         the entry, which ends with it. `opening` is true from this call on:
         no second start. Returns False, and starts nothing, while the
         satellite is busy. A start the microphone refuses is logged and the
-        display is woken to read the state again.
+        display is woken to read the state again; so it is when the run of
+        a start ends, which can be without any change of the state.
         """
 
         if self._busy() or self.state != AssistSatelliteState.IDLE:
@@ -235,6 +273,24 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
             _LOGGER.debug("The talk key of the C300X did not start Assist: %s", err)
             # The state did not change, so nothing else tells the display.
             await async_wake_assist_display(self._entry)
+            return
+        if self._listening is not None:
+            self._listening.add_done_callback(self._key_run_over)
+
+    @callback
+    def _key_run_over(self, _run: asyncio.Task[None]) -> None:
+        """Tell the display once what the satellite does after a run the key started.
+
+        A run that fails before it listens changes no state: the display
+        would keep the "listening" its tap was answered with.
+        """
+
+        if self._entry.runtime_data.assist_satellite is not self:
+            # Removed: the entry is unloaded.
+            return
+        self._entry.async_create_background_task(
+            self.hass, async_wake_assist_display(self._entry), f"{self.entity_id} talk key over",
+        )
 
     @callback
     def async_stop_listening(self) -> None:

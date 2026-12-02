@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=6a47502875acde51";
+} from "./c300x-translations.js?v=370386456df29082";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=6a47502875acde51";
+} from "./c300x-entity-resolver.js?v=370386456df29082";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=6a47502875acde51";
-import { C300XCardActions } from "./c300x-card-actions.js?v=6a47502875acde51";
+} from "./c300x-card-editor.js?v=370386456df29082";
+import { C300XCardActions } from "./c300x-card-actions.js?v=370386456df29082";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=6a47502875acde51";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=6a47502875acde51";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=6a47502875acde51";
+} from "./c300x-card-lifecycle.js?v=370386456df29082";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=370386456df29082";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=370386456df29082";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,19 +38,20 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=6a47502875acde51";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=6a47502875acde51";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=6a47502875acde51";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=6a47502875acde51";
-import { C300XCardMedia } from "./c300x-card-media.js?v=6a47502875acde51";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=6a47502875acde51";
-import { mediaStamp } from "./c300x-media-translations.js?v=6a47502875acde51";
+} from "./c300x-state-model.js?v=370386456df29082";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=370386456df29082";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=370386456df29082";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=370386456df29082";
+import { C300XCardMedia } from "./c300x-card-media.js?v=370386456df29082";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=370386456df29082";
+import { mediaStamp } from "./c300x-media-translations.js?v=370386456df29082";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=6a47502875acde51";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=6a47502875acde51";
-import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=6a47502875acde51";
-import { CameraObservations } from "./c300x-camera-observations.js?v=6a47502875acde51";
-import { equipmentRoute } from "./c300x-equipment.js?v=6a47502875acde51";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=370386456df29082";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=370386456df29082";
+import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=370386456df29082";
+import { CameraObservations } from "./c300x-camera-observations.js?v=370386456df29082";
+import { equipmentRoute } from "./c300x-equipment.js?v=370386456df29082";
+import { C300XHassChanges } from "./c300x-hass-changes.js?v=370386456df29082";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -253,7 +254,11 @@ class C300XDoorbellCallCard extends HTMLElement {
   }
 
   set hass(hass) {
+    const previous = this._hass;
     this._hass = hass;
+    // Everything below is derived from what the card reads of `hass` and from
+    // the card's own state, which schedules its own updates.
+    if (!this._hassChanges().relevant(previous, hass, () => [this._config, this._handoff?.original])) return;
     syncUnitPlayer(this);
     // The start joined a fixed view: no microphone, no mute button.
     if (this._hasMicrophoneTrack() && joinedAfterStart(this)) this._releaseMicrophone();
@@ -272,8 +277,13 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._scheduleUpdate();
   }
 
+  _hassChanges() {
+    return (this._hassChangeFilter ||= new C300XHassChanges());
+  }
+
   connectedCallback() {
     this._detachGeneration = (this._detachGeneration || 0) + 1;
+    this._hassChanges().reset();
     // A window left open by a detach is no longer modal; the call goes on in the card.
     if (!this._disposed) this._cardMedia?.reattached();
     this._disposed = false;
@@ -316,6 +326,7 @@ class C300XDoorbellCallCard extends HTMLElement {
 
   _disposeResources() {
     this._disposed = true;
+    this._hassChanges().reset();
     stopUnitPlayer(this);
     this._snapshots?.dispose();
     this._cardMedia?.deactivate();

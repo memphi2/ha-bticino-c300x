@@ -177,16 +177,23 @@ static void send_scoped_audio(void *context, const unsigned char *packet, size_t
     scoped_audio_packet(t->bridge, t->owner, t->generation, packet, len);
 }
 
-/* False while the view is not admitted: its caller then sends no shared
- * output either, as the view's video goes to no joined client then. */
-bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long generation,
-                          const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker) {
-    struct scoped_audio_target target = {b, owner, generation};
+static bool still_admitted(media_bridge_t *b, unsigned long owner, unsigned long generation) {
     pthread_mutex_lock(&b->mutex);
     bool live = admitted(b, owner, generation);
     pthread_mutex_unlock(&b->mutex);
-    return live && c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
-                                send_scoped_audio, &target);
+    return live;
+}
+
+/* False while the view is not admitted: its caller then sends no shared
+ * output either, as the view's video goes to no joined client then. The
+ * view can end while the packet is encoded: asked again after it. */
+bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long generation,
+                          const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker) {
+    struct scoped_audio_target target = {b, owner, generation};
+    return still_admitted(b, owner, generation)
+        && c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
+                                send_scoped_audio, &target)
+        && still_admitted(b, owner, generation);
 }
 
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,

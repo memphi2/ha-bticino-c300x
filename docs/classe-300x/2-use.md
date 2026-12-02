@@ -484,7 +484,9 @@ The station has no wake word. It listens only:
 - after a tap on the house symbol next to the power button of the station's
   home page, with the [display pages](3-display.md) on. A green dot at the
   symbol means "speak now", a grey one that the assistant is thinking or
-  answering;
+  answering. The symbol is the talk key only when the selected assistant
+  has speech-to-text and text-to-speech; otherwise it opens the
+  **Integration** tab;
 - when Home Assistant starts a conversation or asks a question
   (`assist_satellite.start_conversation`, `assist_satellite.ask_question`),
   or when the assistant answered with a question of its own.

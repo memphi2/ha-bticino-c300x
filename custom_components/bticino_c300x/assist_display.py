@@ -2,7 +2,10 @@
 
 A tap on the symbol comes in over the display bridge like every other display
 action and does what the **Talk to Assist** button does; a tap while the
-station listens ends the listening. The station waits three seconds for the
+station listens ends the listening. The key exists only while the assistant
+the satellite would run has speech-to-text and text-to-speech; the display
+asks at every state read, so it follows a change of the assistant the next
+time its home page is shown. The station waits three seconds for the
 answer to a tap and the microphone can take longer to open, so the tap is
 answered at once with the state the satellite moves to, and the start runs
 on as a task of the entry. The symbol shows what the satellite does, so each
@@ -40,7 +43,10 @@ def _satellite(entry: BticinoC300XConfigEntry) -> Any | None:
     if not assist_satellite_supported(getattr(runtime, "capabilities", None)):
         return None
     satellite = getattr(runtime, "assist_satellite", None)
-    return satellite if satellite is not None and satellite.available else None
+    if satellite is None or not satellite.available:
+        return None
+    # An assistant that cannot hear or speak ends a run at once: no talk key.
+    return satellite if satellite.speech_ready else None
 
 
 def assist_display_state(entry: BticinoC300XConfigEntry) -> str | None:

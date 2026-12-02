@@ -135,6 +135,7 @@ Home Assistant once. If the next stream fails, stop it and check readiness.
 | No **Assist satellite** and no **Talk to Assist** | The agent reports no microphone on this station, or there is no **Speaker**. A Classe 100X has no Assist. |
 | **Talk to Assist** is refused | The message says why: the station still listens or answers, plays a sound, rang less than a minute ago, shows a camera view or runs a call. Try again when it is over. |
 | The house symbol opens the **Integration** tab | The symbol has its yellow mark (Home Assistant not reachable), or the station has no Assist. |
+| The house symbol is not the talk key although the station has Assist | It is the talk key only when the assistant selected with **Assistant** (without the select: the preferred one) has speech-to-text and text-to-speech; otherwise it opens the **Integration** tab. Set both for the assistant under **Settings > Voice assistants**; the symbol follows the next time the home page is shown. |
 | Nobody can tell when to speak | Turn on **Listening tone**. |
 | The station stops listening too early or too late | Change **Finished speaking detection**. |
 | The answer comes late or not at all | The answer waits until the station has its sound path back, a few seconds after a door call. Check the assistant in Home Assistant under **Settings > Voice assistants**; its debug view shows each run. |

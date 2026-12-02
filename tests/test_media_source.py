@@ -382,6 +382,7 @@ def archive(tmp_path, monkeypatch):
     manager._cancel_retention = None
     manager.closed = False
     manager.devices, manager.default_on = {}, True
+    manager.pausing = {}
     hass.data = {DOMAIN: {"stream_snapshots": {entry.entry_id: manager}}}
     # An empty index without HA's storage helper.
     manager.scoped_index = index = object.__new__(ScopedMediaIndex)

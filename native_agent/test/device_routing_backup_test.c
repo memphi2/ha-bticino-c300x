@@ -2,11 +2,13 @@ static char g_target_dir[256];
 static char g_backup_dir[256];
 static char g_stock_sha[65];
 static char g_stock_sha_2_0_2[65];
+static char g_own_patched_sha_2_0_2[65];
 static int test_remount(const char *mode);
 #define C300X_DEVICE_PATCH_TARGET_DIR g_target_dir
 #define C300X_DEVICE_PATCH_BACKUP_DIR g_backup_dir
 #define C300X_DEVICE_PATCH_STOCK_SHA256 g_stock_sha
 #define C300X_DEVICE_PATCH_STOCK_SHA256_2_0_2 g_stock_sha_2_0_2
+#define C300X_DEVICE_PATCH_OWN_PATCHED_SHA256_2_0_2 g_own_patched_sha_2_0_2
 #define c300x_patch_remount_root test_remount
 #define c300x_patch_range_matches test_range_matches
 #include "../src/device_routing.c"
@@ -158,5 +160,31 @@ int main(int argc, char **argv)
     put(backup, "garbage");
     assert(!c300x_device_routing_apply(&status, error, sizeof(error)));
     expect(backup, "garbage");
+
+    /* The agent's own patched file whose backup an old agent removal deleted
+     * is patched by its whole hash: apply writes nothing, restore still needs
+     * the backup. */
+    assert(unlink(backup) == 0);
+    put(target, "own-patched-2-0-2");
+    assert(c300x_sha256_file_hex(target, g_own_patched_sha_2_0_2, sizeof(g_own_patched_sha_2_0_2)));
+    assert(c300x_device_routing_read_status(&status));
+    assert(status.patched && !status.backup_present && strcmp(status.state, "patched") == 0);
+    error[0] = '\0';
+    assert(c300x_device_routing_apply(&status, error, sizeof(error)));
+    assert(status.patched && error[0] == '\0');
+    expect(target, "own-patched-2-0-2");
+    assert(access(backup, F_OK) != 0);
+    assert(!c300x_device_routing_restore(&status, error, sizeof(error)));
+    assert(strcmp(error, "routing_backup_missing") == 0);
+    expect(target, "own-patched-2-0-2");
+
+    /* Any other whole file stays unsupported. */
+    put(target, "own-patched-2-0-3");
+    assert(c300x_device_routing_read_status(&status));
+    assert(!status.patched && strcmp(status.state, "unsupported") == 0);
+    assert(!c300x_device_routing_apply(&status, error, sizeof(error)));
+    assert(strcmp(error, "unsupported_routing_target_hash") == 0);
+    expect(target, "own-patched-2-0-3");
+    assert(access(backup, F_OK) != 0);
     return 0;
 }

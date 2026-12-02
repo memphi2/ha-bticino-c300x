@@ -328,3 +328,70 @@ def test_a_status_without_usable_fields_reads_as_off(answer: Any) -> None:
     assert normalize_mic_status(answer) == {
         "supported": False, "capturing": False, "busy": False, "last_result": "",
     }
+
+
+def test_a_real_connection_streams_refuses_and_closes_like_the_stand_ins() -> None:
+    """The same client against a real HTTP server: aiohttp's own stream and close."""
+
+    from aiohttp import ClientSession, web
+
+    served: list[str] = []
+
+    async def start(request: web.Request) -> web.StreamResponse:
+        assert request.headers["Authorization"] == "Bearer key"
+        if request.query.get("busy") or served.count("start") >= 2:
+            served.append("refused")
+            return web.json_response({"ok": False, "error": "mic_device_busy"}, status=409)
+        served.append("start")
+        response = web.StreamResponse(headers={"Content-Type": STEREO_8K, "Connection": "close"})
+        await response.prepare(request)
+        try:
+            for sample in range(1, 2000):
+                await response.write(_stereo(sample))
+                await asyncio.sleep(0.01)
+        except (ConnectionError, asyncio.CancelledError):
+            served.append("client closed")
+            raise
+        return response
+
+    async def run() -> list[int]:
+        app = web.Application()
+        app.router.add_post("/api/v1/mic/actions/start", start)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        port = site._server.sockets[0].getsockname()[1]  # type: ignore[union-attr]
+        heard: list[int] = []
+        try:
+            async with ClientSession() as session:
+                api = C300XAgentApi(session, f"http://127.0.0.1:{port}", "key")
+                capture = await api.async_open_mic()
+                async for sound in capture.audio():
+                    heard += _mono(sound)
+                    if len(heard) >= 6:
+                        # What the satellite does when the pipeline has heard enough.
+                        capture.close()
+                # A capture closed while its next piece is awaited ends without an error.
+                waiting = await api.async_open_mic()
+                reader = asyncio.ensure_future(_all(waiting))
+                await asyncio.sleep(0.05)
+                waiting.close()
+                assert await asyncio.wait_for(reader, 2)
+                with pytest.raises(C300XAgentApiConnectionError) as refused:
+                    await api.async_open_mic()
+                assert refused.value.http_status == 409
+                assert refused.value.agent_state == "mic_device_busy"
+                for _round in range(100):
+                    if served.count("client closed") == 2:
+                        break
+                    await asyncio.sleep(0.01)
+        finally:
+            await runner.cleanup()
+        return heard
+
+    heard = asyncio.run(run())
+
+    assert heard[:6] == [1, 1, 1, 2, 2, 3]
+    # Both captures ended on the server because the client closed its connection.
+    assert sorted(served) == ["client closed", "client closed", "refused", "start", "start"]

@@ -192,6 +192,10 @@ def test_large_python_modules_stay_within_interim_budget() -> None:
     ]
 
     assert oversized == []
+    # camera.py keeps headroom: the Home Call of the station camera lives in
+    # its own module, which stays a small one.
+    home_call = ROOT / "custom_components" / "bticino_c300x" / "camera_media" / "home_call.py"
+    assert home_call.stat().st_size <= 10_000
 
     # api.py only assembles the client from its _api_*.py parts and re-exports
     # their names; keep it that small so the client class does not grow back

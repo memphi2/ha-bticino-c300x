@@ -15,16 +15,16 @@ _RELEASE_SECONDS = 5.0
 _RELEASE_POLL_SECONDS = 0.2
 
 
-def running_view_attributes(bridge: Mapping[str, Any], joined: bool = False) -> dict[str, Any]:
+def running_view_attributes(bridge: Mapping[str, Any], joined: object = None) -> dict[str, Any]:
     """The station camera's facts about the running view, from the agent's bridge.view.
 
     view_unit: the outdoor unit whose fixed path joins the running view, so a
     card of that unit starts beside it and only listens. view_station_joins:
     the agent says a station-path start joins the running fixed view rather
     than ending it, so a station card only listens too. view_joined: the
-    station start's own outcome, from its activation answer (joined), while
-    the fixed view it joined runs: a card that started with the microphone
-    on a stale fact drops it.
+    station start's own outcome, from its activation answer, while the fixed
+    view it joined (joined: that view as a status showed it) runs: a card that
+    started with the microphone on a stale fact drops it.
     """
 
     view = bridge.get("view")
@@ -33,7 +33,18 @@ def running_view_attributes(bridge: Mapping[str, Any], joined: bool = False) -> 
     match = _UNIT_PATH.fullmatch(source) if isinstance(source, str) else None
     return {"view_unit": match.group(1) if match else None,
             "view_station_joins": view.get("station_joins") is True,
-            "view_joined": joined and view.get("fixed") is True}
+            "view_joined": isinstance(joined, Mapping) and view.get("fixed") is True
+            and view.get("source") == joined.get("source")}
+
+
+def note_joined_view(camera: Any, view: object) -> None:
+    """After a status read: the view a station start joined, until it ends."""
+
+    if not isinstance(view, Mapping):
+        camera._station_joined_view = None
+    elif getattr(camera, "_station_join_pending", False) and view.get("fixed") is True:
+        camera._station_joined_view = dict(view)
+    camera._station_join_pending = False
 
 
 def close_fixed_views(resources: Any, keep: object | None = None) -> None:
@@ -47,11 +58,12 @@ def close_fixed_views(resources: Any, keep: object | None = None) -> None:
 def note_activation(runtime: Any, result: object, camera: Any = None) -> None:
     """An activation that ended another unit's view closes the fixed views that showed it.
 
-    camera: the station camera whose start it was; it keeps whether the
-    start joined a fixed view."""
+    camera: the station camera whose start it was. When the start joined a
+    fixed view, the next status read names that view (note_joined_view)."""
 
     if camera is not None:
-        camera._station_start_joined = isinstance(result, Mapping) and result.get("view_joined") is True
+        camera._station_join_pending = isinstance(result, Mapping) and result.get("view_joined") is True
+        camera._station_joined_view = None
     if isinstance(result, Mapping) and result.get("view_taken_over") is True:
         close_fixed_views(getattr(runtime, "resources", None))
 

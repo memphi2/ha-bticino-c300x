@@ -79,7 +79,7 @@ class StationCallCamera(C300XEntity, ManagedStreamCamera):
         """The current call, and the running view a card can join."""
         return {**current_call_attributes(getattr(self, "hass", None), self._entry),
                 **running_view_attributes(getattr(self, "_bridge_status", {}),
-                                          getattr(self, "_station_start_joined", False))}
+                                          getattr(self, "_station_joined_view", None))}
 
     async def _close_ha_workers(self, tasks: CameraBackgroundTasks) -> None:
         self._source_removed = True

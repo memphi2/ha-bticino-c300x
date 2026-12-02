@@ -487,3 +487,39 @@ def test_a_store_during_a_turn_to_off_follows_the_stored_switch(tmp_path, monkey
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("owner", ["station", "unit:21"])
+def test_off_on_off_keeps_the_images_hidden_until_the_last_turn_is_written(tmp_path, monkeypatch, owner):
+    """A turn to off pauses whatever is stored: here off, while an earlier turn to on waits to be written."""
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "station-of-21", unit="21")
+        name = next(iter(manager.scoped_index.scope_images("unit_id", "21")))["identity"]["name"]
+        await manager.async_set_saving(owner, False)
+        writes = asyncio.Queue()
+
+        async def gated_write(data):
+            gate = asyncio.Event()
+            await writes.put((data["devices"][owner], gate))
+            await gate.wait()
+
+        manager.settings = SimpleNamespace(async_save=gated_write)
+        on = asyncio.ensure_future(manager.async_set_saving(owner, True))
+        enabled, gate = await writes.get()
+        off = asyncio.ensure_future(manager.async_set_saving(owner, False))
+        await asyncio.sleep(0)
+        assert enabled and not manager.image_shown(name)
+        gate.set()
+        await on
+        # The turn to on is written; the turn to off that followed is not yet.
+        enabled, gate = await writes.get()
+        assert not enabled and manager.saves(owner)
+        assert not manager.image_shown(name) and manager.preview is None
+        gate.set()
+        await off
+        assert not manager.saves(owner) and not manager.image_shown(name) and manager.pausing == {}
+        await manager.async_shutdown()
+
+    asyncio.run(run())

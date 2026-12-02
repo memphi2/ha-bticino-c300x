@@ -21,6 +21,7 @@ import { checkSteadyStreamStart } from "./steady_stream_start.mjs";
 import { checkPictureShapeStart } from "./picture_shape_start.mjs";
 import { checkModuleLoad } from "./module_load.mjs";
 import { checkHassUpdates } from "./hass_updates.mjs";
+import { checkSharedSubscription } from "./shared_subscription.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, "../../custom_components/bticino_c300x/frontend");
@@ -103,6 +104,7 @@ try {
   await checkBlockedSound(origin);
   await checkPictureControls(page);
   await checkHassUpdates(page);
+  await checkSharedSubscription(page);
   const steadyStarts = await checkSteadyStreamStart(page);
   const pictureShapes = await checkPictureShapeStart(page);
   await checkMatchingPictureLayout(page, artifacts);

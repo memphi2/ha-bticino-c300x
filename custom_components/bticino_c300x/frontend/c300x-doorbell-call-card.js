@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=370386456df29082";
+} from "./c300x-translations.js?v=39c35b7c88404054";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=370386456df29082";
+} from "./c300x-entity-resolver.js?v=39c35b7c88404054";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=370386456df29082";
-import { C300XCardActions } from "./c300x-card-actions.js?v=370386456df29082";
+} from "./c300x-card-editor.js?v=39c35b7c88404054";
+import { C300XCardActions } from "./c300x-card-actions.js?v=39c35b7c88404054";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=370386456df29082";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=370386456df29082";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=370386456df29082";
+} from "./c300x-card-lifecycle.js?v=39c35b7c88404054";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=39c35b7c88404054";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=39c35b7c88404054";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,20 +38,21 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=370386456df29082";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=370386456df29082";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=370386456df29082";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=370386456df29082";
-import { C300XCardMedia } from "./c300x-card-media.js?v=370386456df29082";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=370386456df29082";
-import { mediaStamp } from "./c300x-media-translations.js?v=370386456df29082";
+} from "./c300x-state-model.js?v=39c35b7c88404054";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=39c35b7c88404054";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=39c35b7c88404054";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=39c35b7c88404054";
+import { C300XCardMedia } from "./c300x-card-media.js?v=39c35b7c88404054";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=39c35b7c88404054";
+import { mediaStamp } from "./c300x-media-translations.js?v=39c35b7c88404054";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=370386456df29082";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=370386456df29082";
-import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=370386456df29082";
-import { CameraObservations } from "./c300x-camera-observations.js?v=370386456df29082";
-import { equipmentRoute } from "./c300x-equipment.js?v=370386456df29082";
-import { C300XHassChanges } from "./c300x-hass-changes.js?v=370386456df29082";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=39c35b7c88404054";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=39c35b7c88404054";
+import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=39c35b7c88404054";
+import { CameraObservations } from "./c300x-camera-observations.js?v=39c35b7c88404054";
+import { equipmentRoute } from "./c300x-equipment.js?v=39c35b7c88404054";
+import { C300XHassChanges } from "./c300x-hass-changes.js?v=39c35b7c88404054";
+import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=39c35b7c88404054";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -1253,31 +1254,8 @@ class C300XDoorbellCallCard extends HTMLElement {
     }
 
     const token = ++this._stateSubscriptionToken;
-    let unsubscribePromise;
-    try {
-      unsubscribePromise = Promise.resolve(subscribeEvents.call(
-        connection,
-        (event) => { if (token === this._stateSubscriptionToken) this._handleStateChanged(event); },
-        "state_changed",
-      ));
-    } catch (err) {
-      console.warn("C300X state subscription failed", err);
-      return;
-    }
-    unsubscribePromise.then((unsubscribe) => {
-      if (
-        token !== this._stateSubscriptionToken
-        || this._stateSubscriptionConnection !== connection
-        || this._stateSubscriptionEntityId !== entityId
-      ) {
-        if (typeof unsubscribe === "function") {
-          unsubscribe();
-        }
-        return;
-      }
-      this._unsubscribeStateEvents = unsubscribe;
-    }).catch((err) => {
-      console.warn("C300X state subscription failed", err);
+    this._unsubscribeStateEvents = c300xSubscribeStateChanged(connection, (event) => {
+      if (token === this._stateSubscriptionToken) this._handleStateChanged(event);
     });
   }
 

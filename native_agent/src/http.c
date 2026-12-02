@@ -310,13 +310,6 @@ static void send_response_too_large(int client_fd) { send_json(client_fd, 500, "
 static void send_maintenance_unauthorized(int client_fd) { send_json(client_fd, 403, "Forbidden", "{\"ok\":false,\"error\":\"maintenance_unauthorized\"}\n"); }
 static void send_loopback_required(int client_fd) { send_json(client_fd, 403, "Forbidden", "{\"ok\":false,\"error\":\"loopback_required\"}\n"); }
 static void send_homeassistant_unavailable(int client_fd) { send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"homeassistant_unavailable\"}\n"); }
-static int validate_alarm_command(const char *value);
-static int validate_alarm_code(const char *value);
-static int validate_event_name(const char *value);
-static int auth_config_requires_restart(
-    const struct c300x_config *current,
-    const struct c300x_config *updated
-);
 static void handle_ui_homeassistant(
     int client_fd,
     const struct c300x_config *config,
@@ -335,56 +328,10 @@ static void handle_ui_alarm_command(
     struct agent_runtime *runtime,
     const struct request *request
 );
-static void forward_to_homeassistant(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const char *body
-);
 static void mark_home_assistant_callback_seen(struct agent_runtime *runtime, time_t now);
-static void handle_display_bridge_post(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_display_bridge_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
-static void handle_display_bridge_event_post(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_diagnostics_get(int client_fd, const struct agent_runtime *runtime);
 static int flexisip_restart_marker_present(void);
 static int flexisip_backup_marker_present(void);
 static const char *flexisip_reference_state(void);
-static void handle_auth_config_get(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_auth_config_post(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_mqtt_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
-static void handle_mqtt_post(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
 static int dispatch_event(
     const struct c300x_config *config,
     struct agent_runtime *runtime,
@@ -403,110 +350,14 @@ static int has_matching_subscription(
     const struct agent_runtime *runtime,
     const char *event_type
 );
-static int system_metrics_watch_active(
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
 static int system_metrics_monitor_active(const struct c300x_config *config);
 static int event_requests_metrics_refresh(const char *event_type);
 static int runtime_network_online(struct agent_runtime *runtime, time_t now);
-static int local_network_online(void);
-static int min_timeout_ms(int current, int candidate);
 static void system_metrics_dispatch_now(
     const struct c300x_config *config,
     struct agent_runtime *runtime,
     time_t now
 );
-static void handle_answering_messages_get(int client_fd, const struct c300x_config *config, struct agent_runtime *runtime);
-static void handle_answering_message_video_get(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const char *message_id
-);
-static void handle_answering_message_delete(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_memos_get(int client_fd, const struct agent_runtime *runtime);
-static void handle_memos_delete(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_text_memo_create(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_memo_audio_get(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const char *memo_entry_name
-);
-static int find_memo_audio(
-    const struct voicemail_runtime *memos,
-    const char *entry_name,
-    char *path,
-    size_t path_len,
-    const char **content_type,
-    long long *size
-);
-static void handle_firewall_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_firewall_action(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request,
-    const char *action,
-    const char *confirmation
-);
-static int apply_gui_ringer_command(
-    int client_fd, const struct c300x_ringer_command *command, void *ctx
-);
-static void handle_restart_agent(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_agent_update_prepare(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_file(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_apply(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_config_normalize(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static int client_is_loopback(int client_fd);
 static int validate_alarm_command(const char *value)
 {
     return strcmp(value, "arm_away") == 0

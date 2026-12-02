@@ -746,12 +746,37 @@ SAVE_IMAGES_3_1_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_sn
 SAVE_IMAGES_2_10_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_snapshots", None, "True", None]
 
 
+# 3.2.0: the agent's maintenance buttons and config switches are described in
+# tables (static-config 369f90bd), so several entities share one class. Unique
+# id, translation key, category, default and device class stay; only the class
+# name in this inventory differs. Unique id: (class now, class of 2.10.0).
+CLASSES_RENAMED_IN_3_2_0 = {
+    "entry_reboot": ("C300XMaintenanceButton", "C300XRebootButton"),
+    "entry_reload_gui": ("C300XMaintenanceButton", "C300XReloadGuiButton"),
+    "entry_remove_agent": ("C300XMaintenanceButton", "C300XRemoveAgentButton"),
+    "entry_restart_agent": ("C300XMaintenanceButton", "C300XRestartAgentButton"),
+    "entry_maintenance_mdns_discovery": ("C300XAuthConfigSwitch", "C300XMdnsDiscoverySwitch"),
+    "entry_maintenance_no_auth": ("C300XAuthConfigSwitch", "C300XNoAuthSwitch"),
+    "entry_maintenance_no_auth_access": ("C300XAuthConfigSwitch", "C300XMaintenanceNoAuthSwitch"),
+    "entry_legacy_mqtt_bridge": ("C300XMqttBridgeSwitch", "C300XNativeMqttBridgeSwitch"),
+    "entry_legacy_tcpdump2mqtt_bridge": ("C300XMqttBridgeSwitch", "C300XLegacyMqttBridgeSwitch"),
+    "entry_ipv6_firewall_patch": ("C300XFirewallPatchSwitch", "C300XIpv6FirewallPatchSwitch"),
+}
+
+
 def as_in_2_10_0(
     inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
     metrics: bool,
 ) -> dict[str, list]:
-    """The inventory with the declared 3.1.0 changes taken back."""
+    """The inventory with the declared 3.1.0 and 3.2.0 changes taken back."""
 
+    for rows in inventory.values():
+        for row in rows:
+            if row[1] in CLASSES_RENAMED_IN_3_2_0:
+                current, historical = CLASSES_RENAMED_IN_3_2_0[row[1]]
+                assert row[0] == current, row
+                row[0] = historical
+        rows.sort(key=json.dumps)
     for platform, rows in ADDED_IN_3_1_0.items():
         for row in rows:
             inventory[platform].remove(row)

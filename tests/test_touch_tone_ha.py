@@ -166,40 +166,25 @@ class _EventBus:
             handler(event)
 
 
-def test_added_switch_recovers_push_lost_during_other_initial_reads():
+def test_switch_reads_once_when_added_and_not_during_platform_setup():
     async def run():
         entry, _ = make_switch()
         entry.runtime_data.capabilities = {"touch_tone": True, "ringer": True}
-        current = {"ok": True, "available": True, "enabled": True}
         api = entry.runtime_data.api
-        api.async_touch_tone_status.side_effect = lambda: dict(current)
-        entered, release = asyncio.Event(), asyncio.Event()
-
-        async def ringer_status():
-            entered.set()
-            await release.wait()
-            return {"muted": False}
-
-        api.async_ringer_status = AsyncMock(side_effect=ringer_status)
+        api.async_ringer_status = AsyncMock(return_value={"muted": False})
         bus = _EventBus()
         hass = SimpleNamespace(bus=bus)
         entities = []
-        setup = asyncio.create_task(async_setup_entry(hass, entry, entities.extend))
-        try:
-            await asyncio.wait_for(entered.wait(), 1)
-            assert not entities and not bus.listeners
-            assert api.async_touch_tone_status.await_count == 1
-            current["enabled"] = False
-            bus.push(entry, enabled=False)
-        finally:
-            release.set()
-            await setup
+        await async_setup_entry(hass, entry, entities.extend)
+        # The platform reads nothing: a switch reads when Home Assistant adds it.
+        assert api.async_touch_tone_status.await_count == 0
+        assert api.async_ringer_status.await_count == 0
         switch = next(entity for entity in entities if isinstance(entity, C300XTouchToneSwitch))
-        assert switch.is_on is True
+        assert switch.is_on is None and not switch.available
         switch.hass = hass
         await switch.async_added_to_hass()
-        assert switch.is_on is False and switch.available
-        assert api.async_touch_tone_status.await_count == 2
+        assert switch.is_on is True and switch.available
+        assert api.async_touch_tone_status.await_count == 1
         assert len(bus.listeners) == 1
         assert switch.should_poll is False
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, cast
+from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.const import EntityCategory
@@ -57,6 +57,7 @@ from .qml_patch import (
     async_refresh_qml_patch_status,
     async_restore_qml_patch_and_confirm,
 )
+from .setup_reads import async_setup_read
 from .switch_display import C300XTouchToneSwitch
 from .switch_save_images import async_add_save_images_switches
 from .switch_wifi import C300XWifiPowerSaveSwitch
@@ -96,9 +97,9 @@ async def async_setup_entry(
         entities.append(C300XIpv6FirewallPatchSwitch(entry))
     entities.append(C300XNativeMqttBridgeSwitch(entry))
     entities.append(C300XLegacyMqttBridgeSwitch(entry))
-    if entities:
-        await _async_refresh_initial_states(entities)
-        async_add_entities(entities)
+    # No read here: a switch reads the station when Home Assistant adds it,
+    # which a disabled switch never reaches.
+    async_add_entities(entities)
 
 
 @contextmanager
@@ -198,19 +199,31 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
     async def async_update(self) -> None:
         """Refresh setup state through the agent read-only endpoint."""
 
+        await self._async_read(follow_up=True)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        # The startup sync that follows the platforms reports to the Repairs.
+        await self._async_read(follow_up=False)
+
+    async def _async_read(self, *, follow_up: bool) -> None:
         try:
             status = await self._entry.runtime_data.api.async_device_user_status()
         except C300XAgentApiError:
             self._attr_available = False
             return
-        await self._store_status(status, write_state=False)
+        await self._store_status(status, write_state=False, follow_up=follow_up)
 
-    async def _store_status(self, status: dict[str, Any], *, write_state: bool = True) -> None:
+    async def _store_status(
+        self, status: dict[str, Any], *, write_state: bool = True, follow_up: bool = True,
+    ) -> None:
         self._status = status
         self._attr_available = True
         self._entry.runtime_data.device_user_status = status
         hass = getattr(self, "hass", None)
-        if hass is None:
+        if hass is None or not follow_up:
             return
         from .repair_issues import async_sync_entry_repair_issues
 
@@ -291,6 +304,8 @@ class C300XRingerMuteSwitch(C300XEntity, SwitchEntity):
                 self._handle_agent_event,
             )
         )
+        # After the subscriptions: a push during the read supersedes it.
+        await self.async_update()
 
     @callback
     def _handle_agent_event(self, event: Any) -> None:
@@ -354,6 +369,12 @@ class C300XAnsweringMachineSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _set_enabled(self, enabled: bool) -> None:
         try:
@@ -438,6 +459,12 @@ class C300XMaintenanceSshSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _set_enabled(self, enabled: bool) -> None:
         if self._status.get("state") == "managed_externally":
@@ -597,6 +624,7 @@ class C300XGuiFunctionPatchSwitch(C300XEntity, SwitchEntity):
                 self._handle_qml_patch_changed,
             )
         )
+        await self.async_update()
 
     @callback
     def _handle_qml_patch_changed(self, entry_id: str) -> None:
@@ -695,6 +723,12 @@ class C300XFirewallPatchSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _async_enable_maintenance_endpoint(self) -> None:
         """Enable IPv4 firewall maintenance before applying the explicit patch."""
@@ -814,6 +848,12 @@ class C300XIpv6FirewallPatchSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _async_enable_maintenance_endpoint(self) -> None:
         """Enable IPv6 firewall maintenance before applying the explicit patch."""
@@ -963,6 +1003,7 @@ class C300XNativeMqttBridgeSwitch(C300XEntity, SwitchEntity):
                 self._handle_mqtt_status,
             )
         )
+        await self.async_update()
 
     @callback
     def _handle_mqtt_status(self, entry_id: str, status: dict[str, Any]) -> None:
@@ -1079,6 +1120,7 @@ class C300XLegacyMqttBridgeSwitch(C300XEntity, SwitchEntity):
                 self._handle_mqtt_status,
             )
         )
+        await self.async_update()
 
     @callback
     def _handle_mqtt_status(self, entry_id: str, status: dict[str, Any]) -> None:
@@ -1127,6 +1169,17 @@ class _AuthConfigStatusEntity(C300XEntity):
                 self._handle_auth_config_status,
             )
         )
+        if not _supports_auth_config(self._entry):
+            return
+        try:
+            # One answer serves all switches of this endpoint.
+            status = await async_setup_read(
+                self._entry, "auth_config", self._entry.runtime_data.api.async_auth_config_status,
+            )
+        except C300XAgentApiError:
+            self._attr_available = False
+            return
+        self._apply_status(status)
 
     @callback
     def _handle_auth_config_status(
@@ -1172,7 +1225,6 @@ class C300XNoAuthSwitch(_AuthConfigStatusEntity, SwitchEntity):
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = False
     _attr_translation_key = "maintenance_no_auth"
-    _uses_auth_config_status = True
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "maintenance_no_auth")
@@ -1254,7 +1306,6 @@ class C300XMdnsDiscoverySwitch(_AuthConfigStatusEntity, SwitchEntity):
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = False
     _attr_translation_key = "maintenance_mdns_discovery"
-    _uses_auth_config_status = True
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "maintenance_mdns_discovery")
@@ -1309,7 +1360,6 @@ class C300XMaintenanceNoAuthSwitch(_AuthConfigStatusEntity, SwitchEntity):
     _attr_entity_registry_enabled_default = False
     _attr_should_poll = False
     _attr_translation_key = "maintenance_no_auth_access"
-    _uses_auth_config_status = True
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "maintenance_no_auth_access")
@@ -1365,36 +1415,6 @@ class C300XMaintenanceNoAuthSwitch(_AuthConfigStatusEntity, SwitchEntity):
         self._enabled = status.get("maintenance_no_auth_allowed")
         self._no_auth = status.get("no_auth")
         self._attr_available = True
-
-
-async def _async_refresh_initial_states(entities: list[SwitchEntity]) -> None:
-    """Populate switch states once during setup without enabling periodic polling."""
-
-    auth_config_entities = [
-        entity
-        for entity in entities
-        if isinstance(entity, _AuthConfigStatusEntity)
-        and getattr(entity, "_uses_auth_config_status", False)
-        and _supports_auth_config(entity._entry)
-    ]
-    if auth_config_entities:
-        try:
-            status = (
-                await auth_config_entities[
-                    0
-                ]._entry.runtime_data.api.async_auth_config_status()
-            )
-        except C300XAgentApiError:
-            for auth_entity in auth_config_entities:
-                auth_entity._attr_available = False
-        else:
-            for auth_entity in auth_config_entities:
-                auth_entity._apply_status(status)
-
-    for switch_entity in entities:
-        if switch_entity in auth_config_entities:
-            continue
-        await cast(Any, switch_entity).async_update()
 
 
 def _supports_maintenance_actions(entry: BticinoC300XConfigEntry, *actions: str) -> bool:

@@ -909,16 +909,19 @@ def test_the_c100x_reads_how_its_pages_are_changed():
 
 
 # German names the station "der C300X" / "der C100X" (der
-# Videosprechanlage-Monitor). Only rules that are always right: no feminine
-# or neuter article directly before {model}; no "der" after a dative
-# preposition ("seit" is also a conjunction and is left out); no "den" after
-# mit, zu, von, bei or aus; no imperative "starte der". A compound such as
-# "die {model}-Adresse" or "die {model} Display-GUI" takes the article of its
-# last part (a noun follows) and stays.
+# Videosprechanlage-Monitor), always one station: the rule assumes {model} in
+# the singular (some forms it rejects are right for the plural). Only rules
+# that are always right for the masculine singular: no feminine or neuter
+# article directly before {model}; no "der" after a dative preposition ("seit"
+# is also a conjunction and is left out) or after für, auf or in; no "den"
+# after mit, zu, von, bei or aus; no "ein" after für; no imperative "starte
+# der". A compound such as "die {model}-Adresse" or "die {model} Display-GUI"
+# takes the article of its last part (a noun follows) and stays.
 _MODEL = r"\s+\{model\}(?!-|\s+[A-ZÄÖÜ])"
 WRONG_GERMAN_ARTICLE = re.compile(
     r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner|[Dd]as|[Dd]eine|[Kk]eine|[Ii]hre|[Zz]ur)" + _MODEL
-    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Nn]ach|[Aa]us)\s+der" + _MODEL
+    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Nn]ach|[Aa]us|[Ff]ür|[Aa]uf|[Ii]n)\s+der" + _MODEL
+    + r"|\b[Ff]ür\s+ein" + _MODEL
     + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Aa]us)\s+den" + _MODEL
     + r"|\b[Ss]tarte\s+der" + _MODEL
 )
@@ -930,14 +933,18 @@ WRONG_GERMAN_ARTICLE = re.compile(
     ("Eine {model} ist nicht erreichbar.", True),
     ("Die Adresse einer {model} fehlt.", True),
     ("Lade das {model} neu.", True),
-    ("Öffne deine {model}.", True),
-    ("Es gibt keine {model} mit dieser Adresse.", True),
+    ("Deine {model} ist nicht erreichbar.", True),
+    ("Keine {model} antwortet unter dieser Adresse.", True),
     ("Ihre {model} antwortet nicht.", True),
     ("Gehe zur {model}.", True),
     ("Verbinde dich mit der {model}.", True),
     ("Die Antwort von der {model} fehlt.", True),
-    ("Melde dich bei den {model} an.", True),
-    ("Kopiere es aus den {model} heraus.", True),
+    ("Melde dich bei den {model} an, der gerade läuft.", True),
+    ("Kopiere die Datei aus den {model}, der sie gespeichert hat.", True),
+    ("Der Schlüssel für der {model} fehlt.", True),
+    ("Das ist ein Update für ein {model}.", True),
+    ("Die Datei liegt auf der {model}.", True),
+    ("Die Datei liegt in der {model}.", True),
     ("Starte der {model} neu.", True),
     ("Der {model} hat keine Text-Memos.", False),
     ("Dieser {model} bietet die Einstellung nicht an.", False),
@@ -950,6 +957,11 @@ WRONG_GERMAN_ARTICLE = re.compile(
     ("Melde dich beim {model} an.", False),
     ("Home Assistant schaltet vom {model} aus.", False),
     ("Gehe zum {model}.", False),
+    ("Der Schlüssel für den {model} fehlt.", False),
+    ("Das ist ein Update für einen {model}.", False),
+    ("Die Datei liegt auf dem {model}.", False),
+    ("Die Datei liegt im {model}.", False),
+    ("Öffne die Seite auf der {model}-Oberfläche.", False),
     ("Die Adresse des {model} fehlt.", False),
     ("IP-Adresse oder Hostname deines {model}.", False),
     ("Gib die {model}-Adresse ein.", False),

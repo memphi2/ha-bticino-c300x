@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.1.0 - Unreleased
+## v3.1.0 - 2026-12-02
 
 3.1.0 shows every outdoor unit of a station as its own device (issue #53)
 with its own camera, door button and events, reads the station's own devices,

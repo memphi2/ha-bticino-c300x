@@ -13,14 +13,12 @@ from custom_components.bticino_c300x.api_errors import (  # noqa: E402
     C300XAgentApiUnsupportedError,
 )
 from custom_components.bticino_c300x.button import (
+    MAINTENANCE_BUTTONS,
     C300XDeleteLatestTextMemoButton,  # noqa: E402
     C300XDeleteLatestVideoMessageButton,
     C300XDeleteLatestVoiceMemoButton,
     C300XDeviceActivationButton,
-    C300XRebootButton,
-    C300XReloadGuiButton,
-    C300XRemoveAgentButton,
-    C300XRestartAgentButton,
+    C300XMaintenanceButton,
     C300XStairLightButton,
     C300XStopDoorbellVideoButton,
     _activation_icon,
@@ -54,14 +52,16 @@ pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
 HOME_ASSISTANT_ERROR = button_module.HomeAssistantError
 
 
+def _is_button(entity: Any, key: str) -> bool:
+    """Whether the entity is the maintenance button with this unique-id suffix."""
+
+    return isinstance(entity, C300XMaintenanceButton) and entity.entity_description.key == key
+
+
 def test_maintenance_buttons_default_visibility() -> None:
-    for button_class in (
-        C300XRebootButton,
-        C300XRestartAgentButton,
-        C300XReloadGuiButton,
-    ):
-        assert button_class(_FakeEntry()).entity_registry_enabled_default is True
-    assert C300XRemoveAgentButton(_FakeEntry()).entity_registry_enabled_default is False
+    for key in ("reboot", "restart_agent", "reload_gui"):
+        assert C300XMaintenanceButton(_FakeEntry(), MAINTENANCE_BUTTONS[key]).entity_registry_enabled_default is True
+    assert C300XMaintenanceButton(_FakeEntry(), MAINTENANCE_BUTTONS["remove_agent"]).entity_registry_enabled_default is False
 
 
 class _FakeHass:
@@ -482,24 +482,11 @@ def test_maintenance_buttons_are_always_created_but_capability_gated() -> None:
         )
 
         maintenance_entities = {
-            type(entity): entity
+            entity.entity_description.key: entity
             for entity in entities
-            if isinstance(
-                entity,
-                (
-                    C300XReloadGuiButton,
-                    C300XRemoveAgentButton,
-                    C300XRestartAgentButton,
-                    C300XRebootButton,
-                ),
-            )
+            if isinstance(entity, C300XMaintenanceButton)
         }
-        assert set(maintenance_entities) == {
-            C300XReloadGuiButton,
-            C300XRemoveAgentButton,
-            C300XRestartAgentButton,
-            C300XRebootButton,
-        }
+        assert set(maintenance_entities) == {"reload_gui", "remove_agent", "restart_agent", "reboot"}
         assert all(not entity.available for entity in maintenance_entities.values())
 
         entry.runtime_data.capabilities["maintenance"]["agent_remove"] = True
@@ -550,9 +537,9 @@ def test_remove_agent_button_is_created_without_agent_capabilities() -> None:
         remove_agent = next(
             entity
             for entity in entities
-            if isinstance(entity, C300XRemoveAgentButton)
+            if _is_button(entity, "remove_agent")
         )
-        assert remove_agent._attr_entity_registry_enabled_default is False
+        assert remove_agent.entity_registry_enabled_default is False
         assert remove_agent.available is False
 
     asyncio.run(_run())
@@ -1093,7 +1080,7 @@ def test_reload_gui_button_calls_maintenance_api() -> None:
     async def _run() -> None:
         api = _FakeMemoApi()
         entry = _FakeEntry(runtime_data=_FakeRuntimeData(api=api))
-        button = C300XReloadGuiButton(entry)  # type: ignore[arg-type]
+        button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["reload_gui"])  # type: ignore[arg-type]
 
         await button.async_press()
 
@@ -1106,7 +1093,7 @@ def test_remove_agent_button_calls_maintenance_api() -> None:
     async def _run() -> None:
         api = _FakeMemoApi()
         entry = _FakeEntry(runtime_data=_FakeRuntimeData(api=api))
-        button = C300XRemoveAgentButton(entry)  # type: ignore[arg-type]
+        button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["remove_agent"])  # type: ignore[arg-type]
         button.hass = _FakeHass()
 
         await button.async_press()
@@ -1120,7 +1107,7 @@ def test_restart_agent_button_calls_maintenance_api() -> None:
     async def _run() -> None:
         api = _FakeMemoApi()
         entry = _FakeEntry(runtime_data=_FakeRuntimeData(api=api))
-        button = C300XRestartAgentButton(entry)  # type: ignore[arg-type]
+        button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["restart_agent"])  # type: ignore[arg-type]
         button.hass = _FakeHass()
 
         await button.async_press()
@@ -1134,7 +1121,7 @@ def test_reboot_button_calls_maintenance_api() -> None:
     async def _run() -> None:
         api = _FakeMemoApi()
         entry = _FakeEntry(runtime_data=_FakeRuntimeData(api=api))
-        button = C300XRebootButton(entry)  # type: ignore[arg-type]
+        button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS["reboot"])  # type: ignore[arg-type]
 
         await button.async_press()
 
@@ -1146,26 +1133,31 @@ def test_reboot_button_calls_maintenance_api() -> None:
 def test_maintenance_buttons_translate_agent_errors() -> None:
     async def _run() -> None:
         button_cases = [
-            (C300XRebootButton, "reboot"),
-            (C300XRemoveAgentButton, "remove_agent"),
-            (C300XRestartAgentButton, "restart_agent"),
-            (C300XReloadGuiButton, "reload_gui"),
+            ("reboot", "reboot", "The installed C300X device agent does not support rebooting",
+             "C300X device-agent maintenance command failed"),
+            ("remove_agent", "remove_agent", "The installed C300X device agent does not support removal",
+             "C300X native-agent removal command failed"),
+            ("restart_agent", "restart_agent", "The installed C300X device agent does not support restarting",
+             "C300X native-agent restart command failed"),
+            ("reload_gui", "reload_gui", "The installed C300X device agent does not support Display reload",
+             "C300X Display reload command failed"),
         ]
-        for button_class, method in button_cases:
-            for error in (
-                C300XAgentApiUnsupportedError("unsupported"),
-                C300XAgentApiError("failed"),
+        for key, method, unsupported, failed in button_cases:
+            for error, message in (
+                (C300XAgentApiUnsupportedError("unsupported"), unsupported),
+                (C300XAgentApiError("failed"), failed),
             ):
                 entry = _FakeEntry(
                     runtime_data=_FakeRuntimeData(api=_FailingMemoApi(method, error))
                 )
-                button = button_class(entry)  # type: ignore[call-arg,arg-type]
+                button = C300XMaintenanceButton(entry, MAINTENANCE_BUTTONS[key])  # type: ignore[arg-type]
                 button.hass = _FakeHass()
 
                 try:
                     await button.async_press()
-                except HOME_ASSISTANT_ERROR:
-                    pass
+                except HOME_ASSISTANT_ERROR as raised:
+                    assert str(raised) == message
+                    assert raised.__cause__ is error
                 else:
                     raise AssertionError(f"{method} agent error was not translated")
 
@@ -2279,8 +2271,8 @@ def test_only_a_c300x_gets_the_display_reload_button(model: str) -> None:
         return entities
 
     entities = asyncio.run(_run())
-    assert any(isinstance(entity, C300XReloadGuiButton) for entity in entities) is (model == "C300X")
-    assert any(isinstance(entity, C300XRebootButton) for entity in entities)
+    assert any(_is_button(entity, "reload_gui") for entity in entities) is (model == "C300X")
+    assert any(_is_button(entity, "reboot") for entity in entities)
 
 
 @pytest.mark.parametrize(("model", "reload_gui"), [("C100X", False), ("C300X", True), (None, True)])
@@ -2293,6 +2285,6 @@ def test_an_offline_c100x_entry_gets_no_display_reload_button(model: str | None,
         entry = _FakeEntry(data={STATION_MODEL: model} if model else {})
         entities: list[Any] = []
         await async_setup_entry(_FakeHass(), entry, entities.extend)  # type: ignore[arg-type]
-        assert any(isinstance(entity, C300XReloadGuiButton) for entity in entities) is reload_gui
+        assert any(_is_button(entity, "reload_gui") for entity in entities) is reload_gui
 
     asyncio.run(run())

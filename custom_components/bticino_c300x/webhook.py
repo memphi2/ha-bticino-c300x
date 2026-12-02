@@ -66,6 +66,7 @@ from .executor import (
 )
 from .forwarding import forwarding_state_from_value
 from .http_body import read_capped_body
+from .live_cameras import async_schedule_live_camera_sync
 from .media_watchdog import handle_runtime_cpu_metrics_changed
 from .message_refresh import (
     schedule_answering_machine_messages_refresh,
@@ -433,6 +434,8 @@ async def _async_handle_agent_event(
         # have named the unit of a call whose event arrives now.
         if event_type != "floor_bell_pressed":
             event_data.update(async_apply_call_event(hass, entry, event_type, data))
+        if event_type == "agent_restarted":
+            async_schedule_live_camera_sync(hass, entry)
         event_data["device_id"] = event_device_id(hass, entry, event_data["unit"])
         event_state.last_event = event_type
         event_state.last_event_time = event_at

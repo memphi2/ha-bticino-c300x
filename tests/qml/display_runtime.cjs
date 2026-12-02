@@ -72,6 +72,8 @@ function started(r, revision = 0) {
 function methods(qml, values) {
     values.feedbackColorsEnabled = true;
     values.c300xDisplayPreferences = {load() {}};
+    // No live camera view is shown in these runs; tests/qml/live_camera.cjs runs the view itself.
+    values.liveView = {shown: false, leave() {}, close() {}};
     const p = vm.createContext(values);
     p.page = p;
     vm.runInContext([...qml.matchAll(/^    function [\s\S]*?^    }/gm)]

@@ -16,6 +16,15 @@ def _touch_tone_status(data: Any) -> dict[str, Any]:
     return data
 
 
+def _live_camera_status(data: Any) -> dict[str, Any]:
+    cameras = data.get("cameras") if isinstance(data, dict) else None
+    if not isinstance(data, dict) or data.get("ok") is not True or not isinstance(cameras, list):
+        raise C300XAgentApiResponseError("Invalid live camera response")
+    if not all(isinstance(name, str) for name in cameras):
+        raise C300XAgentApiResponseError("Invalid live camera names")
+    return data
+
+
 class _ApiDisplayMixin(_C300XApiCore):
     async def async_send_display_alert(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Send once; distinguish queue acceptance from explicit GUI protection."""
@@ -46,3 +55,15 @@ class _ApiDisplayMixin(_C300XApiCore):
         if not data["available"] or data["enabled"] is not enabled:
             raise C300XAgentApiResponseError("Touch tone was not applied")
         return data
+
+    async def async_live_cameras(self) -> dict[str, Any]:
+        """Read the live camera view's state and the names of the known cameras."""
+        return _live_camera_status(
+            await self._request_json("GET", "/api/v1/display/live-cameras")
+        )
+
+    async def async_set_live_camera(self, camera_id: str, url: str) -> dict[str, Any]:
+        """Name a camera or give it a new address; an empty address forgets it."""
+        return _live_camera_status(await self._request_json(
+            "POST", "/api/v1/display/live-cameras", json_data={"id": camera_id, "url": url},
+        ))

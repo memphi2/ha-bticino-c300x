@@ -1490,6 +1490,7 @@ function dashboardImages(source) {
             "width": positiveNumber(source[i].width, 220),
             "height": positiveNumber(source[i].height, 120)
         })
+        if (source[i].live_camera) images[images.length - 1].live_camera = String(source[i].live_camera)
     }
     return images
 }
@@ -1874,4 +1875,117 @@ function cleanupConnections() {
             removeConnection(request)
         }
     }
+}
+
+var LIVE_CAMERA_QUIET = ["", "stopped", "replaced", "preempted", "abandoned", "device_busy"]
+var LIVE_CAMERA_SCREEN_HOLD = 180000
+var LIVE_CAMERA_UNREACHABLE = ["unreachable", "unknown_camera", "timeout", "refused", "closed", "stalled", "auth_failed", "not_found", "send_failed", "invalid_response"]
+var liveCameraRequest = null
+var liveCameraStopRequest = null
+var liveCameraViewing = false
+
+function liveCameraReason(result) {
+    result = String(result || "").replace(/^livecam_/, "")
+    if (contains(LIVE_CAMERA_QUIET, result)) return ""
+    return contains(LIVE_CAMERA_UNREACHABLE, result) ? "live_camera_unreachable" : "live_camera_no_picture"
+}
+
+function liveCameraPost(action, body, callback) {
+    var request = new XMLHttpRequest()
+    request.onreadystatechange = function() {
+        if (request.readyState !== 4) return
+        var data = null
+        try { data = JSON.parse(request.responseText) } catch (error) {}
+        callback(request, request.status, data)
+    }
+    try {
+        request.open("POST", BASE_URL + "/ui/livecam/" + action, true)
+        request.setRequestHeader("X-C300X-UI", "1")
+        request.setRequestHeader("Content-Type", "application/json")
+        request.send(body)
+    } catch (error) {
+        request.onreadystatechange = function() {}
+        return null
+    }
+    return request
+}
+
+function liveCameraDrop() {
+    var request = liveCameraRequest
+    liveCameraRequest = null
+    if (request) {
+        request.onreadystatechange = function() {}
+        if (request.readyState < 4) request.abort()
+    }
+}
+
+function liveCameraAsk(owner, action, body) {
+    liveCameraDrop()
+    owner.waiting = true
+    owner.tick.interval = 5000
+    owner.tick.restart()
+    liveCameraRequest = liveCameraPost(action, body, function(request, status, data) {
+        if (liveCameraRequest !== request) return
+        liveCameraRequest = null
+        liveCameraAnswer(owner, status, data)
+    })
+    if (!liveCameraRequest) liveCameraAnswer(owner, 0, null)
+}
+
+function liveCameraStart(owner, camera) {
+    liveCameraViewing = true
+    owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
+    owner.hold.start()
+    liveCameraAsk(owner, "start", JSON.stringify({id: String(camera), plane: "page"}))
+}
+
+function liveCameraAnswer(owner, status, data) {
+    if (!owner.shown) return
+    owner.waiting = false
+    if (status !== 200 || !data || data.ok !== true) {
+        if (data && data.error) liveCameraViewing = false
+        liveCameraEnd(owner, data && data.error ? data.error : "no_picture")
+    } else if (data.state !== "starting" && data.state !== "playing") {
+        liveCameraViewing = false
+        liveCameraEnd(owner, data.result)
+    } else {
+        owner.tick.interval = data.state !== "playing" ? 500 : owner.playing ? 3000 : 100
+        if (data.state === "playing") owner.playing = true
+        owner.tick.restart()
+    }
+}
+
+function liveCameraTick(owner) {
+    if (!owner.shown) return
+    if (owner.reason !== "") {
+        owner.close()
+    } else if (owner.waiting) {
+        liveCameraEnd(owner, "no_picture")
+    } else {
+        if (owner.playing) owner.reveal()
+        liveCameraAsk(owner, "keepalive", "{}")
+    }
+}
+
+function liveCameraEnd(owner, result) {
+    var reason = liveCameraReason(result)
+    liveCameraStop(owner)
+    if (reason === "") {
+        owner.close()
+        return
+    }
+    owner.reason = reason
+    owner.playing = false
+    owner.tick.interval = 5000
+    owner.tick.restart()
+}
+
+function liveCameraStop(owner) {
+    liveCameraDrop()
+    owner.waiting = false
+    owner.tick.stop()
+    owner.hold.stop()
+    if (!liveCameraViewing) return
+    liveCameraViewing = false
+    liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null })
 }

@@ -144,7 +144,33 @@ TALK_KEY_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
          "\n", ""),
     ),
 }
-PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys()
+# The live camera view (3.2.0, firmware 1.7.19 and 2.0.2) is added to the Home
+# Assistant page without changing a byte that was there: single insertions, the
+# view and its helper functions at the end of their files, and two display
+# lines per language. Remove exactly these to compare the rest to 2.10.0.
+LIVE_CAMERA_INSERTIONS = {
+    "HomeAssistant.qml": (
+        b"if (liveView.shown) liveView.close()\n        else ",
+        b"        liveView.leave()\n",
+        b" && !liveView.shown",
+        b"                            BeepingMouseArea {\n"
+        b"                                anchors.fill: parent\n"
+        b"                                visible: imageTile.tileItem.live_camera ? true : false\n"
+        b"                                onClicked: liveView.open(imageTile.tileItem.live_camera)\n"
+        b"                            }\n",
+    ),
+    "js/c300x_ha.js": (
+        b"        if (source[i].live_camera) images[images.length - 1].live_camera = String(source[i].live_camera)\n",
+    ),
+}
+# Where the added end of a file starts, and what closes the file after it.
+LIVE_CAMERA_ENDS = {
+    "HomeAssistant.qml": (b"\n    backButton.z: liveView.shown ? 21 : 0\n", b"}\n"),
+    "js/c300x_ha.js": (b"\nvar LIVE_CAMERA_QUIET = [", b""),
+}
+LIVE_CAMERA_TEXT = re.compile(rb'    "live_camera_(?:no_picture|unreachable)": "[^"\n]*",\n')
+LIVE_CAMERA_CHANGED = frozenset({"HomeAssistant.qml", "js/c300x_ha.js", "js/c300x_i18n.js"})
+PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys() | LIVE_CAMERA_CHANGED
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
     (re.compile(r'\(trsl\.language === "es" \? "[^"]*" : ("[^"]*")\)'), r"\1"),
@@ -200,6 +226,37 @@ def test_only_the_declared_talk_key_texts_are_taken_out() -> None:
             _without_talk_key("HomePage.qml", broken.encode())
 
 
+def _without_live_camera(relative: str, data: bytes) -> bytes:
+    if relative == "js/c300x_i18n.js":
+        # Two lines in each of the five languages; eight once the Spanish table is taken out.
+        assert len(LIVE_CAMERA_TEXT.findall(data)) in (8, 10)
+        return LIVE_CAMERA_TEXT.sub(b"", data)
+    for insertion in LIVE_CAMERA_INSERTIONS.get(relative, ()):
+        assert data.count(insertion) == 1, (relative, insertion)
+        data = data.replace(insertion, b"", 1)
+    if relative in LIVE_CAMERA_ENDS:
+        start, close = LIVE_CAMERA_ENDS[relative]
+        assert data.count(start) == 1 and data.endswith(close), relative
+        data = data[:data.index(start)] + close
+    return data
+
+
+def test_only_the_live_camera_additions_are_taken_out() -> None:
+    page = (b"    onBackClicked: {\n        if (liveView.shown) liveView.close()\n        else if (a) b\n    }\n"
+            b"    function aboutToHide() {\n        liveView.leave()\n        x = 1\n    }\n"
+            b"    function f() {\n        if (p && !liveView.shown) g()\n    }\n"
+            + LIVE_CAMERA_INSERTIONS["HomeAssistant.qml"][3] +
+            b"    Item {\n    }\n\n    backButton.z: liveView.shown ? 21 : 0\n\n    Item {\n        id: liveView\n    }\n}\n")
+    assert _without_live_camera("HomeAssistant.qml", page) == (
+        b"    onBackClicked: {\n        if (a) b\n    }\n    function aboutToHide() {\n        x = 1\n    }\n"
+        b"    function f() {\n        if (p) g()\n    }\n    Item {\n    }\n}\n")
+    helper = b"function a() {\n}\n" + LIVE_CAMERA_INSERTIONS["js/c300x_ha.js"][0] + b"\nvar LIVE_CAMERA_QUIET = [1]\nfunction b() {}\n"
+    assert _without_live_camera("js/c300x_ha.js", helper) == b"function a() {\n}\n"
+    assert _without_live_camera("Alarm.qml", page) == page
+    texts = b'var DE = {\n    "live_camera_no_picture": "x",\n    "live_camera_unreachable": "y",\n    "more": "Mehr",\n}\n' * 5
+    assert _without_live_camera("js/c300x_i18n.js", texts) == b'var DE = {\n    "more": "Mehr",\n}\n' * 5
+
+
 def test_only_the_reviewed_french_label_is_normalized() -> None:
     row = '    "stair_light": "Lumière d\'escalier",\n'
     other = '    "other": "Lumière d\'escalier",\n'
@@ -231,10 +288,14 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        historical = _without_talk_key(name, _without_reviewed_french_label(name, without_spanish(data)))
+        historical = _without_talk_key(name, _without_live_camera(name, _without_reviewed_french_label(name, without_spanish(data))))
         assert hashlib.sha256(historical).hexdigest() == expected, name
     for name in ALARM_REVISION_ADDITIONS:
-        historical = _without_talk_key(name, _without_alarm_revision_addition(name, (gui / name).read_bytes()))
+        historical = _without_talk_key(name, _without_live_camera(name, _without_alarm_revision_addition(name, (gui / name).read_bytes())))
+        assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
+    for name in LIVE_CAMERA_CHANGED - PATCH_TEXT_CHANGED - ALARM_REVISION_ADDITIONS.keys():
+        historical = _without_talk_key(name, _without_live_camera(name, (gui / name).read_bytes()))
+        assert historical != (gui / name).read_bytes(), name
         assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
 
 
@@ -308,7 +369,7 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
     def historical_bytes(path: Path) -> bytes:
         name = path.relative_to(gui).as_posix()
         data = _without_reviewed_french_label(name, _without_spanish(path))
-        return _without_talk_key(name, _without_alarm_revision_addition(name, data))
+        return _without_talk_key(name, _without_live_camera(name, _without_alarm_revision_addition(name, data)))
 
     applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")
@@ -464,6 +525,10 @@ ROUTES_ADDED = frozenset({
     "/api/v1/wifi",
     # The station's microphone as a stream, see "Microphone" in native_agent/API.md.
     "/api/v1/mic",
+    # A camera's live video on the station display (1.7.19 and 2.0.2 only)
+    # and the prefix of the display page's loopback routes for it.
+    "/api/v1/display/live-cameras",
+    "/ui/livecam/",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({

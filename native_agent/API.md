@@ -224,6 +224,9 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/mic` | API | Reads whether the microphone is captured and how the last capture ended. |
 | `POST` | `/api/v1/mic/actions/start` | API | Switches the station's microphone on; the answer is its sound. |
 | `POST` | `/api/v1/mic/actions/stop` | API | Ends the capture. |
+| `GET` | `/api/v1/display/live-cameras` | API | Reads the cameras named for the live view on the station display and the view's state. |
+| `POST` | `/api/v1/display/live-cameras` | API | Names a camera with its RTSP address, changes it, or forgets it. |
+| `POST` | `/api/v1/display/live-cameras/actions/stop` | API | Ends the view that is shown. |
 | `GET`, `POST` | `/api/v1/display/touch-tone` | API | Reads GUI-confirmed touch tone; POST `{"enabled":true}` waits up to five seconds for GUI acknowledgement. Requires the Display patch. |
 | `GET` | `/api/v1/answering-machine` | API | Reads answering-machine state. |
 | `POST` | `/api/v1/answering-machine` | API | Changes answering-machine enabled state. |
@@ -392,6 +395,9 @@ Important top-level fields:
   `mic_capture` is `{"supported":true,"cue":true}` where the agent can send
   the station's microphone to a client; `cue` tells whether it can play a
   tone on the station before and after, see [Microphone](#microphone).
+  `display` is `{"live_camera":true}` where the station can show a camera's
+  live video (see [Live camera view](#live-camera-view)): a C300X that
+  declares firmware 1.7.19 or 2.0.2, and `false` on every other station.
 
 ### `GET /api/v1/state`
 
@@ -1276,6 +1282,98 @@ capture without tones.
 
 The tones follow the station's files and programs and have not run on a
 station yet.
+
+### Live camera view
+
+The station display shows the live video of a camera that Home Assistant
+names. Capability `display.live_camera` is true on a C300X that declares
+firmware 1.7.19 or 2.0.2 with a confirmed model, where the agent has joined
+the multicast group of the door entry events (without which a view could not
+give way to a door call) and finds the pieces it needs: `gst-launch-1.0`, both
+framebuffers and the station's `global_alpha` tool. It is false on firmware
+3.0.x, on the C100X and on a station whose firmware the agent cannot read;
+nothing is touched there.
+
+Home Assistant names the cameras; the display page starts, keeps and ends a
+view over the [loopback UI routes](#loopback-ui-api). The agent reads the
+stream itself (RTSP over one TCP connection, H.264 only) and feeds the
+station's own decoder, which draws on the video plane `/dev/fb0`.
+
+`GET /api/v1/display/live-cameras` returns
+
+```json
+{"ok": true, "supported": true, "state": "idle", "camera": null, "plane": null,
+ "result": "", "max_cameras": 8, "cameras": ["camera.front_door"]}
+```
+
+`state` is `idle`, `starting` (the camera is being reached, no picture yet) or
+`playing` (a picture is on the video plane and visible). `camera` and `plane`
+name the view while there is one. `result` tells how the last view ended and
+is empty during a view and before the first end: `stopped`, `replaced` (the
+page started another camera, whose start did not come about), `preempted` (a door call or a
+video of the station itself took the display), `abandoned` (the display page
+stopped saying that it shows the view), `no_picture` (no key frame within ten
+seconds), `player_failed`, `plane_failed`, or what the camera's connection
+ended with: `unreachable`, `timeout`, `auth_failed`, `not_found`, `refused`,
+`no_h264_video`, `invalid_response`, `send_failed`, `closed`, `stalled` (no
+packet for six seconds), `out_of_memory`. `cameras` lists the names only; an
+address is never sent back, on no route, because it may hold a password.
+
+`POST /api/v1/display/live-cameras` with
+`{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
+names a camera or gives a known one a new address; an empty `url` forgets it.
+The reply is the status above. `id` is 1 to 63 characters of `A-Z a-z 0-9 _ .
+-`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255
+characters, with an IPv4 address (the agent looks no names up, which could
+hold its loop), port 554 unless given, and no blank, quote, backslash or
+control character. A name and password are sent as a Basic header and never
+in a request line; Digest is not spoken. At most `max_cameras` are kept, in
+memory only: after an agent start `cameras` is empty and Home Assistant names
+them again. A new address for the camera that is shown ends its view as
+`stopped`.
+
+`POST /api/v1/display/live-cameras/actions/stop` ends the view at once and
+returns the status.
+
+The stream must be H.264 that the station's hardware decoder takes; the
+display has 800x480 pixels and the picture is stretched to it. A stream
+description without H.264 video ends the view as `no_h264_video`. Pictures
+are passed on from the first key frame; a decoder that falls behind loses
+pictures up to the next key frame.
+
+How the video becomes visible: the video plane lies behind the GUI's plane
+`/dev/fb1`, which is opaque. With `plane` `alpha` (the default of a start) the
+agent makes the GUI's plane transparent (`MXCFB_SET_GBL_ALPHA`, alpha 0) once
+a picture is on the video plane, at the latest two seconds after the first
+key frame went to the decoder, and opaque again (255) at the view's end,
+whatever ended it, before anything else. During that time nothing of the GUI
+is visible; touches still reach the page that is shown. With `plane` `page`
+the agent leaves the GUI's plane alone and the page makes the video visible
+itself through the station's colour key (`global.clearScreenForVde`).
+
+The GUI never stays invisible:
+
+- A door call being set up or answered (`*8*1#…`, `*8*2#…`) ends the view at
+  once as `preempted`; so does a video of the station itself, which the agent
+  sees in `/var/tmp/lcdsink`. While that file reads `1` a start is refused
+  with `409 livecam_device_busy`.
+- The page says at least every ten seconds that it still shows the view;
+  otherwise the view ends as `abandoned`.
+- A view ends when its camera, the decoder or the guard ends.
+- A guard process runs from a view's start. It waits for the end of a pipe
+  only the agent writes to and then calls the station's own
+  `global_alpha 1 1 255`: that covers an agent that crashed or was killed.
+  The plane is made transparent only while the guard runs.
+- `/var/tmp/c300x-livecam-gui-hidden` exists exactly while the agent has the
+  plane transparent. An agent that starts and finds it makes the plane opaque
+  and removes it.
+- The station's boot script sets alpha 255.
+
+After a view the video plane is black, as the station leaves it after its own
+videos, unless the station has started one by then.
+
+Errors: `409 livecam_unsupported`, `400 livecam_invalid_id`, `400
+livecam_invalid_url`, `409 livecam_full`.
 
 ### `POST /api/v1/ringer`
 
@@ -3168,7 +3266,7 @@ or `"audio_codec_restore_failed"`.
 ## Loopback UI API
 
 The UI listener is intended for local QML pages. Routes accept only GET, except
-the guarded POST routes for preferences, touch-tone reports and station maintenance. Routes forwarding
+the guarded POST routes for preferences, touch-tone reports, station maintenance and the live camera view. Routes forwarding
 requests to Home Assistant require an active display bridge.
 
 | Method | Path | Purpose |
@@ -3189,6 +3287,10 @@ requests to Home Assistant require an active display bridge.
 | `POST` | `/ui/maintenance/remove` | Schedule the existing agent removal and restoration script with `{"confirm":"remove_agent"}`. |
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
+| `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
+| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. |
+| `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
+| `POST` | `/ui/livecam/stop` | Ends the view. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3291,6 +3393,31 @@ pending configuration. Reads and unchanged values cause no filesystem writes.
 A failed save leaves the live preference unchanged and returns HTTP 500. QML
 only updates the switch after confirmation; an ambiguous timeout requires a
 fresh read before another write.
+
+The `/ui/livecam/` routes are the display page's side of the
+[live camera view](#live-camera-view) and independent of display-bridge
+registration. All of them require loopback (`403 loopback_required`); the
+POST routes also require `X-C300X-UI: 1` and no `Origin` header (`403
+ui_header_required`); another method answers `405 method_not_allowed`, another
+action `404 not_found`. Every successful answer is the status of
+`GET /api/v1/display/live-cameras`: camera names and state, never an address,
+path or token.
+
+`POST /ui/livecam/start` with `{"id": "camera.front_door"}` starts the view of
+a camera Home Assistant has named and answers at once with `state`
+`starting`; a view that is shown is ended first (`replaced`). `"plane"` is
+`"alpha"` (the default: the agent makes the video visible and the whole GUI
+invisible) or `"page"` (the page does it). The page then calls
+`POST /ui/livecam/keepalive` every few seconds, at least every ten: the
+answer's `state` tells it when the picture is there (`playing`) and when the
+view has ended (`idle`, with `result`). A keepalive without a view starts
+nothing. The page calls `POST /ui/livecam/stop` when it is left, on a touch
+and when the screen goes off. Errors of a start: `400 livecam_invalid_id`,
+`400 livecam_invalid_plane`, `404 livecam_unknown_camera`, `409
+livecam_unsupported`, `409 livecam_device_busy` (the station shows a video of
+its own), `502 livecam_plane_failed`, `502 livecam_player_failed`, `502
+livecam_unreachable`, `502 livecam_out_of_memory`. A camera that cannot be
+reached is otherwise told by the view's `result`, not by the start.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

@@ -140,6 +140,7 @@ from .config_flow_speech import SpeechOptionsStep
 from .config_flow_tiles import TileForm as _TileForm
 from .config_flow_tiles import async_tile_entity_fields as _async_tile_entity_fields
 from .config_flow_tiles import async_tile_form as _async_tile_form
+from .config_flow_tiles import tile_field_errors as _tile_field_errors
 from .config_flow_video_resolution import VideoResolutionOptionsStep
 from .config_flow_video_setup import VideoQualityWizardStep
 from .config_schemas import (
@@ -1568,6 +1569,10 @@ class BticinoC300XOptionsFlow(
             user_input = await _async_tile_entity_fields(
                 self, self._dashboard_options, user_input
             )
+            if errors := _tile_field_errors(self, user_input):
+                return await self._async_show_options_dashboard_entity_display_form(
+                    None, feature_defaults, errors
+                )
             self._dashboard_options[CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES] = (
                 _dashboard_input_defaults(
                     _dashboard_entity_display_input(

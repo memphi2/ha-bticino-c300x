@@ -1,0 +1,190 @@
+"""The live camera view shown on the station's own Qt 4.8, with a stand-in agent.
+
+Optional and local (see tests/qt4_render.py). The video itself is not there:
+the station's colour key function is a stand-in that reports what it was asked
+to key. C300X_LIVE_SHOTS names a folder for the pictures of each state.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from pathlib import Path
+
+import pytest
+import qt4_render
+
+ROOT = Path(__file__).resolve().parents[1]
+CAMERA = "camera.front_door"
+# The vendor's own waiting icon turns by a rotation animation that names no
+# property; Qt says so once on every vendor page that shows it.
+VENDOR_SPINNER = 'Page.qml:94:9: QML RotationAnimation: Cannot animate non-existent property "angle"'
+
+
+def warnings(output: str) -> list[str]:
+    return [line for line in qt4_render.warnings(output) if line != VENDOR_SPINNER]
+
+
+@pytest.fixture(scope="module")
+def station():
+    paths = qt4_render.environment()
+    if paths is None:
+        pytest.skip("Optional Qt 4 render: needs C300X_QT4_" + "/".join(qt4_render.NAMES) + " and an ARM compiler")
+    station = qt4_render.Station(paths)
+    yield station
+    station.close()
+
+
+def status(state: str, result: str = "") -> dict[str, object]:
+    viewing = state != "idle"
+    return {"ok": True, "supported": True, "state": state, "camera": CAMERA if viewing else None,
+            "plane": "page" if viewing else None, "result": result, "max_cameras": 8, "cameras": [CAMERA]}
+
+
+def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, object]] | None = None,
+         keepalive: dict[str, object] | None = None, language: str = "de", tap: bool = True, back: int = 0, off: int = 0,
+         last: int = 14) -> dict[str, object]:
+    """Open the page, tap the camera tile and tell what the page showed and asked for."""
+    tile: dict[str, object] = {"kind": "image", "source": "images/homepage_bar.svg", "caption": "Haustür",
+                               "width": 380, "height": 120}
+    if live:
+        tile["live_camera"] = CAMERA
+    other = {"kind": "image", "source": "images/homepage_bar.svg", "caption": "Garten", "width": 380, "height": 120}
+    asked: list[str] = []
+    answers = {
+        "/homeassistant": (200, {"revision": "r1", "navigation": "pager",
+                                 "data": {"pages": [{"title": "Start", "items": [tile, other]}]}}),
+        "/ui/livecam/start": start or (200, status("starting")),
+        "/ui/livecam/keepalive": (200, keepalive or status("starting")),
+        "/ui/livecam/stop": (200, status("idle", "stopped")),
+    }
+
+    ended = threading.Event()
+
+    class Recorded(dict):
+        def get(self, key, default=None):  # type: ignore[no-untyped-def]
+            asked.append(key)
+            if key == "/ui/events/next":
+                # The agent's event watch sleeps until something changes.
+                ended.wait(60)
+                return 200, {"ok": True, "changed": False, "revision": 0}
+            return super().get(key, default)
+
+    agent = qt4_render.Agent(Recorded(answers))
+    try:
+        source = (ROOT / "tests/qml/live_camera_qt4.qml").read_text()
+        values = {"LANGUAGE": language, "BASE": agent.url, "TAP": json.dumps(tap), "BACK": str(back), "OFF": str(off),
+                  "LAST": str(last)}
+        for key, value in values.items():
+            source = source.replace(f"@{key}@", value)
+        shots = os.environ.get("C300X_LIVE_SHOTS")
+        picture = Path(shots) / f"{name}.png" if shots else None
+        output = station.show("ProbeLiveCamera", source, 250 * last + 400, picture)
+    finally:
+        ended.set()
+        agent.close()
+    assert "C300X_LIVE_QT4_DONE" in output, output[-1500:]
+    reports = [json.loads(line.split("C300X_LIVE_QT4 ", 1)[1]) for line in output.splitlines() if "C300X_LIVE_QT4 " in line]
+    keyed = [json.loads(line.split("C300X_LIVE_QT4_KEY ", 1)[1]) for line in output.splitlines() if "C300X_LIVE_QT4_KEY " in line]
+    if picture is not None:
+        (picture.with_suffix(".json")).write_text(json.dumps(keyed))
+    return {"stages": {report["stage"]: report for report in reports}, "keyed": keyed, "output": output,
+            "asked": [path for path in asked if path.startswith("/ui/livecam/")],
+            "tap": "C300X_LIVE_QT4_TAP true" in output}
+
+
+def test_a_picture_tile_without_a_camera_takes_no_tap_on_qt4(station):
+    shown = view(station, "tile-without-camera", live=False)
+    assert shown["tap"] is False
+    assert shown["stages"]["last"]["shown"] is False and shown["asked"] == []
+    assert shown["stages"]["last"]["spinner"] is False and shown["stages"]["last"]["buttonZ"] == 0
+    assert shown["stages"]["last"]["tiles"] == 2 and shown["stages"]["last"]["online"] is True
+    assert warnings(shown["output"]) == []
+
+
+def test_the_view_waits_with_the_vendor_spinner_and_back_button_on_qt4(station):
+    shown = view(station, "starting")
+    last = shown["stages"]["last"]
+    assert shown["tap"] is True
+    assert last["shown"] and last["visible"] and not last["playing"] and last["reason"] == ""
+    assert last["spinner"] is True and last["spinnerZ"] > last["z"] and last["buttonZ"] > last["z"]
+    assert last["active"] is False, "the dashboard reads nothing behind the view"
+    assert shown["keyed"] == [], "nothing is keyed without a picture"
+    assert shown["asked"][0] == "/ui/livecam/start" and set(shown["asked"][1:]) == {"/ui/livecam/keepalive"}
+    assert len(shown["asked"]) >= 3
+    assert warnings(shown["output"]) == []
+
+
+def test_the_video_is_keyed_around_the_back_button_on_qt4(station):
+    shown = view(station, "playing", keepalive=status("playing"), last=22)
+    last = shown["stages"]["last"]
+    assert last["shown"] and last["playing"] and last["spinner"] is False and last["textShown"] is False
+    x, y, width, height = last["button"]
+    assert width > 100 and height > 30, "the vendor back button is there"
+    assert len(shown["keyed"]) >= 8 and len(shown["keyed"]) % 4 == 0, "keyed at the first picture and again with a keepalive"
+    covered = [[False] * 800 for _ in range(480)]
+    for left, top, wide, high in shown["keyed"][:4]:
+        assert all(float(value).is_integer() for value in (left, top, wide, high))
+        assert left >= 0 and top >= 0 and left + wide <= 800 and top + high <= 480
+        for row in range(int(top), int(top + high)):
+            covered[row][int(left):int(left + wide)] = [True] * int(wide)
+    for row in range(480):
+        for column in range(800):
+            button = x - 3 <= column < x + width + 3 and y - 3 <= row < y + height + 3
+            near = x - 4 <= column < x + width + 4 and y - 4 <= row < y + height + 4
+            assert covered[row][column] is not button or near, (column, row)
+    assert shown["keyed"][:4] == shown["keyed"][4:8]
+    assert "/ui/livecam/stop" not in shown["asked"]
+    assert warnings(shown["output"]) == []
+
+
+@pytest.mark.parametrize("language", ["de", "en", "it", "fr", "es"])
+@pytest.mark.parametrize("result", ["unreachable", "no_picture"])
+def test_an_ended_view_says_why_in_one_line_on_qt4(station, language, result):
+    shown = view(station, f"{result}-{language}", keepalive=status("idle", result), language=language)
+    last = shown["stages"]["last"]
+    assert last["shown"] and not last["playing"] and last["reason"] == "live_camera_" + result
+    assert last["textShown"] is True and last["textLines"] == 1 and 0 < last["textWidth"] <= 640, last
+    assert last["spinner"] is False and shown["keyed"] == []
+    assert "/ui/livecam/stop" not in shown["asked"]
+    assert warnings(shown["output"]) == []
+
+
+def test_the_line_leaves_by_itself_on_qt4(station):
+    shown = view(station, "unreachable-gone", keepalive=status("idle", "unreachable"), last=34)
+    last = shown["stages"]["last"]
+    assert last["shown"] is False and last["visible"] is False and last["active"] is True and last["online"] is True
+    assert last["buttonZ"] == 0 and last["spinner"] is False
+
+
+@pytest.mark.parametrize("result", ["preempted", "abandoned"])
+def test_a_view_the_station_took_returns_to_the_page_on_qt4(station, result):
+    shown = view(station, result, keepalive=status("idle", result))
+    last = shown["stages"]["last"]
+    assert last["shown"] is False and last["reason"] == "" and last["active"] is True and last["online"] is True
+    assert last["buttonZ"] == 0 and last["spinner"] is False and shown["keyed"] == []
+    assert "/ui/livecam/stop" not in shown["asked"]
+    assert warnings(shown["output"]) == []
+
+
+def test_back_stops_the_view_on_qt4(station):
+    shown = view(station, "back", keepalive=status("playing"), back=14, last=20)
+    stages = shown["stages"]
+    assert stages["before back"]["playing"] is True
+    assert stages["back"]["shown"] is False and stages["back"]["visible"] is False and stages["back"]["active"] is True
+    assert shown["asked"][-1] == "/ui/livecam/stop" and shown["asked"].count("/ui/livecam/stop") == 1
+    keyed_before = len(shown["keyed"])
+    assert keyed_before >= 4 and stages["last"]["online"] is True
+    assert warnings(shown["output"]) == []
+
+
+def test_standby_stops_the_view_and_the_page_on_qt4(station):
+    shown = view(station, "standby", keepalive=status("playing"), off=14, last=28)
+    stages = shown["stages"]
+    assert stages["before off"]["playing"] is True
+    assert stages["off"]["shown"] is False and stages["off"]["active"] is False
+    assert shown["asked"][-1] == "/ui/livecam/stop" and shown["asked"].count("/ui/livecam/stop") == 1
+    assert stages["last"]["active"] is False, "nothing reads while the screen is off"
+    assert len(shown["keyed"]) == 4, "no key after standby"
+    assert warnings(shown["output"]) == []

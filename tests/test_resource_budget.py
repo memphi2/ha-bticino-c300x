@@ -90,6 +90,21 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         assert path.read_text(encoding="utf-8").count("\n") <= lines, name
 
 
+def test_live_camera_modules_have_separate_budgets() -> None:
+    limits = {
+        "livecam_rtsp.c": (17_000, 480),
+        "livecam_rtp.c": (4_000, 125),
+        "livecam_player.c": (5_500, 150),
+        "livecam_plane.c": (6_500, 215),
+        "livecam.c": (9_500, 240),
+        "http_livecam.c": (7_000, 160),
+    }
+    for name, (size, lines) in limits.items():
+        path = ROOT / "native_agent" / "src" / name
+        assert path.stat().st_size <= size, name
+        assert path.read_text(encoding="utf-8").count("\n") <= lines, name
+
+
 def test_native_agent_capabilities_module_stays_small() -> None:
     source = ROOT / "native_agent" / "src" / "capabilities.c"
     header = ROOT / "native_agent" / "src" / "capabilities.h"

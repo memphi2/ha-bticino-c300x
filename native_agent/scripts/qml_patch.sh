@@ -1844,18 +1844,6 @@ patch_home_page() {
             }
             next
         }
-        $0 == "    function aboutToShow() {" {
-            in_about_to_show=1
-            print
-            next
-        }
-        in_about_to_show && $0 == "    }" {
-            print "        refreshDisplayBridgeButtons()"
-            print "        refreshMessageNotifications()"
-            print
-            in_about_to_show=0
-            next
-        }
         $0 ~ /function buttonCount\(\)/ {
             in_button_count=1
             print

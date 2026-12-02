@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.1.0b6`
+- Current agent version: `3.1.0b7`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -221,6 +221,9 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/announcements/audio` | API | Writes one piece of the sound file to play. |
 | `POST` | `/api/v1/announcements/actions/play` | API | Plays the sound file over the device speaker. |
 | `POST` | `/api/v1/announcements/actions/stop` | API | Ends the sound that is playing. |
+| `GET` | `/api/v1/mic` | API | Reads whether the microphone is captured and how the last capture ended. |
+| `POST` | `/api/v1/mic/actions/start` | API | Switches the station's microphone on; the answer is its sound. |
+| `POST` | `/api/v1/mic/actions/stop` | API | Ends the capture. |
 | `GET`, `POST` | `/api/v1/display/touch-tone` | API | Reads GUI-confirmed touch tone; POST `{"enabled":true}` waits up to five seconds for GUI acknowledgement. Requires the Display patch. |
 | `GET` | `/api/v1/answering-machine` | API | Reads answering-machine state. |
 | `POST` | `/api/v1/answering-machine` | API | Changes answering-machine enabled state. |
@@ -386,6 +389,8 @@ Important top-level fields:
   the agent does not restart.
   `wifi` is `{"supported":true,"power_save":true}` on every station: the
   Wi-Fi facts in the system metrics and [`/api/v1/wifi`](#get-apiv1wifi).
+  `mic_capture` is `{"supported":true}` where the agent can send the
+  station's microphone to a client, see [Microphone](#microphone).
 
 ### `GET /api/v1/state`
 
@@ -1114,11 +1119,101 @@ player), takes over the gain to set back, and then acts as after a door
 frame: a minute without new sounds, then switching off. A touch tone or
 another sound of the device during an announcement can cut it short.
 
-Errors: `409 announcement_busy` while `busy` is true, `409
+Errors: `409 announcement_busy` while `busy` is true or the
+[microphone](#microphone) has the sound path, `409
 announcement_device_busy` after a door frame as above, `409
 announcement_unsupported`, `400 announcement_invalid_audio`, `400
 announcement_invalid_volume`, `500 announcement_write_failed`, `500
 announcement_start_failed`.
+
+### Microphone
+
+The agent sends the sound of the station's microphone to one client, for
+example for a voice command spoken at the station. Capability
+`mic_capture.supported` is true on a C300X with firmware 1.7.x or 2.0.x that
+has the sound tools this needs (`arecord`, `amixer`, the audio chip tool and
+its configuration for recording), where the agent has joined the multicast
+group of the door entry events, without which a capture could not give way to
+a door call. The C100X has no capture.
+
+`GET /api/v1/mic` returns
+
+```json
+{"ok": true, "supported": true, "capturing": false, "busy": false,
+ "result": "completed", "rate": 8000, "channels": 2, "max_seconds": 20}
+```
+
+`capturing` is true from an accepted start until the capture has ended.
+`busy` stays true after it until the audio chip is set back; no new capture
+and no announcement is taken while it is true. `result` tells how the last
+capture ended and is empty before the first one and while one runs:
+
+| `result` | Meaning |
+| --- | --- |
+| `completed` | The recorder ended after `max_seconds`. |
+| `closed` | The client closed the connection. |
+| `stopped` | `POST /api/v1/mic/actions/stop`, or the agent ended. |
+| `yielded` | The device took its sound path: a door call, media the agent started, or a sound state of the device's own. Nothing was set back. |
+| `device_busy` | The device was using its sound path; nothing was switched. |
+| `sound_path_failed` | The audio chip's configuration could not be read or loaded. |
+| `capture_failed` | The recorder failed. |
+| `timeout` | The capture did not end by itself within `max_seconds` + 5 s. |
+| `failed` | Any other end. |
+
+`POST /api/v1/mic/actions/start` takes no fields. It answers at once with one
+of these refusals, and nothing is switched:
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 409 | `mic_unsupported` | No capture on this station. |
+| 409 | `mic_busy` | A capture runs, or the audio chip is still being set back. |
+| 409 | `mic_announcement_busy` | An announcement plays or its speaker is not switched off yet. |
+| 409 | `mic_ring_busy` | A ring was less than a minute ago (the hold of the announcements). |
+| 409 | `mic_media_busy` | A view, a call or a talk of the agent runs on the station. |
+| 500 | `mic_start_failed` | The capture could not be started. |
+
+Otherwise the capture is accepted and its answer comes from the capture
+itself, on the same connection, once the device has let the microphone go or
+not. That takes up to about three seconds:
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| 200 | the sound | `Content-Type: audio/L16;rate=8000;channels=2`, `Connection: close`, no `Content-Length`. Signed 16 bit little endian samples, two channels interleaved, the microphone on the first one. The stream ends with the capture; `result` tells why. |
+| 409 | `{"ok":false,"error":"mic_device_busy"}` | The station's sound state was not off, or its sound device not closed, for more than a second. Nothing was switched. |
+| 500 | `{"ok":false,"error":"mic_sound_path_failed"}` | See `result`. What had been switched is set back. |
+
+A capture that gives way before its answer was written ends the connection
+without one. The client ends a capture by closing the connection or with
+`POST /api/v1/mic/actions/stop`, which answers like `GET /api/v1/mic`.
+
+The agent waits up to about 1.5 s for an idle station: sound state off and the
+sound device closed for playing and recording. It then notes what it will set
+back in a file under `/run/c300x-mic`: the vendor configuration of the audio
+chip closest to the one the chip has (at most 16 of its registers differ, else
+nothing is switched) and seven controls (`ZL0 Mute Rout`, `ZL0 Mute Sout`,
+`ZL0 AEC Adaptation Disable`, `ZL0 LEC Adaptation Disable`,
+`ZL0 Rout Gain Volume`, `ZL0 Sout Gain Volume`, `TPA2028D1 Volume`). It
+switches the station to its sound state for recording a memo, loads the audio
+chip's configuration for it (to RAM only), unmutes the microphone's way out of
+the chip and records for at most `max_seconds`.
+
+After a capture that ended by itself, by its client, by a stop or by a failure
+the agent loads the noted configuration and sets the controls back, once the
+station is idle; a station that is not idle within about two seconds has set
+its sound path itself and is left alone. An agent that starts ends a capture
+an agent before it left running and sets back what that one had noted.
+
+The station has priority. A call being set up or answered (`*8*1#…`,
+`*8*2#…`) ends the capture at once and frees the sound device, as does media
+the agent itself starts on the station. While the recorder runs the agent
+also looks at the station's sound state several times a second: any state
+other than the one for recording means the station's software took the sound
+path, and the recorder ends. After giving way nothing is set back and the
+noted state is dropped; `busy` stays true for three more seconds, after which
+only a recording state that the capture itself left on an idle station is
+switched off. Announcements and the microphone share the sound path: while
+`busy` is true `POST /api/v1/announcements/actions/play` answers
+`409 announcement_busy`.
 
 ### `POST /api/v1/ringer`
 

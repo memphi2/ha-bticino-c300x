@@ -2168,32 +2168,6 @@ verify_alert_takeover_hooks() {
     }
 }
 
-remove_obsolete_stock_source_files() {
-    rm -f "$SOURCE_DIR/HomePage.qml" "$SOURCE_DIR/MemoPage.qml"
-}
-
-remove_obsolete_generated_icon_files() {
-    rm -f \
-        "$SOURCE_DIR/images/c300x_alarm_icon.svg" \
-        "$SOURCE_DIR/images/c300x_alarm_icon_p.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon_p.svg" \
-        "$GUI_DIR/images/c300x_alarm_icon.svg" \
-        "$GUI_DIR/images/c300x_alarm_icon_p.svg" \
-        "$GUI_DIR/images/c300x_home_assistant_icon.svg" \
-        "$GUI_DIR/images/c300x_home_assistant_icon_p.svg"
-}
-
-remove_obsolete_source_files() {
-    rm -f \
-        "$SOURCE_DIR/HomePage.qml" \
-        "$SOURCE_DIR/MemoPage.qml" \
-        "$SOURCE_DIR/images/c300x_alarm_icon.svg" \
-        "$SOURCE_DIR/images/c300x_alarm_icon_p.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon_p.svg"
-}
-
 remove_obsolete_gui_files() {
     for rel in $OBSOLETE_GUI_FILES; do
         rm -f "$GUI_DIR/$rel"
@@ -2746,20 +2720,6 @@ copy_generated_feature_files() {
     done
 }
 
-generate_feature_patch_stage() {
-    cleanup_staging
-    trap cleanup_staging EXIT
-    mkdir -p "$STAGING_DIR/js"
-    PATCH_OUTPUT_DIR="$STAGING_DIR"
-    export PATCH_OUTPUT_DIR
-    patch_home_page
-    patch_memo_page
-    patch_general_settings
-    copy_generated_feature_files
-    patch_main_app
-    unset PATCH_OUTPUT_DIR
-}
-
 generate_full_patch_stage() {
     cleanup_staging
     trap cleanup_staging EXIT
@@ -2813,16 +2773,6 @@ apply_stage_changed_count() {
     printf '%s\n' "$changed"
 }
 
-apply_feature_stage_changed_count() {
-    changed="$(apply_stage_changed_count $FEATURE_PATCH_FILES)"
-    for rel in $OBSOLETE_GUI_FILES; do
-        if [ -e "$GUI_DIR/$rel" ]; then
-            changed=$((changed + 1))
-        fi
-    done
-    printf '%s\n' "$changed"
-}
-
 apply_full_stage_changed_count() {
     changed="$(apply_stage_changed_count $PATCH_FILES $RENEWED_LABEL_FILES)"
     for rel in $OBSOLETE_GUI_FILES; do
@@ -2840,11 +2790,6 @@ copy_changed_patch_files() {
             cp -p "$STAGING_DIR/$rel" "$GUI_DIR/$rel"
         fi
     done
-}
-
-copy_changed_feature_patch_files() {
-    copy_changed_patch_files $FEATURE_PATCH_FILES
-    remove_obsolete_gui_files
 }
 
 copy_changed_full_patch_files() {
@@ -3037,13 +2982,6 @@ apply_media_user_label_files() {
     generate_media_user_label_stage
     changed_count="$(apply_stage_changed_count $MEDIA_USER_LABEL_FILES)"
     apply_generated_patch_if_changed "$changed_count" copy_changed_media_user_label_files
-    cleanup_staging
-}
-
-apply_feature_patch_files() {
-    generate_feature_patch_stage
-    changed_count="$(apply_feature_stage_changed_count)"
-    apply_generated_patch_if_changed "$changed_count" copy_changed_feature_patch_files
     cleanup_staging
 }
 

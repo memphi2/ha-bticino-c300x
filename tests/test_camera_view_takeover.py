@@ -131,23 +131,24 @@ def test_a_unit_start_takes_over_another_units_view_and_joins_its_own(tmp_path, 
 
 
 @pytest.mark.parametrize(("view", "unit"), [
-    ({"source": "/outdoor-units/21/video", "fixed": True}, "21"),
-    ({"source": "/outdoor-units/20_1/video", "fixed": False}, "20_1"),
-    ({"source": "/cameras/tvcc_21_2/video", "fixed": True}, None),
-    ({"source": None, "fixed": False}, None),
-    ({"source": "/outdoor-units/21/video/x", "fixed": True}, None),
+    ({"source": "/outdoor-units/21/video", "fixed": True, "station_joins": False}, "21"),
+    ({"source": "/outdoor-units/20/video", "fixed": True, "station_joins": True}, "20"),
+    ({"source": "/outdoor-units/20_1/video", "fixed": False, "station_joins": False}, "20_1"),
+    ({"source": "/cameras/tvcc_21_2/video", "fixed": True, "station_joins": False}, None),
+    ({"source": None, "fixed": False, "station_joins": False}, None),
+    ({"source": "/outdoor-units/21/video/x", "fixed": True, "station_joins": "yes"}, None),
     (None, None),
     ("/outdoor-units/21/video", None),
 ])
 def test_the_station_camera_names_the_unit_the_running_view_shows(view, unit) -> None:
-    """Cards join only a view the agent names: a unit card its unit's, a station card a fixed one.
+    """Cards join only a view the agent names: a unit card its unit's, a station card one it says it joins.
     A closed window forgets it."""
 
     bridge = {"media_active": True, "view": view}
-    fixed = isinstance(view, dict) and view["fixed"]
-    assert running_view_attributes(bridge) == {"view_unit": unit, "view_fixed": fixed}
+    joins = isinstance(view, dict) and view["station_joins"] is True
+    assert running_view_attributes(bridge) == {"view_unit": unit, "view_station_joins": joins}
     entry = SimpleNamespace(runtime_data=SimpleNamespace(calls=None), data={}, options={})
     station = SimpleNamespace(hass=None, _entry=entry, _bridge_status=bridge)
     assert StationCallCamera._call_attributes(station)["view_unit"] == unit
-    assert StationCallCamera._call_attributes(station)["view_fixed"] is fixed
-    assert running_view_attributes(closed_window_bridge_status(bridge)) == {"view_unit": None, "view_fixed": False}
+    assert StationCallCamera._call_attributes(station)["view_station_joins"] is joins
+    assert running_view_attributes(closed_window_bridge_status(bridge)) == {"view_unit": None, "view_station_joins": False}

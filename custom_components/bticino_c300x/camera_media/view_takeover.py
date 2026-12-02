@@ -19,15 +19,17 @@ def running_view_attributes(bridge: Mapping[str, Any]) -> dict[str, Any]:
     """The station camera's facts about the running view, from the agent's bridge.view.
 
     view_unit: the outdoor unit whose fixed path joins the running view, so a
-    card of that unit starts beside it and only listens. view_fixed: a fixed
-    path owns the view, so a station card that joins it only listens too.
+    card of that unit starts beside it and only listens. view_station_joins:
+    the agent says a station-path start joins the running fixed view rather
+    than ending it, so a station card only listens too.
     """
 
     view = bridge.get("view")
     view = view if isinstance(view, Mapping) else {}
     source = view.get("source")
     match = _UNIT_PATH.fullmatch(source) if isinstance(source, str) else None
-    return {"view_unit": match.group(1) if match else None, "view_fixed": view.get("fixed") is True}
+    return {"view_unit": match.group(1) if match else None,
+            "view_station_joins": view.get("station_joins") is True}
 
 
 def close_fixed_views(resources: Any, keep: object | None = None) -> None:

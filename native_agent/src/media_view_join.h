@@ -22,6 +22,11 @@ int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_med
  * another unit's; copies what it dials, *fixed: a fixed path owns it. */
 int view_status_locked(const media_bridge_t *b, struct c300x_media_view *view, int *fixed);
 
+/* Whether a station-path start now joins the running fixed view and only
+ * listens, rather than ending it: its activation (no unit, so the default
+ * one) keeps the view and its connection then joins it. */
+bool view_station_joins_locked(const media_bridge_t *b);
+
 /* Marks the registered slot as joined; fixed: it asked for a fixed path. */
 void view_joined_locked(media_bridge_t *b, int slot, int join, bool fixed);
 

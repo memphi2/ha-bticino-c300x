@@ -71,7 +71,8 @@ int c300x_view_source_json(const struct c300x_config *config, const struct c300x
         c300x_json_escape_string(path, escaped, sizeof(escaped));
         snprintf(source, sizeof(source), "\"%s\"", escaped);
     }
-    int written = snprintf(out, out_len, "{\"source\":%s,\"fixed\":%s}", source, status->view_fixed ? "true" : "false");
+    int written = snprintf(out, out_len, "{\"source\":%s,\"fixed\":%s,\"station_joins\":%s}", source,
+                           status->view_fixed ? "true" : "false", status->view_station_joins ? "true" : "false");
     if (written < 0 || (size_t)written >= out_len) {
         snprintf(out, out_len, "null");
         return 0;

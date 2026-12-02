@@ -134,3 +134,13 @@ int c300x_media_unit_other(const char *devaddr)
     pthread_mutex_unlock(&unit_mutex);
     return other;
 }
+
+int c300x_media_unit_station_keeps(const char *fallback, char *out, size_t out_len)
+{
+    pthread_mutex_lock(&unit_mutex);
+    const char *target = pick(NULL, fallback);
+    snprintf(out, out_len, "%s", target);
+    int keeps = !session[0] || !strcmp(session, target);
+    pthread_mutex_unlock(&unit_mutex);
+    return keeps;
+}

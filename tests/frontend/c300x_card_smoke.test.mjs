@@ -661,13 +661,13 @@ test("a unit card only listens beside a view the agent names as its unit's, and 
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
-test("a station card only listens beside a view a fixed path owns, a camera's too", async () => {
+test("a station card only listens beside a fixed view its start joins, and talks when it takes one over", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?station-join-listens");
   const {h, attrs} = pinFixture();
   const microphones = fakeMicrophones({granted: true});
   const start = async facts => {
-    for (const key of ["view_unit", "view_fixed", "call_kind", "call_unit"]) delete attrs[key];
+    for (const key of ["view_unit", "view_station_joins", "call_kind", "call_unit"]) delete attrs[key];
     Object.assign(attrs, {media_state: "on_demand_active", media_primary_action: "stop_stream", video_owner: "agent"}, facts);
     const card = new (registry.get("c300x-doorbell-call-card"))();
     card.setConfig({entity: stationCamera});
@@ -681,13 +681,15 @@ test("a station card only listens beside a view a fixed path owns, a camera's to
     return asked;
   };
   try {
-    // A TVCC camera's fixed view: no call, no unit; the station path joins it as a guest.
-    assert.equal(await start({view_fixed: true}), false);
-    assert.equal(await start({view_fixed: true, view_unit: "21", call_kind: "view", call_unit: "21"}), false);
+    // The default unit's fixed view: the agent says the station path joins it as a guest.
+    assert.equal(await start({view_station_joins: true, view_unit: "20", call_kind: "view", call_unit: "20"}), false);
+    // A TVCC camera's or another unit's fixed view: the station start ends it and talks.
+    assert.equal(await start({view_station_joins: false}), true);
+    assert.equal(await start({view_station_joins: false, view_unit: "21", call_kind: "view", call_unit: "21"}), true);
     // The station path's own view, or none: the station card talks.
-    assert.equal(await start({view_fixed: false, view_unit: "20"}), true);
+    assert.equal(await start({view_station_joins: false, view_unit: "20"}), true);
     assert.equal(await start({media_state: "idle", media_primary_action: "start_stream", video_owner: "idle",
-      view_fixed: true}), true, "a stale fact after the view counts for nothing");
+      view_station_joins: true}), true, "a stale fact after the view counts for nothing");
   } finally { microphones.restore(); }
 });
 

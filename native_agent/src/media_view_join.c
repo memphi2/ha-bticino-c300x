@@ -32,6 +32,14 @@ int view_status_locked(const media_bridge_t *b, struct c300x_media_view *view, i
     return 1;
 }
 
+bool view_station_joins_locked(const media_bridge_t *b)
+{
+    struct c300x_media_view view;
+    char target[C300X_MEDIA_TARGET_LEN];
+    return b->config && c300x_media_unit_station_keeps(b->config->video_sip_devaddr, target, sizeof(target))
+        && view_of(target, NULL, &view) && view_join_locked(b, false, &view) == C300X_VIEW_JOIN_FIXED;
+}
+
 int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view)
 {
     struct c300x_media_view running;

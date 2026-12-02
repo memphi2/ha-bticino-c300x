@@ -79,6 +79,8 @@ def test_live_camera_modules_have_separate_budgets() -> None:
     limits = {
         "livecam_rtsp.c": (17_000, 480),
         "livecam_rtp.c": (4_000, 125),
+        "livecam_player.c": (5_500, 150),
+        "livecam_plane.c": (6_500, 215),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

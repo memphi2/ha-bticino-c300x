@@ -43,7 +43,9 @@ The Display patch also:
 - adds an **Integration** tab to the station's **Settings** menu
   ([below](#integration-tab));
 - shows a house symbol next to the power button; a yellow exclamation mark
-  means the station cannot reach Home Assistant;
+  means the station cannot reach Home Assistant. Where the station is an
+  Assist satellite, the symbol is also its talk key
+  ([Assist Satellite](../reference.md#assist-satellite));
 - makes taps more reliable: a tap that moves a little is no longer taken for a
   swipe (not on `3.0.6`).
 

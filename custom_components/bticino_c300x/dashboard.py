@@ -14,6 +14,7 @@ from .alarm_state import (
     _alarm_sensor_payload,
     _state_active_since,
 )
+from .assist_display import assist_display_status
 from .capabilities import entry_device_ui_enabled_or_patch_active
 from .const import (
     CONF_AGENDA_PAGE,
@@ -181,6 +182,7 @@ async def async_status(
             or bool(notification_payload(entry))
         ),
         **display_status_details(hass, entry),
+        **assist_display_status(entry),
         "device_ui_enabled": device_ui_enabled,
         "actions": sorted(actions.keys()) if device_ui_enabled else [],
     }

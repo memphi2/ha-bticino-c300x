@@ -374,7 +374,7 @@ def _key(error: pytest.ExceptionInfo[HomeAssistantError]) -> str | None:
     ({"mic_capture": {"supported": True}}, False),
     ({"announcements": {"supported": True}}, False),
     ({"mic_capture": {"supported": False}, "announcements": {"supported": True}}, False),
-    # A Classe 100X and firmware 3.0.6: the agent has no microphone path.
+    # A Classe 100X: the agent has no microphone path.
     ({"announcements": {"supported": False}, "doorbell_video": {"supported": True}}, False),
     ({}, False),
     (None, False),

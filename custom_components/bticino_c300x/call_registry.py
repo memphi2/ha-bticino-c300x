@@ -19,6 +19,7 @@ from .agent_contracts import (
     OutdoorUnitsPayload,
     StationCallState,
 )
+from .call_evidence import CallEvidence, ViewFrame
 from .const import DOMAIN
 
 SIGNAL_CALLS_CHANGED = f"{DOMAIN}_calls_changed"
@@ -60,6 +61,9 @@ class C300XCallRegistry:
     station_state: StationCallState | None = None
     call_revision: RefreshRevision = field(default_factory=RefreshRevision)
     unit_revision: RefreshRevision = field(default_factory=RefreshRevision)
+    # What the display showed during each call since its start (see
+    # call_evidence); newest last.
+    evidence: dict[str, CallEvidence] = field(default_factory=dict)
 
     # --- units ---------------------------------------------------------------
 
@@ -255,11 +259,32 @@ class C300XCallRegistry:
                 and call.press_seq == seq and call.unit == unit_id and call.state in _LIVE
                 and call.attribution != "pending"]
 
+    # --- evidence ------------------------------------------------------------
+
+    def open_evidence(self, call_id: str, now: float) -> CallEvidence:
+        """The record of a call, started now when it has none yet."""
+
+        record = self.evidence.get(call_id)
+        if record is None:
+            record = self.evidence[call_id] = CallEvidence(started=now)
+            while len(self.evidence) > _MAX_CALLS:
+                self.evidence.pop(next(iter(self.evidence)))
+        return record
+
+    def note_view_frame(self, call_id: str | None, frame: ViewFrame) -> None:
+        """A view frame: whatever call it came with, the display shows it for every call."""
+
+        if call_id is not None:
+            self.open_evidence(call_id, frame.at)
+        for record in self.evidence.values():
+            record.add(frame)
+
     def clear_calls(self) -> None:
         """The agent restarted: its calls are gone, and the station's state is unknown."""
 
         self.station_state = None
         self.calls.clear()
+        self.evidence.clear()
         self.rung.clear()
         self.waiting_rings.clear()
 

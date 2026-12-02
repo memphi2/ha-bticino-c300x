@@ -103,8 +103,8 @@
           "snapshot_timestamp": "Inscrire la date et l'heure dans l'image"
         },
         "data_description": {
-          "snapshot_width": "800 par défaut : les instantanés proviennent du framebuffer de l'écran 800×480, indépendamment de la taille du flux vidéo. L'agent redimensionne l'image entière aux dimensions choisies ; Home Assistant ne la redimensionne pas à nouveau. Plage 64-800.",
-          "snapshot_height": "480 par défaut. Utilisez 800×480 pour les pixels natifs de l'écran ou, par exemple, 400×240 pour conserver son rapport 5:3. D'autres proportions déforment l'image. Même un flux 960×576 est capturé depuis l'écran 800×480. Plage 64-480.",
+          "snapshot_width": "800 par défaut, plage 64-800. L'agent redimensionne une image de l'écran 800×480 à cette taille. Une image de la vidéo (une sonnerie en High, la caméra d'une unité extérieure) est réduite pour tenir, en gardant ses proportions.",
+          "snapshot_height": "480 par défaut, plage 64-480. 800×480 garde les pixels de l'écran, 400×240 son rapport 5:3 ; d'autres proportions déforment une image de l'écran.",
           "snapshot_delay_seconds": "Capture après une sonnerie ou le début d'un flux vidéo ; 3 secondes par défaut. Aucune carte ouverte requise.",
           "snapshot_retention_days": "14 jours par défaut. Suppression des images expirées même si l'enregistrement est désactivé. Limite : 1 000 images ou 128 Mio par appareil, les plus anciennes sont supprimées en premier.",
           "snapshot_timestamp": "La date et l'heure de la capture sont inscrites en bas à droite de l'image enregistrée. Activé par défaut."
@@ -208,8 +208,8 @@
           "snapshot_timestamp": "Inscrire la date et l'heure dans l'image"
         },
         "data_description": {
-          "snapshot_width": "800 par défaut : les instantanés proviennent du framebuffer de l'écran 800×480, indépendamment de la taille du flux vidéo. L'agent redimensionne l'image entière aux dimensions choisies ; Home Assistant ne la redimensionne pas à nouveau. Plage 64-800.",
-          "snapshot_height": "480 par défaut. Utilisez 800×480 pour les pixels natifs de l'écran ou, par exemple, 400×240 pour conserver son rapport 5:3. D'autres proportions déforment l'image. Même un flux 960×576 est capturé depuis l'écran 800×480. Plage 64-480.",
+          "snapshot_width": "800 par défaut, plage 64-800. L'agent redimensionne une image de l'écran 800×480 à cette taille. Une image de la vidéo (une sonnerie en High, la caméra d'une unité extérieure) est réduite pour tenir, en gardant ses proportions.",
+          "snapshot_height": "480 par défaut, plage 64-480. 800×480 garde les pixels de l'écran, 400×240 son rapport 5:3 ; d'autres proportions déforment une image de l'écran.",
           "snapshot_delay_seconds": "Capture après une sonnerie ou le début d'un flux vidéo ; 3 secondes par défaut. Aucune carte ouverte requise.",
           "snapshot_retention_days": "14 jours par défaut. Suppression des images expirées même si l'enregistrement est désactivé. Limite : 1 000 images ou 128 Mio par appareil, les plus anciennes sont supprimées en premier.",
           "snapshot_timestamp": "La date et l'heure de la capture sont inscrites en bas à droite de l'image enregistrée. Activé par défaut."
@@ -884,8 +884,8 @@
           "snapshot_timestamp": "Inscrire la date et l'heure dans l'image"
         },
         "data_description": {
-          "snapshot_width": "800 par défaut : les instantanés proviennent du framebuffer de l'écran 800×480, indépendamment de la taille du flux vidéo. L'agent redimensionne l'image entière aux dimensions choisies ; Home Assistant ne la redimensionne pas à nouveau. Plage 64-800.",
-          "snapshot_height": "480 par défaut. Utilisez 800×480 pour les pixels natifs de l'écran ou, par exemple, 400×240 pour conserver son rapport 5:3. D'autres proportions déforment l'image. Même un flux 960×576 est capturé depuis l'écran 800×480. Plage 64-480.",
+          "snapshot_width": "800 par défaut, plage 64-800. L'agent redimensionne une image de l'écran 800×480 à cette taille. Une image de la vidéo (une sonnerie en High, la caméra d'une unité extérieure) est réduite pour tenir, en gardant ses proportions.",
+          "snapshot_height": "480 par défaut, plage 64-480. 800×480 garde les pixels de l'écran, 400×240 son rapport 5:3 ; d'autres proportions déforment une image de l'écran.",
           "snapshot_delay_seconds": "Capture après une sonnerie ou le début d'un flux vidéo ; 3 secondes par défaut. Aucune carte ouverte requise.",
           "snapshot_retention_days": "14 jours par défaut. Suppression des images expirées même si l'enregistrement est désactivé. Limite : 1 000 images ou 128 Mio par appareil, les plus anciennes sont supprimées en premier.",
           "snapshot_timestamp": "La date et l'heure de la capture sont inscrites en bas à droite de l'image enregistrée. Activé par défaut."

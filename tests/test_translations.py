@@ -75,8 +75,9 @@ def test_each_language_has_one_word_for_the_stair_light() -> None:
             assert other not in text and other not in card, (language, other)
 
 
-def test_snapshot_size_help_distinguishes_native_framebuffer_from_high_stream() -> None:
-    """The display sets the limit and proportions, even for the 960x576 stream."""
+def test_snapshot_size_help_distinguishes_display_stills_from_video_stills() -> None:
+    """A still of the 800x480 display is resized to the size; a still from the
+    video (a ring on High, an outdoor unit's camera) is fitted into it."""
 
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
         data = _load_json(path)
@@ -85,10 +86,12 @@ def test_snapshot_size_help_distinguishes_native_framebuffer_from_high_stream() 
             ("options", "visitor_snapshot"),
         ):
             help_texts = data[area]["step"][step]["data_description"]
-            height = help_texts["snapshot_height"]
-            assert all(size in height for size in ("800×480", "960×576", "400×240", "5:3")), (path.name, step)
-            width = help_texts["snapshot_width"]
-            assert "800×480" in width
+            height, width = help_texts["snapshot_height"], help_texts["snapshot_width"]
+            assert all(size in height for size in ("800×480", "400×240", "5:3")), (path.name, step)
+            assert "800×480" in width and "High" in width, (path.name, step)
+            # Not every still is taken from the display.
+            text = (width + " " + height).lower()
+            assert "framebuffer" not in text and "960×576" not in text, (path.name, step)
             assert "688" not in width and "587×480" not in height
         for area in ("config", "options"):
             assert "800×480" in data[area]["error"]["invalid_snapshot_option"], path.name

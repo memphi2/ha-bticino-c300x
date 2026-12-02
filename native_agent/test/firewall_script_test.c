@@ -1,5 +1,5 @@
-/* Prints what a firewall boot script read from stdin does to input
- * traffic: off, on or unknown. */
+/* Prints whether a firewall boot script read from stdin (NUL bytes
+ * included) may filter input traffic: off, on or unknown. */
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -14,6 +14,6 @@ int main(void)
         return 2;
     }
     content[len] = '\0';
-    printf("%s\n", c300x_input_filter_name(c300x_firewall_script_input(content)));
+    printf("%s\n", c300x_input_filter_name(c300x_firewall_script_input(content, len)));
     return 0;
 }

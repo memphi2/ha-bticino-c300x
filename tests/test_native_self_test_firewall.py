@@ -37,25 +37,25 @@ VENDOR = (
     "iptables -P INPUT DROP\niptables -F FORWARD\niptables -P FORWARD DROP\n"
     "iptables -P OUTPUT ACCEPT\n"
 )
-ACCEPTING = (
-    "#!/bin/sh\niptables -F INPUT\niptables -P INPUT ACCEPT\n"
-    "iptables -A INPUT -p tcp --dport 22 -j ACCEPT\n"
-    "iptables -P FORWARD DROP\niptables -A FORWARD -j DROP\n"
-)
+COMMENTS_ONLY = "#!/bin/sh\n# stock firewall, switched off\n\n  # iptables -P INPUT DROP\n"
 SCRIPTS = {
     "patched": VENDOR + BEGIN + END,
     "vendor": VENDOR,
     "partial": VENDOR + BEGIN,
     "reject-rule": "#!/bin/sh\niptables -A INPUT -p tcp --dport 21 -j REJECT\n",
-    "accepting": ACCEPTING,
-    "partial-accepting": ACCEPTING + BEGIN,
+    # Lets everything in, but only a script that runs no command is judged.
+    "accepting": "#!/bin/sh\niptables -F INPUT\niptables -P INPUT ACCEPT\n",
+    "exit-only": "#!/bin/sh\nexit 0\n",
+    "comments-only": COMMENTS_ONLY,
+    "partial-comments-only": COMMENTS_ONLY + BEGIN,
     "no-script": None,
     "unreadable": "<directory>",
     # The vendor scripts are mode 0100 on all four firmwares: only root, as
     # the agent runs, reads them.
     "exec-only": "<exec-only>",
+    "over-cap": "#!/bin/sh\n" + "# padding\n" * 5000,
     "restore": "#!/bin/sh\niptables-restore < /etc/iptables/iptables.rules\n",
-    "variable-policy": "#!/bin/sh\niptables -P INPUT $POLICY\n",
+    "sourced": "#!/bin/sh\n. /etc/firewall.d/rules\n",
 }
 # What the boot script decides; "live" hands the verdict to the kernel.
 SCRIPT_VERDICT = {
@@ -63,19 +63,23 @@ SCRIPT_VERDICT = {
     "vendor": "missing",
     "partial": "missing",
     "reject-rule": "missing",
-    "accepting": "live",
-    "partial-accepting": "live",
+    "accepting": "missing",
+    "exit-only": "missing",
+    "comments-only": "live",
+    "partial-comments-only": "live",
     "no-script": "live",
     "unreadable": "unknown",
     "exec-only": "missing" if os.geteuid() == 0 else "unknown",
-    "restore": "unknown",
-    "variable-policy": "unknown",
+    "over-cap": "unknown",
+    "restore": "missing",
+    "sourced": "missing",
 }
 SCRIPT_FILTER = {
     "patched": "on", "vendor": "on", "partial": "on", "reject-rule": "on",
-    "accepting": "off", "partial-accepting": "off", "no-script": "off",
-    "unreadable": "unknown", "exec-only": "on" if os.geteuid() == 0 else "unknown",
-    "restore": "unknown", "variable-policy": "unknown",
+    "accepting": "on", "exit-only": "on", "comments-only": "off",
+    "partial-comments-only": "off", "no-script": "off", "unreadable": "unknown",
+    "exec-only": "on" if os.geteuid() == 0 else "unknown", "over-cap": "unknown",
+    "restore": "on", "sourced": "on",
 }
 LIVE_VERDICT = {"off": "open", "on": "missing", "unknown": "unknown"}
 IPV4 = {
@@ -182,33 +186,38 @@ def test_self_test_optional_ipv6_holds_after_the_next_boot(
     assert payload["self_test"]["ok"] is True
 
 
-SCRIPT_WORDS = {
-    "": "off",
-    "# iptables -P INPUT DROP\n": "off",
-    "iptables -P INPUT DROP # closes the rest\n": "on",
-    "iptables -P INPUT \"DROP\"\n": "on",
-    "iptables --policy INPUT DROP\n": "on",
-    "$IPT -P INPUT DROP\n": "on",
-    "iptables -P INPUT ACCEPT\n": "off",
-    "iptables -P FORWARD DROP\n": "off",
-    "iptables -P $CHAIN DROP\n": "on",
-    "iptables -P INPUT $POLICY\n": "unknown",
-    "iptables -A INPUT \\\n    -p tcp --dport 23 -j DROP\n": "on",
-    "for i in 1 2; do iptables -A INPUT -p tcp --dport $i -j DROP; done\n": "on",
-    "true && iptables -I INPUT 1 -j REJECT\n": "on",
-    "iptables -A INPUT -p tcp --dport 22 --jump DROP\n": "on",
-    "iptables -A blocklist -s 198.51.100.1 -j DROP\n": "on",
-    "iptables -A OUTPUT -j DROP\niptables -A FORWARD -j REJECT\n": "off",
-    "iptables -A INPUT -j LOG\niptables -A INPUT -j ACCEPT\n": "off",
-    "iptables -A INPUT -j $TARGET\n": "unknown",
-    "iptables -t nat -A PREROUTING -p tcp -j DNAT --to 1.2.3.4\n": "off",
-    "ip6tables-restore < /etc/iptables/ip6tables.rules\n": "unknown",
-    "iptables -A INPUT" + " -m x" * 40 + " -j ACCEPT\n": "unknown",
-    "iptables -A INPUT -j $TARGET\niptables -P INPUT DROP\n": "on",
+# A script is "off" only when it provably runs no command. Every way to
+# hide a firewall command from a text search must read "on".
+SCRIPT_TEXT = {
+    b"": "off",
+    b"#!/bin/sh\n# stock firewall\n": "off",
+    b"#!/bin/bash \r\n\n   # indented\n\t# tab\r\n# no final newline": "off",
+    b"# iptables -P INPUT DROP\n# -j REJECT\n": "off",
+    b"#!/bin/sh -e\n": "on",
+    b"#!/usr/sbin/iptables-restore\n# *filter\n": "on",
+    b"#!/bin/sh\n#\0\n": "on",
+    b"# comment\0\niptables -P INPUT DROP\n": "on",
+    b"\0": "on",
+    b"exit 0\n": "on",
+    b"echo hello\n": "on",
+    b". /etc/firewall.d/rules\n": "on",
+    b"source /etc/firewall\n": "on",
+    b"sh /etc/firewall\n": "on",
+    b"run-parts /etc/firewall.d\n": "on",
+    b"IPT=iptables; $IPT -P INPUT DROP\n": "on",
+    b"f() { iptables -P INPUT DROP; }\nf\n": "on",
+    b'echo "# x ; y" # iptables\n': "on",
+    b"iptables -A INPUT --jump=DROP\n": "on",
+    b"iptables -A INPUT -jDROP\n": "on",
+    b"iptables --policy=INPUT DROP\n": "on",
+    b"iptables -PINPUT DROP\n": "on",
+    b"eval ipt''ables -P INPUT D''ROP\n": "on",
+    b"  iptables -P INPUT DROP\n": "on",
+    b"\\\n# continued\n": "on",
 }
 
 
-def test_boot_script_filter_reads_the_shell_text(tmp_path: Path) -> None:
+def test_boot_script_filter_is_off_only_without_a_command(tmp_path: Path) -> None:
     binary = tmp_path / "firewall-script"
     subprocess.run(
         [
@@ -224,12 +233,12 @@ def test_boot_script_filter_reads_the_shell_text(tmp_path: Path) -> None:
 
     answers = {
         script: subprocess.run(
-            [str(binary)], input=script, check=True, capture_output=True, text=True
-        ).stdout.strip()
-        for script in SCRIPT_WORDS
+            [str(binary)], input=script, check=True, capture_output=True
+        ).stdout.decode().strip()
+        for script in SCRIPT_TEXT
     }
 
-    assert answers == SCRIPT_WORDS
+    assert answers == SCRIPT_TEXT
 
 
 EXPECTED_LIVE = {

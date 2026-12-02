@@ -104,11 +104,14 @@ static const char *json_string(const char *value, char *out, size_t out_len)
     return out;
 }
 
-static int read_text_file(const char *path, char *buffer, size_t buffer_len, int *exists)
+/* A file larger than buffer_len - 1 bytes fails. *content_len counts every
+ * byte read, NUL bytes included. */
+static int read_text_file(const char *path, char *buffer, size_t buffer_len, int *exists, size_t *content_len)
 {
     FILE *file;
     size_t read_len;
 
+    *content_len = 0;
     if (exists != NULL) {
         *exists = 0;
     }
@@ -134,6 +137,7 @@ static int read_text_file(const char *path, char *buffer, size_t buffer_len, int
         return 0;
     }
     fclose(file);
+    *content_len = read_len;
     return 1;
 }
 
@@ -220,16 +224,19 @@ static const char *read_firewall_state(
 {
     char *content = calloc(1, C300X_SELF_TEST_FILE_MAX);
     const char *result = "read_failed";
+    size_t content_len = 0;
 
     *script = C300X_INPUT_FILTER_UNKNOWN;
     if (content == NULL) {
         c300x_copy_string(state, state_len, "out_of_memory");
         return state;
     }
-    if (read_text_file(path, content, C300X_SELF_TEST_FILE_MAX, exists)) {
+    if (read_text_file(path, content, C300X_SELF_TEST_FILE_MAX, exists, &content_len)) {
         result = firewall_state_for(content, exists != NULL ? *exists : 0, begin_marker, end_marker);
-        /* No script: nothing filters at boot. */
-        *script = exists != NULL && *exists ? c300x_firewall_script_input(content) : C300X_INPUT_FILTER_OFF;
+        /* No script: nothing filters at boot. Larger than the buffer: read_failed. */
+        *script = exists != NULL && *exists
+            ? c300x_firewall_script_input(content, content_len)
+            : C300X_INPUT_FILTER_OFF;
     }
     c300x_copy_string(state, state_len, result);
     free(content);

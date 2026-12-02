@@ -92,6 +92,7 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
             str(NATIVE / "src/self_test.c"),
             str(NATIVE / "src/firewall_live.c"),
             str(NATIVE / "src/firewall_script.c"),
+            str(NATIVE / "src/firewall_block.c"),
             str(NATIVE / "src/firmware_version.c"),
             str(NATIVE / "src/file_io.c"),
             str(NATIVE / "src/device_user.c"),

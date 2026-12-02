@@ -385,6 +385,8 @@ ROUTES_ADDED = frozenset({
     # High or Low for live views and doorbell calls, and passive ring stills.
     "/api/v1/maintenance/video-resolution",
     "/api/v1/video/doorbell/snapshot/high",
+    # The station's Wi-Fi link and its power save setting.
+    "/api/v1/wifi",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -451,6 +453,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("unit_stream_talk") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
+        # 3.1.0: the Wi-Fi link and its power save setting, on every station.
+        assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         capabilities["call_events"] = False
         # 3.1.0: the camera resolution became Live view under Video resolution,
         # offered exactly where 2.10.0 offered its select; Doorbell calls is new
@@ -547,6 +551,15 @@ ADDED_IN_3_1_0 = {"event": [
 ], "sensor": [
     ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
 ]}
+# 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
+# the agent samples system metrics (not the last document).
+WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
+WIFI_SENSORS = [
+    ["C300XWifiLinkRateSensor", "entry_wifi_link_rate", "wifi_link_rate", "diagnostic", "False", "data_rate"],
+    ["C300XWifiPowerSaveStateSensor", "entry_wifi_power_save_state", "wifi_power_save_state", "diagnostic", "True",
+     "enum"],
+    ["C300XWifiSignalSensor", "entry_wifi_signal", "wifi_signal", "diagnostic", "True", "signal_strength"],
+]
 REMOVED_IN_3_1_0 = {
     "button": [["C300XDoorUnlockButton", "entry_door_unlock_front", "door_unlock", None, "True", None]],
     "event": [["C300XDeviceAgentEventEntity", "entry_agent_event", "agent_event", "diagnostic", "True", None],
@@ -567,12 +580,18 @@ SAVE_IMAGES_2_10_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_s
 
 def as_in_2_10_0(
     inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
+    metrics: bool,
 ) -> dict[str, list]:
     """The inventory with the declared 3.1.0 changes taken back."""
 
     for platform, rows in ADDED_IN_3_1_0.items():
         for row in rows:
             inventory[platform].remove(row)
+    inventory["switch"].remove(WIFI_SWITCH)
+    for row in WIFI_SENSORS:
+        if metrics:
+            inventory["sensor"].remove(row)
+        assert row not in inventory["sensor"]
     for platform, rows in REMOVED_IN_3_1_0.items():
         for row in rows:
             assert row not in inventory[platform]
@@ -598,6 +617,7 @@ def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) 
         assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
         had_codec_select = document["capabilities"].get("maintenance", {}).get("audio_codec_apply") is True
         had_resolution = document["capabilities"]["maintenance"]["video_resolution_live"]
-        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select, had_resolution)
+        metrics = document["capabilities"]["system_metrics"]["supported"]
+        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select, had_resolution, metrics)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

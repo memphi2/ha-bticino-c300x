@@ -2551,7 +2551,6 @@ static void scoped_live(int named) {
     char view[128];
     snprintf(view, sizeof(view), "{\"source\":\"%s\",\"fixed\":true,\"station_joins\":false}", path);
     expect_view(view);
-    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     assert(atomic_load(&ondemand_invites) == 1);
     if (named == 2) {
         assert(rtsp_request(fd, "TEARDOWN", path, "") == 200);
@@ -2761,8 +2760,9 @@ static void join_play(int fd, const char *path, bool joins) {
     assert(rtsp_request(fd, "DESCRIBE", path, "Accept: application/sdp\r\n") == 200);
     assert(strstr(rtsp_response, "\r\nm=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"));
     assert(strstr(rtsp_response, "\r\nm=video 0 RTP/AVP 96\r\n"));
-    /* Only the client that starts an outdoor unit's view talks; one that joins a view listens. */
-    bool talks = !joins && !strncmp(path, "/outdoor-units/", 15);
+    /* Only the client that starts an outdoor unit's view talks, the station
+     * path's included; one that joins a view listens. */
+    bool talks = !joins && (!strncmp(path, "/outdoor-units/", 15) || !strcmp(path, "/doorbell"));
     assert(!strstr(rtsp_response, "\r\na=control:streamid=2\r\na=sendonly\r\n") == !talks);
     snprintf(track, sizeof(track), "%s/streamid=0", path);
     assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
@@ -2856,6 +2856,54 @@ static void scoped_view_bye(void) {
     expect_view_event(2, "null");
     expect_view("null");
     assert(count_events("video.view_changed") == 2);
+}
+
+/* Home Assistant's station start names no unit. Beside a fixed view of the
+ * station's own unit it joins it and only listens; beside another unit's or
+ * a camera's it takes the view over, which ends it (BYE, its client closed),
+ * and shows the station's unit with a backchannel. The status says which
+ * before the start. */
+static void scoped_station_start(int kind) {
+    const char *path = kind == 1 ? "/cameras/tvcc_21_2/video"
+        : kind == 2 ? "/outdoor-units/20/video" : "/outdoor-units/21/video";
+    bool joins = kind == 2;
+    char data[4096], view[160];
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int fixed = rtsp_open();
+    join_play(fixed, path, false);
+    expect_log(kind == 1 ? "I21#2T" : joins ? "I20" : "I21");
+    snprintf(view, sizeof(view), "{\"source\":\"%s\",\"fixed\":true,\"station_joins\":%s}", path,
+             joins ? "true" : "false");
+    expect_view(view);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"view_taken_over\":true") == joins);
+    if (!joins) {
+        wait_byes(1);
+        assert(recv(fixed, &byte, 1, 0) == 0);
+        close(fixed);
+        wait_clients(0);
+    }
+    int station = rtsp_open();
+    join_play(station, "/doorbell", joins);
+    if (joins) {
+        expect_unit_clients(1, 2);
+        expect_log("I20");
+        close(station);
+        wait_clients(1);
+        close(fixed);
+        wait_byes(1);
+    } else {
+        wait_invites(2);
+        expect_log(kind == 1 ? "I21#2T B G I20" : "I21 B G I20");
+        expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":false,\"station_joins\":false}");
+        close(station);
+        wait_byes(2);
+    }
+    wait_clients(0);
+    expect_view("null");
 }
 
 static void station_play(int fd, const char *path, bool audio) {
@@ -3279,6 +3327,9 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_view_bye") == 0) scoped_view_bye();
+    else if (strcmp(argv[1], "scoped_station_takes_unit") == 0) scoped_station_start(0);
+    else if (strcmp(argv[1], "scoped_station_takes_camera") == 0) scoped_station_start(1);
+    else if (strcmp(argv[1], "scoped_station_joins_default") == 0) scoped_station_start(2);
     else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
     else if (strcmp(argv[1], "scoped_takeover_parked") == 0) scoped_takeover_parked();
     else if (strcmp(argv[1], "scoped_join_video_only") == 0) scoped_join_video_only();

@@ -82,8 +82,13 @@ class Station:
         if not (self.work / "backup").exists():
             assert _run_qml_patch(self.work, self.gui, self.work / "backup", "apply")["state"] == "patched"
 
-    def show(self, name: str, source: str, milliseconds: int = 2000, picture: Path | None = None) -> str:
-        """Show QML source as a file of the skin; return what Qt and the page printed."""
+    def show(self, name: str, source: str, milliseconds: int = 2000, picture: Path | None = None,
+             context: tuple[str, str] | None = None) -> str:
+        """Show QML source as a file of the skin; return what Qt and the page printed.
+
+        context names a root context property and the QML expression of its value,
+        without a comma: the emulator splits its variables at commas.
+        """
         page = self.gui / f"{name}.qml"
         page.write_text(source)
         frame = self.work / "frame.fb"
@@ -95,6 +100,9 @@ class Station:
             "QT_PLUGIN_PATH": "/usr/lib/qtopia/plugins", "QT_QWS_FONTDIR": "/usr/lib/fonts",
             "PROBE_DEPTH": "32", "HOME": str(self.work),
         }
+        if context is not None:
+            assert "," not in "".join(context), context
+            variables["PROBE_CONTEXT_NAME"], variables["PROBE_CONTEXT_VALUE"] = context
         command = [self.qemu, "-L", str(self.root)]
         for key, value in variables.items():
             command += ["-E", f"{key}={value}"]

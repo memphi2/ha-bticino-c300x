@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
       "invalid_action_map": "Die Action-Allowlist ist kein gültiges JSON.",
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
+      "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
+      "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Display-Kacheln",
-        "description": "Jede Kachel hat einen eigenen Abschnitt, sortiert wie auf dem Display: erst die Seite, dann die Entität. Klappe einen Abschnitt auf, um seine Kachel zu ändern.\n\n- **Breite** und **Höhe**: halb oder voll. Automatisch nimmt die übliche Größe des Entitätstyps. Bei voller Höhe liegen die eigenen Tasten der Entität direkt auf der Kachel.\n- **Name**: tippe einen eigenen Namen ein. Bleibt das Feld leer, zeigt die Kachel den Namen aus Home Assistant.\n- **Zusatzzeile**: die zweite Zeile unter dem Namen.\n\nDie Alarmo-Schnellaktion steht auf keiner Seite; sie hat nur Name und Zusatzzeile."
+        "description": "Jede Kachel hat einen eigenen Abschnitt, sortiert wie auf dem Display: erst die Seite, dann die Entität. Klappe einen Abschnitt auf, um seine Kachel zu ändern.\n\n- **Breite** und **Höhe**: halb oder voll. Automatisch nimmt die übliche Größe des Entitätstyps. Bei voller Höhe liegen die eigenen Tasten der Entität direkt auf der Kachel.\n- **Name**: tippe einen eigenen Namen ein. Bleibt das Feld leer, zeigt die Kachel den Namen aus Home Assistant.\n- **Zusatzzeile**: die zweite Zeile unter dem Namen.\n- **Adresse des Live-Streams** (Kamera-Kacheln, nur wo die Station Live-Video zeigen kann): die Adresse des H.264-Streams der Kamera über RTSP, mit numerischer IPv4-Adresse statt eines Hostnamens, am besten 800x480, meist der Sub-Stream der Kamera. Bleibt das Feld leer, zeigt die Kachel nur das Bild.\n\nDie Alarmo-Schnellaktion steht auf keiner Seite; sie hat nur Name und Zusatzzeile."
       },
       "init": {
         "title": "C300X-Einstellungen",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "Eine Entität kann auf dem Display nicht angezeigt werden.",
       "invalid_device_activation_mode": "Waehle automatisch oder manuell fuer den Adressmodus der Aktivierungen.",
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
+      "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
+      "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
@@ -2278,6 +2282,7 @@
         "height": "Höhe",
         "name": "Name",
         "secondary": "Zusatzzeile",
+        "live": "Adresse des Live-Streams",
         "status_page": "Statusseite",
         "untitled_page": "Seite ohne Titel",
         "alarm_page": "Alarm-Seite"

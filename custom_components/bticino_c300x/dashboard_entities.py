@@ -13,6 +13,7 @@ from .const import (
     DASHBOARD_ENTITY_SECONDARY_INFO_OPTIONS,
     DASHBOARD_ENTITY_SECONDARY_INFO_STATE,
 )
+from .live_cameras import LIVE_CAMERA_DOMAIN, LIVE_URL_KEY, live_camera_url
 from .validation_patterns import ENTITY_OBJECT_ID_RE
 
 DASHBOARD_ENTITY_DOMAINS = (
@@ -228,6 +229,15 @@ def normalize_dashboard_entity_display_overrides(
                     raise ValueError("invalid dashboard entity secondary info mode")
             else:
                 options["secondary"] = secondary
+        live_url = str(raw_options.get(LIVE_URL_KEY, "") or "").strip()
+        if live_url:
+            try:
+                if not entity_id.startswith(LIVE_CAMERA_DOMAIN + "."):
+                    raise ValueError("live camera address on another tile")
+                options[LIVE_URL_KEY] = live_camera_url(live_url)
+            except ValueError:
+                if strict:
+                    raise ValueError("invalid live camera address") from None
         if options:
             result[entity_id] = options
     return result

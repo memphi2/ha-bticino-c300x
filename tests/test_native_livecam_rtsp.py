@@ -1,0 +1,211 @@
+"""Live camera view: the agent's RTSP client reads H.264 from a camera."""
+
+from __future__ import annotations
+
+import base64
+import os
+import struct
+import subprocess
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from livecam_lab import (
+    KEY_FRAME,
+    PICTURE,
+    PPS,
+    SLICE,
+    SPS,
+    START,
+    Camera,
+    fragments,
+    interleaved,
+    picture_packets,
+    rtp,
+    sdp,
+)
+
+NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
+SOURCES = ("test/livecam_rtsp_test.c", "src/livecam_rtsp.c", "src/livecam_rtp.c", "src/media_base64.c",
+           "src/time_util.c")
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
+def reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    binary = tmp_path_factory.mktemp("livecam-rtsp") / "c300x-livecam-rtsp-test"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
+    result = subprocess.run(
+        ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
+         "-D_POSIX_C_SOURCE=200809L", *flags, *(str(NATIVE / source) for source in SOURCES), "-o", str(binary)],
+        capture_output=True, text=True, timeout=60, check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    return binary
+
+
+@pytest.fixture
+def camera() -> Iterator[Camera]:
+    camera = Camera()
+    yield camera
+    camera.stop()
+
+
+def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3) -> tuple[str, bytes]:
+    """What the client says about the stream's end, and the units it passed on."""
+
+    out = tmp_path / "units.h264"
+    result = subprocess.run([str(reader), url, str(out), str(seconds)], capture_output=True, text=True,
+                            timeout=seconds + 20, check=False,
+                            env={**os.environ, "ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
+                                 "UBSAN_OPTIONS": "halt_on_error=1"})
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip(), out.read_bytes()
+
+
+def test_reads_the_cameras_pictures_in_order(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.stream.append(None)
+
+    said, units = read(reader, camera.url(), tmp_path)
+
+    # Parameter sets from one packet, the key frame from its pieces, then the
+    # next picture; the camera ended the stream itself.
+    assert units == PICTURE
+    assert said == "error=closed dropped=0"
+    assert camera.methods()[:3] == ["DESCRIBE", "SETUP", "PLAY"]
+    describe, setup, play = camera.requests[:3]
+    assert describe.startswith(f"DESCRIBE rtsp://127.0.0.1:{camera.port}/front RTSP/1.0\r\n")
+    # The video's own address below the one the camera named, on this connection.
+    assert setup.startswith(f"SETUP rtsp://127.0.0.1:{camera.port}/front/trackID=0 RTSP/1.0\r\n")
+    assert "Transport: RTP/AVP/TCP;unicast;interleaved=0-1" in setup
+    assert play.startswith(f"PLAY rtsp://127.0.0.1:{camera.port}/front/ RTSP/1.0\r\n")
+    assert "Session: 4711\r\n" in play
+
+
+def test_other_channels_padding_and_extensions_do_not_reach_the_picture(
+        reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.channel = 2
+    camera.description = sdp(sets=True)
+    camera.stream = [
+        interleaved(3, b"\x80\xc8" + b"\0" * 26),                     # the camera's report
+        interleaved(2, rtp(1, SLICE, payload_type=0)),                # not the video's type
+        interleaved(2, rtp(2, SLICE, padding=5, extension=b"\1\2\3\4")),
+        b"RTSP/1.0 200 OK\r\nCSeq: 9\r\n\r\n",                        # a reply between packets
+        interleaved(2, rtp(3, KEY_FRAME[:900])),
+        None,
+    ]
+
+    said, units = read(reader, camera.url(), tmp_path)
+
+    # The description's parameter sets come first, as the player needs them.
+    assert units == START + SPS + START + PPS + START + SLICE + START + KEY_FRAME[:900]
+    assert said == "error=closed dropped=0"
+
+
+def test_a_lost_piece_drops_its_picture_only(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    pieces = fragments(KEY_FRAME, 1000)
+    packets = [rtp(index, piece) for index, piece in enumerate(pieces)]
+    del packets[1]
+    camera.stream = [*(interleaved(0, packet) for packet in packets),
+                     interleaved(0, rtp(len(pieces), SLICE)), None]
+
+    said, units = read(reader, camera.url(), tmp_path)
+
+    assert units == START + SLICE
+    assert said == "error=closed dropped=1"
+
+
+def test_a_picture_larger_than_the_limit_is_dropped(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    huge = b"\x65" + b"\x55" * (600 * 1024)
+    camera.stream = [*(interleaved(0, rtp(index, piece)) for index, piece in enumerate(fragments(huge, 60000))),
+                     interleaved(0, rtp(100, SLICE)), None]
+
+    said, units = read(reader, camera.url(), tmp_path)
+
+    assert units == START + SLICE
+    assert said == "error=closed dropped=1"
+
+
+def test_name_and_password_go_in_a_header_and_not_in_the_address(
+        reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.stream.append(None)
+
+    read(reader, camera.url(user="viewer:p%40ss"), tmp_path)
+
+    expected = "Authorization: Basic " + base64.b64encode(b"viewer:p@ss").decode() + "\r\n"
+    assert all(expected in request for request in camera.requests[:3])
+    assert all("viewer" not in request.split("\r\n")[0] for request in camera.requests)
+
+
+@pytest.mark.parametrize(("status", "said"), [
+    ("401 Unauthorized", "error=auth_failed dropped=0"),
+    ("404 Not Found", "error=not_found dropped=0"),
+    ("503 Service Unavailable", "error=refused dropped=0"),
+])
+def test_a_refusal_ends_the_view_with_its_reason(reader: Path, camera: Camera, tmp_path: Path,
+                                                 status: str, said: str) -> None:
+    camera.describe_status = status
+
+    assert read(reader, camera.url(), tmp_path) == (said, b"")
+    assert camera.methods() == ["DESCRIBE"]
+
+
+def test_a_camera_without_h264_is_refused(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.description = sdp(video="H265/90000")
+
+    assert read(reader, camera.url(), tmp_path) == ("error=no_h264_video dropped=0", b"")
+
+
+def test_nothing_listening_is_unreachable(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    url = camera.url()
+    camera.stop()
+
+    assert read(reader, url, tmp_path) == ("error=unreachable dropped=0", b"")
+
+
+def test_a_camera_that_goes_silent_ends_the_view(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    said, units = read(reader, camera.url(), tmp_path, seconds=12)
+
+    assert (said, units) == ("error=stalled dropped=0", PICTURE)
+    # The camera is told that the view is over.
+    assert camera.closed.wait(5)
+    assert camera.methods()[-1] == "TEARDOWN"
+
+
+def test_a_reply_that_never_ends_is_not_collected_without_limit(
+        reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.stream = [b"RTSP/1.0 200 OK\r\nX: " + b"a" * 9000, interleaved(0, picture_packets()[-1]), None]
+
+    assert read(reader, camera.url(), tmp_path) == ("error=invalid_response dropped=0", b"")
+
+
+def test_a_description_longer_than_the_limit_is_refused(reader: Path, camera: Camera, tmp_path: Path) -> None:
+    camera.description = sdp() + "a=x:" + "y" * 9000 + "\r\n"
+
+    assert read(reader, camera.url(), tmp_path) == ("error=invalid_response dropped=0", b"")
+
+
+@pytest.mark.parametrize(("url", "valid"), [
+    ("rtsp://192.0.2.10:8554/front", 1),
+    ("rtsp://192.0.2.10/front?video=h264", 1),
+    ("rtsp://user:secret@192.0.2.10:8554/front", 1),
+    ("rtsp://homeassistant.local:8554/front", 0),      # a name: the agent does not look names up
+    ("rtsp://192.0.2.10:8554", 0),
+    ("rtsp://192.0.2.10:0/front", 0),
+    ("rtsp://192.0.2.10:8554/fr ont", 0),
+    ("rtsp://192.0.2.10:8554/front\r\nX: 1", 0),
+    ("rtsp://user@192.0.2.10/front", 0),
+    ("http://192.0.2.10:8554/front", 0),
+    ("rtsp://192.0.2.10:8554/" + "a" * 240, 0),
+])
+def test_only_addresses_the_client_can_use_are_taken(reader: Path, tmp_path: Path, url: str, valid: int) -> None:
+    result = subprocess.run([str(reader), "?" + url, str(tmp_path / "unused"), "0"], capture_output=True,
+                            text=True, timeout=20, check=False)
+
+    assert result.stdout.strip() == f"valid={valid}"
+
+
+def test_single_packet_helpers_match_the_format() -> None:
+    """The stand-in camera's own packets: twelve header bytes, then the unit."""
+
+    packet = rtp(7, SLICE)
+    assert struct.unpack("!BBH", packet[:4]) == (0x80, 96, 7) and packet[12:] == SLICE

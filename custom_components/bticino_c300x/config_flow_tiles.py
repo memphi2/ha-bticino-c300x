@@ -52,6 +52,13 @@ from .dashboard_entities import (
     normalize_dashboard_entity_display_overrides,
     normalize_dashboard_entity_ids,
 )
+from .live_cameras import (
+    LIVE_CAMERA_DOMAIN,
+    LIVE_CAMERAS_MAX,
+    LIVE_URL_KEY,
+    entry_live_camera_supported,
+    live_camera_url,
+)
 from .schema_compat import vol
 
 TILE_LABEL_TRANSLATION_KEY = "tile_field"
@@ -61,11 +68,14 @@ TILE_LABELS: dict[str, str] = {
     "height": "Height",
     "name": "Name",
     "secondary": "Secondary line",
+    "live": "Live stream address",
     "status_page": "Status page",
     "untitled_page": "Page without title",
     "alarm_page": "Alarm page",
 }
 _SIZE_FIELDS = ("width", "height")
+# Text fields: Home Assistant leaves an emptied one out of the post.
+_TEXT_FIELDS = ("name", "live")
 # With more tiles than this the sections start collapsed, as a list to pick from.
 _OPEN_SECTIONS_MAX = 2
 
@@ -102,7 +112,11 @@ class TileForm:
                 # Home Assistant leaves an emptied text field out of the post,
                 # so a posted tile without a name has had its name removed.
                 values["name"] = str(posted.get(self.labels["name"]) or "").strip()
+                if "live" in values:
+                    values["live"] = str(posted.get(self.labels["live"]) or "").strip()
             names = self.fields[entity_id]
+            if "live" in values:
+                result[names["live"]] = values["live"]
             for size in _SIZE_FIELDS:
                 if size in values:
                     result[names[size]] = values[size] or DASHBOARD_TILE_SIZE_AUTO
@@ -157,7 +171,7 @@ async def async_tile_labels(hass: Any = None) -> dict[str, str]:
         if translated:
             labels[key] = translated
     # Two fields with the same label would be one field of the form.
-    shown = [labels[key] for key in ("width", "height", "name", "secondary")]
+    shown = [labels[key] for key in ("width", "height", "name", "secondary", "live")]
     return labels if len(set(shown)) == len(shown) else dict(TILE_LABELS)
 
 
@@ -167,8 +181,13 @@ def tile_form(
     *,
     labels: dict[str, str] | None = None,
     hass: Any = None,
+    live_cameras: bool = False,
 ) -> TileForm:
-    """Return the tiles form for the chosen pages and entities."""
+    """Return the tiles form for the chosen pages and entities.
+
+    With ``live_cameras`` a camera tile has a field for the address of its
+    live stream; without, a saved address is neither shown nor changed.
+    """
 
     labels = {**TILE_LABELS, **(labels or {})}
     saved = normalize_dashboard_entity_display_overrides(overrides)
@@ -225,15 +244,18 @@ def tile_form(
             "secondary", DASHBOARD_ENTITY_SECONDARY_INFO_STATE
         )
         selectors["secondary"] = _secondary_selector()
+        if live_cameras and entity_id in on_pages and entity_id.startswith(LIVE_CAMERA_DOMAIN + "."):
+            values["live"] = options.get(LIVE_URL_KEY, "")
+            selectors["live"] = _name_selector()
         form.sections[title] = entity_id
         form.shown[title] = values
         schema[vol.Required(title)] = section(
             vol.Schema(
                 {
-                    # The name has no default: Home Assistant would put it
+                    # A text has no default: Home Assistant would put it
                     # back into a post that left the emptied field out.
                     vol.Optional(labels[key], description={"suggested_value": value})
-                    if key == "name"
+                    if key in _TEXT_FIELDS
                     else vol.Optional(labels[key], default=value): selectors[key]
                     for key, value in values.items()
                 }
@@ -262,9 +284,32 @@ async def async_tile_form(
         overrides,
         labels=await async_tile_labels(hass),
         hass=hass,
+        # Only the options of a loaded entry know what its agent can do.
+        live_cameras=entry_live_camera_supported(getattr(flow, "_config_entry", None)),
     )
     flow._tile_form = form
     return form
+
+
+def tile_field_errors(flow: Any, entity_fields: dict[str, Any]) -> dict[str, str]:
+    """Return the form error of posted tile fields, empty when they are valid."""
+
+    form: TileForm | None = getattr(flow, "_tile_form", None)
+    if form is None:
+        return {}
+    addresses = [
+        str(entity_fields.get(names["live"]) or "")
+        for names in form.fields.values()
+        if entity_fields.get(names["live"])
+    ]
+    try:
+        for address in addresses:
+            live_camera_url(address)
+    except ValueError:
+        return {"base": "invalid_live_camera_address"}
+    if len(addresses) > LIVE_CAMERAS_MAX:
+        return {"base": "too_many_live_cameras"}
+    return {}
 
 
 async def async_tile_entity_fields(

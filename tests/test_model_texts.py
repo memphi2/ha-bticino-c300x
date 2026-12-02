@@ -56,6 +56,10 @@ def text(lang: str, *path: str, model: str) -> str:
 # Texts a C300X reads that 2.10.0 did not have. The C100X twins ("..._c100x")
 # are not his and need no entry here.
 ADDED_SINCE_2_10_0 = frozenset({
+    # A camera tile's live stream address for the station display (3.2.0).
+    "selector/tile_field/options/live",
+    *(f"{flow}/error/{key}" for flow in ("config", "options")
+      for key in ("invalid_live_camera_address", "too_many_live_cameras")),
     "entity/sensor/wifi_link_rate/name",
     "entity/sensor/wifi_signal/name",
     "entity/switch/wifi_power_save/name",
@@ -599,6 +603,8 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    # The tiles step of the options explains the live stream address (3.2.0).
+    "options/step/dashboard_entity_display/description",
     # A still from the video is fitted into the size, one of the display resized to it (3.1.0).
     *(f"{step}/data_description/snapshot_{side}"
       for step in ("config/step/user_visitor_snapshot", "config/step/reconfigure_visitor_snapshot",
@@ -804,11 +810,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "1ae535fd972444f0631faed5e5ab851e36ef3ec9e411197de5925a4190e8afa4",
-    "en": "1ae535fd972444f0631faed5e5ab851e36ef3ec9e411197de5925a4190e8afa4",
-    "de": "282d7fa92d4402e224f410b159970d3bbed6a8fe7ae251c04064ae76ec8af6b0",
-    "it": "e5ea4c117786b3c5f99b981d6ab5079c56a7ec8fc248b0780f8b9aac6a0b2b1e",
-    "fr": "0e4b943a5aef9961c62af6a1bf574d00fee4a90296e944577d6974a2890d6206",
+    "base": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
+    "en": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
+    "de": "cc26e1061e93bfeeec936136d3ec823f5c556289200d4fe5e337db9bc2a110e2",
+    "it": "829b78b4eb2b9b376db4c2439e42c54c52d12880d8460e1f7d9e63ce434b6969",
+    "fr": "b2692d9a2b08e8575d5200eab58f87fd09b3cd4a991422cb4fc6fcf2b399f11c",
 }
 
 

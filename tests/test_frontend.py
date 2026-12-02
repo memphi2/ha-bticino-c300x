@@ -204,6 +204,82 @@ def test_frontend_asset_version_returns_zero_for_missing_asset(
     assert _frontend_asset_version() == "0"
 
 
+def test_card_resource_url_is_the_url_the_metadata_module_imports(
+    monkeypatch: Any,
+) -> None:
+    """One URL for the card: a second one makes the browser load it twice."""
+
+    import custom_components.bticino_c300x.frontend as frontend_module
+
+    lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
+    lovelace_const.LOVELACE_DATA = "lovelace"
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.lovelace.const",
+        lovelace_const,
+    )
+    monkeypatch.setattr(
+        frontend_module,
+        "_register_frontend_module_url",
+        lambda *_args: None,
+    )
+    base_url = f"{FRONTEND_URL_PATH}/{DOORBELL_CALL_CARD_FILENAME}"
+    # An existing install: the resource carries the card file's own hash.
+    stale_url = f"{base_url}?v={_frontend_asset_version()}"
+    items = [{"id": "installed", "url": stale_url, "type": "module"}]
+
+    class FakeResources:
+        def async_items(self) -> list[dict[str, Any]]:
+            return items
+
+        async def async_update_item(
+            self,
+            item_id: str,
+            updates: dict[str, Any],
+        ) -> None:
+            assert item_id == "installed"
+            items[0] = {"id": item_id, "url": updates["url"], "type": updates["res_type"]}
+
+    hass = _FakeHass()
+    hass.data["lovelace"] = types.SimpleNamespace(resources=FakeResources())
+
+    asyncio.run(async_setup_frontend(hass))
+
+    imported = re.search(
+        rf'import "\./({re.escape(DOORBELL_CALL_CARD_FILENAME)}\?v=[0-9a-f]{{16}})";',
+        CARD_METADATA_SOURCE.read_text(encoding="utf-8"),
+    )
+    assert imported is not None
+    module_url = hass.data[DOMAIN][DATA_FRONTEND_MODULE_URL]
+    assert module_url == f"{FRONTEND_URL_PATH}/{imported[1]}"
+    assert module_url != stale_url
+    assert items == [{"id": "installed", "url": module_url, "type": "module"}]
+
+
+def test_card_resource_version_follows_the_bundle_and_survives_a_bare_import(
+    monkeypatch: Any,
+    tmp_path: Path,
+) -> None:
+    import custom_components.bticino_c300x.frontend as frontend_module
+
+    monkeypatch.setattr(frontend_module, "FRONTEND_DIR", tmp_path)
+    card = tmp_path / DOORBELL_CALL_CARD_FILENAME
+    metadata = tmp_path / DOORBELL_CALL_CARD_METADATA_FILENAME
+    card.write_text("card", encoding="utf-8")
+
+    metadata.write_text(
+        f'import "./{DOORBELL_CALL_CARD_FILENAME}?v=0123456789abcdef";\n',
+        encoding="utf-8",
+    )
+    assert frontend_module._frontend_card_version() == "0123456789abcdef"
+
+    # Without a readable import the card's own hash still busts the cache.
+    metadata.write_text(f'import "./{DOORBELL_CALL_CARD_FILENAME}";\n', encoding="utf-8")
+    assert frontend_module._frontend_card_version() == _frontend_asset_version()
+    metadata.unlink()
+    assert frontend_module._frontend_card_version() == _frontend_asset_version()
+
+
 def test_frontend_module_registration_handles_missing_frontend(
     monkeypatch: Any,
 ) -> None:

@@ -60,7 +60,13 @@ from .display_activation import (
     display_unsupported,
 )
 from .factory_login import LOGIN_REFUSED, factory_login_candidates
-from .station_identity import WRONG_STATION, read_station_names, station_is_another
+from .station_identity import (
+    STATION_UNREADABLE,
+    WRONG_STATION,
+    read_station_names,
+    station_is_another,
+    station_matches,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -184,6 +190,9 @@ class C300XDeviceInstallRequest:
     # The unique id of the entry this install is for; empty for a new setup.
     # A station proven to be another one is refused before any write.
     station_id: str = ""
+    # The station must be proven to be the entry's before any write: one
+    # whose facts cannot be read is refused as well (STATION_UNREADABLE).
+    require_station: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,8 +346,9 @@ def _install_device_agent_sync(
     try:
         existing = _read_remote_config_sync(client, config_path)
         kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
-        if request.station_id and station_is_another(request.station_id, read_station_names(client.run)):
-            raise C300XDeviceInstallError(WRONG_STATION)
+        # A required station is checked also without a name: nothing proves it then.
+        if request.station_id or request.require_station:
+            _check_station_sync(client, request)
         if display is not None:
             display.kind = kind
         if request.apply_gui_patch and kind == QT5_ONDISK:
@@ -428,6 +438,21 @@ def _install_device_agent_sync(
     finally:
         client.close()
     return tuple(changed_files)
+
+
+def _check_station_sync(client: _DeviceSshClient, request: C300XDeviceInstallRequest) -> None:
+    """Refuse, before any write, a station that is not the entry's."""
+
+    names = read_station_names(client.run)
+    if not request.require_station:
+        if station_is_another(request.station_id, names):
+            raise C300XDeviceInstallError(WRONG_STATION)
+        return
+    match = station_matches(request.station_id, names)
+    if match is False:
+        raise C300XDeviceInstallError(WRONG_STATION)
+    if match is None:
+        raise C300XDeviceInstallError(STATION_UNREADABLE)
 
 
 def _admit_station_sync(

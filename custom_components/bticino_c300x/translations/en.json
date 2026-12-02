@@ -23,6 +23,13 @@
           "bootstrap_install_agent": "Install native agent on the {model}"
         }
       },
+      "agent_missing_entry": {
+        "title": "Native agent not found",
+        "description": "Home Assistant could not reach the {model} native agent at this address. The address belongs to {name}, so the agent is installed for that entry. The install needs SSH root access on the station. Before anything is written, Home Assistant checks over SSH that this is the station of {name}; another station gets nothing. The entry keeps its devices and entities and uses the new agent. Without the install the setup ends and nothing is changed.",
+        "data": {
+          "bootstrap_install_agent": "Install native agent on the {model}"
+        }
+      },
       "bootstrap_install": {
         "title": "Install native {model} agent",
         "description": "Home Assistant logs in with the factory login of the {model} first. Enter the SSH user and password, or a private key, only if the device refused it; left empty, the factory login is tried again. This writes the native agent, a configuration with generated keys, the startup script, and display support files to the {model} through SSH. SSH credentials and keys are used only for this install step and are not stored.",
@@ -762,6 +769,11 @@
       "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
       "reauth_successful": "The credentials were updated.",
       "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
+      "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
+      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
+      "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
+      "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
+      "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",
       "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
     },
@@ -1783,6 +1795,12 @@
     "ssh_managed_externally": {
       "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
     },
+    "foreign_active_route": {
+      "message": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "unsupported_active_route": {
+      "message": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
+    },
     "gui_function_patch_required": {
       "message": "This action requires the {model} Display patch. Enable and apply the Display patch in the integration options first."
     },
@@ -1990,12 +2008,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "C300X display pages still have to be applied after the update",
+      "title": "C300X display pages still have to be applied",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Apply the C300X display pages again",
-            "description": "{entry_title}: the agent update or installation is complete, but the display steps that follow it did not succeed on the station's display. The display pages of the new agent are not confirmed yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs the display steps the update left undone: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
+            "description": "{entry_title}: the agent was updated or installed, and the display steps that follow are not done on the station's display yet. The display pages of this agent are not applied yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs these display steps now: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
           }
         },
         "error": {
@@ -2024,12 +2042,26 @@
         },
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
-          "device_not_registered": "The {model} has not been added in the manufacturer's app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the manufacturer's app, then retry. Forwarding can stay on Smartphone afterwards."
+          "device_not_registered": "The {model} has not been added in the manufacturer's app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the manufacturer's app, then retry. Forwarding can stay on Smartphone afterwards.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "{model} call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "foreign_active_route_c100x": {
+      "title": "{model} call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the {model}."
+    },
+    "unsupported_active_route": {
+      "title": "{model} call routing cannot be read",
+      "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
     },
     "media_setup_repair_required": {
       "title": "{model} media setup checks failed: {failed_checks}",
@@ -2041,7 +2073,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry."
+          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."

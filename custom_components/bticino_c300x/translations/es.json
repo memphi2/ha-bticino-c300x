@@ -23,6 +23,13 @@
           "bootstrap_install_agent": "Instalar el agente nativo en el {model}"
         }
       },
+      "agent_missing_entry": {
+        "title": "No se ha encontrado el agente nativo",
+        "description": "Home Assistant no ha podido acceder al agente nativo del {model} en esta dirección. La dirección pertenece a {name}, así que el agente se instala para esa entrada. La instalación necesita acceso root por SSH a la estación. Antes de escribir nada, Home Assistant comprueba por SSH que es la estación de {name}; otra estación no recibe nada. La entrada conserva sus dispositivos y entidades y usa el nuevo agente. Sin la instalación, la configuración termina y no se cambia nada.",
+        "data": {
+          "bootstrap_install_agent": "Instalar el agente nativo en el {model}"
+        }
+      },
       "bootstrap_install": {
         "title": "Instalar el agente nativo del {model}",
         "description": "Home Assistant inicia sesión primero con el acceso de fábrica del {model}. Introduce el usuario y la contraseña SSH, o una clave privada, solo si el dispositivo lo ha rechazado; si se dejan vacíos, se vuelve a probar el acceso de fábrica. Este paso escribe en el {model}, por SSH, el agente nativo, una configuración con claves generadas, el script de arranque y los archivos de soporte de pantalla. Las credenciales SSH y las claves solo se usan para este paso de instalación y no se guardan.",
@@ -762,6 +769,11 @@
       "reauth_another_station": "Esta dirección lleva ahora a otra estación. No se ha cambiado nada, ni en ella ni en la entrada guardada.",
       "reauth_successful": "Las credenciales se han actualizado.",
       "reinstall_entry_updated": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada.",
+      "reinstall_entry_updated_c100x": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada. Si el C100X muestra su pantalla original, pulsa **Activar páginas de pantalla** en su página del dispositivo; las páginas de Home Assistant vuelven con un reinicio del C100X.",
+      "address_of_another_station": "Esta dirección lleva ahora a otra estación distinta de la configurada como {name}. No se ha escrito nada en ella y esa entrada no se ha cambiado. Si el {model} de {name} tiene ahora otra dirección, introdúcela con **Reconfigurar** en esa entrada. Elimina esa entrada solo si su estación se ha sustituido. Después añade la estación de esta dirección.",
+      "reinstall_ssh_unreachable": "La estación de esta dirección no responde por SSH. La instalación del agente para {name} necesita acceso root por SSH a la estación. No se ha escrito nada y la entrada no se ha cambiado. Comprueba que la estación está encendida y accesible por SSH, y después añade de nuevo la integración.",
+      "reinstall_station_unreadable": "La estación de esta dirección no se ha podido identificar por SSH, así que no se sabe si es la estación configurada como {name}. No se ha escrito nada y la entrada no se ha cambiado. Inténtalo de nuevo; si persiste, notifícalo.",
+      "reinstall_entry_removed": "La entrada para la que esta configuración instalaba el agente se ha eliminado entretanto, así que la configuración ha terminado sin crear ninguna entrada. Para configurar la estación como una entrada nueva, añade de nuevo la integración.",
       "station_entry_updated": "Esta estación ya está configurada como {name}. Esa entrada usa ahora estas claves y esta dirección; no se ha creado una segunda entrada.",
       "unsupported_display": "Este dispositivo no admite páginas de pantalla de Home Assistant ni notificaciones en pantalla. Los diseños guardados no se han cambiado."
     },
@@ -1783,6 +1795,12 @@
     "ssh_managed_externally": {
       "message": "El SSH del videoportero lo gestiona otra herramienta ({manager}). Actívalo o desactívalo con esa herramienta."
     },
+    "foreign_active_route": {
+      "message": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
+    },
+    "unsupported_active_route": {
+      "message": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
+    },
     "gui_function_patch_required": {
       "message": "Esta acción requiere el parche de pantalla del {model}. Activa y aplica primero el parche de pantalla en las opciones de la integración."
     },
@@ -1990,12 +2008,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Las páginas de pantalla del C300X aún deben aplicarse tras la actualización",
+      "title": "Las páginas de pantalla del C300X aún deben aplicarse",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Aplicar de nuevo las páginas de pantalla del C300X",
-            "description": "{entry_title}: la actualización o la instalación del agente se ha completado, pero los pasos de pantalla posteriores no han tenido éxito en la pantalla del videoportero. Las páginas de pantalla del agente nuevo aún no están confirmadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta los pasos de pantalla que la actualización dejó sin hacer: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
+            "description": "{entry_title}: el agente se ha actualizado o instalado, y los pasos de pantalla posteriores aún están pendientes en la pantalla del videoportero. Las páginas de pantalla de este agente aún no están aplicadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta ahora estos pasos de pantalla: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
           }
         },
         "error": {
@@ -2024,12 +2042,26 @@
         },
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
-          "device_not_registered": "El {model} aún no se ha añadido en la app del fabricante. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app del fabricante y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone."
+          "device_not_registered": "El {model} aún no se ha añadido en la app del fabricante. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app del fabricante y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
+    },
+    "foreign_active_route_c100x": {
+      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia. Si usabas las páginas de pantalla de Home Assistant, pulsa **Activar páginas de pantalla** en la página del dispositivo después de la instalación; vuelven con un reinicio del {model}."
+    },
+    "unsupported_active_route": {
+      "title": "No se puede leer el enrutamiento de llamadas del {model}",
+      "description": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. Home Assistant no cambia nada en el videoportero, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Este problema desaparece solo en cuanto el agente vuelve a leer un enrutamiento de llamadas original. Si persiste, notifícalo con el diagnóstico del agente."
     },
     "media_setup_repair_required": {
       "title": "Comprobaciones de la configuración multimedia del {model} fallidas: {failed_checks}",
@@ -2041,7 +2073,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo."
+          "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."

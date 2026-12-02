@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import types
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
@@ -1932,3 +1934,193 @@ def test_no_local_https_address_raises_only_the_address_issue(media_user_missing
     baseline = created_issues(False)
     assert (DEVICE_USER_REQUIRED_ISSUE in baseline) is media_user_missing
     assert created_issues(True) == baseline | {repair_issues.CALLBACK_ADDRESS_UNAVAILABLE_ISSUE}
+
+
+def _foreign_route_entry(*, firewall_ok: bool, refusal: str = "foreign_active_route") -> FakeEntry:
+    """A station whose route.conf the agent refuses, as the agent reports it."""
+
+    from custom_components.bticino_c300x.api import normalize_device_user_status
+
+    return FakeEntry(
+        data={CONF_VIDEO_ENABLED: True},
+        runtime_data=FakeRuntimeData(
+            connection_state=types.SimpleNamespace(
+                available=True,
+                event_subscription_last_success_at=datetime(2026, 6, 2, tzinfo=UTC),
+            ),
+            capabilities={
+                "doorbell_video": {"supported": True},
+                "doorbell_call": {"supported": True},
+                "maintenance": {"supported": True, "firewall_apply": True, "device_user_ensure": True},
+            },
+            device_user_status=normalize_device_user_status({
+                "ok": True, "status_available": True, "supported": False,
+                "domain_present": True, "device_user_present": True,
+                "homeassistant_user_present": False, "media_identity_available": False,
+                "routes_consistent": False, "route_conf_is_symlink": False,
+                "error": refusal,
+            }),
+            self_test_status=normalize_self_test({
+                "ok": False,
+                "checks": {
+                    "capabilities": {"ok": True, "reason": "ok"},
+                    "firewall": {"ok": firewall_ok, "reason": "media_ports_open"
+                                 if firewall_ok else "ipv4_media_ports_missing"},
+                    "rtsp": {"ok": True, "reason": "rtsp_ready"},
+                    "talkback_rtp": {"ok": True, "reason": "talkback_rtp_ready"},
+                    "homeassistant_user": {
+                        "ok": False, "reason": refusal, "supported": False,
+                        "homeassistant_user_present": False, "error": refusal,
+                    },
+                    "device_routing": {"ok": False, "reason": f"not_checked_{refusal}"},
+                    "startup": {"ok": True, "reason": "startup_link_ok"},
+                },
+            }),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    ("refusal", "other"),
+    [("foreign_active_route", "unsupported_active_route"), ("unsupported_active_route", "foreign_active_route")],
+)
+def test_a_foreign_active_route_raises_one_clear_issue_and_no_media_user_repair(refusal: str, other: str) -> None:
+    entry = _foreign_route_entry(firewall_ok=True, refusal=refusal)
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[repair_issue_id(refusal, entry.entry_id)]
+    assert issue["is_fixable"] is False
+    assert issue["severity"] == "error"
+    assert issue["translation_key"] == refusal
+    # Only a proven foreign file gets the text that names a tool and a reflash.
+    assert repair_issue_id(other, entry.entry_id) not in CREATED_ISSUES
+    # None of these sends the user to a media-user setup that the agent refuses.
+    for misleading in (
+        DEVICE_USER_REQUIRED_ISSUE,
+        MEDIA_SETUP_REPAIR_REQUIRED_ISSUE,
+        DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
+    ):
+        assert repair_issue_id(misleading, entry.entry_id) not in CREATED_ISSUES
+    readiness = repair_issues.media_readiness(entry)
+    assert readiness["failed_checks"] == ["active_route"]
+    assert readiness["recommended_action"] == "restore_stock_call_routing"
+
+
+def test_a_foreign_active_route_leaves_other_media_repairs_without_the_media_user() -> None:
+    entry = _foreign_route_entry(firewall_ok=False)
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert repair_issue_id("foreign_active_route", entry.entry_id) in CREATED_ISSUES
+    media = CREATED_ISSUES[repair_issue_id(MEDIA_SETUP_REPAIR_REQUIRED_ISSUE, entry.entry_id)]
+    assert media["translation_placeholders"]["fixable_checks"] == "firewall"
+    self_test = CREATED_ISSUES[repair_issue_id(DEVICE_AGENT_SELF_TEST_FAILED_ISSUE, entry.entry_id)]
+    assert self_test["translation_placeholders"]["failed_checks"] == "firewall"
+    assert "media-user setup" not in self_test["translation_placeholders"]["actions"]
+    assert repair_issue_id(DEVICE_USER_REQUIRED_ISSUE, entry.entry_id) not in CREATED_ISSUES
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_the_foreign_route_issue_clears_once_the_stock_route_is_back(refusal: str) -> None:
+    entry = _foreign_route_entry(firewall_ok=True, refusal=refusal)
+    async_sync_entry_repair_issues(FakeHass(), entry)
+    entry.runtime_data.device_user_status = {"homeassistant_user_present": False, "available": True}
+    entry.runtime_data.self_test_status = {}
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert repair_issue_id(refusal, entry.entry_id) not in CREATED_ISSUES
+    # Unloading the entry clears it with the other issues.
+    assert refusal in ALL_REPAIR_ISSUES
+
+
+def test_a_route_that_turns_out_unreadable_swaps_the_issue() -> None:
+    entry = _foreign_route_entry(firewall_ok=True)
+    async_sync_entry_repair_issues(FakeHass(), entry)
+    assert repair_issue_id("foreign_active_route", entry.entry_id) in CREATED_ISSUES
+    unreadable = _foreign_route_entry(firewall_ok=True, refusal="unsupported_active_route")
+    entry.runtime_data.device_user_status = unreadable.runtime_data.device_user_status
+    entry.runtime_data.self_test_status = unreadable.runtime_data.self_test_status
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert repair_issue_id("foreign_active_route", entry.entry_id) not in CREATED_ISSUES
+    assert repair_issue_id("unsupported_active_route", entry.entry_id) in CREATED_ISSUES
+
+
+def _texts(language: str) -> dict[str, Any]:
+    root = Path(__file__).resolve().parents[1] / "custom_components/bticino_c300x"
+    path = root / ("strings.json" if language == "strings" else f"translations/{language}.json")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("language", ["strings", "en", "de", "fr", "es", "it"])
+def test_only_a_foreign_route_file_tells_to_reflash(language: str) -> None:
+    """A route the agent cannot read proves no other tool; its texts send nobody to a reflash."""
+
+    texts = _texts(language)
+    issues = texts["issues"]
+    foreign = [
+        issues["foreign_active_route"]["description"],
+        texts["exceptions"]["foreign_active_route"]["message"],
+        *(issues[flow]["fix_flow"]["error"]["foreign_active_route"]
+          for flow in ("device_user_required", "media_setup_repair_required")),
+    ]
+    unknown = [
+        issues["unsupported_active_route"]["title"],
+        issues["unsupported_active_route"]["description"],
+        texts["exceptions"]["unsupported_active_route"]["message"],
+        *(issues[flow]["fix_flow"]["error"]["unsupported_active_route"]
+          for flow in ("device_user_required", "media_setup_repair_required")),
+    ]
+    for text in foreign:
+        assert "BTicino Companion" in text and "SSH" in text
+    for text in unknown:
+        assert "Companion" not in text and "SSH" not in text
+    if language in {"strings", "en"}:
+        assert all("reflash" in text for text in foreign)
+        assert not any("reflash" in text or "another tool" in text for text in unknown)
+        # Only what is proven: the agent does not read a route it does not own,
+        # so the impact is that it can no longer be managed or checked.
+        for text in (issues["foreign_active_route"]["description"], issues["unsupported_active_route"]["description"]):
+            assert "can no longer manage the call routing or check that ring calls reach it" in text
+            assert "not routed" not in text and "video and calls" not in text
+        # The way out the setup supports: the same address, the agent install.
+        assert "with the station's address" in issues["foreign_active_route"]["description"]
+
+
+@pytest.mark.parametrize(("model", "translation_key"), [
+    ("C300X", "foreign_active_route"),
+    ("C100X", "foreign_active_route_c100x"),
+])
+def test_the_c100x_reads_how_its_display_pages_come_back_after_the_reinstall(model: str, translation_key: str) -> None:
+    entry = _foreign_route_entry(firewall_ok=True)
+    entry.runtime_data.agent_info = {"model": model}
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[repair_issue_id("foreign_active_route", entry.entry_id)]
+    assert issue["translation_key"] == translation_key
+    assert issue["translation_placeholders"]["model"] == model
+
+
+@pytest.mark.parametrize("language", ["strings", "en", "de", "fr", "es", "it"])
+def test_the_c100x_texts_after_a_reinstall_name_the_activation_button(language: str) -> None:
+    """Its pages come back only when the user activates them: the texts say how, never that it happens alone."""
+
+    texts = _texts(language)
+    button = f"**{texts['entity']['button']['activate_display_pages']['name']}**"
+    issues = texts["issues"]
+    twin, base = issues["foreign_active_route_c100x"], issues["foreign_active_route"]
+    assert twin["title"] == base["title"]
+    assert twin["description"].startswith(base["description"]) and button in twin["description"]
+    abort = texts["config"]["abort"]
+    assert abort["reinstall_entry_updated_c100x"].startswith(abort["reinstall_entry_updated"])
+    assert button in abort["reinstall_entry_updated_c100x"]
+    if language in {"strings", "en"}:
+        for text in (twin["description"], abort["reinstall_entry_updated_c100x"]):
+            assert "automatic" not in text
+        page = (Path(__file__).resolve().parents[1] / "docs/classe-100x/4-troubleshooting.md").read_text(encoding="utf-8")
+        row = next(line for line in page.splitlines() if "(`foreign_active_route`)" in line)
+        assert button in row

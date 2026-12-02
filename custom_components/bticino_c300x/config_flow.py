@@ -210,6 +210,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .factory_login import install_login, login_model
 from .model_names import ModelTextConfigFlow, ModelTextOptionsFlow
 from .mqtt_migration import async_migrate_legacy_mqtt_for_connection
+from .station_identity import names_a_station
 
 __all__ = [
     "_agent_auth_input",
@@ -255,6 +256,9 @@ class BticinoC300XConfigFlow(
         self._setup_agent_info: dict[str, Any] = {}
         self._setup_agent_needs_token = False
         self._setup_bootstrapped = False
+        # The existing entry at this address whose station lost its agent:
+        # this setup installs the agent for it (see the duplicate check).
+        self._setup_reinstall_entry = None
         self._setup_pending_features: dict[str, Any] | None = None
         self._setup_feature_data: dict[str, Any] = {}
         self._setup_dashboard_input: dict[str, Any] = {}
@@ -291,7 +295,10 @@ class BticinoC300XConfigFlow(
                     errors=errors,
                 )
 
-            await self._async_abort_if_manual_setup_duplicate()
+            self._setup_reinstall_entry = None
+            await self._async_abort_if_manual_setup_duplicate(reinstall_if_agent_missing=True)
+            if self._setup_reinstall_entry is not None:
+                return await self.async_step_agent_missing()
             probe = await _async_probe_agent(self.hass, self._setup_connection)
             self._setup_agent_needs_token = probe == "auth_required"
             if probe == "missing":
@@ -317,18 +324,38 @@ class BticinoC300XConfigFlow(
         if not self._setup_connection:
             return await self.async_step_user()
 
+        # Ends the setup when the entry it installs for was removed meanwhile.
+        entry = self._setup_reinstall_target()
         if user_input is not None:
             if bool(user_input.get(CONF_BOOTSTRAP_INSTALL_AGENT, True)):
                 self._factory_login_tried = False
                 return await self.async_step_bootstrap_install()
+            if self._setup_reinstall_entry is not None:
+                # The station has an entry; only the agent install was missing.
+                return self.async_abort(reason="already_configured")
             self._setup_agent_needs_token = False
             return await self.async_step_agent_auth()
 
+        if entry is not None:
+            # The install is for that entry: its own text names it.
+            return self.async_show_form(
+                step_id="agent_missing_entry",
+                data_schema=_agent_missing_schema(),
+                description_placeholders={"name": str(entry.title or "")},
+            )
         return self.async_show_form(
             step_id="agent_missing",
             data_schema=_agent_missing_schema(),
             errors={},
         )
+
+    async def async_step_agent_missing_entry(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        """The agent_missing choice for the entry at the setup's address."""
+
+        return await self.async_step_agent_missing(user_input)
 
     async def async_step_bootstrap_install(
         self,
@@ -347,12 +374,12 @@ class BticinoC300XConfigFlow(
             api_token, maintenance_token = self._setup_install_keys()
             request = C300XDeviceInstallRequest(
                 host=self._setup_connection[CONF_AGENT_HOST],
-                **install_login(user_input, login_model(self._setup_agent_info)),
+                **install_login(user_input, self._setup_login_model()),
                 agent_port=int(
                     self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
                 ),
                 apply_gui_patch=False,
-                c100x_confirmed=self._c100x_confirmed,
+                **self._setup_install_scope(),
             )
             try:
                 await async_ensure_installer_dependencies(self.hass)
@@ -366,6 +393,8 @@ class BticinoC300XConfigFlow(
                     return await self._async_ask_c100x_opt_in("install", user_input)
                 errors["base"] = err.reason
                 await self._async_keep_written_keys(err, api_token, maintenance_token)
+                if done := self._setup_reinstall_refused(err):
+                    return done
             else:
                 if getattr(install_result, "display_pending", False):
                     # The core display step failed on the Qt 5 display: the
@@ -374,6 +403,12 @@ class BticinoC300XConfigFlow(
                 else:
                     # A later install in this flow did what an earlier one owed.
                     self._setup_connection.pop(CONF_DISPLAY_FOLLOWUP_PENDING, None)
+                if done := await self._async_hand_keys_to_reinstalled_entry(
+                    api_token, maintenance_token,
+                    display_pending=bool(getattr(install_result, "display_pending", False)),
+                    display_kind=str(getattr(install_result, "display_kind", "") or ""),
+                ):
+                    return done
                 self._setup_connection[CONF_AGENT_TOKEN] = api_token
                 self._setup_connection[CONF_MAINTENANCE_TOKEN] = maintenance_token
                 self._setup_bootstrapped = True
@@ -414,18 +449,47 @@ class BticinoC300XConfigFlow(
             errors=errors,
         )
 
-    async def _async_abort_if_manual_setup_duplicate(self) -> None:
-        """Abort duplicate manual setup before any device mutation can run."""
+    async def _async_abort_if_manual_setup_duplicate(
+        self, *, reinstall_if_agent_missing: bool = False,
+    ) -> None:
+        """Abort duplicate manual setup before any device mutation can run.
 
-        await self.async_set_unique_id(_manual_setup_unique_id(self._setup_connection))
-        self._abort_if_unique_id_configured()
+        An entry under its station's identity at this address whose station
+        answers no agent (a reflash removed it, or its firewall drops the
+        port) is no duplicate when asked: the setup goes on to the agent
+        install for that entry, which first proves over SSH that the station
+        is the entry's. A station whose agent answers, even with an auth
+        error, is already configured, and so is an entry under its address.
+        """
+
+        unique_id = _manual_setup_unique_id(self._setup_connection)
+        await self.async_set_unique_id(unique_id)
+        duplicate = None
         for entry in self._async_current_entries():
             # The entry a failed install of this setup handed its keys to is no duplicate.
             handed = self._setup_keys_entry is not None and entry.entry_id == self._setup_keys_entry
-            if not handed and _entry_connection_matches_discovery(
+            if not handed and (entry.unique_id == unique_id or _entry_connection_matches_discovery(
                 entry, self._setup_connection,
+            )):
+                duplicate = entry
+                break
+        if duplicate is not None:
+            if self._setup_reinstall_entry is not None and duplicate.entry_id == self._setup_reinstall_entry:
+                return
+            if (
+                reinstall_if_agent_missing
+                # Only an entry under its station's name: the install proves
+                # over SSH that it reached that station. An entry without one
+                # (none, an address, the agent's fallback) has nothing to
+                # prove it by.
+                and names_a_station(duplicate.unique_id)
+                and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):
-                raise AbortFlow("already_configured")
+                self._setup_reinstall_entry = duplicate.entry_id
+                return
+        self._abort_if_unique_id_configured()
+        if duplicate is not None:
+            raise AbortFlow("already_configured")
 
     async def _async_adopt_agent_unique_id(self, *, api_token: str = "") -> None:
         """Use the agent's mDNS identity before creating the config entry."""

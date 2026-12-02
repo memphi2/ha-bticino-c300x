@@ -21,8 +21,17 @@ import station_flow_harness
 from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.data_entry_flow import AbortFlow, section
 from homeassistant.helpers import translation
-from station_e2e import FIRMWARES, PAGES, PATCHED_PAGES, Account, Network, Station
+from station_e2e import (
+    AGENT_DIR,
+    FIRMWARES,
+    PAGES,
+    PATCHED_PAGES,
+    Account,
+    Network,
+    Station,
+)
 
+from custom_components.bticino_c300x import config_flow
 from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
 from custom_components.bticino_c300x.config_flow_c100x import CONF_C100X_EXPERIMENTAL
 from custom_components.bticino_c300x.config_flow_station_entry import (
@@ -32,9 +41,11 @@ from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
+    CONF_BOOTSTRAP_INSTALL_AGENT,
     CONF_BOOTSTRAP_SSH_KEY,
     CONF_BOOTSTRAP_SSH_PASSWORD,
     CONF_BOOTSTRAP_SSH_USERNAME,
+    CONF_DEVICE_UI_ENABLED,
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_MAINTENANCE_TOKEN,
     CONF_REINSTALL_AGENT,
@@ -91,6 +102,8 @@ class HA:
         self.registry = self.hass.config_entries
         # What the station's files were when a step asked before any write.
         self.before_confirmation: list[dict[str, Any]] = []
+        # How often the setup asked for the Classe 100X confirmation.
+        self.c100x_asked = 0
         self.station: Station | None = None
 
     @property
@@ -130,6 +143,7 @@ class HA:
         while result["type"] == "form":
             step_id = result["step_id"]
             if step_id == "c100x_experimental":
+                self.c100x_asked += 1
                 if self.station is not None:
                     self.before_confirmation.append(self.station.files())
                 user_input: dict[str, Any] = {CONF_C100X_EXPERIMENTAL: True}
@@ -320,8 +334,179 @@ def test_adding_a_station_whose_entry_has_its_address_stops_before_any_install(n
     _flow, result = asyncio.run(ha.setup())
     assert (result["type"], result["reason"]) == ("abort", "already_configured")
     assert ha.entries == [entry] and (entry.data, entry.options) == before
-    assert network.ssh_hosts == [] and network.requests == []
+    # Only the agent probe, without a key, asked whether the agent answers.
+    assert network.ssh_hosts == [] and len(network.requests) == 1
+    _assert_keys_only_to(network)
     _nothing_written(station, files)
+
+
+# What a reflash leaves: no agent, no configuration, no startup script, and
+# the stock firewall hook, which drops every port the vendor does not open.
+STOCK_FIREWALL_HOOK = "#!/bin/sh\n# Firmware rules\niptables -P INPUT DROP\n"
+
+
+def _reflash(station: Station) -> None:
+    station.run_init("stop")
+    for name in (f"{AGENT_DIR}/config.json", "/etc/rc5.d/S40c300x-native-agent", "/etc/init.d/c300x-native-agent"):
+        station.path(name).unlink()
+    station.write("/etc/network/if-pre-up.d/iptables", STOCK_FIREWALL_HOOK, mode=0o755)
+
+
+@pytest.fixture
+def installs(monkeypatch) -> list[Any]:
+    """The requests the setup hands the real installer."""
+
+    requests: list[Any] = []
+    install = config_flow.async_install_device_agent
+
+    async def recorded(request: Any, **kwargs: Any) -> Any:
+        requests.append(request)
+        return await install(request, **kwargs)
+
+    monkeypatch.setattr(config_flow, "async_install_device_agent", recorded)
+    return requests
+
+
+async def _readd_with_install(ha: HA, *, before_install: Any = None) -> tuple[Any, dict[str, Any]]:
+    flow = ha.flow()
+    result = await ha.step(flow, "user", {"name": "Door", CONF_AGENT_HOST: IP, CONF_AGENT_PORT: PORT})
+    assert result["step_id"] == "agent_missing_entry"
+    if before_install is not None:
+        await before_install()
+    return flow, await ha.wizard(flow, await ha.step(flow, "agent_missing_entry", {CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+
+
+def _assert_installed_for_the_entry(ha: HA, flow: Any, installs: list[Any]) -> None:
+    """The install was scoped to the entry's station; no Classe 100X question on this path.
+
+    The entry's setup confirmed its station: the confirmation reaches the
+    installer through the install scope alone, never as the flow's own answer.
+    """
+
+    assert ha.c100x_asked == 0
+    assert flow._c100x_confirmed is False
+    assert installs and all(
+        (request.station_id, request.require_station, request.c100x_confirmed) == (UNIQUE_ID, True, True)
+        for request in installs
+    )
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_at_the_address_of_its_entry_gets_the_agent_for_that_entry(
+    network, tmp_path, firmware, installs,
+):
+    """A reflash removed the agent: adding the integration again installs it, the entry takes over.
+
+    This is the way back the Repairs issue for a call routing another tool
+    replaced names. The agent port times out behind the stock firewall; the
+    install proves over SSH that the station is the entry's before it writes.
+    """
+
+    station = _station(network, tmp_path, firmware)
+    _reflash(station)
+    entry = _saved_entry(UNIQUE_ID, IP)
+    # The Display patch is on: the reflash took the C300X pages.
+    entry.options[CONF_DEVICE_UI_ENABLED] = True
+    ha = HA([entry])
+    ha.station = station
+
+    flow, result = asyncio.run(_readd_with_install(ha))
+    c100x = station.profile["kind"] == "qt5_ondisk"
+    # The C100X end of the setup says how its pages come back (Activate display pages).
+    reason = "reinstall_entry_updated_c100x" if c100x else "reinstall_entry_updated"
+    assert (result["type"], result["reason"]) == ("abort", reason)
+    _assert_installed_for_the_entry(ha, flow, installs)
+    assert ha.entries == [entry]
+    # The install ran the core step only; the core Repair owes the pages on a
+    # C300X. The C100X activates its pages separately.
+    owed = None if c100x else True
+    assert entry.data.get(CONF_DISPLAY_FOLLOWUP_PENDING) is owed
+    assert entry.options[CONF_DEVICE_UI_ENABLED] is True
+    _assert_entry_holds_the_station_keys(entry, station)
+    assert entry.data["shared_secret"] == "kept"
+    assert ha.registry.reloaded == [entry.entry_id]
+    _assert_keys_only_to(network, IP)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_another_reflashed_station_at_the_address_of_an_entry_gets_nothing(network, tmp_path, firmware, installs):
+    station = _station(network, tmp_path, firmware, device_id="c300x-0003504affff")
+    _reflash(station)
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+
+    flow, result = asyncio.run(_readd_with_install(ha))
+    assert (result["type"], result["reason"]) == ("abort", "address_of_another_station")
+    _assert_installed_for_the_entry(ha, flow, installs)
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    assert station.files() == files and station.loaded() is None
+    _assert_keys_only_to(network)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_without_ssh_ends_with_the_reason(network, tmp_path, firmware, installs):
+    station = _station(network, tmp_path, firmware)
+    _reflash(station)
+    station.ssh_down = True
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+
+    flow, result = asyncio.run(_readd_with_install(ha))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_ssh_unreachable")
+    _assert_installed_for_the_entry(ha, flow, installs)
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    assert station.files() == files
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_that_cannot_be_identified_gets_nothing(network, tmp_path, firmware, installs):
+    """No MAC address can be read: the station is not proven to be the entry's, so nothing is written.
+
+    A new setup would go ahead here (nothing proves another station); the
+    install for the entry requires the proof.
+    """
+
+    station = _station(network, tmp_path, firmware)
+    _reflash(station)
+    station.path("/sys/class/net/eth0/address").unlink()
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+    ha.station = station
+
+    flow, result = asyncio.run(_readd_with_install(ha))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_station_unreadable")
+    _assert_installed_for_the_entry(ha, flow, installs)
+    assert ha.entries == [entry] and (entry.data, entry.options, entry.unique_id) == before
+    assert station.files() == files and station.loaded() is None
+    assert station.log("init") == ["start", "stop"] and station.log("display") == []
+    _assert_keys_only_to(network)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reinstall_whose_entry_was_removed_meanwhile_installs_nothing(network, tmp_path, firmware, installs):
+    """The entry went away while its install form was open: no new setup, no confirmation taken over."""
+
+    station = _station(network, tmp_path, firmware)
+    _reflash(station)
+    files = station.files()
+    entry = _saved_entry(UNIQUE_ID, IP)
+    ha = HA([entry])
+    ha.station = station
+
+    async def remove_the_entry() -> None:
+        await ha.registry.async_remove(entry.entry_id)
+
+    flow, result = asyncio.run(_readd_with_install(ha, before_install=remove_the_entry))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_removed")
+    assert installs == [] and ha.c100x_asked == 0 and flow._c100x_confirmed is False
+    assert ha.entries == [] and network.ssh_hosts == [] and station.logins == []
+    assert station.files() == files and station.loaded() is None
 
 
 # 3. HA still has the entry, the keys are lost: reauth reinstalls them.

@@ -23,6 +23,13 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
         ("missing_account", "homeassistant_routes_inconsistent", False),
         ("missing_routing_patch", "homeassistant_user_ok", False),
         ("unreadable_users", "device_user_status_unavailable", False),
+        # route.conf owned by another tool (BTicino Companion): setup refuses
+        # it, so the self-test must not send the user to the media-user setup.
+        ("foreign_route", "foreign_active_route", False),
+        ("foreign_route_with_ha_user", "foreign_active_route", False),
+        ("foreign_route_on_c100x", "foreign_active_route", False),
+        # A link to a file the agent does not know proves no foreign tool.
+        ("foreign_route_unknown_link", "unsupported_active_route", False),
     ],
 )
 def test_native_self_test_evaluates_media_setup_not_literal_device_user(
@@ -41,12 +48,13 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     domain = "device.example"
     ha_user = f"homeassistant-local@{domain}"
     users = f"version:1\napp-local@{domain} md5:fixture\n{ha_user} md5:fixture\n"
-    c100x = case in {"c100x_device_user", "c300x_user_on_c100x"}
+    c100x = case in {"c100x_device_user", "c300x_user_on_c100x", "foreign_route_on_c100x"}
+    foreign = case.startswith("foreign_route")
     if case in {"with_device_user", "c300x_user_on_c100x"}:
         users += f"c300x@{domain} md5:fixture\n"
     elif case == "c100x_device_user":
         users += f"c100x@{domain} md5:fixture\n"
-    elif case == "missing_ha_user":
+    elif case in {"missing_ha_user", "foreign_route", "foreign_route_on_c100x"}:
         users = f"version:1\napp-local@{domain} md5:fixture\n"
     elif case == "missing_domain":
         users = "version:1\n"
@@ -66,7 +74,13 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
     paths["FLEXISIP_ROUTE_EXT_FILE"].write_text(
         route if case == "ha_in_external_route" else "", encoding="utf-8"
     )
-    paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(paths["FLEXISIP_ROUTE_INT_FILE"])
+    if case == "foreign_route_unknown_link":
+        (tmp_path / "companion.conf").write_text(route, encoding="utf-8")
+        paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(tmp_path / "companion.conf")
+    elif foreign:
+        paths["FLEXISIP_ROUTE_ACTIVE_FILE"].write_text(route, encoding="utf-8")
+    else:
+        paths["FLEXISIP_ROUTE_ACTIVE_FILE"].symlink_to(paths["FLEXISIP_ROUTE_INT_FILE"])
     firewall = tmp_path / "firewall.conf"
     firewall.write_text(
         "# c300x-native-agent firewall begin\n# c300x-native-agent firewall end\n",
@@ -129,6 +143,19 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
         assert payload["identity_available"] is True
     if case == "missing_routing_patch":
         assert status["checks"]["device_routing"]["reason"] == "device_routing_missing"
+    if foreign:
+        assert user["supported"] is False
+        assert user["error"] == user_reason
+        routing = status["checks"]["device_routing"]
+        assert (routing["ok"], routing["reason"]) == (False, f"not_checked_{user_reason}")
+        # The refusal is shared code: every firmware family reports it alike.
+        for firmware in ("1.5.8", "1.7.19", "2.0.2", "3.0.6"):
+            answer = subprocess.run(
+                [str(binary), str(firewall), "1", firmware], check=True, capture_output=True, text=True,
+            )
+            checks = json.loads(answer.stdout)["self_test"]["checks"]
+            assert checks["homeassistant_user"]["reason"] == user_reason, firmware
+            assert checks["device_routing"]["reason"] == f"not_checked_{user_reason}", firmware
     for path, original in originals.items():
         assert (path.read_bytes(), path.stat().st_mtime_ns) == original
     if case == "no_device_user":

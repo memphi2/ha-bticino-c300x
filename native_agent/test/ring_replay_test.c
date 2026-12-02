@@ -2309,6 +2309,13 @@ static void wait_invites(int count) {
     }
 }
 
+/* Appends one word; a word that does not fit ends the text at the buffer's end. */
+static void seen_add(char *seen, size_t size, size_t *used, const char *word) {
+    int length = snprintf(seen + *used, size - *used, "%s%s", *used ? " " : "", word);
+    assert(length >= 0);
+    *used = (size_t)length < size - *used ? *used + (size_t)length : size - 1;
+}
+
 /* Between two INVITEs only the count of BYEs and cache drops is compared ("B G"). */
 static void expect_log(const char *expected) {
     char seen[sizeof(station_log)], *save = NULL;
@@ -2321,10 +2328,10 @@ static void expect_log(const char *expected) {
     seen[0] = '\0';
     for (char *token = strtok_r(copy, " ", &save);; token = strtok_r(NULL, " ", &save)) {
         if (token == NULL || token[0] == 'I') {
-            for (; byes > 0; byes--) used += (size_t)snprintf(seen + used, sizeof(seen) - used, "%sB", used ? " " : "");
-            for (; drops > 0; drops--) used += (size_t)snprintf(seen + used, sizeof(seen) - used, "%sG", used ? " " : "");
+            for (; byes > 0; byes--) seen_add(seen, sizeof(seen), &used, "B");
+            for (; drops > 0; drops--) seen_add(seen, sizeof(seen), &used, "G");
             if (token == NULL) break;
-            used += (size_t)snprintf(seen + used, sizeof(seen) - used, "%s%s", used ? " " : "", token);
+            seen_add(seen, sizeof(seen), &used, token);
         } else if (token[0] == 'B') {
             byes++;
         } else {

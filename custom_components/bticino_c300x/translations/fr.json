@@ -1979,6 +1979,10 @@
       "title": "Le self-test de l'agent {model} signale un problème",
       "description": "{entry_title} peut joindre l'agent {model}, mais le self-test en lecture seule signale un contrôle de configuration en échec. Contrôles en échec : {failed_checks}. Raisons : {reasons}. Action conseillée : {actions}. Aucune réparation automatique n'a été exécutée. Le pare-feu IPv6 est optionnel sauf si cette instance HA joint l'appareil en IPv6."
     },
+    "firewall_blocked_before_block": {
+      "title": "Une règle du pare-feu du {model} bloque les ports média",
+      "description": "{entry_title} : le script de démarrage du pare-feu du {model} contient, avant les règles de l'intégration, une règle propre qui bloque le trafic entrant ; les ports vidéo, API et interphonie restent donc fermés. Activer ou appliquer l'interrupteur « Patch pare-feu API » n'y change rien : il ajoute seulement les règles de l'intégration après cette règle. Supprimez la règle du script de démarrage du pare-feu de la station, ou limitez-la pour qu'elle ne bloque plus ces ports, puis actualisez le self-test."
+    },
     "device_agent_ui_event_watchdog": {
       "title": "Le watcher d'événements display {model} a été protégé",
       "description": "{entry_title} a détecté trop de watchers d'événements display {model} simultanés. L'agent a refusé le watcher supplémentaire pour éviter une boucle de polling locale qui peut surcharger le {model}. Watchers actifs : {waiters}/{capacity}. Watchers refusés : {overflows}. Rechargez la GUI display {model} depuis l'intégration si le dashboard ou les mémos de l'écran ne se mettent plus a jour, puis actualisez les diagnostics."

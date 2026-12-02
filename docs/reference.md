@@ -191,6 +191,7 @@ Station entities:
 | Assist satellite | Assist satellite | The station's microphone and speaker for Assist: `idle`, `listening`, `processing`, `responding`. Announces, starts conversations and asks questions. [Assist Satellite](#assist-satellite) | No |
 | Talk to Assist | button | Opens the microphone for one request to Assist. | No |
 | Assistant, Finished speaking detection | select | Configuration. The Assist pipeline the station talks to, and how long a pause ends what was said. | No |
+| Listening tone | switch | Configuration, on by default. The station plays a tone right before its microphone opens and right after it closes. | No |
 | Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
@@ -372,6 +373,10 @@ and the **Speaker** exists. It has no wake word: it listens after a press.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**
   how long a pause ends what was said. Without the selects the preferred
   pipeline and the default are used.
+- **Listening tone** (on by default): the station plays a short tone right
+  before the microphone opens and right after it closes, so you hear when
+  to speak. It applies to every time the station listens. Home Assistant
+  keeps the setting; nothing is written to the station.
 - When the assistant answers with a question, the microphone opens again
   once the answer has been played to its end, for at most 20 seconds, and
   what you say continues the conversation. A ring, a call or a camera view

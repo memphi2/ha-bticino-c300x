@@ -42,6 +42,7 @@ from .assist_support import (
     assist_unique_id,
     entry_assist_satellite_supported,
 )
+from .assist_switch import assist_listening_tone
 from .const import DOMAIN
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
@@ -217,6 +218,11 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
             if media_id:
                 await self._queue.async_play_and_wait(media_id, entity_id=self.entity_id)
 
+    def _cue(self) -> bool:
+        """Whether the station plays its listening tone around this capture."""
+
+        return assist_listening_tone(self.hass, self._entry)
+
     def _busy(self) -> bool:
         return self._opening or (self._listening is not None and not self._listening.done())
 
@@ -251,7 +257,7 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         speaker_off_by = time.monotonic() + (0 if local else _SPEAKER_OFF_SECONDS)
         while True:
             try:
-                return await self._api.async_open_mic(), retry
+                return await self._api.async_open_mic(cue=self._cue()), retry
             except C300XMicNoAnswerError as err:
                 if not await self._async_yielded():
                     raise home_assistant_error("assist_mic_failed", entry=self._entry) from err
@@ -339,7 +345,7 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
             return None
         try:
             await asyncio.sleep(_RETRY_AFTER_SECONDS)
-            return await self._api.async_open_mic()
+            return await self._api.async_open_mic(cue=self._cue())
         except C300XAgentApiError as err:
             _LOGGER.debug("The C300X microphone was not started again: %s", err)
             return None

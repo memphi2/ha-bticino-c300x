@@ -139,7 +139,6 @@ static media_bridge_t g_bridge = {
     .ready_cond = PTHREAD_COND_INITIALIZER,
     .listen_fd = -1,
     .scoped_register_fd = -1,
-    .client_fd = -1,
     .rtp_fd = -1,
     .audio_rtp_fd = -1,
     .ondemand_audio_rtp_fd = -1,
@@ -156,8 +155,6 @@ static media_bridge_t g_bridge = {
     .ring_video_rtcp_fd = -1,
     .home_call_audio_rtp_fd = -1,
     .home_call_audio_rtcp_fd = -1,
-    .video_interleaved_channel = 2,
-    .audio_interleaved_channel = 0,
 };
 
 #define rtsp_physical_client_count_locked(bridge) \
@@ -228,27 +225,15 @@ static bool rtsp_client_sharing_allowed_locked(const media_bridge_t *bridge) {
     );
 }
 
-static void sync_legacy_rtsp_client_locked(media_bridge_t *bridge) {
-    bridge->client_fd = -1;
-    bridge->transport_tcp = true;
+static void sync_rtsp_audio_enabled_locked(media_bridge_t *bridge) {
     bridge->rtsp_audio_enabled = false;
-    bridge->video_interleaved_channel = 2;
-    bridge->audio_interleaved_channel = 0;
-    memset(&bridge->udp_client, 0, sizeof(bridge->udp_client));
-    bridge->session_id[0] = '\0';
 
     for (size_t index = 0; index < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; index++) {
         rtsp_client_slot_t *slot = &bridge->rtsp_clients[index];
         if (!slot->active || slot->fd < 0 || slot->parked) {
             continue;
         }
-        bridge->client_fd = slot->fd;
-        bridge->transport_tcp = slot->transport_tcp;
         bridge->rtsp_audio_enabled = slot->audio_enabled;
-        bridge->video_interleaved_channel = slot->video_interleaved_channel;
-        bridge->audio_interleaved_channel = slot->audio_interleaved_channel;
-        bridge->udp_client = slot->udp_client;
-        snprintf(bridge->session_id, sizeof(bridge->session_id), "%s", slot->session_id);
         return;
     }
 }
@@ -299,7 +284,7 @@ static bool register_rtsp_client_locked(
         if (slot_index != NULL) {
             *slot_index = (int)index;
         }
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         return true;
     }
     return false;
@@ -342,7 +327,7 @@ static bool unregister_rtsp_client_locked(
     }
     slot->active = false;
     slot->fd = -1;
-    sync_legacy_rtsp_client_locked(bridge);
+    sync_rtsp_audio_enabled_locked(bridge);
     pthread_cond_broadcast(&bridge->ready_cond);
     return true;
 }
@@ -392,7 +377,7 @@ static int park_rtsp_clients_locked(media_bridge_t *bridge) {
         parked++;
     }
     if (parked > 0) {
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         pthread_cond_broadcast(&bridge->ready_cond);
     }
     return parked;
@@ -414,7 +399,7 @@ static bool unpark_played_rtsp_clients_locked(media_bridge_t *bridge) {
         unparked = true;
     }
     if (unparked) {
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         pthread_cond_broadcast(&bridge->ready_cond);
     }
     return unparked;
@@ -429,7 +414,7 @@ static void close_all_rtsp_clients_locked(media_bridge_t *bridge) {
         memset(slot, 0, sizeof(*slot));
         slot->fd = -1;
     }
-    sync_legacy_rtsp_client_locked(bridge);
+    sync_rtsp_audio_enabled_locked(bridge);
 }
 
 #include "media_srtp_abi.h"
@@ -5612,7 +5597,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 slot->audio_interleaved_channel = 0;
                 slot->backchannel_enabled = false;
                 slot->backchannel_interleaved_channel = -1;
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
             }
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!allow_shared_path) {
@@ -5758,7 +5743,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             }
             memset(&slot->udp_client, 0, sizeof(slot->udp_client));
             snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
-            sync_legacy_rtsp_client_locked(&g_bridge);
+            sync_rtsp_audio_enabled_locked(&g_bridge);
             pthread_mutex_unlock(&g_bridge.mutex);
 
             char headers[512];
@@ -5785,7 +5770,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 slot->played = false;
                 if (!c300x_rtsp_writer_retired(writer)) slot->parked = false;
                 snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
             } else {
                 session_id[0] = '\0';
             }
@@ -5866,7 +5851,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     resume_view = !g_bridge.media_active && !g_bridge.media_starting;
                     if (!resume_view) slot->parked = false;
                 }
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
                 pthread_cond_broadcast(&g_bridge.ready_cond);
             }
             pthread_mutex_unlock(&g_bridge.mutex);

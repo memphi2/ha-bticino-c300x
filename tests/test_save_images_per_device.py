@@ -14,6 +14,7 @@ from test_stream_snapshot_store import jpeg
 from custom_components.bticino_c300x import switch_save_images as module
 from custom_components.bticino_c300x.media_history_scoped import Scope
 from custom_components.bticino_c300x.scoped_camera_stills import (
+    async_scoped_camera_image,
     scoped_camera_image_metadata,
 )
 from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
@@ -402,6 +403,11 @@ def test_a_turn_to_off_hides_the_images_while_it_is_written(tmp_path, monkeypatc
         # The write has not finished: the images are hidden already, and the
         # card, media browser and cameras were told.
         assert manager.saves(owner) and shown() == hidden
+        if owner == "unit:21":
+            # The unit camera answers at once, without waiting for the turn's lock.
+            assert await asyncio.wait_for(
+                async_scoped_camera_image(manager.hass, manager.entry, Scope("unit_id", "21")), 1,
+            ) is None
         assert signals
         signals.clear()
         written.set()

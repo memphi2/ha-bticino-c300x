@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from .config_snapshots import snapshot_options
 from .media_history_scoped import Scope
-from .media_owner import indexed_image_owners, scope_owner
+from .media_owner import indexed_image_owners
 from .snapshot_identity import read_snapshot
 from .snapshots import StreamSnapshots, get_snapshots
 
@@ -32,7 +32,9 @@ def _candidates(manager: StreamSnapshots, scope: Scope, days: int) -> list[dict[
     for row in index.scope_images(scope.key, scope.value):
         if row["at"] <= cutoff or len(rows) == _MAX_READS:
             break
-        # A station display image of this unit also needs the station's switch.
+        # The one gate of this module: every switch the image needs, its
+        # scope's included (a station display image of a unit also needs the
+        # station's).
         if manager.shows(indexed_image_owners(manager.entry, index, row["identity"]["name"])):
             rows.append(row)
     return rows
@@ -54,7 +56,7 @@ def scoped_camera_image_metadata(
 ) -> dict[str, Any]:
     """Publish a source-specific preview generation, not an authorization grant."""
     manager = get_snapshots(hass, entry.entry_id)
-    if manager is None or manager.entry is not entry or not manager.shows((scope_owner(entry, scope.key, scope.value),)):
+    if manager is None or manager.entry is not entry:
         return {}
     days = snapshot_options(entry).retention_days
     if not (images := _candidates(manager, scope, days)):
@@ -69,7 +71,9 @@ async def async_scoped_camera_image(
 ) -> bytes | None:
     """Return a retained image without opening a stream or contacting the station."""
     manager = get_snapshots(hass, entry.entry_id)
-    if manager is None or manager.entry is not entry or not manager.shows((scope_owner(entry, scope.key, scope.value),)):
+    if (manager is None or manager.entry is not entry
+            or not _candidates(manager, scope, snapshot_options(entry).retention_days)):
+        # Nothing to show: no wait for the lock, which a switch turn may hold.
         return None
     async with manager.lock:
         days = snapshot_options(entry).retention_days
@@ -78,8 +82,7 @@ async def async_scoped_camera_image(
         answer: tuple[dict[str, Any], bytes] | None = await manager.disk_job(
             _read_latest, hass, entry.entry_id, candidates, days,
         )
-    if (answer is None or not manager.shows((scope_owner(entry, scope.key, scope.value),))
-            or get_snapshots(hass, entry.entry_id) is not manager
+    if (answer is None or get_snapshots(hass, entry.entry_id) is not manager
             or answer[0] not in _candidates(manager, scope, snapshot_options(entry).retention_days)):
         return None
     return answer[1]

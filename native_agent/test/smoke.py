@@ -2253,9 +2253,11 @@ def _test_port_lock_dir() -> Path:
 
 
 def _port_is_unbound(port: int, kind: int) -> bool:
+    # A loopback bind fails for a port held on loopback or on every interface,
+    # which is where the tests and the agent under test listen.
     with socket.socket(socket.AF_INET, kind) as probe:
         try:
-            probe.bind(("0.0.0.0", port))
+            probe.bind(("127.0.0.1", port))
         except OSError:
             return False
     return True

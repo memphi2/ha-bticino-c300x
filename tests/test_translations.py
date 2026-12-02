@@ -116,7 +116,7 @@ SPEAKER_PREEMPTED = {
 
 
 def test_the_speaker_shows_its_state_and_last_result_in_words_with_a_state_icon() -> None:
-    from custom_components.bticino_c300x.media_player import _RESULT_ERRORS
+    from custom_components.bticino_c300x.speaker_queue import _RESULT_ERRORS
 
     assert set(_RESULT_ERRORS) <= SPEAKER_RESULTS
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):

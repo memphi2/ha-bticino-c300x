@@ -894,3 +894,12 @@ def test_video_resolution_notes_say_which_old_values_remain():
     assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text
     assert "(`video.av.sipHighModes`) are gone and their values are dropped." in text
     assert "not carried over" not in text
+
+
+def test_the_device_camera_field_says_what_the_agent_decides_it_from():
+    """``high_res`` follows only whether the camera resolution is fixed."""
+
+    capabilities = (ROOT / "native_agent/src/capabilities.c").read_text(encoding="utf-8")
+    assert 'context->camera_resolution_fixed ? "fixed" : "high_res",' in capabilities
+    api = " ".join((ROOT / "native_agent/API.md").read_text(encoding="utf-8").split())
+    assert "- `device.camera`: `high_res` when the camera resolution can be switched, `fixed` otherwise" in api

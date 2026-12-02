@@ -359,8 +359,8 @@ Important top-level fields:
   read-only: no patch, restore, GUI restart, or C100X activation is performed.
 - `device.display_kind`: `qt4_ondisk` (C300X 1.7.x/2.0.x), `qt5_rcc` (C300X
   3.0.x, display files built into the program) or `qt5_ondisk` (C100X)
-- `device.camera`: `high_res` when the camera sends its High stream to other
-  receivers, `fixed` otherwise
+- `device.camera`: `high_res` when the camera resolution can be switched,
+  `fixed` otherwise
 - `device.board`: the board as the kernel names it (the `Hardware` line of
   `/proc/cpuinfo`, else the device-tree model), for example
   `BTicino ZIA board HW Rev 3`; empty when it cannot be read

@@ -94,12 +94,15 @@ class SpeakerQueue:
     It lives as long as the entry is loaded, whichever entities use it.
     `volume` (0..1) is used for the next sound, a playing one keeps its own.
     `playing` and `last_result` tell what the speaker does and how the last
-    sound ended; listeners are called when either changes.
+    sound ended; listeners are called when either changes. `mic` says that
+    the agent has the station's microphone, which shares the sound path: it
+    takes no sound while it listens.
     """
 
-    def __init__(self, hass: HomeAssistant, api: C300XAgentApi) -> None:
+    def __init__(self, hass: HomeAssistant, api: C300XAgentApi, *, mic: bool = False) -> None:
         self._hass = hass
         self._api = api
+        self._mic = mic
         self.volume = ANNOUNCEMENT_DEFAULT_VOLUME
         self.playing = False
         self.last_result = ""
@@ -223,7 +226,11 @@ class SpeakerQueue:
         return "unknown"
 
     async def _async_until_free(self) -> None:
-        """Wait until the agent has switched the speaker off after the last sound."""
+        """Wait until the agent has switched the speaker off after the last sound.
+
+        Where it has the microphone, also until that no longer listens and
+        its sound path is set back: the agent refuses a sound until then.
+        """
 
         deadline = time.monotonic() + _BUSY_WAIT_SECONDS
         while time.monotonic() < deadline:
@@ -231,9 +238,19 @@ class SpeakerQueue:
                 status = await self._api.async_announcement_status()
             except C300XAgentApiError:
                 status = None
-            if isinstance(status, dict) and status.get("busy") is False:
+            if isinstance(status, dict) and status.get("busy") is False and await self._async_mic_free():
                 return
             await asyncio.sleep(_POLL_SECONDS)
+
+    async def _async_mic_free(self) -> bool:
+        """False while the microphone is busy or the agent does not say; True without one."""
+
+        if not self._mic:
+            return True
+        try:
+            return not (await self._api.async_mic_status())["busy"]
+        except C300XAgentApiError:
+            return False
 
     def _finish(self, result: str, over: asyncio.Future[str]) -> None:
         self.last_result = result

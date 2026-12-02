@@ -92,7 +92,7 @@ button, use `button.press` and select the button itself.
 | `answer_doorbell_call`, `hangup_doorbell_call` | `answer_call`, `hangup_call`. |
 | `evaluate_ring_analysis` with `lock_id` | Remove `lock_id`. If asked to unlock on a match, this action opens the door of the unit that rang. |
 | `unlock_door` | The outdoor unit's **Door unlock** button. In templates, replace its `lock_id` attribute with `lock_address` (the bus address, e.g. `20`); use `lock_name` for the label. |
-| `stair_light` | The station's **Stair light** button. For a stair light at a separate address, add a **Stair light** activation and use its button. |
+| `stair_light` | The station's **Stair light** button. For a stair light at a separate address, add a manual function of the type **Stair light** (**Edit manual functions**) and use its button. |
 | `run_device_activation` | The activation's button. |
 | `stop_doorbell_video`, `reboot`, `reload_gui` | **Stop doorbell video**, **Reboot**, **Reload device display** buttons, where available. |
 | `delete_latest_video_message`, `delete_latest_text_memo`, `delete_latest_voice_memo` | The corresponding **Delete latest …** buttons, where available. |

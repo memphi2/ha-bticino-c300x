@@ -41,10 +41,21 @@ if TYPE_CHECKING:
 MAX_SCOPED_SNAPSHOT_BYTES = 256 * 1024
 # Base64 of one piece and its JSON frame stay below the agent's request size.
 _ANNOUNCEMENT_PIECE = 4500
+# The agent closes a connection without an answer when a request is not
+# complete within half a second or no request slot is free: a sound gets this
+# many more requests for those that got none, each after a short pause.
+_ANNOUNCEMENT_RETRIES = 2
+_ANNOUNCEMENT_RETRY_SECONDS = 0.3
 # While the ringing unit is not known, "current" is asked again this often.
 _UNIT_PENDING_POLL_SECONDS = 0.15
 # The agent stands in the default unit at the latest this long after the ring.
 _UNIT_PENDING_MAX_MS = 1000
+
+
+def _got_no_answer(err: C300XAgentApiConnectionError) -> bool:
+    """True when the request got no answer at all, false for an answer that refuses."""
+
+    return type(err) is C300XAgentApiConnectionError and err.http_status is None
 
 
 async def _when_unit_known[T](request: Callable[[], Awaitable[T]]) -> T:
@@ -447,19 +458,60 @@ class _ApiMediaMixin(_C300XApiCore):
 
         The agent takes a request body of a few kilobytes, so the file goes
         in pieces, in order.
+
+        A request that got no answer (the connection closed or timed out) is
+        made up for, _ANNOUNCEMENT_RETRIES times for one sound; a refusal of
+        the agent is raised at once. The agent appends a piece only at the
+        end of its file, so after a lost piece the file is sent again from
+        its start, which makes a new file. A play without an answer may have
+        started the sound: the status tells, and only an agent that neither
+        plays nor switches its speaker off is asked to play again. It removes
+        the file after a sound, so that second play cannot play it twice.
         """
+
+        left = _ANNOUNCEMENT_RETRIES
+        while True:
+            try:
+                await self._async_send_announcement(sound)
+                break
+            except C300XAgentApiConnectionError as err:
+                if left == 0 or not _got_no_answer(err):
+                    raise
+            left -= 1
+            await asyncio.sleep(_ANNOUNCEMENT_RETRY_SECONDS)
+        while True:
+            try:
+                return cast(
+                    "dict[str, Any]",
+                    await self._request_json(
+                        "POST", "/api/v1/announcements/actions/play", json_data={"volume": volume},
+                    ),
+                )
+            except C300XAgentApiConnectionError as err:
+                if left == 0 or not _got_no_answer(err):
+                    raise
+                unanswered = err
+            while True:
+                left -= 1
+                await asyncio.sleep(_ANNOUNCEMENT_RETRY_SECONDS)
+                try:
+                    status = await self.async_announcement_status()
+                    break
+                except C300XAgentApiConnectionError as err:
+                    if left == 0 or not _got_no_answer(err):
+                        # Whether it plays is not known: the play is not sent again.
+                        raise unanswered from err
+            if status.get("playing") is True or status.get("busy") is True:
+                return status
+
+    async def _async_send_announcement(self, sound: bytes) -> None:
+        """Write the sound to the agent's file, piece by piece from its start."""
 
         for offset in range(0, len(sound), _ANNOUNCEMENT_PIECE):
             piece = base64.b64encode(sound[offset:offset + _ANNOUNCEMENT_PIECE]).decode()
             await self._request_json(
                 "POST", "/api/v1/announcements/audio", json_data={"offset": offset, "data": piece},
             )
-        return cast(
-            "dict[str, Any]",
-            await self._request_json(
-                "POST", "/api/v1/announcements/actions/play", json_data={"volume": volume},
-            ),
-        )
 
     async def async_stop_announcement(self) -> dict[str, Any]:
         """End the sound that is playing."""

@@ -719,6 +719,60 @@ def test_media_readiness_treats_optional_ipv6_self_test_as_warning() -> None:
     assert "talkback_rtp:optional_ipv6" in readiness["warnings"]
 
 
+@pytest.mark.parametrize(
+    ("firewall", "talkback", "warnings"),
+    [
+        (
+            {"ok": None, "reason": "ipv4_media_ports_unknown"},
+            {"ok": None, "reason": "talkback_rtp_firewall_unknown"},
+            ["firewall_unknown", "talkback_rtp_unknown"],
+        ),
+        (
+            {"ok": True, "reason": "media_ports_open"},
+            {"ok": None, "reason": "talkback_rtp_firewall_unknown"},
+            ["talkback_rtp_unknown"],
+        ),
+    ],
+)
+def test_media_readiness_reports_unknown_firewall_as_warning(
+    firewall: dict[str, Any], talkback: dict[str, Any], warnings: list[str]
+) -> None:
+    connection = _FakeConnectionState()
+    connection.event_subscription_last_success_at = "2026-07-10T10:00:00Z"
+    entry = _FakeEntry(
+        options={"video_enabled": True},
+        runtime_data=_FakeRuntimeData(
+            connection_state=connection,
+            capabilities={
+                "doorbell_video": {"supported": True},
+                "doorbell_call": {"supported": True},
+            },
+            self_test_status={
+                "ok": False,
+                "checks": {
+                    "capabilities": {"ok": True},
+                    "firewall": firewall,
+                    "rtsp": {"ok": True},
+                    "talkback_rtp": talkback,
+                    "homeassistant_user": {"ok": True},
+                    "device_routing": {"ok": True},
+                    "startup": {"ok": True},
+                },
+            },
+        ),
+    )
+    entry.runtime_data.event_state.smartphone_forwarding_mode = "homeassistant"
+
+    readiness = media_readiness(entry)  # type: ignore[arg-type]
+
+    # Not readable is no finding, but not "ready" either.
+    assert readiness["status"] == "warning"
+    assert readiness["failed_checks"] == []
+    assert readiness["warnings"] == warnings
+    assert readiness["talkback_rtp_ok"] is None
+    assert readiness["recommended_action"] == "check_media_readiness_details"
+
+
 def test_agent_diagnostics_sensor_reports_disabled_detailed_context() -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(

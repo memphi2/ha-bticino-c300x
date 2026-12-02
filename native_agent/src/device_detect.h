@@ -30,7 +30,8 @@ enum c300x_device_model_check {
 
 /* What the agent knows about the station it runs on. Everything that differs
  * between the stations is a question to this profile; nothing else reads the
- * model or the markers on the device. */
+ * model or the markers on the device. The questions the modules ask, and the
+ * list of proven firmwares, are in device_profile.h. */
 struct c300x_device_profile {
     enum c300x_device_model model;
     enum c300x_device_model_check model_check;

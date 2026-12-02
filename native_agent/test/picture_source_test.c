@@ -1,4 +1,5 @@
 #include "../src/picture_source.h"
+#include "../src/device_detect.h"
 #include <assert.h>
 #include <dirent.h>
 #include <errno.h>
@@ -18,6 +19,9 @@ enum fault { NONE, OPEN_FAIL, REGULAR, OTHER_MINOR, OTHER_DRIVER, OTHER_CAP_DRIV
     OUTPUT, QUERY_FAIL, BAD_TYPE, FLAGS, BAD_RANGE, BAD_STEP, READ_FAIL, OFF_GRID,
     LOST_OWNER, EXPIRED, WRITE_FAIL, NOT_CHANGED, READBACK_FAIL, READBACK_OTHER, LOST_AFTER_WRITE,
     EXPIRED_IN_READBACK, EXPIRED_AFTER_READBACK };
+/* picture_source_supported is asked by name here; the list of stations it reads also serves the running one. */
+enum c300x_device_model c300x_device_model(void) { return C300X_DEVICE_MODEL_C300X; }
+
 static enum fault fault;
 /* stock: the mxc_v4l2 signature without descriptors; decoder: the bound I2C driver. */
 static int opens, closes, queries, reads, writes, written, flags, owner, raw[3], stock, i2c_fail, dirs;

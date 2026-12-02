@@ -1,6 +1,6 @@
 #include "audio_chip.h"
 
-#include "device_detect.h"
+#include "device_profile.h"
 #include "device_file.h"
 #include "sha256.h"
 
@@ -225,7 +225,7 @@ int c300x_audio_chip_supported(void)
     char hex[65];
     int value;
 
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
+    return c300x_device_sound_path_writable()
         && c300x_sha256_file_hex(env_path("C300X_ZL_IP_PROFILE", "/home/bticino/microsemi/IP_PE.cr"), hex, sizeof(hex))
         && strcmp(hex, IP_PROFILE_SHA256) == 0
         && access(env_path("C300X_AMIXER", "/usr/bin/amixer"), X_OK) == 0

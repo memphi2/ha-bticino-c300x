@@ -1,5 +1,5 @@
 #include "c100x_gui_presence.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "http_auth.h"
 #include "http_util.h"
 #include "time_util.h"
@@ -83,7 +83,7 @@ int c100x_gui_presence_route(struct c100x_gui_presence *state, int fd,
     const struct request *request, int loopback)
 {
     char header[32], generation[128], probe[64], blocked[8], body[384];
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C100X)
+    if (!c300x_device_display_adapter())
         return error(fd, 404, "c100x_required");
     if (!loopback || header_value(request, "origin", header, sizeof(header))
         || !header_value(request, "x-c100x-gui", header, sizeof(header))

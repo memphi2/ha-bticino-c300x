@@ -103,6 +103,14 @@ def test_native_agent_capabilities_module_stays_small() -> None:
     assert header.stat().st_size <= 1_500
 
 
+def test_native_agent_device_profile_module_stays_small() -> None:
+    source = ROOT / "native_agent" / "src" / "device_profile.c"
+    header = ROOT / "native_agent" / "src" / "device_profile.h"
+    assert source.stat().st_size <= 3_500
+    assert source.read_text(encoding="utf-8").count("\n") <= 90
+    assert header.stat().st_size <= 4_000
+
+
 def test_native_mqtt_output_modules_stay_bounded() -> None:
     limits = {
         "mqtt_bridge.c": (21_000, 730),

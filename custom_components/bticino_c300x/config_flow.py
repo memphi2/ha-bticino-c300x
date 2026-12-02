@@ -404,6 +404,7 @@ class BticinoC300XConfigFlow(
                 if done := await self._async_hand_keys_to_reinstalled_entry(
                     api_token, maintenance_token,
                     display_pending=bool(getattr(install_result, "display_pending", False)),
+                    display_kind=str(getattr(install_result, "display_kind", "") or ""),
                 ):
                     return done
                 self._setup_connection[CONF_AGENT_TOKEN] = api_token

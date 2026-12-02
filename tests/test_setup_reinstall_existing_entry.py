@@ -19,6 +19,7 @@ from custom_components.bticino_c300x import (
     config_flow,
     config_flow_agent,
     discovery_move,
+    repair_issues,
 )
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiAuthError,
@@ -33,7 +34,9 @@ from custom_components.bticino_c300x.const import (
     CONF_AGENT_PORT,
     CONF_AGENT_TOKEN,
     CONF_DEVICE_ACTIVATION_MODE,
+    CONF_DEVICE_UI_ENABLED,
     CONF_DISPLAY_FOLLOWUP_PENDING,
+    CONF_DISPLAY_SETTING_PENDING,
     CONF_MAINTENANCE_TOKEN,
     CONF_REINSTALL_AGENT,
 )
@@ -548,3 +551,47 @@ def test_the_reinstall_names_the_model_of_the_entry_and_logs_in_as_it(monkeypatc
     assert f"**{label}**" in repair
     page = _DOCS / f"classe-{model[1:4]}x" / "4-troubleshooting.md"
     assert f"**{label}**" in " ".join(page.read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize(("kind", "pages", "owed"), [
+    # C300X 1.7.19 / 2.0.2 and 3.0.6 with the Display patch on.
+    ("qt4_ondisk", True, True),
+    ("qt5_rcc", True, True),
+    # Display patch off, or never chosen: the install's core step is all.
+    ("qt4_ondisk", False, None),
+    ("qt4_ondisk", None, None),
+    # C100X: its pages come with their own activation, not the C300X Repair.
+    ("qt5_ondisk", True, None),
+])
+def test_a_reinstall_for_an_entry_with_display_pages_raises_the_display_repair(monkeypatch, kind, pages, owed):
+    """The setup install runs only the core display step; a reflash took the pages.
+
+    After the reload the new agent reports the core hook patched and the
+    pages missing. Nothing applies the Display setting at that start (no
+    setting mark) and the bundle is current (no agent update), so the entry
+    records the display follow-up and the core Repair brings the pages back.
+    """
+    existing = _entry(STATION, "station.example")
+    if pages is not None:
+        existing.options[CONF_DEVICE_UI_ENABLED] = pages
+    installed = SimpleNamespace(display_pending=False, display_kind=kind)
+    flow, _, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"], AsyncMock(return_value=installed))
+    assert _install_for_the_entry(flow)["reason"] == "reinstall_entry_updated"
+    assert existing.data.get(CONF_DISPLAY_FOLLOWUP_PENDING) is owed
+    assert CONF_DISPLAY_SETTING_PENDING not in existing.data
+
+    create, delete = Mock(), Mock()
+    monkeypatch.setattr(repair_issues, "_entry_media_enabled", lambda entry: True)
+    monkeypatch.setattr(repair_issues, "_create_issue", create)
+    monkeypatch.setattr(repair_issues, "async_delete_repair_issue", delete)
+    existing.runtime_data = SimpleNamespace(
+        capabilities={"maintenance": {"supported": True, "qml_core_patch": True}},
+        qml_patch_status={"core_state": "patched", "core_patched": True, "patched": False, "state": "original"},
+        diagnostics=SimpleNamespace(qml_patch_diagnostics=SimpleNamespace(last_error=None)),
+    )
+    repair_issues._sync_device_core_qml_hook_issue(SimpleNamespace(), existing)
+    if owed:
+        create.assert_called_once()
+        assert create.call_args.kwargs["translation_key"] == "device_display_followup_pending"
+    else:
+        create.assert_not_called()

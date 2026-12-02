@@ -32,6 +32,9 @@ from custom_components.bticino_c300x.media_player import (  # noqa: E402
     C300XSpeaker,
     async_setup_entry,
 )
+from custom_components.bticino_c300x.runtime_manager import (  # noqa: E402
+    C300XRuntimeManager,
+)
 from custom_components.bticino_c300x.speaker_queue import (  # noqa: E402
     SPEAKER_RESULT_PLAYED,
     SpeakerQueue,
@@ -700,6 +703,120 @@ def test_a_listener_that_was_removed_is_not_called(speaker: Any) -> None:
     asyncio.run(queue.async_play_and_wait("x", entity_id="assist_satellite.c300x"))
 
     assert calls == []
+
+
+class _ListeningApi(_FakeApi):
+    """An agent with a microphone that is busy for its first `mic_busy` status reads.
+
+    As long as it is, the agent refuses the play; its announcement status
+    says nothing of the microphone.
+    """
+
+    def __init__(self, *results: str | None, mic_busy: int, mic_silent: int = 0) -> None:
+        super().__init__(*results)
+        self.mic_busy = mic_busy
+        # The first status reads of the microphone that get no answer.
+        self.mic_silent = mic_silent
+
+    async def async_play_announcement(self, sound: bytes, volume: int) -> dict[str, Any]:
+        if self.mic_busy > 0:
+            self.events.append("refused busy")
+            raise C300XAgentApiError("HTTP 409: announcement_busy")
+        return await super().async_play_announcement(sound, volume)
+
+    async def async_mic_status(self) -> dict[str, Any]:
+        if self.mic_silent > 0:
+            self.mic_silent -= 1
+            self.events.append("mic no answer")
+            raise C300XAgentApiError("timeout")
+        busy = self.mic_busy > 0
+        self.mic_busy -= 1
+        self.events.append("mic busy" if busy else "mic free")
+        return {"supported": True, "capturing": busy, "busy": busy, "last_result": ""}
+
+
+def _queue_of(api: _FakeApi, *, mic: bool) -> SpeakerQueue:
+    return SpeakerQueue(_FakeHass(), api, mic=mic)  # type: ignore[arg-type]
+
+
+def test_a_sound_waits_until_the_station_no_longer_listens(speaker: Any) -> None:
+    """The agent refuses a sound while its microphone is busy; that is not in the announcement status."""
+
+    api = _ListeningApi("played", "played", "played", "played", mic_busy=2)
+    queue = _queue_of(api, mic=True)
+
+    assert asyncio.run(queue.async_play_and_wait("x", entity_id="tts.c300x")) == SPEAKER_RESULT_PLAYED
+
+    assert api.events == [
+        "refused busy",
+        "status played", "mic busy", "status played", "mic busy", "status played", "mic free",
+        "play x", "status played",
+    ]
+
+
+def test_a_microphone_that_does_not_answer_is_asked_again(speaker: Any) -> None:
+    api = _ListeningApi("played", "played", "played", "played", mic_busy=1, mic_silent=1)
+    queue = _queue_of(api, mic=True)
+
+    assert asyncio.run(queue.async_play_and_wait("x", entity_id="tts.c300x")) == SPEAKER_RESULT_PLAYED
+
+    assert api.events == [
+        "refused busy",
+        "status played", "mic no answer", "status played", "mic busy", "status played", "mic free",
+        "play x", "status played",
+    ]
+
+
+def test_the_wait_for_the_microphone_ends_with_the_wait_for_the_speaker(
+    speaker: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = _ListeningApi(mic_busy=1_000_000)
+    api.results = ["played"] * 1_000_000
+    queue = _queue_of(api, mic=True)
+    monkeypatch.setattr(speaker_queue, "_BUSY_WAIT_SECONDS", 0.05)
+
+    with pytest.raises(HomeAssistantError, match="was not played: HTTP 409: announcement_busy"):
+        asyncio.run(queue.async_play("x", entity_id="tts.c300x"))
+
+    # Looks at the speaker and the microphone for that long, then the second and last attempt.
+    waited = api.events[1:-1]
+    assert api.events[0] == api.events[-1] == "refused busy"
+    assert waited[:2] == ["status played", "mic busy"] and set(waited) == {"status played", "mic busy"}
+
+
+def test_a_station_without_microphone_is_not_asked_for_one(speaker: Any) -> None:
+    """As before: one wait for the speaker, one more attempt, no request to the microphone."""
+
+    api = _ListeningApi("played", mic_busy=1000)
+    queue = _queue_of(api, mic=False)
+
+    with pytest.raises(HomeAssistantError, match="was not played: HTTP 409: announcement_busy"):
+        asyncio.run(queue.async_play("x", entity_id="tts.c300x"))
+
+    assert api.events == ["refused busy", "status played", "refused busy"]
+
+
+@pytest.mark.parametrize(("capabilities", "mic"), [
+    ({"announcements": {"supported": True}, "mic_capture": {"supported": True}}, True),
+    ({"announcements": {"supported": True}, "mic_capture": {"supported": False}}, False),
+    ({"announcements": {"supported": True}}, False),
+])
+def test_the_queue_of_an_entry_knows_whether_the_agent_has_the_microphone(
+    capabilities: dict[str, Any], mic: bool,
+) -> None:
+    api = _FakeApi()
+    manager = SimpleNamespace(
+        entry=SimpleNamespace(data={}, options={}, entry_id="entry-1"), hass=_FakeHass(),
+        capabilities=capabilities, event_state=None, connection_state=None, setup_data={},
+        agent_update_state={}, unregister_event_registration=None,
+        on_runtime_registration_created=None,
+        _api=lambda: api, _unregister_webhook=lambda: None, _unregister_event_webhook=lambda: None,
+    )
+    manager.hass.data = {}
+
+    C300XRuntimeManager._store_runtime_data(manager)  # type: ignore[arg-type]
+
+    assert manager.entry.runtime_data.speaker_queue._mic is mic
 
 
 def test_the_speaker_queue_exists_only_where_the_agent_can_play_sound() -> None:

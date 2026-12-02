@@ -1,3 +1,4 @@
+#include "file_atomic.h"
 #include "display_qt5.h"
 
 #include <dlfcn.h>
@@ -442,28 +443,11 @@ static const char *image_read(const struct qt5_image *image, const unsigned char
 
 static int write_whole_file(const char *path, const unsigned char *data, size_t len)
 {
-    char temp[QT5_MAX_PATH_LEN + 16];
-    FILE *file;
-    int ok;
-
-    if (snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)
-        || !c300x_patch_ensure_parent_dir(path)) {
+    /* The bound of the temporary name this function had on its own stack. */
+    if (strlen(path) + sizeof(".tmp") > QT5_MAX_PATH_LEN + 16 || !c300x_patch_ensure_parent_dir(path)) {
         return 0;
     }
-    file = fopen(temp, "wb");
-    if (file == NULL) {
-        return 0;
-    }
-    ok = fwrite(data, 1, len, file) == len;
-    ok = fflush(file) == 0 && ok;
-    ok = fchmod(fileno(file), 0644) == 0 && ok;
-    ok = fsync(fileno(file)) == 0 && ok;
-    ok = fclose(file) == 0 && ok;
-    if (!ok || rename(temp, path) != 0) {
-        unlink(temp);
-        return 0;
-    }
-    return 1;
+    return c300x_write_atomic(path, data, len, 0644);
 }
 
 static int extract(int argc, char **argv)

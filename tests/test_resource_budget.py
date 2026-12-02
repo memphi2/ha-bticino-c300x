@@ -84,6 +84,7 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "station_view_evidence.c": (3_000, 85),
         "media_srtp.c": (15_500, 470),
         "media_ids.c": (5_500, 200),
+        "file_atomic.c": (1_600, 60),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

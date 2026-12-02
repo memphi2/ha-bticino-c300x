@@ -40,6 +40,12 @@ struct c300x_call {
     const char *answered_by;         /* NULL, ha, station */
     const char *end_reason;
     const char *closing;             /* ringing: its media closed, the end it gets without an answer */
+    /* What every view frame (*8*1#5#) and caller frame since the call
+     * started named: the one unit (display_unit, empty while none came) and
+     * whether one named anything else, a second unit, a camera or an address
+     * no unit has (display_other). Kept across the presses of a ring. */
+    char display_unit[C300X_UNIT_WHERE_LEN];
+    int display_other;
     long long started_ms;
     long long press_ms;
     long long closed_ms;
@@ -58,7 +64,13 @@ struct c300x_calls {
     int station_state;   /* *#8**35, C300X_STATION_STATE_UNKNOWN until one is seen */
     long long station_ms;
     long long idle_ms;   /* the station went idle then; -1 while it is not */
+    /* What the newest *8* frame showed, for its doorbell.view_requested: a
+     * view frame of an outdoor unit (view_unit) or of a camera, else none. */
+    int view_shows;
+    char view_unit[C300X_UNIT_WHERE_LEN];
 };
+
+enum { C300X_VIEW_SHOWS_NONE = 0, C300X_VIEW_SHOWS_UNIT, C300X_VIEW_SHOWS_CAMERA };
 
 /* What the agent's media state says now. */
 struct c300x_call_media {

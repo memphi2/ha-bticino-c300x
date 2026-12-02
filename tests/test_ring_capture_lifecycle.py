@@ -576,3 +576,41 @@ def test_agent_failures_are_not_reported_as_invalid_input(capture, monkeypatch, 
     if failure == "hangup":
         recording.assert_awaited_once()
         api.async_hangup_doorbell_call.assert_awaited_once()
+
+
+@pytest.mark.parametrize("hangup_fails", [False, True])
+def test_the_ring_is_hung_up_before_the_clip_unit_is_proven(capture, hangup_fails):
+    """The unit proof may wait up to 3 s for the agent: the station's call ends first, once."""
+
+    use_case, entry, _, recording, _ = capture
+    api = entry.runtime_data.api
+    if hangup_fails:
+        api.async_hangup_doorbell_call.side_effect = RuntimeError("agent gone")
+    proving, proven = asyncio.Event(), asyncio.Event()
+
+    async def record(*_args, after_recording=None, **_kwargs):
+        if after_recording is not None:
+            await after_recording()
+        # The unit proof: a slow agent read.
+        proving.set()
+        await proven.wait()
+        return {"capture_id": "test"}
+
+    recording.side_effect = record
+
+    async def run():
+        task = asyncio.create_task(use_case.capture())
+        await asyncio.wait_for(proving.wait(), 5)
+        try:
+            api.async_hangup_doorbell_call.assert_awaited_once()
+        finally:
+            proven.set()
+        proven.set()
+        if hangup_fails:
+            with pytest.raises(HomeAssistantError):
+                await task
+        else:
+            assert await task == {"capture_id": "test"}
+        api.async_hangup_doorbell_call.assert_awaited_once()
+
+    asyncio.run(run())

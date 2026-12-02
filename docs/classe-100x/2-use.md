@@ -79,11 +79,16 @@ Home Assistant creates no entities for these.
 These are selectable limits, not a guarantee that the maximum resolution,
 bit rate and frame rate can all be reached at the same time.
 
-With **Save images** enabled, an open fixed-entrance or TVCC WebRTC view can
-save a still for that camera when a complete frame is available. It does not
-start another stream. The camera shows its own last saved still, also in
-Home Assistant's dashboard tiles and picture cards; there is no separate
-Last Visitor entity.
+With the **Save images** switch of its device on, an open fixed-entrance or
+TVCC WebRTC view can save a still for that camera when a complete frame is
+available. It does not start another stream. The camera shows its own last
+saved still, also in Home Assistant's dashboard tiles and picture cards;
+there is no separate Last Visitor entity. Off also hides the device's saved
+stills everywhere, the media browser included; a TVCC camera without a
+device of its own follows the station's switch. As on the Classe 300X, a
+station image or ring recording stays the station's when the display
+showed another outdoor unit or a camera while it was taken, and such a
+recording cannot open a door.
 
 ## Sound
 

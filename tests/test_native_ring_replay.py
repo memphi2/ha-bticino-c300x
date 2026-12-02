@@ -45,7 +45,7 @@ CASES = {
     "scoped_snapshot_gate": 2, "scoped_snapshot_tvcc": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,
-    "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
+    "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "display_other_mid_ring": 0, "caller_changes_mid_press": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "ring_preview_exact": 0,
     "sip_high_ring": 0, "ring_low_flip_on": 0, "unit_view_low": 1,

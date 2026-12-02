@@ -558,6 +558,10 @@ REMOVED_IN_3_1_0 = {
                ["C300XCameraResolutionSelect", "entry_camera_resolution", "camera_resolution", "config", "True", None]],
 }
 STATION_CAMERA = ["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]
+# Save images is a configuration switch of every device with a camera (the
+# station's here); only where the station offers doorbell video.
+SAVE_IMAGES_3_1_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_snapshots", "config", "True", None]
+SAVE_IMAGES_2_10_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_snapshots", None, "True", None]
 
 
 def as_in_2_10_0(
@@ -576,6 +580,11 @@ def as_in_2_10_0(
             if had.get(row[2], True):
                 inventory[platform].append(row)
         inventory[platform].sort(key=json.dumps)
+    if had_doorbell_state:
+        inventory["switch"].remove(SAVE_IMAGES_3_1_0)
+        inventory["switch"].append(SAVE_IMAGES_2_10_0)
+        inventory["switch"].sort(key=json.dumps)
+    assert SAVE_IMAGES_3_1_0 not in inventory["switch"]
     return inventory
 
 

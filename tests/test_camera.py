@@ -408,7 +408,7 @@ def snapshot_camera(monkeypatch):
     camera.hass = SimpleNamespace(data={})
     calls = []
     manager = SimpleNamespace(
-        enabled=True,
+        saves=lambda owner: True,
         latest=None,
         preview=None,
         capture_requested=lambda key: calls.append(("start", key)),

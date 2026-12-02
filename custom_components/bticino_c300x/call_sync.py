@@ -3,18 +3,25 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ._api_calls import normalize_station_state, valid_press_seq, valid_unit_id
+from ._api_calls import (
+    normalize_station_state,
+    valid_call_id,
+    valid_press_seq,
+    valid_unit_id,
+)
 from .agent_diagnostics import (
     note_station_call_state,
     schedule_agent_diagnostics_refresh,
 )
 from .api_errors import C300XAgentApiError
+from .call_evidence import ViewFrame, view_frame
 from .call_registry import (
     SIGNAL_CALLS_CHANGED,
     SIGNAL_DOORS_CHANGED,
@@ -203,7 +210,9 @@ def async_apply_call_event(
         schedule_agent_diagnostics_refresh(hass, entry)
     if event_type in DOOR_EVENT_STATES:
         _apply_door_event(hass, entry, registry, valid_unit_id(data.get("unit")), DOOR_EVENT_STATES[event_type])
+    first = registry.name_call(valid_call_id(data.get("call_id")))
     call = registry.apply_event(event_type, data) if event_type in CALL_EVENT_TYPES else None
+    _note_evidence(registry, event_type, data, call, first)
     ring_unit = None
     if call is not None:
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
@@ -233,6 +242,37 @@ def async_apply_call_event(
         # The unit whose doorbell event entity fires for this event.
         fields["ring_unit_id"] = ring_unit
     return fields
+
+
+def _note_evidence(
+    registry: C300XCallRegistry, event_type: str, data: dict[str, Any], call: Any, first: bool,
+) -> None:
+    """Start the record of a ring or view that starts now; keep every view frame with when it arrived.
+
+    A call starts with its first event: the agent sends a ring's first press
+    (press_seq 1) as it creates the ring, and a view's call.view_started
+    before the frame that opened it. It posts its events one at a time, in
+    order, so every frame of the call comes after that event. ``started`` is
+    the call when this is the first event that names it, even when a call
+    list read from the agent (set_calls) already holds it: that list only
+    came first. A call whose first event Home Assistant missed, or that an
+    earlier event already named, gets no record: it would miss what the
+    display showed before.
+
+    A caller frame names the call's unit like a view frame of it: another
+    unit's caller frame, in the same press or a later one, leaves the call
+    without one proven unit (as the agent's display_other).
+    """
+
+    if first and call is not None and (event_type == "call_view_started" or (
+            event_type == "doorbell_pressed" and call.press_seq == 1)):
+        registry.open_evidence(call.call_id)
+    if (event_type in {"doorbell_pressed", "call_caller_identified"} and call is not None
+            and data.get("attribution") == "caller_frame"
+            and (unit := valid_unit_id(data.get("unit"))) is not None):
+        registry.note_caller(call.call_id, ViewFrame(time.monotonic(), unit))
+    elif event_type == "doorbell_view_requested" and (frame := view_frame(data, time.monotonic())) is not None:
+        registry.note_view_frame(frame)
 
 
 def _apply_door_event(

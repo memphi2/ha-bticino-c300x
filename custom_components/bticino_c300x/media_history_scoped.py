@@ -23,13 +23,14 @@ from .identity import (
 )
 from .media import runtime_entry
 from .media_history import _item
+from .scoped_media_index import MAX_SCOPED_RECORDS
 from .snapshot_identity import _signature, valid_snapshot
 from .snapshot_store import _FILE_NAME, SnapshotStore
 from .snapshots import get_snapshots
 from .visitor_journal_media import _path, describe_clip, valid_clip
 
 _ADDRESS = re.compile(r"[0-9]+(?:_[0-9]+)*")
-_MAX_PROOFS = 256
+_MAX_PROOFS = MAX_SCOPED_RECORDS
 
 
 class Scope(NamedTuple):
@@ -90,8 +91,18 @@ def authorize_history(request: web.Request, entry_id: str, scope: Scope | None) 
 type Proofs = dict[tuple[str, str], dict[str, Any]]
 
 
-def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
-    """Detach identities on the event loop and reject contradictory file ownership."""
+def _display_image(name: str) -> bool:
+    match = _FILE_NAME.fullmatch(name)
+    return match is None or not match["scoped"]
+
+
+def proofs_by_scope(raw: Any) -> dict[tuple[str, str], Proofs]:
+    """Every scope's proofs from one pass over the index.
+
+    Identities are detached; a file with contradictory owners proves nothing.
+    Whether a record lies in the future is a question of the moment of each
+    read (see ScopedMediaIndex), not of this pass.
+    """
     if not isinstance(raw, list) or len(raw) > _MAX_PROOFS:
         return {}
     checked: Proofs = {}
@@ -106,15 +117,22 @@ def scoped_proofs(raw: Any, scope: Scope) -> Proofs:
         owners = [field for field in ("unit_id", "source_id") if field in row]
         at = row.get("at")
         if (len(owners) != 1 or not _valid_scope(owners[0], row[owners[0]])
-                or (type(at) is not int and type(at) is not float) or not 0 < at <= time.time() + CLOCK_TOLERANCE
-                or (kind == "video" and "changed_ns" not in identity)):
+                or (type(at) is not int and type(at) is not float) or not at > 0
+                or (kind == "video" and "changed_ns" not in identity)
+                or (kind == "image" and owners[0] == "source_id" and _display_image(identity["name"]))):
+            # A station display image belongs to the station or a unit, never to a camera source.
             disputed.add(key)
             continue
         identity["signature"] = list(identity["signature"])
         proof = {"kind": kind, owners[0]: row[owners[0]], "at": at, "identity": identity}
         if checked.setdefault(key, proof) != proof:
             disputed.add(key)
-    return {k: v for k, v in checked.items() if k not in disputed and v.get(scope.key) == scope.value}
+    scopes: dict[tuple[str, str], Proofs] = {}
+    for key, proof in checked.items():
+        if key not in disputed:
+            field = "unit_id" if "unit_id" in proof else "source_id"
+            scopes.setdefault((field, proof[field]), {})[key] = proof
+    return scopes
 
 
 def scoped_inventory(hass: Any, entry_id: str, scope: Scope, enabled: bool, days: int,

@@ -17,6 +17,7 @@ import pytest
 
 from custom_components.bticino_c300x import ring_capture as ring_capture_module
 from custom_components.bticino_c300x.audio_codec_cache import cached_audio_codec
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 from custom_components.bticino_c300x.camera_media.capture_binding import (
     RingCaptureBinding,
 )
@@ -1650,13 +1651,20 @@ def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_
     target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
     hass = _FakeHass(tmp_path / "config")
     api = _FakeApi({"audio_stream_path": "/doorbell"})
-    entry = _FakeEntry(_FakeRuntimeData(api), {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
+    runtime = _FakeRuntimeData(api)
+    # The ring as Home Assistant saw it start; nothing switched the display.
+    runtime.calls = C300XCallRegistry()  # type: ignore[attr-defined]
+    runtime.calls.apply_event("doorbell_pressed", {
+        "call_id": "00000001-1", "press_seq": 2, "unit": "20", "attribution": "caller_frame",
+    })
+    runtime.calls.open_evidence("00000001-1")
+    entry = _FakeEntry(runtime, {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
     press = 2
 
     async def calls():
         current = types.SimpleNamespace(
             call_id="00000001-1", unit="20", kind="ring", state="answered",
-            attribution="caller_frame", press_seq=press,
+            attribution="caller_frame", press_seq=press, display_other=False,
         )
         return types.SimpleNamespace(current_call_id=current.call_id, calls=(current,))
 

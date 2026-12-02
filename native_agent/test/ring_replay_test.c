@@ -1404,6 +1404,59 @@ static void view_during_bus_ring(void) {
     close(fd);
 }
 
+/* GET /api/v1/calls: whether a view frame since the call started showed
+ * anything but the call's unit. */
+static bool display_other_in_calls(const char *id) {
+    char data[4096], key[64];
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    snprintf(key, sizeof(key), "{\"call_id\":\"%s\"", id);
+    const char *at = strstr(data, key);
+    assert(at != NULL);
+    at = strstr(at, "\"display_other\":");
+    assert(at != NULL);
+    return strncmp(at + 16, "true", 4) == 0;
+}
+
+/* A bus ring of unit 20 as in the captures (c300x-unanswered-ring-20260708-
+ * 134237): the display shows the ringing unit only, so the ring stays clean;
+ * a view frame of another unit mid-ring marks it for good. */
+static void display_other_mid_ring(void) {
+    char data[4096], id[32];
+    atomic_store(&station_busy, 0);
+    bus("*8*1#1#4#21*11##");
+    bus("*8*9#1#4*20##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    call_id_of(data, id);
+    assert(!display_other_in_calls(id));
+    bus("*8*1#5#4#20*11##");
+    wait_event("doorbell.view_requested", 1, NULL, 0);
+    assert(!display_other_in_calls(id));
+    bus("*8*1#5#4#22*11##");
+    wait_event("doorbell.view_requested", 2, NULL, 0);
+    assert(display_other_in_calls(id));
+    bus("*8*1#5#4#20*11##");
+    wait_event("doorbell.view_requested", 3, NULL, 0);
+    assert(display_other_in_calls(id));
+    assert_current(id);
+}
+
+/* The ringing unit's caller frame, then another unit's in the same press
+ * (its own press fell in the duplicate window): the call moves to 21 and
+ * no longer proves one unit. */
+static void caller_changes_mid_press(void) {
+    char data[4096], id[32];
+    atomic_store(&station_busy, 0);
+    bus("*8*1#1#4#21*11##");
+    bus("*8*9#1#4*20##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    call_id_of(data, id);
+    assert(!display_other_in_calls(id));
+    bus("*8*9#1#4*21##");
+    wait_event("call.caller_identified", 2, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"unit\":\"21\"") && strstr(data, "\"press_seq\":1"));
+    assert(display_other_in_calls(id));
+}
+
 /* Only the bus rings, HA opens the live view of the ringing unit: the
  * station reports that view as every on-demand view in the captures
  * (c300x-app-ondemand-20260613-124656, c300x-ha-card-2click-ondemand-
@@ -2035,6 +2088,16 @@ static void named_camera(void) {
     assert(rename("cameras.next", "cameras.xml") == 0);
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(!strstr(data, "\"id\":\"25\""));
+    /* A view frame's event names what the display shows, as the agent
+     * resolved the frame: Home Assistant does not resolve it again. */
+    int views = count_events("doorbell.view_requested");
+    bus("*8*1#5#4#21#2*11##");
+    wait_event("doorbell.view_requested", views + 1, data, sizeof(data));
+    assert(strstr(data, "\"shows\":\"camera\"") && !strstr(data, "shows_unit"));
+    bus("*8*1#5#4#22*11##");
+    wait_event("doorbell.view_requested", views + 2, data, sizeof(data));
+    assert(strstr(data, "\"shows\":\"unit\",\"shows_unit\":\"22\""));
+    assert(strstr(data, "\"unit\":\"22\""));
 }
 
 static void ondemand_units(void) {
@@ -2906,6 +2969,8 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "display_answer") == 0) display_answer(false);
     else if (strcmp(argv[1], "display_answer_end_lost") == 0) display_answer(true);
     else if (strcmp(argv[1], "unanswered") == 0) unanswered();
+    else if (strcmp(argv[1], "display_other_mid_ring") == 0) display_other_mid_ring();
+    else if (strcmp(argv[1], "caller_changes_mid_press") == 0) caller_changes_mid_press();
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();

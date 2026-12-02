@@ -102,7 +102,22 @@ class RingCaptureUseCase:
             call_guard = None
             admission = ExitStack()
             capture_error: BaseException | None = None
+            hangup_error: Exception | None = None
+            hung_up = False
             binding = None
+
+            async def hang_up_owned_ring() -> None:
+                # Right after the recording, before the clip's unit is proven
+                # (an agent read of up to 3 s): the station's call ends now.
+                nonlocal hangup_error, hung_up
+                if hung_up or not answered_call or call_guard is None or not self._owns_ring_capture(runtime):
+                    return
+                hung_up = True
+                try:
+                    await self._async_hangup_owned_ring(runtime, call_guard, binding)
+                except Exception as err:  # noqa: BLE001 - reported once the capture ends
+                    hangup_error = err
+
             try:
                 if not on_demand:
                     call_guard = RingCaptureCallGuard(self._hass, self._entry.entry_id)
@@ -152,6 +167,7 @@ class RingCaptureUseCase:
                     announcement_path=announcement_path,
                     capture_mode=capture_mode,
                     binding=binding,
+                    after_recording=None if on_demand else hang_up_owned_ring,
                 )
                 if call_guard is not None:
                     call_guard.finished = True
@@ -170,17 +186,16 @@ class RingCaptureUseCase:
                     resources.on_demand_capture_active = False
                     resources.on_demand_capture_task = None
                 try:
-                    if answered_call and call_guard is not None and self._owns_ring_capture(runtime):
-                        try:
-                            await self._async_hangup_owned_ring(runtime, call_guard, binding)
-                        except Exception as err:
-                            if capture_error is not None:
-                                _LOGGER.warning(
-                                    "C300X doorbell capture failed and hangup also failed",
-                                    exc_info=err,
-                                )
-                            else:
-                                raise home_assistant_error("agent_command_failed", entry=self._entry) from err
+                    # A capture that failed before its recording ended hangs up here.
+                    await hang_up_owned_ring()
+                    if hangup_error is not None:
+                        if capture_error is not None:
+                            _LOGGER.warning(
+                                "C300X doorbell capture failed and hangup also failed",
+                                exc_info=hangup_error,
+                            )
+                        else:
+                            raise home_assistant_error("agent_command_failed", entry=self._entry) from hangup_error
                 finally:
                     admission.close()
                     if call_guard is not None:

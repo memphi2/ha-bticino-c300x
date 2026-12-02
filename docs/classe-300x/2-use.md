@@ -363,20 +363,39 @@ settings; turning the switch on again restores the delivered behaviour.
 
 ## Visitor Images
 
-With **Save images** on (the default), Home Assistant stores snapshots as
-JPEGs. It does not open a separate stream to take a picture.
+Home Assistant stores snapshots as JPEGs. It does not open a separate
+stream to take a picture. The station, every outdoor unit and every camera
+device has its own **Save images** switch (on by default). An image
+belongs to the device whose camera took it; the station's image of a ring
+or view belongs to the outdoor unit the station named for that call, else
+to the station. It stays the station's when the display showed another
+outdoor unit or a camera during the ring or view, up to when the image is
+stored, and a view counts for its unit only once the station reported that
+view before the image was taken. The station takes every display image:
+with its switch off it takes none, whatever the unit's switch says, and a
+unit's display images also need the station's switch. A TVCC camera
+without a device of its own follows the station's switch. Off stops saving
+for that device and hides its saved images everywhere: the preview, the
+camera's still, the card's history and visitor list, and
+**Media > BTicino C300X/C100X Media**; the files stay until they expire.
 
 | Where you look | When a snapshot is saved |
 | --- | --- |
 | **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With **Doorbell calls** on High, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
-| **Camera** on an outdoor unit, or a TVCC camera | Opening the camera can save a preview from the same feed as its live view. A ring alone does not save an image here. |
+| **Camera** on an outdoor unit, or a TVCC camera | Opening the camera can save a preview from the same feed as its live view. A ring alone does not open this feed; the station's image of a ring or view is also listed for the outdoor unit the station named for that call. |
 
-The configured delay starts when the first decodable frame is ready. A short
-call or an audio-only entrance may leave no image. Outdoor stills keep
+The configured delay starts when the first decodable frame is ready. A door
+unlock during the delay takes the station's image at once instead of after
+the delay; it is still the one image of that ring or view. A short call or an
+audio-only entrance may leave no image. Outdoor stills keep
 the aspect ratio of the selected feed. If you need the picture tied to a
 specific entrance, keep outdoor video on Low.
 
 The card's photo and clip history is limited to the camera it can identify.
+A ring recording is also listed for the outdoor unit the station named for
+that ring. If the display showed another outdoor unit or a camera between
+the ring and the end of the recording, the recording stays the station's,
+and a ring analysis cannot open a door with it.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
 
 **Configure > Video and audio > Visitor Snapshot**:
@@ -389,7 +408,7 @@ Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
 | **Write date and time into the image** | On |
 
 At most 1,000 images or 128 MiB per station are kept; the oldest go first.
-When an image fails, **Save images** shows the cause as **Last failure**
+When an image fails, the station's **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
 
 The station card and the card for the identified entrance can both show

@@ -143,8 +143,11 @@ def test_ringer_refreshes_once_after_connection_loss(monkeypatch, kind, removed)
         monkeypatch.setattr(
             sys.modules[type(entity).__module__], "async_dispatcher_connect", lambda *_: lambda: None
         )
-        await entity.async_update()
+        if kind != "mute":
+            await entity.async_update()
+        # The switch reads when Home Assistant adds it.
         await entity.async_added_to_hass()
+        assert api.async_ringer_status.await_count == 1
         entity._handle_c300x_connection_state_changed(entry.entry_id)
         assert not tasks
 

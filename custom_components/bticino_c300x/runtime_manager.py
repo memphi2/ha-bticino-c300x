@@ -490,10 +490,14 @@ class C300XRuntimeManager:
 
         await async_register_inventory_devices(self.hass, self.entry)
         async_setup_media_view(self.hass)
-        await self.hass.config_entries.async_forward_entry_setups(
-            self.entry,
-            self.platforms,
-        )
+        try:
+            await self.hass.config_entries.async_forward_entry_setups(
+                self.entry,
+                self.platforms,
+            )
+        finally:
+            # Entities added from here on read the station themselves.
+            self.entry.runtime_data.setup_reads.close()
 
     async def async_unload(self) -> bool:
         """Unload platforms and runtime callbacks for the entry."""

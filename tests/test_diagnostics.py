@@ -853,6 +853,46 @@ def test_diagnostics_name_the_tool_that_keeps_ssh_running() -> None:
     assert _ssh_diagnostics(SimpleNamespace(ssh_status=[])) is None
 
 
+def test_diagnostics_read_the_ssh_state_the_disabled_switch_never_read() -> None:
+    """The SSH switch is disabled by default and reads only when it is in use."""
+
+    from custom_components.bticino_c300x.diagnostics import _async_ssh_diagnostics
+
+    answer = {"running": True, "state": "managed_externally", "manager": "c300x-ssh",
+              "listening": True, "factory_running": False, "enabled": True}
+    reads: list[int] = []
+
+    async def ssh_status() -> dict[str, object]:
+        reads.append(1)
+        return dict(answer)
+
+    def runtime(**changes: object) -> SimpleNamespace:
+        values: dict[str, object] = {
+            "ssh_status": {},
+            "capabilities": {"maintenance": {"supported": True, "ssh_start": True}},
+            "connection_state": SimpleNamespace(available=True),
+            "api": SimpleNamespace(async_ssh_status=ssh_status),
+        }
+        return SimpleNamespace(**{**values, **changes})
+
+    expected = {key: answer[key] for key in ("running", "state", "manager", "listening", "factory_running")}
+    assert asyncio.run(_async_ssh_diagnostics(runtime())) == expected
+    assert len(reads) == 1
+    # What the enabled switch read is reported without a request.
+    stored = runtime(ssh_status={"running": False, "state": "stopped"})
+    assert asyncio.run(_async_ssh_diagnostics(stored))["state"] == "stopped"
+    # No request to a station that is away or whose agent offers no SSH action.
+    assert asyncio.run(_async_ssh_diagnostics(runtime(connection_state=SimpleNamespace(available=False)))) is None
+    assert asyncio.run(_async_ssh_diagnostics(runtime(capabilities={}))) is None
+    assert asyncio.run(_async_ssh_diagnostics(None)) is None
+    assert len(reads) == 1
+
+    async def offline() -> dict[str, object]:
+        raise OSError("offline")
+
+    assert asyncio.run(_async_ssh_diagnostics(runtime(api=SimpleNamespace(async_ssh_status=offline)))) is None
+
+
 def test_diagnostics_helpers_handle_missing_or_invalid_runtime_data() -> None:
     assert _device_user_diagnostics(None) is None
     assert _device_user_diagnostics(SimpleNamespace(device_user_status={})) is None

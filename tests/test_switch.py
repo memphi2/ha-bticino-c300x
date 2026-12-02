@@ -27,7 +27,6 @@ from custom_components.bticino_c300x.switch import (  # noqa: E402
     C300XNativeMqttBridgeSwitch,
     C300XNoAuthSwitch,
     C300XRingerMuteSwitch,
-    _async_refresh_initial_states,
     async_setup_entry,
 )
 from custom_components.bticino_c300x.switch_save_images import C300XSnapshotSwitch
@@ -526,6 +525,92 @@ class _FakeEntry:
 
     def async_on_unload(self, func: Any) -> None:
         pass
+
+
+def _add_to_hass(*entities: Any) -> None:
+    """What Home Assistant does with an enabled entity, and never with a disabled one."""
+
+    async def add() -> None:
+        for entity in entities:
+            entity.hass = SimpleNamespace(bus=SimpleNamespace(async_listen=lambda *_: lambda: None))
+            await entity.async_added_to_hass()
+
+    asyncio.run(add())
+
+
+_ALL_CAPABILITIES: dict[str, Any] = {
+    "ringer": {"supported": True},
+    "answering_machine": {"supported": True},
+    "device_user": {"supported": True},
+    "doorbell_video": {"supported": True},
+    "touch_tone": {"supported": True},
+    "wifi": {"supported": True},
+    "auth": {"supported": True, "configurable": True},
+    "maintenance": {
+        "supported": True,
+        **dict.fromkeys(
+            (
+                "ssh_start", "qml_status", "qml_patch", "qml_restore", "firewall_status",
+                "firewall_apply", "firewall_restore", "ipv6_firewall_status",
+                "ipv6_firewall_apply", "ipv6_firewall_restore", "mqtt_status", "mqtt_config",
+                "legacy_mqtt_status", "legacy_mqtt_config",
+            ),
+            True,
+        ),
+    },
+}
+
+
+def test_setup_asks_the_station_only_for_the_switches_in_use(monkeypatch) -> None:
+    """A disabled switch is never added to Home Assistant and costs no request."""
+
+    import custom_components.bticino_c300x.switch_save_images as save_images
+
+    monkeypatch.setattr(save_images, "async_track_outdoor_units", lambda *args: None)
+    monkeypatch.setattr(save_images, "async_dispatcher_connect", lambda *args: None)
+    entry = _FakeEntry(
+        runtime_data=_FakeRuntimeData(capabilities=dict(_ALL_CAPABILITIES)),
+        options={"video_enabled": True},
+    )
+    api = entry.runtime_data.api
+    requests: list[str] = []
+
+    def counted(name: str, call: Any) -> Any:
+        def request(*args: Any, **kwargs: Any) -> Any:
+            requests.append(name)
+            return call(*args, **kwargs)
+        return request
+
+    for name in dir(api):
+        if name.startswith("async_") and name.endswith("_status"):
+            setattr(api, name, counted(name, getattr(api, name)))
+    api.async_touch_tone_status = lambda: _async_value(requests, "async_touch_tone_status", {"enabled": True, "available": True})
+    api.async_wifi_status = lambda: _async_value(requests, "async_wifi_status", {"power_save_setting": True})
+    entities: list[Any] = []
+
+    asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
+
+    disabled = [entity for entity in entities if not entity.entity_registry_enabled_default]
+    assert len(disabled) == 9
+    # The platform itself asks nothing. Before, it read every switch: 12 requests,
+    # and the touch tone a second time when it was added.
+    assert requests == []
+
+    _add_to_hass(*(entity for entity in entities if entity.entity_registry_enabled_default))
+
+    assert sorted(requests) == [
+        "async_answering_machine_status",
+        "async_qml_patch_status",
+        "async_ringer_status",
+        "async_touch_tone_status",
+        "async_wifi_status",
+    ]
+    assert {type(entity).__name__ for entity in entities} >= {"C300XTouchToneSwitch", "C300XWifiPowerSaveSwitch"}
+
+
+async def _async_value(requests: list[str], name: str, value: Any) -> Any:
+    requests.append(name)
+    return value
 
 
 def test_setup_entry_adds_capability_backed_switches(monkeypatch) -> None:
@@ -1067,6 +1152,8 @@ def test_firewall_patch_switch_exists_before_endpoint_is_enabled() -> None:
     asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
 
     entity = next(item for item in entities if isinstance(item, C300XFirewallPatchSwitch))
+    assert entity.is_on is None
+    _add_to_hass(entity)
     assert entity.is_on is False
     assert entity.extra_state_attributes["state"] == "disabled"
 
@@ -1089,6 +1176,7 @@ def test_firewall_patch_switch_recovers_when_maintenance_is_disabled() -> None:
     asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
 
     entity = next(item for item in entities if isinstance(item, C300XFirewallPatchSwitch))
+    _add_to_hass(entity)
     assert entity.available is True
     assert entity.is_on is False
     assert entity.extra_state_attributes["state"] == "disabled"
@@ -1216,6 +1304,7 @@ def test_ipv6_firewall_patch_switch_exists_before_endpoint_is_enabled() -> None:
     entity = next(
         item for item in entities if isinstance(item, C300XIpv6FirewallPatchSwitch)
     )
+    _add_to_hass(entity)
     assert entity.is_on is False
     assert entity.extra_state_attributes["state"] == "disabled"
 
@@ -1257,6 +1346,7 @@ def test_ipv6_firewall_patch_switch_recovers_when_maintenance_is_disabled() -> N
     entity = next(
         item for item in entities if isinstance(item, C300XIpv6FirewallPatchSwitch)
     )
+    _add_to_hass(entity)
     assert entity.available is True
     assert entity.is_on is False
     assert entity.extra_state_attributes["state"] == "disabled"
@@ -1493,6 +1583,7 @@ def test_maintenance_switches_are_created_without_capabilities_but_do_not_refres
         C300XNativeMqttBridgeSwitch,
         C300XNoAuthSwitch,
     }
+    _add_to_hass(*maintenance_entities.values())
     assert all(not entity.available for entity in maintenance_entities.values())
     assert entry.runtime_data.api.auth_config_reads == 0
     assert entry.runtime_data.api.ssh_reads == 0
@@ -1660,20 +1751,19 @@ def test_maintenance_no_auth_switch_marks_unavailable_when_refresh_fails() -> No
 
 
 def test_auth_config_switches_share_initial_refresh() -> None:
+    from custom_components.bticino_c300x.setup_reads import SetupReads
+
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
             capabilities={"auth": {"supported": True, "configurable": True}},
         )
     )
+    entry.runtime_data.setup_reads = SetupReads()  # type: ignore[attr-defined]
     no_auth = C300XNoAuthSwitch(entry)  # type: ignore[arg-type]
     maintenance_no_auth = C300XMaintenanceNoAuthSwitch(entry)  # type: ignore[arg-type]
     mdns = C300XMdnsDiscoverySwitch(entry)  # type: ignore[arg-type]
 
-    asyncio.run(
-        _async_refresh_initial_states(
-            [no_auth, maintenance_no_auth, mdns]  # type: ignore[list-item]
-        )
-    )
+    _add_to_hass(no_auth, maintenance_no_auth, mdns)
 
     assert entry.runtime_data.api.auth_config_reads == 1
     assert no_auth.is_on is True
@@ -1692,11 +1782,7 @@ def test_auth_config_initial_refresh_marks_all_unavailable_on_error() -> None:
     maintenance_no_auth = C300XMaintenanceNoAuthSwitch(entry)  # type: ignore[arg-type]
     mdns = C300XMdnsDiscoverySwitch(entry)  # type: ignore[arg-type]
 
-    asyncio.run(
-        _async_refresh_initial_states(
-            [no_auth, maintenance_no_auth, mdns]  # type: ignore[list-item]
-        )
-    )
+    _add_to_hass(no_auth, maintenance_no_auth, mdns)
 
     assert no_auth.available is False
     assert maintenance_no_auth.available is False

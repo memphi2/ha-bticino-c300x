@@ -1,5 +1,6 @@
 """Full-build apply admission using read-only originals and isolated temp copies."""
 
+import hashlib
 import os
 import shutil
 import subprocess
@@ -10,6 +11,13 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE_ROOT = Path(os.environ.get("C300X_FIRMWARE_WORK", ROOT.parent / "c300x-fwpatch/work"))
 FIRMWARES = ("c100x-1.5.8", "1.7.19", "2.0.2", "3.0.6")
+# The whole files this agent's patch makes. Agents before 3.0.0 removed
+# themselves on these firmwares without restoring the file and deleted the
+# backup (issue #134).
+OWN_PATCHED_SHA256 = {
+    "1.7.19": "8f6e45d4c5f94bab74fa1dc8bd9ce06ca76a3a499dc664a9c6dbd934943e1c13",
+    "2.0.2": "93d7071fe2e4759bd03039ce282a918cc20be0f0ea33f88dc9e0a8d6a71eec0a",
+}
 
 
 @pytest.fixture(scope="module")
@@ -114,12 +122,50 @@ def test_apply_whole_identity(apply_identity_binary, tmp_path, firmware, case):
         assert result.returncode == 0, result.stdout
         assert run(binary, target, backup, "restore").returncode == 0
         assert target.read_bytes() == stock
+    elif case in {"missing_backup", "corrupt_backup"} and firmware in OWN_PATCHED_SHA256:
+        # The agent's own patched file stands by its whole hash.
+        assert result.returncode == 0, result.stdout
+        assert "state=patched patched=1" in result.stdout
+        restored = run(binary, target, backup, "restore")
+        assert restored.returncode != 0
+        assert ("routing_backup_missing" if case == "missing_backup" else "routing_backup_invalid") in restored.stdout
+        assert target.read_bytes() == before
     else:
         assert result.returncode != 0, result.stdout
         assert "unsupported_routing_target_hash" in result.stdout
         if case != "stock_symlink":
             assert "state=unsupported" in run(binary, target, backup, "status").stdout
     assert not list(target.parent.glob("*.tmp"))
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_own_patched_file_without_backup(apply_identity_binary, tmp_path, firmware):
+    """A station whose agent was removed by a version before 3.0.0 keeps the
+    patched file without its backup. On 1.7.19 and 2.0.2 that exact file
+    reads as patched and apply writes nothing; on other firmware, and with
+    one byte changed, it stays unsupported."""
+    target, backup = stock_copy(tmp_path, firmware)
+    assert run(apply_identity_binary, target, backup, "apply").returncode == 0
+    backup.unlink()
+    patched = target.read_bytes()
+    own = OWN_PATCHED_SHA256.get(firmware)
+    assert (hashlib.sha256(patched).hexdigest() == own) == (own is not None)
+    for action in ("status", "apply"):
+        result = run(apply_identity_binary, target, backup, action)
+        if own is not None:
+            assert result.returncode == 0, result.stdout
+            assert "state=patched patched=1 error= " in result.stdout
+        else:
+            assert "state=unsupported" in result.stdout
+        assert target.read_bytes() == patched and not backup.exists()
+    result = run(apply_identity_binary, target, backup, "restore")
+    assert result.returncode != 0 and "error=routing_backup_missing" in result.stdout
+    data = bytearray(patched)
+    data[-1] ^= 1
+    target.write_bytes(data)
+    result = run(apply_identity_binary, target, backup, "apply")
+    assert result.returncode != 0 and "unsupported_routing_target_hash" in result.stdout
+    assert target.read_bytes() == data and not backup.exists()
 
 
 def test_apply_on_a_busy_root_is_done(apply_identity_binary, tmp_path):

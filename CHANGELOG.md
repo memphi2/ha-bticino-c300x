@@ -56,6 +56,8 @@
 - **Download diagnostics** names the step at which a station video start
   failed, and when.
 - The dashboard's card picker lists custom cards again (#133).
+- A station whose agent was removed with an earlier version and installed
+  again can set up the Home Assistant media user again (#134).
 - User pages and texts say "the manufacturer's app" for the vendor's phone
   app. SSH error messages say that setup needs SSH root access.
 

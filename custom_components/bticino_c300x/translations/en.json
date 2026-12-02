@@ -103,8 +103,8 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
@@ -208,8 +208,8 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
@@ -884,8 +884,8 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."

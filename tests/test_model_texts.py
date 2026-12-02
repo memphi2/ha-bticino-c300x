@@ -467,6 +467,11 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    # A still from the video is fitted into the size, one of the display resized to it (3.1.0).
+    *(f"{step}/data_description/snapshot_{side}"
+      for step in ("config/step/user_visitor_snapshot", "config/step/reconfigure_visitor_snapshot",
+                   "options/step/visitor_snapshot")
+      for side in ("width", "height")),
     "issues/device_user_required/fix_flow/error/device_not_registered",
     "options/error/camera_quality_restart_pending",
     # German names the station "der {model}" in the save error too (3.1.0).
@@ -665,11 +670,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "6fb3d9a4f40fefa14be91d545f195f5ee2554abfdc05d369ed4f22a6a54150b9",
-    "en": "6fb3d9a4f40fefa14be91d545f195f5ee2554abfdc05d369ed4f22a6a54150b9",
-    "de": "153bf5f422f4b522ffe6ad5620e07332da41becb08db8867f9cbcaea611962a3",
-    "it": "49b0ea796095357c52f3245aafca7fdaa34506d67ab3a8c9812c42fbf58a3675",
-    "fr": "9f36d525bfa12ac4667b35c0faa84e93f9ad1b29f0e5753d06b6d1a17ccf71a1",
+    "base": "7dc6ddd70871792abee3486d1234f187eb106ddfa1fd17ab442c8ae595c81d46",
+    "en": "7dc6ddd70871792abee3486d1234f187eb106ddfa1fd17ab442c8ae595c81d46",
+    "de": "6046f65cc56d4176a2da4a8fb06ea889ba75dbc18889a1f3da44e6e4ec0ac1f1",
+    "it": "52d4aebf235bb65cd4730e295e078f2b20e73aefba3dc94ef0a27e488a054b4e",
+    "fr": "9b9be8d5a58bfdc0afb3e9fb7846288d97847391780a27f6c931274e96c15ed9",
 }
 
 

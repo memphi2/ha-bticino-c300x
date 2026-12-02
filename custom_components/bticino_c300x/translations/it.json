@@ -103,8 +103,8 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."
@@ -208,8 +208,8 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."
@@ -884,8 +884,8 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."

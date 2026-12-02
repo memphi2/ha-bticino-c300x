@@ -103,8 +103,8 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."
@@ -208,8 +208,8 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."
@@ -884,8 +884,8 @@
           "snapshot_timestamp": "Datum und Uhrzeit ins Bild einblenden"
         },
         "data_description": {
-          "snapshot_width": "Standard 800: Schnappschüsse lesen den 800×480-Display-Framebuffer, unabhängig von der Videostream-Größe. Der Agent skaliert das vollständige Bild auf die gewählten Maße; Home Assistant skaliert es nicht erneut. Bereich 64-800.",
-          "snapshot_height": "Standard 480. 800×480 erhält die Display-Pixel, z. B. 400×240 das Seitenverhältnis 5:3. Andere Proportionen verzerren das Bild. Auch bei einem 960×576-Stream stammt der Schnappschuss vom 800×480-Display. Bereich 64-480.",
+          "snapshot_width": "Standard 800, Bereich 64-800. Ein Bild des 800×480-Displays skaliert der Agent auf diese Größe. Ein Bild aus dem Video (Klingeln auf High, Kamera einer Außenstelle) wird mit seinen Proportionen eingepasst.",
+          "snapshot_height": "Standard 480, Bereich 64-480. 800×480 erhält die Display-Pixel, 400×240 das Seitenverhältnis 5:3; andere Proportionen verzerren ein Bild des Displays.",
           "snapshot_delay_seconds": "Aufnahme nach dem Klingeln oder Start eines Videostreams; Standard 3 Sekunden. Keine geöffnete Karte erforderlich.",
           "snapshot_retention_days": "Standard 14 Tage. Abgelaufene Bilder werden auch bei deaktivierter Speicherung gelöscht. Grenze: 1.000 Bilder oder 128 MiB pro Gerät; älteste Bilder werden zuerst entfernt.",
           "snapshot_timestamp": "Datum und Uhrzeit der Aufnahme werden unten rechts in das gespeicherte Bild geschrieben. Standardmäßig eingeschaltet."

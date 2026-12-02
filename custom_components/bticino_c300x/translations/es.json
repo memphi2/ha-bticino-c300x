@@ -103,8 +103,8 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
@@ -208,8 +208,8 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
@@ -884,8 +884,8 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."

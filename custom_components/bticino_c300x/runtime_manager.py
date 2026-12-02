@@ -847,8 +847,11 @@ def cleanup_entry_runtime_resources(
     try:
         if runtime_data is not None:
             cache = getattr(runtime_data, "system_metrics_cache", None)
+            speaker = getattr(runtime_data, "speaker_queue", None)
             cleanup = (
                 cache.cancel if cache is not None else None,
+                # The speaker belongs to the entry, not to one of the entities that play on it.
+                speaker.close if speaker is not None else None,
                 runtime_data.connection_state.expire_unavailable,
                 runtime_data.resources.close,
             )

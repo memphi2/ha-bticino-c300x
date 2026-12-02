@@ -82,7 +82,6 @@ class C300XSpeaker(C300XEntity, MediaPlayerEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         # Home Assistant adds the same entity again after its id was renamed.
-        self._queue.open()
         if self._unlisten is None:
             self._unlisten = self._queue.async_add_listener(self.async_write_ha_state)
         await super().async_added_to_hass()
@@ -99,7 +98,6 @@ class C300XSpeaker(C300XEntity, MediaPlayerEntity, RestoreEntity):
         if self._unlisten is not None:
             self._unlisten()
             self._unlisten = None
-        self._queue.close()
         await super().async_will_remove_from_hass()
 
     async def async_set_volume_level(self, volume: float) -> None:

@@ -91,6 +91,7 @@ def speaker_queue(entry: BticinoC300XConfigEntry) -> SpeakerQueue:
 class SpeakerQueue:
     """Plays one sound after the other; a door call always takes the speaker.
 
+    It lives as long as the entry is loaded, whichever entities use it.
     `volume` (0..1) is used for the next sound, a playing one keeps its own.
     `playing` and `last_result` tell what the speaker does and how the last
     sound ended; listeners are called when either changes.
@@ -122,13 +123,11 @@ class SpeakerQueue:
 
         return remove
 
-    def open(self) -> None:
-        """Take sounds again after a close."""
-
-        self._closed = False
-
     def close(self) -> None:
-        """Stop following the playing sound and refuse the ones that still wait."""
+        """Stop following the playing sound and refuse the ones that still wait.
+
+        Called once, when the entry is unloaded: the next setup makes a new queue.
+        """
 
         self._closed = True
         if self._sound is not None:

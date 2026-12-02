@@ -231,12 +231,12 @@ def test_camera_quality_names_the_views_of_each_stream(path: Path) -> None:
 
 
 MENU = {
-    "strings.json": "High or Low for the station camera and doorbell calls.",
-    "en.json": "High or Low for the station camera and doorbell calls.",
-    "de.json": "High oder Low für die Stationskamera und Klingelrufe.",
-    "es.json": "High o Low para la cámara de la estación y las llamadas del timbre.",
-    "fr.json": "High ou Low pour la caméra de la station et les appels de sonnette.",
-    "it.json": "High o Low per la telecamera della stazione e le chiamate del campanello.",
+    "strings.json": "High or Low for the station camera and, where the station supports it, doorbell calls.",
+    "en.json": "High or Low for the station camera and, where the station supports it, doorbell calls.",
+    "de.json": "High oder Low für die Stationskamera und, wo die Station es unterstützt, für Klingelrufe.",
+    "es.json": "High o Low para la cámara de la estación y, donde se admite, las llamadas del timbre.",
+    "fr.json": "High ou Low pour la caméra de la station et, si la station le permet, les appels de sonnette.",
+    "it.json": "High o Low per la telecamera della stazione e, dove supportato, le chiamate del campanello.",
 }
 
 
@@ -245,6 +245,36 @@ MENU = {
 def test_the_menu_names_the_two_views_video_resolution_sets(path: Path) -> None:
     steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
     assert steps["video_audio"]["menu_option_descriptions"]["video_resolution"] == MENU[path.name]
+
+
+# Where the station supports Doorbell calls, in each language.
+WHERE_SUPPORTED = {
+    "strings.json": "where the station supports it", "en.json": "where the station supports it",
+    "de.json": "wo die Station es unterstützt", "es.json": "donde se admite",
+    "fr.json": "si la station le permet", "it.json": "dove supportato",
+}
+
+
+# A Qt 4 station whose camera does not send both streams on (e.g. 1.7.17)
+# offers Live view alone. The texts it shows are fixed strings, so they must
+# not promise doorbell calls on High: every mention carries the condition.
+@pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
+                         ids=lambda path: path.name)
+def test_a_live_view_only_station_is_not_promised_doorbell_calls(path: Path) -> None:
+    async def shown() -> list[str]:
+        flow = _options_flow(_station(None, ring=False))
+        return (await flow.async_step_video_audio())["menu_options"]
+
+    menu_options = asyncio.run(shown())
+    assert {"video_resolution", "camera_quality_high"} <= set(menu_options)
+    steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
+    doorbell_calls = steps["video_resolution"]["data"]["doorbell_calls"].lower()
+    menu = steps["video_audio"]["menu_option_descriptions"]
+    for text in (menu["video_resolution"], menu["camera_quality_high"],
+                 steps["camera_quality_high"]["description"].split("\n")[0]):
+        condition = text.find(WHERE_SUPPORTED[path.name])
+        assert 0 < condition < text.lower().find(doorbell_calls), text
+        assert text.lower().count(doorbell_calls) == 1, text
 
 
 def test_the_german_save_error_uses_the_model_s_article() -> None:

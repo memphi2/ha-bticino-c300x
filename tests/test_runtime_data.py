@@ -73,6 +73,8 @@ def test_runtime_resources_close_cancels_all_tasks_and_is_idempotent():
 
         resources.prepare_doorbell_video_stop = device_action
         resources.prepare_home_call_stop = device_action
+        # A closer tells a camera's viewers they were taken over: disposal forgets it, never calls it.
+        resources.fixed_view_closers[object()] = lambda reason: calls.append(f"closer:{reason}")
         resources.on_runtime_registration_created = device_action
         resources.display_bridge_registration_pending = True
         resources.pending_message_refreshes.add("memos")
@@ -93,12 +95,13 @@ def test_runtime_resources_close_cancels_all_tasks_and_is_idempotent():
         assert calls == ["registration", "display", "event-webhook", "webhook"]
         assert not resources.pending_message_refreshes
         assert not resources.media_stop_counts
+        assert not resources.fixed_view_closers
         assert not resources.on_demand_capture_active
         assert not resources.display_bridge_registration_pending
         assert all(
             getattr(resources, item.name) is None
             for item in fields(resources)
-            if item.name not in {"closed", "pending_message_refreshes", "media_stop_counts", "on_demand_capture_active", "display_bridge_registration_pending"}
+            if item.name not in {"closed", "pending_message_refreshes", "media_stop_counts", "fixed_view_closers", "on_demand_capture_active", "display_bridge_registration_pending"}
         )
 
     asyncio.run(run())
@@ -119,6 +122,7 @@ def test_runtime_resources_close_continues_after_unsubscribe_failure():
             pending_message_refreshes={"memos"},
             display_bridge_registration_pending=True,
             media_stop_counts={"home_call": 1},
+            fixed_view_closers={object(): lambda reason: calls.append(f"closer:{reason}")},
         )
         with pytest.raises(ExceptionGroup) as error:
             resources.close()
@@ -131,12 +135,13 @@ def test_runtime_resources_close_continues_after_unsubscribe_failure():
         assert isinstance(error.value.exceptions[0], RuntimeError)
         assert not resources.pending_message_refreshes
         assert not resources.media_stop_counts
+        assert not resources.fixed_view_closers
         assert not resources.on_demand_capture_active
         assert not resources.display_bridge_registration_pending
         assert all(
             getattr(resources, item.name) is None
             for item in fields(resources)
-            if item.name not in {"closed", "pending_message_refreshes", "media_stop_counts", "on_demand_capture_active", "display_bridge_registration_pending"}
+            if item.name not in {"closed", "pending_message_refreshes", "media_stop_counts", "fixed_view_closers", "on_demand_capture_active", "display_bridge_registration_pending"}
         )
 
     asyncio.run(run())

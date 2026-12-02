@@ -466,7 +466,7 @@ def capture_unit(
     if named_unit(entry, bound) is None or bound is None or (registry := entry_call_registry(entry)) is None:
         return None
     return proven_unit(
-        registry.call(bound[0]), registry.evidence.get(bound[0]), press_seq=bound[1],
+        registry.call(bound[0]), registry.call_evidence(bound[0]), press_seq=bound[1],
         read_at=read_at, decided_at=decided_at,
     ).unit
 

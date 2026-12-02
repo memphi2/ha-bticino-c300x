@@ -201,8 +201,9 @@ def async_apply_call_event(
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
     if event_type in DOOR_EVENT_STATES:
         _apply_door_event(hass, entry, registry, valid_unit_id(data.get("unit")), DOOR_EVENT_STATES[event_type])
+    new_call = valid_call_id(data.get("call_id")) not in registry.calls
     call = registry.apply_event(event_type, data) if event_type in CALL_EVENT_TYPES else None
-    _note_evidence(hass, registry, event_type, data, call)
+    _note_evidence(registry, event_type, data, call if new_call else None)
     ring_unit = None
     if call is not None:
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
@@ -234,13 +235,17 @@ def async_apply_call_event(
     return fields
 
 
-def _note_evidence(
-    hass: HomeAssistant, registry: C300XCallRegistry, event_type: str, data: dict[str, Any], call: Any,
-) -> None:
-    """Start a ring's or a view's record, and keep every view frame with when it arrived."""
+def _note_evidence(registry: C300XCallRegistry, event_type: str, data: dict[str, Any], new_call: Any) -> None:
+    """Start the record of a ring or view that starts now; keep every view frame with when it arrived.
 
-    if event_type in {"doorbell_pressed", "call_view_started"} and call is not None:
-        registry.open_evidence(call.call_id, time.monotonic())
+    A call the registry already held (read from the agent) and a ring whose
+    first press Home Assistant missed get no record: it would miss what came
+    before.
+    """
+
+    if new_call is not None and (event_type == "call_view_started" or (
+            event_type == "doorbell_pressed" and new_call.press_seq == 1)):
+        registry.open_evidence(new_call.call_id)
     elif event_type == "doorbell_view_requested" and (frame := view_frame(data, time.monotonic())) is not None:
         registry.note_view_frame(valid_call_id(data.get("call_id")), frame)
 

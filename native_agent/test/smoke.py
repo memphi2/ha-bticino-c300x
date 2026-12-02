@@ -2396,7 +2396,9 @@ def assert_ui_event_topic(waiter: tuple[threading.Thread, dict[str, Any]], topic
     if not isinstance(event, dict):
         raise AssertionError("UI event response missing")
     assert_json_field(event, "changed", True)
-    assert_json_field(event, "topic", topic)
+    topics = event.get("topics")
+    if not isinstance(topics, list) or topic not in topics:
+        raise AssertionError(f"topics={topics!r}, expected {topic!r} among them")
 
 
 def assert_aborted_clients_do_not_leak_fds(

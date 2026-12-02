@@ -1305,3 +1305,28 @@ def test_the_developer_pages_name_the_refusal_the_agent_reports():
     # The field report's station has a regular route.conf.
     report = flat((DOCS / "dev/c100x-field-report.md").read_text(encoding="utf-8"))
     assert "The expected self-test result is `foreign_active_route`" in report
+
+
+@pytest.mark.parametrize("document", [
+    ".github/release-notes/v3.1.0.md", "CHANGELOG.md", "docs/classe-300x/2-use.md", "docs/reference.md",
+])
+def test_assist_is_documented_as_tested_on_1_7_19(document):
+    """Microphone, tones, talk key and spoken answer ran on a 1.7.19 station (2026-12-02)."""
+
+    text = flat((ROOT / document).read_text(encoding="utf-8")).replace("`", "")
+    assert "Assist is not yet confirmed" not in text
+    assert "not yet confirmed on a station, and on 3.0.6" not in text
+    assert "tested on 1.7.19" in text
+    assert "3.0.6 its microphone path has not run at all" in text or (
+        "on 3.0.6 the microphone path has not run at all" in text
+    )
+
+
+def test_the_release_texts_use_the_names_and_defaults_of_the_integration():
+    """A stair light of one's own is a manual function; only the Wi-Fi link rate starts disabled."""
+
+    migration = flat((DOCS / "migrate-to-3.1.md").read_text(encoding="utf-8"))
+    assert "**Stair light** activation" not in migration
+    assert "add a manual function of the type **Stair light**" in migration
+    notes = flat((ROOT / ".github/release-notes/v3.1.0.md").read_text(encoding="utf-8"))
+    assert "**Wi-Fi link rate** (the link rate is disabled by default)" in notes

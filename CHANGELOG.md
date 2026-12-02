@@ -16,8 +16,9 @@ entities, unanswered rings and rings answered on the station display, the
 unit's live view with its sound and its saved pictures were fine. Several
 outdoor units were checked with captures of a station with three units.
 Firmware 2.0.2 and 3.0.6 and the Classe 100X on 1.5.8 are checked offline
-against their original files. Assist is not yet confirmed on a station; on
-firmware 3.0.6 its microphone path has not run at all.
+against their original files. Assist is tested on 1.7.19 (microphone, tones,
+talk key and spoken answer), not on 2.0.2; on firmware 3.0.6 its microphone
+path has not run at all.
 
 Breaking changes:
 

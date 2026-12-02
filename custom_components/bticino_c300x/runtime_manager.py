@@ -569,7 +569,9 @@ class C300XRuntimeManager:
             loaded_platforms=self.platforms,
             agent_update_state=self.agent_update_state,
             speaker_queue=(
-                SpeakerQueue(self.hass, self._api()) if SPEAKER_PLATFORM in self.platforms else None
+                SpeakerQueue(
+                    self.hass, self._api(), mic=assist_satellite_supported(self.capabilities),
+                ) if SPEAKER_PLATFORM in self.platforms else None
             ),
             resources=C300XRuntimeResources(
                 unregister_webhook=self._unregister_webhook(),

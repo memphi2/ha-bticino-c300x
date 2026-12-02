@@ -35,7 +35,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
-| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; not yet confirmed on a station, and on `3.0.6` the microphone path has not run at all | No |
+| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; tested on `1.7.19`, not on `2.0.2`, and on `3.0.6` the microphone path has not run at all | No |
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |
@@ -378,8 +378,10 @@ listens after a press. How to use it:
   station listens, a grey dot that the assistant is thinking or answering;
   without a dot the station is ready. A tap while it listens closes the
   microphone and the assistant takes what was said until then; a tap while
-  it thinks or answers does nothing, and so does a tap the station cannot
-  follow (the reasons of a refused press below). While the symbol has its
+  it thinks or answers does nothing. The dot turns green right after the
+  tap, while the microphone is still being opened; a further tap until it
+  is open does nothing, and after a tap the station cannot follow (the
+  reasons of a refused press below) the dot goes out again. While the symbol has its
   yellow mark, the tap opens the **Integration** tab instead, as on a
   station without Assist.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**

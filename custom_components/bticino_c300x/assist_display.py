@@ -2,8 +2,14 @@
 
 A tap on the symbol comes in over the display bridge like every other display
 action and does what the **Talk to Assist** button does; a tap while the
-station listens ends the listening. The symbol shows what the satellite does,
-so each change of that wakes the display, which then reads the state again.
+station listens ends the listening. The key exists only while the assistant
+the satellite would run has speech-to-text and text-to-speech; the display
+asks at every state read, so it follows a change of the assistant the next
+time its home page is shown. The station waits three seconds for the
+answer to a tap and the microphone can take longer to open, so the tap is
+answered at once with the state the satellite moves to, and the start runs
+on as a task of the entry. The symbol shows what the satellite does, so each
+change of that wakes the display, which then reads the state again.
 
 No import of Home Assistant's Assist components: the display bridge asks here
 also on a station that has no satellite.
@@ -16,7 +22,6 @@ from collections.abc import Callable
 from typing import Any
 
 from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
 from .api import C300XAgentApiError
@@ -38,7 +43,10 @@ def _satellite(entry: BticinoC300XConfigEntry) -> Any | None:
     if not assist_satellite_supported(getattr(runtime, "capabilities", None)):
         return None
     satellite = getattr(runtime, "assist_satellite", None)
-    return satellite if satellite is not None and satellite.available else None
+    if satellite is None or not satellite.available:
+        return None
+    # An assistant that cannot hear or speak ends a run at once: no talk key.
+    return satellite if satellite.speech_ready else None
 
 
 def assist_display_state(entry: BticinoC300XConfigEntry) -> str | None:
@@ -47,7 +55,7 @@ def assist_display_state(entry: BticinoC300XConfigEntry) -> str | None:
     satellite = _satellite(entry)
     if satellite is None:
         return None
-    if satellite.mic_open:
+    if satellite.mic_open or satellite.opening:
         return ASSIST_DISPLAY_LISTENING
     state = str(satellite.state)
     return state if state in _SHOWN else ASSIST_DISPLAY_IDLE
@@ -61,7 +69,12 @@ def assist_display_status(entry: BticinoC300XConfigEntry) -> dict[str, str]:
 
 
 async def async_assist_key(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
-    """A tap on the symbol: listen when idle, end the listening while the microphone is open."""
+    """A tap on the symbol: listen when idle, end the listening while the microphone is open.
+
+    Answers without waiting for the microphone, with the state the satellite
+    moves to. A tap while the microphone is still being opened does nothing:
+    that one start goes on. So does a tap while the assistant thinks or answers.
+    """
 
     satellite = _satellite(entry)
     if satellite is None:
@@ -70,11 +83,7 @@ async def async_assist_key(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
     if satellite.mic_open:
         satellite.async_stop_listening()
     elif assist_display_state(entry) == ASSIST_DISPLAY_IDLE:
-        try:
-            await satellite.async_listen()
-        except HomeAssistantError as err:
-            _LOGGER.debug("The talk key of the C300X did not start Assist: %s", err)
-            ok = False
+        ok = satellite.async_listen_in_background()
     return {
         "ok": ok,
         "action_id": ASSIST_KEY_ACTION,
@@ -96,13 +105,15 @@ def async_show_assist_state_on_display(
         if not entry_device_ui_enabled_or_patch_active(entry):
             return
         entry.async_create_background_task(
-            hass, _async_wake_display(entry), f"{entity_id} display state",
+            hass, async_wake_assist_display(entry), f"{entity_id} display state",
         )
 
     return async_track_state_change_event(hass, entity_id, changed)
 
 
-async def _async_wake_display(entry: BticinoC300XConfigEntry) -> None:
+async def async_wake_assist_display(entry: BticinoC300XConfigEntry) -> None:
+    """Tell the display to read the Assist state again."""
+
     try:
         await entry.runtime_data.api.async_notify_display_bridge_event(ASSIST_DISPLAY_TOPIC)
     except C300XAgentApiError as err:

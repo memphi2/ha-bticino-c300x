@@ -2515,6 +2515,15 @@ static void expect_view(const char *json) {
     assert(!strcmp(view, json));
 }
 
+/* The nth video.view_changed: the view as status named it when it went out. */
+static void expect_view_event(int nth, const char *view) {
+    char data[4096], want[320];
+    wait_event("video.view_changed", nth, data, sizeof(data));
+    snprintf(want, sizeof(want), "{\"view\":%s}", view);
+    if (strcmp(data, want)) fprintf(stderr, "view event %d: %s\n", nth, data);
+    assert(!strcmp(data, want));
+}
+
 static void scoped_live(int named) {
     const char *path = named == 2 ? "/cameras/vde_camera_24/video"
         : named ? "/cameras/tvcc_21_2/video" : "/outdoor-units/21/video";
@@ -2808,6 +2817,8 @@ static void scoped_join_fixed(void) {
     expect_video(station, 0x21);
     expect_video(second, 0x21);
     expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true}");
+    /* Its start went out once: the clients that joined it started none. */
+    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true}");
     expect_view_other_unit();
     close(owner);
     wait_byes(1);
@@ -2817,6 +2828,33 @@ static void scoped_join_fixed(void) {
     close(second);
     wait_clients(0);
     expect_view("null");
+    expect_view_event(2, "null");
+    assert(count_events("video.view_changed") == 2);
+}
+
+/* The station ends a fixed view (its 30 s limit) with a BYE: the view's end
+ * goes out as when its owner leaves. */
+static void scoped_view_bye(void) {
+    const char *unit = "/outdoor-units/21/video";
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int owner = rtsp_open();
+    join_play(owner, unit, false);
+    expect_view_event(1, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true}");
+    assert(c300x_media_sip_send_all(atomic_load(&scoped_sip_fd), scoped_peer_bye, strlen(scoped_peer_bye)) > 0);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&scoped_bye_ack)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(1000);
+    }
+    assert(recv(owner, &byte, 1, 0) == 0);
+    close(owner);
+    wait_clients(0);
+    expect_view_event(2, "null");
+    expect_view("null");
+    assert(count_events("video.view_changed") == 2);
 }
 
 static void station_play(int fd, const char *path, bool audio) {
@@ -2843,17 +2881,23 @@ static void scoped_takeover_parked(void) {
     int station = rtsp_open();
     station_play(station, "/doorbell", true);
     wait_invites(1);
+    /* The station path's view and the fixed view each go out at start and end. */
+    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":false}");
     c300x_video_stop(runtime->video);
     wait_byes(1);
+    expect_view_event(2, "null");
     int fixed = rtsp_open();
     join_play(fixed, "/outdoor-units/21/video", false);
     expect_log("I20 B G I21");
     assert(recv(station, &byte, 1, 0) == 0);
     close(station);
     expect_unit_clients(1, 1);
+    expect_view_event(3, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true}");
     close(fixed);
     wait_byes(2);
     wait_clients(0);
+    expect_view_event(4, "null");
+    assert(count_events("video.view_changed") == 4);
 }
 
 /* The station path's video-only view runs; the same unit's fixed path joins
@@ -3233,6 +3277,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
+    else if (strcmp(argv[1], "scoped_view_bye") == 0) scoped_view_bye();
     else if (strcmp(argv[1], "scoped_join_shared") == 0) scoped_join_shared();
     else if (strcmp(argv[1], "scoped_takeover_parked") == 0) scoped_takeover_parked();
     else if (strcmp(argv[1], "scoped_join_video_only") == 0) scoped_join_video_only();

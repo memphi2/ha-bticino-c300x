@@ -89,6 +89,7 @@ typedef struct {
     char scoped_where[C300X_MEDIA_DEVADDR_LEN];
     char scoped_unit_dial[C300X_MEDIA_DEVADDR_LEN];
     struct c300x_media_view view; /* What the running dialog dials; empty without one. */
+    bool view_announced; /* Its start went out as C300X_VIEW_CHANGED_EVENT: its end goes out too. */
     bool scoped_call_busy;
     unsigned long picture_session;
     unsigned long rtsp_video_serial;

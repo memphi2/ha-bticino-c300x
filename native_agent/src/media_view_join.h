@@ -48,4 +48,9 @@ int view_unit_clients_locked(const media_bridge_t *b);
 /* The fixed view ends: the station clients that joined it end with it. */
 void view_guests_end_locked(media_bridge_t *b);
 
+/* running: a view started; else the dialog stopped, and a view whose start
+ * went out ended. Either sends C300X_VIEW_CHANGED_EVENT, so Home Assistant
+ * reads the view anew. Call without the bridge lock. */
+void view_announce(media_bridge_t *b, bool running);
+
 #endif

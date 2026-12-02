@@ -4861,6 +4861,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     c300x_audio_level_session_boundary();
     c300x_video_bridge_media_started(bridge->video, true);
     c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", C300X_VIDEO_EVENT_VIEW, 0);
+    view_announce(bridge, true);
     pthread_mutex_unlock(&media_lifecycle_mutex);
     return true;
 failed:
@@ -5082,6 +5083,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     secure_zero(g_bridge.ondemand_video_srtp_in_key, sizeof(g_bridge.ondemand_video_srtp_in_key));
     g_bridge.stop_in_progress = false;
     pthread_mutex_unlock(&g_bridge.mutex);
+    view_announce(&g_bridge, false);
 }
 
 /* Stops the ring leg when one is up; false when there was none. */

@@ -7,7 +7,8 @@ from typing import Any
 
 DOORBELL_EVENTS = ("doorbell.pressed", "doorbell.view_requested")
 FLOOR_BELL_EVENTS = ("floor_bell.pressed",)
-DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed",)
+# video.view_changed: a view started or ended; HA reads the view anew.
+DOORBELL_VIDEO_EVENTS = ("doorbell.media.closed", "video.view_changed")
 DOOR_UNLOCK_EVENTS = ("door_unlock.started", "door_unlock.ended")
 STAIR_LIGHT_EVENTS = ("stair_light.activated", "stair_light.released")
 ACTIVATION_EVENTS = ("activation.executed",)
@@ -35,6 +36,7 @@ HA_EVENT_TYPES: dict[str, str] = {
     "floor_bell.pressed": "floor_bell_pressed",
     "doorbell.view_requested": "doorbell_view_requested",
     "doorbell.media.closed": "doorbell_media_closed",
+    "video.view_changed": "video_view_changed",
     "door_unlock.started": "door_unlock_started",
     "door_unlock.ended": "door_unlock_ended",
     "stair_light.activated": "stair_light_activated",

@@ -32,6 +32,84 @@ function network() {
     };
 }
 
+// The agent as the display sees it: the event revision and its long poll,
+// the local reads, and the routes it forwards to Home Assistant.
+function agent(net, options) {
+    const state = Object.assign({revision: 0, topic: "", topics: {}}, options);
+    const waiting = [];
+    function matching(request, since) {
+        if (!request.topics) return state.revision !== since ? [state.topic] : [];
+        return request.topics.filter(topic => (state.topics[topic] || 0) > since);
+    }
+    function answerNext(request) {
+        const query = net.pathOf(request).split("?")[1] || "";
+        const since = /(?:^|&)since=(\d+)/.exec(query);
+        const topics = /(?:^|&)topics=([^&]*)/.exec(query);
+        request.topics = topics ? decodeURIComponent(topics[1]).split(",") : null;
+        if (!since) return request.finish(400, {ok: false, error: "invalid_revision"});
+        const number = Number(since[1]);
+        const changed = number > state.revision ? [state.topic] : matching(request, number);
+        if (changed.length === 0) { request.since = number; waiting.push(request); return; }
+        request.finish(200, {ok: true, changed: true, revision: state.revision,
+            topic: changed[changed.length - 1] || null, topics: request.topics ? changed : undefined,
+            reset: number > state.revision ? true : undefined});
+    }
+    const routes = {
+        "/ui/events/status": request => request.finish(200, {ok: true, revision: state.revision}),
+        "/ui/events/next": answerNext,
+        "/ui/answering-machine/messages": request => request.finish(200, {ok: true, available: true, unread: 1}),
+        "/ui/memos": request => request.finish(200, {ok: true, available: true, unread: 2, memos: []}),
+        "/ui/state": request => request.finish(200, {alarm_configured: true, dashboard_available: true,
+            alarm: {state: "disarmed"}}),
+        "/homeassistant": request => request.finish(200, /[?&]revision=r1(&|$)/.test(net.pathOf(request))
+            ? {not_modified: true}
+            : {revision: "r1", data: {pages: [{title: "Home", items: []}]}, notifications: []}),
+    };
+    const api = {
+        state, waiting,
+        // Answers everything that is on its way, in the order it was sent.
+        serve() {
+            for (let guard = 0; guard < 100; guard++) {
+                const request = net.sent.find(r => r.readyState === 1 && !r.held);
+                if (!request) return;
+                const route = net.pathOf(request).split("?")[0];
+                assert.ok(routes[route], "request to an unknown route " + net.pathOf(request));
+                request.held = true;
+                routes[route](request);
+            }
+            assert.fail("the display keeps sending requests");
+        },
+        // An event as c300x_ui_events_notify handles it: a waiter is answered
+        // when one of its topics changed (every waiter without topics).
+        event(topic) {
+            state.revision++;
+            state.topic = topic;
+            state.topics[topic] = state.revision;
+            for (const request of waiting.splice(0)) {
+                if (request.readyState === 4) continue;
+                const changed = matching(request, request.since);
+                if (changed.length === 0) { waiting.push(request); continue; }
+                request.finish(200, {ok: true, changed: true, revision: state.revision, topic: topic,
+                    topics: request.topics ? changed : undefined});
+            }
+            api.serve();
+        },
+        counts() {
+            const paths = net.paths();
+            const count = prefix => paths.filter(p => p.split("?")[0] === prefix).length;
+            return {
+                forwarded: count("/homeassistant") + count("/ui/state"),
+                dashboard: count("/homeassistant"), state: count("/ui/state"),
+                not_modified: paths.filter(p => /^\/homeassistant\?revision=/.test(p)).length,
+                messages: count("/ui/answering-machine/messages"), memos: count("/ui/memos"),
+                long_polls: count("/ui/events/next"), handshakes: count("/ui/events/status"),
+                total: paths.length,
+            };
+        },
+    };
+    return api;
+}
+
 function library(net, name) {
     const context = vm.createContext({Date, XMLHttpRequest: net.Request});
     vm.runInContext(fs.readFileSync(path.join(gui, "js", name), "utf8")
@@ -43,57 +121,149 @@ function timer() {
     return {running: false, interval: 0, stop() { this.running = false; }, restart() { this.running = true; }};
 }
 
-// The generated home page functions run as written, on a stand-in page object.
-function home(net) {
-    const source = fs.readFileSync(path.join(gui, "HomePage.qml"), "utf8");
-    const HAConfig = library(net, "c300x_ha.js");
-    const memoImport = /import "js\/c300x_memos\.js" as MemoSync/.test(source);
-    const MemoSync = memoImport ? library(net, "c300x_memos.js") : undefined;
-    const sandbox = {
-        HAConfig, MemoSync, Math,
-        buttonRetryTimer: timer(), memoRetryTimer: timer(),
-        c300xDisplayPreferences: {bridgeProblem: "", bridgeShown: true, uiBaseUrl: "http://127.0.0.1:8090"},
-        originalHomeSetup() {},
-        visible: false, uiBaseUrl: "http://127.0.0.1:8090",
-        externalUnreadMessages: -1, externalUnreadMemos: -1,
-        alarmButtonVisible: false, haButtonVisible: false, buttonReadGeneration: 0, buttonRetries: 0,
-        assistState: "", assistSending: false, screenOn: true,
-    };
-    const page = vm.createContext(sandbox);
-    page.page = page;
-    page.memoEventRetryTimer = page.memoRetryTimer;
-    page.eventRetryTimer = page.memoRetryTimer;
-    const functions = source.match(/^    function [A-Za-z]+\([^)]*\) \{[\s\S]*?^    \}/gm) || [];
-    for (const body of functions) vm.runInContext(body, page);
+// Declared properties with a literal value, and every function, of a page.
+function pageSource(source, page) {
+    for (const match of source.matchAll(/^    property \w+ (\w+): (.+)$/gm)) {
+        try { page[match[1]] = vm.runInNewContext("(" + match[2] + ")"); } catch (error) { page[match[1]] = undefined; }
+    }
+    for (const body of source.match(/^    function [A-Za-z]+\([^)]*\) \{[\s\S]*?^    \}/gm) || []) vm.runInContext(body, page);
     const visibility = source.match(/^    onVisibleChanged: \{([\s\S]*?)^    \}/m);
-    assert.ok(visibility, "generated onVisibleChanged");
-    vm.runInContext("function visibleChanged() {" + visibility[1] + "}", page);
+    vm.runInContext("function visibleChanged() {" + (visibility ? visibility[1] : "") + "}", page);
+}
+
+// The vendor TabView: aboutToShow(), then visible; hiding sets visible and calls hidden().
+function tabView(page) {
     page.show = function() {
-        // The vendor TabView: aboutToShow(), then visible = true.
-        page.aboutToShow();
+        if (page.aboutToShow) page.aboutToShow();
         page.visible = true;
         page.visibleChanged();
     };
     page.hide = function() {
         page.visible = false;
         page.visibleChanged();
+        if (page.hidden) page.hidden();
     };
     return page;
 }
 
+// The generated home page functions run as written, on a stand-in page object.
+function home(net, libraries) {
+    const source = fs.readFileSync(path.join(gui, "HomePage.qml"), "utf8");
+    const page = vm.createContext({
+        HAConfig: libraries.ha, MemoSync: libraries.memos, Math,
+        buttonRetryTimer: timer(), memoRetryTimer: timer(),
+        c300xDisplayPreferences: {bridgeProblem: "", bridgeShown: true, uiBaseUrl: "http://127.0.0.1:8090"},
+        global: {screenState: {state: 2}}, ScreenState: {ScreenOff: 0, Normal: 2},
+        originalHomeSetup() {}, visible: false,
+    });
+    page.page = page;
+    pageSource(source, page);
+    page.uiBaseUrl = "http://127.0.0.1:8090";
+    page.memoEventRetryTimer = page.memoRetryTimer;
+    page.eventRetryTimer = page.memoRetryTimer;
+    const screen = source.match(/^        onStateChangedInt: (.*)$/m);
+    page.screenState = function(state) {
+        page.global.screenState.state = state;
+        if (screen) vm.runInContext("(function(new_state) { " + screen[1] + " })", page)(state);
+    };
+    return tabView(page);
+}
+
+// HomeAssistant.qml and Alarm.qml: their own functions on a stand-in page.
+function installedPage(name, libraries) {
+    const page = vm.createContext({
+        Api: libraries.ha, Math, JSON, Date,
+        I18n: {text(language, key) { return key; }, language(value) { return value; }},
+        status: {held: false, text: "", color: ""}, alarmState: {text: ""}, activeSince: {text: ""},
+        delayedStatusRefresh: timer(), modeFeedbackTimer: timer(),
+        c300xDisplayPreferences: {load() {}, feedbackEnabled: true},
+        trsl: {language: "en", empty: ""}, visible: false,
+        ScreenState: {ScreenOff: 0, Normal: 2},
+    });
+    page.page = page;
+    pageSource(fs.readFileSync(path.join(gui, name), "utf8"), page);
+    return tabView(page);
+}
+
+function station(options) {
+    const net = network();
+    const libraries = {ha: library(net, "c300x_ha.js"), memos: library(net, "c300x_memos.js")};
+    const device = agent(net, options);
+    return {
+        net, device, libraries,
+        home: home(net, libraries),
+        dashboard: installedPage("HomeAssistant.qml", libraries),
+        alarm: installedPage("Alarm.qml", libraries),
+        // What a step added to the counts.
+        during(step) {
+            const before = device.counts();
+            step();
+            device.serve();
+            const after = device.counts();
+            for (const key of Object.keys(after)) after[key] -= before[key];
+            return after;
+        },
+    };
+}
+
 const scenarios = {
-    // Returning to the home page from another page.
+    // Returning to the home page from another page, the vendor TabView way.
     "home-return"() {
-        const net = network();
-        const page = home(net);
-        page.show();
-        return {
-            messages: net.count("/ui/answering-machine/messages"),
-            memos: net.count("/ui/memos"),
-            state: net.count("/ui/state"),
-            events: net.count("/ui/events/next"),
-            total: net.sent.length,
+        const s = station({revision: 3, topic: "memos", topics: {memos: 3}});
+        return s.during(() => s.home.show());
+    },
+    // The pages one after the other. Before each change of page the agent
+    // sees an event the page shown does not act on, as it does all day.
+    "page-opens"() {
+        const s = station({revision: 7, topic: "media.closed", topics: {"media.closed": 7}});
+        const result = {};
+        const step = (name, action) => {
+            result[name] = s.during(action);
+            s.device.event("media.closed");
         };
+        step("home_first", () => s.home.show());
+        step("home_to_dashboard", () => { s.home.hide(); s.dashboard.show(); });
+        step("dashboard_to_home", () => { s.dashboard.hide(); s.home.show(); });
+        step("home_to_alarm", () => { s.home.hide(); s.alarm.show(); });
+        step("alarm_to_dashboard", () => { s.alarm.hide(); s.dashboard.show(); });
+        step("dashboard_to_alarm", () => { s.dashboard.hide(); s.alarm.show(); });
+        step("alarm_to_home", () => { s.alarm.hide(); s.home.show(); });
+        result.shown = {
+            unread: [s.home.externalUnreadMessages, s.home.externalUnreadMemos],
+            buttons: [s.home.alarmButtonVisible, s.home.haButtonVisible],
+            alarm_state: s.alarm.alarmRawState,
+            dashboard_pages: s.dashboard.pageCount,
+        };
+        return result;
+    },
+    // What each page reads for an event while it is shown.
+    "page-events"() {
+        const s = station({});
+        const result = {};
+        for (const name of ["home", "dashboard", "alarm"]) {
+            s.during(() => s[name].show());
+            for (const topic of ["alarm", "notifications", "assist", "display_bridge.state", "memos",
+                "answering_machine.messages", "media.closed"]) {
+                const counts = s.during(() => s.device.event(topic));
+                result[name + ":" + topic] = [counts.forwarded, counts.messages + counts.memos, counts.long_polls];
+            }
+            s.during(() => s[name].hide());
+        }
+        return result;
+    },
+    // The agent is gone while the home page is shown, then back.
+    "home-outage"() {
+        const s = station({revision: 2});
+        s.during(() => s.home.show());
+        const poll = s.net.pending("/ui/events/next")[0];
+        const outage = s.during(() => poll.finish(0, ""));
+        const during = {unread: [s.home.externalUnreadMessages, s.home.externalUnreadMemos],
+            retry: [s.home.memoRetryTimer.running, s.home.memoRetryTimer.interval]};
+        const back = s.during(() => {
+            s.home.memoRetryTimer.running = false;
+            vm.runInContext("HAConfig.retryEventWatch()", s.home);
+        });
+        return {outage, during, back, unread: [s.home.externalUnreadMessages, s.home.externalUnreadMemos]};
     },
 };
 

@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import test_qml_patch_script as patch
+from c300x_display_load_edits import DISPLAY_LOAD_EDITS
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
@@ -144,7 +145,7 @@ TALK_KEY_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
          "\n", ""),
     ),
 }
-PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys()
+PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys() | DISPLAY_LOAD_EDITS.keys()
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
     (re.compile(r'\(trsl\.language === "es" \? "[^"]*" : ("[^"]*")\)'), r"\1"),
@@ -189,13 +190,19 @@ def _without_talk_key(relative: str, data: bytes) -> bytes:
     return data
 
 
-# 3.2.0 display load: the vendor TabView sets `visible` right after
-# aboutToShow(), and the visible handler reads everything the home page shows.
-# 2.10.0 also read in aboutToShow(); those answers were dropped.
+# 3.2.0 display load. The texts of tests/c300x_display_load_edits.py are put
+# back first: they lead to the files 3.1.0 installed, which the older edits
+# above then reduce to 2.10.0. One more edit has no text of its own left: the
+# vendor TabView sets `visible` right after aboutToShow(), and the visible
+# handler starts everything the home page shows; 2.10.0 also read in
+# aboutToShow() and dropped those answers.
 HOME_SHOW_READS_2_10_0 = "        refreshDisplayBridgeButtons()\n        refreshMessageNotifications()\n"
 
 
 def _without_display_load(relative: str, data: bytes) -> bytes:
+    for current, previous in DISPLAY_LOAD_EDITS.get(relative, ()):
+        assert data.count(current.encode()) == 1, (relative, current)
+        data = data.replace(current.encode(), previous.encode(), 1)
     if relative != "HomePage.qml":
         return data
     text = data.decode("utf-8")
@@ -248,11 +255,12 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        historical = _without_display_load(name, _without_talk_key(
-            name, _without_reviewed_french_label(name, without_spanish(data))))
+        historical = _without_talk_key(
+            name, _without_reviewed_french_label(name, without_spanish(_without_display_load(name, data))))
         assert hashlib.sha256(historical).hexdigest() == expected, name
-    for name in ALARM_REVISION_ADDITIONS:
-        historical = _without_talk_key(name, _without_alarm_revision_addition(name, (gui / name).read_bytes()))
+    for name in ALARM_REVISION_ADDITIONS.keys() | DISPLAY_LOAD_EDITS.keys() - PATCH_TEXT_CHANGED:
+        historical = _without_talk_key(name, _without_alarm_revision_addition(
+            name, _without_display_load(name, (gui / name).read_bytes())))
         assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
 
 
@@ -325,8 +333,11 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
 
     def historical_bytes(path: Path) -> bytes:
         name = path.relative_to(gui).as_posix()
-        data = _without_reviewed_french_label(name, _without_spanish(path))
-        return _without_display_load(name, _without_talk_key(name, _without_alarm_revision_addition(name, data)))
+        data = _without_display_load(name, path.read_bytes())
+        if path.suffix in {".qml", ".js"}:
+            data = without_spanish(data)
+        data = _without_reviewed_french_label(name, data)
+        return _without_talk_key(name, _without_alarm_revision_addition(name, data))
 
     applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")

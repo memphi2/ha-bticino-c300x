@@ -247,8 +247,8 @@ full_patch_present() {
         && [ -f "$GUI_DIR/C300XSettings.qml" ] && [ -f "$GUI_DIR/js/c300x_maintenance.js" ] \
         && ! general_settings_partial_present \
         && home_page_feature_patch_present \
-        && file_contains "$GUI_DIR/HomePage.qml" 'MemoSync.syncHomeNotifications(page)' \
-        && file_contains "$GUI_DIR/HomePage.qml" 'property alias memoEventRetryTimer: memoRetryTimer' \
+        && file_contains "$GUI_DIR/HomePage.qml" 'MemoSync.syncHomeNotifications(page, function(ok) {' \
+        && file_contains "$GUI_DIR/HomePage.qml" 'property alias eventRetryTimer: memoRetryTimer' \
         && file_contains "$GUI_DIR/HomePage.qml" 'objectName: "alarmButton"' \
         && file_contains "$GUI_DIR/HomePage.qml" 'objectName: "haButton"' \
         && file_contains "$GUI_DIR/HomePage.qml" 'images/call/icon_call-home.svg' \
@@ -1603,13 +1603,13 @@ patch_home_page() {
             print "    property int externalUnreadMessages: -1"
             print "    property int externalUnreadMemos: -1"
             print "    property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl"
-            print "    property alias memoEventRetryTimer: memoRetryTimer"
+            print "    property alias eventRetryTimer: memoRetryTimer"
             print ""
             print "    Timer {"
             print "        id: memoRetryTimer"
             print "        repeat: false"
             print "        running: false"
-            print "        onTriggered: MemoSync.retryEventWatch()"
+            print "        onTriggered: HAConfig.retryEventWatch()"
             print "    }"
             print ""
             print "    function unreadMessagesCount() {"
@@ -1621,29 +1621,38 @@ patch_home_page() {
             print "    }"
             print ""
             print "    function refreshMessageNotifications() {"
-            print "        MemoSync.syncHomeNotifications(page)"
+            print "        MemoSync.syncHomeNotifications(page, function(ok) {"
+            print "            if (!ok) HAConfig.failEventWatch(page)"
+            print "        })"
             print "    }"
             print ""
             print "    function handleMessageNotificationEvent(event) {"
-            print "        var registrationPossible = event && (event.missedRevisions || event.topic === \"display_bridge.state\")"
-            print "        if (registrationPossible || (event && (event.topic === \"notifications\" || event.topic === \"assist\"))) {"
+            print "        if (!event) return"
+            print "        if (event.topic === \"connection.error\") {"
+            print "            MemoSync.cancelHomeNotifications()"
+            print "            page.externalUnreadMessages = -1"
+            print "            page.externalUnreadMemos = -1"
+            print "            return"
+            print "        }"
+            print "        var started = event.topic === \"watch.sync\""
+            print "        var registrationPossible = event.missedRevisions || event.topic === \"display_bridge.state\""
+            print "        if (registrationPossible || (started && event.recovered) || event.topic === \"notifications\" || event.topic === \"assist\") {"
             print "            if (registrationPossible) page.buttonRetries = 0"
             print "            HAConfig.invalidateSharedRead(\"/ui/state\")"
             print "            refreshDisplayBridgeButtons()"
             print "        }"
-            print "        if (event && (event.topic === \"memos\" || event.topic === \"answering_machine.messages\")) {"
+            print "        if (started || event.missedRevisions || event.topic === \"memos\" || event.topic === \"answering_machine.messages\") {"
             print "            refreshMessageNotifications()"
             print "        }"
             print "    }"
             print ""
             print "    function startMessageNotificationWatch() {"
-            print "        stopMessageNotificationWatch()"
-            print "        refreshMessageNotifications()"
-            print "        MemoSync.startEventWatch(handleMessageNotificationEvent)"
+            print "        HAConfig.startEventWatch(handleMessageNotificationEvent, page)"
             print "    }"
             print ""
             print "    function stopMessageNotificationWatch() {"
-            print "        MemoSync.stopEventWatch()"
+            print "        HAConfig.stopEventWatch(page)"
+            print "        MemoSync.cancelHomeNotifications()"
             print "    }"
         }
         function print_display_bridge_button_helpers() {
@@ -1826,8 +1835,8 @@ patch_home_page() {
         $0 == "    property bool smallDateTimePresent: homeLinksModel.count > 0 || buttonHolder.buttonCount() > 2" {
             print "    onVisibleChanged: {"
             print "        if (visible) {"
-            print "            page.refreshDisplayBridgeButtons()"
             print "            page.startMessageNotificationWatch()"
+            print "            page.refreshDisplayBridgeButtons()"
             print "        } else {"
             print "            ++page.buttonReadGeneration"
             print "            page.buttonRetries = 0"
@@ -1932,9 +1941,9 @@ patch_home_page() {
             'import "js/c300x_memos.js" as MemoSync' \
             'import "js/c300x_ha.js" as HAConfig' \
             'function refreshMessageNotifications()' \
-            'property alias memoEventRetryTimer: memoRetryTimer' \
+            'property alias eventRetryTimer: memoRetryTimer' \
             'property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl' \
-            'onTriggered: MemoSync.retryEventWatch()' \
+            'onTriggered: HAConfig.retryEventWatch()' \
             'HAConfig.homeButtons' \
             'id: c300xBridgeHint' \
             '+ (page.alarmButtonVisible ? 1 : 0) + (page.haButtonVisible ? 1 : 0) + 2' \
@@ -1950,9 +1959,9 @@ patch_home_page() {
             'import "js/c300x_memos.js" as MemoSync' \
             'import "js/c300x_ha.js" as HAConfig' \
             'function refreshMessageNotifications()' \
-            'property alias memoEventRetryTimer: memoRetryTimer' \
+            'property alias eventRetryTimer: memoRetryTimer' \
             'property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl' \
-            'onTriggered: MemoSync.retryEventWatch()' \
+            'onTriggered: HAConfig.retryEventWatch()' \
             'HAConfig.homeButtons' \
             'id: c300xBridgeHint' \
             'id: displayBridgeButtonRow' \

@@ -23,10 +23,6 @@ Item {
         if (MemoSync.unreadCountFromData(JSON.parse('{"ok":true,"available":false,"unread":0}')) !== -1
             || MemoSync.unreadCountFromData(JSON.parse('{"ok":true,"available":true,"unread":5}')) !== 5)
             throw new Error("badge count")
-        MemoSync.prepareEventRetry(home)
-        MemoSync.eventWatchFailed()
-        if (home.externalUnreadMessages !== -1 || home.externalUnreadMemos !== -1)
-            throw new Error("badge kept the last agent count")
         console.log("QT4_MEMO_SYNC_PASS")
     }
 }

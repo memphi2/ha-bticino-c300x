@@ -88,16 +88,17 @@ def test_device_home_page_buttons_do_not_poll() -> None:
     assert 'source: control.pressed ? \\"images/" icon "_p.svg\\" : \\"images/" icon ".svg\\""' in text
     assert "HAConfig.homeButtons" in text
     assert "function startMessageNotificationWatch()" in text
-    assert "MemoSync.startEventWatch(handleMessageNotificationEvent)" in text
+    assert "HAConfig.startEventWatch(handleMessageNotificationEvent, page)" in text
     assert "function homeButtons(callback, owner, wanted)" in helper
     # The page owns a one-shot notification reconnect timer for Qt 4 safety;
     # it must never become a periodic status poll.
     assert "id: memoRetryTimer" in text
     assert "repeat: false" in text
-    assert "onTriggered: MemoSync.retryEventWatch()" in text
+    assert "onTriggered: HAConfig.retryEventWatch()" in text
     assert "repeat: true" not in text
     assert "setInterval" not in text
-    assert "Timer" not in helper
+    # The helper has no timer of its own: it only restarts the page's one-shot.
+    assert helper.replace("eventRetryTimer", "").count("Timer") == 0
     assert "setInterval" not in helper
     assert "setInterval" not in helper
 

@@ -520,13 +520,10 @@ def test_a_fixed_views_audio_reaches_joined_clients_only_while_admitted() -> Non
     """A fixed view's audio goes to its joined clients through the shared
     output. Like its video and its own client's audio, that output carries it
     only while the view is admitted (current owner and generation, no stop,
-    ring or home call)."""
+    ring or home call). scoped_audio_payload's answer is tested by running it
+    in tests/test_native_scoped_audio_gate.py; here its caller obeys it."""
 
     src = ROOT / "native_agent" / "src"
-    delivery = (src / "media_scoped_delivery.c").read_text(encoding="utf-8")
-    payload = delivery[delivery.index("bool scoped_audio_payload(") : delivery.index("void scoped_video_packet(")]
-    assert payload.index("bool live = admitted(b, owner, generation);") < payload.index("c300x_audio_out_send(")
-    assert "return live && c300x_audio_out_send(" in payload
     media_bridge = (src / "media_bridge.c").read_text(encoding="utf-8")
     forward = media_bridge[
         media_bridge.index("static bool forward_rtsp_audio_pcmu_payload(") :

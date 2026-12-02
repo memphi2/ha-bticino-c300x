@@ -33,7 +33,11 @@ async def async_ring_snapshot(
     read = manager.entry.runtime_data.api.async_ring_high_snapshot
     try:
         async with asyncio.timeout(CAPTURE_TIMEOUT) as readiness:
-            for attempt in range(MAX_ATTEMPTS):
+            # The agent has the High frame about 2 s after the ring: while this
+            # ring is current it is awaited for the whole readiness budget.
+            # Only frames that do not decode count against MAX_ATTEMPTS.
+            undecodable = 0
+            while True:
                 if not current():
                     return None
                 try:
@@ -50,11 +54,10 @@ async def async_ring_snapshot(
                     if (err.http_status, err.agent_state) != (409, "ring_high_snapshot_unavailable"):
                         raise
                 except ValueError:
-                    pass
-                if attempt < MAX_ATTEMPTS - 1:
-                    await asyncio.sleep(RETRY_DELAY)
-            else:
-                return None
+                    undecodable += 1
+                    if undecodable == MAX_ATTEMPTS:
+                        return None
+                await asyncio.sleep(RETRY_DELAY)
         await settle(options.delay_seconds)
         if not current():
             return None

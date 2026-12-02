@@ -59,6 +59,8 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
     answers = {
         "/homeassistant": (200, {"revision": "r1", "navigation": "pager",
                                  "data": {"pages": [{"title": "Start", "items": [tile, other]}]}}),
+        # The page's event watch starts with the agent's revision, then reads the dashboard.
+        "/ui/events/status": (200, {"ok": True, "revision": 0}),
         "/ui/livecam/start": start or (200, status("starting")),
         "/ui/livecam/keepalive": (200, keepalive or status("starting")),
         "/ui/livecam/stop": (200, status("idle", "stopped")),

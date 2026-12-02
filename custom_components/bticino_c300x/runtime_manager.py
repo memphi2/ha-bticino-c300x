@@ -23,6 +23,7 @@ from .api import (
     display_bridge_callback_fingerprint,
 )
 from .api_errors import C300XDisplayBridgeNotRegisteredError
+from .assist_support import ASSIST_PLATFORM, assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display_if_open
 from .capabilities import (
     capability_is_supported,
@@ -813,6 +814,8 @@ def _entry_platforms(
     # The speaker needs sound tools on the device that an older agent does not use.
     if capability_is_supported(capabilities or {}, "announcements"):
         platforms = (*platforms, SPEAKER_PLATFORM)
+    if assist_satellite_supported(capabilities):
+        platforms = (*platforms, ASSIST_PLATFORM)
     return platforms
 
 

@@ -1501,6 +1501,9 @@
       },
       "activation_stair_light": {
         "name": "Treppenlicht {address}"
+      },
+      "assist_listen": {
+        "name": "Mit Assist sprechen"
       }
     },
     "camera": {
@@ -1596,6 +1599,20 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Blockiert"
+        }
+      },
+      "pipeline": {
+        "name": "Assistent",
+        "state": {
+          "preferred": "Bevorzugt"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Erkennung des Sprechendes",
+        "state": {
+          "default": "Standard",
+          "aggressive": "Aggressiv",
+          "relaxed": "Entspannt"
         }
       }
     },
@@ -1776,6 +1793,28 @@
       "save_images": {
         "name": "Bilder speichern"
       }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist-Satellit",
+        "state_attributes": {
+          "last_result": {
+            "name": "Letzte Aufnahme",
+            "state": {
+              "completed": "Volle Zeit zugehört",
+              "closed": "Von Home Assistant beendet",
+              "stopped": "Gestoppt",
+              "yielded": "Von der Station unterbrochen",
+              "device_busy": "Ton der Station in Benutzung",
+              "sound_path_failed": "Mikrofon konnte nicht eingeschaltet werden",
+              "capture_failed": "Aufnahme fehlgeschlagen",
+              "timeout": "Nicht rechtzeitig beendet",
+              "failed": "Unerwartet beendet",
+              "unknown": "Unbekannt"
+            }
+          }
+        }
+      }
     }
   },
   "exceptions": {
@@ -1919,6 +1958,39 @@
     },
     "wifi_power_save_pending": {
       "message": "Der {model} hat die Einstellung für WLAN-Energiesparen gespeichert, konnte sie aber noch nicht anwenden, weil sein WLAN-Prozess nicht gestartet ist. Er wendet sie an, sobald der Prozess läuft."
+    },
+    "assist_busy": {
+      "message": "Die Station hört noch zu oder antwortet gerade. Versuche es erneut, wenn sie fertig ist."
+    },
+    "assist_mic_busy": {
+      "message": "Das Mikrofon der Station ist noch in Benutzung oder wird gerade abgeschaltet. Versuche es in ein paar Sekunden erneut."
+    },
+    "assist_mic_failed": {
+      "message": "Die Station konnte ihr Mikrofon nicht einschalten."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "Der Assist-Satellit der Station ist deaktiviert oder nicht geladen."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "Die Station hat keine Aktivierungswörter: Sie hört nach einem Druck auf „Mit Assist sprechen“ oder auf Anforderung von Home Assistant zu."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "Die Station spielt gerade einen Ton ab. Versuche es erneut, wenn er vorbei ist."
+    },
+    "assist_mic_ring_busy": {
+      "message": "Die Station hat vor weniger als einer Minute geklingelt. Versuche es gleich noch einmal."
+    },
+    "assist_mic_media_busy": {
+      "message": "Auf der Station läuft eine Kameraansicht oder ein Anruf. Versuche es erneut, wenn sie beendet sind."
+    },
+    "assist_mic_device_busy": {
+      "message": "Die Station nutzt Mikrofon oder Lautsprecher gerade selbst. Versuche es erneut, wenn sie fertig ist."
+    },
+    "assist_mic_yielded": {
+      "message": "Die Station hat ihr Mikrofon zurückgenommen, bevor sie zuhören konnte. Versuche es erneut."
+    },
+    "assist_mic_unsupported": {
+      "message": "Der Agent dieser Station kann das Mikrofon nicht aufnehmen."
     }
   },
   "issues": {

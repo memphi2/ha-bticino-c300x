@@ -15,6 +15,7 @@
   ],
   "config_flow": true,
   "dependencies": [
+    "assist_pipeline",
     "frontend",
     "go2rtc",
     "lovelace",

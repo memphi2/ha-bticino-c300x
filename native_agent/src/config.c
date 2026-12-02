@@ -1110,6 +1110,7 @@ int c300x_load_config(
     if (nested_member(document, document_end, "callbacks", "httpsEnabled", &value)) {
         if (!bool_value(value, document_end, &config->https_callbacks_enabled)) {
             set_error(error, error_len, "callbacks.httpsEnabled must be a boolean");
+            free(document);
             return 0;
         }
     }

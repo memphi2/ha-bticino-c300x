@@ -24,7 +24,11 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .agent_contracts import OutdoorUnit
-from .agent_diagnostics import async_refresh_agent_diagnostics
+from .agent_diagnostics import (
+    AGENT_VIDEO_DIAGNOSTIC_KEYS,
+    async_refresh_agent_diagnostics,
+    diagnostics_with_live_media,
+)
 from .api import C300XAgentApiError
 from .capabilities import (
     answering_machine_messages_supported,
@@ -92,24 +96,6 @@ _AGENT_RUNTIME_DIAGNOSTIC_KEYS = (
     "ui_event_waiters",
     "ui_event_waiter_capacity",
     "ui_event_waiter_overflows",
-)
-_AGENT_VIDEO_DIAGNOSTIC_KEYS = (
-    "video_running",
-    "video_rtsp_server_running",
-    "video_media_starting",
-    "video_call_active",
-    "video_clients",
-    "video_bridge_running",
-    "video_bridge_media_active",
-    "video_bridge_stop_in_progress",
-    "video_bridge_open_fds",
-    "video_bridge_active_threads",
-    "ring_receiver_running",
-    "ring_registered",
-    "ring_call_active",
-    "ring_media_active",
-    "home_call_running",
-    "home_call_active",
 )
 _AGENT_FLEXISIP_DIAGNOSTIC_KEYS = (
     "flexisip_backup_available",
@@ -438,30 +424,7 @@ class C300XAgentDiagnosticsSensor(C300XConnectionDiagnosticSensor):
         )
 
     def _diagnostics_with_live_media(self) -> Mapping[str, Any]:
-        """Return the diagnostics snapshot with newer live media facts on top.
-
-        The snapshot is only refetched on setup, subscription renewal and agent
-        writes, so on its own it reports the media state of some unrelated
-        earlier moment -- a finished call stays "active", a running one stays
-        "idle". The camera's live view fixes that, but it must not win
-        unconditionally: the camera does not poll and ignores agent restarts, so
-        its view can itself go stale, and an authoritative refresh has to be
-        able to correct the media half. Newest source wins.
-        """
-
-        runtime_data = self._entry.runtime_data
-        diagnostics = runtime_data.diagnostics.agent_diagnostics
-        media_facts = getattr(runtime_data.diagnostics, "agent_media_facts", None)
-        if not diagnostics or not media_facts:
-            # Without a snapshot the entity still reports "diagnostics not
-            # loaded"; media facts refine a snapshot, they do not replace one.
-            return diagnostics
-        if _snapshot_answers_media(diagnostics) and _is_outdated(
-            getattr(runtime_data.diagnostics, "agent_media_facts_updated_at", None),
-            runtime_data.diagnostics.agent_diagnostics_updated_at,
-        ):
-            return diagnostics
-        return {**dict(diagnostics), **dict(media_facts)}
+        return diagnostics_with_live_media(self._entry)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -504,7 +467,7 @@ class C300XAgentDiagnosticsSensor(C300XConnectionDiagnosticSensor):
             ),
             **_agent_diagnostic_attributes(
                 diagnostics,
-                _AGENT_VIDEO_DIAGNOSTIC_KEYS,
+                AGENT_VIDEO_DIAGNOSTIC_KEYS,
             ),
             **_agent_diagnostic_attributes(
                 diagnostics,
@@ -607,27 +570,6 @@ class C300XMediaReadinessSensor(C300XConnectionDiagnosticSensor):
             return
         self._last_state_snapshot = snapshot
         self.async_write_ha_state()
-
-
-def _snapshot_answers_media(diagnostics: Mapping[str, Any]) -> bool:
-    """Return true when a diagnostics snapshot actually reports a media state.
-
-    The agent pushes agent.diagnostics_changed from writes only, with write
-    counters and nothing else, and that payload replaces the whole stored
-    snapshot -- every media field normalizes to None while the timestamp is
-    refreshed. Such a snapshot is newer without knowing anything about media,
-    so letting it win the tiebreak would report an active call as idle.
-    """
-
-    return any(diagnostics.get(key) is not None for key in _AGENT_VIDEO_DIAGNOSTIC_KEYS)
-
-
-def _is_outdated(value: datetime | None, other: datetime | None) -> bool:
-    """Return true when a timestamped source is older than the one to compare."""
-
-    if value is None:
-        return other is not None
-    return other is not None and other > value
 
 
 def _agent_diagnostics_status(

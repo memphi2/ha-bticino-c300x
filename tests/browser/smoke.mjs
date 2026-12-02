@@ -23,6 +23,7 @@ import { checkModuleLoad } from "./module_load.mjs";
 import { checkHassUpdates } from "./hass_updates.mjs";
 import { checkSharedSubscription } from "./shared_subscription.mjs";
 import { checkStillUntilLive } from "./still_until_live.mjs";
+import { checkMicrophoneParallel } from "./microphone_parallel.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, "../../custom_components/bticino_c300x/frontend");
@@ -98,6 +99,7 @@ try {
   await checkFixedWebRTC(page);
   await checkC100xControls(page, artifacts);
   await checkPendingMicrophone(page);
+  const microphoneStart = await checkMicrophoneParallel(page);
   await checkRingEndStart(page);
   await checkAnsweredRing(page);
   await checkEditorFocus(page);
@@ -351,6 +353,7 @@ try {
   console.log(`Steady stream start (snapshot -> starting -> playing, microphone notice): ${steadyStarts.join(", ")}`);
   console.log(`Picture frame at 468 px, first stream in the browser and the next:\n  ${pictureShapes.join("\n  ")}`);
   console.log(`Still until live: the still stayed for ${stillFrames.stationFrames} (station) and ${stillFrames.unitFrames} (outdoor unit) frames of the start wait, no blank frame`);
+  console.log(`Microphone and client configuration in parallel: offer ${microphoneStart.offerMs} ms after the click with a ${microphoneStart.microphoneMs} ms microphone and a ${microphoneStart.configMs} ms configuration reply; ${microphoneStart.cases.length} cases: ${microphoneStart.cases.join(", ")}`);
   console.log(`Module load: ${moduleLoad.requests} requests for ${moduleLoad.files} modules, each fetched and evaluated once`);
   console.log("Browser smoke passed: matching 5:3 snapshot/live at 4 widths inline/expanded with rendered edge pixels, 20 wrapped-text layouts, 8 button layouts, actions, RTC cycles, microphone, reconfigure and detach cleanup");
 } finally {

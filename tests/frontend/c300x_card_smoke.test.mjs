@@ -727,7 +727,7 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const {h, attrs, calls} = pinFixture();
+  const {h, attrs, calls, offers} = pinFixture();
   const microphones = fakeMicrophones();
   const pending = [];
   h.callWS = () => new Promise(resolve => pending.push(resolve));
@@ -741,13 +741,17 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     const answer = {};
     microphones.prompts[1]();
     await tick();
-    pending[0](answer);
+    // Each start asks for the client configuration beside its microphone
+    // prompt; the canceled one's request stays unanswered.
+    assert.equal(pending.length, 2);
+    pending[1](answer);
     await next;
     const player = card._mediaEl.lastChild;
     microphones.prompts[0]();
     await old;
     assert.equal(card._mediaEl.lastChild, player);
-    assert.equal(pending.length, 1, "the canceled start never offers");
+    assert.equal(pending.length, 2);
+    assert.equal(offers.length, 1, "the canceled start never offers");
     assert.equal(microphones.streams[1].getTracks()[0].stopped, true, "its late microphone is released");
     assert.equal(card._micStream, microphones.streams[0]);
     Object.assign(attrs, {media_state: "on_demand_starting", media_primary_action: "wait", video_owner: "agent"});

@@ -7,15 +7,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-size_t c300x_json_escape_string(const char *value, char *out, size_t out_len)
+static size_t escape_string(const char *value, char *out, size_t out_len, int *complete)
 {
     const char *source = value != NULL ? value : "";
     size_t used = 0;
+    size_t index = 0;
 
+    *complete = 0;
     if (out == NULL || out_len == 0) {
         return 0;
     }
-    for (size_t index = 0; source[index] != '\0' && used + 1 < out_len; index++) {
+    for (; source[index] != '\0' && used + 1 < out_len; index++) {
         unsigned char ch = (unsigned char)source[index];
         if (ch == '\\' || ch == '"') {
             if (used + 2 >= out_len) {
@@ -35,7 +37,23 @@ size_t c300x_json_escape_string(const char *value, char *out, size_t out_len)
         out[used++] = (char)ch;
     }
     out[used] = '\0';
+    *complete = source[index] == '\0';
     return used;
+}
+
+size_t c300x_json_escape_string(const char *value, char *out, size_t out_len)
+{
+    int complete;
+
+    return escape_string(value, out, out_len, &complete);
+}
+
+int c300x_json_escape_string_checked(const char *value, char *out, size_t out_len)
+{
+    int complete;
+
+    (void)escape_string(value, out, out_len, &complete);
+    return complete;
 }
 
 const char *c300x_json_string(const char *value, char *out, size_t out_len)

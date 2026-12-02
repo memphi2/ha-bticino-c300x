@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True])
@@ -14,8 +15,7 @@ def test_coalesced_mqtt_commands(tmp_path, sanitize):
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
          "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", *flags,
-         str(native / "test/mqtt_commands_test.c"), str(native / "src/string_util.c"),
-         str(native / "src/mqtt_packet.c"),
+         str(native / "test/mqtt_commands_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
          "-o", str(executable)], check=True, capture_output=True, text=True,
     )
     subprocess.run([str(executable)], check=True, timeout=5)

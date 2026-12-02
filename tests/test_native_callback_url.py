@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 
 def test_native_callback_url_parser(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1] / "native_agent"
@@ -17,7 +19,7 @@ def test_native_callback_url_parser(tmp_path: Path) -> None:
             "-Werror",
             "-pedantic",
             str(root / "test/callback_url_test.c"),
-            str(root / "src/http_util.c"),
+            str(agent_archive()), "-pthread", "-ldl",
             "-o",
             str(binary),
         ],

@@ -28,6 +28,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 import test_qml_patch_script as patch
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
@@ -499,9 +500,7 @@ def c300x_capability_documents(folder: Path, display_kind: str) -> list[dict]:
             ["gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
              "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
              str(NATIVE / "test/capabilities_c300x_test.c"),
-             *[str(NATIVE / "src" / name) for name in (
-                 "capabilities.c", "answering_capabilities.c", "json_util.c", "json_parse.c")],
-             "-o", str(binary)],
+             str(agent_archive()), "-pthread", "-ldl", "-o", str(binary)],
             check=True, capture_output=True, text=True,
         )
     result = subprocess.run([str(binary), display_kind], check=True, capture_output=True, text=True)

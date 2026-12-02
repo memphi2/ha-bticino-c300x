@@ -5,10 +5,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = ("http_maintenance.c", "qml_recovery.c", "http_auth.c", "command_job.c", "string_util.c",
-           "json_util.c", "json_parse.c")
 ROLLBACK = "trap 'echo t >> terms; sleep 1; : > rolled; exit 130' TERM\n"
 # The output pipe stays open after the deadline, so a trap that prints lives.
 ROLLBACK_PRINTS = ("trap 'echo t >> terms; printf \"rolling back\\n\"; sleep 1; "
@@ -27,7 +26,7 @@ def timeout_binary(request, tmp_path_factory):
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
          str(NATIVE / "test/maintenance_timeout_test.c"),
-         *(str(NATIVE / "src" / name) for name in SOURCES),
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl",
          "-o", str(binary)], capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

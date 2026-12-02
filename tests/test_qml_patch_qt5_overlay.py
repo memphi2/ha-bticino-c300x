@@ -15,11 +15,10 @@ import pytest
 
 from tests.test_display_qt5 import (
     FLAGS,
-    NATIVE,
-    SOURCES,
     _program,
     _qt_find,
     overlay_blob,
+    sources,
 )
 from tests.test_qml_patch_qt5 import VENDOR_FILES, _qt5_form
 from tests.test_qml_patch_script import SCRIPT, SOURCE_DIR, _write_original_gui
@@ -61,7 +60,7 @@ def programs(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     subprocess.run(
         ["gcc", *FLAGS, f"-DC300X_DISPLAY_QT5_TEST_LAYOUT={','.join(layouts)}",
          f'-DC300X_DISPLAY_QT5_TEST_WRAPPER={{"{hashlib.sha256(WRAPPER.encode()).hexdigest()}", {len(WRAPPER.encode())}}}',
-         *(str(NATIVE / s) for s in SOURCES), str(overlay_blob(out)), "-o", str(cli), "-ldl"],
+         *sources(), str(overlay_blob(out)), "-o", str(cli), "-ldl"],
         check=True, capture_output=True, text=True,
     )
     agent = out / "c300x-agent-native"

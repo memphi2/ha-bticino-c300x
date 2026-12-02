@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 from test_native_ui_preferences import AUTH_HEADERS, file_state, request
 from test_native_ui_preferences import lab as lab
 from test_native_ui_preferences import (
@@ -265,8 +266,7 @@ def test_receipt_expiry_capacity_and_fd_ownership(tmp_path, sanitized):
     result = subprocess.run([
         "cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
         "-D_POSIX_C_SOURCE=200809L", *flags, str(ROOT / "native_agent/test/display_alerts_test.c"),
-        *(str(ROOT / f"native_agent/src/{name}.c") for name in
-          ("display_alerts", "json_util", "json_parse", "sha256")), "-o", str(binary),
+        str(agent_archive(sanitize=sanitized)), "-pthread", "-ldl", "-o", str(binary),
     ], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)

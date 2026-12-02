@@ -4,15 +4,13 @@
 #define _LARGEFILE64_SOURCE 1
 #endif
 #include "memo_led_claim.h"
+#include "file_stat.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/magic.h>
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #define CLAIM "c300x-agent.memo-led.claim"
@@ -20,13 +18,8 @@
 
 static int trusted_dir(int fd, int marker)
 {
-#ifdef __arm__
-    struct stat64 st;
-    if (syscall(SYS_fstat64, fd, &st) < 0) return 0;
-#else
-    struct stat st;
-    if (fstat(fd, &st) < 0) return 0;
-#endif
+    c300x_file_stat st;
+    if (c300x_fd_stat(fd, &st) < 0) return 0;
     if (marker && st.st_uid == geteuid()) {
         if ((st.st_mode & 07777) == 0700) return MEMO_ACTIVE;
         if ((st.st_mode & 07777) == 0500) return MEMO_RELEASING;

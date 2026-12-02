@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 OFFICIAL = "<sip:alluser@plant.example> <sip:app@plant.example>, <sip:companion@plant.example>\n"
@@ -18,9 +19,7 @@ def active_route_binary(request, tmp_path_factory):
         "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
         "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
         str(NATIVE / "test/device_user_active_route_test.c"),
-        *(str(NATIVE / "src" / name) for name in (
-            "http_device_user.c", "device_user_label.c", "http_maintenance.c", "http_auth.c", "command_job.c",
-            "string_util.c", "json_util.c", "json_parse.c", "time_util.c")),
+        str(agent_archive(sanitize=request.param)), "-pthread", "-ldl",
         "-o", str(binary),
     ], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr

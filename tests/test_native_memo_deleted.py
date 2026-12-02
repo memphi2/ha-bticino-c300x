@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -14,8 +15,8 @@ def test_deleted_memo_ids(tmp_path, sanitize):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-g", "-Wall", "-Wextra", "-Werror", *flags,
-         str(NATIVE / "test/memo_deleted_test.c"), str(NATIVE / "src/memo_deleted.c"),
-         str(NATIVE / "src/string_util.c"), "-pthread", "-o", str(binary)],
+         str(NATIVE / "test/memo_deleted_test.c"), str(agent_archive(sanitize=sanitize)), "-ldl",
+         "-pthread", "-o", str(binary)],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

@@ -8,4 +8,8 @@
  * init (nothing left to reap), and answers whether that was started. */
 int c300x_run_detached_command(const char *program, const char *argument, int delay_ms);
 
+/* Runs a fixed command line through the shell and waits for it; nonzero
+ * when it exited with status 0. Never for text a caller supplied. */
+int c300x_run_shell_command(const char *command);
+
 #endif

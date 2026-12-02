@@ -77,6 +77,8 @@
 #include "memo_deleted.h"
 #include "memo_vendor.h"
 #include "firewall_file.h"
+#include "firewall_routes.h"
+#include "media_base64.h"
 #include "detached_command.h"
 #include "http_origin.h"
 #include "media_view_source.h"
@@ -116,11 +118,6 @@
 #define C300X_MAX_PATH_JSON_LEN ((C300X_MAX_PATH_LEN * 6) + 1)
 #define C300X_TOKEN_FINGERPRINT_LEN 32
 #define C300X_UI_LISTEN_HOST "127.0.0.1"
-#define C300X_FIREWALL_BEGIN "# c300x-native-agent firewall begin"
-#define C300X_FIREWALL_END "# c300x-native-agent firewall end"
-#define C300X_IPV6_FIREWALL_BEGIN "# c300x-native-agent ipv6 firewall begin"
-#define C300X_IPV6_FIREWALL_END "# c300x-native-agent ipv6 firewall end"
-#define C300X_FIREWALL_BUFFER_SIZE 49152
 #define C300X_NETWORK_ONLINE_RECHECK_SECONDS 5
 #define C300X_NETWORK_OFFLINE_RECHECK_SECONDS 30
 #define C300X_LEGACY_MQTT_DIR C300X_FOREIGN_ROOT "/etc/tcpdump2mqtt"
@@ -275,12 +272,6 @@ struct agent_runtime {
     struct c300x_mqtt mqtt;
     struct c300x_activation_discovery activation_discovery;
 };
-struct firewall_workspace {
-    char current[C300X_FIREWALL_BUFFER_SIZE];
-    char base[C300X_FIREWALL_BUFFER_SIZE];
-    char original_backup[C300X_FIREWALL_BUFFER_SIZE];
-    char desired[C300X_FIREWALL_BUFFER_SIZE];
-};
 static void send_json(int client_fd, int status, const char *reason, const char *body);
 static void send_openwebnet_refusal(int client_fd, const char *error)
 {
@@ -310,13 +301,6 @@ static void send_response_too_large(int client_fd) { send_json(client_fd, 500, "
 static void send_maintenance_unauthorized(int client_fd) { send_json(client_fd, 403, "Forbidden", "{\"ok\":false,\"error\":\"maintenance_unauthorized\"}\n"); }
 static void send_loopback_required(int client_fd) { send_json(client_fd, 403, "Forbidden", "{\"ok\":false,\"error\":\"loopback_required\"}\n"); }
 static void send_homeassistant_unavailable(int client_fd) { send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"homeassistant_unavailable\"}\n"); }
-static int validate_alarm_command(const char *value);
-static int validate_alarm_code(const char *value);
-static int validate_event_name(const char *value);
-static int auth_config_requires_restart(
-    const struct c300x_config *current,
-    const struct c300x_config *updated
-);
 static void handle_ui_homeassistant(
     int client_fd,
     const struct c300x_config *config,
@@ -335,56 +319,10 @@ static void handle_ui_alarm_command(
     struct agent_runtime *runtime,
     const struct request *request
 );
-static void forward_to_homeassistant(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const char *body
-);
 static void mark_home_assistant_callback_seen(struct agent_runtime *runtime, time_t now);
-static void handle_display_bridge_post(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_display_bridge_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
-static void handle_display_bridge_event_post(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_diagnostics_get(int client_fd, const struct agent_runtime *runtime);
 static int flexisip_restart_marker_present(void);
 static int flexisip_backup_marker_present(void);
 static const char *flexisip_reference_state(void);
-static void handle_auth_config_get(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_auth_config_post(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_mqtt_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
-static void handle_mqtt_post(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
 static int dispatch_event(
     const struct c300x_config *config,
     struct agent_runtime *runtime,
@@ -403,110 +341,14 @@ static int has_matching_subscription(
     const struct agent_runtime *runtime,
     const char *event_type
 );
-static int system_metrics_watch_active(
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime
-);
 static int system_metrics_monitor_active(const struct c300x_config *config);
 static int event_requests_metrics_refresh(const char *event_type);
 static int runtime_network_online(struct agent_runtime *runtime, time_t now);
-static int local_network_online(void);
-static int min_timeout_ms(int current, int candidate);
 static void system_metrics_dispatch_now(
     const struct c300x_config *config,
     struct agent_runtime *runtime,
     time_t now
 );
-static void handle_answering_messages_get(int client_fd, const struct c300x_config *config, struct agent_runtime *runtime);
-static void handle_answering_message_video_get(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const char *message_id
-);
-static void handle_answering_message_delete(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_memos_get(int client_fd, const struct agent_runtime *runtime);
-static void handle_memos_delete(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_text_memo_create(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_memo_audio_get(
-    int client_fd,
-    struct agent_runtime *runtime,
-    const char *memo_entry_name
-);
-static int find_memo_audio(
-    const struct voicemail_runtime *memos,
-    const char *entry_name,
-    char *path,
-    size_t path_len,
-    const char **content_type,
-    long long *size
-);
-static void handle_firewall_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_firewall_action(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request,
-    const char *action,
-    const char *confirmation
-);
-static int apply_gui_ringer_command(
-    int client_fd, const struct c300x_ringer_command *command, void *ctx
-);
-static void handle_restart_agent(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-);
-static void handle_agent_update_prepare(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_file(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_agent_update_apply(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static void handle_config_normalize(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-);
-static int client_is_loopback(int client_fd);
 static int validate_alarm_command(const char *value)
 {
     return strcmp(value, "arm_away") == 0
@@ -815,18 +657,6 @@ static int address_is_valid(const char *value)
     return 1;
 }
 
-static void sleep_ms(int delay_ms)
-{
-    struct timespec requested;
-    struct timespec remaining;
-
-    requested.tv_sec = delay_ms / 1000;
-    requested.tv_nsec = (long)(delay_ms % 1000) * 1000000L;
-    while (nanosleep(&requested, &remaining) != 0 && errno == EINTR) {
-        requested = remaining;
-    }
-}
-
 static int client_is_loopback(int client_fd)
 {
     struct sockaddr_storage address;
@@ -883,7 +713,7 @@ static int wait_for_path_absent(const char *path, int timeout_ms)
         if (waited_ms >= timeout_ms) {
             return 0;
         }
-        sleep_ms(interval_ms);
+        c300x_sleep_ms(interval_ms);
         waited_ms += interval_ms;
     }
     return 1;
@@ -960,69 +790,6 @@ static int parse_file_mode(const char *value, mode_t fallback, mode_t *mode)
         return 0;
     }
     *mode = (mode_t)parsed;
-    return 1;
-}
-
-static int base64_value(int ch)
-{
-    if (ch >= 'A' && ch <= 'Z') {
-        return ch - 'A';
-    }
-    if (ch >= 'a' && ch <= 'z') {
-        return ch - 'a' + 26;
-    }
-    if (ch >= '0' && ch <= '9') {
-        return ch - '0' + 52;
-    }
-    if (ch == '+') {
-        return 62;
-    }
-    if (ch == '/') {
-        return 63;
-    }
-    return -1;
-}
-
-static int base64_decode_bytes(
-    const char *input,
-    unsigned char *output,
-    size_t output_len,
-    size_t *decoded_len
-)
-{
-    unsigned int value = 0;
-    int bits = -8;
-    size_t used = 0;
-
-    if (decoded_len != NULL) {
-        *decoded_len = 0;
-    }
-    for (const unsigned char *ptr = (const unsigned char *)input; *ptr != '\0'; ptr++) {
-        int sextet;
-
-        if (isspace(*ptr)) {
-            continue;
-        }
-        if (*ptr == '=') {
-            break;
-        }
-        sextet = base64_value(*ptr);
-        if (sextet < 0) {
-            return 0;
-        }
-        value = ((value << 6) | (unsigned int)sextet) & 0x00ffffffU;
-        bits += 6;
-        if (bits >= 0) {
-            if (used >= output_len) {
-                return 0;
-            }
-            output[used++] = (unsigned char)((value >> bits) & 0xff);
-            bits -= 8;
-        }
-    }
-    if (decoded_len != NULL) {
-        *decoded_len = used;
-    }
     return 1;
 }
 
@@ -1325,21 +1092,6 @@ static int entry_number_from_prefixed_name(const char *name, const char *prefix,
     }
     *number = (int)parsed;
     return 1;
-}
-
-static const char *trim_ascii(char *value)
-{
-    char *start = value;
-    char *end;
-    while (*start != '\0' && isspace((unsigned char)*start)) {
-        start++;
-    }
-    end = start + strlen(start);
-    while (end > start && isspace((unsigned char)end[-1])) {
-        end--;
-    }
-    *end = '\0';
-    return start;
 }
 
 static void iso_time_from_unix(long long unix_time, char *out, size_t out_len)
@@ -2082,15 +1834,6 @@ static void handle_voicemail_inotify(
     voicemail_event_dispatch_if_changed(config, runtime);
 }
 
-static void utc_now(char *out, size_t out_len)
-{
-    time_t now = time(NULL);
-    struct tm tm_value;
-
-    gmtime_r(&now, &tm_value);
-    strftime(out, out_len, "%Y-%m-%dT%H:%M:%SZ", &tm_value);
-}
-
 static void json_events_array_range(
     const char *start,
     const char *end,
@@ -2251,7 +1994,7 @@ static void apply_callback_results(struct agent_runtime *runtime, time_t now)
                 subscription->last_error = job->error;
                 if (subscription->last_ok) {
                     mark_home_assistant_callback_seen(runtime, now);
-                    utc_now(subscription->last_delivered_at, sizeof(subscription->last_delivered_at));
+                    c300x_utc_now(subscription->last_delivered_at, sizeof(subscription->last_delivered_at));
                     if (job->has_metrics) {
                         c300x_system_metrics_monitor_delivered_sample(&runtime->metrics, &job->metrics, now);
                     }
@@ -3505,15 +3248,6 @@ static void legacy_mqtt_stop_processes(void)
     (void)status;
 }
 
-static int run_fixed_shell_command(const char *command)
-{
-    int status = system(command);
-    if (status == -1) {
-        return 0;
-    }
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-}
-
 static int copy_trimmed_config_value(char *target, size_t target_len, const char *value)
 {
     char buffer[512];
@@ -3526,7 +3260,7 @@ static int copy_trimmed_config_value(char *target, size_t target_len, const char
     if (snprintf(buffer, sizeof(buffer), "%s", value) >= (int)sizeof(buffer)) {
         return 0;
     }
-    trimmed = (char *)trim_ascii(buffer);
+    trimmed = (char *)c300x_trim_ascii(buffer);
     len = strlen(trimmed);
     if (
         len >= 2
@@ -3534,7 +3268,7 @@ static int copy_trimmed_config_value(char *target, size_t target_len, const char
     ) {
         trimmed[len - 1] = '\0';
         trimmed++;
-        trimmed = (char *)trim_ascii(trimmed);
+        trimmed = (char *)c300x_trim_ascii(trimmed);
     }
     if (strlen(trimmed) >= target_len) {
         return 0;
@@ -3616,7 +3350,7 @@ static int legacy_mqtt_import_config(struct c300x_config *updated, int *imported
     }
     line = strtok_r(content, "\n", &saveptr);
     while (line != NULL) {
-        char *trimmed = (char *)trim_ascii(line);
+        char *trimmed = (char *)c300x_trim_ascii(line);
         char *equals;
         char *key;
         char *value;
@@ -3631,8 +3365,8 @@ static int legacy_mqtt_import_config(struct c300x_config *updated, int *imported
             continue;
         }
         *equals = '\0';
-        key = (char *)trim_ascii(trimmed);
-        value = (char *)trim_ascii(equals + 1);
+        key = (char *)c300x_trim_ascii(trimmed);
+        value = (char *)c300x_trim_ascii(equals + 1);
 
         if (strcmp(key, "MQTT_HOST") == 0) {
             if (!legacy_mqtt_copy_nonempty_value(updated->mqtt_host, sizeof(updated->mqtt_host), value, imported)) {
@@ -3684,7 +3418,7 @@ static int legacy_mqtt_restore_from_backup(int *changed)
         return 0;
     }
     if (path_exists(C300X_LEGACY_MQTT_BACKUP_DIR "/etc/tcpdump2mqtt")
-        && !run_fixed_shell_command(
+        && !c300x_run_shell_command(
             "rm -rf /etc/tcpdump2mqtt "
             "&& cp -a " C300X_LEGACY_MQTT_BACKUP_DIR "/etc/tcpdump2mqtt /etc/"
         )) {
@@ -4191,7 +3925,7 @@ static int dispatch_event_internal(
         c300x_call_hub_media_closed(&runtime->calls, event_data,
                                     strstr(merged_json, "\"external_media_active\":true") != NULL);
     }
-    utc_now(occurred_at, sizeof(occurred_at));
+    c300x_utc_now(occurred_at, sizeof(occurred_at));
     c300x_json_string(event_type, event_type_json, sizeof(event_type_json));
     written = snprintf(
         event_json,
@@ -6687,7 +6421,7 @@ static void handle_text_memo_create(
     c300x_json_string_field(request->body, "text_b64", text_b64, sizeof(text_b64));
     if (
         text_b64[0] == '\0'
-        || !base64_decode_bytes(text_b64, text, sizeof(text) - 1, &memo.text_len)
+        || !c300x_media_base64_decode(C300X_BASE64_LENIENT, text_b64, text, sizeof(text) - 1, &memo.text_len)
         || !c300x_text_memo_normalize(text, &memo.text_len)
     ) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_text\"}\n");
@@ -6857,1029 +6591,6 @@ static void handle_answering_post(
         reply_json
     );
     send_json(client_fd, 200, "OK", body);
-}
-
-static int maintenance_firewall_supported(const struct c300x_config *config)
-{
-    return (
-        maintenance_auth_available(config)
-        && config->maintenance_firewall_enabled
-    );
-}
-
-static int maintenance_ipv6_firewall_supported(const struct c300x_config *config)
-{
-    return (
-        maintenance_auth_available(config)
-        && config->maintenance_ipv6_firewall_enabled
-    );
-}
-
-static int firewall_block_bounds_for(
-    const char *content,
-    const char *begin_marker,
-    const char *end_marker,
-    const char **block_start,
-    const char **block_end
-)
-{
-    const char *begin = strstr(content, begin_marker);
-    const char *end;
-    const char *line_end;
-
-    if (block_start != NULL) {
-        *block_start = NULL;
-    }
-    if (block_end != NULL) {
-        *block_end = NULL;
-    }
-    if (begin == NULL) {
-        return 0;
-    }
-    end = strstr(begin, end_marker);
-    if (end == NULL) {
-        return -1;
-    }
-    while (begin > content && begin[-1] != '\n') {
-        begin--;
-    }
-    line_end = strchr(end, '\n');
-    if (line_end == NULL) {
-        line_end = end + strlen(end);
-    } else {
-        line_end++;
-    }
-    if (block_start != NULL) {
-        *block_start = begin;
-    }
-    if (block_end != NULL) {
-        *block_end = line_end;
-    }
-    return 1;
-}
-
-static int firewall_block_bounds(
-    const char *content,
-    const char **block_start,
-    const char **block_end
-)
-{
-    return firewall_block_bounds_for(
-        content,
-        C300X_FIREWALL_BEGIN,
-        C300X_FIREWALL_END,
-        block_start,
-        block_end
-    );
-}
-
-static int firewall_remove_block_for(
-    const char *content,
-    const char *begin_marker,
-    const char *end_marker,
-    char *out,
-    size_t out_len
-)
-{
-    const char *start;
-    const char *end;
-    size_t prefix_len;
-
-    if (firewall_block_bounds_for(content, begin_marker, end_marker, &start, &end) < 0) {
-        return 0;
-    }
-    if (start == NULL || end == NULL) {
-        if (strlen(content) >= out_len) {
-            return 0;
-        }
-        c300x_copy_string(out, out_len, content);
-        return 1;
-    }
-    prefix_len = (size_t)(start - content);
-    if (prefix_len + strlen(end) >= out_len) {
-        return 0;
-    }
-    memcpy(out, content, prefix_len);
-    memcpy(out + prefix_len, end, strlen(end) + 1);
-    while (out[0] != '\0' && strlen(out) > 1 && out[strlen(out) - 1] == '\n' && out[strlen(out) - 2] == '\n') {
-        out[strlen(out) - 1] = '\0';
-    }
-    return 1;
-}
-
-static int firewall_remove_block(
-    const char *content,
-    char *out,
-    size_t out_len
-)
-{
-    return firewall_remove_block_for(
-        content,
-        C300X_FIREWALL_BEGIN,
-        C300X_FIREWALL_END,
-        out,
-        out_len
-    );
-}
-
-static int firewall_remove_all_managed_blocks(
-    const char *content,
-    char *out,
-    size_t out_len
-)
-{
-    char *without_ipv4 = calloc(1, C300X_FIREWALL_BUFFER_SIZE);
-    int ok;
-
-    if (without_ipv4 == NULL) {
-        return 0;
-    }
-    ok = firewall_remove_block_for(
-        content,
-        C300X_FIREWALL_BEGIN,
-        C300X_FIREWALL_END,
-        without_ipv4,
-        C300X_FIREWALL_BUFFER_SIZE
-    );
-    if (!ok) {
-        free(without_ipv4);
-        return 0;
-    }
-    ok = firewall_remove_block_for(
-        without_ipv4,
-        C300X_IPV6_FIREWALL_BEGIN,
-        C300X_IPV6_FIREWALL_END,
-        out,
-        out_len
-    );
-    free(without_ipv4);
-    return ok;
-}
-
-static int firewall_build_managed_content(
-    const struct c300x_config *config,
-    const char *base,
-    char *out,
-    size_t out_len
-)
-{
-    const char *separator = "";
-    size_t used = 0;
-
-    if (base[0] != '\0' && base[strlen(base) - 1] != '\n') {
-        separator = "\n\n";
-    } else if (base[0] != '\0') {
-        separator = "\n";
-    }
-    if (!c300x_appendf(
-        out,
-        out_len,
-        &used,
-        "%s%s"
-        "%s\n"
-        "# Managed by c300x-native-agent. Opens the configured API and media ports.\n"
-        "if command -v iptables >/dev/null 2>&1; then\n"
-        "    if ! iptables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null; then\n"
-        "        iptables -A INPUT -p tcp --dport %u -j ACCEPT\n"
-        "    fi\n",
-        base,
-        separator,
-        C300X_FIREWALL_BEGIN,
-        config->api_port,
-        config->api_port
-    )) {
-        return 0;
-    }
-    if (config->video_enabled) {
-        if (!c300x_appendf(
-            out,
-            out_len,
-            &used,
-            "    if ! iptables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null; then\n"
-            "        iptables -A INPUT -p tcp --dport %u -j ACCEPT\n"
-            "    fi\n"
-            "    if ! iptables -C INPUT -p udp --dport %u -j ACCEPT 2>/dev/null; then\n"
-            "        iptables -A INPUT -p udp --dport %u -j ACCEPT\n"
-            "    fi\n",
-            config->video_rtsp_port,
-            config->video_rtsp_port,
-            C300X_TALKBACK_RTP_PORT,
-            C300X_TALKBACK_RTP_PORT
-        )) {
-            return 0;
-        }
-    }
-    return c300x_appendf(
-        out,
-        out_len,
-        &used,
-        "fi\n"
-        "%s\n",
-        C300X_FIREWALL_END
-    );
-}
-
-static int firewall_build_ipv6_managed_content(
-    const struct c300x_config *config,
-    const char *base,
-    char *out,
-    size_t out_len
-)
-{
-    const char *separator = "";
-    size_t used = 0;
-
-    if (base[0] != '\0' && base[strlen(base) - 1] != '\n') {
-        separator = "\n\n";
-    } else if (base[0] != '\0') {
-        separator = "\n";
-    }
-    if (!c300x_appendf(
-        out,
-        out_len,
-        &used,
-        "%s%s"
-        "%s\n"
-        "# Managed by c300x-native-agent. Opens IPv6 ICMP and configured API/media ports.\n"
-        "if command -v ip6tables >/dev/null 2>&1; then\n"
-        "    if ! ip6tables -C INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null; then\n"
-        "        ip6tables -I INPUT 1 -p ipv6-icmp -j ACCEPT\n"
-        "    fi\n"
-        "    if ! ip6tables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null; then\n"
-        "        ip6tables -I INPUT 1 -p tcp --dport %u -j ACCEPT\n"
-        "    fi\n"
-        "    if ! ip6tables -C INPUT -p tcp --sport %u -j ACCEPT 2>/dev/null; then\n"
-        "        ip6tables -I INPUT 1 -p tcp --sport %u -j ACCEPT\n"
-        "    fi\n",
-        base,
-        separator,
-        C300X_IPV6_FIREWALL_BEGIN,
-        config->api_port,
-        config->api_port,
-        config->api_port,
-        config->api_port
-    )) {
-        return 0;
-    }
-    if (config->video_enabled) {
-        if (!c300x_appendf(
-            out,
-            out_len,
-            &used,
-            "    if ! ip6tables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null; then\n"
-            "        ip6tables -I INPUT 1 -p tcp --dport %u -j ACCEPT\n"
-            "    fi\n"
-            "    if ! ip6tables -C INPUT -p udp --dport %u -j ACCEPT 2>/dev/null; then\n"
-            "        ip6tables -I INPUT 1 -p udp --dport %u -j ACCEPT\n"
-            "    fi\n",
-            config->video_rtsp_port,
-            config->video_rtsp_port,
-            C300X_TALKBACK_RTP_PORT,
-            C300X_TALKBACK_RTP_PORT
-        )) {
-            return 0;
-        }
-    }
-    return c300x_appendf(
-        out,
-        out_len,
-        &used,
-        "fi\n"
-        "%s\n",
-        C300X_IPV6_FIREWALL_END
-    );
-}
-
-static int firewall_apply_runtime_rules(const struct c300x_config *config)
-{
-    char command[1024];
-
-    if (config->video_enabled) {
-        snprintf(
-            command,
-            sizeof(command),
-            "PATH=${C300X_FIREWALL_RUNTIME_PATH:-/sbin:/usr/sbin:/bin:/usr/bin}; export PATH; "
-            "if command -v iptables >/dev/null 2>&1; then "
-            "iptables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || iptables -A INPUT -p tcp --dport %u -j ACCEPT; "
-            "iptables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || iptables -A INPUT -p tcp --dport %u -j ACCEPT; "
-            "iptables -C INPUT -p udp --dport %u -j ACCEPT 2>/dev/null || iptables -A INPUT -p udp --dport %u -j ACCEPT; "
-            "fi",
-            config->api_port,
-            config->api_port,
-            config->video_rtsp_port,
-            config->video_rtsp_port,
-            C300X_TALKBACK_RTP_PORT,
-            C300X_TALKBACK_RTP_PORT
-        );
-    } else {
-        snprintf(
-            command,
-            sizeof(command),
-            "PATH=${C300X_FIREWALL_RUNTIME_PATH:-/sbin:/usr/sbin:/bin:/usr/bin}; export PATH; "
-            "if command -v iptables >/dev/null 2>&1; then "
-            "iptables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || iptables -A INPUT -p tcp --dport %u -j ACCEPT; "
-            "fi",
-            config->api_port,
-            config->api_port
-        );
-    }
-    return run_fixed_shell_command(command);
-}
-
-static int ipv6_firewall_apply_runtime_rules(const struct c300x_config *config)
-{
-    char command[1280];
-
-    if (config->video_enabled) {
-        snprintf(
-            command,
-            sizeof(command),
-            "PATH=${C300X_FIREWALL_RUNTIME_PATH:-/sbin:/usr/sbin:/bin:/usr/bin}; export PATH; "
-            "if command -v ip6tables >/dev/null 2>&1; then "
-            "ip6tables -C INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p ipv6-icmp -j ACCEPT; "
-            "ip6tables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p tcp --dport %u -j ACCEPT; "
-            "ip6tables -C INPUT -p tcp --sport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p tcp --sport %u -j ACCEPT; "
-            "ip6tables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p tcp --dport %u -j ACCEPT; "
-            "ip6tables -C INPUT -p udp --dport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p udp --dport %u -j ACCEPT; "
-            "fi",
-            config->api_port,
-            config->api_port,
-            config->api_port,
-            config->api_port,
-            config->video_rtsp_port,
-            config->video_rtsp_port,
-            C300X_TALKBACK_RTP_PORT,
-            C300X_TALKBACK_RTP_PORT
-        );
-    } else {
-        snprintf(
-            command,
-            sizeof(command),
-            "PATH=${C300X_FIREWALL_RUNTIME_PATH:-/sbin:/usr/sbin:/bin:/usr/bin}; export PATH; "
-            "if command -v ip6tables >/dev/null 2>&1; then "
-            "ip6tables -C INPUT -p ipv6-icmp -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p ipv6-icmp -j ACCEPT; "
-            "ip6tables -C INPUT -p tcp --dport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p tcp --dport %u -j ACCEPT; "
-            "ip6tables -C INPUT -p tcp --sport %u -j ACCEPT 2>/dev/null || ip6tables -I INPUT 1 -p tcp --sport %u -j ACCEPT; "
-            "fi",
-            config->api_port,
-            config->api_port,
-            config->api_port,
-            config->api_port
-        );
-    }
-    return run_fixed_shell_command(command);
-}
-
-static const char *firewall_state_for_content_for(
-    const char *content,
-    int exists,
-    const char *begin_marker,
-    const char *end_marker
-)
-{
-    int block_state;
-
-    if (!exists) {
-        return "missing";
-    }
-    block_state = firewall_block_bounds_for(content, begin_marker, end_marker, NULL, NULL);
-    if (block_state > 0) {
-        return "patched";
-    }
-    if (block_state < 0 || strstr(content, end_marker) != NULL) {
-        return "partial";
-    }
-    return "original";
-}
-
-static const char *firewall_state_for_content(const char *content, int exists)
-{
-    return firewall_state_for_content_for(
-        content,
-        exists,
-        C300X_FIREWALL_BEGIN,
-        C300X_FIREWALL_END
-    );
-}
-
-static void send_firewall_status_body(
-    int client_fd,
-    const struct c300x_config *config,
-    const char *family,
-    const char *state,
-    int exists,
-    int changed_files
-)
-{
-    const char *path = strcmp(family, "ipv6") == 0
-        ? config->maintenance_ipv6_firewall_path
-        : config->maintenance_firewall_path;
-    const char *backup_path = strcmp(family, "ipv6") == 0
-        ? config->maintenance_ipv6_firewall_backup_path
-        : config->maintenance_firewall_backup_path;
-    char path_json[C300X_JSON_QUOTED_LEN(C300X_MAX_PATH_LEN)];
-    char backup_path_json[C300X_JSON_QUOTED_LEN(C300X_MAX_PATH_LEN)];
-    char family_json[C300X_JSON_QUOTED_LEN(8)];
-    char changed_json[32] = "";
-    char body[4096];
-
-    c300x_json_string(family, family_json, sizeof(family_json));
-    c300x_json_string(path, path_json, sizeof(path_json));
-    c300x_json_string(
-        backup_path,
-        backup_path_json,
-        sizeof(backup_path_json)
-    );
-    if (changed_files >= 0) {
-        snprintf(changed_json, sizeof(changed_json), ",\"changed_files\":%d", changed_files);
-    }
-    snprintf(
-        body,
-        sizeof(body),
-        "{\"ok\":true,\"available\":true,\"state\":\"%s\",\"patched\":%s,"
-        "\"family\":%s,\"exists\":%s,\"backup_available\":%s,"
-        "\"api_port\":%u,\"rtsp_port\":%u,\"talkback_rtp_port\":%u,\"media_ports_enabled\":%s,"
-        "\"path\":%s,\"backup_path\":%s%s}\n",
-        state,
-        strcmp(state, "patched") == 0 ? "true" : strcmp(state, "partial") == 0 ? "null" : "false",
-        family_json,
-        exists ? "true" : "false",
-        c300x_firewall_backup_available(backup_path) ? "true" : "false",
-        config->api_port,
-        config->video_rtsp_port,
-        C300X_TALKBACK_RTP_PORT,
-        config->video_enabled ? "true" : "false",
-        path_json,
-        backup_path_json,
-        changed_json
-    );
-    send_json(client_fd, 200, "OK", body);
-}
-
-static void handle_firewall_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-)
-{
-    char *current = allocate_response_buffer(client_fd, C300X_FIREWALL_BUFFER_SIZE);
-    int exists = 0;
-
-    if (current == NULL) {
-        return;
-    }
-    if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
-        free(current);
-        return;
-    }
-    if (!maintenance_firewall_supported(config)) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"maintenance_disabled\"}\n");
-        free(current);
-        return;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_firewall_path, current, C300X_FIREWALL_BUFFER_SIZE, &exists)) {
-        send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"firewall_status_failed\"}\n");
-        free(current);
-        return;
-    }
-    send_firewall_status_body(
-        client_fd,
-        config,
-        "ipv4",
-        firewall_state_for_content(current, exists),
-        exists,
-        -1
-    );
-    free(current);
-}
-
-static int firewall_apply(
-    const struct c300x_config *config,
-    int *exists,
-    int *changed_files,
-    char *state,
-    size_t state_len
-)
-{
-    struct firewall_workspace *workspace = calloc(1, sizeof(*workspace));
-    int current_exists = 0;
-    int backup_written = 0;
-
-    if (workspace == NULL) {
-        return 0;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_firewall_path, workspace->current, sizeof(workspace->current), &current_exists)) {
-        free(workspace);
-        return 0;
-    }
-    if (!current_exists) {
-        snprintf(state, state_len, "%s", "missing");
-        free(workspace);
-        return 0;
-    }
-    if (firewall_block_bounds(workspace->current, NULL, NULL) < 0) {
-        snprintf(state, state_len, "%s", "partial");
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_block(workspace->current, workspace->base, sizeof(workspace->base))) {
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_all_managed_blocks(workspace->current, workspace->original_backup, sizeof(workspace->original_backup))) {
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_build_managed_content(config, workspace->base, workspace->desired, sizeof(workspace->desired))) {
-        free(workspace);
-        return 0;
-    }
-    if (strcmp(workspace->current, workspace->desired) == 0 && c300x_firewall_backup_available(config->maintenance_firewall_backup_path)) {
-        if (exists != NULL) {
-            *exists = current_exists;
-        }
-        if (changed_files != NULL) {
-            *changed_files = 0;
-        }
-        if (!firewall_apply_runtime_rules(config)) {
-            snprintf(state, state_len, "%s", "runtime_apply_failed");
-            free(workspace);
-            return 0;
-        }
-        snprintf(state, state_len, "%s", "patched");
-        free(workspace);
-        return 1;
-    }
-    if (!c300x_firewall_install(config->maintenance_firewall_path, config->maintenance_firewall_backup_path, workspace->original_backup,
-            workspace->current, workspace->desired, &backup_written)) {
-        free(workspace);
-        return 0;
-    }
-    if (exists != NULL) {
-        *exists = 1;
-    }
-    if (changed_files != NULL) {
-        *changed_files = backup_written;
-    }
-    if (!firewall_apply_runtime_rules(config)) {
-        /* No boot script with rules iptables just refused. */
-        if (strcmp(workspace->current, workspace->desired) != 0 && c300x_firewall_remount(config->maintenance_firewall_path, "rw")) {
-            (void)c300x_firewall_write_file(config->maintenance_firewall_path, workspace->current, 0755);
-            firewall_remount_ro_if_needed(config->maintenance_firewall_path);
-        }
-        snprintf(state, state_len, "%s", "runtime_apply_failed");
-        free(workspace);
-        return 0;
-    }
-    snprintf(state, state_len, "%s", "patched");
-    free(workspace);
-    return 1;
-}
-
-static int firewall_restore(
-    const struct c300x_config *config,
-    int *exists,
-    int *changed_files,
-    char *state,
-    size_t state_len
-)
-{
-    struct firewall_workspace *workspace = calloc(1, sizeof(*workspace));
-    int current_exists = 0;
-    int target_written = 0;
-
-    if (workspace == NULL) {
-        return 0;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_firewall_path, workspace->current, sizeof(workspace->current), &current_exists)) {
-        free(workspace);
-        return 0;
-    }
-    if (firewall_block_bounds(workspace->current, NULL, NULL) < 0) {
-        snprintf(state, state_len, "%s", "partial");
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_block(workspace->current, workspace->desired, sizeof(workspace->desired))) {
-        free(workspace);
-        return 0;
-    }
-    c300x_firewall_use_matching_backup(config->maintenance_firewall_backup_path, workspace->desired, sizeof(workspace->desired));
-    if (workspace->desired[0] == '\0' && c300x_firewall_backup_available(config->maintenance_firewall_backup_path)) {
-        int backup_exists = 0;
-        if (!c300x_firewall_read_file(
-            config->maintenance_firewall_backup_path,
-            workspace->desired,
-            sizeof(workspace->desired),
-            &backup_exists
-        ) || !backup_exists) {
-            free(workspace);
-            return 0;
-        }
-    }
-    if (strcmp(workspace->current, workspace->desired) == 0) {
-        if (exists != NULL) {
-            *exists = current_exists;
-        }
-        if (changed_files != NULL) {
-            *changed_files = 0;
-        }
-        snprintf(state, state_len, "%s", firewall_state_for_content(workspace->current, current_exists));
-        free(workspace);
-        return 1;
-    }
-    firewall_remount_rw_if_needed(config->maintenance_firewall_path);
-    if (workspace->desired[0] == '\0' && !c300x_firewall_backup_available(config->maintenance_firewall_backup_path)) {
-        if (unlink(config->maintenance_firewall_path) != 0 && errno != ENOENT) {
-            firewall_remount_ro_if_needed(config->maintenance_firewall_path);
-            free(workspace);
-            return 0;
-        }
-    } else if (!c300x_firewall_write_file(config->maintenance_firewall_path, workspace->desired, 0755)) {
-        firewall_remount_ro_if_needed(config->maintenance_firewall_path);
-        free(workspace);
-        return 0;
-    }
-    target_written = 1;
-    firewall_remount_ro_if_needed(config->maintenance_firewall_path);
-    if (exists != NULL) {
-        *exists = workspace->desired[0] != '\0' || c300x_firewall_backup_available(config->maintenance_firewall_backup_path);
-    }
-    if (changed_files != NULL) {
-        *changed_files = target_written;
-    }
-    snprintf(state, state_len, "%s", workspace->desired[0] == '\0' ? "missing" : "original");
-    free(workspace);
-    return 1;
-}
-
-static const char *ipv6_firewall_state_for_content(const char *content, int exists)
-{
-    return firewall_state_for_content_for(
-        content,
-        exists,
-        C300X_IPV6_FIREWALL_BEGIN,
-        C300X_IPV6_FIREWALL_END
-    );
-}
-
-static void handle_ipv6_firewall_status(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-)
-{
-    char *current = allocate_response_buffer(client_fd, C300X_FIREWALL_BUFFER_SIZE);
-    int exists = 0;
-
-    if (current == NULL) {
-        return;
-    }
-    if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
-        free(current);
-        return;
-    }
-    if (!maintenance_ipv6_firewall_supported(config)) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"maintenance_disabled\"}\n");
-        free(current);
-        return;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_ipv6_firewall_path, current, C300X_FIREWALL_BUFFER_SIZE, &exists)) {
-        send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"firewall_status_failed\"}\n");
-        free(current);
-        return;
-    }
-    send_firewall_status_body(
-        client_fd,
-        config,
-        "ipv6",
-        ipv6_firewall_state_for_content(current, exists),
-        exists,
-        -1
-    );
-    free(current);
-}
-
-static int ipv6_firewall_apply(
-    const struct c300x_config *config,
-    int *exists,
-    int *changed_files,
-    char *state,
-    size_t state_len
-)
-{
-    struct firewall_workspace *workspace = calloc(1, sizeof(*workspace));
-    int current_exists = 0;
-    int backup_written = 0;
-
-    if (workspace == NULL) {
-        return 0;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_ipv6_firewall_path, workspace->current, sizeof(workspace->current), &current_exists)) {
-        free(workspace);
-        return 0;
-    }
-    if (!current_exists) {
-        snprintf(state, state_len, "%s", "missing");
-        free(workspace);
-        return 0;
-    }
-    if (firewall_block_bounds_for(workspace->current, C300X_IPV6_FIREWALL_BEGIN, C300X_IPV6_FIREWALL_END, NULL, NULL) < 0) {
-        snprintf(state, state_len, "%s", "partial");
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_block_for(
-        workspace->current,
-        C300X_IPV6_FIREWALL_BEGIN,
-        C300X_IPV6_FIREWALL_END,
-        workspace->base,
-        sizeof(workspace->base)
-    )) {
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_all_managed_blocks(workspace->current, workspace->original_backup, sizeof(workspace->original_backup))) {
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_build_ipv6_managed_content(config, workspace->base, workspace->desired, sizeof(workspace->desired))) {
-        free(workspace);
-        return 0;
-    }
-    if (strcmp(workspace->current, workspace->desired) == 0 && c300x_firewall_backup_available(config->maintenance_ipv6_firewall_backup_path)) {
-        if (exists != NULL) {
-            *exists = current_exists;
-        }
-        if (changed_files != NULL) {
-            *changed_files = 0;
-        }
-        if (!ipv6_firewall_apply_runtime_rules(config)) {
-            snprintf(state, state_len, "%s", "runtime_apply_failed");
-            free(workspace);
-            return 0;
-        }
-        snprintf(state, state_len, "%s", "patched");
-        free(workspace);
-        return 1;
-    }
-    if (!c300x_firewall_install(config->maintenance_ipv6_firewall_path, config->maintenance_ipv6_firewall_backup_path, workspace->original_backup,
-            workspace->current, workspace->desired, &backup_written)) {
-        free(workspace);
-        return 0;
-    }
-    if (exists != NULL) {
-        *exists = 1;
-    }
-    if (changed_files != NULL) {
-        *changed_files = backup_written;
-    }
-    if (!ipv6_firewall_apply_runtime_rules(config)) {
-        /* No boot script with rules iptables just refused. */
-        if (strcmp(workspace->current, workspace->desired) != 0 && c300x_firewall_remount(config->maintenance_ipv6_firewall_path, "rw")) {
-            (void)c300x_firewall_write_file(config->maintenance_ipv6_firewall_path, workspace->current, 0755);
-            firewall_remount_ro_if_needed(config->maintenance_ipv6_firewall_path);
-        }
-        snprintf(state, state_len, "%s", "runtime_apply_failed");
-        free(workspace);
-        return 0;
-    }
-    snprintf(state, state_len, "%s", "patched");
-    free(workspace);
-    return 1;
-}
-
-static int ipv6_firewall_restore(
-    const struct c300x_config *config,
-    int *exists,
-    int *changed_files,
-    char *state,
-    size_t state_len
-)
-{
-    struct firewall_workspace *workspace = calloc(1, sizeof(*workspace));
-    int current_exists = 0;
-    int target_written = 0;
-
-    if (workspace == NULL) {
-        return 0;
-    }
-    if (!c300x_firewall_read_file(config->maintenance_ipv6_firewall_path, workspace->current, sizeof(workspace->current), &current_exists)) {
-        free(workspace);
-        return 0;
-    }
-    if (firewall_block_bounds_for(workspace->current, C300X_IPV6_FIREWALL_BEGIN, C300X_IPV6_FIREWALL_END, NULL, NULL) < 0) {
-        snprintf(state, state_len, "%s", "partial");
-        free(workspace);
-        return 0;
-    }
-    if (!firewall_remove_block_for(
-        workspace->current,
-        C300X_IPV6_FIREWALL_BEGIN,
-        C300X_IPV6_FIREWALL_END,
-        workspace->desired,
-        sizeof(workspace->desired)
-    )) {
-        free(workspace);
-        return 0;
-    }
-    c300x_firewall_use_matching_backup(config->maintenance_ipv6_firewall_backup_path, workspace->desired, sizeof(workspace->desired));
-    if (workspace->desired[0] == '\0' && c300x_firewall_backup_available(config->maintenance_ipv6_firewall_backup_path)) {
-        int backup_exists = 0;
-        if (!c300x_firewall_read_file(
-            config->maintenance_ipv6_firewall_backup_path,
-            workspace->desired,
-            sizeof(workspace->desired),
-            &backup_exists
-        ) || !backup_exists) {
-            free(workspace);
-            return 0;
-        }
-    }
-    if (strcmp(workspace->current, workspace->desired) == 0) {
-        if (exists != NULL) {
-            *exists = current_exists;
-        }
-        if (changed_files != NULL) {
-            *changed_files = 0;
-        }
-        snprintf(state, state_len, "%s", ipv6_firewall_state_for_content(workspace->current, current_exists));
-        free(workspace);
-        return 1;
-    }
-    firewall_remount_rw_if_needed(config->maintenance_ipv6_firewall_path);
-    if (workspace->desired[0] == '\0' && !c300x_firewall_backup_available(config->maintenance_ipv6_firewall_backup_path)) {
-        if (unlink(config->maintenance_ipv6_firewall_path) != 0 && errno != ENOENT) {
-            firewall_remount_ro_if_needed(config->maintenance_ipv6_firewall_path);
-            free(workspace);
-            return 0;
-        }
-    } else if (!c300x_firewall_write_file(config->maintenance_ipv6_firewall_path, workspace->desired, 0755)) {
-        firewall_remount_ro_if_needed(config->maintenance_ipv6_firewall_path);
-        free(workspace);
-        return 0;
-    }
-    target_written = 1;
-    firewall_remount_ro_if_needed(config->maintenance_ipv6_firewall_path);
-    if (exists != NULL) {
-        *exists = workspace->desired[0] != '\0' || c300x_firewall_backup_available(config->maintenance_ipv6_firewall_backup_path);
-    }
-    if (changed_files != NULL) {
-        *changed_files = target_written;
-    }
-    snprintf(state, state_len, "%s", workspace->desired[0] == '\0' ? "missing" : "original");
-    free(workspace);
-    return 1;
-}
-
-static int firewall_patch_currently_active(
-    const char *path,
-    const char *(*state_for_content)(const char *, int)
-)
-{
-    char *current = malloc(C300X_FIREWALL_BUFFER_SIZE);
-    const char *state;
-    int exists = 0;
-    int active = 0;
-
-    if (current == NULL) {
-        return 0;
-    }
-    if (c300x_firewall_read_file(path, current, C300X_FIREWALL_BUFFER_SIZE, &exists)) {
-        state = state_for_content(current, exists);
-        active = strcmp(state, "patched") == 0;
-    }
-    free(current);
-    return active;
-}
-
-static int apply_agent_update_firewall_patches(
-    const struct c300x_config *config,
-    struct agent_update_change_summary *summary
-)
-{
-    char state[32] = "unknown";
-    int exists = 0;
-    int changed_files = 0;
-
-    if (summary == NULL) {
-        return 1;
-    }
-    if (
-        summary->firewall_patch_changed
-        && config->maintenance_firewall_enabled
-        && firewall_patch_currently_active(
-            config->maintenance_firewall_path,
-            firewall_state_for_content
-        )
-    ) {
-        if (!firewall_apply(config, &exists, &changed_files, state, sizeof(state))) {
-            return 0;
-        }
-        summary->changed_files += changed_files;
-    }
-    if (
-        summary->ipv6_firewall_patch_changed
-        && config->maintenance_ipv6_firewall_enabled
-        && firewall_patch_currently_active(
-            config->maintenance_ipv6_firewall_path,
-            ipv6_firewall_state_for_content
-        )
-    ) {
-        if (!ipv6_firewall_apply(config, &exists, &changed_files, state, sizeof(state))) {
-            return 0;
-        }
-        summary->changed_files += changed_files;
-    }
-    return 1;
-}
-
-static void handle_ipv6_firewall_action(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request,
-    const char *action,
-    const char *confirmation
-)
-{
-    char state[32] = "unknown";
-    int exists = 0;
-    int changed_files = 0;
-    int ok;
-
-    if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
-        return;
-    }
-    if (!maintenance_ipv6_firewall_supported(config)) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"maintenance_disabled\"}\n");
-        return;
-    }
-    if (!confirm_matches(request, confirmation)) {
-        send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"maintenance_confirmation_required\"}\n");
-        return;
-    }
-    ok = strcmp(action, "apply") == 0
-        ? ipv6_firewall_apply(config, &exists, &changed_files, state, sizeof(state))
-        : ipv6_firewall_restore(config, &exists, &changed_files, state, sizeof(state));
-    if (!ok) {
-        if (strcmp(state, "partial") == 0) {
-            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"firewall_partial_patch\"}\n");
-            return;
-        }
-        send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"firewall_action_failed\"}\n");
-        return;
-    }
-    if (changed_files > 0) {
-        record_agent_write(config, runtime, "ipv6_firewall", action);
-    }
-    send_firewall_status_body(client_fd, config, "ipv6", state, exists, changed_files);
-}
-
-static void handle_firewall_action(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request,
-    const char *action,
-    const char *confirmation
-)
-{
-    char state[32] = "unknown";
-    int exists = 0;
-    int changed_files = 0;
-    int ok;
-
-    if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
-        return;
-    }
-    if (!maintenance_firewall_supported(config)) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"maintenance_disabled\"}\n");
-        return;
-    }
-    if (!confirm_matches(request, confirmation)) {
-        send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"maintenance_confirmation_required\"}\n");
-        return;
-    }
-    ok = strcmp(action, "apply") == 0
-        ? firewall_apply(config, &exists, &changed_files, state, sizeof(state))
-        : firewall_restore(config, &exists, &changed_files, state, sizeof(state));
-    if (!ok) {
-        if (strcmp(state, "partial") == 0) {
-            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"firewall_partial_patch\"}\n");
-            return;
-        }
-        send_json(client_fd, 502, "Bad Gateway", "{\"ok\":false,\"error\":\"firewall_action_failed\"}\n");
-        return;
-    }
-    if (changed_files > 0) {
-        record_agent_write(config, runtime, "firewall", action);
-    }
-    send_firewall_status_body(client_fd, config, "ipv4", state, exists, changed_files);
 }
 
 
@@ -8072,7 +6783,8 @@ static void handle_agent_update_file(
         free(workspace);
         return;
     }
-    if (!base64_decode_bytes(workspace->data_text, workspace->decoded, sizeof(workspace->decoded), &decoded_len)) {
+    if (!c300x_media_base64_decode(C300X_BASE64_LENIENT, workspace->data_text, workspace->decoded,
+            sizeof(workspace->decoded), &decoded_len)) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_update_data\"}\n");
         free(workspace);
         return;
@@ -8212,7 +6924,7 @@ static void handle_agent_update_apply(
     /* A root this agent left writable is no reason for root_already_writable. */
     c300x_root_close_left_open();
     if (!apply_agent_update_files(config, workspace->manifest, workspace->installed_manifest,
-            &summary, apply_agent_update_firewall_patches)) {
+            &summary, c300x_firewall_reapply_after_update)) {
         if (summary.qt5_recovery_required) {
             send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"qt5_recovery_required\"}\n");
         } else {
@@ -8684,64 +7396,11 @@ static void handle_api_request(
             return;
         }
     }
-    if (strcmp(request->path, "/api/v1/maintenance/firewall") == 0) {
-        if (strcmp(request->method, "GET") == 0) {
-            handle_firewall_status(client_fd, config, request);
-            return;
-        }
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/maintenance/firewall/actions/apply") == 0) {
-        handle_firewall_action(
-            client_fd,
-            config,
-            runtime,
-            request,
-            "apply",
-            "apply_firewall"
-        );
-        return;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/maintenance/firewall/actions/restore") == 0) {
-        handle_firewall_action(
-            client_fd,
-            config,
-            runtime,
-            request,
-            "restore",
-            "restore_firewall"
-        );
+    if (c300x_firewall_route(&runtime->maintenance, client_fd, config, request)) {
         return;
     }
     if (strcmp(request->path, "/api/v1/maintenance/video-resolution") == 0) {
         handle_video_resolution(client_fd, config, runtime, request);
-        return;
-    }
-    if (strcmp(request->path, "/api/v1/maintenance/ipv6-firewall") == 0) {
-        if (strcmp(request->method, "GET") == 0) {
-            handle_ipv6_firewall_status(client_fd, config, request);
-            return;
-        }
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/maintenance/ipv6-firewall/actions/apply") == 0) {
-        handle_ipv6_firewall_action(
-            client_fd,
-            config,
-            runtime,
-            request,
-            "apply",
-            "apply_ipv6_firewall"
-        );
-        return;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/maintenance/ipv6-firewall/actions/restore") == 0) {
-        handle_ipv6_firewall_action(
-            client_fd,
-            config,
-            runtime,
-            request,
-            "restore",
-            "restore_ipv6_firewall"
-        );
         return;
     }
     send_json(client_fd, 501, "Not Implemented", "{\"ok\":false,\"error\":\"not_implemented\"}\n");

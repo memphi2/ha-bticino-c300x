@@ -1,5 +1,7 @@
 #include "media_base64.h"
 
+#include <ctype.h>
+
 static int base64_value(char ch)
 {
     if (ch >= 'A' && ch <= 'Z') {
@@ -48,55 +50,67 @@ bool c300x_media_base64_encode(const unsigned char *data, size_t len, char *out,
 }
 
 bool c300x_media_base64_decode(
+    enum c300x_base64_mode mode,
     const char *text,
     unsigned char *out,
     size_t out_len,
     size_t *decoded_len
 ) {
+    unsigned int value = 0;
+    int bits = -8;
     size_t pos = 0;
-    int values[4];
     int count = 0;
+    int padding = 0;
 
     if (text == NULL || out == NULL || decoded_len == NULL) {
         return false;
     }
     *decoded_len = 0;
-    while (*text != '\0' && *text != '\r' && *text != '\n' && *text != ';' && *text != '|') {
-        if (*text == '=') {
-            values[count++] = -2;
-        } else {
-            int value = base64_value(*text);
-            if (value < 0) {
-                return false;
-            }
-            values[count++] = value;
+    if (mode == C300X_BASE64_WHOLE && *text == '\0') {
+        return false;
+    }
+    for (; *text != '\0'; text++) {
+        if (mode == C300X_BASE64_FIELD && (*text == '\r' || *text == '\n' || *text == ';' || *text == '|')) {
+            break;
         }
-        text++;
-        if (count != 4) {
+        if (mode == C300X_BASE64_LENIENT && isspace((unsigned char)*text)) {
             continue;
         }
-        if (values[0] < 0 || values[1] < 0 || pos >= out_len) {
-            return false;
-        }
-        out[pos++] = (unsigned char)((values[0] << 2) | (values[1] >> 4));
-        if (values[2] != -2) {
-            if (values[2] < 0 || pos >= out_len) {
+        if (*text == '=') {
+            if (mode == C300X_BASE64_LENIENT) {
+                break;
+            }
+            if (count < 2) {
                 return false;
             }
-            out[pos++] = (unsigned char)(((values[1] & 0x0f) << 4) | (values[2] >> 2));
-        }
-        if (values[2] == -2 && values[3] != -2) {
-            return false;
-        }
-        if (values[3] != -2) {
-            if (values[3] < 0 || pos >= out_len) {
+            padding++;
+        } else {
+            int sextet = base64_value(*text);
+            if (sextet < 0 || padding > 0) {
                 return false;
             }
-            out[pos++] = (unsigned char)(((values[2] & 0x03) << 6) | values[3]);
+            value = ((value << 6) | (unsigned int)sextet) & 0x00ffffffU;
+            bits += 6;
+            if (bits >= 0) {
+                if (pos >= out_len) {
+                    return false;
+                }
+                out[pos++] = (unsigned char)((value >> bits) & 0xff);
+                bits -= 8;
+            }
         }
+        if (++count < 4) {
+            continue;
+        }
+        if (mode == C300X_BASE64_WHOLE && padding > 0 && text[1] != '\0') {
+            return false;
+        }
+        value = 0;
+        bits = -8;
         count = 0;
+        padding = 0;
     }
-    if (count != 0) {
+    if (mode != C300X_BASE64_LENIENT && count != 0) {
         return false;
     }
     *decoded_len = pos;

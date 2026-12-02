@@ -1,6 +1,7 @@
 #define _GNU_SOURCE 1
 #include "memo_led_scan.h"
 #include "c300x_agent.h"
+#include "file_stat.h"
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
@@ -13,9 +14,6 @@
 #include <sys/eventfd.h>
 #include <sys/inotify.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #define DIR_FLAGS (O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_RDONLY)
@@ -52,13 +50,8 @@ static int unread_info(int dir)
      * that exact inode only after checking type and size. */
     int fd = openat(dir, "msg_info.ini", O_PATH | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) return -1;
-#ifdef __arm__
-    struct stat64 st;
-    int ok = syscall(SYS_fstat64, fd, &st) == 0;
-#else
-    struct stat st;
-    int ok = fstat(fd, &st) == 0;
-#endif
+    c300x_file_stat st;
+    int ok = c300x_fd_stat(fd, &st) == 0;
     char buf[MAX_INFO + 1];
     int input = -1;
     if (ok && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= MAX_INFO) {

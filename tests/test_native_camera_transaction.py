@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 from test_native_camera_quality import SETTINGS, STACK, WHOLE_PICTURE
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,11 +97,10 @@ def transaction_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     source = folder / "probe.c"
     source.write_text(HARNESS)
     output = folder / "probe"
-    files = ("camera_update", "camera_files", "camera_settings", "camera_crop", "device_file", "device_file_sync", "root_mount")
     subprocess.run([
         "gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
         "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", "-I", str(ROOT / "native_agent/src"),
-        str(source), *(str(ROOT / f"native_agent/src/{name}.c") for name in files),
+        str(source), str(agent_archive()), "-pthread", "-ldl",
         "-Wl,--wrap=c300x_device_file_write", "-Wl,--wrap=c300x_device_file_sync_parents",
         "-Wl,--wrap=c300x_device_file_remount",
         "-o", str(output),

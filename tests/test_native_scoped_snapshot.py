@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
@@ -14,7 +15,7 @@ def test_native_scoped_snapshot(sanitize: bool, tmp_path: Path) -> None:
     subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", *flags,
-            str(native / "src/scoped_snapshot.c"), str(native / "test/scoped_snapshot_test.c"),
+            str(native / "test/scoped_snapshot_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
             "-o", str(output),
         ],
         check=True, capture_output=True, timeout=15,

@@ -99,7 +99,6 @@ typedef struct {
     unsigned long rtsp_video_serial;
     c300x_media_session_guard_t ondemand_guard;
     int listen_fd;
-    int client_fd;
     int rtp_fd;
     int audio_rtp_fd;
     int ondemand_audio_rtp_fd;
@@ -150,14 +149,9 @@ typedef struct {
     unsigned char ondemand_video_srtp_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
     unsigned char ondemand_audio_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
     unsigned char ondemand_video_srtp_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
-    bool transport_tcp;
     bool rtsp_audio_enabled;
     struct c300x_audio_out rtsp_audio_out; /* The shared clients' audio. */
     struct c300x_audio_out scoped_audio_out; /* The fixed view's, from its start. */
-    int video_interleaved_channel;
-    int audio_interleaved_channel;
-    struct sockaddr_in udp_client;
-    char session_id[32];
     rtsp_client_slot_t rtsp_clients[C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS];
     char domain[128];
     char from_aor[256];

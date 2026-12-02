@@ -5,11 +5,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = ("c100x_activation.c", "c100x_boot_check.c", "c100x_payload.c", "c100x_reboot_gate.c",
-           "command_job.c", "time_util.c", "json_util.c", "json_parse.c",
-           "device_detect.c", "string_util.c")
 
 
 def _build(tmp_path_factory, marker):
@@ -24,7 +22,8 @@ def _build(tmp_path_factory, marker):
          f'-DC300X_DEVICE_INFO_XML="{identity}"',
          "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
          str(NATIVE / "test/c100x_activation_test.c"),
-         *[str(NATIVE / "src" / name) for name in SOURCES],
+         *sources_naming("C300X_C100X_DISPLAY_MARKER", "C300X_DEVICE_INFO_XML"),
+         str(agent_archive(sanitize=True)), "-pthread", "-ldl",
          "-o", str(binary)], capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

@@ -48,7 +48,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     if (ok) {
         c300x_video_bridge_media_starting(b->video);
         ondemand_video_wait_t wait = {b, v->generation};
-        bool sip = send_sip_setup(b, v->generation, v->unit_dial[0] ? v->unit_dial : where, tvcc);
+        bool sip = ondemand_sip_setup(b, v->generation, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         ok = sip && wait_for_ondemand_video(&wait, 3000) == 1;
         pthread_mutex_lock(&b->mutex);
         ok = ok && !b->relay_stop && !b->ring_call_active && b->media_generation == v->generation;

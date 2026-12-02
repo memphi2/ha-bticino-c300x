@@ -3,6 +3,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
 
@@ -20,8 +22,7 @@ def test_installed_and_staged_files_are_synced_before_they_are_published(
             "gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             str(NATIVE / "test/file_io_sync_test.c"),
-            str(NATIVE / "src/sha256.c"),
-            str(NATIVE / "src/string_util.c"),
+            str(agent_archive()), "-pthread", "-ldl",
             "-o", str(binary),
         ], check=True, capture_output=True, text=True,
     )

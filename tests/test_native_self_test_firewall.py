@@ -18,6 +18,11 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
+
+# The archive's objects report undefined behaviour and go on; stop at the first,
+# as the tests' own files do with -fno-sanitize-recover.
+HALTING = {**os.environ, "UBSAN_OPTIONS": "halt_on_error=1"}
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 BASE_FLAGS = [
@@ -31,7 +36,7 @@ PORTS = (("tcp", 8091), ("tcp", 6554), ("udp", 40004))
 
 
 def _block(ipv6: bool = False, video: bool = True) -> str:
-    """The managed block as http.c and bootstrap_firewall.sh write it."""
+    """The managed block as firewall_routes.c and bootstrap_firewall.sh write it."""
     tool, add = ("ip6tables", "-I INPUT 1") if ipv6 else ("iptables", "-A INPUT")
     rules = [f"-p {proto} --dport {port}" for proto, port in PORTS[: 3 if video else 1]]
     if ipv6:
@@ -141,13 +146,7 @@ def self_test_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
         [
             "gcc", *BASE_FLAGS,
             str(NATIVE / "test/self_test_firewall_test.c"),
-            str(NATIVE / "src/self_test.c"),
-            str(NATIVE / "src/firewall_script.c"),
-            str(NATIVE / "src/firewall_block.c"),
-            str(NATIVE / "src/firmware_version.c"),
-            str(NATIVE / "src/file_io.c"),
-            str(NATIVE / "src/string_util.c"),
-            str(NATIVE / "src/device_detect.c"),
+            str(agent_archive(exclude=("device_user",))), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         check=True, capture_output=True, text=True,
@@ -295,8 +294,7 @@ def test_boot_script_filter_is_off_only_without_a_command(tmp_path: Path) -> Non
             "gcc", *BASE_FLAGS, "-pedantic", "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
             str(NATIVE / "test/firewall_script_test.c"),
-            str(NATIVE / "src/firewall_script.c"),
-            str(NATIVE / "src/firewall_live.c"),
+            str(agent_archive(sanitize=True)), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         check=True, capture_output=True, text=True,
@@ -304,7 +302,7 @@ def test_boot_script_filter_is_off_only_without_a_command(tmp_path: Path) -> Non
 
     answers = {
         script: subprocess.run(
-            [str(binary)], input=script, check=True, capture_output=True
+            [str(binary)], input=script, check=True, capture_output=True, env=HALTING,
         ).stdout.decode().strip()
         for script in SCRIPT_TEXT
     }
@@ -496,14 +494,14 @@ def test_patched_block_is_reached_only_without_a_drop_ahead(tmp_path: Path) -> N
             "gcc", *BASE_FLAGS, "-pedantic", "-fsanitize=address,undefined",
             "-fno-sanitize-recover=all",
             str(NATIVE / "test/firewall_block_test.c"),
-            str(NATIVE / "src/firewall_block.c"),
+            str(agent_archive(sanitize=True)), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         check=True, capture_output=True, text=True,
     )
 
     def reached(family: str, script: bytes) -> int:
-        result = subprocess.run([str(binary), family], input=script, check=True, capture_output=True)
+        result = subprocess.run([str(binary), family], input=script, check=True, capture_output=True, env=HALTING)
         return int(result.stdout)
 
     assert {script: reached("4", script) for script in BLOCK_TEXT} == BLOCK_TEXT
@@ -578,14 +576,14 @@ def test_live_filter_reads_the_kernel_filter_table(tmp_path: Path, sanitize: boo
             "gcc", *BASE_FLAGS, "-pedantic", *flags,
             "-Wl,--wrap=socket", "-Wl,--wrap=getsockopt",
             str(NATIVE / "test/firewall_live_test.c"),
-            str(NATIVE / "src/firewall_live.c"),
+            str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=120,
     )
     assert build.returncode == 0, build.stderr
 
-    result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10)
+    result = subprocess.run([str(binary)], capture_output=True, text=True, timeout=10, env=HALTING)
 
     assert result.returncode == 0, result.stderr
     answers = dict(line.split("=", 1) for line in result.stdout.splitlines())

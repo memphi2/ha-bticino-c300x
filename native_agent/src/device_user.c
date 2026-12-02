@@ -9,6 +9,7 @@
 #include "device_user.h"
 #include "device_detect.h"
 #include "string_util.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -17,9 +18,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -50,42 +48,12 @@
 #define DEVICE_USER_MAX_FILE_SIZE 8192
 #define DEVICE_USER_UUID_LEN 37
 
-#ifdef __arm__
-#define C300X_DEVICE_USER_STAT_STRUCT struct stat64
-#else
-#define C300X_DEVICE_USER_STAT_STRUCT struct stat
-#endif
-
 struct file_buffer {
     char *data;
     size_t len;
     mode_t mode;
     int exists;
 };
-
-static int device_user_stat_path(
-    const char *path,
-    C300X_DEVICE_USER_STAT_STRUCT *status
-)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_stat64, path, status);
-#else
-    return stat(path, status);
-#endif
-}
-
-static int device_user_lstat_path(
-    const char *path,
-    C300X_DEVICE_USER_STAT_STRUCT *status
-)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_lstat64, path, status);
-#else
-    return lstat(path, status);
-#endif
-}
 
 static void set_error(char *error, size_t error_len, const char *message)
 {
@@ -302,12 +270,12 @@ static int read_file_buffer(
 )
 {
     FILE *fp;
-    C300X_DEVICE_USER_STAT_STRUCT st;
+    c300x_file_stat st;
     size_t read_len;
 
     memset(buffer, 0, sizeof(*buffer));
     buffer->mode = 0644;
-    if (device_user_stat_path(path, &st) != 0) {
+    if (c300x_path_stat(path, &st) != 0) {
         if (errno == ENOENT) {
             return 1;
         }
@@ -428,9 +396,9 @@ static int write_file_atomic(
 
 static int ensure_users_dir(char *error, size_t error_len)
 {
-    C300X_DEVICE_USER_STAT_STRUCT st;
+    c300x_file_stat st;
 
-    if (device_user_stat_path(FLEXISIP_USERS_DIR, &st) == 0) {
+    if (c300x_path_stat(FLEXISIP_USERS_DIR, &st) == 0) {
         if (S_ISDIR(st.st_mode)) {
             return 1;
         }
@@ -484,9 +452,9 @@ static int ensure_active_route_link(
     size_t error_len
 )
 {
-    C300X_DEVICE_USER_STAT_STRUCT st;
+    c300x_file_stat st;
 
-    if (route_conf->exists || device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &st) == 0) {
+    if (route_conf->exists || c300x_link_stat(FLEXISIP_ROUTE_ACTIVE_FILE, &st) == 0) {
         return 1;
     }
     if (errno != ENOENT) {
@@ -1146,8 +1114,8 @@ enum active_route_mode {
 static enum active_route_mode active_route_mode(void)
 {
     char link[C300X_MAX_PATH_LEN];
-    C300X_DEVICE_USER_STAT_STRUCT st;
-    if (device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &st) != 0) {
+    c300x_file_stat st;
+    if (c300x_link_stat(FLEXISIP_ROUTE_ACTIVE_FILE, &st) != 0) {
         return errno == ENOENT ? ACTIVE_ROUTE_MISSING : ACTIVE_ROUTE_UNKNOWN;
     }
     if (S_ISREG(st.st_mode)) {
@@ -1244,7 +1212,7 @@ int c300x_device_user_read_status(struct c300x_device_user_status *status)
     struct file_buffer route_int;
     struct file_buffer route_ext;
     struct file_buffer route_conf;
-    C300X_DEVICE_USER_STAT_STRUCT lst;
+    c300x_file_stat lst;
     int ok = 0;
     char error[C300X_DEVICE_USER_ERROR_LEN] = "";
 
@@ -1270,7 +1238,7 @@ int c300x_device_user_read_status(struct c300x_device_user_status *status)
             &route_int,
             &route_ext,
             &route_conf,
-            device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &lst) == 0
+            c300x_link_stat(FLEXISIP_ROUTE_ACTIVE_FILE, &lst) == 0
                 && S_ISLNK(lst.st_mode),
             status
         );

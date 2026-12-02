@@ -12,7 +12,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <sys/time.h>
 #include <unistd.h>
 
 #include "pthread_compat.h"
@@ -87,25 +86,12 @@ struct c300x_video {
     void *event_callback_user_data;
 };
 
-static void utc_now(char *out, size_t out_len)
-{
-    struct timeval now;
-    struct tm tm_utc;
-
-    if (out_len == 0) {
-        return;
-    }
-    gettimeofday(&now, NULL);
-    gmtime_r(&now.tv_sec, &tm_utc);
-    strftime(out, out_len, "%Y-%m-%dT%H:%M:%SZ", &tm_utc);
-}
-
 /* The time tells a support reader whether the code belongs to the attempt in
  * question: nothing clears it until a later start succeeds. */
 static void set_error_locked(struct c300x_video *video, const char *code)
 {
     snprintf(video->last_error, sizeof(video->last_error), "%s", code);
-    utc_now(video->last_error_at, sizeof(video->last_error_at));
+    c300x_utc_now(video->last_error_at, sizeof(video->last_error_at));
 }
 
 static int external_media_active_locked(struct c300x_video *video)
@@ -661,7 +647,7 @@ void c300x_video_bridge_media_started(struct c300x_video *video, int include_aud
     video->last_block_reason[0] = '\0';
     video->last_rtp_at_update_ms = 0;
     clear_external_media_active_locked(video);
-    utc_now(video->last_media_started_at, sizeof(video->last_media_started_at));
+    c300x_utc_now(video->last_media_started_at, sizeof(video->last_media_started_at));
     pthread_mutex_unlock(&video->mutex);
 }
 
@@ -679,7 +665,7 @@ void c300x_video_bridge_ring_media_started(struct c300x_video *video, int includ
     video->last_block_reason[0] = '\0';
     video->last_rtp_at_update_ms = 0;
     clear_external_media_active_locked(video);
-    utc_now(video->last_media_started_at, sizeof(video->last_media_started_at));
+    c300x_utc_now(video->last_media_started_at, sizeof(video->last_media_started_at));
     pthread_mutex_unlock(&video->mutex);
     if (!include_audio) {
         c300x_video_dispatch_event(video, "doorbell.pressed", "{}", 0);
@@ -716,7 +702,7 @@ void c300x_video_bridge_rtp_packet(struct c300x_video *video)
         video->last_rtp_at_update_ms == 0
         || now - video->last_rtp_at_update_ms >= C300X_LAST_RTP_AT_UPDATE_MS
     ) {
-        utc_now(video->last_rtp_at, sizeof(video->last_rtp_at));
+        c300x_utc_now(video->last_rtp_at, sizeof(video->last_rtp_at));
         video->last_rtp_at_update_ms = now;
     }
     pthread_mutex_unlock(&video->mutex);

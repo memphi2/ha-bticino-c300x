@@ -3,6 +3,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -76,8 +78,8 @@ int main(void)
     binary = tmp_path / "metrics_cpu"
     subprocess.run(
         ["gcc", "-D_GNU_SOURCE", "-std=c11", "-Wall", "-Wextra", "-Werror",
-         "-I", str(src), str(source), str(src / "string_util.c"), str(src / "wifi_nl80211.c"),
-         "-o", str(binary)],
+         "-I", str(src), str(source), str(agent_archive(exclude=("system_metrics",))),
+         "-pthread", "-ldl", "-o", str(binary)],
         check=True,
     )
     subprocess.run([str(binary)], check=True)

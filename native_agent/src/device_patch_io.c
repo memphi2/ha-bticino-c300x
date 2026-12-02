@@ -12,37 +12,20 @@
 #include "c300x_agent.h"
 #include "sha256.h"
 #include "string_util.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
-#ifdef __arm__
-#define C300X_PATCH_STAT_STRUCT struct stat64
-#else
-#define C300X_PATCH_STAT_STRUCT struct stat
-#endif
-
-static int patch_stat_path(const char *path, C300X_PATCH_STAT_STRUCT *status)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_stat64, path, status);
-#else
-    return stat(path, status);
-#endif
-}
-
 int c300x_patch_file_size_matches(const char *path, size_t size)
 {
-    C300X_PATCH_STAT_STRUCT st;
-    return patch_stat_path(path, &st) == 0 && S_ISREG(st.st_mode)
+    c300x_file_stat st;
+    return c300x_path_stat(path, &st) == 0 && S_ISREG(st.st_mode)
         && st.st_size >= 0 && (uintmax_t)st.st_size == (uintmax_t)size;
 }
 
@@ -53,9 +36,9 @@ int c300x_patch_file_mode(
     gid_t *gid
 )
 {
-    C300X_PATCH_STAT_STRUCT st;
+    c300x_file_stat st;
 
-    if (patch_stat_path(path, &st) != 0) {
+    if (c300x_path_stat(path, &st) != 0) {
         return 0;
     }
     if (mode != NULL) {
@@ -99,7 +82,7 @@ int c300x_patch_ensure_parent_dir(const char *path)
 int c300x_patch_copy_file_exact(const char *source, const char *target, mode_t mode)
 {
     char tmp_path[C300X_MAX_PATH_LEN];
-    C300X_PATCH_STAT_STRUCT source_stat;
+    c300x_file_stat source_stat;
     FILE *in;
     FILE *out;
     int fd;
@@ -113,7 +96,7 @@ int c300x_patch_copy_file_exact(const char *source, const char *target, mode_t m
     if (snprintf(tmp_path, sizeof(tmp_path), "%s.tmp", target) >= (int)sizeof(tmp_path)) {
         return 0;
     }
-    if (patch_stat_path(source, &source_stat) != 0) {
+    if (c300x_path_stat(source, &source_stat) != 0) {
         return 0;
     }
     in = fopen(source, "rb");
@@ -180,13 +163,13 @@ int c300x_patch_remount_root(const char *mode)
 
 int c300x_patch_read_file(const char *path, unsigned char **data, size_t *len)
 {
-    C300X_PATCH_STAT_STRUCT st;
+    c300x_file_stat st;
     FILE *fp;
     size_t read_len;
 
     *data = NULL;
     *len = 0;
-    if (patch_stat_path(path, &st) != 0 || st.st_size <= 0) {
+    if (c300x_path_stat(path, &st) != 0 || st.st_size <= 0) {
         return 0;
     }
     *data = malloc((size_t)st.st_size);

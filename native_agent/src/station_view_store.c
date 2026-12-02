@@ -1,3 +1,4 @@
+#include "file_atomic.h"
 #include "station_view_store.h"
 
 #include <stdio.h>
@@ -45,15 +46,9 @@ void c300x_station_view_store_save(const char *path, const char *default_address
 void c300x_station_view_store_line(const char *path, const char *first, const char *second)
 {
     char temp[C300X_UNIT_PATH_LEN + 8];
-    FILE *file;
+    FILE *file = c300x_atomic_open(path, temp, sizeof(temp));
 
-    if (path == NULL || path[0] == '\0' || snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) {
-        return;
-    }
-    file = fopen(temp, "w");
     if (file == NULL) return;
     int ok = fprintf(file, "%s%s%s\n", first, second[0] ? " " : "", second) > 0;
-    ok = fflush(file) == 0 && fsync(fileno(file)) == 0 && ok;
-    ok = fclose(file) == 0 && ok;
-    if (!ok || rename(temp, path) != 0) (void)unlink(temp);
+    (void)c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
 }

@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
@@ -16,7 +17,7 @@ def ui_event_binary(request, tmp_path_factory):
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", *flags,
          str(native / "test/ui_event_ownership_test.c"),
-         *(str(native / f"src/{name}.c") for name in ["ui_events", "http_util", "json_util", "time_util"]),
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl",
          "-o", str(binary)],
         capture_output=True, text=True, timeout=30,
     )

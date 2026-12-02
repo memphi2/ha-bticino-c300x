@@ -1,3 +1,4 @@
+#include "file_atomic.h"
 #include "door_contact.h"
 
 #include <stdio.h>
@@ -82,13 +83,9 @@ const struct c300x_door_contact *c300x_door_contacts_find(const struct c300x_doo
 int c300x_door_contacts_save(const struct c300x_door_contacts *doors, const char *path)
 {
     char temp[C300X_UNIT_PATH_LEN + 8];
-    FILE *file;
+    FILE *file = c300x_atomic_open(path, temp, sizeof(temp));
     int ok = 1;
 
-    if (path == NULL || path[0] == '\0' || snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) {
-        return 0;
-    }
-    file = fopen(temp, "w");
     if (file == NULL) {
         return 0;
     }
@@ -97,13 +94,7 @@ int c300x_door_contacts_save(const struct c300x_door_contacts *doors, const char
             ok = 0;
         }
     }
-    ok = fflush(file) == 0 && fsync(fileno(file)) == 0 && ok;
-    ok = fclose(file) == 0 && ok;
-    if (!ok || rename(temp, path) != 0) {
-        (void)unlink(temp);
-        return 0;
-    }
-    return 1;
+    return c300x_atomic_close(file, temp, path, ok, C300X_ATOMIC_KEEP_MODE);
 }
 
 void c300x_door_contacts_load(struct c300x_door_contacts *doors, const char *path)

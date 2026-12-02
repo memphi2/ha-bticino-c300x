@@ -17,6 +17,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from ..const import SIGNAL_VIEW_CHANGED
+from .view_takeover import note_joined_view
 
 VIEW_CHANGED = "video_view_changed"
 
@@ -34,9 +35,7 @@ async def async_read_video_status(camera: Any, *, apply_status: bool = True) -> 
         camera._status_read_applied = order
         camera._view_read_failed = False
         camera._apply_status(status)
-        if not isinstance(camera._bridge_status.get("view"), Mapping):
-            # The view a station start joined ended: the next start says anew.
-            camera._station_start_joined = False
+        note_joined_view(camera, camera._bridge_status.get("view"))
     return status
 
 

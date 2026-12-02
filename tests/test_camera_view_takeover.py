@@ -149,10 +149,12 @@ def test_the_station_camera_names_the_unit_the_running_view_shows(view, unit) ->
     assert running_view_attributes(bridge) == {"view_unit": unit, "view_station_joins": joins, "view_joined": False}
     # A start's own outcome counts only while the fixed view it joined runs.
     fixed = isinstance(view, dict) and view["fixed"] is True
-    assert running_view_attributes(bridge, True)["view_joined"] is fixed
+    joined = view if isinstance(view, dict) else {"source": "/outdoor-units/21/video"}
+    assert running_view_attributes(bridge, joined)["view_joined"] is fixed
+    assert running_view_attributes(bridge, {"source": "/outdoor-units/22/video"})["view_joined"] is False
     entry = SimpleNamespace(runtime_data=SimpleNamespace(calls=None), data={}, options={})
     station = SimpleNamespace(hass=None, _entry=entry, _bridge_status=bridge)
     assert StationCallCamera._call_attributes(station)["view_unit"] == unit
     assert StationCallCamera._call_attributes(station)["view_station_joins"] is joins
-    assert running_view_attributes(closed_window_bridge_status(bridge), True) == {
+    assert running_view_attributes(closed_window_bridge_status(bridge), joined) == {
         "view_unit": None, "view_station_joins": False, "view_joined": False}

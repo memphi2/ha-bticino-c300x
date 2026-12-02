@@ -199,6 +199,17 @@ def test_a_station_start_passes_its_own_outcome_to_the_card(tmp_path) -> None:
             api.activation = {"ok": True, "audio": True, "view_taken_over": True}
             await camera._rtsp_orchestrator.async_warmup_video(audio=False)
             assert camera.extra_state_attributes["view_joined"] is False
+            # Joined again; that view ends and another fixed view starts with
+            # no read in between that showed none: the new one was not joined.
+            api.status = _fixed_view("/outdoor-units/20/video", True)
+            api.activation = {"ok": True, "audio": True, "view_joined": True}
+            await camera._rtsp_orchestrator.async_warmup_video(audio=False)
+            assert camera.extra_state_attributes["view_joined"] is True
+            api.status = _fixed_view("/cameras/tvcc_21_2/video", False)
+            await push("video.view_changed", {"view": api.status["bridge"]["view"]})
+            assert camera.extra_state_attributes["view_joined"] is False
+            await _heartbeat(hass, camera)
+            assert camera.extra_state_attributes["view_joined"] is False
             for remove in removers:
                 remove()
         finally:

@@ -135,6 +135,11 @@ class StreamSnapshots:
 
         return self.saves(owner) and not self.pausing.get(owner)
 
+    def stores(self, owners: tuple[str, ...]) -> bool:
+        """Whether every switch an image needs is on as stored: whether it is saved."""
+
+        return all(self.saves(owner) for owner in owners)
+
     def shows(self, owners: tuple[str, ...]) -> bool:
         """Whether every switch an image needs is on (see media_owner), none turning off."""
 
@@ -157,9 +162,13 @@ class StreamSnapshots:
         A turn to off pauses the device at once, until it ends: its images
         hide everywhere (and come back when the write fails), and a ring while
         it waits or writes must not read the display for a device being
-        switched off. Only a station capture under way that
-        belongs to this device ends; any other goes on and is stored only
-        while its own device saves, which save() checks.
+        switched off. Only a station capture under way that belongs to this
+        device ends. Any other store goes on and save() judges it by the
+        stored switch: one that gets the lock before the turn is written (the
+        pause only hides it), one after a turn to off that failed is written,
+        one after a turn to off that succeeded is refused. A written one then
+        shows or hides as every image of its device does: the files of a
+        device switched off stay, hidden.
         """
 
         if not isinstance(enabled, bool) or not isinstance(owner, str):
@@ -265,14 +274,15 @@ class StreamSnapshots:
                 else station_image_owners(unit)
             )
             options = snapshot_options(self.entry)
-            if not self.shows(owners) or (is_current is not None and not is_current()):
+            # The stored switches decide; a turn to off under way only hides.
+            if not self.stores(owners) or (is_current is not None and not is_current()):
                 raise ValueError("Stream images are disabled")
             if writing is not None:
                 writing()
             def store_current() -> StoredSnapshot:
                 # Executor jobs may wait behind unrelated HA work. Recheck at
                 # execution time, not just when submitting the job.
-                if not self.shows(owners) or (is_current is not None and not is_current()):
+                if not self.stores(owners) or (is_current is not None and not is_current()):
                     raise ValueError("Snapshot capture is no longer current")
                 previous = (
                     {item.name for item in self.store.items(options.retention_days)}

@@ -376,7 +376,7 @@ class SnapshotCapture:
                     )
                     image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
                 unit = self._unit()
-                if not self._current(generation) or not self.manager.shows(station_image_owners(unit)):
+                if not self._current(generation) or not self.manager.stores(station_image_owners(unit)):
                     return
                 stage = "save"
                 def writing() -> None:

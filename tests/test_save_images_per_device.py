@@ -419,3 +419,71 @@ def test_a_turn_to_off_hides_the_images_while_it_is_written(tmp_path, monkeypatc
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("owner", ["station", "unit:21"])
+@pytest.mark.parametrize("write", ["slow", "failing"])
+@pytest.mark.parametrize("first", ["store", "turn"])
+def test_a_store_during_a_turn_to_off_follows_the_stored_switch(tmp_path, monkeypatch, owner, write, first):
+    """The pause only hides: a store is judged by the switch as stored, and then shows as its device does.
+
+    A store under way when the turn begins is written; one that waits for
+    the turn is written only when the turn's write failed. After a turn to off
+    that succeeded, a written image is hidden like every image of the device
+    switched off, and its file stays.
+    """
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        written = asyncio.Event()
+
+        async def gated_write(data):
+            await written.wait()
+            if write == "failing":
+                raise OSError("disk full")
+
+        manager.settings = SimpleNamespace(async_save=gated_write)
+        switching = []
+
+        def turn():
+            switching.append(asyncio.ensure_future(manager.async_set_saving(owner, False)))
+
+        def store(**kwargs):
+            if owner == "station":
+                return manager.save(jpeg(), "during-the-turn", **kwargs)
+            return manager.save(jpeg(), "during-the-turn", origin=MediaOrigin(unit_id="21"), **kwargs)
+
+        if first == "store":
+            # The store holds the lock: the turn begins while it writes.
+            item = await store(writing=turn)
+            written.set()
+        else:
+            turn()
+            await asyncio.sleep(0)
+            storing = asyncio.ensure_future(store())
+            await asyncio.sleep(0)
+            written.set()
+        if write == "failing":
+            with pytest.raises(OSError):
+                await switching[0]
+        else:
+            await switching[0]
+        if first == "turn":
+            if write == "failing":
+                item = await storing
+            else:
+                with pytest.raises(ValueError, match="disabled"):
+                    await storing
+                item = None
+        stored = write == "failing" or first == "store"
+        assert (item is not None) == stored
+        assert len(list(manager.store.root.glob("*.jpg"))) == int(stored)
+        assert manager.saves(owner) == (write == "failing") and manager.pausing == {}
+        if item is not None:
+            assert manager.image_shown(item.name) == (write == "failing")
+            # The station preview shows the newest station image.
+            assert (manager.preview is not None) == (owner == "station" and write == "failing")
+        assert await names(manager, view, request) == int(write == "failing")
+        await manager.async_shutdown()
+
+    asyncio.run(run())

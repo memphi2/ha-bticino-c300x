@@ -378,8 +378,10 @@ listens after a press. How to use it:
   station listens, a grey dot that the assistant is thinking or answering;
   without a dot the station is ready. A tap while it listens closes the
   microphone and the assistant takes what was said until then; a tap while
-  it thinks or answers does nothing, and so does a tap the station cannot
-  follow (the reasons of a refused press below). While the symbol has its
+  it thinks or answers does nothing. The dot turns green right after the
+  tap, while the microphone is still being opened; a further tap until it
+  is open does nothing, and after a tap the station cannot follow (the
+  reasons of a refused press below) the dot goes out again. While the symbol has its
   yellow mark, the tap opens the **Integration** tab instead, as on a
   station without Assist.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**

@@ -137,10 +137,14 @@ class _FakeApi:
         # The topics the display was woken with.
         self.woken: list[str] = []
         self.wake_error: Exception | None = None
+        # Set: a start answers only once it is set, like a microphone that takes its time.
+        self.open_gate: asyncio.Event | None = None
 
     async def async_open_mic(self, *, cue: bool = False) -> MicCapture:
         self.events.append("open")
         self.cues.append(cue)
+        if self.open_gate is not None:
+            await self.open_gate.wait()
         answer = self.starts.pop(0) if self.starts else _Mic()
         if isinstance(answer, Exception):
             raise answer
@@ -283,6 +287,15 @@ class _Lab:
                 return
             await asyncio.sleep(0)
         raise AssertionError("the satellite did not start to listen")
+
+    async def opened(self) -> None:
+        """Wait until the microphone has answered a start that runs in the background."""
+
+        for _round in range(50):
+            if self.entity.mic_open:
+                return
+            await asyncio.sleep(0)
+        raise AssertionError("the microphone was not opened")
 
     async def quiet(self) -> None:
         """Wait until everything the satellite started in the background is over."""
@@ -1649,8 +1662,9 @@ def test_a_tap_on_the_display_listens_and_a_second_tap_ends_the_listening(lab: _
         lab.script = _listens_until_the_microphone_closes
         await lab.entity.async_added_to_hass()
         answers.append(await async_execute_dashboard_action(lab.hass, lab.entry, "assist_key"))  # type: ignore[arg-type]
-        # Before the pipeline has said that it listens: the microphone is open.
+        # Before the pipeline has said that it listens: the microphone is being opened.
         shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+        await lab.opened()
         lab.api.mics[0].send(_sound(1))
         await lab.listening()
         assert not lab.api.mics[0].closed
@@ -1705,13 +1719,86 @@ def test_a_tap_while_the_assistant_thinks_or_answers_does_nothing(
     assert lab.events.count("open") == 1
 
 
-def test_a_tap_the_microphone_refuses_leaves_the_display_idle(lab: _Lab) -> None:
+def test_a_tap_is_answered_before_the_microphone_and_a_second_one_starts_nothing(lab: _Lab) -> None:
+    """The station waits 3 s for the answer; the microphone can take longer to open.
+
+    The start was awaited in the answer, so the station's timeout cancelled
+    it: a tone, then nothing listened.
+    """
+
+    answers: list[dict[str, Any]] = []
+    shown: list[str | None] = []
+
+    async def run() -> None:
+        lab.script = _listens_until_the_microphone_closes
+        lab.api.open_gate = asyncio.Event()
+        await lab.entity.async_added_to_hass()
+        for _tap in range(2):
+            # Within the time the station waits, while the microphone has not answered.
+            answers.append(await asyncio.wait_for(
+                async_execute_dashboard_action(lab.hass, lab.entry, "assist_key"),  # type: ignore[arg-type]
+                timeout=1,
+            ))
+            await asyncio.sleep(0)
+            shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+        assert lab.events == ["open"] and not lab.entity.mic_open
+        # The Talk to Assist button is refused meanwhile, as during any start.
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_busy"
+        lab.api.open_gate.set()
+        await lab.opened()
+        lab.api.mics[0].send(_sound(1))
+        await lab.listening()
+        lab.entity.async_stop_listening()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert answers == [{"ok": True, "action_id": "assist_key", "assist": "listening"}] * 2
+    assert shown == ["listening", "listening"]
+    # One capture for both taps, and the pipeline heard it.
+    assert lab.events == ["open", "stop"] and len(lab.heard) == 1
+    assert lab.states == ["listening", "idle"]
+    # The start is a task of the entry: it ends when the entry is unloaded.
+    assert [task.get_name() for task in lab.entry.tasks][0].endswith("talk key")
+
+
+def test_unloading_the_entry_ends_a_start_the_microphone_has_not_answered(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.open_gate = asyncio.Event()
+        await lab.entity.async_added_to_hass()
+        await asyncio.wait_for(async_assist_key(lab.entry), timeout=1)  # type: ignore[arg-type]
+        await asyncio.sleep(0)
+        assert lab.events == ["open"]
+        # What Home Assistant does with the entry's background tasks at unload.
+        for task in lab.entry.tasks:
+            task.cancel()
+        await asyncio.wait(lab.entry.tasks)
+        assert not lab.entity.opening and not lab.entity.mic_open
+
+    asyncio.run(run())
+
+    assert lab.events == ["open"] and lab.states == []
+
+
+def test_a_tap_the_microphone_refuses_brings_the_display_back_to_idle(lab: _Lab) -> None:
+    """The refusal comes after the answer: the display is woken and reads the state again."""
+
+    shown: list[str | None] = []
+
     async def run() -> dict[str, Any]:
         await lab.entity.async_added_to_hass()
         lab.api.starts.append(_refusal(409, "mic_ring_busy"))
-        return await async_assist_key(lab.entry)  # type: ignore[arg-type]
+        answer = await async_assist_key(lab.entry)  # type: ignore[arg-type]
+        assert lab.api.woken == []
+        await lab.quiet()
+        shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+        return answer
 
-    assert asyncio.run(run()) == {"ok": False, "action_id": "assist_key", "assist": "idle"}
+    assert asyncio.run(run()) == {"ok": True, "action_id": "assist_key", "assist": "listening"}
+    assert shown == ["idle"] and lab.api.woken == ["assist"]
+    assert lab.events == ["open"] and lab.states == []
 
 
 def test_without_a_satellite_the_key_is_no_display_action(lab: _Lab) -> None:

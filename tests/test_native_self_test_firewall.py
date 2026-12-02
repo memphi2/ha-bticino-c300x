@@ -342,7 +342,7 @@ BLOCK_TEXT = {
     (VENDOR + BLOCK + "iptables -F FORWARD\niptables -P INPUT DROP\niptables -P OUTPUT ACCEPT\n").encode(): 1,
     b"iptables -A INPUT -i usb0 -p tcp --dport 21 -j REJECT\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -m state --state INVALID -j DROP\n" + BLOCK.encode(): 1,
-    b"iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables -A INPUT -m conntrack --ctstate INVALID -j DROP\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -p icmp -j DROP\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -m multiport --dports 20,21,1000:2000 -j DROP\n" + BLOCK.encode(): 1,
     b"iptables -t filter -A INPUT -p tcp --dport 21 -j DROP\n" + BLOCK.encode(): -1,
@@ -360,6 +360,9 @@ BLOCK_TEXT = {
     b"iptables -A INPUT -s 198.51.100.1 -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -m state --state NEW -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -m state --state new -j DROP\n" + BLOCK.encode(): 0,
+    # The handshake's second packet is ESTABLISHED: the connection never opens.
+    b"iptables -P INPUT DROP\niptables -A INPUT -m state --state ESTABLISHED -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -m conntrack --ctstate N -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -m state ! --state ESTABLISHED -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -p tcp -j DROP\n" + BLOCK.encode(): 0,
@@ -435,6 +438,26 @@ BLOCK_TEXT = {
     b"for i in 1 2; do\n" + BLOCK.encode(): -1,
     b"for i in 1 2 do\n" + BLOCK.encode(): -1,
     b"while true; do\n" + BLOCK.encode(): -1,
+    # Loop variables follow the assignment's name rule.
+    b"iptables -P INPUT DROP\nfor PATH in /nonexistent; do\n\tiptables -A INPUT -p icmp -j ACCEPT\ndone\n"
+    + BLOCK.encode(): -1,
+    b"x=wlan0x-jxDROP\nfor IFS in x; do\n\tiptables -A INPUT -p icmp -j ACCEPT\ndone\n"
+    b"iptables -A INPUT -i $x\n" + BLOCK.encode(): -1,
+    # Shell syntax errors stop the script before the block.
+    b"iptables -P INPUT DROP\ndo\n" + BLOCK.encode(): -1,
+    b"for i in 1; do\ndo\n\tiptables -A INPUT -p icmp -j ACCEPT\ndone\n" + BLOCK.encode(): -1,
+    b"for i in 1\n\tiptables -A INPUT -p icmp -j ACCEPT\ndone\n" + BLOCK.encode(): -1,
+    b"for i in 1\ndone\n" + BLOCK.encode(): -1,
+    b"for i in 1; do\n\t# nothing\ndone\n" + BLOCK.encode(): -1,
+    b"for i in 1\n# list ends\n\ndo\n\tiptables -A INPUT -p icmp -j ACCEPT\ndone\n" + BLOCK.encode(): 1,
+    (BEGIN + "if command -v iptables >/dev/null 2>&1; then\nfi\n" + END).encode(): -1,
+    BLOCK.replace("then\n        iptables -A INPUT -p tcp --dport 6554", "then\n        iptables -A INPUT -p tcp --dport 6555")
+    .encode(): -1,
+    # Each guard must look for the rule it wraps.
+    BLOCK.replace("-C INPUT -p tcp --dport 6554", "-C INPUT -p tcp --dport 8091").encode(): -1,
+    BLOCK.replace("    fi\n    if ! iptables -C INPUT -p udp", "    if ! iptables -C INPUT -p udp").encode(): -1,
+    BLOCK.replace("        iptables -A INPUT -p udp --dport 40004 -j ACCEPT\n", "").encode(): -1,
+    BLOCK.replace("        iptables -A INPUT -p udp", "        iptables -I INPUT 1 -p udp").encode(): -1,
     b"iptables -A INPUT" + b" -m x" * 40 + b" -j DROP\n" + BLOCK.encode(): -1,
 }
 

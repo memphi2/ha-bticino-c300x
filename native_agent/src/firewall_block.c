@@ -29,7 +29,25 @@ struct block_check {
     struct known_name names[C300X_BLOCK_MAX_NAMES];
     size_t name_count;
     size_t loops[C300X_BLOCK_MAX_LOOPS];
+    int awaits_do[C300X_BLOCK_MAX_LOOPS];
+    size_t body[C300X_BLOCK_MAX_LOOPS];
     size_t depth;
+};
+
+/* Where the block's lines stand in the sequence the agent writes. */
+enum block_stage {
+    BLOCK_HEAD,
+    BLOCK_GUARDS,
+    BLOCK_RULE,
+    BLOCK_RULE_END,
+    BLOCK_DONE,
+};
+
+struct block_state {
+    enum block_stage stage;
+    const char *rule;
+    size_t rule_len;
+    size_t guards;
 };
 
 static int word_is(const struct script_word *word, const char *literal)
@@ -140,17 +158,32 @@ static int add_values(struct block_check *check, struct known_name *entry, const
     return 1;
 }
 
-/* NAME=value at the top level. Only lowercase names, which no shell and no
- * iptables library reads, and the names the stock 3.0.6 script sets.
- * 1 recorded, 0 not an assignment, -1 unclassified. */
-static int assignment(struct block_check *check, const struct script_word *words, size_t count)
+/* Names a script may set: with a lowercase letter, which no shell and no
+ * iptables library reads (PATH, IFS, XTABLES_LIBDIR are upper case), or
+ * the ones the stock 3.0.6 script sets. */
+static int name_allowed(const struct script_word *name)
 {
     static const char *const stock_names[] = {"LO", "INTERFACES", "TRUSTED_IFACE"};
+
+    if (!word_is_name(name)) {
+        return 0;
+    }
+    for (size_t i = 0; i < name->len; i++) {
+        if (name->text[i] >= 'a' && name->text[i] <= 'z') {
+            return 1;
+        }
+    }
+    return WORD_IN(name, stock_names);
+}
+
+/* NAME=value at the top level, NAME allowed. 1 recorded, 0 not an
+ * assignment, -1 unclassified. */
+static int assignment(struct block_check *check, const struct script_word *words, size_t count)
+{
     struct script_word name;
     struct script_word value;
     struct known_name *entry;
     const char *eq;
-    int lowercase = 0;
 
     if (count == 0 || (eq = memchr(words[0].text, '=', words[0].len)) == NULL) {
         return 0;
@@ -159,13 +192,7 @@ static int assignment(struct block_check *check, const struct script_word *words
     name.len = (size_t)(eq - words[0].text);
     value.text = eq + 1;
     value.len = words[0].len - name.len - 1;
-    if (count != 1 || check->depth != 0 || !word_is_name(&name)) {
-        return -1;
-    }
-    for (size_t i = 0; i < name.len; i++) {
-        lowercase |= name.text[i] >= 'a' && name.text[i] <= 'z';
-    }
-    if (!lowercase && !WORD_IN(&name, stock_names)) {
+    if (count != 1 || check->depth != 0 || !name_allowed(&name)) {
         return -1;
     }
     if (value.len >= 2 && value.text[0] == '"' && value.text[value.len - 1] == '"') {
@@ -195,7 +222,7 @@ static int open_loop(struct block_check *check, const struct script_word *words,
     if (count == 0 || !word_is(&words[0], "for")) {
         return 0;
     }
-    if (count < 3 || !word_is(&words[2], "in") || !word_is_name(&words[1])
+    if (count < 3 || !word_is(&words[2], "in") || !name_allowed(&words[1])
         || known(check, words[1].text, words[1].len) != NULL || check->depth == C300X_BLOCK_MAX_LOOPS
         || check->name_count == C300X_BLOCK_MAX_NAMES) {
         return -1;
@@ -221,13 +248,18 @@ static int open_loop(struct block_check *check, const struct script_word *words,
             return -1;
         }
     }
-    check->loops[check->depth++] = check->name_count++;
+    check->loops[check->depth] = check->name_count++;
+    /* Without "; do" the next command line must be "do". */
+    check->awaits_do[check->depth] = last == count;
+    check->body[check->depth] = 0;
+    check->depth++;
     return 1;
 }
 
 static int close_loop(struct block_check *check)
 {
-    if (check->depth == 0) {
+    /* An empty loop body is a syntax error: the shell stops there. */
+    if (check->depth == 0 || check->body[check->depth - 1] == 0) {
         return -1;
     }
     /* The variable keeps its last value, which is not followed. */
@@ -279,11 +311,12 @@ static int ports_left_out(const struct block_check *check, const struct script_w
     return 1;
 }
 
-/* States that never take a new connection, written as iptables prints them
- * (it also takes abbreviations and any case, which do not count). */
+/* Only INVALID, written as iptables prints it (it also takes abbreviations
+ * and any case, which do not count). Dropping ESTABLISHED or RELATED cuts a
+ * connection after its first packet. */
 static int states_left_out(const struct script_word *value)
 {
-    static const char *const states[] = {"ESTABLISHED", "RELATED", "INVALID"};
+    static const char *const states[] = {"INVALID"};
     size_t start = 0;
 
     while (start <= value->len) {
@@ -416,11 +449,25 @@ static int line_reached(struct block_check *check, const struct script_word *wor
     int narrowed;
     int result;
 
-    if (count == 0 || (count == 1 && word_is(&words[0], "do"))) {
+    if (count == 0) {
         return 1;
+    }
+    /* Loop syntax the shell accepts, or it stops before the block. */
+    if (check->depth != 0 && check->awaits_do[check->depth - 1]) {
+        if (count != 1 || !word_is(&words[0], "do")) {
+            return -1;
+        }
+        check->awaits_do[check->depth - 1] = 0;
+        return 1;
+    }
+    if (count == 1 && word_is(&words[0], "do")) {
+        return -1;
     }
     if (count == 1 && word_is(&words[0], "done")) {
         return close_loop(check);
+    }
+    if (check->depth != 0) {
+        check->body[check->depth - 1]++;
     }
     if ((result = open_loop(check, words, count)) != 0 || (result = assignment(check, words, count)) != 0) {
         return result;
@@ -503,35 +550,66 @@ static int rule_chars(const char *text, size_t len)
     return 1;
 }
 
-/* One line inside the block, leading blanks removed: the shapes the agent
- * writes. 1 known, -1 not. Counts if/fi in *open. */
-static int block_line(const char *tool, const char *line, size_t len, int *open)
+/* One line inside the block, leading blanks removed, in the sequence the
+ * agent writes: comments, "if command -v TOOL ...; then", then for each
+ * rule "if ! TOOL -C INPUT RULE 2>/dev/null; then", "TOOL ADD RULE" and
+ * "fi", and a closing "fi". 1 in sequence, -1 not. */
+static int block_line(struct block_state *state, const char *tool, const char *line, size_t len)
 {
+    static const char guard_end[] = " 2>/dev/null; then";
     size_t tool_len = strlen(tool);
+    const char *add = strcmp(tool, "ip6tables") == 0 ? " -I INPUT 1 " : " -A INPUT ";
+    size_t add_len = strlen(add);
 
-    if (len == 0 || text_starts(line, len, "# ")) {
+    switch (state->stage) {
+    case BLOCK_HEAD:
+        if (text_starts(line, len, "# ")) {
+            return 1;
+        }
+        if (text_starts(line, len, "if command -v ") && len == 14 + tool_len + strlen(" >/dev/null 2>&1; then")
+            && memcmp(line + 14, tool, tool_len) == 0 && text_ends(line, len, " >/dev/null 2>&1; then")) {
+            state->stage = BLOCK_GUARDS;
+            return 1;
+        }
+        return -1;
+    case BLOCK_GUARDS:
+        if (text_is(line, len, "fi")) {
+            /* An empty "then" is a syntax error. */
+            state->stage = BLOCK_DONE;
+            return state->guards > 0 ? 1 : -1;
+        }
+        if (!text_starts(line, len, "if ! ") || !text_ends(line, len, guard_end)
+            || len <= 5 + tool_len + 10 + strlen(guard_end) || memcmp(line + 5, tool, tool_len) != 0
+            || memcmp(line + 5 + tool_len, " -C INPUT ", 10) != 0) {
+            return -1;
+        }
+        state->rule = line + 5 + tool_len + 10;
+        state->rule_len = len - (5 + tool_len + 10) - strlen(guard_end);
+        if (!rule_chars(state->rule, state->rule_len) || !text_ends(state->rule, state->rule_len, " -j ACCEPT")) {
+            return -1;
+        }
+        state->stage = BLOCK_RULE;
         return 1;
-    }
-    if (text_is(line, len, "fi")) {
-        return --*open >= 0 ? 1 : -1;
-    }
-    if (text_starts(line, len, "if command -v ") && len == 14 + tool_len + strlen(" >/dev/null 2>&1; then")
-        && memcmp(line + 14, tool, tool_len) == 0 && text_ends(line, len, " >/dev/null 2>&1; then")) {
-        ++*open;
+    case BLOCK_RULE:
+        /* The rule the guard looked for, and no other. */
+        if (len != tool_len + add_len + state->rule_len || memcmp(line, tool, tool_len) != 0
+            || memcmp(line + tool_len, add, add_len) != 0
+            || memcmp(line + tool_len + add_len, state->rule, state->rule_len) != 0) {
+            return -1;
+        }
+        state->stage = BLOCK_RULE_END;
         return 1;
-    }
-    if (text_starts(line, len, "if ! ") && text_ends(line, len, " 2>/dev/null; then") && len > 5 + 18
-        && text_starts(line + 5, len - 23, tool) && text_starts(line + 5 + tool_len, len - 23 - tool_len, " -C INPUT ")
-        && rule_chars(line + 5, len - 23)) {
-        ++*open;
+    case BLOCK_RULE_END:
+        if (!text_is(line, len, "fi")) {
+            return -1;
+        }
+        state->guards++;
+        state->stage = BLOCK_GUARDS;
         return 1;
+    case BLOCK_DONE:
+    default:
+        return -1;
     }
-    if (text_starts(line, len, tool) && rule_chars(line, len) && text_ends(line, len, " -j ACCEPT")
-        && (text_starts(line + tool_len, len - tool_len, " -A INPUT ")
-            || text_starts(line + tool_len, len - tool_len, " -I INPUT 1 "))) {
-        return 1;
-    }
-    return -1;
 }
 
 int c300x_firewall_block_reached(
@@ -549,9 +627,9 @@ int c300x_firewall_block_reached(
     struct block_check check;
     unsigned long found = 0;
     size_t start = 0;
+    struct block_state block = {BLOCK_HEAD, NULL, 0, 0};
     int in_block = 0;
     int blocks = 0;
-    int open = 0;
     int result = 1;
 
     if (content == NULL || memchr(content, '\0', len) != NULL || rule_count > sizeof(found) * 8) {
@@ -577,7 +655,7 @@ int c300x_firewall_block_reached(
             }
             in_block = 1;
         } else if (text_is(line, line_len, end_marker)) {
-            if (!in_block || open != 0) {
+            if (!in_block || block.stage != BLOCK_DONE) {
                 return -1;
             }
             in_block = 0;
@@ -586,7 +664,7 @@ int c300x_firewall_block_reached(
             while (i < line_len && (line[i] == ' ' || line[i] == '\t')) {
                 i++;
             }
-            if (block_line(tool, line + i, line_len - i, &open) < 0) {
+            if (block_line(&block, tool, line + i, line_len - i) < 0) {
                 return -1;
             }
             for (size_t r = 0; r < rule_count; r++) {

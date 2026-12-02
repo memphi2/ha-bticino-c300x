@@ -357,13 +357,14 @@ class _ApiMediaMixin(_C300XApiCore):
     async def async_video_resolution(
         self, *, live_high: bool | None = None, ring_high: bool | None = None,
     ) -> dict[str, Any]:
-        """Read High or Low for live views and doorbell calls, or save both."""
-        if (live_high is None) != (ring_high is None):
-            raise ValueError("Save the live view and the doorbell calls together")
+        """Read High or Low of the views the station offers, or save the ones given."""
+        changes = {
+            key: value for key, value in (("live_high", live_high), ("ring_high", ring_high)) if value is not None
+        }
         return cast("dict[str, Any]", await self._request_json(
-            "GET" if live_high is None else "POST",
+            "POST" if changes else "GET",
             "/api/v1/maintenance/video-resolution",
-            json_data=None if live_high is None else {"live_high": live_high, "ring_high": ring_high},
+            json_data=changes or None,
             extra_headers=self._maintenance_headers(),
         ))
 

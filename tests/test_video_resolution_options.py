@@ -17,12 +17,13 @@ from tests.test_options_display_menu import _entry
 INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
 
 
-def _station(api: object, *, offered: bool = True, video: bool = True) -> SimpleNamespace:
+def _station(api: object, *, offered: bool = True, video: bool = True, ring: bool = True) -> SimpleNamespace:
     entry = _entry()
     entry.data[CONF_VIDEO_ENABLED] = video
     maintenance = {"supported": True, "camera_quality": True}
     if offered:
-        maintenance["video_resolution"] = True
+        maintenance["video_resolution_live"] = True
+        maintenance["video_resolution_ring"] = ring
     entry.runtime_data = SimpleNamespace(api=api, capabilities={"maintenance": maintenance})
     return entry
 
@@ -120,8 +121,49 @@ def test_the_api_reads_and_saves_both_views_together() -> None:
     assert read["args"] == ("GET", "http://agent.local:8080/api/v1/maintenance/video-resolution")
     assert save["args"] == ("POST", "http://agent.local:8080/api/v1/maintenance/video-resolution")
     assert save["kwargs"]["json"] == {"live_high": False, "ring_high": True}
-    with pytest.raises(ValueError):
-        asyncio.run(api.async_video_resolution(live_high=True))
+
+
+
+def test_the_api_saves_only_the_views_given() -> None:
+    body = '{"ok": true, "live_high": false}'
+    session = _QueuedSession([(200, body)])
+    api = _maintenance_api(session)
+    assert asyncio.run(api.async_video_resolution(live_high=False)) == json.loads(body)
+    (save,) = session.requests
+    assert save["args"] == ("POST", "http://agent.local:8080/api/v1/maintenance/video-resolution")
+    assert save["kwargs"]["json"] == {"live_high": False}
+
+
+# A Qt 4 station whose camera does not send both streams on (e.g. 1.7.17):
+# Live view as with the former Camera resolution select, no Doorbell calls.
+def test_a_station_with_live_view_only_shows_and_saves_that_field() -> None:
+    async def exercise() -> None:
+        api = SimpleNamespace(async_video_resolution=AsyncMock(side_effect=[
+            {"ok": True, "live_high": True}, {"ok": True, "live_high": True}, {"ok": True, "live_high": False},
+        ]))
+        entry = _station(api, ring=False)
+        flow = _options_flow(entry)
+        menu = (await flow.async_step_video_audio())["menu_options"]
+        assert menu[:3] == ["features", "video_resolution", "camera_quality_high"]
+        form = await flow.async_step_video_resolution()
+        assert form["data_schema"]({}) == {"live_view": "high"}
+        assert list(form["data_schema"].schema) == ["live_view"]
+        result = await flow.async_step_video_resolution({"live_view": "low"})
+        assert result["step_id"] == "video_audio"
+        api.async_video_resolution.assert_awaited_with(live_high=False)
+
+    asyncio.run(exercise())
+
+
+def test_doorbell_calls_alone_is_shown_without_live_view() -> None:
+    async def exercise() -> None:
+        api = SimpleNamespace(async_video_resolution=AsyncMock(return_value={"ok": True, "ring_high": True}))
+        entry = _station(api)
+        entry.runtime_data.capabilities["maintenance"]["video_resolution_live"] = False
+        form = await _options_flow(entry).async_step_video_resolution()
+        assert form["data_schema"]({}) == {"doorbell_calls": "high"}
+
+    asyncio.run(exercise())
 
 
 @pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],

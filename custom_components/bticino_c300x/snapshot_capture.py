@@ -217,7 +217,7 @@ class SnapshotCapture:
     def _has_ring_high(self) -> bool:
         # Whether doorbell calls use High is the station's setting; with Low it
         # answers that the High still is off and the usual still is taken.
-        return entry_maintenance_action_is_advertised(self.manager.entry, "video_resolution")
+        return entry_maintenance_action_is_advertised(self.manager.entry, "video_resolution_ring")
 
     async def _read_frame(
         self, generation: int, size: tuple[int, int], limit: asyncio.Timeout, *, probe: bool = False,

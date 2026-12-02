@@ -451,9 +451,13 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
         capabilities["call_events"] = False
-        # 3.1.0: the camera resolution became the video resolution (live views
-        # and doorbell calls); the fixture offers it like 2.10.0 its select.
-        capabilities["maintenance"]["camera_resolution"] = capabilities["maintenance"].pop("video_resolution")
+        # 3.1.0: the camera resolution became Live view under Video resolution,
+        # offered exactly where 2.10.0 offered its select; Doorbell calls is new
+        # and only offered with Live view.
+        maintenance = capabilities["maintenance"]
+        live = maintenance["camera_resolution"] = maintenance.pop("video_resolution_live")
+        assert live or not maintenance.pop("video_resolution_ring")
+        maintenance.pop("video_resolution_ring", None)
     assert hashlib.sha256(
         json.dumps(documents, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest() == CAPABILITIES_2_10_0
@@ -576,7 +580,7 @@ def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) 
         had_doorbell_state = count != 28
         actual = asyncio.run(entity_inventory(document))
         assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
-        had_resolution = document["capabilities"]["maintenance"]["video_resolution"]
+        had_resolution = document["capabilities"]["maintenance"]["video_resolution_live"]
         inventory = as_in_2_10_0(actual, had_doorbell_state, had_resolution)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

@@ -28,7 +28,7 @@ from .camera_quality_profiles import (
     recommended_camera_quality,
 )
 from .capabilities import entry_maintenance_action_is_advertised
-from .config_flow_video_resolution import video_resolution_offered
+from .config_flow_video_resolution import live_view_offered, video_resolution_offered
 from .config_snapshots import (
     CONF_SNAPSHOT_HEIGHT,
     CONF_SNAPSHOT_WIDTH,
@@ -135,7 +135,7 @@ class CameraQualityOptionsStep:
             if camera_quality_offered(entry):
                 dual = camera_quality_offered(entry, low=True)
                 # "(High)" where the station also has Low or a choice between them.
-                high = dual or video_resolution_offered(entry)
+                high = dual or live_view_offered(entry)
                 menu.append("camera_quality_high" if high else "camera_quality")
                 if dual:
                     menu.append("camera_quality_low")

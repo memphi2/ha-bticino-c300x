@@ -372,6 +372,10 @@ and the **Speaker** exists. It has no wake word: it listens after a press.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**
   how long a pause ends what was said. Without the selects the preferred
   pipeline and the default are used.
+- When the assistant answers with a question, the microphone opens again
+  once the answer has been played to its end, for at most 20 seconds, and
+  what you say continues the conversation. A ring, a call or a camera view
+  ends the conversation instead.
 - `assist_satellite.announce` plays a message. `assist_satellite.start_conversation`
   and `assist_satellite.ask_question` play theirs and then open the
   microphone without a press.

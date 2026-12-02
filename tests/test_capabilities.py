@@ -27,12 +27,8 @@ from custom_components.bticino_c300x.const import (
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_DEVICE_ACTIVATIONS,
     CONF_DEVICE_UI_ENABLED,
-    CONF_EVENT_WEBHOOK_ID,
-    CONF_EVENT_WEBHOOK_TOKEN,
     CONF_MAINTENANCE_TOKEN,
-    CONF_SHARED_SECRET,
     CONF_VIDEO_ENABLED,
-    CONF_WEBHOOK_ID,
     DEVICE_ACTIVATION_MODE_MANUAL,
 )
 from custom_components.bticino_c300x.entry_config import (
@@ -193,10 +189,8 @@ def test_migrate_entry_repairs_update_shape_without_overwriting_optional_blanks(
     assert update["minor_version"] == 4
     assert update["data"][CONF_AGENT_HOST] == "c300x.local"
     assert update["data"][CONF_AGENT_TOKEN] == "stored-token"
-    assert update["data"][CONF_WEBHOOK_ID]
-    assert update["data"][CONF_SHARED_SECRET]
-    assert update["data"][CONF_EVENT_WEBHOOK_ID]
-    assert update["data"][CONF_EVENT_WEBHOOK_TOKEN]
+    # Nothing is added to the setup data: every release stored its secrets itself.
+    assert set(update["data"]) == {CONF_AGENT_HOST, CONF_AGENT_TOKEN}
     assert CONF_AGENT_HOST not in update["options"]
     assert CONF_AGENT_TOKEN not in update["options"]
     assert update["options"][CONF_MAINTENANCE_TOKEN] == ""

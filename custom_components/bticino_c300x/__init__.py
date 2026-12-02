@@ -3,18 +3,12 @@
 from __future__ import annotations
 
 import asyncio
-import secrets
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
-    CONF_AGENT_HOST,
     CONF_DEVICE_ACTIVATIONS,
-    CONF_EVENT_WEBHOOK_ID,
-    CONF_EVENT_WEBHOOK_TOKEN,
-    CONF_SHARED_SECRET,
-    CONF_WEBHOOK_ID,
     DOMAIN,
     ENTRY_MINOR_VERSION,
 )
@@ -75,13 +69,6 @@ async def async_migrate_entry(
     original_data = dict(data)
     original_options = dict(getattr(entry, "options", {}) or {})
 
-    if not str(data.get(CONF_AGENT_HOST, "") or "").strip() and data.get("controller_host"):
-        data[CONF_AGENT_HOST] = data["controller_host"]
-
-    _ensure_generated_setup_secret(data, CONF_WEBHOOK_ID, 24)
-    _ensure_generated_setup_secret(data, CONF_SHARED_SECRET, 32)
-    _ensure_generated_setup_secret(data, CONF_EVENT_WEBHOOK_ID, 24)
-    _ensure_generated_setup_secret(data, CONF_EVENT_WEBHOOK_TOKEN, 32)
     minor_version = getattr(entry, "minor_version", 1)
     if minor_version < 4:
         for stored in (data, options):
@@ -126,21 +113,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry)
                 cleanup_entry_runtime_resources(hass, entry)
             raise
     return setup_ok
-
-
-def _ensure_generated_setup_secret(
-    data: dict[str, Any],
-    key: str,
-    token_bytes: int,
-) -> None:
-    """Generate a setup secret when an older config entry does not have one."""
-
-    value = data.get(key)
-    if isinstance(value, str) and value.strip():
-        return
-    if value not in (None, ""):
-        return
-    data[key] = secrets.token_urlsafe(token_bytes)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> bool:

@@ -37,7 +37,10 @@ from ._api_mic import (
     MicStatus,
 )
 from .api import C300XAgentApiConnectionError, C300XAgentApiError
-from .assist_display import async_show_assist_state_on_display
+from .assist_display import (
+    async_show_assist_state_on_display,
+    async_wake_assist_display,
+)
 from .assist_support import (
     ASSIST_KEY,
     assist_unique_id,
@@ -135,6 +138,12 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         return self._capture is not None
 
     @property
+    def opening(self) -> bool:
+        """True from a press until the microphone has answered or refused."""
+
+        return self._opening
+
+    @property
     def extra_state_attributes(self) -> dict[str, str]:
         """How the last capture ended, as the agent told it after it."""
 
@@ -200,6 +209,34 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         await self._async_start_listening(local=True)
 
     @callback
+    def async_listen_in_background(self) -> bool:
+        """Listen like `async_listen` without waiting for the microphone: the display's talk key.
+
+        The microphone answers after up to some seconds, longer than the
+        station waits for the answer to a tap, so the start runs as a task of
+        the entry, which ends with it. `opening` is true from this call on:
+        no second start. Returns False, and starts nothing, while the
+        satellite is busy. A start the microphone refuses is logged and the
+        display is woken to read the state again.
+        """
+
+        if self._busy() or self.state != AssistSatelliteState.IDLE:
+            return False
+        self._opening = True
+        self._entry.async_create_background_task(
+            self.hass, self._async_listen_for_key(), f"{self.entity_id} talk key",
+        )
+        return True
+
+    async def _async_listen_for_key(self) -> None:
+        try:
+            await self._async_open_and_run(local=True)
+        except HomeAssistantError as err:
+            _LOGGER.debug("The talk key of the C300X did not start Assist: %s", err)
+            # The state did not change, so nothing else tells the display.
+            await async_wake_assist_display(self._entry)
+
+    @callback
     def async_stop_listening(self) -> None:
         """Close the microphone after a second press: the assistant takes what was said."""
 
@@ -243,6 +280,11 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         if self._busy():
             raise home_assistant_error("assist_busy", entry=self._entry)
         self._opening = True
+        await self._async_open_and_run(local=local)
+
+    async def _async_open_and_run(self, *, local: bool) -> None:
+        """The start itself; the caller has set `_opening`, which ends here."""
+
         try:
             capture, retry = await self._async_open_mic(local=local)
         finally:

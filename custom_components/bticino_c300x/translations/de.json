@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "IP-Adresse oder Hostname deines {model}.",
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port, auf dem der {model} Home Assistant antwortet. Bei 8091 lassen, außer du hast ihn bei der Installation geändert.",
           "agent_token": "Schlüssel, mit dem sich Home Assistant beim {model} anmeldet. Er wurde bei der Installation erzeugt. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
           "maintenance_token": "Eigener Schlüssel für Wartung: Updates, Änderungen am Display und Neustarts. Leer lassen, um den gespeicherten Schlüssel zu behalten.",
-          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die Adresse, die Home Assistant für sich selbst kennt. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
+          "callback_base_url": "An diese Adresse meldet der {model} Klingeln und andere Ereignisse. Leer lassen, dann gilt die lokale Adresse von Home Assistant: seine interne URL, nie die externe oder die Cloud-Adresse; eine interne URL mit https gilt nur mit Hostnamen, nicht mit IP-Adresse, und dann wird https automatisch verwendet. Eine https-Adresse verschlüsselt die Verbindung; sie braucht ein gültiges Zertifikat und belastet den {model} stärker. Ein Wechsel zwischen http und https startet den Dienst auf dem {model} neu, sobald kein Anruf und kein Stream läuft."
         }
       },
       "features": {
@@ -2093,7 +2093,7 @@
         "step": {
           "configure": {
             "title": "Lokale Callback-URL konfigurieren",
-            "description": "Eine vom {model} erreichbare Basis-URL von Home Assistant eingeben. HTTP lässt TLS deaktiviert. HTTPS aktiviert TLS ausdrücklich und benötigt einen aktualisierten Agenten sowie ein vertrauenswürdiges, zum Hostnamen passendes Zertifikat. Beim Wechsel HTTP/HTTPS startet nur der Agent neu, sobald keine Medien aktiv sind. HTTPS erzeugt zusätzliche Gerätelast. Bei Zustellungsfehlern DNS und Gerätezeit prüfen.\n\nVorgeschlagener Wert: {suggested_callback_base_url}",
+            "description": "Eine vom {model} erreichbare Basis-URL von Home Assistant eingeben. HTTP lässt TLS deaktiviert. HTTPS aktiviert TLS und benötigt einen aktualisierten Agenten sowie ein vertrauenswürdiges, zum Hostnamen passendes Zertifikat. Beim Wechsel HTTP/HTTPS startet nur der Agent neu, sobald keine Medien aktiv sind. HTTPS erzeugt zusätzliche Gerätelast. Bei Zustellungsfehlern DNS und Gerätezeit prüfen.\n\nVorgeschlagener Wert: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback-Basis-URL (HTTP oder HTTPS)"
             }
@@ -2106,6 +2106,22 @@
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Entweder unter Konfigurieren > Verbindung zum {model} eine lokale http-Adresse von Home Assistant, zum Beispiel http://192.0.2.10:8123, als Adresse von Home Assistant für den {model} eintragen, oder Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle geben, das für den Hostnamen dieser Adresse gilt. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "{model} vertraut dem Zertifikat von Home Assistant nicht",
+      "description": "Der {model} von {entry_title} hat das Zertifikat der https-Adresse abgelehnt, über die er Home Assistant erreicht; Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} akzeptiert nie ein selbst signiertes oder anderweitig nicht vertrauenswürdiges Zertifikat. Home Assistant antwortet nur über https: Home Assistant ein Zertifikat einer öffentlichen Zertifizierungsstelle für einen Hostnamen geben, den der {model} auflösen kann, und diesen Hostnamen, keine IP-Adresse, unter Konfigurieren > Verbindung zum {model} als Adresse von Home Assistant für den {model} oder als interne URL von Home Assistant verwenden. Eine falsche Uhrzeit auf dem {model} wirkt genauso. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
+    },
+    "callback_address_unavailable": {
+      "title": "{model} hat keine lokale https-Adresse für Home Assistant",
+      "description": "Home Assistant antwortet nur über https, und für den {model} von {entry_title} ist keine lokale Adresse mit gültigem Zertifikat bekannt; Klingeln und andere Ereignisse erreichen Home Assistant deshalb nicht. Eine https-Adresse mit IP-Adresse besteht die Zertifikatsprüfung nicht, und die externe oder die Home Assistant Cloud-Adresse wird nie verwendet. Entweder unter Konfigurieren > Verbindung zum {model} die Adresse von Home Assistant mit einem Hostnamen, für den sein Zertifikat gilt, zum Beispiel https://ha.example.com:8123, als Adresse von Home Assistant für den {model} eintragen, oder die interne URL von Home Assistant (Einstellungen > System > Netzwerk) auf einen solchen Hostnamen setzen. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19), ein öffentlicher Name ist also die sichere Wahl; er führt dann zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Auch eine interne URL mit demselben Hostnamen wie die externe URL (zum Beispiel ein DuckDNS-Name oder Split-DNS) wird nicht automatisch verwendet; soll der {model} sie nutzen, sie von Hand als Adresse von Home Assistant für den {model} eintragen: Eine dort eingetragene Adresse wird genau so verwendet. Sobald eine nutzbare Adresse vorhanden ist, verschwindet diese Meldung bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration."
+    },
+    "callback_https_unreachable": {
+      "title": "{model} erreicht Home Assistant nicht über https",
+      "description": "Der {model} von {entry_title} konnte nicht an die https-Adresse zustellen, über die er Home Assistant erreicht (Name nicht gefunden, keine Verbindung oder keine Antwort); Klingeln und andere Ereignisse kommen deshalb nicht an. Der {model} fragt Namen möglicherweise nur im öffentlichen DNS ab (nachgewiesen beim C300X mit Firmware 1.7.19): Ein Name, den nur Ihr Netzwerk kennt, funktioniert dann nicht, und ein öffentlicher Name führt zur öffentlichen Adresse des Routers, der ihn an Home Assistant zurückleiten muss (NAT-Loopback). Antwortet Home Assistant in Ihrem Netzwerk auch über http, unter Konfigurieren > Verbindung zum {model} seine lokale http-Adresse, zum Beispiel http://192.0.2.10:8123, als Adresse von Home Assistant für den {model} eintragen. Sonst einen öffentlichen Hostnamen mit gültigem Zertifikat verwenden, über den der {model} Home Assistant erreicht. Diese Meldung verschwindet, sobald der {model} wieder Ereignisse zustellt."
     },
     "outdoor_units_breaking_change": {
       "title": "Klingelereignis und Türöffner jetzt bei der Außenstelle",

@@ -944,3 +944,141 @@ def test_a_failed_video_start_is_read_from_a_fresh_diagnostics_download(page: st
     diagnostics = (ROOT / "custom_components/bticino_c300x/diagnostics.py").read_text(encoding="utf-8")
     assert '"video_bridge": video_bridge' in diagnostics
     assert 'result["last_error"], result["last_error_at"] = media_error(bridge)' in diagnostics
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(model, name):
+    """callback_certificate_untrusted is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} does not trust Home Assistant's certificate**" in text
+    assert "local `http://` address" in text
+    assert "public certificate authority" in text
+    # The agent forgets its last delivery when it restarts.
+    assert "After a restart of the agent on the station, this message and the" in text
+    assert "disappear until the next failed delivery shows them again" in text
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_missing_https_address_issue(model, name):
+    """callback_address_unavailable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} has no local https address for Home Assistant**" in text
+    assert "internal URL" in text
+    # An internal URL on the external host is never derived; a manual entry is.
+    assert "same host name as the external URL" in text
+    assert f"by hand as **Address of Home Assistant for the {name}**" in text
+    assert "used exactly as entered" in text
+
+
+def test_the_address_issue_names_the_manual_way_for_an_internal_url_on_the_external_host():
+    """callback_url treats an internal URL on the external host as no URL (DuckDNS, split DNS)."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert "DuckDNS" in text, path.name
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, name):
+    """callback_https_unreachable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} cannot reach Home Assistant over https**" in text
+    assert "may look names up in public DNS only" in text
+    assert "NAT loopback" in text
+
+
+@pytest.mark.parametrize(
+    ("model", "scope"),
+    [
+        ("classe-300x", "the other firmwares are not checked"),
+        ("classe-100x", "the C100X is not checked"),
+    ],
+)
+def test_the_public_dns_limit_names_where_it_was_proven(model, scope):
+    """Only the C300X 1.7.19 resolver was read; the pages must not claim more."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    # The fixed DNS servers belong to the 1.7.19 proof, not to the unchecked firmware.
+    assert "may look names up in public DNS only. This is proven on the C300X" in text
+    assert (
+        "proven on the C300X with firmware 1.7.19, whose DNS servers are fixed, "
+        f"with no local DNS and no `.local` names; {scope}." in text
+    )
+    assert "there its DNS servers" not in text
+    assert "looks names up in public DNS only" not in text
+
+
+def test_the_callback_issue_texts_name_where_the_public_dns_limit_was_proven():
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        issues = json.loads(path.read_text(encoding="utf-8"))["issues"]
+        for key in ("callback_address_unavailable", "callback_https_unreachable"):
+            text = issues[key]["description"]
+            assert "C300X" in text and "1.7.19" in text, (path.name, key)
+
+
+def test_the_agent_page_names_the_libcurl_versions_read_from_the_firmware_images():
+    """https_client.c maps 51 for libcurl before 7.62; the page names the shipped versions."""
+
+    text = " ".join((DOCS / "dev" / "native-agent.md").read_text(encoding="utf-8").split())
+    assert "libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on C300X 3.0.6 and 7.61.0 on C100X 1.5.8" in text
+
+
+def test_the_callback_field_help_excludes_an_https_internal_url_with_an_ip_address():
+    """callback_url never derives an https internal URL with an IP host; the help must not promise it."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for step in (
+            data["config"]["step"]["user"],
+            data["config"]["step"]["reconfigure"],
+            data["options"]["step"]["connection"],
+        ):
+            assert "IP" in step["data_description"]["callback_base_url"], path.name
+    for page, phrase in (
+        ("4-troubleshooting.md", "`https://` and names a host, not an IP address"),
+        ("1-setup.md", "`https://` with a host name (an `https://` address with an IP address is not used)"),
+    ):
+        text = " ".join((DOCS / "classe-300x" / page).read_text(encoding="utf-8").split())
+        assert phrase in text, page
+
+
+def test_the_address_issue_says_when_it_disappears():
+    """The address is checked again at the 300 s renewal or when the entry reloads."""
+
+    phrases = {
+        "strings.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "en.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "de.json": "bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration",
+        "es.json": "en la siguiente comprobación, en pocos minutos, o de inmediato al recargar la integración",
+        "fr.json": "à la prochaine vérification, en quelques minutes, ou aussitôt après le rechargement de l'intégration",
+        "it.json": "al controllo successivo, entro pochi minuti, o subito dopo aver ricaricato l'integrazione",
+    }
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    assert {path.name for path in paths} == set(phrases)
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert phrases[path.name] in text, path.name
+    for model in ("classe-300x", "classe-100x"):
+        text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+        assert (
+            "Once a usable address exists, the message disappears at the next check, "
+            "within about five minutes, or at once after reloading the integration."
+        ) in text, model

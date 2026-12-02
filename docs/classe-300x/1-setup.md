@@ -51,7 +51,7 @@ the station; you do it at your own risk and without warranty.
 | **Name** | Keep the suggestion, or give the station its own name. |
 | **Address of the C300X/C100X** | The station's IP address. Give it a fixed address (DHCP reservation) in your router. |
 | **Port** | `8091`. |
-| **Address of Home Assistant for the C300X/C100X (optional)** | Leave empty. |
+| **Address of Home Assistant for the C300X/C100X (optional)** | Leave empty. The station then uses Home Assistant's local (internal) address, and HTTPS automatically when that address is `https://` with a host name (an `https://` address with an IP address is not used). |
 
 ## Install the Device Agent
 

@@ -1451,6 +1451,26 @@ def test_callback_url_repair_flow_stores_valid_override_and_reloads(monkeypatch)
     assert hass.config_entries.reloads == ["entry-1"]
 
 
+def test_callback_url_repair_flow_suggests_no_https_address_by_ip(monkeypatch) -> None:
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry.data = {"agent_host": "192.0.2.60", "agent_port": 8091}
+    hass = FakeHass(entry)
+    hass.config.api = types.SimpleNamespace(use_ssl=True, port=8123)
+    flow = CallbackUrlRepairFlow(hass, "entry-1")  # type: ignore[arg-type]
+    monkeypatch.setattr(
+        "custom_components.bticino_c300x.callback_url._select_non_link_local_source_ip",
+        lambda *_args: "192.0.2.10",
+    )
+    flow.async_show_form = lambda **kwargs: {"type": "form", **kwargs}  # type: ignore[method-assign]
+
+    form = asyncio.run(flow.async_step_configure(None))
+
+    placeholder = form["description_placeholders"]["suggested_callback_base_url"]
+    assert placeholder == "https://HA_HOST_NAME:8123"
+    (field,) = form["data_schema"].schema
+    assert field.default() == ""
+
+
 def test_callback_url_repair_flow_aborts_when_entry_missing() -> None:
     flow = CallbackUrlRepairFlow(FakeHass(None), "entry-1")  # type: ignore[arg-type]
     flow.async_abort = lambda **kwargs: {"type": "abort", **kwargs}  # type: ignore[method-assign]

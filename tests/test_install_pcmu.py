@@ -515,3 +515,54 @@ def test_the_switch_runs_last_at_the_first_start(monkeypatch):
     asyncio.run(install_pcmu.async_switch_install_pcmu(hass, entry, poll_seconds=0))
     assert entry.runtime_data.api.calls[-4:] == [("apply", False), "calls", "video", "reboot"]
 
+
+
+def test_startup_steps_go_on_when_https_only_ha_has_no_local_address(monkeypatch):
+    """The display bridge waits for an address; door level, media user, self-test,
+    display setting and the PCMU install still run (runtime_manager.async_sync_device_state)."""
+
+    from custom_components.bticino_c300x import callback_url
+    from custom_components.bticino_c300x.data import (
+        C300XConnectionState,
+        C300XRuntimeDiagnostics,
+    )
+
+    order: list[str] = []
+
+    async def step(name: str) -> None:
+        order.append(name)
+
+    async def no_address(*_args: Any) -> str:
+        order.append("bridge address")
+        raise callback_url.NoLocalCallbackAddressError
+
+    async def nothing(*_args: Any) -> None:
+        return None
+
+    for name in ("_async_track_display_updates", "_async_refresh_self_test"):
+        monkeypatch.setattr(runtime_manager, name, nothing)
+    monkeypatch.setattr(runtime_manager, "entry_display_supported", lambda _entry: True)
+    monkeypatch.setattr(runtime_manager, "entry_device_ui_effective", lambda _entry: True)
+    monkeypatch.setattr(callback_url, "async_generate_agent_callback_url", no_address)
+    monkeypatch.setattr(runtime_manager, "_async_sync_device_user", lambda *_args: step("media user"))
+    monkeypatch.setattr(runtime_manager, "async_settle_display_setting", lambda *_args: step("display"))
+    entry = _entry()
+    entry.data[CONF_DISPLAY_SETTING_PENDING] = True
+    entry.data["webhook_id"] = "display"
+    entry.runtime_data.resources = SimpleNamespace(
+        display_bridge_registration_pending=False, closed=False
+    )
+    entry.runtime_data.diagnostics = C300XRuntimeDiagnostics()
+    entry.runtime_data.connection_state = C300XConnectionState()
+    entry.async_create_background_task = lambda _hass, target, name: (
+        order.append("pcmu"), target.close()
+    )
+    manager = runtime_manager.C300XRuntimeManager(_hass(), entry)
+    manager.api = Mock(spec_set=C300XAgentApi)
+    manager._platform_gate_state_loaded = True
+
+    asyncio.run(manager.async_sync_device_state())
+
+    assert order == ["bridge address", "media user", "display", "pcmu"]
+    assert entry.runtime_data.resources.display_bridge_registration_pending is True
+    assert entry.runtime_data.diagnostics.display_bridge_diagnostics.last_failure_at is not None

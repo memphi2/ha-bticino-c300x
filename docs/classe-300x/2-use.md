@@ -263,7 +263,8 @@ only.
 
 Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
 there are separate **Camera quality (High)** and **Camera quality (Low)**
-settings. On **3.0.6** there is only **Camera quality**, which sets Low.
+settings. Other 1.7.x and 2.0.x builds show **Camera quality (High)** alone.
+On **3.0.6** there is only **Camera quality**, which sets Low.
 Each resolution shows the ratio of the encoded pixels. For High, choose the
 recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
@@ -275,7 +276,7 @@ other 1.7.x and 2.0.x versions show **Live view** alone. On 3.0.6 every view use
 | What you open | Which quality it uses |
 | --- | --- |
 | **Doorbell camera** started manually | **Live view** |
-| The live picture of a ring call | **Doorbell calls** |
+| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |
 | An outdoor unit's **Camera** | Always Low |
 
 The app always uses Low.

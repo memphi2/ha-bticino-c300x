@@ -50,6 +50,8 @@ how long it is on, without changing the light's timer.
 
 - **Speaker and announcements:** no `tts.speak`, no spoken notices. The
   station has no safe way to play sound that yields to a door call.
+- **Assist:** the station is no Assist satellite; there is no **Talk to
+  Assist** button and no talk key on the display.
 - **Answering machine, video messages, voice memos:** the firmware switches
   the answering machine off on this station.
 - **Text memos:** not offered, neither in Home Assistant nor on the display.

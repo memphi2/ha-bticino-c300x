@@ -4,7 +4,7 @@
 [4. Troubleshooting](4-troubleshooting.md) | [5. Update and removal](5-update-and-removal.md) | [Reference](../reference.md)
 
 This page explains daily use: the card, calls, the door, messages, sound,
-picture, visitor images and notifications.
+picture, visitor images, Assist and notifications.
 
 ## Doorbell Card
 
@@ -466,6 +466,43 @@ The attribute `last_result` says how the last sound ended
 ([values](../reference.md#speaker-results)). Tested on firmware `1.7.19`. On
 `2.0.2` and `3.0.6` the agent uses each station's own sound files; playing is
 not yet tested there.
+
+## Assist
+
+A Classe 300X can be an Assist satellite: you speak at the station and Home
+Assistant's assistant answers over the station's speaker. Home Assistant
+offers it where the station's agent reports the microphone and the
+**Speaker** exists; a Classe 100X has none. It needs an assistant under
+**Settings > Voice assistants** in Home Assistant. Assist is not yet
+confirmed on a station; on firmware `3.0.6` its microphone path has not run
+at all.
+
+The station has no wake word. It listens only:
+
+- after a press of **Talk to Assist**, on the device page or with
+  `button.press` in an automation;
+- after a tap on the house symbol next to the power button of the station's
+  home page, with the [display pages](3-display.md) on. A green dot at the
+  symbol means "speak now", a grey one that the assistant is thinking or
+  answering;
+- when Home Assistant starts a conversation or asks a question
+  (`assist_satellite.start_conversation`, `assist_satellite.ask_question`),
+  or when the assistant answered with a question of its own.
+
+With **Listening tone** on, speak after the tone. A pause ends what you
+said, at the latest after 20 seconds. **A door call always wins:** a ring, a
+call or a camera view closes the microphone at once.
+
+| Entity | Sets |
+| --- | --- |
+| **Assistant** | The Assist pipeline the station talks to. |
+| **Finished speaking detection** | How long a pause ends what was said. |
+| **Listening tone** | On (default): a short tone right before the microphone opens and right after it closes. |
+
+`assist_satellite.announce` plays a message on the station without
+listening. When a press is refused and how a capture ended:
+[Assist Satellite](../reference.md#assist-satellite). Where the sound of the
+microphone goes: [Privacy](../../PRIVACY.md#video-and-audio).
 
 ## Notifications on the Station
 

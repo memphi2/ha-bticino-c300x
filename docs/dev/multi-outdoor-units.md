@@ -425,8 +425,11 @@ the outdoor unit whose fixed path joins the running on-demand view, and
 whether a station-path start joins the running fixed view rather than
 ending it. The agent decides it with the function its activation uses: the
 station path keeps its own target (the explicitly requested unit or camera,
-else the default unit), a fixed view never changes it, and a start beside a
-fixed view of another target takes that view over and talks. A
+else the default unit), a fixed view never changes it. "The same view"
+means what the running view dials, as an RTSP connection compares it, not
+the unit's name: a start beside a fixed view that dials what its target
+dials joins it, one beside a view that dials elsewhere takes it over and
+talks. A
 card that starts beside such a view joins it and only listens, so it asks
 for no microphone: a unit card when `view_unit` is its unit, the station
 card when `view_station_joins` is true. Calls and the default unit are no

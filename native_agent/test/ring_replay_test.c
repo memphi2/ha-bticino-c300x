@@ -3175,6 +3175,22 @@ static void scoped_default_route(const char *test) {
         send_video(port, 98, 0xee); /* Must still reject the wrong key on this dialog. */
         send_video(port, 98, 0x20);
         expect_video(fd, 0x20);
+        if (!strcmp(test, "scoped_default_station_joins")) {
+            /* The default unit's archive address is 20#2 and its fixed path
+             * dials 20, as the station path (video.sipDevaddr 20) does: the
+             * same view, which a station start joins. */
+            expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
+            assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+            assert(!strstr(data, "view_taken_over") && strstr(data, "\"view_joined\":true"));
+            int station = rtsp_open();
+            join_play(station, "/doorbell", true);
+            assert(!atomic_load(&station_byes) && atomic_load(&ondemand_invites) == 1);
+            expect_log("I20");
+            close(station);
+            close(fd);
+            wait_byes(1);
+            return;
+        }
         bus("*8*1#5#4#20#4*11##");
         wait_byes(1);
         char byte;

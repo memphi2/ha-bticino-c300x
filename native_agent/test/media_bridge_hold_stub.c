@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "../src/media_bridge.h"
+#include "../src/media_unit.h"
 #include "../src/video_rtsp.h"
 
 static void note(const char *text)
@@ -97,6 +98,12 @@ void c300x_media_home_call_stop(struct c300x_video *video)
 {
     (void)video;
     note("home_stop\n");
+}
+
+/* No view runs here: a start keeps only its own unit's session. */
+int c300x_media_session_keeps(const char *target)
+{
+    return !c300x_media_unit_other(target);
 }
 
 void c300x_media_session_stop(struct c300x_video *video)

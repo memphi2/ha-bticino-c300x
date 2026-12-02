@@ -133,15 +133,11 @@ int c300x_media_unit_other(const char *devaddr)
     return other;
 }
 
-int c300x_media_unit_station_start(const char *fallback, char *out, size_t out_len)
+int c300x_media_unit_station_target(const char *fallback, char *out, size_t out_len)
 {
     pthread_mutex_lock(&unit_mutex);
-    int keeps = -1;
-    if (session[0] || requested[0]) {
-        const char *target = pick(requested, fallback);
-        snprintf(out, out_len, "%s", target);
-        keeps = !session[0] || !strcmp(session, target);
-    }
+    int known = session[0] || requested[0];
+    if (known) snprintf(out, out_len, "%s", pick(requested, fallback));
     pthread_mutex_unlock(&unit_mutex);
-    return keeps;
+    return known;
 }

@@ -25,7 +25,7 @@ WRAPPED = (
 )
 CASES = {
     "scoped_unknown": 0,
-    "scoped_default_alias": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
+    "scoped_default_alias": 1, "scoped_default_station_joins": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
     **{f"scoped_archive_{kind}": 0 for kind in (
         "comment", "cdata", "nested", "malformed", "nul", "changed", "learned", "conf_comment", "conf_real",
     )},

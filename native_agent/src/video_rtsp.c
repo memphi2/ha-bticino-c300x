@@ -321,7 +321,7 @@ int c300x_video_activate(struct c300x_video *video, int include_audio, const cha
     /* Another unit's view ends first (BYE, its clients parked, its frames
      * dropped from the cache); the parked clients then get this unit's. */
     if (!c300x_media_unit_request(devaddr, video->config->video_sip_devaddr, unit, sizeof(unit))) return 0;
-    if (c300x_media_unit_other(unit)) {
+    if (!c300x_media_session_keeps(unit)) {
         c300x_media_session_stop(video);
         ended = 1;
     }

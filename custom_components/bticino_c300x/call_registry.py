@@ -7,6 +7,7 @@ the current call without asking the station.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -19,6 +20,7 @@ from .agent_contracts import (
     OutdoorUnitsPayload,
     StationCallState,
 )
+from .call_evidence import LOST, CallEvidence, ViewFrame
 from .const import DOMAIN
 
 SIGNAL_CALLS_CHANGED = f"{DOMAIN}_calls_changed"
@@ -28,6 +30,9 @@ SIGNAL_DOORS_CHANGED = f"{DOMAIN}_doors_changed"
 
 # Calls the registry keeps: the agent keeps at most eight, ended ones 60 s.
 _MAX_CALLS = 8
+# Calls whose record was dropped, and calls an agent event named: at most
+# this many each, newest kept.
+_MAX_LOST = 64
 _LIVE = frozenset({"ringing", "answered", "viewing"})
 
 
@@ -60,6 +65,12 @@ class C300XCallRegistry:
     station_state: StationCallState | None = None
     call_revision: RefreshRevision = field(default_factory=RefreshRevision)
     unit_revision: RefreshRevision = field(default_factory=RefreshRevision)
+    # What the display showed during each call since its start (see
+    # call_evidence); newest last. Calls whose record was dropped, newest last.
+    evidence: dict[str, CallEvidence] = field(default_factory=dict)
+    lost: dict[str, None] = field(default_factory=dict)
+    # Calls an agent event named since the agent started; newest last.
+    named: dict[str, None] = field(default_factory=dict)
 
     # --- units ---------------------------------------------------------------
 
@@ -213,8 +224,20 @@ class C300XCallRegistry:
         self.calls.pop(call_id, None)
         self.calls[call_id] = call
         while len(self.calls) > _MAX_CALLS:
-            self.calls.pop(next(iter(self.calls)))
+            del self.calls[self._first_to_drop(self.calls)]
         return call
+
+    def _first_to_drop(self, call_ids: Iterable[str]) -> str:
+        """As the agent: the oldest ended call (or one no longer held), else the oldest that is no live ring."""
+
+        def rank(call_id: str) -> int:
+            call = self.calls.get(call_id)
+            if call is None or call.state == "ended":
+                return 0
+            return 2 if call.kind == "ring" and call.state in {"ringing", "answered"} else 1
+
+        ordered = list(call_ids)
+        return min(ordered, key=lambda call_id: (rank(call_id), ordered.index(call_id)))
 
     def unit_ring(self, event_type: str, call: Call) -> str | None:
         """The unit whose doorbell event this call event fires, once per unit and press.
@@ -255,11 +278,68 @@ class C300XCallRegistry:
                 and call.press_seq == seq and call.unit == unit_id and call.state in _LIVE
                 and call.attribution != "pending"]
 
+    # --- evidence ------------------------------------------------------------
+
+    def call_evidence(self, call_id: str) -> CallEvidence | None:
+        """A call's record; LOST once it was dropped, None when it never had one."""
+
+        return LOST if call_id in self.lost else self.evidence.get(call_id)
+
+    def name_call(self, call_id: str | None) -> bool:
+        """An agent event names this call: whether it is the first event that does."""
+
+        if call_id is None or call_id in self.named:
+            return False
+        self.named[call_id] = None
+        while len(self.named) > _MAX_LOST:
+            del self.named[next(iter(self.named))]
+        return True
+
+    def open_evidence(self, call_id: str) -> None:
+        """Start the record of a call that starts now (see call_sync._note_evidence).
+
+        Never for a call whose record was dropped: a record opened later
+        would miss what the display showed before. Records of ended calls
+        and of calls the registry no longer holds go first, a live ring's
+        last; a dropped record is LOST, never rebuilt.
+        """
+
+        if call_id in self.evidence or call_id in self.lost:
+            return
+        self.evidence[call_id] = CallEvidence()
+        while len(self.evidence) > _MAX_CALLS:
+            dropped = self._first_to_drop(key for key in self.evidence if key != call_id)
+            del self.evidence[dropped]
+            self.lost[dropped] = None
+            while len(self.lost) > _MAX_LOST:
+                del self.lost[next(iter(self.lost))]
+
+    def note_caller(self, call_id: str, frame: ViewFrame) -> None:
+        """A caller frame names the unit of this call only (see call_sync._note_evidence)."""
+
+        if (record := self.evidence.get(call_id)) is not None:
+            record.add(frame)
+
+    def note_view_frame(self, frame: ViewFrame) -> None:
+        """A view frame: whatever call it came with, the display shows it for every call not over.
+
+        What the display shows after a call ended is not that call's (as the
+        agent's display_other). A call whose end Home Assistant did not see
+        still counts it: a lost end only drops a unit.
+        """
+
+        for call_id, record in self.evidence.items():
+            if (call := self.calls.get(call_id)) is None or call.state != "ended":
+                record.add(frame)
+
     def clear_calls(self) -> None:
         """The agent restarted: its calls are gone, and the station's state is unknown."""
 
         self.station_state = None
         self.calls.clear()
+        self.evidence.clear()
+        self.lost.clear()
+        self.named.clear()
         self.rung.clear()
         self.waiting_rings.clear()
 

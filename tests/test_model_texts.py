@@ -325,6 +325,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/sensor/call/state/idle",
     "entity/sensor/call/state/ringing",
     "entity/sensor/call/state/viewing",
+    "entity/switch/save_images/name",
     "entity/switch/maintenance_ssh/state_attributes/managed_by/name",
     "entity/switch/maintenance_ssh/state_attributes/ssh_state/name",
     "entity/switch/maintenance_ssh/state_attributes/ssh_state/state/managed_externally",
@@ -395,6 +396,10 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/create_entry/pcmu_restart",
     # Home Assistant has no leg of a ring only the station rings (3.1.0).
     "exceptions/ring_call_not_active/message",
+    # Why a ring analysis does not open a door with a recording (3.1.0).
+    "exceptions/ring_capture_unit_unproven/message",
+    "exceptions/ring_capture_other_unit/message",
+    "exceptions/ring_capture_unit_unknown/message",
     # A station item its archive names nowhere is named by type and address (3.1.0).
     "entity/button/activation_actuator/name",
     "entity/button/activation_lock/name",

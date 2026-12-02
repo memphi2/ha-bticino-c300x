@@ -151,6 +151,17 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
     return call;
 }
 
+/* A frame names unit (NULL: no unit) for this call: a second unit, or none,
+ * marks it for good. */
+static void note_shown(struct c300x_call *call, const char *unit)
+{
+    if (unit == NULL || (call->display_unit[0] != '\0' && strcmp(call->display_unit, unit) != 0)) {
+        call->display_other = 1;
+    } else {
+        c300x_copy_string(call->display_unit, sizeof(call->display_unit), unit);
+    }
+}
+
 static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sink,
                       const struct c300x_outdoor_unit *unit, const char *attribution, const char *raw)
 {
@@ -160,6 +171,11 @@ static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sin
 
     if (strcmp(call->unit, unit->id) == 0 && strcmp(call->attribution, attribution) == 0) {
         return;
+    }
+    if (strcmp(attribution, "caller_frame") == 0) {
+        /* A caller frame of another unit, in this press or a later one: the
+         * call no longer shows one unit. */
+        note_shown(call, unit->id);
     }
     c300x_copy_string(call->unit, sizeof(call->unit), unit->id);
     call->attribution = attribution;
@@ -220,6 +236,8 @@ static void view_started(struct c300x_calls *calls, const struct c300x_call_sink
     if (unit == NULL) {
         return;
     }
+    calls->view_shows = C300X_VIEW_SHOWS_UNIT;
+    c300x_copy_string(calls->view_unit, sizeof(calls->view_unit), unit->id);
     call = live_view(calls, unit->id);
     if (call != NULL) {
         call->updated_ms = now;
@@ -237,8 +255,8 @@ static void view_started(struct c300x_calls *calls, const struct c300x_call_sink
 }
 
 /* *8*<what>#<kind>#<mode>[#<where>]*<where>## */
-void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                       const char *frame, long long now)
+static void calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                        const char *frame, long long now)
 {
     int what, kind, mode, consumed = 0;
     char head_where[C300X_UNIT_WHERE_LEN] = "";
@@ -246,6 +264,7 @@ void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *
     const char *star;
     size_t length;
 
+    calls->view_shows = C300X_VIEW_SHOWS_NONE;
     if (frame == NULL || strlen(frame) >= FRAME_LEN
         || sscanf(frame, "*8*%d#%d#%d%n", &what, &kind, &mode, &consumed) != 3 || consumed == 0) {
         return;
@@ -270,9 +289,42 @@ void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *
     if (what == 9 && kind == 1 && head_where[0] == '\0') {
         caller(calls, sink, tail_where, frame);
     } else if (what == 1 && kind == 5 && head_where[0] != '\0') {
-        if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) return;
+        if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) {
+            calls->view_shows = C300X_VIEW_SHOWS_CAMERA;
+            return;
+        }
         view_started(calls, sink, head_where, now);
     }
+}
+
+/* A view frame shows the display's content to every call that is not over:
+ * what the display shows after a call ended is not that call's. */
+static void display_shown(struct c300x_calls *calls, const char *unit)
+{
+    for (int index = 0; index < C300X_MAX_CALLS; index++) {
+        struct c300x_call *call = &calls->items[index];
+        if (call->state == C300X_CALL_FREE || call->state == C300X_CALL_ENDED) {
+            continue;
+        }
+        note_shown(call, unit);
+    }
+}
+
+void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                       const char *frame, long long now)
+{
+    calls_frame(calls, sink, frame, now);
+    /* Every view frame counts, also one this table cannot read. */
+    if (frame != NULL && strncmp(frame, "*8*1#5#", 7) == 0) {
+        display_shown(calls, calls->view_shows == C300X_VIEW_SHOWS_UNIT ? calls->view_unit : NULL);
+    }
+}
+
+/* Whether a view frame since the call started showed anything but its unit. */
+static int shows_other(const struct c300x_call *call)
+{
+    return call->display_other || call->unit[0] == '\0'
+        || (call->display_unit[0] != '\0' && strcmp(call->display_unit, call->unit) != 0);
 }
 
 void c300x_calls_station(struct c300x_calls *calls, const struct c300x_call_sink *sink,
@@ -655,14 +707,16 @@ int c300x_calls_json(const struct c300x_calls *calls, const struct c300x_call_me
         const struct c300x_call *call = listed[index];
         if (!c300x_appendf(out, out_len, &used,
                 "%s{\"call_id\":\"%s\",\"kind\":\"%s\",\"state\":\"%s\",\"unit\":%s,\"attribution\":\"%s\","
-                "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s,\"press_seq\":%u}",
+                "\"answered_by\":%s%s%s,\"end_reason\":%s%s%s,\"age_ms\":%lld,\"can_hangup\":%s,\"press_seq\":%u,"
+                "\"display_other\":%s}",
                 index > 0 ? "," : "", call->id, call->view ? "view" : "ring", state_name(call->state),
                 unit_json(call, unit, sizeof(unit)), call->attribution,
                 call->answered_by ? "\"" : "null", call->answered_by ? call->answered_by : "",
                 call->answered_by ? "\"" : "",
                 call->end_reason ? "\"" : "null", call->end_reason ? call->end_reason : "",
                 call->end_reason ? "\"" : "", now - call->started_ms,
-                c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false", call->press_seq)) {
+                c300x_calls_hangup_refusal(call, media) == NULL ? "true" : "false", call->press_seq,
+                shows_other(call) ? "true" : "false")) {
             return 0;
         }
     }

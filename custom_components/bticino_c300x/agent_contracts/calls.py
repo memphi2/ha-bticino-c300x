@@ -105,6 +105,9 @@ class Call:
     can_hangup: bool = False
     # One-based within a ring session. Older status responses omit it.
     press_seq: int | None = None
+    # A view frame since the call started showed something other than its
+    # unit; None when the agent did not say (an event, not its call list).
+    display_other: bool | None = None
 
 
 @dataclass(frozen=True, slots=True)

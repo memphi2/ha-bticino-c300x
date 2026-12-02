@@ -17,6 +17,12 @@ from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
 from .const import DOMAIN
+from .media_owner import (
+    STATION,
+    indexed_image_owners,
+    scope_owner,
+    station_image_owners,
+)
 from .scoped_media_index import MediaOrigin, ScopedMediaIndex
 from .snapshot_capture import SnapshotCapture
 from .snapshot_identity import describe_snapshot
@@ -45,12 +51,20 @@ class StreamSnapshots:
         self.store = SnapshotStore(hass, entry.entry_id)
         self.scoped_index = ScopedMediaIndex(hass, entry.entry_id)
         self.lock = asyncio.Lock()
-        self.enabled = True
-        self.settings = Store[dict[str, bool]](
+        # The "Save images" switch of each device, by owner (see media_owner),
+        # as stored; a device without a saved state saves.
+        self.devices: dict[str, bool] = {}
+        # Devices with a turn to off under way: no display read starts for
+        # them meanwhile, whether the turn is written or not. Counted, as
+        # turns overlap.
+        self.pausing: dict[str, int] = {}
+        self.default_on = True
+        self.settings = Store[dict[str, Any]](
             hass, 1, f"{DOMAIN}.snapshots.{entry.entry_id}",
             private=True, atomic_writes=True,
         )
         self.latest: StoredSnapshot | None = None
+        self.latest_owners: tuple[str, ...] = (STATION,)
         self.image: bytes | None = None
         self.closed = False
         self.journal: VisitorJournal | None = None
@@ -99,41 +113,105 @@ class StreamSnapshots:
 
         async with self.lock:
             data = await self.settings.async_load()
-            if data is not None:
-                enabled = data.get("enabled") if isinstance(data, dict) else None
+            if data is None:
+                return
+            devices = data.get("devices", {}) if isinstance(data, dict) else None
+            if isinstance(devices, dict) and all(
+                isinstance(key, str) and isinstance(value, bool) for key, value in devices.items()
+            ):
+                self.devices = dict(devices)
+                self.default_on = data.get("default") is not False
+            else:
                 # A corrupt saved preference must not enable capture unexpectedly.
-                self.enabled = enabled if isinstance(enabled, bool) else False
+                self.default_on = False
 
-    async def async_set_enabled(self, enabled: bool) -> None:
-        """Persist and publish a switch update without reloading the entry."""
+    def saves(self, owner: str) -> bool:
+        """Whether the device ``owner`` saves images and shows the ones it has."""
 
-        if not isinstance(enabled, bool):
+        return not self.closed and self.devices.get(owner, self.default_on)
+
+    def reads(self, owner: str) -> bool:
+        """Whether a display read may start for the device ``owner``."""
+
+        return self.saves(owner) and not self.pausing.get(owner)
+
+    def stores(self, owners: tuple[str, ...]) -> bool:
+        """Whether every switch an image needs is on as stored: whether it is saved."""
+
+        return all(self.saves(owner) for owner in owners)
+
+    def shows(self, owners: tuple[str, ...]) -> bool:
+        """Whether every switch an image needs is on (see media_owner), none turning off."""
+
+        return all(self.reads(owner) for owner in owners)
+
+    def image_shown(self, name: str) -> bool:
+        """Whether a stored image may be shown anywhere: every switch it needs is on."""
+
+        return self.shows(indexed_image_owners(self.entry, self.scoped_index, name))
+
+    async def async_set_saving(self, owner: str, enabled: bool) -> None:
+        """Persist and publish one device's switch without reloading the entry.
+
+        The whole turn runs under the lock: the store is written first, then
+        the switch changes in memory, so both always say the same. A turn
+        cancelled before its write, or whose write fails, changes neither; one
+        whose write has begun completes. A capture whose store waits for the
+        lock meanwhile sees the new state there.
+
+        A turn to off pauses the device at once, until it ends: its images
+        hide everywhere (and come back when the write fails), and a ring while
+        it waits or writes must not read the display for a device being
+        switched off. Only a station capture under way that belongs to this
+        device ends. Any other store goes on and save() judges it by the
+        stored switch: one that gets the lock before the turn is written (the
+        pause only hides it), one after a turn to off that failed is written,
+        one after a turn to off that succeeded is refused. A written one then
+        shows or hides as every image of its device does: the files of a
+        device switched off stay, hidden.
+        """
+
+        if not isinstance(enabled, bool) or not isinstance(owner, str):
             raise ValueError("Snapshot enabled state must be a boolean")
-        if not enabled:
-            self.capture.blocked = True
-            self.capture.cancel()
+
+        async def turn() -> None:
+            devices = {**self.devices, owner: enabled}
+            await self.settings.async_save(
+                {"devices": devices, **({} if self.default_on else {"default": False})}
+            )
+            self.devices = devices
+            if not pause:
+                # A turn to off tells when its pause ends.
+                self.notify()
+
+        # Whatever is stored now: an earlier turn to on may still be written.
+        pause = not enabled and not self.closed
+        if pause:
+            self.pausing[owner] = self.pausing.get(owner, 0) + 1
+            self.notify()
+            if owner == STATION or self.capture.owner() == owner:
+                # The station takes every display image.
+                self.capture.cancel()
         try:
             async with self.lock:
                 if self.closed:
                     raise ValueError("Stream images are closed")
-                if enabled == self.enabled:
-                    return
-
-                async def persist() -> None:
-                    await self.settings.async_save({"enabled": enabled})
-                    self.enabled = enabled
-                    self.notify()
-
-                await self._finish_job(persist())
+                if enabled != self.saves(owner):
+                    await self._finish_job(turn())
         finally:
-            self.capture.blocked = self.closed or not self.enabled
+            if pause:
+                if (left := self.pausing[owner] - 1) > 0:
+                    self.pausing[owner] = left
+                else:
+                    del self.pausing[owner]
+                    self.notify()
 
     @property
     def preview(self) -> bytes | None:
         """Never return a disabled or expired image, even between cleanup ticks."""
 
         options = snapshot_options(self.entry)
-        if (self.closed or not self.enabled or self.latest is None
+        if (self.closed or not self.shows(self.latest_owners) or self.latest is None
                 or self.latest.captured_at <= time.time() - options.retention_days * 86400):
             return None
         return self.image
@@ -153,6 +231,9 @@ class StreamSnapshots:
                 if self.closed:
                     return
                 latest = next((item for item in items if item.station_preview), None)
+                if latest is not None:
+                    # A station image of a unit's call shows while that unit saves.
+                    self.latest_owners = indexed_image_owners(self.entry, self.scoped_index, latest.name)
                 if latest != self.latest:
                     self.image = (
                         await self.disk_job(
@@ -172,24 +253,37 @@ class StreamSnapshots:
     async def save(
         self, content: bytes, session: str, *, is_current: Callable[[], bool] | None = None,
         writing: Callable[[], None] | None = None, origin: MediaOrigin | None = None,
+        unit: str | Callable[[], str | None] | None = None,
     ) -> StoredSnapshot:
         """Store one image per capture identity without device I/O.
 
         ``writing`` is called once the store is about to write. Up to then the
         caller only waits and may give up; from then on the executor work runs
         to its end whatever the caller does, so its result is the outcome.
+        ``unit`` is the outdoor unit a station capture shows: the image stays
+        the station's and is also listed in that unit's history. Given as a
+        callable, it is decided under the lock, right before the write, from
+        what the station showed until then.
         """
 
+        fields = origin.fields() if origin is not None else None
         async with self.lock:
+            if callable(unit):
+                unit = unit()
+            owners = (
+                (scope_owner(self.entry, *next(iter(fields.items()))),) if fields
+                else station_image_owners(unit)
+            )
             options = snapshot_options(self.entry)
-            if self.closed or not self.enabled or (is_current is not None and not is_current()):
+            # The stored switches decide; a turn to off under way only hides.
+            if not self.stores(owners) or (is_current is not None and not is_current()):
                 raise ValueError("Stream images are disabled")
             if writing is not None:
                 writing()
             def store_current() -> StoredSnapshot:
                 # Executor jobs may wait behind unrelated HA work. Recheck at
                 # execution time, not just when submitting the job.
-                if self.closed or not self.enabled or (is_current is not None and not is_current()):
+                if not self.stores(owners) or (is_current is not None and not is_current()):
                     raise ValueError("Snapshot capture is no longer current")
                 previous = (
                     {item.name for item in self.store.items(options.retention_days)}
@@ -218,7 +312,10 @@ class StreamSnapshots:
                         )
                         if not identity or self.closed:
                             raise ValueError("Scoped snapshot no longer matches acquisition")
-                        await self.scoped_index.add("image", item.captured_at, origin, identity, is_current=is_current)
+                        await self.scoped_index.add(
+                            "image", item.captured_at, origin, identity, is_current=is_current,
+                            retention_days=options.retention_days,
+                        )
                     except (HomeAssistantError, OSError, ValueError):
                         # Only this newly written scoped artifact belongs to the failed attempt.
                         await self.hass.async_add_executor_job((self.store.root / item.name).unlink, True)
@@ -228,15 +325,32 @@ class StreamSnapshots:
 
                 return cast(StoredSnapshot, await self._finish_job(store_scoped()))
             item = cast(StoredSnapshot, await self.disk_job(store_current))
+            if unit is not None and not self.closed:
+                await self._finish_job(self._attribute(item, content, unit, options.retention_days))
             if not self.closed:
                 image = await self.disk_job(
                     self.store.read, item.name, options.retention_days
                 )
                 if not self.closed and (is_current is None or is_current()):
                     self.latest = item
+                    # As recorded: an attribution that failed leaves it the station's.
+                    self.latest_owners = indexed_image_owners(self.entry, self.scoped_index, item.name)
                     self.image = image
                     self.notify()
             return item
+
+    async def _attribute(self, item: StoredSnapshot, content: bytes, unit: str, days: int) -> None:
+        """Prove a stored station capture for its unit; it stays the station's either way."""
+
+        try:
+            identity = await self.disk_job(describe_snapshot, self.hass, self.entry.entry_id, item.name, content, days)
+            if not identity or self.closed:
+                raise ValueError("Station capture no longer matches its acquisition")
+            await self.scoped_index.add(
+                "image", item.captured_at, MediaOrigin(unit_id=unit), identity, retention_days=days,
+            )
+        except (HomeAssistantError, OSError, ValueError):
+            _LOGGER.debug("C300X station image not listed for its outdoor unit", exc_info=True)
 
     def notify(self) -> None:
         if not self.closed:

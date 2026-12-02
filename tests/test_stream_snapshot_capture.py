@@ -286,8 +286,8 @@ def test_quick_close_and_disable_reenable_never_restart_old_capture(tmp_path, mo
             manager.close()
             manager.hass.bus.async_listen.return_value.assert_called_once()
         else:
-            await manager.async_set_enabled(False)
-            await manager.async_set_enabled(True)
+            await manager.async_set_saving("station", False)
+            await manager.async_set_saving("station", True)
         await drain(manager)
         manager.entry.runtime_data.api.async_doorbell_snapshot.assert_not_called()
         assert manager.capture.pending is None
@@ -761,6 +761,85 @@ def test_a_view_that_closes_during_a_ring_keeps_the_rings_image(tmp_path, monkey
         send(manager, "doorbell_media_closed", "view-2-close", "0badc0de-6", "view")
         assert manager.capture.identity is None
         await drain(manager)
+        manager.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("when", ["during_delay", "after_image", "no_cycle"])
+def test_a_door_unlock_takes_the_pending_image_at_once(tmp_path, monkeypatch, when):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "READ_INTERVAL", 0.05, raising=False)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        loop = asyncio.get_running_loop()
+        reads = []
+        api.side_effect = lambda *size: reads.append((size, loop.time())) or (bmp(size), "image/bmp")
+        if when != "no_cycle":
+            event(manager, "doorbell_pressed")
+            for _ in range(50):
+                if reads:
+                    break
+                await asyncio.sleep(0.01)
+            # The usable frame is there; the 30 s delay runs.
+            await asyncio.sleep(0.02)
+            assert [size for size, _ in reads] == [(64, 64)]
+        if when == "after_image":
+            event(manager, "door_unlock_started", stamp="first unlock")
+            await asyncio.wait_for(drain(manager), 2)
+            reads.clear()
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        if when == "during_delay":
+            # The one image of this ring, read at the unlock, not 30 s later.
+            await asyncio.wait_for(drain(manager), 2)
+            assert [size for size, _ in reads] == [(64, 64), (688, 480)]
+            assert reads[1][1] - unlocked < 1
+            assert reads[1][1] - reads[0][1] >= 0.05
+            assert manager.latest is not None
+            assert len(list(manager.store.root.glob("*.jpg"))) == 1
+        else:
+            await asyncio.sleep(0.1)
+            # No image of its own: nothing pending, nothing taken.
+            assert reads == [] and manager.capture.task is None
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_an_unlock_read_keeps_the_agents_real_read_interval(tmp_path, monkeypatch):
+    """The agent counts 2 s from a read's arrival; a slow first request arrives late."""
+
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "RETRY_DELAY", 1)
+        loop = asyncio.get_running_loop()
+        arrivals, throttled = [], []
+
+        async def agent(*size):
+            # The readiness read takes 0.5 s to reach the agent, the next none.
+            await asyncio.sleep(0.5 if not arrivals else 0)
+            now = loop.time()
+            if arrivals and now - arrivals[-1] < 2:
+                throttled.append(now)
+                raise C300XAgentApiConnectionError("throttled", http_status=429, agent_state="snapshot_throttled")
+            arrivals.append(now)
+            return bmp(size), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = agent
+        event(manager, "doorbell_pressed")
+        for _ in range(100):
+            if arrivals:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        await asyncio.wait_for(drain(manager), 5)
+        assert throttled == []
+        assert len(arrivals) == 2 and arrivals[1] - arrivals[0] >= 2
+        assert arrivals[1] - unlocked < 2.5
+        assert manager.latest is not None
         manager.close()
 
     asyncio.run(run())

@@ -172,6 +172,7 @@ Outdoor unit entities:
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
+| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views (these also need the station's switch). Off also hides the ones already saved, everywhere including the media browser; the files stay until they expire. | In test |
 
 Entities on configured equipment:
 
@@ -179,6 +180,7 @@ Entities on configured equipment:
 | --- | --- | --- | --- |
 | Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
 | Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
+| Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
 
 Station entities:
 
@@ -202,7 +204,7 @@ Station entities:
 | Touch tone | switch | Needs the Display patch. | After the display activation |
 | Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | In test |
 | Answering machine | switch | | No |
-| Save images | switch | Visitor images; attribute `last_failure`. | In test |
+| Save images | switch | Configuration. The station takes every display image: off, it takes none, also for a ring of an outdoor unit whose switch is on. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved, the units' display images included. Attribute `last_failure`. | In test |
 | Home Assistant media user | switch | Station access for video and calls. | In test |
 | SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | In test |
 | Display patch | switch | Display pages on or off. | No |
@@ -327,8 +329,8 @@ A station with the default name uses `notify.bticino_c300x`; a station named
 
 ## Visitor Image Failures
 
-The **Save images** switch shows the cause of the last failed image as
-**Last failure** (attribute `last_failure`):
+The station's **Save images** switch shows the cause of the last failed
+image as **Last failure** (attribute `last_failure`):
 
 | Code | Shown as |
 | --- | --- |

@@ -240,6 +240,12 @@ def test_a_ring_capture_records_the_call_and_the_unit_that_rang(monkeypatch, tmp
     if confirmed:
         call.update(attribution="caller_frame", press_seq=2)
     runtime.calls.set_calls(normalize_calls({"current_call_id": "0badc0de-7", "calls": [call]}))
+    # Home Assistant saw the ring start; nothing switched the display since,
+    # as the agent confirms.
+    runtime.calls.open_evidence("0badc0de-7")
+    runtime.api.async_calls = AsyncMock(return_value=normalize_calls(
+        {"current_call_id": "0badc0de-7", "calls": [{**call, "display_other": False}]},
+    ))
     entry = _FakeEntry(runtime, {"agent_host": "192.0.2.1"}, entry_id="entry-1")
     capture = asyncio.run(ring_capture.async_capture_doorbell_ring_call(_FakeHass(tmp_path), entry))
     stored = json.loads(Path(capture["metadata_path"]).read_text(encoding="utf-8"))

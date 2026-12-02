@@ -278,7 +278,8 @@ so it is unknown after a restart until the next frame. Same frame and sender
   "calls": [
     {"call_id": "8f3a1c2e-7", "kind": "ring", "state": "ringing",
      "unit": "21", "attribution": "caller_frame", "answered_by": null,
-     "end_reason": null, "age_ms": 1200, "can_hangup": true}
+     "end_reason": null, "age_ms": 1200, "can_hangup": true, "press_seq": 1,
+     "display_other": false}
   ]
 }
 ```
@@ -286,7 +287,10 @@ so it is unknown after a restart until the next frame. Same frame and sender
 Lists live calls and calls ended in the last 60 s, newest first, at most 8.
 `station_state`: see Station call state; `null` until the station sent or
 answered one. `can_hangup`: a hang-up of the call would be taken now (see
-Current call); `false` for an ended call.
+Current call); `false` for an ended call. `display_other`: a view frame
+since the call started showed something other than its unit, or it names no
+unit; Home Assistant keeps a ring recording's or a station image's unit only
+while it is `false` (see the agent's API).
 
 ### `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`
 
@@ -355,7 +359,7 @@ All carry the 3.0 envelope (`event_id`, `type`, `occurred_at`, `data`).
 | `call.ended` | `call_id`, `unit`, `kind`, `reason` |
 | `station.call_state` | `code`, `state` (see Station call state; `null` for a code without a proven meaning), on every change |
 | `door.opened`, `door.closed` | `unit`, `where`, `raw`; on a change of the unit's door state. The first door frame of a unit also sends `outdoor_units.changed`. |
-| `doorbell.view_requested` | adds `call_id` and `unit` when the frame names the unit |
+| `doorbell.view_requested` | adds `call_id` and `unit` of the current call when it has a unit. A view frame (`*8*1#5#…`) also carries `shows`, what the display shows as the agent resolved that frame: `unit` (with `shows_unit`, the unit id), `camera`, or `unknown` |
 | `doorbell.media.closed` | adds `kind` (`ring` or `view`: whose media closed, see End of a call) and `call_id` of the live call it belongs to (the ring call, or the newest view; `null` when none is live). The visitor journal ends a visit, and the visitor image its capture, only on the close of its ring. |
 | `door_unlock.started`, `door_unlock.ended` | add `unit` when the address is a unit's lock, and `call_id` of its live call |
 | `outdoor_units.changed` | `count`; Home Assistant reads `GET /api/v1/outdoor-units` again |

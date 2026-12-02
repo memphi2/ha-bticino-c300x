@@ -120,6 +120,7 @@ def normalize_call(item: Any) -> Call | None:
         end_reason=_text(item.get("end_reason") or item.get("reason"), 24) or None,
         can_hangup=item.get("can_hangup") is True,
         press_seq=valid_press_seq(item.get("press_seq")),
+        display_other=display_other if isinstance(display_other := item.get("display_other"), bool) else None,
     )
 
 

@@ -608,8 +608,15 @@ unticked to keep your size. See [Automatic Images](#automatic-images).
 
 ## Automatic Images
 
-The device switch **Save images** (on by default) enables still capture on
-ring and video sessions, even with every dashboard closed. The station
+Each device with a camera has a **Save images** switch (on by default): the
+station, every outdoor unit and every VDE or TVCC camera device. It enables
+still capture on ring and video sessions, even with every dashboard closed.
+An image belongs to the device whose camera took it; a station image of a
+ring or view belongs to the outdoor unit the station named for that call,
+else to the station. The station takes every display image, so it needs the
+station's switch, and a named unit's switch too: with the station's switch
+off no display read happens and none is shown. A camera without a device of its own follows the
+station's switch. The station
 preview comes from the station display. A still for a fixed entrance or
 named camera needs a verified source; a station preview is not evidence of
 one. Home Assistant stores the JPEGs; no image files are written to the station.
@@ -619,7 +626,7 @@ one. Home Assistant stores the JPEGs; no image files are written to the station.
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Image width and height | 800x480 | The display's own pixels and 5:3 shape. Width 64-800, height 64-480. For a smaller image with the same shape use 400x240; other shapes stretch the image. |
-| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. |
+| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. A door unlock (from any source) during the delay takes the station image at once, at least 2 s after the station's previous display read. |
 | Keep images | 14 days | Expired images are deleted, also with **Save images** off. |
 | Write date and time into the image | On | Drawn in the lower right corner. The card adds no second stamp. |
 
@@ -632,16 +639,30 @@ never resized.
 Images are kept per device in `c300x/snapshots/<device-directory>/` under the HA
 media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at most
 **1,000 images or 128 MiB per device**, oldest removed first. The idle station
-camera and card use the latest station preview. A fixed or named camera's
-preview is the latest still verified for that camera, never a fallback to the
-station image. These are saved images, not live video.
+camera and card use the latest station preview. A station image of a ring
+or view counts for the outdoor unit the station named for that call by its
+caller or view frame, while that call is still the station's current ring or
+view when the image is stored; a switch to another view or camera during the
+capture, or an unnamed unit, leaves it the station's. A view counts only once
+the station's view frame of that unit was seen: an image of Home Assistant's
+own on-demand view stays the station's, because the agent holds back the
+station's view frames shortly after such a start (the unit camera keeps its
+own stills). An outdoor
+unit's camera shows the newest of its own verified stills and the station
+images attributed to it, by capture time; never an unattributed station image
+or one of another unit. A TVCC or named camera shows only stills verified for
+that camera, never a station image. These are saved images, not live video.
 
-Turning **Save images** off stops new images and hides snapshots in the card,
-including the history. Clips and clip automations are not affected; existing
-images stay until they expire.
+Turning a device's **Save images** off stops its new images and hides its
+saved ones everywhere: the station preview, the camera's still, the card's
+history and visitor list, a direct image address and the media browser.
+Turning the station's switch off also ends a capture under way and hides the
+station display images of every unit.
+Clips and clip automations are not affected; existing images stay until they
+expire.
 
 When an image cannot be taken, the last one stays, HA logs a warning once per
-cause, and **Save images** shows the cause as **Last failure** (attribute
+cause, and the station's **Save images** shows the cause as **Last failure** (attribute
 `last_failure`) until the next image succeeds; after a success the attribute
 is absent. The entity shows the text in your language, automations and
 templates read the code:
@@ -1004,9 +1025,31 @@ or the door's outdoor unit as the device. The unlock opens the door of the
 outdoor unit that rang; a capture from another station, or a device of another
 outdoor unit, is rejected. Each capture is reserved before the unlock is sent,
 also across HA restarts within the freshness window, so it is never used
-twice. After a
-failed or cancelled unlock, make a new capture. An unreadable reservation file
-blocks unlocking; do not delete it to retry a still-fresh capture.
+twice. A capture during which the station's display showed another outdoor
+unit or a camera, at any time between the ring and the end of the recording,
+names no unit and cannot unlock; so does one for which Home Assistant cannot
+prove what the display showed (its record was dropped after too many calls,
+the call is no longer listed, or more display switches came than a record
+keeps), and one the agent does not confirm: once the recording is complete
+and the ring is hung up, Home Assistant reads the agent's call list, which
+says per call whether any view frame or caller frame since the call started
+named something else (`display_other`), also a frame whose event never
+reached Home Assistant. A read that fails or takes longer than 3 s confirms
+nothing. Such a capture's metadata has `unit_withheld: "unit_unproven"` and
+`unit_unproven_reason`: `display_switched` when Home Assistant's record or
+the agent saw another unit or a camera (or the record is incomplete),
+`agent_unconfirmed` when the agent's call list could not be read in time or
+does not confirm the unit. The refusal is `ring_capture_unit_unproven`. A
+station image is kept under the unit only on the same two conditions, with
+the agent read after the display. A capture that names no unit for another
+reason is refused as `ring_capture_unit_unknown`:
+it is not of a ring, the station named no unit, or the first event of the
+ring Home Assistant received was not its first press, so no record of the
+display was started. One of another unit is refused as
+`ring_capture_other_unit`.
+After a failed or cancelled unlock, make a new capture. An unreadable
+reservation file blocks unlocking; do not delete it to retry a still-fresh
+capture.
 
 ### Calendar Reminder
 

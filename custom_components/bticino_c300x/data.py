@@ -343,6 +343,8 @@ class BticinoC300XRuntimeData:
     card_offer_sync_pending: bool = False
     saved_inventory_bindings: set[tuple[str, str, str]] = field(default_factory=set)
     absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
+    # (kind, address) of the accessory devices a named camera was placed on.
+    accessory_cameras: set[tuple[str, str]] = field(default_factory=set)
     outdoor_firmware_classes: dict[str, str] = field(default_factory=dict)
     qml_patch_status: dict[str, Any] = field(default_factory=dict)
     qml_patch_status_updated_at: datetime | None = None

@@ -79,12 +79,35 @@ def test_valid_file_ignores_wrong_preview_cache_and_keeps_headers(tmp_path, monk
     async def run():
         manager, journal, _, _ = await linked(tmp_path, monkeypatch)
         manager.image = frame("blue")
-        await manager.async_set_enabled(False)
         response = await C300XVisitorJournalView().get(Request(manager), "one", journal.active, "image")
         assert response.body == frame("red")
         assert response.headers["Cache-Control"] == "no-store"
         assert response.headers["X-Content-Type-Options"] == "nosniff"
         assert response.content_type == "image/jpeg"
+        manager.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("switch", ["station", "unit:20"])
+def test_a_switched_off_device_hides_the_visits_image(tmp_path, monkeypatch, switch):
+    from custom_components.bticino_c300x.scoped_media_index import MediaOrigin
+    from custom_components.bticino_c300x.snapshot_identity import describe_snapshot
+
+    async def run():
+        manager, journal, item, _ = await linked(tmp_path, monkeypatch)
+        manager.scoped_index.store = SimpleNamespace(async_save=AsyncMock())
+        # The station's display image of unit 20's ring.
+        found = describe_snapshot(manager.hass, "one", item.name, frame("red"), 14)
+        await manager.scoped_index.add("image", item.captured_at, MediaOrigin(unit_id="20"), found)
+        view = C300XVisitorJournalView()
+        await manager.async_set_saving(switch, False)
+        [visit] = json.loads((await view.get(Request(manager), "one")).text)["visits"]
+        assert visit["image"] is False and visit["image_revision"] is None
+        with pytest.raises(web.HTTPNotFound):
+            await view.get(Request(manager), "one", journal.active, "image")
+        await manager.async_set_saving(switch, True)
+        assert (await view.get(Request(manager), "one", journal.active, "image")).body == frame("red")
         manager.close()
 
     asyncio.run(run())

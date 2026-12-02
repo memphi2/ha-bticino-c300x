@@ -8,7 +8,10 @@ from typing import Any
 
 from homeassistant.components.stream import CONF_RTSP_TRANSPORT
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api_errors import C300XAgentApiError
@@ -17,7 +20,11 @@ from .camera_media.ha_stream import async_stop_retired_stream
 from .camera_media.rtsp_url import station_source_url
 from .camera_media.scoped_source import ScopedSourceCamera, source_runtime_online
 from .card_targets import schedule_card_offer_sync
-from .const import SIGNAL_AGENT_INFO_CHANGED, SIGNAL_CONNECTION_STATE_CHANGED
+from .const import (
+    SIGNAL_ACCESSORY_CAMERAS,
+    SIGNAL_AGENT_INFO_CHANGED,
+    SIGNAL_CONNECTION_STATE_CHANGED,
+)
 from .entity import entry_video_enabled
 from .entry_types import BticinoC300XConfigEntry
 from .identity import station_device_identifier, station_id_known, station_unique_id
@@ -123,6 +130,11 @@ class _Catalog:
         if new:
             self._entities.update(new)
             self._add(new.values())
+        # Each of these devices gets its "Save images" switch.
+        cameras = {entity.accessory for entity in self._entities.values() if entity.accessory is not None}
+        if cameras != getattr(self._runtime, "accessory_cameras", set()):
+            self._runtime.accessory_cameras = cameras
+            async_dispatcher_send(self.hass, SIGNAL_ACCESSORY_CAMERAS, self.entry.entry_id)
 
 
 class _NamedCamera(ScopedSourceCamera):
@@ -137,10 +149,10 @@ class _NamedCamera(ScopedSourceCamera):
         self._catalog = catalog
         self._source_id: str = source["id"]
         self._attr_unique_id = station_unique_id(catalog.entry, f"camera_{self._source_id}")
-        self._attr_device_info = (
-            registered_device_info(catalog.entry, source["type"], source["where"], unique_id=self._attr_unique_id)
-            or DeviceInfo(identifiers={station_device_identifier(catalog.entry)})
-        )
+        accessory = registered_device_info(
+            catalog.entry, source["type"], source["where"], unique_id=self._attr_unique_id)
+        self.accessory: tuple[str, str] | None = (source["type"], source["where"]) if accessory else None
+        self._attr_device_info = accessory or DeviceInfo(identifiers={station_device_identifier(catalog.entry)})
         self._attr_extra_state_attributes = {"source_id": self._source_id, "source_type": source["type"]}
         self._attr_name = source["name"] or self._source_id
         self._attr_available = True

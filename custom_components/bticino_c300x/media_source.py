@@ -91,7 +91,7 @@ class C300XStoredMediaSource(MediaSource):
                     raise Unresolvable("Could not read C300X image") from err
                 if manager.closed:
                     raise Unresolvable("Unknown C300X image store")
-            if content is None:
+            if content is None or not manager.image_shown(media_id):
                 raise Unresolvable("C300X image has expired or does not exist")
             return PlayMedia(snapshot_url(entry_id, media_id), "image/jpeg")
         if media_kind == "capture":
@@ -182,6 +182,8 @@ class C300XStoredMediaSource(MediaSource):
                         can_expand=False,
                     )
                     for image in images
+                    # A device whose "Save images" switch is off shows none of its images.
+                    if manager.image_shown(image.name)
                 ],
             )
         if item.identifier:

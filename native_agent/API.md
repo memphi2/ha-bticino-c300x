@@ -1715,13 +1715,22 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   `caller_frames_ignored`, `station_state` and live calls plus calls ended in
   the last 60 s. Each call carries `can_hangup`: `true` while a hang-up of it
   would be taken (see below), `false` for an ended call and for one the agent
-  holds no leg of. `station_state` is the station's own call state from its
-  frame `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
+  holds no leg of. Each call also carries `display_other`: `true` once any view
+  frame (`*8*1#5#…`) since the call started showed something other than the
+  call's `unit` (another unit, a camera, an address no unit has, or a view
+  frame the agent cannot read), once a caller frame named another unit than
+  an earlier caller frame of the call (in the same press or a later one), and
+  while the call names no unit; else `false`. It covers every press of a
+  ring: a frame of the first press's unit marks a later press of another
+  unit. A frame after the call ended no longer counts for it. The agent sees
+  every bus frame, also one whose event Home Assistant never received.
+  `station_state` is the station's own call state from its frame
+  `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
   (`*#8**35##`) once. A request that finds every OpenWebNet waiting place
   taken is not refused: it is answered without asking (`station_state:
-  null` while none was seen), and a later request asks. `state` by `code`: `0` `idle`, `1` `setup` (a ring or
-  view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
+  null` while none was seen), and a later request asks. `state` by `code`:
+  `0` `idle`, `1` `setup` (a ring or view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
   without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
   and the call still waits), `6` `conversation`, `7` `answering_machine`
   (it took the call), `8` `greeting`, `9` `recording`; any other code has
@@ -1818,7 +1827,11 @@ Other events are
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
 `outdoor_units.changed`) and `outdoor_units.changed`; `door_unlock.*` and `doorbell.view_requested`
-carry `unit` and `call_id` when they belong to a unit. `doorbell.media.closed`
+carry `unit` and `call_id` when they belong to a unit. The
+`doorbell.view_requested` of a view frame (`*8*1#5#…`) also carries `shows`:
+what the display shows, as the agent resolved that frame (the camera archive,
+then the outdoor units): `"unit"` with `shows_unit`, the unit id, `"camera"`,
+or `"unknown"`. `doorbell.media.closed`
 carries `kind` (`ring` for the close of the agent's ring leg or the bus end
 frame `*8*3#1#…`, else `view`) and `call_id`, the live call that media
 belongs to (the ring call, or the newest view), `null` when none is live.

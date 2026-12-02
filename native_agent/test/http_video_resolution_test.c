@@ -46,6 +46,18 @@ static void call(const char *method, const char *headers, const char *body, cons
     }
 }
 
+/* What the identity offers besides the two fields (argv): a separate Low
+ * camera quality, and a camera resolution that can be switched. */
+static int offers_low, camera_switchable;
+
+static void expect(const char *response, const char *text, int present)
+{
+    if ((strstr(response, text) != NULL) != present) {
+        fprintf(stderr, "expected %s%s in %s\n", present ? "" : "no ", text, response);
+        assert(0);
+    }
+}
+
 /* What Home Assistant is told the station offers. */
 static void advertised(int live, int ring)
 {
@@ -57,10 +69,9 @@ static void advertised(int live, int ring)
     read_answer(pair, response, sizeof(response));
     snprintf(want, sizeof(want), "\"video_resolution_live\":%s,\"video_resolution_ring\":%s",
              live ? "true" : "false", ring ? "true" : "false");
-    if (strstr(response, want) == NULL) {
-        fprintf(stderr, "expected %s in %s\n", want, response);
-        assert(0);
-    }
+    expect(response, want, 1);
+    expect(response, "\"camera_quality_low\":true", offers_low && config.video_enabled);
+    expect(response, camera_switchable ? "\"camera\":\"high_res\"" : "\"camera\":\"fixed\"", 1);
 }
 
 /* What a restarted agent would read from the saved file. */
@@ -171,7 +182,9 @@ static void no_view(void)
 int main(int argc, char **argv)
 {
     char error[256] = "";
-    assert(argc == 3);
+    /* config, then what this identity offers: Live view, Doorbell calls,
+     * Camera quality (Low), device.camera high_res; each 0 or 1. */
+    assert(argc == 6);
     assert(c300x_load_config(argv[1], &config, error, sizeof(error)));
     runtime = calloc(1, sizeof(*runtime));
     assert(runtime != NULL);
@@ -182,9 +195,12 @@ int main(int argc, char **argv)
     (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
     (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
 
-    if (strcmp(argv[2], "both") == 0) both_views(argv[1]);
-    else if (strcmp(argv[2], "live") == 0) live_view_only(argv[1]);
-    else if (strcmp(argv[2], "none") == 0) no_view();
-    else assert(!"unknown mode");
+    int live = atoi(argv[2]), ring = atoi(argv[3]);
+    offers_low = atoi(argv[4]);
+    camera_switchable = atoi(argv[5]);
+    if (live && ring) both_views(argv[1]);
+    else if (live) live_view_only(argv[1]);
+    else if (!ring) no_view();
+    else assert(!"Doorbell calls without Live view is no station");
     return 0;
 }

@@ -9,6 +9,20 @@ const jsRoot = process.env.C300X_DEVICE_JS_ROOT || path.join(root, "device_qml/j
 const qmlRoot = process.env.C300X_DEVICE_QML_ROOT || path.join(root, "device_qml");
 const qml = fs.readFileSync(path.join(qmlRoot, "HomeAssistant.qml"), "utf8");
 const BUTTON = {x: 40, y: 18.1, width: 186.9, height: 41.8};
+// The states of the vendor's ScreenState (libbtobjects.so of 1.7.19 and 2.0.2).
+const SCREEN = {Invalid: -1, ScreenOff: 0, Screensaver: 1, Normal: 2, Freeze: 3, ForcedNormal: 4, PasswordCheck: 5, Calibration: 6};
+// The page's handler of its hold timer; without one, nothing holds the screen.
+const HOLD = (qml.match(/id: liveHold\n            repeat: false\n            onRunningChanged: \{\n([\s\S]*?)\n            \}\n/) || [null, ""])[1];
+
+// The vendor's screen state: the highest enabled state is the current one.
+function screenState() {
+    const enabled = new Set([SCREEN.Normal]);
+    const changes = [];
+    return {enabled, changes,
+        get state() { return Math.max(SCREEN.ScreenOff, ...enabled); },
+        enableState(state) { assert.notEqual(state, undefined); enabled.add(state); changes.push(["enable", state]); },
+        disableState(state) { assert.notEqual(state, undefined); enabled.delete(state); changes.push(["disable", state]); }};
+}
 
 function station() {
     let now = 100000;
@@ -38,15 +52,23 @@ function station() {
         restart() { this.running = true; this.deadline = now + this.interval; },
         stop() { this.running = false; },
         fire() { this.due = true; this.running = false; if (this.due) { this.due = false; Api.liveCameraTick(view); } }};
-    timers.push(tick);
+    // Qt 4.8 emits runningChanged on start, stop and the end of a one-shot timer; the page's handler runs then.
+    const held = () => vm.runInContext("var running = " + hold.running + "\n" + HOLD, view);
+    const hold = {interval: 0, running: false, deadline: 0,
+        start() { if (this.running) return; this.running = true; this.deadline = now + this.interval; held(); },
+        restart() { assert.fail("the hold is started once per view"); },
+        stop() { if (!this.running) return; this.running = false; held(); },
+        fire() { this.running = false; held(); }};
+    timers.push(tick, hold);
+    const screen = screenState();
     const calls = [];
     const page = vm.createContext({Api, I18n, Math, uiLanguage: "en", visible: true, runtimeGeneration: 0,
         c300xDisplayPreferences: {load() {}}, status: {}, pageActive: false, pendingEntity: "", morePagesOpen: false,
         dashboardLoading: false, dashboardOnline: false, dashboardRefreshAgain: false, interactionActive: false,
         listScrolling: false, controlInFlight: false, pendingSettling: [], armedCommand: "", watchFailed: false,
         dashboardPages: [], items: [], currentPageIndex: 0, controlFeedback: [], feedbackExpiry: null,
-        preventReturnToHomepage: true, backButton: BUTTON, ScreenState: {ScreenOff: 0, Normal: 1},
-        global: {screenState: {state: 1}, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
+        preventReturnToHomepage: true, backButton: BUTTON, ScreenState: SCREEN,
+        global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
     page.page = page;
     vm.runInContext(pageMethods, page);
     for (const name of ["aboutToShow", "aboutToHide"]) {
@@ -54,23 +76,25 @@ function station() {
         page[name] = function() { calls.push(name); return real.apply(page, arguments); };
     }
     const view = vm.createContext({Api, Math, page, global: page.global, ScreenState: page.ScreenState,
-        shown: false, playing: false, waiting: false, reason: "", tick, width: 800, height: 480});
+        shown: false, playing: false, waiting: false, reason: "", tick, hold, width: 800, height: 480});
     view.liveView = view;
     page.liveView = view;
     vm.runInContext(viewMethods.join("\n"), view);
     function advance(ms) {
         const end = now + ms;
-        for (let rounds = 0; tick.running && tick.deadline <= end; rounds++) {
+        for (let rounds = 0; ; rounds++) {
+            const due = timers.filter(timer => timer.running && timer.deadline <= end).sort((a, b) => a.deadline - b.deadline)[0];
+            if (!due) break;
             assert.ok(rounds < 100, "no zero-delay timer loop");
-            now = tick.deadline;
-            tick.fire();
+            now = due.deadline;
+            due.fire();
         }
         now = end;
     }
     const livecam = () => sent.filter(request => request.url.includes("/ui/livecam/"));
     const status = (state, result = "") => ({ok: true, supported: true, state, camera: state === "idle" ? null : "camera.front",
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: ["camera.front"]});
-    return {Api, I18n, page, view, sent, keyed, calls, tick, advance, livecam, status};
+    return {Api, I18n, page, view, sent, keyed, calls, tick, hold, screen, advance, livecam, status, clock: () => now};
 }
 
 function opened() {
@@ -295,6 +319,89 @@ for (const stage of ["start", "keepalive"]) {
     s.livecam()[2].answer(0, null);
     assert.equal(s.view.reason, "live_camera_no_picture");
     assert.equal(s.livecam()[3].url, "http://127.0.0.1:8090/ui/livecam/stop");
+}
+
+// The screen stays on while the view is shown, with the vendor's own ForcedNormal state,
+// for at most three minutes from the view's start; then the station's own idle time applies.
+const HELD = [["enable", SCREEN.ForcedNormal]];
+const RELEASED = [["enable", SCREEN.ForcedNormal], ["disable", SCREEN.ForcedNormal]];
+function answerPlaying(s) {
+    for (const request of s.livecam()) if (request.readyState === 1) request.answer(200, s.status("playing"));
+}
+function released(s, label) {
+    assert.deepEqual(s.screen.changes, RELEASED, label);
+    assert.deepEqual([...s.screen.enabled], [SCREEN.Normal], label);
+    assert.equal(s.screen.state, SCREEN.Normal, label);
+    assert.equal(s.hold.running, false, label);
+    s.advance(400000);
+    assert.deepEqual(s.screen.changes, RELEASED, label + ": nothing holds the screen afterwards");
+}
+{
+    const s = opened();
+    const start = s.clock();
+    assert.deepEqual(s.screen.changes, HELD, "held from the view's start");
+    assert.equal(s.Api.LIVE_CAMERA_SCREEN_HOLD, 180000);
+    assert.equal(s.screen.state, SCREEN.ForcedNormal);
+    assert.equal(s.hold.interval, 180000);
+    s.livecam()[0].answer(200, s.status("starting"));
+    s.advance(500);
+    answerPlaying(s);
+    assert.equal(s.view.playing, true);
+    while (s.clock() < start + 179900) { s.advance(100); answerPlaying(s); }
+    s.advance(99);
+    assert.deepEqual(s.screen.changes, HELD, "still held just before three minutes");
+    s.advance(1);
+    assert.deepEqual(s.screen.changes, RELEASED, "released three minutes after the start");
+    assert.equal(s.screen.state, SCREEN.Normal, "the station's own idle time runs again");
+    assert.equal(s.view.shown, true, "the view goes on until the screen goes off");
+    const asked = s.livecam().length;
+    s.advance(3100);
+    answerPlaying(s);
+    assert.ok(s.livecam().length > asked, "keepalives go on");
+    s.page.handleScreenOff();
+    assert.equal(s.view.shown, false);
+    assert.equal(s.livecam()[s.livecam().length - 1].url, "http://127.0.0.1:8090/ui/livecam/stop");
+    released(s, "screen off after the hold");
+}
+
+// Back, a touch, the agent's end, an error, no answer, a refused start or leaving the page: released at once.
+for (const end of ["back", "touch", "preempted", "abandoned", "unreachable", "silent", "busy", "refused",
+    "hidden", "handleScreenOff", "aboutToHide"]) {
+    const s = end === "busy" || end === "refused" ? opened() : playing();
+    assert.deepEqual(s.screen.changes, HELD, end);
+    if (end === "back") {
+        vm.runInContext("backClicked = function() {" + qml.match(/onBackClicked: \{([\s\S]*?)\n    \}/)[1] + "}", s.page);
+        s.page.backClicked();
+    } else if (end === "touch") {
+        s.view.close();
+    } else if (end === "preempted" || end === "abandoned" || end === "unreachable") {
+        s.advance(100);
+        s.livecam()[2].answer(200, s.status("idle", end));
+    } else if (end === "silent") {
+        s.advance(5100);
+        assert.equal(s.view.reason, "live_camera_no_picture");
+    } else if (end === "busy") {
+        s.livecam()[0].answer(409, {ok: false, error: "livecam_device_busy"});
+    } else if (end === "refused") {
+        s.livecam()[0].answer(404, {ok: false, error: "livecam_unknown_camera"});
+        assert.equal(s.view.shown, true, "the line is shown");
+    } else {
+        s.page[end]();
+    }
+    assert.deepEqual(s.screen.changes, RELEASED, end);
+    released(s, end);
+}
+
+// The next view holds again, for three minutes from its own start.
+{
+    const s = playing();
+    s.view.close();
+    s.advance(60000);
+    s.view.open("camera.front");
+    assert.deepEqual(s.screen.changes, [...RELEASED, ...RELEASED.slice(0, 1)]);
+    assert.equal(s.hold.deadline, s.clock() + 180000);
+    s.view.close();
+    assert.deepEqual(s.screen.changes, [...RELEASED, ...RELEASED]);
 }
 
 // Both lines exist in every display language, and nowhere is the alpha plane asked for.

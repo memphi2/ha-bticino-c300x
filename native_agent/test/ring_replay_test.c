@@ -1997,6 +1997,16 @@ static void named_camera(void) {
     assert(rename("cameras.next", "cameras.xml") == 0);
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(!strstr(data, "\"id\":\"25\""));
+    /* A view frame's event names what the display shows, as the agent
+     * resolved the frame: Home Assistant does not resolve it again. */
+    int views = count_events("doorbell.view_requested");
+    bus("*8*1#5#4#21#2*11##");
+    wait_event("doorbell.view_requested", views + 1, data, sizeof(data));
+    assert(strstr(data, "\"shows\":\"camera\"") && !strstr(data, "shows_unit"));
+    bus("*8*1#5#4#22*11##");
+    wait_event("doorbell.view_requested", views + 2, data, sizeof(data));
+    assert(strstr(data, "\"shows\":\"unit\",\"shows_unit\":\"22\""));
+    assert(strstr(data, "\"unit\":\"22\""));
 }
 
 static void ondemand_units(void) {

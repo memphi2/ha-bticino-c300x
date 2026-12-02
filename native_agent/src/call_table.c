@@ -220,6 +220,8 @@ static void view_started(struct c300x_calls *calls, const struct c300x_call_sink
     if (unit == NULL) {
         return;
     }
+    calls->view_shows = C300X_VIEW_SHOWS_UNIT;
+    c300x_copy_string(calls->view_unit, sizeof(calls->view_unit), unit->id);
     call = live_view(calls, unit->id);
     if (call != NULL) {
         call->updated_ms = now;
@@ -246,6 +248,7 @@ void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *
     const char *star;
     size_t length;
 
+    calls->view_shows = C300X_VIEW_SHOWS_NONE;
     if (frame == NULL || strlen(frame) >= FRAME_LEN
         || sscanf(frame, "*8*%d#%d#%d%n", &what, &kind, &mode, &consumed) != 3 || consumed == 0) {
         return;
@@ -270,7 +273,10 @@ void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *
     if (what == 9 && kind == 1 && head_where[0] == '\0') {
         caller(calls, sink, tail_where, frame);
     } else if (what == 1 && kind == 5 && head_where[0] != '\0') {
-        if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) return;
+        if (sink && sink->camera_view && sink->camera_view(sink->context, head_where)) {
+            calls->view_shows = C300X_VIEW_SHOWS_CAMERA;
+            return;
+        }
         view_started(calls, sink, head_where, now);
     }
 }

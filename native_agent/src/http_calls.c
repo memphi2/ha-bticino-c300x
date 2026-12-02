@@ -191,6 +191,32 @@ static int decorate(const char *data, const char *unit, const char *call_id, cha
     return append_fields(data, fields, out, out_len);
 }
 
+/* A view frame's data with what the display shows, as the call table
+ * resolved that frame: "shows" unit (with "shows_unit"), camera or unknown.
+ * Then, as for every doorbell.view_requested, the current call's unit and id. */
+static int view_fields(const struct c300x_call_hub *hub, const char *data, const char *raw,
+                       const struct c300x_call *call, char *out, size_t out_len)
+{
+    char fields[192] = "";
+    size_t used = 0;
+    int shows = hub->calls.view_shows;
+
+    if (strncmp(raw, "*8*1#5#", 7) == 0) {
+        if (shows == C300X_VIEW_SHOWS_UNIT) {
+            c300x_appendf(fields, sizeof(fields), &used, "\"shows\":\"unit\",\"shows_unit\":\"%s\"",
+                          hub->calls.view_unit);
+        } else {
+            c300x_appendf(fields, sizeof(fields), &used, "\"shows\":\"%s\"",
+                          shows == C300X_VIEW_SHOWS_CAMERA ? "camera" : "unknown");
+        }
+    }
+    if (call != NULL && call->unit[0] != '\0' && strstr(data, "\"unit\"") == NULL) {
+        c300x_appendf(fields, sizeof(fields), &used, "%s\"unit\":\"%s\",\"call_id\":\"%s\"",
+                      used ? "," : "", call->unit, call->id);
+    }
+    return used ? append_fields(data, fields, out, out_len) : 1;
+}
+
 /* The ring's own data with its call's id, unit and attribution. */
 static int ring_fields(const struct c300x_call *call, const char *data, char *out, size_t out_len)
 {
@@ -271,7 +297,7 @@ static int hub_event(struct c300x_call_hub *hub, const char *type, const char *d
             c300x_calls_answer_seen(&hub->calls, &hub->sink, &media, now);
         }
         const struct c300x_call *call = c300x_calls_current(&hub->calls);
-        return call != NULL && call->unit[0] != '\0' ? decorate(data, call->unit, call->id, out, out_len) : 1;
+        return view_fields(hub, data, text, call, out, out_len);
     }
     if (strcmp(type, "doorbell.media.closed") == 0) {
         if (closed_view(data, own)) hub->camera_view = 0;

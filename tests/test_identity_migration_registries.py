@@ -82,8 +82,9 @@ def test_a_2x_entry_moves_to_the_station_and_its_default_unit(tmp_path: Path) ->
     asyncio.run(run())
 
 
-def test_the_2x_audio_codec_select_leaves_the_registry(tmp_path: Path) -> None:
-    """The codec is a setting under Video and audio now; no orphaned select stays."""
+def test_the_2x_selects_that_became_settings_leave_the_registry(tmp_path: Path) -> None:
+    """The audio codec and the video resolution are settings under Video and
+    audio now; no orphaned select stays."""
 
     async def run() -> None:
         hass = await _hass(tmp_path)
@@ -92,12 +93,14 @@ def test_the_2x_audio_codec_select_leaves_the_registry(tmp_path: Path) -> None:
             devices, entities = dr.async_get(hass), er.async_get(hass)
             station = devices.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)})
             codec = _register(entities, entry, station, "select", f"{entry.entry_id}_audio_codec")
+            resolution = _register(entities, entry, station, "select", f"{entry.entry_id}_camera_resolution")
             forwarding = _register(entities, entry, station, "select", f"{entry.entry_id}_smartphone_forwarding_mode")
 
             result = identity_migration.async_migrate_identity(hass, entry, OLD, UNITS.units[0])
 
             assert entities.async_get(codec) is None
-            assert result["removed"] == [codec]
+            assert entities.async_get(resolution) is None
+            assert sorted(result["removed"]) == sorted([codec, resolution])
             assert entities.async_get(forwarding).unique_id == f"{OLD}_smartphone_forwarding_mode"
         finally:
             await hass.async_stop(force=True)

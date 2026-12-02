@@ -18,9 +18,12 @@ bool c300x_local_high_supported(const struct c300x_config *c) {
     return c->video_enabled && c300x_device_camera_has_dual_quality();
 }
 
-bool c300x_local_high_enabled(const struct c300x_config *c, int mode) {
-    return (__atomic_load_n(&c->video_av_sip_high, __ATOMIC_RELAXED) & mode)
-        && c300x_local_high_supported(c);
+bool c300x_local_high_ring_enabled(const struct c300x_config *c) {
+    return __atomic_load_n(&c->video_av_ring_high_resolution, __ATOMIC_RELAXED) && c300x_local_high_supported(c);
+}
+
+int c300x_local_high_camera_quality(const struct c300x_config *c) {
+    return __atomic_load_n(&c->video_av_high_resolution, __ATOMIC_RELAXED) ? 0 : 1;
 }
 
 static void *attach_high(void *arg) {

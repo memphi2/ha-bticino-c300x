@@ -18,7 +18,6 @@
 enum c300x_media_gop_source {
     C300X_MEDIA_GOP_RING = 1,
     C300X_MEDIA_GOP_ONDEMAND = 2,
-    C300X_MEDIA_GOP_SCOPED_HIGH = 3,
 };
 
 /* Sends one RTP packet of the station's H.264 video to the RTSP targets.

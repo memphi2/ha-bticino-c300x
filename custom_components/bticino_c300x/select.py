@@ -15,7 +15,6 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import C300XAgentApiError
-from .capabilities import entry_maintenance_action_is_advertised
 from .const import (
     DOMAIN,
     EVENT_AGENT_EVENT_RECEIVED,
@@ -31,7 +30,6 @@ from .entity import (
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .forwarding import coerce_forwarding_mode_state, forwarding_state_from_value
-from .select_camera_resolution import C300XCameraResolutionSelect
 
 if TYPE_CHECKING:
     from homeassistant.core import Event
@@ -58,8 +56,6 @@ async def async_setup_entry(
     entities: list[SelectEntity] = []
     if supports_capability(entry, "smartphone_forwarding"):
         entities.append(C300XSmartphoneForwardingModeSelect(entry))
-    if entry_maintenance_action_is_advertised(entry, "camera_resolution"):
-        entities.append(C300XCameraResolutionSelect(entry))
     if entities:
         await _async_refresh_initial_states(entities)
         async_add_entities(entities)

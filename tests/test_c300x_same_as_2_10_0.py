@@ -382,14 +382,16 @@ ROUTES_ADDED = frozenset({
     # Separate Low settings on dual-stream firmware and read-only equipment inventory.
     "/api/v1/maintenance/camera-quality/low",
     "/api/v1/station/inventory",
-    # Optional High video for SIP rings and outdoor views, and passive ring stills.
-    "/api/v1/maintenance/sip-video-high",
+    # High or Low for live views and doorbell calls, and passive ring stills.
+    "/api/v1/maintenance/video-resolution",
     "/api/v1/video/doorbell/snapshot/high",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
     "/api/v1/calls/doorbell/actions/answer",
     "/api/v1/calls/doorbell/actions/hangup",
+    # 3.1.0: the camera resolution is the Live view of the video resolution.
+    "/api/v1/maintenance/camera-resolution",
 })
 _ROUTE = re.compile(r'"(/(?:api/v1|ui)/[A-Za-z0-9_/.{}-]*)"')
 
@@ -449,6 +451,13 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
         capabilities["call_events"] = False
+        # 3.1.0: the camera resolution became Live view under Video resolution,
+        # offered exactly where 2.10.0 offered its select; Doorbell calls is new
+        # and only offered with Live view.
+        maintenance = capabilities["maintenance"]
+        live = maintenance["camera_resolution"] = maintenance.pop("video_resolution_live")
+        assert live or not maintenance.pop("video_resolution_ring")
+        maintenance.pop("video_resolution_ring", None)
     assert hashlib.sha256(
         json.dumps(documents, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest() == CAPABILITIES_2_10_0
@@ -543,14 +552,17 @@ REMOVED_IN_3_1_0 = {
               ["C300XDoorbellEventEntity", "entry_doorbell_event", "doorbell_event", None, "True", "doorbell"]],
     # Only where the station offers doorbell video (not the last document).
     "sensor": [["C300XDoorbellStateSensor", "entry_doorbell_state", "doorbell_state", None, "True", "enum"]],
-    # The station's audio codec is a setting under Video and audio; the select
-    # was there where the agent offered the codec switch.
-    "select": [["C300XAudioCodecSelect", "entry_audio_codec", "audio_codec", "config", "True", None]],
+    # The station's audio codec and the video resolution are settings under
+    # Video and audio; each select was there where the agent offered it.
+    "select": [["C300XAudioCodecSelect", "entry_audio_codec", "audio_codec", "config", "True", None],
+               ["C300XCameraResolutionSelect", "entry_camera_resolution", "camera_resolution", "config", "True", None]],
 }
 STATION_CAMERA = ["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]
 
 
-def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool) -> dict[str, list]:
+def as_in_2_10_0(
+    inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
+) -> dict[str, list]:
     """The inventory with the declared 3.1.0 changes taken back."""
 
     for platform, rows in ADDED_IN_3_1_0.items():
@@ -559,7 +571,9 @@ def as_in_2_10_0(inventory: dict[str, list], had_doorbell_state: bool, had_codec
     for platform, rows in REMOVED_IN_3_1_0.items():
         for row in rows:
             assert row not in inventory[platform]
-            if (platform != "sensor" or had_doorbell_state) and (platform != "select" or had_codec_select):
+            had = {"doorbell_state": had_doorbell_state, "audio_codec": had_codec_select,
+                   "camera_resolution": had_resolution}
+            if had.get(row[2], True):
                 inventory[platform].append(row)
         inventory[platform].sort(key=json.dumps)
     return inventory
@@ -573,6 +587,7 @@ def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) 
         actual = asyncio.run(entity_inventory(document))
         assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
         had_codec_select = document["capabilities"].get("maintenance", {}).get("audio_codec_apply") is True
-        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select)
+        had_resolution = document["capabilities"]["maintenance"]["video_resolution_live"]
+        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select, had_resolution)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

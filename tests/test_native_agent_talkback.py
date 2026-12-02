@@ -380,8 +380,8 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert "MEDIA_VIDEO_RTCP_PORT 28773" in media_bridge
     assert "generate_sdes_key(audio_key_raw" in setup_body
     assert "memcpy(bridge->ondemand_audio_srtp_key, audio_key_raw" in setup_body
-    assert "c300x_device_media_takeover(bridge->config, wait_for_ondemand_video, &video_wait)" in media_bridge
-    assert "c300x_device_media_start(bridge->config)" in media_bridge
+    assert "c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)" in media_bridge
+    assert "c300x_device_media_start(bridge->config, quality)" in media_bridge
     assert '"*7*300#127#0#0#1#%d#%d*##"' in device_media
     takeover_body = device_media[
         device_media.index("bool c300x_device_media_takeover") :
@@ -451,7 +451,7 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "send_media_audio_silence_payload_type(" in ondemand_media_body
     assert "talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE)" in ondemand_media_body
     assert "unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation, NULL)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation)" in ondemand_media_body
     # Scoped audio reaches only its own view's slot; shared clients get owner 0.
     assert "(void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, owner, generation);" in drain_body
     payload_body = media_bridge[
@@ -465,10 +465,10 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "!s->source_bound || s->video_id != owner" in delivery
     assert "s->played && s->scoped_audio" in delivery
     assert "slot->source_bound" in rtsp_clients[rtsp_clients.index("c300x_rtsp_client_slots_send_targets("):]
-    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL)" in ondemand_media_body
+    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0)" in ondemand_media_body
     assert (
         "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,"
-        " owner, generation, local_high ? &high : NULL)"
+        " owner, generation)"
     ) in " ".join(ondemand_media_body.split())
     assert "ondemand_talkback_recent_locked(bridge, now)" in ondemand_media_body
     assert "forward_ondemand_talkback_packet" in media_bridge
@@ -503,9 +503,9 @@ def test_native_agent_device_media_stop_removes_only_owned_udp_clients() -> None
         device_media.index("bool c300x_device_media_takeover")
     ]
 
-    assert "void c300x_device_media_stop(const struct c300x_config *config);" in header
+    assert "void c300x_device_media_stop(const struct c300x_config *config, int quality);" in header
     assert '"*7*0*##"' not in stop_body
     assert stop_body.count('"*7*301#127#0#0#1#%d#') == 2
     assert "audio_rtp_port(config)" in stop_body
     assert "video_rtp_port(config)" in stop_body
-    assert "c300x_device_media_stop(g_bridge.config);" in media_bridge
+    assert "c300x_device_media_stop(g_bridge.config, media_quality);" in media_bridge

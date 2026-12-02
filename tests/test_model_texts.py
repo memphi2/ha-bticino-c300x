@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -69,14 +70,17 @@ ADDED_SINCE_2_10_0 = frozenset({
     "config/step/user_video_quality/data/use_recommended_low",
     "config/step/user_video_quality/description",
     "config/step/user_video_quality/title",
-    "options/step/sip_video_high/data/outdoor_high",
-    "options/step/sip_video_high/data/ring_high",
-    "options/step/sip_video_high/data_description/outdoor_high",
-    "options/step/sip_video_high/data_description/ring_high",
-    "options/step/sip_video_high/description",
-    "options/step/sip_video_high/title",
-    "options/step/video_audio/menu_option_descriptions/sip_video_high",
-    "options/step/video_audio/menu_options/sip_video_high",
+    # Video resolution: High or Low for live views and doorbell calls (3.1.0).
+    "options/step/video_resolution/data/doorbell_calls",
+    "options/step/video_resolution/data/live_view",
+    "options/step/video_resolution/data_description/doorbell_calls",
+    "options/step/video_resolution/data_description/live_view",
+    "options/step/video_resolution/description",
+    "options/step/video_resolution/title",
+    "options/step/video_audio/menu_option_descriptions/video_resolution",
+    "options/step/video_audio/menu_options/video_resolution",
+    "selector/video_resolution/options/high",
+    "selector/video_resolution/options/low",
     "options/step/video_audio/description",
     "options/step/video_audio/menu_option_descriptions/init",
     "options/step/camera_quality_low/data_description/size",
@@ -433,6 +437,10 @@ ADDED_SINCE_2_10_0 = frozenset({
 CHANGED_SINCE_2_10_0 = frozenset({
     "issues/device_user_required/fix_flow/error/device_not_registered",
     "options/error/camera_quality_restart_pending",
+    # German names the station "der {model}" in the save error too (3.1.0).
+    "options/error/camera_quality_failed",
+    # German: "Dieser {model}", as everywhere else (3.1.0).
+    "options/error/camera_quality_unsupported",
     "options/step/camera_quality/description",
     "selector/device_activation_flow_action/options/add",
     "selector/device_activation_flow_action/options/edit",
@@ -612,16 +620,20 @@ REMOVED_SINCE_2_10_0 = frozenset({
     "entity/select/audio_codec/name",
     "entity/select/audio_codec/state/pcmu",
     "entity/select/audio_codec/state/speex",
+    # The camera resolution select became the Video resolution setting (3.1.0).
+    "entity/select/camera_resolution/name",
+    "entity/select/camera_resolution/state/high",
+    "entity/select/camera_resolution/state/low",
 })
 # sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "56ea4212f14f90385e4b391f7b8e4cbf1df869f063c12278d038c774e85e7142",
-    "en": "56ea4212f14f90385e4b391f7b8e4cbf1df869f063c12278d038c774e85e7142",
-    "de": "dd85cf02adea5edb0e361d3e8e924cdec0839b5b4fcc3820f333c70af19425de",
-    "it": "5b3a4c3b20720cfcb886d10edf5fc6dc5a1b9c06c98d2923078c811aa31adcb0",
-    "fr": "a7cc9943912cf443f38ebe89818686c2fdb9ddd56db71323c5ebcca301ec5181",
+    "base": "9a339f84500c74b82433f0f78449e9b6d46a51ec78cfb49ecbef20d198e44f05",
+    "en": "9a339f84500c74b82433f0f78449e9b6d46a51ec78cfb49ecbef20d198e44f05",
+    "de": "8af541e5536505064b0e4071fac2121cf31f77ad97901551b8bc5cd36e214f61",
+    "it": "ed9b89b8ae1ed63371212e19b836a1c297b1d65604a829cd4f23b8ec817df205",
+    "fr": "68f3a3c8701f15fd9cb4bc2530d60f0ab9f381d9163897f339399999c8d75bc1",
 }
 
 
@@ -939,3 +951,77 @@ def test_the_c100x_reads_how_its_pages_are_changed():
             twin = data[area]["step"][f"{step}_c100x"]["data_description"]["dashboard_navigation"]
             original = data[area]["step"][step]["data_description"]["dashboard_navigation"]
             assert "EXIT" in twin and "{model}" in twin and "EXIT" not in original, (lang, step)
+
+
+# German names the station "der C300X" / "der C100X" (der
+# Videosprechanlage-Monitor), always one station: the rule assumes {model} in
+# the singular (some forms it rejects are right for the plural). Only rules
+# that are always right for the masculine singular: no feminine or neuter
+# article directly before {model}; no "der" after a dative preposition ("seit"
+# is also a conjunction and is left out) or after für, auf or in; no "den"
+# after mit, zu, von, bei or aus; no "ein" after für; no imperative "starte
+# der". A compound such as "die {model}-Adresse" or "die {model} Display-GUI"
+# takes the article of its last part (a noun follows) and stays.
+_MODEL = r"\s+\{model\}(?!-|\s+[A-ZÄÖÜ])"
+WRONG_GERMAN_ARTICLE = re.compile(
+    r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner|[Dd]as|[Dd]eine|[Kk]eine|[Ii]hre|[Zz]ur)" + _MODEL
+    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Nn]ach|[Aa]us|[Ff]ür|[Aa]uf|[Ii]n)\s+der" + _MODEL
+    + r"|\b[Ff]ür\s+ein" + _MODEL
+    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Aa]us)\s+den" + _MODEL
+    + r"|\b[Ss]tarte\s+der" + _MODEL
+)
+
+
+@pytest.mark.parametrize(("sentence", "wrong"), [
+    ("Die {model} hat keine Text-Memos.", True),
+    ("Diese {model} bietet die Einstellung nicht an.", True),
+    ("Eine {model} ist nicht erreichbar.", True),
+    ("Die Adresse einer {model} fehlt.", True),
+    ("Lade das {model} neu.", True),
+    ("Deine {model} ist nicht erreichbar.", True),
+    ("Keine {model} antwortet unter dieser Adresse.", True),
+    ("Ihre {model} antwortet nicht.", True),
+    ("Gehe zur {model}.", True),
+    ("Verbinde dich mit der {model}.", True),
+    ("Die Antwort von der {model} fehlt.", True),
+    ("Melde dich bei den {model} an, der gerade läuft.", True),
+    ("Kopiere die Datei aus den {model}, der sie gespeichert hat.", True),
+    ("Der Schlüssel für der {model} fehlt.", True),
+    ("Das ist ein Update für ein {model}.", True),
+    ("Die Datei liegt auf der {model}.", True),
+    ("Die Datei liegt in der {model}.", True),
+    ("Starte der {model} neu.", True),
+    ("Der {model} hat keine Text-Memos.", False),
+    ("Dieser {model} bietet die Einstellung nicht an.", False),
+    ("Danach startet der {model} neu.", False),
+    # "seit" is also a conjunction: a nominative follows.
+    ("Seit der {model} läuft, geht es.", False),
+    ("So erreichen sich Home Assistant und der {model}.", False),
+    ("Starte den {model} neu.", False),
+    ("Verbinde dich mit dem {model}.", False),
+    ("Melde dich beim {model} an.", False),
+    ("Home Assistant schaltet vom {model} aus.", False),
+    ("Gehe zum {model}.", False),
+    ("Der Schlüssel für den {model} fehlt.", False),
+    ("Das ist ein Update für einen {model}.", False),
+    ("Die Datei liegt auf dem {model}.", False),
+    ("Die Datei liegt im {model}.", False),
+    ("Öffne die Seite auf der {model}-Oberfläche.", False),
+    ("Die Adresse des {model} fehlt.", False),
+    ("IP-Adresse oder Hostname deines {model}.", False),
+    ("Gib die {model}-Adresse ein.", False),
+    ("Lade die {model} Display-GUI neu.", False),
+    ("Wählt die Funktionen für diese {model}-Installation aus.", False),
+])
+def test_the_german_article_rule_classifies_samples(sentence: str, wrong: bool) -> None:
+    assert bool(WRONG_GERMAN_ARTICLE.search(sentence)) is wrong
+
+
+def test_german_names_the_station_with_the_masculine_article():
+    texts = _leaves(_load("de"))
+    assert not {"/".join(path): value for path, value in texts.items() if WRONG_GERMAN_ARTICLE.search(value)}
+    assert "starte den {model} neu," in texts[("issues", "device_qml_transaction_stuck", "description")]
+    assert texts[("options", "error", "camera_quality_unsupported")].startswith("Dieser {model} ")
+    assert texts[("exceptions", "text_memo_write_not_supported_c100x", "message")].startswith("Der {model} ")
+    device_not_registered = ("issues", "device_user_required", "fix_flow", "error", "device_not_registered")
+    assert texts[device_not_registered].startswith("Der {model} ")

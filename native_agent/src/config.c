@@ -182,6 +182,7 @@ void c300x_default_config(struct c300x_config *config)
     config->video_av_port = 30007;
     config->video_av_timeout_ms = 5000;
     config->video_av_high_resolution = 1;
+    config->video_av_ring_high_resolution = 1;
     config->video_rtsp_port = 6554;
     config->video_rtp_port_start = 10000;
     config->video_rtp_port_count = 100;
@@ -1461,10 +1462,9 @@ int c300x_load_config(
             return 0;
         }
     }
-    if (nested_member3(document, document_end, "video", "av", "sipHighModes", &value)
-        && (!int_value(value, document_end, &config->video_av_sip_high)
-            || config->video_av_sip_high < 0 || config->video_av_sip_high > 3)) {
-        set_error(error, error_len, "video.av.sipHighModes must be between 0 and 3");
+    if (nested_member3(document, document_end, "video", "av", "ringHighResolution", &value)
+        && !bool_value(value, document_end, &config->video_av_ring_high_resolution)) {
+        set_error(error, error_len, "video.av.ringHighResolution must be a boolean");
         free(document);
         return 0;
     }
@@ -1949,7 +1949,7 @@ int c300x_config_persisted_equal(
         && C300X_EQ_INT(video_av_port)
         && C300X_EQ_INT(video_av_timeout_ms)
         && C300X_EQ_INT(video_av_high_resolution)
-        && C300X_EQ_INT(video_av_sip_high)
+        && C300X_EQ_INT(video_av_ring_high_resolution)
         && C300X_EQ_INT(video_rtsp_port)
         && C300X_EQ_INT(video_rtp_port_start)
         && C300X_EQ_INT(video_rtp_port_count)
@@ -2285,8 +2285,8 @@ static int save_config_internal(
     fprintf(file, "    \"av\": {\"host\": ");
     write_json_string(file, config->video_av_host);
     fprintf(file, ",\"port\": %u,\"timeoutMs\": %d,\"highResolution\": %s", config->video_av_port, config->video_av_timeout_ms, config->video_av_high_resolution ? "true" : "false");
-    int sip_high = __atomic_load_n(&config->video_av_sip_high, __ATOMIC_RELAXED);
-    if (sip_high) fprintf(file, ",\"sipHighModes\": %d", sip_high);
+    if (!__atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED))
+        fputs(",\"ringHighResolution\": false", file);
     fputs("},\n", file);
     fprintf(file, "    \"sip\": {\"from\": ");
     write_json_string(file, config->video_sip_from);
@@ -2392,46 +2392,35 @@ int c300x_save_wifi_power_save(struct c300x_config *live, int enabled,
     return ok;
 }
 
-int c300x_save_camera_high_resolution(struct c300x_config *live, int enabled,
-                                       char *error, size_t error_len, int *changed)
+int c300x_save_video_resolution(struct c300x_config *live, int live_high, int ring_high,
+                                char *error, size_t error_len, int *changed)
 {
     if (changed != NULL) *changed = 0;
-    if (enabled != 0 && enabled != 1) {
-        set_error(error, error_len, "highResolution must be a boolean");
+    if ((live_high != 0 && live_high != 1) || (ring_high != 0 && ring_high != 1)) {
+        set_error(error, error_len, "video resolution must be a boolean");
         return 0;
     }
-    if (enabled && c300x_device_camera_resolution_fixed()) {
+    if (live_high && c300x_device_camera_resolution_fixed()) {
         set_error(error, error_len, "high resolution is not available on this firmware");
         return 0;
     }
-    if (live->video_av_high_resolution == enabled) return 1;
+    if (__atomic_load_n(&live->video_av_high_resolution, __ATOMIC_RELAXED) == live_high
+        && __atomic_load_n(&live->video_av_ring_high_resolution, __ATOMIC_RELAXED) == ring_high) {
+        return 1;
+    }
     struct c300x_config *desired = calloc(1, sizeof(*desired));
     if (desired == NULL) { set_error(error, error_len, "out_of_memory"); return 0; }
     /* Preserve persisted changes awaiting restart rather than saving live state. */
     int ok = c300x_load_config(live->config_path, desired, error, error_len);
     if (ok) {
-        desired->video_av_high_resolution = enabled;
+        desired->video_av_high_resolution = live_high;
+        desired->video_av_ring_high_resolution = ring_high;
         ok = c300x_save_config_if_changed(desired, error, error_len, changed);
     }
-    if (ok) live->video_av_high_resolution = enabled;
-    free(desired);
-    return ok;
-}
-
-int c300x_save_sip_video_high(struct c300x_config *live, int modes,
-                             char *error, size_t error_len, int *changed)
-{
-    if (changed) *changed = 0;
-    if (modes < 0 || modes > 3) return 0;
-    if (__atomic_load_n(&live->video_av_sip_high, __ATOMIC_RELAXED) == modes) return 1;
-    struct c300x_config *desired = calloc(1, sizeof(*desired));
-    if (desired == NULL) { set_error(error, error_len, "out_of_memory"); return 0; }
-    int ok = c300x_load_config(live->config_path, desired, error, error_len);
     if (ok) {
-        desired->video_av_sip_high = modes;
-        ok = c300x_save_config_if_changed(desired, error, error_len, changed);
+        __atomic_store_n(&live->video_av_high_resolution, live_high, __ATOMIC_RELAXED);
+        __atomic_store_n(&live->video_av_ring_high_resolution, ring_high, __ATOMIC_RELAXED);
     }
-    if (ok) __atomic_store_n(&live->video_av_sip_high, modes, __ATOMIC_RELAXED);
     free(desired);
     return ok;
 }

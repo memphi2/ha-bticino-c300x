@@ -2641,79 +2641,67 @@ static void init_audio_codec_running_state(struct agent_runtime *runtime)
     );
 }
 
-static void handle_camera_resolution(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-)
+/* 1 with a boolean, 0 without the field, -1 with any other value. */
+static int video_resolution_field(const char *body, const char *field, int *value)
 {
-    int enabled = 0, changed = 0;
-    char error[C300X_MAX_ERROR_LEN] = "";
-
-    if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
-        return;
-    }
-    if (strcmp(request->method, "POST") == 0) {
-        if (!c300x_json_bool_field(request->body, "high_resolution", &enabled)) {
-            send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_high_resolution\"}\n");
-            return;
-        }
-        if (enabled && c300x_device_camera_resolution_fixed()) {
-            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"high_resolution_unsupported\"}\n");
-            return;
-        }
-        if (!c300x_save_camera_high_resolution(config, enabled, error, sizeof(error), &changed)) {
-            send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
-            return;
-        }
-        if (changed) {
-            record_agent_write(config, runtime, "config", "camera_resolution");
-        }
-    } else if (strcmp(request->method, "GET") != 0) {
-        send_json(client_fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
-        return;
-    }
-    send_json(client_fd, 200, "OK", config->video_av_high_resolution
-        ? "{\"ok\":true,\"high_resolution\":true}\n"
-        : "{\"ok\":true,\"high_resolution\":false}\n");
+    const char *at;
+    if (!c300x_json_find_member(body, body + strlen(body), field, &at)) return 0;
+    return c300x_json_bool_field(body, field, value) ? 1 : -1;
 }
 
-static void handle_sip_video_high(int fd, struct c300x_config *config, struct agent_runtime *runtime,
-                                 const struct request *request)
+static void handle_video_resolution(int fd, struct c300x_config *config, struct agent_runtime *runtime,
+                                    const struct request *request)
 {
     if (!maintenance_authorized(config, request)) {
         send_maintenance_unauthorized(fd);
         return;
     }
-    if (!c300x_local_high_supported(config)) {
-        send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"sip_video_high_unsupported\"}\n");
+    /* Live view wherever the camera's resolution is not fixed, as the former
+     * Camera resolution select; Doorbell calls where the station's High
+     * stream reaches the agent. */
+    int live_ok = config->video_enabled && !c300x_device_camera_resolution_fixed();
+    int ring_ok = c300x_local_high_supported(config);
+    if (!live_ok && !ring_ok) {
+        send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"video_resolution_unsupported\"}\n");
         return;
     }
     if (strcmp(request->method, "POST") == 0) {
-        int ring, outdoor, changed;
+        int live = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED);
+        int ring = __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED);
+        int changed;
         char error[C300X_MAX_ERROR_LEN];
-        if (!c300x_json_bool_field(request->body, "ring_high", &ring)
-            || !c300x_json_bool_field(request->body, "outdoor_high", &outdoor)) {
-            send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_sip_video_high\"}\n");
+        int has_live = video_resolution_field(request->body, "live_high", &live);
+        int has_ring = video_resolution_field(request->body, "ring_high", &ring);
+        if (has_live < 0 || has_ring < 0 || (!has_live && !has_ring)) {
+            send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_video_resolution\"}\n");
             return;
         }
-        int modes = (ring ? C300X_SIP_HIGH_RING : 0) | (outdoor ? C300X_SIP_HIGH_OUTDOOR : 0);
-        if (!c300x_save_sip_video_high(config, modes, error, sizeof(error), &changed)) {
+        if (has_live && !live_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"live_high\"}\n");
+            return;
+        }
+        if (has_ring && !ring_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"ring_high\"}\n");
+            return;
+        }
+        if (!c300x_save_video_resolution(config, live, ring, error, sizeof(error), &changed)) {
             send_json(fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
             return;
         }
-        if (changed) record_agent_write(config, runtime, "config", "sip_video_high");
+        if (changed) record_agent_write(config, runtime, "config", "video_resolution");
     } else if (strcmp(request->method, "GET") != 0) {
         send_json(fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
         return;
     }
-    int modes = __atomic_load_n(&config->video_av_sip_high, __ATOMIC_RELAXED);
+    /* Only the views this station offers. */
     char body[80];
-    snprintf(body, sizeof(body), "{\"ok\":true,\"ring_high\":%s,\"outdoor_high\":%s}\n",
-             modes & C300X_SIP_HIGH_RING ? "true" : "false",
-             modes & C300X_SIP_HIGH_OUTDOOR ? "true" : "false");
+    snprintf(body, sizeof(body), "{\"ok\":true%s%s%s%s}\n",
+             live_ok ? ",\"live_high\":" : "",
+             !live_ok ? "" : __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? "true" : "false",
+             ring_ok ? ",\"ring_high\":" : "",
+             !ring_ok ? "" : __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED) ? "true" : "false");
     send_json(fd, 200, "OK", body);
 }
 
@@ -5152,7 +5140,7 @@ static void api_capabilities(
         .device_codec_pcmu = video_status.device_codec_pcmu,
         .camera_resolution_fixed = c300x_device_camera_resolution_fixed(),
         .camera_quality_dual = c300x_device_camera_has_dual_quality(),
-        .sip_video_high = c300x_local_high_supported(config),
+        .video_resolution_ring = c300x_local_high_supported(config),
         .display_features = c300x_device_display_features(),
         .announcements_supported = runtime != NULL && c300x_announce_supported(&runtime->announce),
         .https_callbacks = c300x_https_available(),
@@ -8711,12 +8699,8 @@ static void handle_api_request(
         );
         return;
     }
-    if (strcmp(request->path, "/api/v1/maintenance/camera-resolution") == 0) {
-        handle_camera_resolution(client_fd, config, runtime, request);
-        return;
-    }
-    if (strcmp(request->path, "/api/v1/maintenance/sip-video-high") == 0) {
-        handle_sip_video_high(client_fd, config, runtime, request);
+    if (strcmp(request->path, "/api/v1/maintenance/video-resolution") == 0) {
+        handle_video_resolution(client_fd, config, runtime, request);
         return;
     }
     if (strcmp(request->path, "/api/v1/maintenance/ipv6-firewall") == 0) {

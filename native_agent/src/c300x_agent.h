@@ -120,8 +120,10 @@ struct c300x_config {
     char video_av_host[C300X_MAX_HOST_LEN];
     uint16_t video_av_port;
     int video_av_timeout_ms;
+    /* High or Low: the station camera started on demand (Live view) and the
+     * live picture of a doorbell call (1.7.19 and 2.0.2 only). */
     int video_av_high_resolution;
-    int video_av_sip_high;
+    int video_av_ring_high_resolution;
     uint16_t video_rtsp_port;
     uint16_t video_rtp_port_start;
     int video_rtp_port_count;
@@ -171,10 +173,8 @@ int c300x_config_set_activation_items_json(
     char *error,
     size_t error_len
 );
-int c300x_save_camera_high_resolution(struct c300x_config *live, int enabled,
-                                       char *error, size_t error_len, int *changed);
-int c300x_save_sip_video_high(struct c300x_config *live, int modes,
-                                       char *error, size_t error_len, int *changed);
+int c300x_save_video_resolution(struct c300x_config *live, int live_high, int ring_high,
+                                char *error, size_t error_len, int *changed);
 int c300x_save_display_feedback(struct c300x_config *live, int enabled,
                                 char *error, size_t error_len, int *changed);
 int c300x_save_wifi_power_save(struct c300x_config *live, int enabled,

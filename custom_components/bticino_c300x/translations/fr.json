@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "Adresse IP ou nom d'hôte de votre {model}.",
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant : son URL interne, jamais l'adresse externe ou cloud ; une URL interne en https n'est utilisée qu'avec un nom d'hôte, pas avec une adresse IP, et https est alors utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
           "agent_token": "Clé avec laquelle Home Assistant se connecte au {model}. Elle a été créée à l'installation. Laisser vide pour conserver la clé enregistrée.",
           "maintenance_token": "Clé distincte pour la maintenance : mises à jour, modifications de l'écran et redémarrages. Laisser vide pour conserver la clé enregistrée.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant : son URL interne, jamais l'adresse externe ou cloud ; une URL interne en https n'est utilisée qu'avec un nom d'hôte, pas avec une adresse IP, et https est alors utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port sur lequel le {model} répond à Home Assistant. Laissez 8091 sauf si vous l'avez changé à l'installation.",
           "agent_token": "Clé avec laquelle Home Assistant se connecte au {model}. Elle a été créée à l'installation. Laisser vide pour conserver la clé enregistrée.",
           "maintenance_token": "Clé distincte pour la maintenance : mises à jour, modifications de l'écran et redémarrages. Laisser vide pour conserver la clé enregistrée.",
-          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse que Home Assistant connaît pour lui-même. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
+          "callback_base_url": "Le {model} signale les appels et autres événements à cette adresse. Laissez vide pour utiliser l'adresse locale de Home Assistant : son URL interne, jamais l'adresse externe ou cloud ; une URL interne en https n'est utilisée qu'avec un nom d'hôte, pas avec une adresse IP, et https est alors utilisé automatiquement. Une adresse https chiffre la connexion ; elle nécessite un certificat valide et charge davantage le {model}. Passer de http à https ou inversement redémarre le service du {model} dès qu'aucun appel ni flux n'est en cours."
         }
       },
       "features": {
@@ -2093,7 +2093,7 @@
         "step": {
           "configure": {
             "title": "Configurer l'URL callback locale",
-            "description": "Saisir une URL de base de Home Assistant accessible depuis le {model}. HTTP laisse TLS désactivé. HTTPS active TLS explicitement et nécessite un agent à jour et un certificat de confiance correspondant au nom d'hôte. Le passage HTTP/HTTPS redémarre uniquement l'agent lorsque les médias sont inactifs. HTTPS augmente la charge de l'appareil. En cas d'échec, vérifier le DNS et l'heure de l'appareil.\n\nValeur suggérée : {suggested_callback_base_url}",
+            "description": "Saisir une URL de base de Home Assistant accessible depuis le {model}. HTTP laisse TLS désactivé. HTTPS active TLS et nécessite un agent à jour et un certificat de confiance correspondant au nom d'hôte. Le passage HTTP/HTTPS redémarre uniquement l'agent lorsque les médias sont inactifs. HTTPS augmente la charge de l'appareil. En cas d'échec, vérifier le DNS et l'heure de l'appareil.\n\nValeur suggérée : {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL de base des callbacks (HTTP ou HTTPS)"
             }
@@ -2106,6 +2106,22 @@
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "Le {model} ne fait pas confiance au certificat de Home Assistant",
+      "description": "Le {model} de {entry_title} a refusé le certificat de l'adresse https qu'il utilise pour Home Assistant ; les appels et autres événements n'arrivent donc pas. Le {model} n'accepte jamais un certificat auto-signé ou non fiable. Saisissez une adresse http locale de Home Assistant, par exemple http://192.0.2.10:8123, comme Adresse de Home Assistant pour le {model} sous Configurer > Connexion au {model}, ou donnez à Home Assistant un certificat d'une autorité de certification publique valide pour le nom d'hôte de cette adresse. Une heure incorrecte sur le {model} a le même effet. Ce message disparaît dès que le {model} transmet à nouveau des événements."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "Le {model} ne fait pas confiance au certificat de Home Assistant",
+      "description": "Le {model} de {entry_title} a refusé le certificat de l'adresse https qu'il utilise pour Home Assistant ; les appels et autres événements n'arrivent donc pas. Le {model} n'accepte jamais un certificat auto-signé ou non fiable. Home Assistant ne répond qu'en https : donnez-lui un certificat d'une autorité de certification publique valide pour un nom d'hôte que le {model} peut résoudre et utilisez ce nom d'hôte, pas une adresse IP, comme Adresse de Home Assistant pour le {model} sous Configurer > Connexion au {model} ou comme URL interne de Home Assistant. Une heure incorrecte sur le {model} a le même effet. Ce message disparaît dès que le {model} transmet à nouveau des événements."
+    },
+    "callback_address_unavailable": {
+      "title": "Le {model} n'a pas d'adresse https locale pour Home Assistant",
+      "description": "Home Assistant ne répond qu'en https et aucune adresse locale avec un certificat valide n'est connue pour le {model} de {entry_title} ; les appels et autres événements ne peuvent donc pas atteindre Home Assistant. Une adresse https avec une adresse IP échoue à la vérification du certificat, et l'adresse externe ou celle de Home Assistant Cloud n'est jamais utilisée. Saisissez l'adresse de Home Assistant avec un nom d'hôte pour lequel son certificat est valide, par exemple https://ha.example.com:8123, comme Adresse de Home Assistant pour le {model} sous Configurer > Connexion au {model}, ou définissez ce nom d'hôte comme URL interne de Home Assistant (Paramètres > Système > Réseau). Il se peut que le {model} ne résolve les noms que par le DNS public (constaté sur le C300X avec le firmware 1.7.19) : un nom public est donc le choix sûr ; il mène alors à l'adresse publique du routeur, qui doit le renvoyer vers Home Assistant (NAT loopback). Une URL interne avec le même nom d'hôte que l'URL externe (par exemple un nom DuckDNS ou un DNS split) n'est pas non plus utilisée automatiquement ; pour l'utiliser, saisissez-la à la main comme Adresse de Home Assistant pour le {model} : une adresse saisie là est utilisée telle quelle. Dès qu'une adresse utilisable existe, ce message disparaît à la prochaine vérification, en quelques minutes, ou aussitôt après le rechargement de l'intégration."
+    },
+    "callback_https_unreachable": {
+      "title": "Le {model} n'atteint pas Home Assistant en https",
+      "description": "Le {model} de {entry_title} n'a pas pu transmettre à l'adresse https qu'il utilise pour Home Assistant (nom introuvable, pas de connexion ou pas de réponse) ; les appels et autres événements n'arrivent donc pas. Il se peut que le {model} ne résolve les noms que par le DNS public (constaté sur le C300X avec le firmware 1.7.19) : un nom connu seulement de votre réseau peut alors ne pas fonctionner, et un nom public mène à l'adresse publique du routeur, qui doit le renvoyer vers Home Assistant (NAT loopback). Si Home Assistant répond aussi en http dans votre réseau, saisissez son adresse http locale, par exemple http://192.0.2.10:8123, comme Adresse de Home Assistant pour le {model} sous Configurer > Connexion au {model}. Sinon, utilisez un nom d'hôte public avec un certificat valide par lequel le {model} atteint Home Assistant. Ce message disparaît dès que le {model} transmet à nouveau des événements."
     },
     "outdoor_units_breaking_change": {
       "title": "Événement de sonnette et ouverture de porte sur le poste extérieur par défaut",

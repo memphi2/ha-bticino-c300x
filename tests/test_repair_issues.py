@@ -39,6 +39,9 @@ from custom_components.bticino_c300x.media_setup import (
 from custom_components.bticino_c300x.repair_issues import (
     AGENT_CAPABILITY_MISMATCH_ISSUE,
     ALL_REPAIR_ISSUES,
+    CALLBACK_ADDRESS_UNAVAILABLE_ISSUE,
+    CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY,
+    CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
     DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
     DEVICE_AGENT_STARTUP_DISABLED_ISSUE,
     DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE,
@@ -1559,6 +1562,148 @@ def test_unsupported_callback_url_creates_repair_issue() -> None:
     assert issue["translation_placeholders"]["host_type"] == "mdns"
 
 
+def _https_delivery_state(error: str | None, url: str) -> C300XConnectionState:
+    connection_state = C300XConnectionState()
+    connection_state.mark_event_subscription_success(
+        "sub-1", 1, url, datetime(2026, 6, 2, tzinfo=UTC)
+    )
+    connection_state.event_subscription_delivery_error = error
+    return connection_state
+
+
+def test_untrusted_callback_certificate_creates_error_issue_without_fix() -> None:
+    issue_id = repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1")
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(
+                "https_certificate_invalid", "https://ha.lan.example:8123/api/webhook/x"
+            ),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[issue_id]
+    assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
+    assert issue["is_fixable"] is False
+    assert issue["translation_key"] == CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE
+    assert repair_issue_id(UNSUPPORTED_CALLBACK_URL_ISSUE, "entry-1") not in CREATED_ISSUES
+
+
+@pytest.mark.parametrize(
+    ("error", "url"),
+    [
+        (None, "https://ha.lan.example:8123/api/webhook/x"),
+        ("https_timeout", "https://ha.lan.example:8123/api/webhook/x"),
+        ("https_certificate_invalid", "http://192.0.2.10:8123/api/webhook/x"),
+    ],
+)
+def test_untrusted_callback_certificate_issue_clears_otherwise(error, url) -> None:
+    issue_id = repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1")
+    CREATED_ISSUES[issue_id] = {}
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(error, url),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert issue_id not in CREATED_ISSUES
+    assert issue_id in DELETED_ISSUES
+
+
+class _HttpsOnlyHass(FakeHass):
+    config = types.SimpleNamespace(api=types.SimpleNamespace(use_ssl=True))
+
+
+def _https_only_hass() -> FakeHass:
+    return _HttpsOnlyHass()
+
+
+def test_untrusted_certificate_on_https_only_ha_advises_no_http_address() -> None:
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(
+                "https_certificate_invalid", "https://ha.lan.example:8123/api/webhook/x"
+            ),
+        ),
+    )
+
+    async_sync_entry_repair_issues(_https_only_hass(), entry)
+
+    issue = CREATED_ISSUES[repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1")]
+    assert issue["translation_key"] == CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY
+
+
+@pytest.mark.parametrize("error", ["https_transfer_failed", "https_timeout"])
+def test_unreachable_https_callback_raises_its_issue(error) -> None:
+    issue_id = repair_issue_id("callback_https_unreachable", "entry-1")
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(
+                error, "https://ha.lan-only.example:8123/api/webhook/x"
+            ),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    issue = CREATED_ISSUES[issue_id]
+    assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
+    assert issue["is_fixable"] is False
+    assert issue["translation_key"] == "callback_https_unreachable"
+    assert repair_issue_id(CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE, "entry-1") not in CREATED_ISSUES
+
+
+@pytest.mark.parametrize(
+    ("error", "url"),
+    [
+        (None, "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_certificate_invalid", "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_http_status", "https://ha.lan-only.example:8123/api/webhook/x"),
+        ("https_transfer_failed", "http://192.0.2.10:8123/api/webhook/x"),
+    ],
+)
+def test_unreachable_https_callback_issue_clears_otherwise(error, url) -> None:
+    issue_id = repair_issue_id("callback_https_unreachable", "entry-1")
+    CREATED_ISSUES[issue_id] = {}
+    entry = FakeEntry(
+        runtime_data=FakeRuntimeData(
+            capabilities={"https_callbacks": True},
+            connection_state=_https_delivery_state(error, url),
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    assert issue_id not in CREATED_ISSUES
+
+
+def test_missing_local_https_address_raises_and_clears_its_issue() -> None:
+    issue_id = repair_issue_id(CALLBACK_ADDRESS_UNAVAILABLE_ISSUE, "entry-1")
+    state = C300XConnectionState()
+    state.event_subscription_no_local_address = True
+    entry = FakeEntry(runtime_data=FakeRuntimeData(connection_state=state))
+
+    async_sync_entry_repair_issues(_https_only_hass(), entry)
+
+    issue = CREATED_ISSUES[issue_id]
+    assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
+    assert issue["is_fixable"] is False
+    assert issue["translation_key"] == CALLBACK_ADDRESS_UNAVAILABLE_ISSUE
+
+    state.event_subscription_no_local_address = False
+    async_sync_entry_repair_issues(_https_only_hass(), entry)
+
+    assert issue_id not in CREATED_ISSUES
+    assert issue_id in DELETED_ISSUES
+
+
 def test_clean_callback_url_clears_repair_issue() -> None:
     display_bridge = C300XCallbackDiagnostics()
     display_bridge.mark_callback_attempt(
@@ -1718,3 +1863,72 @@ def test_unprovisioned_forwarding_is_not_offered_as_a_fixable_repair() -> None:
     async_sync_entry_repair_issues(FakeHass(), entry)
 
     assert CREATED_ISSUES == {}
+
+
+@pytest.mark.parametrize("media_user_missing", [False, True])
+def test_no_local_https_address_raises_only_the_address_issue(media_user_missing: bool) -> None:
+    """A fresh start without a local https address fails the callback check.
+
+    All syncs run. Against the same station with a delivering callback, the
+    only added issue is callback_address_unavailable: no unsupported callback
+    issue with unknown placeholders, no media setup issue, and the media user
+    issue is not hidden by it.
+    """
+
+    def created_issues(no_local_address: bool) -> set[str]:
+        CREATED_ISSUES.clear()
+        state = C300XConnectionState()
+        if no_local_address:
+            state.mark_event_subscription_failure(
+                datetime.now(UTC), "NoLocalCallbackAddressError: no local address"
+            )
+            state.event_subscription_no_local_address = True
+        else:
+            state.mark_event_subscription_success(
+                "sub", 1, "http://198.51.100.5:8123/api/webhook/x", datetime.now(UTC)
+            )
+        state.mark_connected()
+        entry = FakeEntry(
+            data={CONF_VIDEO_ENABLED: True},
+            runtime_data=FakeRuntimeData(
+                connection_state=state,
+                capabilities={
+                    "doorbell_video": {"supported": True},
+                    "doorbell_call": {"supported": True},
+                    "maintenance": {
+                        "supported": True,
+                        "firewall_apply": True,
+                        "device_user_ensure": True,
+                    },
+                },
+                device_user_status={
+                    "homeassistant_user_present": not media_user_missing,
+                    "media_identity_available": True,
+                    "routes_consistent": True,
+                },
+                self_test_status={
+                    "ok": not media_user_missing,
+                    "checks": {
+                        "capabilities": {"ok": True},
+                        "firewall": {"ok": True},
+                        "rtsp": {"ok": True},
+                        "talkback_rtp": {"ok": True},
+                        "homeassistant_user": {"ok": not media_user_missing},
+                        "device_routing": {"ok": True},
+                        "startup": {"ok": True},
+                    },
+                },
+            ),
+        )
+        async_sync_entry_repair_issues(FakeHass(), entry)
+        if no_local_address:
+            assert "callback_url" in repair_issues.media_readiness(entry)["failed_checks"]
+        return {
+            issue_type
+            for issue_type in repair_issues.ALL_REPAIR_ISSUES
+            if repair_issue_id(issue_type, entry.entry_id) in CREATED_ISSUES
+        }
+
+    baseline = created_issues(False)
+    assert (DEVICE_USER_REQUIRED_ISSUE in baseline) is media_user_missing
+    assert created_issues(True) == baseline | {repair_issues.CALLBACK_ADDRESS_UNAVAILABLE_ISSUE}

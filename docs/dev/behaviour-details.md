@@ -180,7 +180,17 @@ browser microphone does not need HTTPS callbacks.
 
 The URL must be reachable from the C300X directly. Avoid `homeassistant.local`
 and other `.local` names, loopback, unspecified and link-local addresses, and
-public or remote-only URLs. For an `http://` URL, Home Assistant replaces a
+public or remote-only URLs. With the field empty, the integration uses only
+Home Assistant's internal URL, never its external or Home Assistant Cloud
+address; an internal URL with the same host as the external URL, or a
+`nabu.casa` host, is ignored, and so is an `https://` internal URL with an IP
+address as host (a certificate names a host; the agent is never switched to
+TLS for an IP). Without a usable internal URL it uses Home Assistant's own
+`http://` address on the route to the C300X. When Home Assistant serves HTTPS
+itself it has no `http://` address: the agent then keeps its callback
+unchanged, nothing is suggested, and Repairs shows **C300X has no local https
+address for Home Assistant** until the override or the internal URL names a
+host. A manually entered address is always used as entered. For an `http://` URL, Home Assistant replaces a
 `.local`, loopback or link-local host with its own address on the route to the
 C300X. When the URL still cannot work, Repairs shows **C300X callback URL is
 not usable by the device agent** with a suggested value.
@@ -192,13 +202,19 @@ Assistant keeps the generated webhook path and token.
 
 | Address field | Transport |
 | --- | --- |
-| Empty | The address Home Assistant knows for itself; no HTTPS. |
+| Empty | Home Assistant's internal URL as above; HTTPS when that URL is `https://`. |
 | `http://` | Lightweight HTTP, also when browsers use an HTTPS reverse proxy in front of Home Assistant. |
 | `https://` | TLS for events and display callbacks; adds TLS work on the C300X. |
 
 HTTPS needs a trusted certificate matching the hostname, a correct device clock
 and working DNS. The hostname is never replaced with an IP address, and a
-certificate failure never falls back to unencrypted HTTP. Switching between
+certificate failure never falls back to unencrypted HTTP. When the agent
+reports a rejected certificate for the last delivery of the subscription in
+use, Repairs shows **C300X does not trust Home Assistant's certificate** (no
+fix button). It goes away when a delivery succeeds or a new subscription
+replaces that one (another address, an agent restart); a subscription that has
+not delivered yet counts as unknown, not rejected. Home Assistant reads the
+delivery result at each subscription renewal, about every five minutes. Switching between
 HTTP and HTTPS restarts only the agent, not the device or its GUI, and waits
 while a call, stream or media teardown is active. Home Assistant itself still
 reaches the agent over plain local HTTP.

@@ -52,7 +52,7 @@ video to be on; the station determines which quality settings are available.
 
 | Area | Fields (default) | Writes to the station |
 | --- | --- | --- |
-| Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
+| Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address in use changes (with the field empty: Home Assistant's internal URL): the agent restarts once no call runs. |
 | Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
 | Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for manually started station video when **Camera resolution** is **High**. | Yes; a changed setting restarts the station. |
 | Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for the manufacturer's app and Home Assistant views using Low. | Yes; a changed setting restarts the station. |

@@ -13,7 +13,7 @@
         "data_description": {
           "agent_host": "IP address or host name of your {model}.",
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "agent_missing": {
@@ -167,7 +167,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "reconfigure_features": {
@@ -838,7 +838,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "features": {
@@ -2093,7 +2093,7 @@
         "step": {
           "configure": {
             "title": "Configure local callback URL",
-            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS explicitly enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
+            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback base URL (HTTP or HTTPS)"
             }
@@ -2106,6 +2106,22 @@
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "{model} does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Either enter a local http address of Home Assistant, for example http://192.0.2.10:8123, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or give Home Assistant a certificate from a public certificate authority that is valid for the host name in that address. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "{model} does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Home Assistant only answers on https, so give it a certificate from a public certificate authority that is valid for a host name the {model} can resolve, and use that host name, not an IP address, as Address of Home Assistant for the {model} under Configure > Connection to the {model} or as Home Assistant's internal URL. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_address_unavailable": {
+      "title": "{model} has no local https address for Home Assistant",
+      "description": "Home Assistant only answers on https, and no local address with a valid certificate is known for the {model} of {entry_title}, so rings and other events cannot reach Home Assistant. An https address with an IP address fails the certificate check, and the external or Home Assistant Cloud address is never used. Either enter Home Assistant's address with a host name its certificate is valid for, for example https://ha.example.com:8123, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or set Home Assistant's internal URL (Settings > System > Network) to such a host name. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19), so a public name is the safe choice; it then reaches your router's public address, which must forward it back to Home Assistant (NAT loopback). An internal URL with the same host name as the external URL (for example a DuckDNS name or split DNS) is not used automatically either; to use it, enter it by hand as Address of Home Assistant for the {model}: an address entered there is used exactly as entered. Once a usable address exists, this message disappears at the next check within a few minutes, or at once after reloading the integration."
+    },
+    "callback_https_unreachable": {
+      "title": "{model} cannot reach Home Assistant over https",
+      "description": "The {model} of {entry_title} could not deliver to the https address it uses for Home Assistant (name not found, no connection or no answer), so rings and other events do not arrive. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19): a name known only in your network may then not work, and a public name leads to your router's public address, which must forward it back to Home Assistant (NAT loopback). If Home Assistant also answers on http in your network, enter its local http address, for example http://192.0.2.10:8123, as Address of Home Assistant for the {model} under Configure > Connection to the {model}. Otherwise use a public host name with a valid certificate that reaches Home Assistant from the {model}. This message disappears once the {model} delivers events again."
     },
     "outdoor_units_breaking_change": {
       "title": "Ring event and door button on the default outdoor unit",

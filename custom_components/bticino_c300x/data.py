@@ -89,6 +89,10 @@ class C300XConnectionState:
     event_subscription_last_success_at: datetime | None = None
     event_subscription_last_failure_at: datetime | None = None
     event_subscription_last_error: str | None = None
+    # HA answers only on https and no local host name for it is known.
+    event_subscription_no_local_address: bool = False
+    # The failed last delivery the agent reports for the subscription in use.
+    event_subscription_delivery_error: str | None = None
 
     def mark_connected(self) -> None:
         """Mark the agent as connected and count recovered reconnects."""

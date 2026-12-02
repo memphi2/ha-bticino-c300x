@@ -288,6 +288,7 @@ def test_config_entry_diagnostics_explain_setup_without_private_values() -> None
         "last_success_at": "2026-06-02T00:00:00+00:00",
         "last_failure_at": None,
         "last_error": None,
+        "last_delivery_error": None,
     }
     assert diagnostics["installation"]["event_subscription_endpoint_usable"] is True
     assert diagnostics["configuration"]["dashboard_entity_domains"] == {

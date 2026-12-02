@@ -152,7 +152,74 @@ run it and accept the suggested address, or enter one yourself under
 - `https://` needs a trusted certificate for that host name. Display picture
   tiles need `http://`.
 
-HTTPS for your browser does not need HTTPS here.
+HTTPS for your browser does not need HTTPS here. With the field empty, the
+station uses Home Assistant's internal URL (**Settings > System > Network**),
+never the external or Home Assistant Cloud address. If that URL starts with
+`https://` and names a host, not an IP address, the station uses HTTPS
+automatically after a restart of its service; an `https://` internal URL with
+an IP address is not used.
+
+If Repairs shows **C300X has no local https address for Home Assistant**,
+Home Assistant answers only on `https://` (it serves its own certificate) and
+the station knows no local address with a host name for it. An `https://`
+address with an IP address fails the certificate check, and the external or
+Home Assistant Cloud address is never used. Either:
+
+- enter Home Assistant's address with a host name its certificate is valid
+  for, for example `https://ha.example.com:8123`, as **Address of Home
+  Assistant for the C300X** under **Configure > Connection to the C300X**, or
+- set Home Assistant's internal URL (**Settings > System > Network**) to such
+  a host name.
+
+An internal URL with the same host name as the external URL (for example a
+DuckDNS name or split DNS) is not used automatically either. To use it, enter
+it by hand as **Address of Home Assistant for the C300X**: an address
+entered there is used exactly as entered.
+
+The station may look names up in public DNS only. This is proven on the C300X
+with firmware 1.7.19, whose DNS servers are fixed, with no local DNS and no
+`.local` names; the other firmwares are not checked. A public name is
+therefore the safe choice; it leads to your router's public address, which
+must forward it back to Home Assistant (NAT loopback). Once a usable address
+exists, the message disappears at the next check, within about five minutes,
+or at once after reloading the integration.
+
+If Repairs shows **C300X cannot reach Home Assistant over https**, the
+station could not deliver to its `https://` address at all: the name was not
+found, no connection came up or Home Assistant did not answer. Rings and
+events do not arrive. The station may look names up in public DNS only (see
+above), so a name known only in your network may not work, and a public name
+needs NAT loopback on your router. Either:
+
+- if Home Assistant also answers on `http://` in your network, enter its
+  local `http://` address, for example `http://192.0.2.10:8123`, as **Address
+  of Home Assistant for the C300X** under **Configure > Connection to the
+  C300X**, or
+- use a public host name with a valid certificate that reaches Home Assistant
+  from the station.
+
+The message disappears once the station delivers events again, at the latest
+about five minutes later.
+
+If Repairs shows **C300X does not trust Home Assistant's certificate**, the
+station rejected the certificate of that `https://` address, and rings and
+events do not arrive. The station never accepts a self-signed or otherwise
+untrusted certificate. Either:
+
+- enter a local `http://` address, for example `http://192.0.2.10:8123`, as
+  **Address of Home Assistant for the C300X** under **Configure > Connection
+  to the C300X**, or
+- give Home Assistant a certificate from a public certificate authority that
+  is valid for the host name in that address (not for its IP address).
+
+If Home Assistant answers only on `https://`, there is no local `http://`
+address: use the certificate and a host name, not an IP address.
+
+A wrong clock on the station has the same effect. The message disappears once
+the station delivers events again, at the latest about five minutes later.
+After a restart of the agent on the station, this message and the "cannot
+reach Home Assistant over https" message disappear until the next failed
+delivery shows them again.
 
 ## Display Problems
 

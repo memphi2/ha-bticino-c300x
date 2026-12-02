@@ -17,6 +17,7 @@ from .c100x_display_activation import (
     ROLLED_BACK_ISSUE as C100X_DISPLAY_ROLLED_BACK_ISSUE,
 )
 from .callback_target import callback_target_is_supported
+from .callback_url import ha_serves_only_https
 from .capabilities import capability_is_supported, maintenance_action_is_advertised
 from .card_inventory import card_setup_handled
 from .const import (
@@ -58,6 +59,16 @@ DEVICE_AGENT_STARTUP_DISABLED_ISSUE = "device_agent_startup_disabled"
 DEVICE_AGENT_SELF_TEST_FAILED_ISSUE = "device_agent_self_test_failed"
 DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE = "device_agent_ui_event_watchdog"
 UNSUPPORTED_CALLBACK_URL_ISSUE = "unsupported_callback_url"
+CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE = "callback_certificate_untrusted"
+# Its text for an HA that answers only on https: no http address to advise.
+CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY = "callback_certificate_untrusted_https_only"
+CALLBACK_ADDRESS_UNAVAILABLE_ISSUE = "callback_address_unavailable"
+# The agent's identifier for a failed certificate check of an HTTPS callback.
+_CALLBACK_CERTIFICATE_INVALID = "https_certificate_invalid"
+CALLBACK_HTTPS_UNREACHABLE_ISSUE = "callback_https_unreachable"
+# The agent's identifiers for an https delivery that reached no server:
+# name lookup, connection or TLS handshake (transfer), or no answer in time.
+_CALLBACK_HTTPS_UNREACHABLE_ERRORS = frozenset({"https_transfer_failed", "https_timeout"})
 DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE = "device_core_qml_hook_required"
 # The core hook issue while an update or install owes display steps.
 DEVICE_DISPLAY_FOLLOWUP_TRANSLATION = "device_display_followup_pending"
@@ -81,6 +92,9 @@ ALL_REPAIR_ISSUES = frozenset(
         DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
         DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE,
         UNSUPPORTED_CALLBACK_URL_ISSUE,
+        CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
+        CALLBACK_ADDRESS_UNAVAILABLE_ISSUE,
+        CALLBACK_HTTPS_UNREACHABLE_ISSUE,
         DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE,
         DEVICE_DISPLAY_UNSUPPORTED_ISSUE,
         DEVICE_QML_TRANSACTION_STUCK_ISSUE,
@@ -116,6 +130,9 @@ def async_sync_entry_repair_issues(
     _sync_device_agent_self_test_issue(hass, entry)
     _sync_device_agent_ui_event_watchdog_issue(hass, entry)
     _sync_unsupported_callback_url_issue(hass, entry)
+    _sync_callback_certificate_issue(hass, entry)
+    _sync_callback_address_issue(hass, entry)
+    _sync_callback_unreachable_issue(hass, entry)
     _sync_device_core_qml_hook_issue(hass, entry)
     _sync_device_qml_transaction_issue(hass, entry)
     _sync_device_user_issue(hass, entry)
@@ -430,6 +447,67 @@ def _sync_unsupported_callback_url_issue(
     )
 
 
+def _sync_callback_certificate_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    # No fix button: only the user can change the address or the certificate.
+    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    if (
+        getattr(state, "event_subscription_callback_scheme", None) != "https"
+        or getattr(state, "event_subscription_delivery_error", None)
+        != _CALLBACK_CERTIFICATE_INVALID
+    ):
+        async_delete_repair_issue(hass, entry.entry_id, CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE)
+        return
+    _create_issue(
+        hass,
+        entry,
+        CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=(
+            CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY
+            if ha_serves_only_https(hass)
+            else None
+        ),
+    )
+
+
+def _sync_callback_unreachable_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    if (
+        getattr(state, "event_subscription_callback_scheme", None) != "https"
+        or getattr(state, "event_subscription_delivery_error", None)
+        not in _CALLBACK_HTTPS_UNREACHABLE_ERRORS
+    ):
+        async_delete_repair_issue(hass, entry.entry_id, CALLBACK_HTTPS_UNREACHABLE_ISSUE)
+        return
+    _create_issue(
+        hass,
+        entry,
+        CALLBACK_HTTPS_UNREACHABLE_ISSUE,
+        severity=ir.IssueSeverity.ERROR,
+    )
+
+
+def _sync_callback_address_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    if not _no_local_callback_address(entry):
+        async_delete_repair_issue(hass, entry.entry_id, CALLBACK_ADDRESS_UNAVAILABLE_ISSUE)
+        return
+    _create_issue(
+        hass,
+        entry,
+        CALLBACK_ADDRESS_UNAVAILABLE_ISSUE,
+        severity=ir.IssueSeverity.ERROR,
+    )
+
+
 def _sync_device_core_qml_hook_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry) -> None:
     runtime_data = getattr(entry, "runtime_data", None)
     # A display the agent does not know: a notice instead of a hook to repair.
@@ -566,8 +644,7 @@ def _sync_device_user_issue(hass: HomeAssistant, entry: BticinoC300XConfigEntry)
     if reason is None:
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
-    readiness = media_readiness(entry)
-    failed = readiness.get("failed_checks")
+    failed = _uncovered_failed_checks(entry, media_readiness(entry))
     if media_setup_has_non_device_user_failure(failed):
         async_delete_repair_issue(hass, entry.entry_id, DEVICE_USER_REQUIRED_ISSUE)
         return
@@ -591,13 +668,13 @@ def _sync_media_setup_repair_issue(hass: HomeAssistant, entry: BticinoC300XConfi
         )
         return
     readiness = media_readiness(entry)
-    failed = readiness.get("failed_checks")
+    failed = _uncovered_failed_checks(entry, readiness)
     # Connection recovery is automatic; an offline agent does not prove that
     # its media setup needs repair. Keep outages in the availability state.
     if readiness.get("status") != "blocked" or not isinstance(
         failed,
         list,
-    ):
+    ) or not failed:
         async_delete_repair_issue(
             hass,
             entry.entry_id,
@@ -634,9 +711,32 @@ def _sync_media_setup_repair_issue(hass: HomeAssistant, entry: BticinoC300XConfi
     )
 
 
+def _no_local_callback_address(entry: BticinoC300XConfigEntry) -> bool:
+    state = getattr(getattr(entry, "runtime_data", None), "connection_state", None)
+    return getattr(state, "event_subscription_no_local_address", False) is True
+
+
+def _uncovered_failed_checks(
+    entry: BticinoC300XConfigEntry, readiness: dict[str, Any]
+) -> Any:
+    """Return the failed readiness checks no other Repairs issue already explains.
+
+    Without a local https address the callback check fails, and
+    callback_address_unavailable is the one issue for it.
+    """
+
+    failed = readiness.get("failed_checks")
+    if not isinstance(failed, list) or not _no_local_callback_address(entry):
+        return failed
+    return [check for check in failed if check != "callback_url"]
+
+
 def _callback_problem(entry: BticinoC300XConfigEntry) -> dict[str, str] | None:
     runtime_data = getattr(entry, "runtime_data", None)
     if runtime_data is None:
+        return None
+    if _no_local_callback_address(entry):
+        # callback_address_unavailable covers it; the old address is not in use.
         return None
     readiness = media_readiness(entry)
     failed = readiness.get("failed_checks")

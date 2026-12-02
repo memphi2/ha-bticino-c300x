@@ -243,7 +243,40 @@ def test_native_https_rejects_invalid_certificates(client, tls_files, certificat
     with _server(tls_files, certificate) as (url, received):
         result = _request(client, url)
     assert "ok=0" in result
+    assert "error=https_certificate_invalid" in result
     assert received == []
+
+
+@pytest.mark.parametrize(
+    ("code", "error"),
+    [
+        # libcurl 7.58 (C300X 1.7.19/2.0.2) and 7.61 (C100X 1.5.8) report a
+        # host name or date mismatch as 51 and an unknown issuer as 60.
+        (51, "https_certificate_invalid"),
+        (60, "https_certificate_invalid"),
+        (77, "https_ca_unavailable"),
+        (28, "https_timeout"),
+        (7, "https_transfer_failed"),
+    ],
+)
+def test_native_https_names_station_curl_verification_failures(
+    tls_files, tmp_path, code, error
+):
+    library = tmp_path / "libcurl-stub.so"
+    subprocess.run(
+        [
+            "cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+            str(ROOT / "native_agent/test/https_curl_stub.c"), "-o", str(library),
+        ],
+        check=True, capture_output=True, text=True,
+    )
+    client = _build(tmp_path, tls_files / "ca.pem", str(library))
+    result = subprocess.run(
+        [str(client), "https://localhost:1/callback", "1500"],
+        check=True, capture_output=True, text=True, timeout=5,
+        env={**os.environ, "C300X_TEST_CURL_RESULT": str(code)},
+    ).stdout
+    assert f"available=1 ok=0 status=0 error={error}" in result
 
 
 @pytest.mark.parametrize("status", [302, 401, 500])

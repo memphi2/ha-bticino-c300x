@@ -142,7 +142,9 @@ Key sections:
 User-side setup (HTTP or HTTPS, which addresses to avoid, the override field) is
 in [Callback URL](behaviour-details.md#callback-url). The integration
 overrides only the callback base URL; the webhook path and shared secret stay.
-HA derives the agent's internal `callbacks.httpsEnabled` from the override.
+HA derives the agent's internal `callbacks.httpsEnabled` from the scheme of the
+callback URL in use: the override, or the internal URL HA derives when the
+override is empty.
 
 - The HTTP transport neither loads nor initialises libcurl/TLS.
 - With HTTPS enabled, the agent advertises `https_callbacks` when the device has
@@ -151,6 +153,16 @@ HA derives the agent's internal `callbacks.httpsEnabled` from the override.
   `/etc/ssl/certs/ca-certificates.crt`; the device clock must be correct.
   Redirects and environment proxies are disabled; HTTPS errors never fall back
   to HTTP. A missing or unsuitable curl build needs a device-library update.
+- A failed HTTPS delivery sets the subscription's `last_delivery.error` to a
+  fixed identifier: `https_certificate_invalid` (chain, host name or dates;
+  curl 60, and 51, which libcurl before 7.62 returns for a host name mismatch;
+  the firmware images ship libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on
+  C300X 3.0.6 and 7.61.0 on C100X 1.5.8),
+  `https_ca_unavailable`, `https_timeout`, `https_response_too_large`,
+  `https_http_status`, `https_transfer_failed`. HA raises its certificate
+  Repairs issue on the first one and its "cannot reach Home Assistant over
+  https" issue on `https_transfer_failed` (name lookup, connection, TLS
+  handshake) and `https_timeout`; both clear on `ok`.
 - Connections are not pooled. Device CPU and memory cost of HTTPS has not been
   measured.
 - Switching mode writes the setting once and restarts only the agent. Active

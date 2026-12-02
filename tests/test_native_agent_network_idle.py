@@ -293,8 +293,8 @@ def test_mqtt_poll_handles_peer_half_close_events() -> None:
 
 
 def test_native_base64_decoder_bounds_unsigned_accumulator() -> None:
-    text = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
-    body = _function_body(text, "static int", "base64_decode_bytes")
+    text = (ROOT / "native_agent" / "src" / "media_base64.c").read_text(encoding="utf-8")
+    body = _function_body(text, "bool", "c300x_media_base64_decode")
 
     assert "unsigned int value = 0;" in body
     assert "& 0x00ffffffU" in body

@@ -46,7 +46,5 @@ void c300x_announce_preempt(struct c300x_announce *announce);
 int c300x_announce_prepare(const struct c300x_announce *announce, struct pollfd *fd);
 void c300x_announce_tick(struct c300x_announce *announce);
 void c300x_announce_close(struct c300x_announce *announce);
-/* Plain base64 only: the shared decoder stops at some characters. */
-int c300x_announce_plain_base64(const char *text);
 
 #endif

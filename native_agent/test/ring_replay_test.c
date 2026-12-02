@@ -837,6 +837,7 @@ static void ha_answer(void) {
 }
 
 static void wait_invites(int count);
+static void wait_disconnects(int count);
 static void expect_log(const char *expected);
 
 /* An API request to the call routes; returns the HTTP status. */
@@ -2012,13 +2013,14 @@ static void station_unit_listed(void) {
 /* The station path dials an address without an outdoor unit: the station
  * declines with 481, and the code names that and the address. */
 static void view_unit_no_answer(void) {
+    int closed = 0;
     struct c300x_video_status current;
     atomic_store(&station_busy, 0);
     atomic_store(&only_unit, 21);
     int fd = rtsp_open();
     assert(rtsp_play(fd, "/doorbell") == 500);
     close(fd);
-    wait_clients(0);
+    wait_disconnects(++closed);
     expect_log("I20 G");
     status(&current);
     assert(strcmp(current.last_error, "view_unit_no_answer:20") == 0);
@@ -2028,10 +2030,60 @@ static void view_unit_no_answer(void) {
     fd = rtsp_open();
     assert(rtsp_play(fd, "/doorbell") == 500);
     close(fd);
-    wait_clients(0);
+    wait_disconnects(++closed);
     expect_log("I20 G I22#3 G");
     status(&current);
     assert(strcmp(current.last_error, "view_unit_no_answer:22_3") == 0);
+}
+
+/* After a unit did not answer, an open card redials every 2 s: nothing more
+ * reaches the station for that target until the window is over. Another
+ * unit is not held back. */
+static void view_unit_retry_wait(void) {
+    int closed = 0;
+    struct c300x_video_status current;
+    atomic_store(&station_busy, 0);
+    atomic_store(&only_unit, 21);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_disconnects(++closed);
+    assert(atomic_load(&ondemand_invites) == 1);
+    for (int i = 0; i < 5; i++) {
+        fd = rtsp_open();
+        assert(rtsp_play(fd, "/doorbell") == 503);
+        close(fd);
+        wait_disconnects(++closed);
+    }
+    stream_press_refused("view_unit_retry_wait");
+    wait_disconnects(++closed);
+    status(&current);
+    assert(strcmp(current.last_block_reason, "view_unit_retry_wait") == 0);
+    assert(!current.external_media_active && strcmp(current.media_owner, "idle") == 0);
+    assert(atomic_load(&ondemand_invites) == 1);
+
+    assert(c300x_video_activate(runtime->video, 1, "21"));
+    fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 200);
+    assert(atomic_load(&ondemand_invites) == 2);
+    c300x_video_stop(runtime->video);
+    wait_byes(1);
+    close(fd);
+    wait_disconnects(++closed);
+
+    atomic_store(&clock_offset, 60000);
+    assert(!c300x_video_activate(runtime->video, 1, NULL));
+    status(&current);
+    assert(strcmp(current.last_error, "view_unit_retry_wait") == 0);
+    assert(atomic_load(&ondemand_invites) == 2);
+    atomic_store(&clock_offset, 66000);
+    assert(c300x_video_activate(runtime->video, 1, NULL));
+    fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_disconnects(++closed);
+    assert(atomic_load(&ondemand_invites) == 3);
+    expect_log("I20 G I21 B G I20 G");
 }
 
 static uint16_t bound_port(int fd) {
@@ -3090,6 +3142,30 @@ static void scoped_view_bye(void) {
     assert(count_events("video.view_changed") == 2);
 }
 
+/* The station path waits after its unit did not answer; a unit's fixed
+ * path is not held back. */
+static void scoped_station_wait(void) {
+    int closed = 0;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    atomic_store(&only_unit, 21);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_disconnects(++closed);
+    fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 503);
+    close(fd);
+    wait_disconnects(++closed);
+    assert(atomic_load(&ondemand_invites) == 1);
+    int owner = rtsp_open();
+    join_play(owner, "/outdoor-units/21/video", false);
+    assert(atomic_load(&ondemand_invites) == 2);
+    close(owner);
+    wait_disconnects(++closed);
+}
+
 /* Home Assistant's station start names no unit. Beside a fixed view of the
  * station's own unit it joins it and only listens; beside another unit's or
  * a camera's it takes the view over, which ends it (BYE, its client closed),
@@ -3625,6 +3701,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "boot_id_at_start") == 0) boot_id_at_start();
     else if (strcmp(argv[1], "station_unit_listed") == 0) station_unit_listed();
     else if (strcmp(argv[1], "view_unit_no_answer") == 0) view_unit_no_answer();
+    else if (strcmp(argv[1], "view_unit_retry_wait") == 0) view_unit_retry_wait();
+    else if (strcmp(argv[1], "scoped_station_wait") == 0) scoped_station_wait();
     else if (strcmp(argv[1], "station_busy_bus_end") == 0) station_busy_case(true);
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);

@@ -1657,6 +1657,17 @@ other SIP failure of the start reads `ondemand_sip_setup_failed:<reason>`
 (`register_<status>`, `answer_<status>`, `answer_timeout`, `register_io`,
 `invite_io`, `setup`).
 
+After `view_unit_no_answer` the agent does not call the station again for
+that target for 65 s, so a client that redials every few seconds does not
+put a view request on the bus each time: an activation that would dial it
+answers `503` with `error` `video_activate_failed` and `last_error`
+`view_unit_retry_wait` (also `bridge.last_block_reason`), an RTSP `PLAY`
+that would start it gets `503` (reason `ondemand_start_refused`). The
+window is the busy guard's: a unit busy with another call is free again
+within it, and a unit that is not there answers no retry. No bus frame ends
+it early. An activation that names another unit and the fixed unit and
+camera paths are not held back.
+
 ### Named surveillance cameras
 
 The camera catalog is read on request. Each item has `id`, `name`, `where`,

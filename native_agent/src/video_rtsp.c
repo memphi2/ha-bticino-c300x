@@ -29,6 +29,12 @@
 #define C300X_DOORBELL_PRESSED_DEDUPE_MS 1000
 #define C300X_STATION_BUSY_GUARD_MS (C300X_DISPLAY_CALL_GUARD_SECONDS * 1000LL)
 #define C300X_LAST_RTP_AT_UPDATE_MS 1000
+/* An outdoor unit that did not answer a view request is absent, which no
+ * retry changes, or busy with another call, which lasts at most as long as
+ * a display call (ring, then TCONV). Each retry costs a bus frame and holds
+ * the station's call process for 1.9 s, and no bus frame tells when the
+ * unit is free: the window is the busy guard's, without an early end. */
+#define C300X_UNIT_NO_ANSWER_GUARD_MS C300X_STATION_BUSY_GUARD_MS
 
 struct c300x_video;
 static void clear_external_media_active_locked(struct c300x_video *video);
@@ -54,6 +60,9 @@ struct c300x_video {
     long long external_event_expires_ms;
     char external_owner[32];
     long long station_busy_until_ms;
+    /* The target whose outdoor unit did not answer, and until when. */
+    char silent_target[C300X_MEDIA_TARGET_LEN];
+    long long silent_until_ms;
     /* Bus call ends seen, and their count when the on-demand start began. */
     unsigned bus_call_ends, bus_call_ends_at_start;
     char last_block_reason[64];
@@ -145,8 +154,9 @@ static void clear_external_media_active_locked(struct c300x_video *video)
     video->external_owner[0] = '\0';
 }
 
-/* Why an on-demand start must not call the station now, or NULL. */
-static const char *ondemand_start_block_locked(struct c300x_video *video)
+/* Why an on-demand start must not call the station now, or NULL. target
+ * is what a station-path start would dial, NULL for a fixed path's start. */
+static const char *ondemand_start_block_locked(struct c300x_video *video, const char *target)
 {
     if (external_media_active_locked(video)) {
         return "external_session_active";
@@ -155,12 +165,16 @@ static const char *ondemand_start_block_locked(struct c300x_video *video)
         return "station_busy";
     }
     video->station_busy_until_ms = 0;
+    if (target != NULL && video->silent_until_ms > c300x_monotonic_ms()
+        && strcmp(target, video->silent_target) == 0) {
+        return "view_unit_retry_wait";
+    }
     return NULL;
 }
 
-static int refuse_ondemand_start_locked(struct c300x_video *video)
+static int refuse_ondemand_start_locked(struct c300x_video *video, const char *target)
 {
-    const char *reason = ondemand_start_block_locked(video);
+    const char *reason = ondemand_start_block_locked(video, target);
 
     if (reason == NULL) {
         return 0;
@@ -322,15 +336,16 @@ int c300x_video_activate(struct c300x_video *video, int include_audio, const cha
     if (c300x_media_ring_call_active(video)) {
         return !devaddr || !strchr(devaddr, '_');
     }
+    c300x_station_view_unit(video->config, standard, sizeof(standard));
+    c300x_media_unit_station(standard, unit, sizeof(unit));
     pthread_mutex_lock(&video->mutex);
-    if (refuse_ondemand_start_locked(video)) {
+    if (refuse_ondemand_start_locked(video, devaddr && *devaddr ? devaddr : unit)) {
         pthread_mutex_unlock(&video->mutex);
         return 0;
     }
     pthread_mutex_unlock(&video->mutex);
     /* Another unit's view ends first (BYE, its clients parked, its frames
      * dropped from the cache); the parked clients then get this unit's. */
-    c300x_station_view_unit(video->config, standard, sizeof(standard));
     if (!c300x_media_unit_request(devaddr, standard, unit, sizeof(unit))) return 0;
     if (!c300x_media_session_keeps(unit)) {
         c300x_media_session_stop(video);
@@ -766,15 +781,42 @@ void c300x_video_note_event(struct c300x_video *video, const char *event_type, i
 
 int c300x_video_refuse_ondemand_start(struct c300x_video *video)
 {
+    char standard[C300X_MEDIA_DEVADDR_LEN], target[C300X_MEDIA_TARGET_LEN];
+    int refused;
+
+    if (video == NULL) {
+        return 0;
+    }
+    c300x_station_view_unit(video->config, standard, sizeof(standard));
+    c300x_media_unit_station(standard, target, sizeof(target));
+    pthread_mutex_lock(&video->mutex);
+    refused = refuse_ondemand_start_locked(video, target);
+    pthread_mutex_unlock(&video->mutex);
+    return refused;
+}
+
+int c300x_video_refuse_fixed_start(struct c300x_video *video)
+{
     int refused;
 
     if (video == NULL) {
         return 0;
     }
     pthread_mutex_lock(&video->mutex);
-    refused = refuse_ondemand_start_locked(video);
+    refused = refuse_ondemand_start_locked(video, NULL);
     pthread_mutex_unlock(&video->mutex);
     return refused;
+}
+
+void c300x_video_bridge_unit_no_answer(struct c300x_video *video, const char *target)
+{
+    if (video == NULL || target == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&video->mutex);
+    snprintf(video->silent_target, sizeof(video->silent_target), "%s", target);
+    video->silent_until_ms = c300x_monotonic_ms() + C300X_UNIT_NO_ANSWER_GUARD_MS;
+    pthread_mutex_unlock(&video->mutex);
 }
 
 void c300x_video_bridge_station_busy(struct c300x_video *video)

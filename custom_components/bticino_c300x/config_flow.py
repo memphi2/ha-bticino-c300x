@@ -476,7 +476,9 @@ class BticinoC300XConfigFlow(
             if (
                 reinstall_if_agent_missing
                 # Only an entry under its station's identity: the install
-                # proves over SSH that it reached that station.
+                # proves over SSH that it reached that station. An entry
+                # without a name has nothing to prove it by.
+                and duplicate.unique_id
                 and not entry_uses_manual_setup_unique_id(duplicate)
                 and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):

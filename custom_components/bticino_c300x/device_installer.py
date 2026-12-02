@@ -346,7 +346,8 @@ def _install_device_agent_sync(
     try:
         existing = _read_remote_config_sync(client, config_path)
         kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
-        if request.station_id:
+        # A required station is checked also without a name: nothing proves it then.
+        if request.station_id or request.require_station:
             _check_station_sync(client, request)
         if display is not None:
             display.kind = kind

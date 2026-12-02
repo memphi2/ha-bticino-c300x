@@ -447,9 +447,10 @@ def test_keys_a_failed_install_for_the_entry_wrote_go_to_that_entry(monkeypatch)
     assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
 
 
-def test_an_entry_under_its_address_is_not_reinstalled_by_a_new_setup(monkeypatch):
-    """Its station has no name to prove: the setup stays already configured."""
-    existing = _entry("bticino_c300x:station.example:8080", "station.example")
+@pytest.mark.parametrize("unique_id", ["bticino_c300x:station.example:8080", None, ""])
+def test_an_entry_under_its_address_is_not_reinstalled_by_a_new_setup(monkeypatch, unique_id):
+    """Its station has no name to prove (an address, or none): the setup stays already configured."""
+    existing = _entry(unique_id, "station.example")
     existing.source = "user"
     flow, installer, probes = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])
     with pytest.raises(AbortFlow, match="already_configured"):

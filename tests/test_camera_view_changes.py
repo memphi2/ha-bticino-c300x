@@ -12,7 +12,10 @@ from custom_components.bticino_c300x.capabilities import (
     events_for_capabilities,
     ha_event_types_for_capabilities,
 )
-from custom_components.bticino_c300x.const import CONF_EVENT_WEBHOOK_TOKEN
+from custom_components.bticino_c300x.const import (
+    CONF_EVENT_WEBHOOK_TOKEN,
+    EVENT_AGENT_EVENT_RECEIVED,
+)
 from custom_components.bticino_c300x.data import C300XEventState
 from custom_components.bticino_c300x.event_types import HA_EVENT_TYPES
 from custom_components.bticino_c300x.webhook import _async_handle_agent_event
@@ -141,6 +144,29 @@ def test_an_older_status_read_does_not_overwrite_a_newer_one(tmp_path) -> None:
             release.set()
             assert (await older)["bridge"]["view"] is not None
             assert _facts(camera) == (None, False, "idle")
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
+
+
+def test_the_view_event_stays_out_of_the_logbook_and_recorder(tmp_path) -> None:
+    """A state push for the cameras: it reaches them, but fires no bus event
+    the logbook describes or the recorder stores."""
+
+    async def run() -> None:
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
+        try:
+            fired: list[Any] = []
+            removers.append(hass.bus.async_listen(EVENT_AGENT_EVENT_RECEIVED, fired.append))
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            await push("video.view_changed", {"view": api.status["bridge"]["view"]})
+            assert _facts(camera) == ("21", False, "on_demand_active")
+            assert fired == []
+            await push("doorbell.media.closed", {"raw": "*8*3#5#4*21##", "kind": "view"})
+            assert [event.data.get("event_type") for event in fired] == ["doorbell_media_closed"]
             for remove in removers:
                 remove()
         finally:

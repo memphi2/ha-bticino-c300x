@@ -189,6 +189,8 @@ MEDIA_USER_SETUP_ENTITY_KEY = "homeassistant_media_user_setup"
 DASHBOARD_ENTITY_STAIR_LIGHT = "stair_light"
 SIGNAL_CONNECTION_STATE_CHANGED = f"{DOMAIN}_connection_state_changed"
 SIGNAL_SYSTEM_METRICS_CHANGED = f"{DOMAIN}_system_metrics_changed"
+# The agent's video.view_changed: a state push for the cameras, no bus event.
+SIGNAL_VIEW_CHANGED = f"{DOMAIN}_video_view_changed"
 SIGNAL_VIDEO_MESSAGES_CHANGED = f"{DOMAIN}_video_messages_changed"
 SIGNAL_MEMOS_CHANGED = f"{DOMAIN}_memos_changed"
 SIGNAL_SETTING_STATE = f"{DOMAIN}_setting_state"

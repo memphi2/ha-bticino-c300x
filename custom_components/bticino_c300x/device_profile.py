@@ -93,16 +93,22 @@ class DeviceProfile:
         return self.camera == CAMERA_FIXED
 
     @property
-    def installs_pcmu(self) -> bool:
-        """A new installation switches the sound to PCMU, with one station restart.
+    def has_codec_choice(self) -> bool:
+        """The station's own audio codec can be set to Speex or PCMU.
 
         The C300X with the Qt 4 display (firmware 1.7.x and 2.0.x) runs Speex
-        from the factory. Firmware 3.0.x runs PCMU from the factory, a C100X
-        stays on Speex, and a station whose model name and display program
-        disagree is left as it is.
+        from the factory and takes PCMU. Firmware 3.0.x runs PCMU from the
+        factory, a C100X stays on Speex, and a station whose model name and
+        display program disagree is left as it is.
         """
 
         return self.model == C300X and self.display == QT4_ONDISK and self.model_confirmed
+
+    @property
+    def installs_pcmu(self) -> bool:
+        """A new installation switches the sound to PCMU, with one station restart."""
+
+        return self.has_codec_choice
 
 
 def _profile(

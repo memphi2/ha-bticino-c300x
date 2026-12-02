@@ -406,6 +406,23 @@ ADDED_SINCE_2_10_0 = frozenset({
     # An https callback that reached no server (name, connection, timeout).
     "issues/callback_https_unreachable/description",
     "issues/callback_https_unreachable/title",
+    # The station's audio codec is a setting under Video and audio (3.1.0).
+    "options/step/video_audio/menu_options/audio_codec",
+    "options/step/video_audio/menu_option_descriptions/audio_codec",
+    "options/step/audio_codec/title",
+    "options/step/audio_codec/description",
+    "options/step/audio_codec/data/audio_codec",
+    "options/step/audio_codec/data_description/audio_codec",
+    "options/error/audio_codec_failed",
+    "options/error/audio_codec_busy",
+    "options/error/audio_codec_blocked",
+    "options/error/audio_codec_write_failed",
+    "options/error/maintenance_key_rejected",
+    "options/error/access_key_rejected",
+    "options/error/audio_codec_unsupported",
+    "options/error/audio_codec_restart_pending",
+    "selector/audio_codec/options/speex",
+    "selector/audio_codec/options/pcmu",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the
@@ -591,16 +608,20 @@ REMOVED_SINCE_2_10_0 = frozenset({
     "services/camera_picture/fields/entry_id/name",
     # The activation type "light" is now "actuator" (3.1.0).
     "selector/device_activation_item_type/options/light",
+    # The audio codec select became a setting under Video and audio (3.1.0).
+    "entity/select/audio_codec/name",
+    "entity/select/audio_codec/state/pcmu",
+    "entity/select/audio_codec/state/speex",
 })
 # sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "6b85f8bf90bfbbefd876014845a844479404f23c473bacd11b5fdfb64f51c80f",
-    "en": "6b85f8bf90bfbbefd876014845a844479404f23c473bacd11b5fdfb64f51c80f",
-    "de": "368002c8b8c9a3b6eeb2a8a6eddbdfa38919e1196c847125edb6d3d1305ac053",
-    "it": "973642d8d89d6cd5e07f8999c84741fd0d085385a69167e465b2c998151b3471",
-    "fr": "ffcdc6e92577eef0958f9b7c74044168c1225c6bedead8bb4e201f5aad71329c",
+    "base": "56ea4212f14f90385e4b391f7b8e4cbf1df869f063c12278d038c774e85e7142",
+    "en": "56ea4212f14f90385e4b391f7b8e4cbf1df869f063c12278d038c774e85e7142",
+    "de": "dd85cf02adea5edb0e361d3e8e924cdec0839b5b4fcc3820f333c70af19425de",
+    "it": "5b3a4c3b20720cfcb886d10edf5fc6dc5a1b9c06c98d2923078c811aa31adcb0",
+    "fr": "a7cc9943912cf443f38ebe89818686c2fdb9ddd56db71323c5ebcca301ec5181",
 }
 
 

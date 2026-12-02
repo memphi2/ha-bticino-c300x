@@ -883,6 +883,7 @@
         "title": "Vidéo et audio",
         "menu_options": {
           "features": "Vidéo et son en direct",
+          "audio_codec": "Codec audio",
           "camera_quality_high": "Qualité de la caméra (High)",
           "camera_quality_low": "Qualité de la caméra (Low)",
           "camera_quality": "Qualité de la caméra",
@@ -892,6 +893,7 @@
         },
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
+          "audio_codec": "Speex ou PCMU pour le son de la station. Un changement redémarre la station.",
           "camera_quality_high": "Pour la caméra de la station ouverte manuellement avec High sélectionné.",
           "camera_quality_low": "Pour les vues SIP de HA sans vidéo High.",
           "sip_video_high": "Choisissez où Home Assistant utilise le flux High.",
@@ -900,6 +902,16 @@
           "init": "Retour aux réglages."
         },
         "description": "Flux, volume et instantanés."
+      },
+      "audio_codec": {
+        "title": "Codec audio",
+        "description": "Le codec que la station utilise pour son son. PCMU donne un son plus clair ; d'usine, la station utilise Speex.\n\nActif : {running}. L'enregistrement d'un changement redémarre la station (environ 1 minute).",
+        "data": {
+          "audio_codec": "Codec audio (redémarrage de la station)"
+        },
+        "data_description": {
+          "audio_codec": "Les appels et les flux s'arrêtent pendant le redémarrage de la station."
+        }
       },
       "sip_video_high": {
         "title": "Avancé : vidéo High via SIP",
@@ -1411,6 +1423,14 @@
       "camera_quality_unsupported": "Ce {model} ne propose pas le réglage de la qualité de la caméra.",
       "camera_quality_out_of_range": "En dehors de ce que l'appareil accepte pour ce flux ; seule la valeur enregistrée sur l'appareil peut rester telle quelle.",
       "camera_quality_restart_pending": "Enregistré, mais l'appareil n'a pas redémarré. Redémarrez la station pour appliquer les nouvelles valeurs (environ 1 minute).",
+      "audio_codec_failed": "Le {model} n'a pas changé son codec audio. Vérifiez la connexion et réessayez.",
+      "audio_codec_busy": "Le {model} exécute une autre tâche de maintenance, par exemple une mise à jour ou un redémarrage. Rien n'a été modifié ; réessayez une fois celle-ci terminée.",
+      "audio_codec_blocked": "Le {model} n'autorise pas ce changement de codec audio pour le modèle d'appareil qu'il a détecté. Rien n'a été modifié.",
+      "audio_codec_write_failed": "Le {model} n'a pas pu écrire ses fichiers de codec audio. Il n'a pas redémarré et garde le codec en cours d'utilisation ; rouvrez ce réglage pour voir quel codec les fichiers contiennent.",
+      "maintenance_key_rejected": "Le {model} a refusé la clé de maintenance enregistrée. Saisissez la clé actuelle sous Connexion au {model} dans ces options, ou dans la nouvelle authentification que Home Assistant affiche sous Paramètres > Appareils et services.",
+      "access_key_rejected": "Le {model} a refusé la clé d'accès enregistrée. Saisissez la clé actuelle sous Connexion au {model} dans ces options.",
+      "audio_codec_unsupported": "Ce {model} ne propose pas le réglage du codec audio.",
+      "audio_codec_restart_pending": "Enregistré, mais la station n'a pas redémarré. Redémarrez la station pour utiliser le nouveau codec audio (environ 1 minute).",
       "tts_engine_missing": "Cette entité de synthèse vocale n'existe pas.",
       "tts_language_unsupported": "Le moteur ne sait pas parler cette langue."
     }
@@ -1564,13 +1584,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Bloqué"
-        }
-      },
-      "audio_codec": {
-        "name": "Codec audio",
-        "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
         }
       },
       "camera_resolution": {
@@ -2319,6 +2332,12 @@
         "custom_meter": "Compteur personnalisé",
         "firmware_class": "Type",
         "firmware_variant": "Variante"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (réglage d'usine)",
+        "pcmu": "PCMU (son plus clair)"
       }
     }
   },

@@ -883,6 +883,7 @@
         "title": "Video and audio",
         "menu_options": {
           "features": "Live video and sound",
+          "audio_codec": "Audio codec",
           "camera_quality_high": "Camera quality (High)",
           "camera_quality_low": "Camera quality (Low)",
           "camera_quality": "Camera quality",
@@ -892,6 +893,7 @@
         },
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
           "camera_quality_high": "For the station camera when opened manually with High selected.",
           "camera_quality_low": "For HA SIP views without High enabled.",
           "sip_video_high": "Choose where Home Assistant uses the High video feed.",
@@ -900,6 +902,16 @@
           "init": "Back to settings."
         },
         "description": "Streams, volume and snapshots."
+      },
+      "audio_codec": {
+        "title": "Audio codec",
+        "description": "The codec the station uses for its sound. PCMU gives clearer sound; the station runs Speex from the factory.\n\nActive: {running}. Saving a change restarts the station (about 1 minute).",
+        "data": {
+          "audio_codec": "Audio codec (station restart)"
+        },
+        "data_description": {
+          "audio_codec": "Calls and streams stop while the station restarts."
+        }
       },
       "sip_video_high": {
         "title": "Advanced: High video over SIP",
@@ -1411,6 +1423,14 @@
       "camera_quality_unsupported": "This {model} does not offer the camera quality setting.",
       "camera_quality_out_of_range": "Outside what the device takes for this stream; only the value saved on the device may stay as it is.",
       "camera_quality_restart_pending": "Saved, but the device did not restart. Restart the station to apply the new values (about 1 minute).",
+      "audio_codec_failed": "The {model} did not switch its audio codec. Check the connection and try again.",
+      "audio_codec_busy": "The {model} is busy with another maintenance task, for example an update or a restart. Nothing was changed; try again when it has finished.",
+      "audio_codec_blocked": "The {model} does not allow this audio codec change for the device model it detected. Nothing was changed.",
+      "audio_codec_write_failed": "The {model} could not write its audio codec files. It did not restart and keeps the codec in use; open this setting again to see which codec the files hold.",
+      "maintenance_key_rejected": "The {model} rejected the saved maintenance key. Enter the current key under Connection to the {model} in these options, or in the re-authentication Home Assistant shows under Settings > Devices & services.",
+      "access_key_rejected": "The {model} rejected the saved access key. Enter the current key under Connection to the {model} in these options.",
+      "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
+      "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",
       "tts_language_unsupported": "The engine cannot speak this language."
     }
@@ -1564,13 +1584,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Blocked"
-        }
-      },
-      "audio_codec": {
-        "name": "Audio codec",
-        "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
         }
       },
       "camera_resolution": {
@@ -2319,6 +2332,12 @@
         "custom_meter": "Custom meter",
         "firmware_class": "Type",
         "firmware_variant": "Variant"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (factory setting)",
+        "pcmu": "PCMU (clearer sound)"
       }
     }
   },

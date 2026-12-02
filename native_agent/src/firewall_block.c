@@ -633,7 +633,7 @@ int c300x_firewall_block_reached(
     int result = 1;
 
     if (content == NULL || memchr(content, '\0', len) != NULL || rule_count > sizeof(found) * 8) {
-        return -1;
+        return C300X_BLOCK_UNKNOWN;
     }
     memset(&check, 0, sizeof(check));
     check.tool = tool;
@@ -710,8 +710,13 @@ int c300x_firewall_block_reached(
         start = end + 1;
     }
     if (blocks != 1 || in_block || check.depth != 0) {
-        return -1;
+        return C300X_BLOCK_UNKNOWN;
+    }
+    if (result == 0) {
+        return C300X_BLOCK_STOPPED;
     }
     /* A block written for other ports, or without the video rules. */
-    return found == (rule_count == 0 ? 0UL : (~0UL >> (sizeof(found) * 8 - rule_count))) ? result : 0;
+    return found == (rule_count == 0 ? 0UL : (~0UL >> (sizeof(found) * 8 - rule_count)))
+        ? C300X_BLOCK_REACHED
+        : C300X_BLOCK_INCOMPLETE;
 }

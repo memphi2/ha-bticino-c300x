@@ -104,8 +104,10 @@ SCRIPT_VERDICT = {
     "over-cap": "unknown",
     "restore": "missing",
     "sourced": "missing",
-    "patched-drop-before": "missing",
-    "patched-insert-after": "missing",
+    # The block is there, but a rule of the station's own stops the ports:
+    # applying the Firewall switch again would not help.
+    "patched-drop-before": "blocked",
+    "patched-insert-after": "blocked",
     "patched-unclassified": "unknown",
     "patched-without-video": "missing",
 }
@@ -122,11 +124,13 @@ IPV4 = {
     "open": (True, "media_ports_open", "talkback_rtp_ready"),
     "missing": (False, "ipv4_media_ports_missing", "talkback_rtp_firewall_missing"),
     "unknown": (None, "ipv4_media_ports_unknown", "talkback_rtp_firewall_unknown"),
+    "blocked": (False, "ipv4_media_ports_blocked_before_block", "talkback_rtp_blocked_before_block"),
 }
 IPV6 = {
     "open": "media_ports_open",
     "missing": "media_ports_open_ipv6_optional_missing",
     "unknown": "media_ports_open_ipv6_optional_unknown",
+    "blocked": "media_ports_open_ipv6_optional_missing",
 }
 
 
@@ -332,8 +336,8 @@ VENDOR_C100X = (
     "iptables -P INPUT DROP\n"
 )
 # 1: the block's ACCEPT rules are reached, 0: an INPUT DROP or REJECT that
-# could match 8091, 6554 or 40004 sits ahead of them, or the block lacks a
-# rule, -1: a line the check cannot classify.
+# could match 8091, 6554 or 40004 sits ahead of them, -1: a line the check
+# cannot classify, -2: the block lacks a port's rule.
 BLOCK_TEXT = {
     (VENDOR + BLOCK).encode(): 1,
     (VENDOR_306 + "\n" + BLOCK).encode(): 1,
@@ -380,9 +384,10 @@ BLOCK_TEXT = {
     (BLOCK + "iptables -I INPUT 1 -j REJECT\n").encode(): 0,
     # The -C in the block finds the earlier ACCEPT and adds nothing.
     b"iptables -A INPUT -j DROP\niptables -A INPUT -p tcp --dport 8091 -j ACCEPT\n" + BLOCK.encode(): 0,
-    # The block must open every port.
-    (VENDOR + _block(video=False)).encode(): 0,
-    (VENDOR + BLOCK.replace("6554", "6555")).encode(): 0,
+    # The block must open every port (-2: incomplete, the switch rewrites it).
+    (VENDOR + _block(video=False)).encode(): -2,
+    (VENDOR + BLOCK.replace("6554", "6555")).encode(): -2,
+    ("iptables -A INPUT -j DROP\n" + VENDOR.split("\n", 1)[1] + _block(video=False)).encode(): 0,
     # Lines the check cannot classify.
     b"iptables -A INPUT -j SSH\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -j RETURN\n" + BLOCK.encode(): -1,

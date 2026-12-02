@@ -47,6 +47,7 @@ from custom_components.bticino_c300x.repair_issues import (
     DEVICE_DISPLAY_UNSUPPORTED_ISSUE,
     DEVICE_QML_TRANSACTION_STUCK_ISSUE,
     DEVICE_USER_REQUIRED_ISSUE,
+    FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE,
     FRONTEND_CARD_SETUP_HINT_ISSUE,
     INVALID_ACTION_MAP_ISSUE,
     MEDIA_SETUP_REPAIR_REQUIRED_ISSUE,
@@ -649,6 +650,69 @@ def test_failed_self_test_creates_non_fixable_repair_issue() -> None:
     assert "ipv4_media_ports_missing" not in issue["translation_placeholders"]["reasons"]
     assert "C300X Firewall switch" in issue["translation_placeholders"]["actions"]
     assert "IPv4 media and talkback ports" in issue["translation_placeholders"]["actions"]
+
+
+@pytest.mark.parametrize("blocked", [True, False], ids=["custom_rule_before_block", "stock_station"])
+def test_rule_before_the_managed_block_warns_without_a_firewall_repair(blocked: bool) -> None:
+    """Applying the Firewall switch cannot fix a rule that stops the ports
+    before the integration's rules: no repair loop, a warning instead."""
+
+    firewall_reason = "ipv4_media_ports_blocked_before_block" if blocked else "ipv4_media_ports_missing"
+    talkback_reason = "talkback_rtp_blocked_before_block" if blocked else "talkback_rtp_firewall_missing"
+    entry = FakeEntry(
+        data={CONF_VIDEO_ENABLED: True},
+        runtime_data=FakeRuntimeData(
+            capabilities={
+                "doorbell_video": {"supported": True},
+                "maintenance": {"supported": True, "firewall_apply": True},
+            },
+            connection_state=types.SimpleNamespace(available=True),
+            self_test_status={
+                "ok": False,
+                "checks": {
+                    "capabilities": {"ok": True},
+                    "firewall": {"ok": False, "reason": firewall_reason},
+                    "rtsp": {"ok": True, "reason": "rtsp_ready"},
+                    "talkback_rtp": {"ok": False, "reason": talkback_reason},
+                    "homeassistant_user": {"ok": True},
+                    "device_routing": {"ok": True},
+                    "startup": {"ok": True},
+                },
+            },
+        ),
+    )
+
+    async_sync_entry_repair_issues(FakeHass(), entry)
+
+    readiness = repair_issues.media_readiness(entry)
+    media_setup = repair_issue_id(MEDIA_SETUP_REPAIR_REQUIRED_ISSUE, entry.entry_id)
+    self_test = repair_issue_id(DEVICE_AGENT_SELF_TEST_FAILED_ISSUE, entry.entry_id)
+    warning = repair_issue_id(FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE, entry.entry_id)
+    if blocked:
+        assert readiness["status"] == "warning"
+        assert readiness["failed_checks"] == []
+        assert "firewall:blocked_before_block" in readiness["warnings"]
+        assert "talkback_rtp:blocked_before_block" in readiness["warnings"]
+        assert readiness["recommended_action"] == "remove_custom_firewall_rule_before_integration_rules"
+        assert media_setup not in CREATED_ISSUES
+        assert self_test not in CREATED_ISSUES
+        issue = CREATED_ISSUES[warning]
+        assert issue["is_fixable"] is False
+        assert issue["severity"] == "warning"
+        assert issue["translation_key"] == FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE
+        # Gone once the custom rule is removed.
+        entry.runtime_data.self_test_status["checks"]["firewall"] = {"ok": True, "reason": "media_ports_open"}
+        entry.runtime_data.self_test_status["checks"]["talkback_rtp"] = {"ok": True}
+        async_sync_entry_repair_issues(FakeHass(), entry)
+        assert warning not in CREATED_ISSUES
+        assert warning in DELETED_ISSUES
+    else:
+        # A stock station keeps the Firewall switch repair.
+        assert readiness["status"] == "blocked"
+        assert readiness["failed_checks"] == ["firewall", "talkback_rtp"]
+        assert CREATED_ISSUES[media_setup]["translation_placeholders"]["fixable_checks"] == "firewall"
+        assert "C300X Firewall switch" in CREATED_ISSUES[self_test]["translation_placeholders"]["actions"]
+        assert warning not in CREATED_ISSUES
 
 
 def test_195_false_device_sip_user_repair_is_removed_without_hiding_bad_routes() -> None:

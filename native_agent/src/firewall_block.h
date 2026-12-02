@@ -3,6 +3,15 @@
 
 #include <stddef.h>
 
+/* What c300x_firewall_block_reached returns. */
+#define C300X_BLOCK_REACHED 1
+/* A rule before the block's rules stops a port: applying the Firewall
+ * switch again does not change that. */
+#define C300X_BLOCK_STOPPED 0
+#define C300X_BLOCK_UNKNOWN (-1)
+/* The block lacks a port's rule: applying the Firewall switch rewrites it. */
+#define C300X_BLOCK_INCOMPLETE (-2)
+
 /* Whether the ACCEPT rules of the managed block (the lines begin_marker
  * to end_marker) are reached for the given ports when the boot script
  * runs. The block must hold exactly the line sequence the agent writes,
@@ -14,9 +23,10 @@
  * a lowercase letter or be one the stock 3.0.6 script sets; $name stands
  * only for such a set name, and only as an option value.
  *
- * 1 when no line can put an INPUT DROP or REJECT rule that may match the
- * ports ahead of the block's rules; 0 when one does or a rule is missing
- * from the block; -1 for any line it cannot classify, and for a jump to
+ * REACHED when no line can put an INPUT DROP or REJECT rule that may match
+ * the ports ahead of the block's rules; STOPPED when one does; INCOMPLETE
+ * when none does but a rule is missing from the block; UNKNOWN for any
+ * line it cannot classify, and for a jump to
  * another chain or RETURN that is not narrowed, a flush of INPUT after
  * the block, an OUTPUT policy other than ACCEPT or an OUTPUT rule with a
  * target other than ACCEPT or LOG (the replies leave through OUTPUT).

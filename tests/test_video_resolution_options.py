@@ -28,7 +28,7 @@ def _station(api: object, *, offered: bool = True, video: bool = True, ring: boo
     return entry
 
 
-def test_only_a_station_with_both_streams_offers_the_video_resolution() -> None:
+def test_the_video_resolution_is_offered_only_with_video_and_a_field_to_set() -> None:
     async def exercise() -> None:
         menu = (await _options_flow(_station(None)).async_step_video_audio())["menu_options"]
         assert menu[:2] == ["features", "video_resolution"]
@@ -231,10 +231,10 @@ def test_camera_quality_names_the_views_of_each_stream(path: Path) -> None:
 
 
 MENU = {
-    "strings.json": "High or Low for the station camera and, where the station supports it, doorbell calls.",
-    "en.json": "High or Low for the station camera and, where the station supports it, doorbell calls.",
-    "de.json": "High oder Low für die Stationskamera und, wo die Station es unterstützt, für Klingelrufe.",
-    "es.json": "High o Low para la cámara de la estación y, donde se admite, las llamadas del timbre.",
+    "strings.json": "High or Low for the station camera and, where supported, doorbell calls.",
+    "en.json": "High or Low for the station camera and, where supported, doorbell calls.",
+    "de.json": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für Klingelrufe.",
+    "es.json": "High o Low para la cámara de la estación y, si la estación lo admite, las llamadas del timbre.",
     "fr.json": "High ou Low pour la caméra de la station et, si la station le permet, les appels de sonnette.",
     "it.json": "High o Low per la telecamera della stazione e, dove supportato, le chiamate del campanello.",
 }
@@ -249,8 +249,8 @@ def test_the_menu_names_the_two_views_video_resolution_sets(path: Path) -> None:
 
 # Where the station supports Doorbell calls, in each language.
 WHERE_SUPPORTED = {
-    "strings.json": "where the station supports it", "en.json": "where the station supports it",
-    "de.json": "wo die Station es unterstützt", "es.json": "donde se admite",
+    "strings.json": "where supported", "en.json": "where supported",
+    "de.json": "sofern die Station es unterstützt", "es.json": "si la estación lo admite",
     "fr.json": "si la station le permet", "it.json": "dove supportato",
 }
 

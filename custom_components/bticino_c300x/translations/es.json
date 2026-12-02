@@ -1979,12 +1979,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Las páginas de pantalla del C300X aún deben aplicarse tras la actualización",
+      "title": "Las páginas de pantalla del C300X aún deben aplicarse",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Aplicar de nuevo las páginas de pantalla del C300X",
-            "description": "{entry_title}: la actualización o la instalación del agente se ha completado, pero los pasos de pantalla posteriores no han tenido éxito en la pantalla del videoportero. Las páginas de pantalla del agente nuevo aún no están confirmadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta los pasos de pantalla que la actualización dejó sin hacer: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
+            "description": "{entry_title}: el agente se ha actualizado o instalado, y los pasos de pantalla posteriores aún están pendientes en la pantalla del videoportero. Las páginas de pantalla de este agente aún no están aplicadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta ahora estos pasos de pantalla: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
           }
         },
         "error": {

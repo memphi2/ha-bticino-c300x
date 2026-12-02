@@ -1979,12 +1979,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Le pagine del display C300X devono ancora essere applicate dopo l'aggiornamento",
+      "title": "Le pagine del display C300X devono ancora essere applicate",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Applica di nuovo le pagine del display C300X",
-            "description": "{entry_title}: l'aggiornamento o l'installazione del device agent è completato, ma i passaggi del display successivi non sono riusciti sul display del dispositivo. Le pagine del display del nuovo device agent non sono ancora confermate; il dispositivo potrebbe mostrare ancora le pagine del device agent precedente o il display originale.\n\nHome Assistant esegue i passaggi del display lasciati in sospeso dall'aggiornamento: l'hook media core, le pagine del display se la patch display è attiva e un riavvio del display del dispositivo. Durante la correzione il display si spegne e si riavvia; può richiedere alcuni minuti."
+            "description": "{entry_title}: il device agent è stato aggiornato o installato, e i passaggi del display successivi sono ancora da eseguire sul display del dispositivo. Le pagine del display di questo device agent non sono ancora applicate; il dispositivo potrebbe mostrare ancora le pagine del device agent precedente o il display originale.\n\nHome Assistant esegue ora questi passaggi del display: l'hook media core, le pagine del display se la patch display è attiva e un riavvio del display del dispositivo. Durante la correzione il display si spegne e si riavvia; può richiedere alcuni minuti."
           }
         },
         "error": {

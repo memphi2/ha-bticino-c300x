@@ -616,3 +616,27 @@ def test_a_reinstall_for_an_entry_with_display_pages_raises_the_display_repair(m
         assert create.call_args.kwargs["translation_key"] == "device_display_followup_pending"
     else:
         create.assert_not_called()
+
+
+# What an update failure alone would say: the reinstall for a reflashed
+# station also raises the display follow-up Repair, where nothing failed.
+_UPDATE_FAILURE_ONLY = {
+    "strings.json": ("after the update", "did not succeed", "left undone"),
+    "translations/en.json": ("after the update", "did not succeed", "left undone"),
+    "translations/de.json": ("nach dem Update", "nicht erfolgreich", "offen gelassen"),
+    "translations/es.json": ("tras la actualización", "no han tenido éxito", "dejó sin hacer"),
+    "translations/fr.json": ("après la mise à jour", "n'ont pas abouti", "laissées en suspens"),
+    "translations/it.json": ("dopo l'aggiornamento", "non sono riusciti", "lasciati in sospeso"),
+}
+
+
+@pytest.mark.parametrize("name", sorted(_UPDATE_FAILURE_ONLY))
+def test_the_display_follow_up_repair_fits_an_update_and_a_reinstall(name):
+    repair = json.loads((_TEXTS / name).read_text(encoding="utf-8"))["issues"]["device_display_followup_pending"]
+    text = repair["title"] + " " + repair["fix_flow"]["step"]["confirm"]["description"]
+    for claim in _UPDATE_FAILURE_ONLY[name]:
+        assert claim not in text, claim
+    if name == "strings.json":
+        # The docs quote the title as the user sees it.
+        page = " ".join((_DOCS / "classe-300x" / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+        assert f"**{repair['title']}**" in page

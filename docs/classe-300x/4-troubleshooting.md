@@ -63,7 +63,7 @@ SSH root access on the station is needed again to install it. Afterwards add
 the integration again with the station's address and tick **Install native
 agent on the C300X**. The existing entry takes over the new agent, and Home
 Assistant then sets up the media user. If the display pages were on, Repairs
-then offers **C300X display pages still have to be applied after the update**;
+then offers **C300X display pages still have to be applied**;
 run it to bring them back.
 
 If Repairs shows **C300X call routing cannot be read** (media readiness:
@@ -173,7 +173,7 @@ HTTPS for your browser does not need HTTPS here.
 
 | Problem | Do this |
 | --- | --- |
-| Repairs: **C300X display pages still have to be applied after the update** | Run it. The display goes dark and restarts. |
+| Repairs: **C300X display pages still have to be applied** | Run it. The display goes dark and restarts. |
 | Repairs: **C300X display write left unfinished** | Check the display. Turn the **Display patch** switch off and on; this rebuilds every display file. If the message stays, reboot the station. |
 | Repairs: **C300X display pages are not available on this station** | The agent does not know this display. The station keeps its original display; report it. |
 | The house symbol has a yellow mark | The station cannot reach Home Assistant. Open the **Integration** tab for the reason ([list](3-display.md#integration-tab)). |

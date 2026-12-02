@@ -1,5 +1,6 @@
 #define _LARGEFILE64_SOURCE 1
 #include "picture_source.h"
+#include "device_profile.h"
 #include "time_util.h"
 #include "file_stat.h"
 
@@ -46,12 +47,11 @@ static int decoder_bound(const char *driver)
 
 int picture_source_supported(const char *model, const char *firmware)
 {
-    if (!model || !firmware) return PICTURE_PROFILE_NONE;
-    if (!strcmp(model, "C100X"))
-        return !strcmp(firmware, "1.5.8") && decoder_bound("tvp5150") ? PICTURE_PROFILE_C100X : PICTURE_PROFILE_NONE;
-    if (strcmp(model, "C300X")) return PICTURE_PROFILE_NONE;
-    if (!strcmp(firmware, "1.7.19")) return PICTURE_PROFILE_C300X;
-    return (!strcmp(firmware, "2.0.2") || !strcmp(firmware, "3.0.6")) &&
+    unsigned features = c300x_station_features(model, firmware);
+    if (features & C300X_STATION_PICTURE_TVP5150)
+        return decoder_bound("tvp5150") ? PICTURE_PROFILE_C100X : PICTURE_PROFILE_NONE;
+    if (features & C300X_STATION_PICTURE_ADV7180) return PICTURE_PROFILE_C300X;
+    return (features & C300X_STATION_PICTURE_EITHER) &&
            (decoder_bound("adv7180") || decoder_bound("tvp5150")) ? PICTURE_PROFILE_C300X : PICTURE_PROFILE_NONE;
 }
 

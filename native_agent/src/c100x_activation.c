@@ -1,7 +1,7 @@
 #include "c100x_activation.h"
 #include "c100x_boot_check.h"
 #include "c100x_payload.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "http_maintenance.h"
 #include "json_util.h"
 
@@ -39,9 +39,8 @@ void c100x_activation_init(struct c100x_activation *activation, const char *bund
     memset(activation, 0, sizeof(*activation));
     c300x_command_job_init(&activation->job);
     activation->blocked = activation->boot_check = "";
-    struct c300x_device_profile profile = c300x_device_profile();
     /* Only on a station that names itself a C100X and runs its display program. */
-    if (profile.model != C300X_DEVICE_MODEL_C100X || profile.model_check == C300X_MODEL_CHECK_MISMATCH
+    if (!c300x_device_display_adapter() || !c300x_device_identity_allows_writes()
         || bundle == NULL
         || strlen(bundle) >= sizeof(activation->bundle)) {
         return;

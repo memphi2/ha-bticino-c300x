@@ -1,6 +1,6 @@
 #include "picture_worker.h"
 #include "picture_source.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "firmware_version.h"
 #include "time_util.h"
 #include <string.h>
@@ -35,7 +35,7 @@ void picture_worker_execute(struct c300x_video_control_job *job)
         /* Neither a configured display version nor the configured model (the
          * installer writes C300X on every station) proves the capture ABI. */
         resolve_device_firmware(NULL, firmware, sizeof(firmware));
-        int profile = picture_source_supported(c300x_device_model_name(c300x_device_model()), firmware);
+        int profile = picture_source_supported(c300x_device_names()->model, firmware);
         job->picture_profile = profile ? profile : -1;
     }
     if (job->picture_profile > 0)

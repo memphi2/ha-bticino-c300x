@@ -2,8 +2,8 @@
 
 native_agent/test/device_questions_test.c evaluates them on a station made of
 the three files the agent's detection reads. tests/fixtures/agent_device_questions.json
-pins the answers; it was written by this test from the agent's code
-(C300X_WRITE_DEVICE_QUESTIONS=1) and by nobody's hand.
+pins the answers; it was written by this test (C300X_WRITE_DEVICE_QUESTIONS=1)
+from the code that still compared the model in each module, by nobody's hand.
 """
 
 from __future__ import annotations
@@ -99,28 +99,26 @@ def _asked() -> list[tuple[str, int, str]]:
     probe = PROBE.read_text(encoding="utf-8").split("int main(void)")[1]
     asked = [(file, int(times), _squeezed(expression)) for file, times, expression in
              re.findall(r'ASK(?:_TEXT)?\("[^"]+", "([^"]+)", (\d+),\s*(.*?)\);\n', probe, flags=re.S)]
-    asked += [(file, int(times), _squeezed(expression)) for expression, file, times in
-              re.findall(r"if \((.*?)\) family = [^;]+; /\* ASK (\S+) (\d+) \*/", probe)]
     return asked
 
 
 def test_the_probe_asks_in_the_words_of_the_agent():
     asked = _asked()
-    assert len(asked) >= 20
+    assert len(asked) >= 19
     for file, times, expression in asked:
         assert _squeezed((SRC / file).read_text(encoding="utf-8")).count(expression) == times, (file, expression)
 
 
-def test_no_question_about_the_model_is_left_out():
-    """Each place that reads the model outside the detection is one of the probe's questions."""
+def test_only_the_profile_reads_the_model_and_lists_firmwares():
+    """device_detect.c finds the model, device_profile.[ch] answer what follows from it."""
 
-    asked = _asked()
-    for source in sorted(SRC.glob("*.c")):
-        if source.name == "device_detect.c":
+    for source in sorted(SRC.glob("*.[ch]")):
+        if source.name in ("device_detect.c", "device_detect.h", "device_profile.c", "device_profile.h"):
             continue
         text = _squeezed(source.read_text(encoding="utf-8"))
-        expected = sum(times * expression.count("c300x_device_model()")
-                       for file, times, expression in asked if file == source.name)
-        assert text.count("c300x_device_model()") == expected, source.name
-        reads_profile = "profile.model==" in text or "profile.model!=" in text
-        assert reads_profile == (source.name in ("c100x_activation.c", "floor_bell.c", "camera_catalog.c")), source.name
+        assert "c300x_device_model()" not in text, source.name
+        assert "C300X_DEVICE_MODEL_" not in text, source.name
+        assert "profile.model==" not in text and "profile.model!=" not in text, source.name
+        for firmware in ("1.5.8", "1.7.19", "2.0.2", "3.0.6", "1.5.", "1.7.", "2.0.", "3.0."):
+            # http.c is left as it is here; its only use of the model is its name in the capabilities.
+            assert f'"{firmware}"' not in text, (source.name, firmware)

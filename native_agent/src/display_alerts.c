@@ -1,5 +1,5 @@
 #include "display_alerts.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "sha256.h"
@@ -142,8 +142,7 @@ void c300x_display_alerts_init(struct c300x_display_alerts *alerts)
 {
     memset(alerts, 0, sizeof(*alerts));
     alerts->gui_fd = -1;
-    alerts->sound_supported = c300x_device_model() != C300X_DEVICE_MODEL_C100X
-        && c300x_device_identity_allows_writes();
+    alerts->sound_supported = c300x_device_sound_path_writable();
 }
 
 int c300x_display_alerts_prepare(const struct c300x_display_alerts *alerts, struct pollfd *fds)

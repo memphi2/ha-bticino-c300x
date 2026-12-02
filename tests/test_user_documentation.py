@@ -910,17 +910,22 @@ FIELDS = (
 
 
 def _firmwares(listed: str) -> set[str]:
-    """The C300X identities of OFFERS that the positive firmware list in ``listed`` covers.
+    """The identities of OFFERS that the firmware list in ``listed`` covers.
 
-    A clarifier such as "(not 1.7.17)" or "except 2.0.1" names no firmware the
-    field is offered on and is left out.
+    A clarifier such as "(not 1.7.17)", "not on 1.7.17 or 2.0.1" or "except
+    `1.7.17` and `2.0.1`" is read as a list of its own and taken away.
     """
 
-    listed = re.sub(r"\((?:not|except|but not)\b[^)]*\)", "", listed)
-    listed = re.sub(r"\b(?:not|except)\s+(?:on\s+)?[`\d][^,;:.)|]*", "", listed)
+    version = r"`?\d+\.\d+\.(?:x|\d+)`?"
+    clarifier = rf"\b(?:not|except|but not)\s+(?:on\s+)?{version}(?:\s*(?:,|and|or)\s*{version})*"
+    excluded = " ".join(re.findall(clarifier, listed))
+    return _covered(re.sub(clarifier, "", listed)) - _covered(excluded)
+
+
+def _covered(listed: str) -> set[str]:
     patterns = re.findall(r"\d+\.\d+\.(?:x|\d+)", listed)
     return {
-        name for name, offer in OFFERS.items() if offer.model == "C300X" and any(
+        name for name, offer in OFFERS.items() if any(
             offer.firmware.startswith(pattern[:-1]) if pattern.endswith("x") else offer.firmware == pattern
             for pattern in patterns
         )
@@ -1025,6 +1030,9 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     use = _camera_quality_section()
     assert _scope(use, "**Camera quality (High)**") == high
     assert _scope(use, "**Camera quality (Low)**") == low
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Camera quality (High)**") == high
+    assert _scope(notes, "**Camera quality (Low)**") == low
     assert "dual-stream C300X" not in reference
 
 

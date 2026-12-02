@@ -8,10 +8,9 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = ("test/livecam_display_test.c", "src/livecam_player.c", "src/livecam_plane.c", "src/command_job.c",
-           "src/time_util.c")
 SCREEN = 800 * 480 * 4
 # The station's decoder: takes the video from its input until that ends.
 PLAYER = """#!/bin/sh
@@ -32,7 +31,8 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, Path]:
     binary, preload = directory / "c300x-livecam-display-test", directory / "fake_livecam_fb.so"
     for command in (
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
-         "-D_POSIX_C_SOURCE=200809L", *(str(NATIVE / source) for source in SOURCES), "-o", str(binary)],
+         "-D_POSIX_C_SOURCE=200809L", str(NATIVE / "test/livecam_display_test.c"), str(agent_archive()),
+         "-pthread", "-ldl", "-o", str(binary)],
         ["cc", "-shared", "-fPIC", str(NATIVE / "test/fake_livecam_fb.c"), "-o", str(preload), "-ldl"],
     ):
         result = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)

@@ -1864,13 +1864,13 @@
       "message": "Cet appel est terminé ou n'est pas l'appel en cours. Rien n'a été envoyé à la station."
     },
     "ring_capture_display_switched": {
-      "message": "L'écran de la station affichait un autre poste extérieur ou une caméra pendant l'enregistrement de cette sonnerie, l'enregistrement ne peut donc ouvrir aucune porte. Rien n'a été envoyé à la station."
+      "message": "Home Assistant ne peut pas prouver quel poste extérieur l'écran de la station affichait pendant l'enregistrement de cette sonnerie (l'écran a changé, ou le relevé de ce qu'il affichait est incomplet), l'enregistrement ne peut donc ouvrir aucune porte. Rien n'a été envoyé à la station."
     },
     "ring_capture_other_unit": {
       "message": "Cet enregistrement est une sonnerie d'un autre poste extérieur, il ne peut donc pas ouvrir la porte de ce poste. Rien n'a été envoyé à la station."
     },
     "ring_capture_unit_unknown": {
-      "message": "Cet enregistrement n'est pas une sonnerie dont la station a nommé le poste extérieur, il ne peut donc ouvrir aucune porte. Rien n'a été envoyé à la station."
+      "message": "Home Assistant ne peut pas dire à quel poste extérieur on a sonné pour cet enregistrement (ce n'est pas une sonnerie, la station n'a nommé aucun poste, ou le premier événement de cette sonnerie reçu par Home Assistant n'était pas son premier appui), il ne peut donc ouvrir aucune porte. Rien n'a été envoyé à la station."
     },
     "ring_call_not_active": {
       "message": "Home Assistant n'est pas relié à cet appel qui sonne : il ne peut ni le prendre ni raccrocher, et la station continue de sonner. Rien n'a été envoyé à la station."

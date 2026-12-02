@@ -151,7 +151,7 @@ def test_the_ring_analysis_opens_only_the_door_of_a_proven_recording(tmp_path, m
 
 
 def test_a_recording_without_its_rings_record_names_no_unit(tmp_path, monkeypatch):
-    """HA did not see the ring start (it restarted meanwhile): nothing proves what the display showed."""
+    """The ring has no record (its first press was not the first event HA received): no unit."""
 
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
@@ -270,8 +270,8 @@ def test_more_frames_than_a_record_keeps_prove_nothing(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
-def test_a_ring_whose_first_press_home_assistant_missed_names_no_unit(tmp_path, monkeypatch):
-    """Only the second press reached Home Assistant: the display before it is unknown."""
+def test_a_ring_first_named_by_its_second_press_gets_no_record(tmp_path, monkeypatch):
+    """The first event of the ring HA received is press 2: no record opens, later frames prove nothing."""
 
     async def run() -> None:
         _hass, entry, agent = _ring_station(tmp_path, monkeypatch)

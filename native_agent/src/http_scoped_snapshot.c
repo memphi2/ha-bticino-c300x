@@ -25,14 +25,18 @@ static void send_snapshot(int fd, unsigned char *body, size_t size, unsigned lon
 
 static void ring_snapshot(int fd, const struct c300x_config *config)
 {
-    if (!c300x_local_high_enabled(config, C300X_SIP_HIGH_RING)) {
-        c300x_http_send_json(fd, 404, "Not Found", "{\"ok\":false,\"error\":\"ring_high_snapshot_disabled\"}\n");
-        return;
-    }
     size_t size;
     unsigned long generation;
     bool unattributed;
-    unsigned char *body = c300x_media_ring_high_snapshot(&size, &generation, &unattributed);
+    int ring_high;
+    unsigned char *body = c300x_media_ring_high_snapshot(&size, &generation, &unattributed, &ring_high);
+    /* A running ring answers from the choice it started with; a changed
+     * setting applies to the next ring. */
+    if (ring_high < 0 ? !c300x_local_high_ring_enabled(config) : !ring_high) {
+        free(body);
+        c300x_http_send_json(fd, 404, "Not Found", "{\"ok\":false,\"error\":\"ring_high_snapshot_disabled\"}\n");
+        return;
+    }
     if (body) send_snapshot(fd, body, size, generation);
     else c300x_http_send_json(fd, 409, "Conflict", unattributed
         ? "{\"ok\":false,\"error\":\"ring_high_snapshot_unattributed\"}\n"

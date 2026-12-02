@@ -234,7 +234,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/video/doorbell` | API | None. |
 | `GET` | `/api/v1/video/doorbell/status` | API | None. |
 | `GET` | `/api/v1/video/doorbell/snapshot` | API | Reads the active video framebuffer into bounded RAM and returns BMP data for HA-side conversion. Optional `width` (64-800) and `height` (64-480), both or neither, give the image size; without them it is the display size scaled to fit 800x480. Any other value answers `400 invalid_snapshot_size`; a request within two seconds of the previous one answers `429 snapshot_throttled`, and no readable video frame answers `503 snapshot_unavailable`. No file writes, video activation or call answer. |
-| `GET` | `/api/v1/video/doorbell/snapshot/high` | API bearer required | Returns a cached complete `video/h264` Annex B IDR (up to 256 KiB) from the first press of the active ring's High feed, with an opaque `X-C300X-Video-Generation` for the current SIP media session. Returns `404 ring_high_snapshot_disabled` without High for rings, `409 ring_high_snapshot_unavailable` without a current usable frame, or `409 ring_high_snapshot_unattributed` when a newer press invalidates this dialog's still. Does not start media or answer a call. This is a station-level still, not attributed to an outdoor unit. |
+| `GET` | `/api/v1/video/doorbell/snapshot/high` | API bearer required | Returns a cached complete `video/h264` Annex B IDR (up to 256 KiB) from the first press of the active ring's High feed, with an opaque `X-C300X-Video-Generation` for the current SIP media session. Returns `404 ring_high_snapshot_disabled` when the active ring started on Low (without an active ring: when Doorbell calls is Low; a changed setting applies to the next ring), `409 ring_high_snapshot_unavailable` without a current usable frame, or `409 ring_high_snapshot_unattributed` when a newer press invalidates this dialog's still. Does not start media or answer a call. This is a station-level still, not attributed to an outdoor unit. |
 | `POST` | `/api/v1/video/doorbell/audio` | API | Updates runtime-only doorstation downstream audio gain. |
 | `POST` | `/api/v1/video/doorbell/actions/activate` | API | Starts or renews on-demand doorbell media. |
 | `POST` | `/api/v1/video/doorbell/actions/stop` | API | Stops agent-owned on-demand doorbell media. |
@@ -292,9 +292,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore-core` | maintenance | Restores core media QML hook. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/apply` | maintenance | Applies full display QML patch. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore` | maintenance | Restores full display QML patch. |
-| `GET` | `/api/v1/maintenance/camera-resolution` | maintenance | Reads the camera resolution. |
-| `POST` | `/api/v1/maintenance/camera-resolution` | maintenance | Saves the camera resolution for the next stream. |
-| `GET`, `POST` | `/api/v1/maintenance/sip-video-high` | maintenance | Reads or selects the High video feed for ring calls and outdoor-unit live views. |
+| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for the station camera and for doorbell calls, as far as the station offers each. |
 | `GET` | `/api/v1/maintenance/camera-quality` | maintenance | Reads size, bit rate and frame rate of the camera stream Home Assistant receives (the low one on firmware 3.0.x). |
 | `POST` | `/api/v1/maintenance/camera-quality` | maintenance | Saves them and restarts the device after confirmation. |
 | `GET` | `/api/v1/maintenance/audio-codec` | maintenance | Reads the device audio codec (speex/PCMU) state. |
@@ -2546,25 +2544,32 @@ reboot only then. Such a root stays the agent's own (a mark in `/run` keeps
 it across an agent restart): the next write retries the read-only remount,
 and a retry that is still busy is not a failure.
 
-### Camera Resolution
+### Video Resolution
 
-`GET /api/v1/maintenance/camera-resolution` returns
-`{"ok": true, "high_resolution": true}`. `POST` with
-`{"high_resolution": false}` saves `video.av.highResolution` and returns the
-same body; it applies from the next stream that starts. Capabilities advertise
-it as `maintenance.camera_resolution`. On firmware 3.0.x the agent fixes the low
-resolution, does not advertise the setting, and answers a request for high
-resolution with `409` and `error: "high_resolution_unsupported"`.
+`GET /api/v1/maintenance/video-resolution` returns
+`{"ok":true,"live_high":true,"ring_high":true}`, with only the fields the
+station offers. `POST` sends one or both boolean fields; a field left out keeps
+its value. It returns the same body as `GET`. `live_high` (`video.av.highResolution`) is
+the station camera started on demand; it is read when the view starts and
+kept until it stops. `ring_high` (`video.av.ringHighResolution`) is the live picture of a
+doorbell call. Both are `true` by default and apply from the next stream,
+without a restart.
 
-### High Video Over SIP
-
-`GET /api/v1/maintenance/sip-video-high` returns
-`{"ok":true,"ring_high":false,"outdoor_high":false}`. For `POST`, send both
-boolean fields. Settings are independent, off by default and apply on the next
-stream without a restart. Availability is advertised as
-`maintenance.sip_video_high` on C300X 1.7.19 and 2.0.2 with video enabled.
-The local High feed follows the station's camera, not the SIP dialog. SIP call
-handling, audio, the app feed and the authenticated fixed-source stills are unchanged.
+Capabilities advertise each field. `maintenance.video_resolution_live`: with
+video enabled where the camera's resolution is not fixed (every Qt 4 C300X, as
+the former `camera_resolution`). `maintenance.video_resolution_ring`: with
+video enabled on C300X 1.7.19 and 2.0.2, decided by the firmware version the
+station declares. With neither the endpoint answers `409` with
+`error: "video_resolution_unsupported"`; a `POST` with a field the station does
+not offer answers the same `409` with `"field"` naming it (`live_high` or
+`ring_high`) and saves nothing. Missing or non-boolean values answer `400`
+`invalid_video_resolution`. On firmware 3.0.x and the Classe 100X every view
+uses the low stream. A
+doorbell call on High reads the station's local High stream, which follows the
+station's active camera, not the SIP dialog; when it does not arrive, the call
+stays on the dialog's Low video. Outdoor-unit views always use their dialog's
+Low video, so their picture and still are that unit's. SIP call handling,
+audio, the app feed and the authenticated fixed-source stills are unchanged.
 
 ### Camera Quality
 

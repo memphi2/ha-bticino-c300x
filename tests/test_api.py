@@ -1571,7 +1571,7 @@ def test_requests_refused_for_a_running_maintenance_job_are_repeated(monkeypatch
         "device_user": lambda api: api.async_device_user_status(),
         "ensure_user": lambda api: api.async_ensure_homeassistant_user(account_label="Home"),
         "ssh": lambda api: api.async_set_ssh_enabled(True),
-        "camera_resolution": lambda api: api.async_camera_resolution(high_resolution=False),
+        "video_resolution": lambda api: api.async_video_resolution(live_high=False, ring_high=True),
         "camera_quality": lambda api: api.async_camera_quality(fps=25),
         "qml_status": lambda api: api.async_qml_patch_status(),
     }

@@ -97,7 +97,7 @@ def test_ring_high_snapshot_follows_the_same_live_generation(tmp_path, monkeypat
     async def run():
         manager = setup(tmp_path, monkeypatch, delay=1)
         api = manager.entry.runtime_data.api
-        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "sip_video_high": True}
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
         content = _h264(960, 576)
         second = {
             "high": (content, 7),
@@ -141,7 +141,7 @@ def test_unattributed_high_ring_never_falls_back_to_the_shared_framebuffer(tmp_p
     async def run():
         manager = setup(tmp_path, monkeypatch)
         api = manager.entry.runtime_data.api
-        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "sip_video_high": True}
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
         api.async_ring_high_snapshot = AsyncMock(side_effect=C300XAgentApiConnectionError(
             "unattributed", http_status=409, agent_state="ring_high_snapshot_unattributed",
         ))

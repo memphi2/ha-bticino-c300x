@@ -1075,6 +1075,28 @@ def test_bridge_diagnostics_show_where_the_door_level_went() -> None:
     assert "Audio_State" not in json.dumps(section)
 
 
+def test_bridge_diagnostics_show_which_views_use_high() -> None:
+    """The video resolution lives only on the station; the download names it."""
+
+    class _Api:
+        async def async_doorbell_video_status(self) -> dict[str, Any]:
+            return {"bridge": {"media_owner": "idle"}}
+
+        async def async_video_resolution(self) -> dict[str, Any]:
+            return {"ok": True, "live_high": False, "ring_high": True}
+
+    def section(offered: bool) -> dict[str, Any] | None:
+        maintenance = {"supported": True, "video_resolution_live": offered, "video_resolution_ring": offered}
+        entry = _FakeEntry(
+            data={CONF_VIDEO_ENABLED: True},
+            runtime_data=SimpleNamespace(api=_Api(), capabilities={"maintenance": maintenance}),
+        )
+        return asyncio.run(_async_video_bridge_diagnostics(entry, entry.runtime_data))  # type: ignore[arg-type]
+
+    assert section(True)["video_resolution"] == {"live_high": False, "ring_high": True}
+    assert section(False)["video_resolution"] is None
+
+
 def test_diagnostics_survive_an_agent_that_cannot_be_reached() -> None:
     """The download is what people fetch when the agent misbehaves."""
 

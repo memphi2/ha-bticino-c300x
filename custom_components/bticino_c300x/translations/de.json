@@ -884,19 +884,19 @@
         "menu_options": {
           "features": "Livebild und Ton",
           "audio_codec": "Audio-Codec",
+          "video_resolution": "Videoauflösung",
           "camera_quality_high": "Kameraqualität (High)",
           "camera_quality_low": "Kameraqualität (Low)",
           "camera_quality": "Kameraqualität",
-          "sip_video_high": "Erweitert: High-Video über SIP",
           "visitor_snapshot": "Besucher-Snapshot",
           "init": "Zurück"
         },
         "menu_option_descriptions": {
           "features": "Livebild, Gegensprechen, Lautstärken und der Zugang für Video und Ton auf dem C300X.",
           "audio_codec": "Speex oder PCMU für den Ton der Station. Eine Änderung startet die Station neu.",
-          "camera_quality_high": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.",
-          "camera_quality_low": "Für HA-SIP-Ansichten ohne aktiviertes High-Video.",
-          "sip_video_high": "Wähle, wo Home Assistant den High-Stream nutzt.",
+          "video_resolution": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für Klingelrufe.",
+          "camera_quality_high": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und, sofern die Station es unterstützt, Klingelrufe.",
+          "camera_quality_low": "Für alle anderen Ansichten, auch die Kameras der Außenstellen.",
           "camera_quality": "Gilt für den Hauptstream dieses Geräts.",
           "visitor_snapshot": "Größe des gespeicherten Besucherbilds, Verzögerung der Aufnahme, Aufbewahrung und das Datum im Bild.",
           "init": "Zurück zu den Einstellungen."
@@ -913,21 +913,21 @@
           "audio_codec": "Anrufe und Streams brechen ab, während die Station neu startet."
         }
       },
-      "sip_video_high": {
-        "title": "Erweitert: High-Video über SIP",
-        "description": "Nutzt den High-Stream fürs Livebild. Der SIP-Ton bleibt unverändert. Gilt ab dem nächsten Stream. Der High-Stream folgt der aktiven Kamera der Station.",
+      "video_resolution": {
+        "title": "Videoauflösung",
+        "description": "High ist das große Bild der Kamera, Low das kleine. Eine Änderung gilt ab dem nächsten Stream, ohne Neustart. Die Kameras der Außenstellen, die du in Home Assistant öffnest, nutzen immer Low.",
         "data": {
-          "ring_high": "High-Video bei Klingelrufen",
-          "outdoor_high": "High-Video für Außenstellenkameras"
+          "live_view": "Live-Ansicht",
+          "doorbell_calls": "Klingelrufe"
         },
         "data_description": {
-          "ring_high": "Nutzt High für das Livebild beim Klingeln.",
-          "outdoor_high": "Nutzt High beim Öffnen einer festen Außenstellenkamera."
+          "live_view": "Die Stationskamera.",
+          "doorbell_calls": "Das Livebild, während ein Besucher klingelt."
         }
       },
       "camera_quality_high": {
         "title": "Kameraqualität (High)",
-        "description": "Für die Stationskamera beim manuellen Start, wenn High gewählt ist.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für die Ansichten, die unter Videoauflösung auf High stehen: die Stationskamera (Live-Ansicht) und, sofern die Station es unterstützt, Klingelrufe.\n\n**Empfohlen:** {recommended}\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -943,7 +943,7 @@
       },
       "camera_quality_low": {
         "title": "Kameraqualität (Low)",
-        "description": "Für HA-SIP-Ansichten ohne aktiviertes High-Video. Die App des Herstellers nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
+        "description": "Für alle anderen Ansichten, auch die Kameras der Außenstellen. Die App des Herstellers nutzt ebenfalls Low.\n\n_Ab Werk: {factory}_\n\nAktiv: {running}. Änderungen starten die Station neu (etwa 1 Minute).",
         "data": {
           "size": "Bildgröße",
           "bitrate_kbps": "Bitrate",
@@ -1419,8 +1419,8 @@
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
       "invalid_maintenance_auth": "Der {model} hat den Wartungsschlüssel abgelehnt. Gib den aktuellen Wartungsschlüssel ein.",
       "cannot_connect": "Der {model} konnte nicht geprüft werden. Prüfe Adresse und Verbindung und versuche es erneut.",
-      "camera_quality_failed": "Die {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
-      "camera_quality_unsupported": "Diese {model} bietet die Einstellung der Kameraqualität nicht an.",
+      "camera_quality_failed": "Der {model} hat die Werte nicht gespeichert. Prüfe die Verbindung und versuche es erneut.",
+      "camera_quality_unsupported": "Dieser {model} bietet die Einstellung der Kameraqualität nicht an.",
       "camera_quality_out_of_range": "Außerhalb dessen, was das Gerät für diesen Stream annimmt; nur der auf dem Gerät gespeicherte Wert darf so bleiben.",
       "camera_quality_restart_pending": "Gespeichert, aber das Gerät wurde nicht neu gestartet. Starte die Station neu, um die neuen Werte zu übernehmen (etwa 1 Minute).",
       "audio_codec_failed": "Die {model} hat den Audio-Codec nicht umgestellt. Prüfe die Verbindung und versuche es erneut.",
@@ -1584,13 +1584,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Blockiert"
-        }
-      },
-      "camera_resolution": {
-        "name": "Kamera-Auflösung",
-        "state": {
-          "high": "Hoch",
-          "low": "Niedrig"
         }
       }
     },
@@ -1857,7 +1850,7 @@
       "message": "Das Schreiben eines Text-Memos wird vom installierten {model}-Device-Agent nicht unterstützt."
     },
     "text_memo_write_not_supported_c100x": {
-      "message": "Die {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
+      "message": "Der {model} hat keine Text-Memos: die Station kann sie nicht anzeigen."
     },
     "unknown_action": {
       "message": "Die Action-ID {action_id} ist nicht konfiguriert."
@@ -2018,7 +2011,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "{model}-Displayschreibvorgang nicht abgeschlossen",
-      "description": "Ein Schreibvorgang des Display-Patches auf {entry_title} wurde unterbrochen (Stromausfall, Absturz oder erzwungener Stopp), und der Geräte-Agent konnte ihn nicht selbst abschließen. Die Displaydateien bleiben, wie sie sind; nichts geht verloren: Die Dateien von vor diesem Schreibvorgang liegen auf dem Gerät in einem versteckten Ordner `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nVorgehen: Prüfe das {model}-Display. Funktioniert es, wende den Display-Patch in der Integration erneut an (aus- und wieder einschalten); dabei werden alle Displaydateien aus den Originalsicherungen neu erstellt. Bleibt die Warnung, starte das {model} neu, damit der Agent es beim Start erneut versucht. Bleibt sie danach immer noch, kann der Agent diesen Ordner nicht sicher zurückspielen und lässt ihn unverändert: Sobald das Display funktioniert, entferne diesen Ordner per SSH (siehe Troubleshooting, Display problems, in der Dokumentation)."
+      "description": "Ein Schreibvorgang des Display-Patches auf {entry_title} wurde unterbrochen (Stromausfall, Absturz oder erzwungener Stopp), und der Geräte-Agent konnte ihn nicht selbst abschließen. Die Displaydateien bleiben, wie sie sind; nichts geht verloren: Die Dateien von vor diesem Schreibvorgang liegen auf dem Gerät in einem versteckten Ordner `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nVorgehen: Prüfe das {model}-Display. Funktioniert es, wende den Display-Patch in der Integration erneut an (aus- und wieder einschalten); dabei werden alle Displaydateien aus den Originalsicherungen neu erstellt. Bleibt die Warnung, starte den {model} neu, damit der Agent es beim Start erneut versucht. Bleibt sie danach immer noch, kann der Agent diesen Ordner nicht sicher zurückspielen und lässt ihn unverändert: Sobald das Display funktioniert, entferne diesen Ordner per SSH (siehe Troubleshooting, Display problems, in der Dokumentation)."
     },
     "device_user_required": {
       "title": "{model} Media-User-Setup erforderlich",
@@ -2031,7 +2024,7 @@
         },
         "error": {
           "device_user_setup_failed": "Das Device-User-Setup ist fehlgeschlagen. Prüfe den Maintenance-Zugriff und versuche es erneut.",
-          "device_not_registered": "Die {model} wurde noch nicht in der App des Herstellers angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App des Herstellers an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
+          "device_not_registered": "Der {model} wurde noch nicht in der App des Herstellers angemeldet. Flexisip auf dem Gerät bekommt SIP-User, Domain und Zertifikate nur über diese Anmeldung. Melde das Gerät einmal in der App des Herstellers an und versuche es dann erneut. Die Weiterleitung kann danach auf Smartphone bleiben."
         },
         "abort": {
           "entry_not_loaded": "Der Eintrag von BTicino C300X/C100X ist nicht geladen."
@@ -2332,6 +2325,12 @@
         "custom_meter": "Benutzerdefinierter Zähler",
         "firmware_class": "Typ",
         "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     },
     "audio_codec": {

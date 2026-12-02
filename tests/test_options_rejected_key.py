@@ -21,7 +21,7 @@ from tests.test_config_flow_camera_quality import _QualityApi
 from tests.test_config_flow_helpers import _options_flow
 from tests.test_options_display_menu import _entry as _plain_entry
 
-SIP_SAVED = {"ok": True, "ring_high": False, "outdoor_high": False}
+RESOLUTION_SAVED = {"ok": True, "live_high": True, "ring_high": True}
 
 
 class _Quality(_QualityApi):
@@ -53,16 +53,18 @@ def _camera(error: Exception, *, on_write: bool) -> tuple[Any, Any, dict[str, An
         {"size": "688x480", "bitrate_kbps": 3000.0, "fps": 15.0} if on_write else None)
 
 
-def _sip(error: Exception, *, on_write: bool) -> tuple[Any, Any, dict[str, Any] | None]:
+def _resolution(error: Exception, *, on_write: bool) -> tuple[Any, Any, dict[str, Any] | None]:
     entry = _plain_entry()
     entry.data[CONF_VIDEO_ENABLED] = True
-    answers: list[Any] = [SIP_SAVED, error] if on_write else [error]
+    answers: list[Any] = [RESOLUTION_SAVED, error] if on_write else [error]
     entry.runtime_data = SimpleNamespace(
-        api=SimpleNamespace(async_sip_video_high=AsyncMock(side_effect=answers)),
-        capabilities={"maintenance": {"supported": True, "sip_video_high": True}},
+        api=SimpleNamespace(async_video_resolution=AsyncMock(side_effect=answers)),
+        capabilities={"maintenance": {
+            "supported": True, "video_resolution_live": True, "video_resolution_ring": True,
+        }},
     )
-    return entry, lambda user_input: _options_flow(entry).async_step_sip_video_high(user_input), (
-        {"ring_high": True, "outdoor_high": False} if on_write else None)
+    return entry, lambda user_input: _options_flow(entry).async_step_video_resolution(user_input), (
+        {"live_view": "low", "doorbell_calls": "high"} if on_write else None)
 
 
 STEPS = {
@@ -70,13 +72,13 @@ STEPS = {
     "codec-write": (_codec, True, "audio_codec_failed"),
     "camera-read": (_camera, False, "cannot_connect"),
     "camera-write": (_camera, True, "camera_quality_failed"),
-    "sip-read": (_sip, False, "cannot_connect"),
-    "sip-write": (_sip, True, "camera_quality_failed"),
+    "resolution-read": (_resolution, False, "cannot_connect"),
+    "resolution-write": (_resolution, True, "camera_quality_failed"),
 }
 
 
 CALLS = ("async_audio_codec_status", "async_apply_audio_codec", "async_restore_audio_codec",
-         "async_camera_quality", "async_sip_video_high")
+         "async_camera_quality", "async_video_resolution")
 
 
 def _reload() -> SimpleNamespace:

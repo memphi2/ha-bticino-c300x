@@ -1821,8 +1821,9 @@ static bool ring_call_active_locked(const media_bridge_t *bridge) {
     return bridge->ring_call_active && !bridge->ring_call_stop;
 }
 
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed) {
-    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed);
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high) {
+    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed, ring_high);
 }
 
 static bool request_ring_answer_if_active(media_bridge_t *bridge) {
@@ -2000,7 +2001,10 @@ static void ring_media_loop(
     char message[SIP_BUFFER_SIZE];
     bool remote_ended = false;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
-    bool local_high = c300x_local_high_enabled(bridge->config, C300X_SIP_HIGH_RING);
+    bool local_high = c300x_local_high_ring_enabled(bridge->config);
+    pthread_mutex_lock(&bridge->mutex);
+    bridge->ring_high_choice = local_high ? 2 : 1;
+    pthread_mutex_unlock(&bridge->mutex);
 
     while (!remote_ended) {
         bool stop;
@@ -2527,8 +2531,9 @@ static void *sip_monitor_thread(void *arg) {
         if (now >= next_device_media_renew) {
             pthread_mutex_lock(&bridge->mutex);
             bool renew = bridge->media_active && !bridge->sip_stop && !bridge->scoped_owner;
+            int quality = bridge->ondemand_quality;
             pthread_mutex_unlock(&bridge->mutex);
-            if (renew) (void)c300x_device_media_start(bridge->config);
+            if (renew) (void)c300x_device_media_start(bridge->config, quality);
             next_device_media_renew = now + ((long long)MEDIA_RENEW_SECONDS * 1000LL);
         }
         int n = read_message_poll(fd, message, sizeof(message), 1);
@@ -3152,7 +3157,7 @@ static void drain_ondemand_media_socket(
     c300x_srtp_t session,
     bool rtcp,
     bool audio,
-    uint32_t *video_ssrc, unsigned long owner, unsigned long generation, struct c300x_local_high *high
+    uint32_t *video_ssrc, unsigned long owner, unsigned long generation
 ) {
     c300x_srtp_api_t *api = srtp_api();
     unsigned char packet[2048];
@@ -3175,10 +3180,7 @@ static void drain_ondemand_media_socket(
                 continue;
             }
             if (video_ssrc != NULL && packet_len >= 12 && (packet[0] & 0xc0) == 0x80) {
-                if ((packet[1] & 127) == 98 && c300x_local_high_hold_low(high))
-                    scoped_video_candidate(bridge, owner, generation, packet, packet_len, false, false);
-                else
-                    scoped_video_packet(bridge, owner, generation, packet, packet_len);
+                scoped_video_packet(bridge, owner, generation, packet, packet_len);
                 *video_ssrc = ((uint32_t)packet[8] << 24)
                     | ((uint32_t)packet[9] << 16)
                     | ((uint32_t)packet[10] << 8)
@@ -3200,14 +3202,11 @@ static void *ondemand_media_thread(void *arg) {
     long long next_media_keepalive = 0;
     long long next_audio_rtp = 0;
     long long next_rtcp = 0;
-    struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
 
     memset(&srtp, 0, sizeof(srtp));
     pthread_mutex_lock(&bridge->mutex);
     memcpy(audio_key, bridge->ondemand_audio_srtp_key, sizeof(audio_key));
     unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;
-    bool local_high = owner && c300x_local_high_enabled(bridge->config, C300X_SIP_HIGH_OUTDOOR)
-        && !strncmp(bridge->scoped_snapshot_path, "/outdoor-units/", 15);
     memcpy(video_key, bridge->ondemand_video_srtp_key, sizeof(video_key));
     memcpy(audio_in_key, bridge->ondemand_audio_srtp_in_key, sizeof(audio_in_key));
     memcpy(video_in_key, bridge->ondemand_video_srtp_in_key, sizeof(video_in_key));
@@ -3305,22 +3304,20 @@ static void *ondemand_media_thread(void *arg) {
         struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
         if (select(max_fd + 1, &readfds, NULL, NULL, &timeout) > 0) {
             if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation);
             }
             if (audio_rtcp_fd >= 0 && FD_ISSET(audio_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL);
+                drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0);
             }
             if (video_rtp_fd >= 0 && FD_ISSET(video_rtp_fd, &readfds)) {
                 drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,
-                                            owner, generation, local_high ? &high : NULL);
+                                            owner, generation);
             }
             if (video_rtcp_fd >= 0 && FD_ISSET(video_rtcp_fd, &readfds)) {
-                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL, 0, 0, NULL);
+                drain_ondemand_media_socket(bridge, video_rtcp_fd, srtp.video_in, true, false, NULL, 0, 0);
             }
         }
 
-        for (int i = 0, n; i < 32 && (n = c300x_local_high_read(&high)) > 0; ++i)
-            scoped_video_candidate(bridge, owner, generation, high.packet, n, true, true);
         long long now = c300x_monotonic_ms();
         if (next_media_keepalive == 0 || now >= next_media_keepalive) {
             send_stun_binding_request(audio_rtp_fd, target_audio_port);
@@ -3365,8 +3362,6 @@ static void *ondemand_media_thread(void *arg) {
         }
     }
 
-    if (high.streaming) c300x_media_gop_reset(C300X_MEDIA_GOP_SCOPED_HIGH);
-    c300x_local_high_close(&high);
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->ondemand_srtp_state == &srtp) {
         bridge->ondemand_srtp_state = NULL;
@@ -4895,8 +4890,10 @@ static bool start_media_session(media_bridge_t *bridge) {
     /* The station streams from the first media command on: read it from then
      * on, so the cache holds the whole first IDR, the takeover sees the stream
      * arrive and nothing piles up in the socket. */
+    int quality = c300x_local_high_camera_quality(bridge->config);
     pthread_mutex_lock(&bridge->mutex);
     bridge->ondemand_video_seen = false;
+    bridge->ondemand_quality = quality;
     bridge->relay_started = pthread_create(&bridge->relay_thread, NULL, rtp_relay_thread, bridge) == 0;
     bool started = bridge->relay_started;
     pthread_mutex_unlock(&bridge->mutex);
@@ -4905,7 +4902,7 @@ static bool start_media_session(media_bridge_t *bridge) {
         goto failed;
     }
     ondemand_video_wait_t video_wait = {bridge, generation};
-    if (!c300x_device_media_takeover(bridge->config, wait_for_ondemand_video, &video_wait)) {
+    if (!c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)) {
         if (!media_start_cancelled(bridge, generation)) {
             c300x_video_bridge_set_error(bridge->video, "media_takeover_failed");
         }
@@ -4915,7 +4912,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_lock(&bridge->mutex);
     if (bridge->media_generation != generation) {
         pthread_mutex_unlock(&bridge->mutex);
-        c300x_device_media_stop(bridge->config);
+        c300x_device_media_stop(bridge->config, quality);
         goto failed;
     }
     bridge->media_active = true;
@@ -5028,6 +5025,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
     /* A start that fails or is cancelled during the takeover stops the
      * device media itself, or never had it. */
     send_media_stop = !g_bridge.scoped_owner && (g_bridge.media_active || (g_bridge.relay_started && !g_bridge.media_starting));
+    int media_quality = g_bridge.ondemand_quality;
     relay_started = g_bridge.relay_started;
     sip_monitor_started = g_bridge.sip_monitor_joinable;
     ondemand_media_started = g_bridge.ondemand_media_joinable;
@@ -5088,7 +5086,7 @@ static void stop_media_session_locked(bool close_client, bool explicit_stop) {
         close(sip_fd);
     }
     if (send_media_stop) {
-        c300x_device_media_stop(g_bridge.config);
+        c300x_device_media_stop(g_bridge.config, media_quality);
     }
 
     pthread_mutex_lock(&g_bridge.mutex);

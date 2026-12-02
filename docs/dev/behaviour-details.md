@@ -536,8 +536,10 @@ With more than one station, target the station or one of its entities.
 ## Stream Settings
 
 Under **Configure > Video and audio**, **Camera quality (High)** and
-**Camera quality (Low)** set the streams independently on dual-stream
-firmware. On Low-only firmware the form is **Camera quality**. Picture size,
+**Camera quality (Low)** set the two streams independently on firmware
+1.7.19 and 2.0.2; other 1.7.x and 2.0.x builds show **Camera quality (High)**
+alone. On 3.0.x and the Classe 100X, which send only Low, the form is
+**Camera quality**. Picture size,
 bit rate and frame rate are stored on the station; the form shows both the
 saved and running values. **Saving a change reboots the station** (allow
 about a minute); choose a time without a call or recording.
@@ -560,9 +562,24 @@ unless you deliberately test another one
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
 
-The **Camera resolution** select picks High or Low for the next manual stream
-on the station camera. Ring calls, fixed cameras and the app use
-Low regardless. Firmware 3.0.x and the Classe 100X have no such select.
+**Video resolution** has two settings, both High by default, saved on the
+station and applied from the next stream: **Live view** (`video.av.highResolution`)
+picks the stream of the station camera started manually; **Doorbell calls**
+(`video.av.ringHighResolution`) that of a ring call's live picture. The station
+camera reads the branch once at its start and keeps it for the 20 s renew and
+the stop. A ring call on High adds the agent as a receiver of the station's
+local High stream; when it does not arrive within about 2 s, the call keeps
+the dialog's Low video. Outdoor-unit views always show their own dialog's Low
+video: the local High stream follows the station's active camera, not the
+unit, so it could show another entrance. The app and named cameras use Low
+regardless. The agent offers
+**Live view** wherever the camera's resolution is not fixed, as it offered the
+former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only on
+firmware 1.7.19 and 2.0.2, decided by the firmware version the station
+declares; firmware 3.0.x and the Classe 100X have neither. The former Camera
+resolution select wrote the same key, so **Live view** keeps its value. The
+Advanced: High video over SIP switches (`video.av.sipHighModes`) are gone and
+their values are dropped.
 
 ## 960x576
 

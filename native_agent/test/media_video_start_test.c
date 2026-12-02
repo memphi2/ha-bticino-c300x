@@ -171,8 +171,8 @@ static void *station_audio(void *arg) {
 static atomic_int takeovers;
 /* The device media service: the stream begins with the first command; the
  * takeover then waits for it to arrive, as device_media.c does. */
-bool c300x_device_media_takeover(const struct c300x_config *config,
-                                 c300x_device_media_video_wait_fn wait, void *context) {
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality,
+                                 c300x_device_media_video_wait_fn wait, void *context) { (void)quality;
     (void)config;
     atomic_fetch_add(&takeovers, 1);
     struct sockaddr_in bound;
@@ -190,8 +190,9 @@ bool c300x_device_media_takeover(const struct c300x_config *config,
     assert(wait(context, 1500) == 1);
     return true;
 }
-bool c300x_device_media_start(const struct c300x_config *config) { (void)config; return true; }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality; (void)config; return true; }
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
 
 /* ---- RTSP clients ---- */
 

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import posixpath
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -14,9 +16,13 @@ from custom_components.bticino_c300x.camera_media.webrtc_ice_filter import (
     ice_candidate_should_pass,
 )
 from custom_components.bticino_c300x.const import (
+    CONF_VIDEO_ENABLED,
     DEFAULT_WEBRTC_ICE_POLICY,
     WEBRTC_ICE_POLICIES,
 )
+from tests.test_config_flow_helpers import _options_flow
+from tests.test_native_http_video_resolution import OFFERS, Offer
+from tests.test_options_display_menu import _entry
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -88,14 +94,14 @@ def test_camera_roles_are_listed_on_their_own_device_pages():
     assert "| Doorbell camera |" not in entrances
     assert "| Doorbell camera |" in station
     fixed = next(row for row in entrances.splitlines() if row.startswith("| Camera |"))
-    assert "only entrance" in fixed and "outdoor video on Low" in fixed
+    assert "only entrance" in fixed and "always uses the Low stream" in fixed
 
 
 def test_visitor_guide_says_where_each_snapshot_is_saved():
     guide = flat(section("classe-300x/2-use.md", "Visitor Images"))
     assert "**Doorbell camera** on the indoor station" in guide
     assert "**Camera** on an outdoor unit" in guide
-    assert "With High enabled for rings" in guide
+    assert "With **Doorbell calls** on High" in guide
     assert "same feed as its live view" in guide
 
 
@@ -1082,3 +1088,164 @@ def test_the_address_issue_says_when_it_disappears():
             "Once a usable address exists, the message disappears at the next check, "
             "within about five minutes, or at once after reloading the integration."
         ) in text, model
+
+
+def test_video_resolution_notes_say_which_old_values_remain():
+    """Live view reads the key the Camera resolution select wrote; the SIP switches are gone."""
+
+    text = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    config = (ROOT / "native_agent/src/config.c").read_text(encoding="utf-8")
+    assert '"video", "av", "highResolution"' in config
+    assert "sipHighModes" not in config
+    assert "**Live view** (`video.av.highResolution`)" in text
+    assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text
+    assert "(`video.av.sipHighModes`) are gone and their values are dropped." in text
+    assert "not carried over" not in text
+
+
+# The names a text gives a setting or capability, bold or as code.
+FIELDS = (
+    "**Live view**", "**Doorbell calls**", "**Video resolution**", "**Camera quality (High)**",
+    "**Camera quality (Low)**", "`maintenance.video_resolution_live`", "`maintenance.video_resolution_ring`",
+)
+
+
+def _firmwares(listed: str) -> set[str]:
+    """The identities of OFFERS that the firmware list in ``listed`` covers.
+
+    A clarifier such as "(not 1.7.17)", "not on 1.7.17 or 2.0.1" or "except
+    `1.7.17` and `2.0.1`" is read as a list of its own and taken away.
+    """
+
+    version = r"`?\d+\.\d+\.(?:x|\d+)`?"
+    clarifier = rf"\b(?:not|except|but not)\s+(?:on\s+)?{version}(?:\s*(?:,|and|or)\s*{version})*"
+    excluded = " ".join(re.findall(clarifier, listed))
+    return _covered(re.sub(clarifier, "", listed)) - _covered(excluded)
+
+
+def _covered(listed: str) -> set[str]:
+    patterns = re.findall(r"\d+\.\d+\.(?:x|\d+)", listed)
+    return {
+        name for name, offer in OFFERS.items() if any(
+            offer.firmware.startswith(pattern[:-1]) if pattern.endswith("x") else offer.firmware == pattern
+            for pattern in patterns
+        )
+    }
+
+
+def _scope(text: str, field: str) -> set[str]:
+    """Where ``text`` says ``field`` is offered: the firmware lists next to its name.
+
+    Per sentence or clause that names the field: the list after the name up to
+    the next field name, else the one before it, else the clause's own. The
+    wording around the list does not matter.
+    """
+
+    scope: set[str] = set()
+    names = "(" + "|".join(map(re.escape, FIELDS)) + ")"
+    for clause in re.split(r"(?<=[.;])\s", text):
+        parts = re.split(names, clause)
+        for index in range(1, len(parts), 2):
+            if parts[index] == field:
+                scope |= _firmwares(parts[index + 1]) or _firmwares(parts[index - 1]) or _firmwares(clause)
+    return scope
+
+
+def _offered(field: str) -> set[str]:
+    return {name for name, offer in OFFERS.items() if getattr(offer, field)}
+
+
+def _row(text: str, start: str) -> str:
+    rows = [line for line in text.splitlines() if line.startswith(start)]
+    assert len(rows) == 1, start
+    return rows[0]
+
+
+def _camera_quality_section() -> str:
+    """The prose of the use page's Camera Quality section, up to its first table."""
+
+    use = (DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8")
+    return flat(use.split("### Camera Quality\n", 1)[1].split("\n|", 1)[0])
+
+
+def test_the_device_camera_field_says_what_the_agent_decides_it_from():
+    """``high_res`` exactly where the camera resolution can be switched (Live view)."""
+
+    assert _offered("camera_switchable") == _offered("live_view")
+    api = " ".join((ROOT / "native_agent/API.md").read_text(encoding="utf-8").split())
+    assert "- `device.camera`: `high_res` when the camera resolution can be switched, `fixed` otherwise" in api
+
+
+def test_the_video_resolution_firmware_scope_is_the_agents():
+    """The firmware lists of the texts are those the agent's dispatcher offers each field on."""
+
+    # Every field is C300X only: the texts name only C300X firmwares.
+    assert all(offer.model == "C300X" for offer in OFFERS.values() if offer.live_view or offer.doorbell_calls)
+    live, ring = _offered("live_view"), _offered("doorbell_calls")
+    use = _camera_quality_section()
+    assert (_scope(use, "**Video resolution**"), _scope(use, "**Live view**")) == (live, live)
+    assert _scope(use, "**Doorbell calls**") == ring
+    # Without Doorbell calls a ring call keeps the dialog's Low video.
+    guide = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
+    assert "| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |" in guide
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    feature = _row(reference, "| Video resolution, 960x576 |")
+    assert (_scope(feature, "**Live view**"), _scope(feature, "**Doorbell calls**")) == (live, ring)
+    options = _row(reference, "| Video and audio > Video resolution ")
+    assert _firmwares(_match(r"^\| Video and audio > Video resolution \(([^)]*)\) \|", options)[1]) == live
+    assert _scope(options, "**Doorbell calls**") == ring
+    api = flat((ROOT / "native_agent/API.md").read_text(encoding="utf-8"))
+    assert _scope(api, "`maintenance.video_resolution_ring`") == ring
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Doorbell calls**") == ring
+
+
+def _match(pattern: str, text: str) -> re.Match[str]:
+    match = re.search(pattern, text)
+    assert match, pattern
+    return match
+
+
+def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
+    """The rows name the firmwares whose options menu shows each form."""
+
+    def menu(offer: Offer) -> list[str]:
+        entry = _entry()
+        entry.data[CONF_VIDEO_ENABLED] = True
+        maintenance = {
+            "supported": True, "camera_quality": True, "camera_quality_low": offer.camera_quality_low,
+            "video_resolution_live": offer.live_view, "video_resolution_ring": offer.doorbell_calls,
+        }
+        entry.runtime_data = SimpleNamespace(api=None, capabilities={"maintenance": maintenance})
+        return asyncio.run(_options_flow(entry).async_step_video_audio())["menu_options"]
+
+    menus = {name: menu(offer) for name, offer in OFFERS.items()}
+    high = {name for name, options in menus.items() if "camera_quality_high" in options}
+    low = {name for name, options in menus.items() if "camera_quality_low" in options}
+    assert low == _offered("camera_quality_low")
+    assert all(OFFERS[name].model == "C300X" for name in high | low)
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    for form, offered in (("High", high), ("Low", low)):
+        row = _row(reference, f"| Video and audio > Camera quality ({form}) ")
+        assert _firmwares(_match(r"^\| [^|]*?\(C300X ([^)]*)\) \|", row)[1]) == offered, form
+    use = _camera_quality_section()
+    assert _scope(use, "**Camera quality (High)**") == high
+    assert _scope(use, "**Camera quality (Low)**") == low
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Camera quality (High)**") == high
+    assert _scope(notes, "**Camera quality (Low)**") == low
+    assert "dual-stream C300X" not in reference
+
+
+def test_the_texts_give_no_stream_count_as_the_reason_for_doorbell_calls():
+    """The agent offers Doorbell calls by firmware version and joins the one High stream during a ring."""
+
+    texts = {
+        name: " ".join((ROOT / name).read_text(encoding="utf-8").split())
+        for name in ("docs/classe-300x/2-use.md", "docs/reference.md", "docs/dev/behaviour-details.md",
+                     "native_agent/API.md", "native_agent/src/c300x_agent.h",
+                     "custom_components/bticino_c300x/config_flow_video_resolution.py")
+    }
+    for name, text in texts.items():
+        for claim in ("second High stream", "sends both streams on", "dual-stream"):
+            assert claim not in text, (name, claim)

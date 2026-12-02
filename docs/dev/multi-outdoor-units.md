@@ -526,7 +526,7 @@ with an outdated agent the agent update Repair is open and reloads it.
 | `<entry_id>_doorbell_camera` | `<station_id>_doorbell_camera`, on the indoor station's device (including when updating from the default unit placement in 3.1.0b1) |
 | `<entry_id>_doorbell_event` | `<station_id>_unit_<default>_doorbell`, on the default unit's device |
 | `<entry_id>_door_unlock` | `<station_id>_unit_<default>_door`, on the default unit's device |
-| `<entry_id>_doorbell_state`, `<entry_id>_agent_event`, `<entry_id>_audio_codec` | removed from the registry |
+| `<entry_id>_doorbell_state`, `<entry_id>_agent_event`, `<entry_id>_audio_codec`, `<entry_id>_camera_resolution` | removed from the registry |
 
 At every setup with the station's units, before the platforms load, a unit
 device whose id is a reported unit's full `where` (with `_` for `#`) but no

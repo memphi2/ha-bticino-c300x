@@ -884,19 +884,19 @@
         "menu_options": {
           "features": "Vidéo et son en direct",
           "audio_codec": "Codec audio",
+          "video_resolution": "Résolution vidéo",
           "camera_quality_high": "Qualité de la caméra (High)",
           "camera_quality_low": "Qualité de la caméra (Low)",
           "camera_quality": "Qualité de la caméra",
-          "sip_video_high": "Avancé : vidéo High via SIP",
           "visitor_snapshot": "Instantané visiteur",
           "init": "Retour"
         },
         "menu_option_descriptions": {
           "features": "Image en direct, parole, volumes et accès vidéo et audio sur le C300X.",
           "audio_codec": "Speex ou PCMU pour le son de la station. Un changement redémarre la station.",
-          "camera_quality_high": "Pour la caméra de la station ouverte manuellement avec High sélectionné.",
-          "camera_quality_low": "Pour les vues SIP de HA sans vidéo High.",
-          "sip_video_high": "Choisissez où Home Assistant utilise le flux High.",
+          "video_resolution": "High ou Low pour la caméra de la station et, si la station le permet, les appels de sonnette.",
+          "camera_quality_high": "Pour les vues réglées sur High dans Résolution vidéo : la caméra de la station (Vue en direct) et, si la station le permet, les appels de sonnette.",
+          "camera_quality_low": "Pour toutes les autres vues, y compris les caméras des unités extérieures.",
           "camera_quality": "Règle le flux principal de cet appareil.",
           "visitor_snapshot": "Taille de l'image du visiteur enregistrée, délai de capture, conservation et date inscrite dans l'image.",
           "init": "Retour aux réglages."
@@ -913,21 +913,21 @@
           "audio_codec": "Les appels et les flux s'arrêtent pendant le redémarrage de la station."
         }
       },
-      "sip_video_high": {
-        "title": "Avancé : vidéo High via SIP",
-        "description": "Utilise le flux High pour la vidéo en direct. Le son SIP ne change pas. Le réglage s’applique au prochain flux. Le flux High suit la caméra active de la station.",
+      "video_resolution": {
+        "title": "Résolution vidéo",
+        "description": "High est la grande image de la caméra, Low la petite. Un changement s’applique au prochain flux, sans redémarrage. Les caméras des unités extérieures ouvertes dans Home Assistant utilisent toujours Low.",
         "data": {
-          "ring_high": "Vidéo High pour les appels de sonnette",
-          "outdoor_high": "Vidéo High pour les caméras des unités extérieures"
+          "live_view": "Vue en direct",
+          "doorbell_calls": "Appels de sonnette"
         },
         "data_description": {
-          "ring_high": "Utilise le flux High pour le direct pendant un appel de sonnette.",
-          "outdoor_high": "Utilise le flux High à l’ouverture d’une caméra extérieure fixe."
+          "live_view": "La caméra de la station.",
+          "doorbell_calls": "L’image en direct pendant qu’un visiteur sonne."
         }
       },
       "camera_quality_high": {
         "title": "Qualité de la caméra (High)",
-        "description": "Pour la caméra de la station ouverte manuellement avec High sélectionné.\n\n**Recommandé :** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
+        "description": "Pour les vues réglées sur High dans Résolution vidéo : la caméra de la station (Vue en direct) et, si la station le permet, les appels de sonnette.\n\n**Recommandé :** {recommended}\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -943,7 +943,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour les vues SIP de HA sans vidéo High. L’application du fabricant utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
+        "description": "Pour toutes les autres vues, y compris les caméras des unités extérieures. L’application du fabricant utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -1584,13 +1584,6 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Bloqué"
-        }
-      },
-      "camera_resolution": {
-        "name": "Résolution de la caméra",
-        "state": {
-          "high": "Haute",
-          "low": "Basse"
         }
       }
     },
@@ -2332,6 +2325,12 @@
         "custom_meter": "Compteur personnalisé",
         "firmware_class": "Type",
         "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
       }
     },
     "audio_codec": {

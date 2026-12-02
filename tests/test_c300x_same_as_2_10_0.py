@@ -556,8 +556,6 @@ ADDED_IN_3_1_0 = {"event": [
 WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
 WIFI_SENSORS = [
     ["C300XWifiLinkRateSensor", "entry_wifi_link_rate", "wifi_link_rate", "diagnostic", "False", "data_rate"],
-    ["C300XWifiPowerSaveStateSensor", "entry_wifi_power_save_state", "wifi_power_save_state", "diagnostic", "True",
-     "enum"],
     ["C300XWifiSignalSensor", "entry_wifi_signal", "wifi_signal", "diagnostic", "True", "signal_strength"],
 ]
 REMOVED_IN_3_1_0 = {

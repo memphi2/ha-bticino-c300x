@@ -83,12 +83,6 @@
       "wifi_link_rate": {
         "default": "mdi:speedometer"
       },
-      "wifi_power_save_state": {
-        "default": "mdi:leaf",
-        "state": {
-          "off": "mdi:leaf-off"
-        }
-      },
       "voicemail_messages": {
         "default": "mdi:video-box"
       },

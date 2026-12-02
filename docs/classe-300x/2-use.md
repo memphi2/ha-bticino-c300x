@@ -352,10 +352,10 @@ use a negative fine adjustment.
 ## Wi-Fi
 
 The indoor station's device shows **Wi-Fi signal** (in dBm, with the frequency
-and band as attributes) and **Wi-Fi power save state** under Diagnostic, and
-**Wi-Fi link rate** (disabled by default). The agent reads these values with the
-system metrics, at their sample interval (30 seconds by default), without
-starting a program. With system metrics turned off in the agent config these
+and band as attributes) and **Wi-Fi link rate** (disabled by default) under
+Diagnostic. The agent reads these values with the system metrics, at their
+sample interval (30 seconds by default), without starting a program.
+With system metrics turned off in the agent config these
 sensors are not updated.
 
 **Wi-Fi power save** under Configuration is on by default: the station behaves

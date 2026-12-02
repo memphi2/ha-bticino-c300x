@@ -195,7 +195,7 @@ Station entities:
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
-| Wi-Fi signal, Wi-Fi link rate, Wi-Fi power save state | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
+| Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |

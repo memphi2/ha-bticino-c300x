@@ -37,6 +37,7 @@ from ._api_mic import (
     MicStatus,
 )
 from .api import C300XAgentApiConnectionError, C300XAgentApiError
+from .assist_display import async_show_assist_state_on_display
 from .assist_support import (
     ASSIST_KEY,
     assist_unique_id,
@@ -167,6 +168,9 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self._entry.runtime_data.assist_satellite = self
+        self.async_on_remove(
+            async_show_assist_state_on_display(self.hass, self._entry, self.entity_id),
+        )
 
     async def async_will_remove_from_hass(self) -> None:
         if self._entry.runtime_data.assist_satellite is self:
@@ -194,6 +198,13 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         if self._busy() or self.state != AssistSatelliteState.IDLE:
             raise home_assistant_error("assist_busy", entry=self._entry)
         await self._async_start_listening(local=True)
+
+    @callback
+    def async_stop_listening(self) -> None:
+        """Close the microphone after a second press: the assistant takes what was said."""
+
+        if self._capture is not None:
+            self._release_mic()
 
     async def async_announce(self, announcement: AssistSatelliteAnnouncement) -> None:
         """Play an announcement; returns once it is over."""

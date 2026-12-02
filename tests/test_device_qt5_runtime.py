@@ -365,19 +365,27 @@ def test_the_home_page_adds_both_buttons_and_the_agents_message_counts(
         if (n === 3) {{
             harness.find(page, "alarmButton").touched()
             harness.find(page, "haButton").touched()
-            c300xDisplayPreferences.bridgeProblem = "bridge_unreachable"
+            console.log("CHECK assist " + page.assistState + " " + harness.find(page, "assistMark").visible)
+            page.assistState = "listening"
         }}
         if (n === 4) {{
-            console.log("CHECK problem " + harness.find(page, "bridgeHint").children[0].visible)
+            console.log("CHECK listening " + harness.onScreen(harness.find(page, "assistMark")))
+            shot("{name}-listening")
+            c300xDisplayPreferences.bridgeProblem = "bridge_unreachable"
+        }}
+        if (n === 5) {{
+            console.log("CHECK problem " + harness.find(page, "bridgeHint").children[0].visible + " " + harness.find(page, "assistMark").visible)
             c300xDisplayPreferences.bridgeShown = false
         }}
-        if (n === 5) {{ console.log("CHECK pages off " + harness.find(page, "bridgeHint").visible) }}
-        return n < 6
+        if (n === 6) {{ console.log("CHECK pages off " + harness.find(page, "bridgeHint").visible) }}
+        return n < 7
 """
     checks, patched = _split(_page(skin, "HomePage.qml", f"run-{name}", steps))
     assert checks[:4] == ["loaded true", "buttons true true", "hint true false", "unread 1 2"]
     assert checks[4] == f"layout shown {','.join(expected)} off [] overlaps []"
-    assert checks[5:] == ["activated alarmPage", "activated haPage", "problem true", "pages off false"]
+    # A station on this firmware is no Assist satellite: no key, no mark. The mark itself is the shared page code.
+    assert checks[5:] == ["activated alarmPage", "activated haPage", "assist  false", "listening true",
+                          "problem true false", "pages off false"]
     _, vendor = _split(_page(skin, "HomePageVendor.qml", f"run-{name}-vendor", quick + "        return n < 6"))
     assert _new_warnings(patched, vendor, "HomePageVendor.qml", "HomePage.qml") == []
 

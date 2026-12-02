@@ -370,6 +370,16 @@ and the **Speaker** exists. It has no wake word: it listens after a press.
   microphone closes, at the latest after 20 seconds. The answer comes over
   the station's speaker, in turn with other sounds. The first 0.2 seconds
   are not heard: the microphone clicks when the station switches it on.
+- **Talk key on the display:** with the display pages on, a tap on the
+  house symbol next to the power button of the station's home page does
+  the same as **Talk to Assist**. A green dot at the symbol means the
+  station listens, a grey dot that the assistant is thinking or answering;
+  without a dot the station is ready. A tap while it listens closes the
+  microphone and the assistant takes what was said until then; a tap while
+  it thinks or answers does nothing, and so does a tap the station cannot
+  follow (the reasons of a refused press below). While the symbol has its
+  yellow mark, the tap opens the **Integration** tab instead, as on a
+  station without Assist.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**
   how long a pause ends what was said. Without the selects the preferred
   pipeline and the default are used.

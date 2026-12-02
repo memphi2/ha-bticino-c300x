@@ -18,6 +18,7 @@ from .alarm_state import (
     _current_alarm_state,
     _target_alarm_states,
 )
+from .assist_display import ASSIST_KEY_ACTION, assist_display_state, async_assist_key
 from .const import (
     ALARM_DOMAIN,
     CONF_DEVICE_ACTIVATION_MODE,
@@ -303,6 +304,8 @@ async def async_execute_dashboard_action(
     if entity_id.startswith(NOTIFICATION_PREFIX):
         return await async_notification_action(hass, entry, entity_id[len(NOTIFICATION_PREFIX):], option)
 
+    if entity_id == ASSIST_KEY_ACTION and assist_display_state(entry) is not None:
+        return await async_assist_key(entry)
     if entity_id == DASHBOARD_ENTITY_STAIR_LIGHT:
         return await async_trigger_stair_light(hass, entry)
     if entity_id == DASHBOARD_ENTITY_DOOR_UNLOCK:

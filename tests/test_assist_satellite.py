@@ -36,6 +36,7 @@ from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 
 from custom_components.bticino_c300x import (  # noqa: E402
     assist_audio,
+    assist_display,
     assist_satellite,
     assist_selects,
     button,
@@ -53,6 +54,11 @@ from custom_components.bticino_c300x.api import (  # noqa: E402
     C300XAgentApiResponseError,
 )
 from custom_components.bticino_c300x.assist_audio import MicFormat  # noqa: E402
+from custom_components.bticino_c300x.assist_display import (  # noqa: E402
+    assist_display_state,
+    assist_display_status,
+    async_assist_key,
+)
 from custom_components.bticino_c300x.assist_satellite import (  # noqa: E402
     C300XAssistSatellite,
     async_setup_entry,
@@ -60,6 +66,9 @@ from custom_components.bticino_c300x.assist_satellite import (  # noqa: E402
 from custom_components.bticino_c300x.assist_support import (  # noqa: E402
     assist_diagnostics,
     assist_satellite_supported,
+)
+from custom_components.bticino_c300x.executor import (  # noqa: E402
+    async_execute_dashboard_action,
 )
 from custom_components.bticino_c300x.runtime_manager import (  # noqa: E402
     _entry_platforms,
@@ -125,6 +134,9 @@ class _FakeApi:
         self.stops: list[MicStatus | Exception] = []
         # Whether each start asked for the listening tone.
         self.cues: list[bool] = []
+        # The topics the display was woken with.
+        self.woken: list[str] = []
+        self.wake_error: Exception | None = None
 
     async def async_open_mic(self, *, cue: bool = False) -> MicCapture:
         self.events.append("open")
@@ -149,6 +161,12 @@ class _FakeApi:
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    async def async_notify_display_bridge_event(self, topic: str) -> dict[str, Any]:
+        self.woken.append(topic)
+        if self.wake_error is not None:
+            raise self.wake_error
+        return {"ok": True}
 
 
 class _FakeQueue:
@@ -245,6 +263,9 @@ class _Lab:
     runs: list[dict[str, Any]] = field(default_factory=list)
     script: Script = _whole_run
     heard: list[bytes] = field(default_factory=list)
+    # What follows the satellite's state for the display: (entity id, callback).
+    watches: list[tuple[str, Callable[[Any], None]]] = field(default_factory=list)
+    unwatched: list[str] = field(default_factory=list)
 
     @property
     def api(self) -> _FakeApi:
@@ -294,6 +315,13 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
             made.states.append(str(entity.state))
 
     entity.async_write_ha_state = wrote  # type: ignore[method-assign]
+
+    def watch(_hass: Any, entity_id: str, action: Callable[[Any], None]) -> Callable[[], None]:
+        made.watches.append((entity_id, action))
+        return lambda: made.unwatched.append(entity_id)
+
+    monkeypatch.setattr(assist_display, "async_track_state_change_event", watch)
+    monkeypatch.setattr(assist_display, "entry_device_ui_enabled_or_patch_active", lambda _entry: True)
     monkeypatch.setattr(
         assist_satellite.er, "async_get",
         lambda _hass: SimpleNamespace(
@@ -1580,3 +1608,160 @@ def test_the_satellites_entities_have_icons_and_the_pipeline_is_a_dependency() -
     # The selects and the pipeline events come from this component.
     assert "assist_pipeline" in manifest["dependencies"]
     assert manifest["requirements"] == []
+
+
+# --- The talk key on the station's display -----------------------------------
+
+
+async def _listens_until_the_microphone_closes(emit: Callable[[PipelineEvent], None], audio: Any) -> None:
+    emit(_event(PipelineEventType.RUN_START))
+    emit(_event(PipelineEventType.STT_START))
+    async for _sound_piece in audio:
+        pass
+    emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "open the gate"}}))
+    emit(_event(PipelineEventType.RUN_END))
+
+
+def test_the_display_has_no_talk_key_without_a_usable_satellite(lab: _Lab) -> None:
+    assert assist_display_state(lab.entry) is None and assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+
+    async def run() -> None:
+        with pytest.raises(KeyError):
+            await async_assist_key(lab.entry)  # type: ignore[arg-type]
+        await lab.entity.async_added_to_hass()
+        assert assist_display_status(lab.entry) == {"assist": "idle"}  # type: ignore[arg-type]
+        lab.entry.runtime_data.connection_state.available = False
+        assert assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+        lab.entry.runtime_data.connection_state.available = True
+        lab.entry.capabilities.pop("mic_capture")
+        assert assist_display_status(lab.entry) == {}  # type: ignore[arg-type]
+
+    asyncio.run(run())
+
+    assert lab.events == []
+
+
+def test_a_tap_on_the_display_listens_and_a_second_tap_ends_the_listening(lab: _Lab) -> None:
+    answers: list[dict[str, Any]] = []
+    shown: list[str | None] = []
+
+    async def run() -> None:
+        lab.script = _listens_until_the_microphone_closes
+        await lab.entity.async_added_to_hass()
+        answers.append(await async_execute_dashboard_action(lab.hass, lab.entry, "assist_key"))  # type: ignore[arg-type]
+        # Before the pipeline has said that it listens: the microphone is open.
+        shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+        lab.api.mics[0].send(_sound(1))
+        await lab.listening()
+        assert not lab.api.mics[0].closed
+        answers.append(await async_execute_dashboard_action(lab.hass, lab.entry, "assist_key"))  # type: ignore[arg-type]
+        assert lab.api.mics[0].closed
+        await lab.quiet()
+        shown.append(assist_display_state(lab.entry))  # type: ignore[arg-type]
+
+    asyncio.run(run())
+
+    assert answers == [
+        {"ok": True, "action_id": "assist_key", "assist": "listening"},
+        {"ok": True, "action_id": "assist_key", "assist": "listening"},
+    ]
+    assert shown == ["listening", "idle"]
+    # One capture, ended by the second tap; the pipeline got what was said until then.
+    assert lab.events == ["open", "stop"] and len(lab.heard) == 1
+    assert lab.states == ["listening", "idle"]
+
+
+@pytest.mark.parametrize(("stage", "state"), [
+    (PipelineEventType.INTENT_START, "processing"),
+    (PipelineEventType.TTS_START, "responding"),
+])
+def test_a_tap_while_the_assistant_thinks_or_answers_does_nothing(
+    lab: _Lab, stage: PipelineEventType, state: str,
+) -> None:
+    answers: list[dict[str, Any]] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+        emit(_event(PipelineEventType.INTENT_START))
+        if stage is PipelineEventType.TTS_START:
+            emit(_event(PipelineEventType.INTENT_END))
+            emit(_event(PipelineEventType.TTS_START))
+        answers.append(await async_assist_key(lab.entry))  # type: ignore[arg-type]
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_added_to_hass()
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert answers == [{"ok": True, "action_id": "assist_key", "assist": state}]
+    assert lab.events.count("open") == 1
+
+
+def test_a_tap_the_microphone_refuses_leaves_the_display_idle(lab: _Lab) -> None:
+    async def run() -> dict[str, Any]:
+        await lab.entity.async_added_to_hass()
+        lab.api.starts.append(_refusal(409, "mic_ring_busy"))
+        return await async_assist_key(lab.entry)  # type: ignore[arg-type]
+
+    assert asyncio.run(run()) == {"ok": False, "action_id": "assist_key", "assist": "idle"}
+
+
+def test_without_a_satellite_the_key_is_no_display_action(lab: _Lab) -> None:
+    """A station without Assist answers as before: the name is looked up among its own actions."""
+
+    lab.entry.capabilities.pop("mic_capture")
+
+    async def run() -> None:
+        with pytest.raises(KeyError):
+            await async_execute_dashboard_action(lab.hass, lab.entry, "assist_key")  # type: ignore[arg-type]
+
+    asyncio.run(run())
+
+    assert lab.events == []
+
+
+def _state_change(old: str | None, new: str | None) -> SimpleNamespace:
+    def state(value: str | None) -> SimpleNamespace | None:
+        return None if value is None else SimpleNamespace(state=value)
+
+    return SimpleNamespace(data={"old_state": state(old), "new_state": state(new)})
+
+
+def test_each_change_of_the_satellites_state_wakes_the_display(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def run() -> None:
+        await lab.entity.async_added_to_hass()
+        (entity_id, changed), = lab.watches
+        assert entity_id == lab.entity.entity_id
+        for old, new in (("idle", "listening"), ("listening", "processing"), ("processing", "responding"),
+                         ("responding", "idle")):
+            changed(_state_change(old, new))
+        # An attribute alone, and the removal of the entity, change nothing on the display.
+        changed(_state_change("idle", "idle"))
+        changed(_state_change("idle", None))
+        await lab.quiet()
+        assert lab.api.woken == ["assist"] * 4
+        # A station that does not take the event is not asked again: the home page reads when it is shown.
+        lab.api.wake_error = C300XAgentApiConnectionError("no route")
+        changed(_state_change("idle", "listening"))
+        await lab.quiet()
+        assert lab.api.woken == ["assist"] * 5
+        # Without the display pages nobody listens.
+        monkeypatch.setattr(assist_display, "entry_device_ui_enabled_or_patch_active", lambda _entry: False)
+        changed(_state_change("listening", "idle"))
+        await lab.quiet()
+        assert lab.api.woken == ["assist"] * 5
+        lab.entity._remove_callback()  # type: ignore[attr-defined]
+
+    asyncio.run(run())
+
+    assert lab.unwatched == [lab.entity.entity_id]

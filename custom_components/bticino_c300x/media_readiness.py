@@ -31,6 +31,8 @@ MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS = (
     "device_routing",
     "startup",
 )
+# Checks whose "ok": null (the state could not be read) the user should see.
+MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS = ("firewall", "talkback_rtp")
 
 
 def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
@@ -71,6 +73,12 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
                 warnings.append(f"{name}:optional_ipv6")
             else:
                 failed.append(name)
+        elif (
+            ok is None
+            and name in MEDIA_READINESS_UNKNOWN_SELF_TEST_CHECKS
+            and isinstance(checks.get(name), Mapping)
+        ):
+            warnings.append(f"{name}_unknown")
     if isinstance(self_test, Mapping) and not self_test:
         warnings.append("self_test_not_loaded")
 

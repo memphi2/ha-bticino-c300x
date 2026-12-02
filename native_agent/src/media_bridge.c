@@ -2705,7 +2705,9 @@ static void *ondemand_media_thread(void *arg) {
     return NULL;
 }
 
-static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
+static bool send_sip_setup(
+    media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc, char *response
+) {
     const bool scoped = bridge->scoped_owner != 0; /* Session lifecycle is held by caller. */
     int video_port = MEDIA_VIDEO_RTP_PORT;
     char domain[128];
@@ -2829,7 +2831,6 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
     }
 
     char request[8192];
-    char response[SIP_BUFFER_SIZE];
     snprintf(
         request,
         sizeof(request),
@@ -2859,8 +2860,8 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         transport,
         instance_uuid
     );
-    if (scoped ? !scoped_register(bridge, generation, fd, request, response, sizeof(response))
-               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0)) {
+    if (scoped ? !scoped_register(bridge, generation, fd, request, response, SIP_BUFFER_SIZE)
+               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, SIP_BUFFER_SIZE, 3) <= 0)) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "register_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3017,7 +3018,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
 
     int status = 0;
     for (int i = 0; i < 8; i++) {
-        if (read_message(fd, response, sizeof(response), 5) <= 0) {
+        if (read_message(fd, response, SIP_BUFFER_SIZE, 5) <= 0) {
             break;
         }
         status = c300x_media_sip_status_code(response);
@@ -3119,6 +3120,24 @@ discard_setup:
     close(ondemand_video_rtp_fd);
     close(ondemand_video_rtcp_fd);
     return false;
+}
+
+/* The replies carry the station's SDES keys and, at SIP_BUFFER_SIZE, are too
+ * large for this thread's stack next to the request: they live on the heap
+ * for the set-up and are wiped before the memory goes back. */
+static bool ondemand_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
+    char *response = malloc(SIP_BUFFER_SIZE);
+    bool started;
+
+    if (response == NULL) {
+        snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "setup");
+        return false;
+    }
+    response[0] = '\0';
+    started = send_sip_setup(bridge, generation, devaddr, tvcc, response);
+    secure_zero(response, SIP_BUFFER_SIZE);
+    free(response);
+    return started;
 }
 
 static void close_home_call_fds_locked(media_bridge_t *bridge) {
@@ -4190,7 +4209,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 
-    if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
+    if (tvcc < 0 || !ondemand_sip_setup(bridge, generation, devaddr, tvcc)) {
         c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);
         goto failed;
     }

@@ -7,6 +7,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.const import EntityCategory
+from homeassistant.helpers.device_registry import DeviceInfo
 from multidict import MultiDict
 from test_media_history_scoped import scoped
 from test_stream_snapshot_store import jpeg
@@ -141,7 +142,7 @@ def test_every_device_with_a_camera_gets_a_config_switch(monkeypatch):
     assert unit_switch.unique_id == "c300x-0123456789ab_unit_21_save_images"
     for switch in (station, accessory, unit_switch):
         assert switch.entity_category is EntityCategory.CONFIG
-    assert accessory.device_info["identifiers"] == {("bticino_c300x", "c300x-0123456789ab:accessory:tvcc:21#2")}
+    assert accessory.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:accessory:tvcc:21#2")})
 
 
 def test_a_unit_camera_shows_its_newest_image_and_a_source_never_a_display_image(tmp_path, monkeypatch):

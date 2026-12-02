@@ -215,13 +215,54 @@ static int media_ports_state(
     return live == C300X_INPUT_FILTER_OFF;
 }
 
+/* Whether the managed block's ACCEPT rules for the API port, and with
+ * video the RTSP and talkback ports, are reached when the script runs. */
+static int firewall_block_reached(
+    const struct c300x_config *config,
+    int ipv6,
+    const char *content,
+    size_t content_len,
+    const char *begin_marker,
+    const char *end_marker
+)
+{
+    const unsigned ports[] = {config->api_port, config->video_rtsp_port, C300X_TALKBACK_RTP_PORT};
+    static const char *const protocols[] = {"tcp", "tcp", "udp"};
+    char lines[3][64];
+    const char *rules[3];
+    size_t rule_count = config->video_enabled ? 3 : 1;
+
+    for (size_t i = 0; i < rule_count; i++) {
+        /* As the agent writes them in the block. */
+        snprintf(
+            lines[i],
+            sizeof(lines[i]),
+            "%s -p %s --dport %u -j ACCEPT",
+            ipv6 ? "ip6tables -I INPUT 1" : "iptables -A INPUT",
+            protocols[i],
+            ports[i]
+        );
+        rules[i] = lines[i];
+    }
+    return c300x_firewall_block_reached(
+        content,
+        content_len,
+        begin_marker,
+        end_marker,
+        ipv6 ? "ip6tables" : "iptables",
+        ports,
+        sizeof(ports) / sizeof(ports[0]),
+        rules,
+        rule_count
+    );
+}
+
 static const char *read_firewall_state(
+    const struct c300x_config *config,
+    int ipv6,
     const char *path,
     const char *begin_marker,
     const char *end_marker,
-    const char *tool,
-    const unsigned *ports,
-    size_t port_count,
     char *state,
     size_t state_len,
     int *exists,
@@ -246,16 +287,7 @@ static const char *read_firewall_state(
             ? c300x_firewall_script_input(content, content_len)
             : C300X_INPUT_FILTER_OFF;
         if (strcmp(result, "patched") == 0) {
-            *block_reached = c300x_firewall_block_reached(
-                content,
-                content_len,
-                begin_marker,
-                end_marker,
-                tool,
-                strcmp(tool, "ip6tables") == 0,
-                ports,
-                port_count
-            );
+            *block_reached = firewall_block_reached(config, ipv6, content, content_len, begin_marker, end_marker);
         }
     }
     c300x_copy_string(state, state_len, result);
@@ -293,7 +325,6 @@ int c300x_self_test_json(
     int ipv6_script_read = 0;
     int ipv4_block_reached = -1;
     int ipv6_block_reached = -1;
-    unsigned ports[3];
     int rtsp_ok = 1;
     int talkback_ok = 1;
     int user_ok = 1;
@@ -314,18 +345,13 @@ int c300x_self_test_json(
     if (config == NULL || out == NULL || out_len == 0) {
         return 0;
     }
-    /* Ports the block opens; a rule that could hit any of them counts. */
-    ports[0] = config->api_port;
-    ports[1] = config->video_rtsp_port;
-    ports[2] = C300X_TALKBACK_RTP_PORT;
 
     read_firewall_state(
+        config,
+        0,
         config->maintenance_firewall_path,
         C300X_SELF_TEST_FIREWALL_BEGIN,
         C300X_SELF_TEST_FIREWALL_END,
-        "iptables",
-        ports,
-        sizeof(ports) / sizeof(ports[0]),
         ipv4_state,
         sizeof(ipv4_state),
         &ipv4_exists,
@@ -334,12 +360,11 @@ int c300x_self_test_json(
     );
     if (config->maintenance_ipv6_firewall_enabled) {
         read_firewall_state(
+            config,
+            1,
             config->maintenance_ipv6_firewall_path,
             C300X_SELF_TEST_IPV6_FIREWALL_BEGIN,
             C300X_SELF_TEST_IPV6_FIREWALL_END,
-            "ip6tables",
-            ports,
-            sizeof(ports) / sizeof(ports[0]),
             ipv6_state,
             sizeof(ipv6_state),
             &ipv6_exists,

@@ -489,7 +489,7 @@ Check scope:
   | Boot script | Kernel filter table | Media ports |
   | --- | --- | --- |
   | carries the managed block, nothing ahead of its rules stops the ports | any | open |
-  | carries the managed block, a `DROP` or `REJECT` ahead of its rules may match the ports | any | missing |
+  | carries the managed block, a `DROP` or `REJECT` ahead of its rules may match the ports, or the block lacks a port's rule | any | missing |
   | carries the managed block, with a line the check cannot classify | any | unknown |
   | runs any command, without the block | any | missing |
   | none, or runs no command | `off` | open |
@@ -500,7 +500,8 @@ Check scope:
   A shell script cannot be judged reliably from its text (sourced files,
   variables, functions, quoting), so a script counts as filtering (`on`)
   unless it provably runs no command: no NUL byte, at most a `#!/bin/sh` or
-  `#!/bin/bash` first line, and otherwise only blank and comment lines. It
+  `#!/bin/bash` first line, and otherwise only blank and comment lines (a
+  `\r` is no blank: the shell reads it as part of a command). It
   runs again at the next boot, so the kernel's current table does not count
   then. A script that lets everything in still reads `missing`; applying the
   Firewall switch then only appends `ACCEPT` rules. Without a script, a kernel
@@ -508,20 +509,31 @@ Check scope:
   the next boot.
 
   The managed block appends its IPv4 rules to `INPUT` and inserts its IPv6
-  rules at the top, so for IPv4 a `DROP` or `REJECT` rule added before the
-  block, and for both an `INPUT` rule inserted after it, would come first.
-  This is no shell parser: every line outside the block must be blank, a
-  comment, a plain assignment, a `for`/`do`/`done` line or an
-  `iptables`/`ip6tables` command of plain words (no quotes, `;`, `#` after a
-  word, redirection or expansion other than a whole `$name`); any other line,
-  a flush of `INPUT` after the block, a jump to another chain or `RETURN`
-  makes the check `unknown`. A `DROP` or `REJECT` rule counts as harmless only
-  when a match provably leaves the API, RTSP and talkback ports out: an ICMP
-  or IGMP protocol, destination ports (also through a `for` loop variable)
-  that are all other ports, or a state without `NEW`, none of them negated
-  with `!`. Interface, address, source-port and TCP-flag matches do not
-  count. All four stock scripts (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read
-  `open` with the block appended.
+  rules at the top, each only when `iptables -C` finds no rule like it. So
+  every `INPUT` rule before the block counts, and after the block an inserted
+  rule. The block must hold the rule for the API port and, with video on, the
+  RTSP and talkback ports, and only the lines the agent writes; a block
+  written for other ports or without video reads `missing`.
+  This is no shell parser. Every line outside the block must be blank, a
+  comment, a top-level assignment to a lowercase name or to one the stock
+  3.0.6 script sets, a `for`/`do`/`done` line or an `iptables`/`ip6tables`
+  command of plain words with known options (no quotes, `;`, `#` after a
+  word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
+  `-t` other than `filter`); `$name` only for a variable the script sets and
+  only as an option value. Any other line, a loop variable used after or set
+  inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to
+  another chain or `RETURN`, an `OUTPUT` policy other than `ACCEPT` or an
+  `OUTPUT` rule with a target other than `ACCEPT` or `LOG` (the replies leave
+  through `OUTPUT`) makes the check `unknown`. A `DROP` or `REJECT` rule
+  counts as harmless only when a match provably leaves the API, RTSP and
+  talkback ports out: an ICMP or IGMP protocol, destination ports (also
+  through a `for` loop variable) that are all other ports, written without a
+  leading zero, or only the states `ESTABLISHED`, `RELATED` and `INVALID`
+  written in full, none of them negated with `!`. Interface, address,
+  source-port and TCP-flag matches do not count. All four stock scripts
+  (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read `open` with the block appended.
+  Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,
+  are outside this check.
 
   The kernel's table is `off` when it has no filter table, or an
   `INPUT` chain with policy `ACCEPT` and only `ACCEPT`, `RETURN` and target-less

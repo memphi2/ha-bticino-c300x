@@ -27,6 +27,30 @@ BASE_FLAGS = [
 ]
 BEGIN = "# c300x-native-agent firewall begin\n"
 END = "# c300x-native-agent firewall end\n"
+PORTS = (("tcp", 8091), ("tcp", 6554), ("udp", 40004))
+
+
+def _block(ipv6: bool = False, video: bool = True) -> str:
+    """The managed block as http.c and bootstrap_firewall.sh write it."""
+    tool, add = ("ip6tables", "-I INPUT 1") if ipv6 else ("iptables", "-A INPUT")
+    rules = [f"-p {proto} --dport {port}" for proto, port in PORTS[: 3 if video else 1]]
+    if ipv6:
+        rules[1:1] = ["-p tcp --sport 8091"]
+        rules.insert(0, "-p ipv6-icmp")
+    text = (
+        f"# c300x-native-agent {'ipv6 ' if ipv6 else ''}firewall begin\n"
+        "# Managed by c300x-native-agent. Opens the configured API and media ports.\n"
+        f"if command -v {tool} >/dev/null 2>&1; then\n"
+    )
+    for rule in rules:
+        text += (
+            f"    if ! {tool} -C INPUT {rule} -j ACCEPT 2>/dev/null; then\n"
+            f"        {tool} {add} {rule} -j ACCEPT\n    fi\n"
+        )
+    return text + f"fi\n# c300x-native-agent {'ipv6 ' if ipv6 else ''}firewall end\n"
+
+
+BLOCK = _block()
 # Shaped like the vendor scripts of 1.7.19, 2.0.2, 3.0.6 and C100X 1.5.8.
 VENDOR = (
     "#!/bin/bash\niptables -F INPUT\n"
@@ -39,7 +63,7 @@ VENDOR = (
 )
 COMMENTS_ONLY = "#!/bin/sh\n# stock firewall, switched off\n\n  # iptables -P INPUT DROP\n"
 SCRIPTS = {
-    "patched": VENDOR + BEGIN + END,
+    "patched": VENDOR + "<block>",
     "vendor": VENDOR,
     "partial": VENDOR + BEGIN,
     "reject-rule": "#!/bin/sh\niptables -A INPUT -p tcp --dport 21 -j REJECT\n",
@@ -58,9 +82,11 @@ SCRIPTS = {
     "sourced": "#!/bin/sh\n. /etc/firewall.d/rules\n",
     # The IPv4 block appends its rules: a catch-all DROP ahead of it wins.
     # The IPv6 block inserts its rules at the top of INPUT.
-    "patched-drop-before": VENDOR + "iptables -A INPUT -j DROP\n" + BEGIN + END,
-    "patched-insert-after": VENDOR + BEGIN + END + "iptables -I INPUT 1 -j REJECT\n",
-    "patched-unclassified": VENDOR + "echo starting\n" + BEGIN + END,
+    "patched-drop-before": VENDOR + "iptables -A INPUT -j DROP\n<block>",
+    "patched-insert-after": VENDOR + "<block>iptables -I INPUT 1 -j REJECT\n",
+    "patched-unclassified": VENDOR + "echo starting\n<block>",
+    # A block written while video was off opens only the API port.
+    "patched-without-video": VENDOR + "<block-without-video>",
 }
 # What the boot script decides; "live" hands the verdict to the kernel.
 SCRIPT_VERDICT = {
@@ -81,15 +107,15 @@ SCRIPT_VERDICT = {
     "patched-drop-before": "missing",
     "patched-insert-after": "missing",
     "patched-unclassified": "unknown",
+    "patched-without-video": "missing",
 }
-SCRIPT_VERDICT_IPV6 = {**SCRIPT_VERDICT, "patched-drop-before": "open"}
 SCRIPT_FILTER = {
     "patched": "on", "vendor": "on", "partial": "on", "reject-rule": "on",
     "accepting": "on", "exit-only": "on", "comments-only": "off",
     "partial-comments-only": "off", "no-script": "off", "unreadable": "unknown",
     "exec-only": "on" if os.geteuid() == 0 else "unknown", "over-cap": "unknown",
     "restore": "on", "sourced": "on", "patched-drop-before": "on",
-    "patched-insert-after": "on", "patched-unclassified": "on",
+    "patched-insert-after": "on", "patched-unclassified": "on", "patched-without-video": "on",
 }
 LIVE_VERDICT = {"off": "open", "on": "missing", "unknown": "unknown"}
 IPV4 = {
@@ -125,8 +151,12 @@ def self_test_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return binary
 
 
-def _script(tmp_path: Path, name: str, content: str | None) -> Path:
+def _script(tmp_path: Path, name: str, content: str | None, ipv6: bool = False) -> Path:
     path = tmp_path / name
+    if content is not None:
+        content = content.replace("<block>", _block(ipv6)).replace(
+            "<block-without-video>", _block(ipv6, video=False)
+        )
     if content == "<directory>":
         path.mkdir()
     elif content == "<exec-only>":
@@ -180,7 +210,7 @@ def test_self_test_optional_ipv6_holds_after_the_next_boot(
         content = content.replace("iptables", "ip6tables").replace(
             "c300x-native-agent firewall", "c300x-native-agent ipv6 firewall"
         )
-    ipv6 = _script(tmp_path, "iptables6", content)
+    ipv6 = _script(tmp_path, "iptables6", content, ipv6=True)
 
     result = subprocess.run(
         [str(self_test_binary), str(ipv4), str(ipv6), "1"],
@@ -190,7 +220,7 @@ def test_self_test_optional_ipv6_holds_after_the_next_boot(
 
     payload = json.loads(result.stdout)
     firewall = payload["self_test"]["checks"]["firewall"]
-    assert (firewall["ok"], firewall["reason"]) == (True, IPV6[_expected(script, live, SCRIPT_VERDICT_IPV6)])
+    assert (firewall["ok"], firewall["reason"]) == (True, IPV6[_expected(script, live)])
     assert firewall["ipv6_filter"] == live
     assert firewall["ipv6_script_filter"] == SCRIPT_FILTER[script]
     assert payload["live_reads"] == 2
@@ -224,7 +254,11 @@ def test_self_test_reads_the_boot_scripts_with_video_off(
 SCRIPT_TEXT = {
     b"": "off",
     b"#!/bin/sh\n# stock firewall\n": "off",
-    b"#!/bin/bash \r\n\n   # indented\n\t# tab\r\n# no final newline": "off",
+    b"#!/bin/bash \n\n   # indented\n\t# tab\r\n# no final newline": "off",
+    # The shell reads a \r as part of a word: "\r#x" is a command.
+    b"#!/bin/bash\r\n# comment\n": "on",
+    b"#!/bin/sh\n\r#x;iptables -P INPUT DROP\n": "on",
+    b"\r\n": "on",
     b"# iptables -P INPUT DROP\n# -j REJECT\n": "off",
     b"#!/bin/sh -e\n": "on",
     b"#!/usr/sbin/iptables-restore\n# *filter\n": "on",
@@ -297,59 +331,87 @@ VENDOR_C100X = (
     "\tiptables -A INPUT -i wlan0 -p tcp -m tcp --dport 21 -j DROP\n"
     "iptables -P INPUT DROP\n"
 )
-BLOCK = (
-    BEGIN + "# Managed by c300x-native-agent. Opens the configured API and media ports.\n"
-    "if command -v iptables >/dev/null 2>&1; then\n"
-    "    if ! iptables -C INPUT -p udp --dport 40004 -j ACCEPT 2>/dev/null; then\n"
-    "        iptables -A INPUT -p udp --dport 40004 -j ACCEPT\n    fi\nfi\n" + END
-)
 # 1: the block's ACCEPT rules are reached, 0: an INPUT DROP or REJECT that
-# could match 8091, 6554 or 40004 sits ahead of them, -1: a line the check
-# cannot classify. Only an ICMP protocol, other destination ports or a state
-# without NEW keep a rule off the ports.
+# could match 8091, 6554 or 40004 sits ahead of them, or the block lacks a
+# rule, -1: a line the check cannot classify.
 BLOCK_TEXT = {
     (VENDOR + BLOCK).encode(): 1,
     (VENDOR_306 + "\n" + BLOCK).encode(): 1,
     (VENDOR_C100X + BLOCK).encode(): 1,
     (VENDOR + BLOCK + "iptables -A INPUT -j DROP\n").encode(): 1,
-    (VENDOR + BLOCK + "iptables -F FORWARD\niptables -P INPUT DROP\n").encode(): 1,
-    b"iptables -A INPUT ! -i usb0 -p tcp --dport 21 -j REJECT\n" + BLOCK.encode(): 1,
+    (VENDOR + BLOCK + "iptables -F FORWARD\niptables -P INPUT DROP\niptables -P OUTPUT ACCEPT\n").encode(): 1,
+    b"iptables -A INPUT -i usb0 -p tcp --dport 21 -j REJECT\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -m state --state INVALID -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j DROP\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -p icmp -j DROP\n" + BLOCK.encode(): 1,
     b"iptables -A INPUT -m multiport --dports 20,21,1000:2000 -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables -t filter -A INPUT -p tcp --dport 21 -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -t filter -p tcp --dport 21 -j DROP\n" + BLOCK.encode(): 1,
     b"for i in 20 21; do\n\tfor p in 40000 40005; do\n"
     b"\t\tiptables -A INPUT -p tcp --dport $p -j DROP\n\tdone\n"
     b"\tiptables -A INPUT -p tcp --dport $i -j DROP\ndone\n" + BLOCK.encode(): 1,
-    b"iptables -A INPUT -s 198.51.100.1 -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p udp --dport 40004 -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p tcp --dport 6000:7000 -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -m multiport --dports 20,8091 -j DROP\n" + BLOCK.encode(): 0,
-    b"for i in 21 6554; do\n\tiptables -A INPUT -p tcp --dport $i -j DROP\ndone\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p tcp --dport $PORT -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p tcp ! --dport 22 -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -m state ! --state ESTABLISHED -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p tcp --tcp-flags SYN SYN -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p ! icmp -j DROP\n" + BLOCK.encode(): 0,
-    b"iptables -A INPUT -p tcp --sport 1024:65535 -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -N SSH\niptables -A SSH -j DROP\n" + BLOCK.encode(): 1,
+    b"if_name=wlan0\niptables -A INPUT -i $if_name -p icmp -j DROP\n" + BLOCK.encode(): 1,
+    # Something stops the ports ahead of the block's rules.
     b"iptables -A INPUT -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -I INPUT -j REJECT\n" + BLOCK.encode(): 0,
     b"iptables --append INPUT --jump DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -i wlan0 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -s 198.51.100.1 -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -m state --state NEW -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -m state --state new -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -m conntrack --ctstate N -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -m state ! --state ESTABLISHED -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -p tcp -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -A INPUT -p udp -m udp -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p ! icmp -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT ! -p icmp -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p udp --dport 40004 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p tcp --dport 6000:7000 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p tcp --dport 017652 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -m multiport --dports 20,8091 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p tcp ! --dport 22 -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p tcp --tcp-flags SYN SYN -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p tcp --sport 1024:65535 -j DROP\n" + BLOCK.encode(): 0,
+    b"for i in 21 6554; do\n\tiptables -A INPUT -p tcp --dport $i -j DROP\ndone\n" + BLOCK.encode(): 0,
     (BLOCK + "iptables -I INPUT 1 -j REJECT\n").encode(): 0,
+    # The -C in the block finds the earlier ACCEPT and adds nothing.
+    b"iptables -A INPUT -j DROP\niptables -A INPUT -p tcp --dport 8091 -j ACCEPT\n" + BLOCK.encode(): 0,
+    # The block must open every port.
+    (VENDOR + _block(video=False)).encode(): 0,
+    (VENDOR + BLOCK.replace("6554", "6555")).encode(): 0,
+    # Lines the check cannot classify.
     b"iptables -A INPUT -j SSH\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -j RETURN\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -jDROP\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT --jump=DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT --jum DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -p tcp --j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT --g SSH\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -vj DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -p tcp -nj REJECT\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -w -j DROP\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -j $T\n" + BLOCK.encode(): -1,
     b"iptables -A $CHAIN -j DROP\n" + BLOCK.encode(): -1,
-    b"iptables -A INPUT -p $P -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -p $P -j DROP\n" + BLOCK.encode(): -1,
+    b"j=-j\niptables -A INPUT $j DROP\n" + BLOCK.encode(): -1,
+    b"for x in -j; do\n\tiptables -A INPUT $x DROP\ndone\n" + BLOCK.encode(): -1,
+    b"empty=\niptables -A INPUT -i $empty -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A PREROUTING -t raw -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -P PREROUTING DROP -t raw\n" + BLOCK.encode(): -1,
+    (BLOCK + "iptables -A INPUT -t mangle -j DROP\n").encode(): -1,
+    b"iptables -A INPUT --table mangle -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -P OUTPUT DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A OUTPUT -p tcp --sport 8091 -j DROP\n" + BLOCK.encode(): -1,
     b"iptables -D INPUT 1\n" + BLOCK.encode(): -1,
     b"$IPT -A INPUT -j DROP\n" + BLOCK.encode(): -1,
-    b"IPT=iptables\n$IPT -A INPUT -j DROP\n" + BLOCK.encode(): -1,
+    b"IPT=iptables\n" + BLOCK.encode(): -1,
+    b"PATH=/nonexistent\n" + BLOCK.encode(): -1,
+    b"for p in 21; do\n\tp=8091\n\tiptables -A INPUT -p tcp --dport $p -j DROP\ndone\n" + BLOCK.encode(): -1,
+    b"for p in 21; do\n\tfor p in 8091; do\n\t\tiptables -A INPUT -p tcp --dport 22 -j ACCEPT\n"
+    b"\tdone\n\tiptables -A INPUT -p tcp --dport $p -j DROP\ndone\n" + BLOCK.encode(): -1,
+    b"for p in 21 8091; do\n\tiptables -A INPUT -p tcp --dport 22 -j ACCEPT\ndone\n"
+    b"iptables -A INPUT -p tcp --dport $p -j DROP\n" + BLOCK.encode(): -1,
     b"echo hello\n" + BLOCK.encode(): -1,
     b"exit 0\n" + BLOCK.encode(): -1,
     b". /etc/firewall.d/rules\n" + BLOCK.encode(): -1,
@@ -357,8 +419,14 @@ BLOCK_TEXT = {
     b"iptables -A INPUT -p tcp --dport 21 -j DROP; iptables -P INPUT DROP\n" + BLOCK.encode(): -1,
     b"iptables-restore < /etc/rules\n" + BLOCK.encode(): -1,
     b"#!/bin/sh -e\n" + BLOCK.encode(): -1,
+    b"\r#x;iptables -I INPUT 1 -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -p icmp -j DROP\r\n" + BLOCK.encode(): -1,
     (BLOCK + "iptables -F INPUT\n").encode(): -1,
     (BLOCK + "iptables -F\n").encode(): -1,
+    (BLOCK + BLOCK).encode(): -1,
+    BLOCK.replace("fi\n#", "#").encode(): -1,
+    BLOCK.replace("        iptables -A INPUT -p tcp --dport 8091", "        iptables -I INPUT 1 -j DROP\n"
+                  "        iptables -A INPUT -p tcp --dport 8091").encode(): -1,
     b"# x\0\n" + BLOCK.encode(): -1,
     b"x" + BLOCK.encode(): -1,
     BEGIN.encode(): -1,
@@ -371,7 +439,7 @@ BLOCK_TEXT = {
 }
 
 
-def test_patched_block_is_reached_only_without_a_catch_all_drop(tmp_path: Path) -> None:
+def test_patched_block_is_reached_only_without_a_drop_ahead(tmp_path: Path) -> None:
     binary = tmp_path / "firewall-block"
     subprocess.run(
         [
@@ -388,20 +456,19 @@ def test_patched_block_is_reached_only_without_a_catch_all_drop(tmp_path: Path) 
         result = subprocess.run([str(binary), family], input=script, check=True, capture_output=True)
         return int(result.stdout)
 
-    answers = {script: reached("4", script) for script in BLOCK_TEXT}
-    assert answers == BLOCK_TEXT
-    # The IPv6 block inserts its rules ahead of everything already there.
-    ipv6 = {
-        script: script.replace(b"iptables", b"ip6tables").replace(
-            b"native-agent firewall", b"native-agent ipv6 firewall"
-        )
+    assert {script: reached("4", script) for script in BLOCK_TEXT} == BLOCK_TEXT
+    # The IPv6 block inserts its rules, but only those -C does not find.
+    ipv6 = _block(ipv6=True).encode()
+    assert [
+        reached("6", script)
         for script in (
-            b"ip6tables -A INPUT -j DROP\n" + BLOCK.encode(),
-            (BLOCK + "ip6tables -I INPUT 1 -j REJECT\n").encode(),
-            (BLOCK + "ip6tables -A INPUT -j REJECT\n").encode(),
+            VENDOR.replace("iptables", "ip6tables").encode() + ipv6,
+            b"ip6tables -A INPUT -j DROP\n" + ipv6,
+            ipv6 + b"ip6tables -I INPUT 1 -j REJECT\n",
+            ipv6 + b"ip6tables -A INPUT -j REJECT\n",
+            BLOCK.encode(),
         )
-    }
-    assert [reached("6", script) for script in ipv6.values()] == [1, 0, 1]
+    ] == [1, 0, 0, 1, -1]
 
 
 EXPECTED_LIVE = {

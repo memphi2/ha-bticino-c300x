@@ -36,7 +36,7 @@ PORTS = (("tcp", 8091), ("tcp", 6554), ("udp", 40004))
 
 
 def _block(ipv6: bool = False, video: bool = True) -> str:
-    """The managed block as http.c and bootstrap_firewall.sh write it."""
+    """The managed block as firewall_routes.c and bootstrap_firewall.sh write it."""
     tool, add = ("ip6tables", "-I INPUT 1") if ipv6 else ("iptables", "-A INPUT")
     rules = [f"-p {proto} --dport {port}" for proto, port in PORTS[: 3 if video else 1]]
     if ipv6:

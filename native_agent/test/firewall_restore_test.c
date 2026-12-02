@@ -1,6 +1,13 @@
 /* The firewall restore gives back the vendor file, blank lines included. */
 #include <assert.h>
-#include "../src/http.c"
+#include "../src/firewall_file.h"
+#include "../src/firewall_routes.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 static char g_dir[512];
 
@@ -40,8 +47,8 @@ static void restore(struct c300x_config *config, int ipv6, const char *current, 
     if (backup != NULL) {
         put(saved, backup);
     }
-    assert(ipv6 ? ipv6_firewall_restore(config, &exists, &changed, state, sizeof(state))
-                : firewall_restore(config, &exists, &changed, state, sizeof(state)));
+    assert(c300x_firewall_restore(ipv6 ? &c300x_firewall_ipv6 : &c300x_firewall_ipv4, config, &exists, &changed,
+                                  state, sizeof(state)));
     expect(target, want);
 }
 
@@ -62,15 +69,15 @@ static void apply_tests(struct c300x_config *config, const char *vendor)
     put(tool, "#!/bin/sh\nexit 0\n");
     assert(chmod(tool, 0700) == 0);
     assert(setenv("C300X_FIREWALL_RUNTIME_PATH", tools, 1) == 0);
-    assert(firewall_apply(config, &exists, &changed, state, sizeof(state)) && changed == 2);
+    assert(c300x_firewall_apply(&c300x_firewall_ipv4, config, &exists, &changed, state, sizeof(state)) && changed == 2);
     assert(stat(config->maintenance_firewall_path, &info) == 0 && (info.st_mode & 07777) == 0500);
     expect(config->maintenance_firewall_backup_path, vendor);
-    assert(firewall_restore(config, &exists, &changed, state, sizeof(state)));
+    assert(c300x_firewall_restore(&c300x_firewall_ipv4, config, &exists, &changed, state, sizeof(state)));
     expect(config->maintenance_firewall_path, vendor);
     assert(stat(config->maintenance_firewall_path, &info) == 0 && (info.st_mode & 07777) == 0500);
 
     put(tool, "#!/bin/sh\nexit 1\n");
-    assert(!firewall_apply(config, &exists, &changed, state, sizeof(state)));
+    assert(!c300x_firewall_apply(&c300x_firewall_ipv4, config, &exists, &changed, state, sizeof(state)));
     assert(strcmp(state, "runtime_apply_failed") == 0);
     expect(config->maintenance_firewall_path, vendor);
     assert(stat(config->maintenance_firewall_path, &info) == 0 && (info.st_mode & 07777) == 0500);
@@ -96,27 +103,27 @@ int main(int argc, char **argv)
         config.video_rtsp_port = 7654;
         /* Only the fixture's command stubs are on the runtime rule PATH. */
         assert(setenv("C300X_FIREWALL_RUNTIME_PATH", g_dir, 1) == 0);
-        assert(firewall_build_managed_content(&config, "", block, sizeof(block)));
-        assert(firewall_build_ipv6_managed_content(&config, "", inserted6, sizeof(inserted6)));
+        assert(c300x_firewall_ipv4.build_content(&config, "", block, sizeof(block)));
+        assert(c300x_firewall_ipv6.build_content(&config, "", inserted6, sizeof(inserted6)));
         fputs(block, stdout);
         fputs(inserted6, stdout);
-        assert(firewall_apply_runtime_rules(&config));
-        assert(ipv6_firewall_apply_runtime_rules(&config));
+        assert(c300x_firewall_ipv4.apply_runtime_rules(&config));
+        assert(c300x_firewall_ipv6.apply_runtime_rules(&config));
         return 0;
     }
 
     /* The installer's shell puts the block right after the file. */
-    assert(firewall_build_managed_content(&config, "", block, sizeof(block)));
+    assert(c300x_firewall_ipv4.build_content(&config, "", block, sizeof(block)));
     snprintf(inserted, sizeof(inserted), "%s%s", vendor, block);
     restore(&config, 0, inserted, vendor, vendor);
     /* The agent puts a blank line before it. */
-    assert(firewall_build_managed_content(&config, vendor, inserted, sizeof(inserted)));
+    assert(c300x_firewall_ipv4.build_content(&config, vendor, inserted, sizeof(inserted)));
     restore(&config, 0, inserted, vendor, vendor);
     /* A backup of another file is not used: the block is cut out. */
     restore(&config, 0, inserted, "#!/bin/sh\nold\n", "#!/bin/sh\niptables -P INPUT DROP\n");
     restore(&config, 0, inserted, NULL, "#!/bin/sh\niptables -P INPUT DROP\n");
 
-    assert(firewall_build_ipv6_managed_content(&config, vendor, inserted6, sizeof(inserted6)));
+    assert(c300x_firewall_ipv6.build_content(&config, vendor, inserted6, sizeof(inserted6)));
     restore(&config, 1, inserted6, vendor, vendor);
     restore(&config, 1, inserted6, "#!/bin/sh\nold\n", "#!/bin/sh\niptables -P INPUT DROP\n");
     apply_tests(&config, vendor);

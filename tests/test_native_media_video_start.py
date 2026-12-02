@@ -10,7 +10,7 @@ from native_build import agent_archive
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 CACHE_CASES = [
     "late_join", "cap", "age", "station_group", "stale", "restart", "resume", "loss", "slow", "slow_burst", "two_sources", "malformed",
-    "no_memory",
+    "no_memory", "clean_start", "snow_start", "large_keyframes", "no_marker", "unknown_picture", "sps_sizes", "status",
 ]
 
 

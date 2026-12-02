@@ -10,6 +10,10 @@ Changes:
 - **Actions** show their names, descriptions and fields in German, Spanish,
   French and Italian. Until now only four of the eighteen actions were
   translated; the others were shown in English.
+- Classe 300X: a view or a ring no longer starts with a burst of picture
+  noise. In some starts the station sends noise until the outdoor unit's
+  camera signal is there; the stream now begins at the next keyframe instead
+  of with the noise and the broken frames that followed it.
 
 ## v3.1.0 - 2026-12-02
 

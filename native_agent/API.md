@@ -2046,6 +2046,12 @@ files. Applying the binary patch requires a complete known firmware hash, not
 only matching instruction ranges. These checks do not authorize replacing
 third-party routing files with stock configuration.
 
+On firmware 1.7.19 and 2.0.2 the routing binary also reads as patched when the
+whole file is exactly this agent's patched build, without a stock backup:
+agents before 3.0.0 removed themselves without restoring it and deleted the
+backup. Ensure then writes no routing file; restore and agent removal still
+fail with `routing_backup_missing`.
+
 When the media user cannot be set up after the routing binary was patched by
 this request, the routing is restored before the error is returned. Ensure and
 restore answer `"root_writable": true` when the routing write succeeded but `/`

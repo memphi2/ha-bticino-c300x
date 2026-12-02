@@ -115,9 +115,11 @@ def rtsp_resource_snapshot_from_status(
 
     bridge = _mapping_or_empty(status.get("bridge") if status is not None else None)
     clients = _optional_int(bridge.get("clients"))
-    if clients is not None:
+    unit_view_clients = _optional_int(bridge.get("unit_view_clients"))
+    if clients is not None and unit_view_clients is not None and 0 <= unit_view_clients <= clients:
         # A fixed camera's client is no station consumer: the station path joins its view.
-        clients = max(0, clients - (_optional_int(bridge.get("unit_view_clients")) or 0))
+        # Counts that do not fit stay as reported and are never read as idle.
+        clients -= unit_view_clients
     return RtspResourceSnapshot(
         owner=rtsp_session_owner_from_status(status),
         rtsp_clients=clients,

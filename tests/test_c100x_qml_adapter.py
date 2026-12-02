@@ -59,6 +59,16 @@ def test_pages_keep_no_c300x_screen_state_code(tmp_path):
         builder.adapt_page("C300XChecks.qml", "import QtQuick 1.1\nItem { property int s: ScreenState.Normal }\n")
 
 
+def test_the_home_assistant_page_has_no_live_camera_view(tmp_path):
+    """The live view runs on the C300X video plane with the vendor screen state; the C100X has neither."""
+    shared = (ROOT / "device_qml" / "HomeAssistant.qml").read_text()
+    assert "id: liveView" in shared and "liveView.open(imageTile.tileItem.live_camera)" in shared
+    builder.build(tmp_path)
+    page = (tmp_path / "HomeAssistant.qml").read_text()
+    assert "liveView" not in page and "live_camera" not in page and "clearScreenForVde" not in page
+    assert page.endswith("\n}\n") and "Timer { interval: 30000; running: status.held" in page
+
+
 def test_every_delivered_script_is_imported_and_every_import_is_delivered(tmp_path):
     builder.build(tmp_path)
     delivered = {path.name for path in (tmp_path / "js").glob("*.js")}

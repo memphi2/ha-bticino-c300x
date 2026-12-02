@@ -179,6 +179,9 @@ var eventRevision = 0
 var eventRequest = null
 var eventWatching = false
 var eventCallback = null
+var eventOwner = null
+var eventRetryDelay = 1000
+var eventFailed = false
 
 function status(statusItem, pageItem, alarmStateItem, activeSinceItem) {
     var generation = pageItem.runtimeGeneration
@@ -1525,18 +1528,35 @@ function uiText(pageItem, key) {
     return key
 }
 
-function startEventWatch(callback) {
-    eventCallback = callback
-    if (eventWatching === true) {
+function startEventWatch(callback, owner) {
+    if (owner && owner.uiBaseUrl) useBaseUrl(owner.uiBaseUrl)
+    if (eventWatching === true && eventOwner === (owner || null)) {
+        eventCallback = callback
         return
     }
+    stopEventWatch()
+    eventCallback = callback
+    eventOwner = owner || null
+    eventRetryDelay = 1000
+    eventFailed = false
     eventWatching = true
-    requestNextEvent()
+    requestNextEvent(true)
 }
 
-function stopEventWatch() {
+function eventWatchActive(owner) {
+    return eventWatching === true && eventOwner === (owner || null)
+}
+
+function stopEventWatch(owner) {
+    if (owner && eventOwner !== owner) return
     eventWatching = false
     eventCallback = null
+    if (eventOwner && eventOwner.eventRetryTimer) eventOwner.eventRetryTimer.stop()
+    eventOwner = null
+    dropEventRequest()
+}
+
+function dropEventRequest() {
     var request = eventRequest
     eventRequest = null
     if (request) {
@@ -1544,6 +1564,28 @@ function stopEventWatch() {
         removeConnection(request)
         if (request.readyState < 4) request.abort()
     }
+}
+
+function eventWatchFailed() {
+    dropEventRequest()
+    eventFailed = true
+    var timer = eventOwner ? eventOwner.eventRetryTimer : null
+    if (!timer) {
+        eventWatching = false
+    } else if (!timer.running) {
+        timer.interval = eventRetryDelay
+        eventRetryDelay = Math.min(eventRetryDelay * 2, 30000)
+        timer.restart()
+    }
+    if (eventCallback) eventCallback({topic: "connection.error"})
+}
+
+function failEventWatch(owner) {
+    if (eventWatchActive(owner)) eventWatchFailed()
+}
+
+function retryEventWatch() {
+    if (eventWatching === true && eventRequest === null) requestNextEvent(true)
 }
 
 function stopDashboardRuntime() {
@@ -1560,7 +1602,7 @@ function stopDashboardRuntime() {
     }
 }
 
-function requestNextEvent() {
+function requestNextEvent(sync) {
     cleanupConnections()
     if (eventWatching !== true || eventRequest !== null) {
         return
@@ -1569,36 +1611,44 @@ function requestNextEvent() {
     var xhr = new XMLHttpRequest()
     eventRequest = xhr
     xhr.startTime = Date.now()
-    xhr.longPoll = true
+    xhr.longPoll = !sync
     connections.push(xhr)
     xhr.onreadystatechange = function() {
         if (xhr.readyState !== 4) {
             return
         }
         removeConnection(xhr)
-        if (eventRequest !== xhr) return
+        if (eventRequest !== xhr || eventWatching !== true) return
         eventRequest = null
-        if (xhr.status === 200 && eventWatching === true) {
-            try {
-                var data = JSON.parse(xhr.responseText)
-                if (data && data.revision !== undefined) {
-                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1
-                    eventRevision = Number(data.revision)
-                }
-                if (data && data.changed === true && eventCallback) {
-                    eventCallback(data)
-                }
-                requestNextEvent()
-            } catch (error) {
-                eventWatching = false
-                if (eventCallback) eventCallback({topic: "connection.error"})
-            }
-        } else if (eventWatching === true) {
-            eventWatching = false
-            if (eventCallback) eventCallback({topic: "connection.error"})
+        var data = null
+        if (xhr.status === 200) {
+            try { data = JSON.parse(xhr.responseText) } catch (error) {}
         }
+        if (!data || typeof data.revision !== "number") {
+            eventWatchFailed()
+            return
+        }
+        var event = null
+        if (sync) {
+            event = {topic: "watch.sync", recovered: eventFailed}
+            eventFailed = false
+        } else {
+            eventRetryDelay = 1000
+            if (data.changed === true) {
+                data.missedRevisions = data.revision !== eventRevision + 1
+                event = data
+            }
+        }
+        eventRevision = data.revision
+        try {
+            if (event && eventCallback) eventCallback(event)
+        } catch (error) {
+            eventWatchFailed()
+            return
+        }
+        requestNextEvent(false)
     }
-    xhr.open("GET", BASE_URL + "/ui/events/next?since=" + eventRevision)
+    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status" : "/ui/events/next?since=" + eventRevision))
     xhr.send()
 }
 

@@ -36,7 +36,7 @@ def test_alarm_qml_contains_alarmo_card_feedback_hooks() -> None:
     assert "feedbackTitle()" in alarm_qml
     assert "feedbackDetail()" in alarm_qml
     assert "feedbackColor()" in alarm_qml
-    assert "Api.startEventWatch(handleStatusEvent)" in alarm_qml
+    assert "Api.startEventWatch(handleStatusEvent, page)" in alarm_qml
     assert 'event.topic === "alarm"' in alarm_qml
 
 
@@ -63,7 +63,10 @@ def test_alarm_qml_uses_configured_return_to_home_and_refreshes_on_resume() -> N
         "pageItem.preventReturnToHomepage = data.preventReturnToHomepage === true"
         in dashboard_js
     )
-    assert "refreshAlarmStatus(false)" in visible_body
+    # Showing the page starts the watch; the watch's start reads the state once.
+    assert "startStatusWatch()" in visible_body and "refreshAlarmStatus" not in visible_body
+    sync_body = alarm_qml[alarm_qml.index('event.topic === "watch.sync"'):].split("}", 1)[0]
+    assert "refreshAlarmStatus(false)" in sync_body
     assert "pausePage()" in screen_off_body
     assert "lastStatusRefreshMs = 0" in screen_off_body
     assert "return preventReturnToHomepage" in screen_off_body

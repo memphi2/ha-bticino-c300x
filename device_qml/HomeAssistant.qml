@@ -111,7 +111,6 @@ Page {
         c300xDisplayPreferences.load()
         pageActive = true
         status.held = false
-        Api.dashboard(status, page)
         startWatch()
     }
 
@@ -154,7 +153,7 @@ Page {
             } else {
                 Api.dashboard(status, page)
             }
-        })
+        }, page)
     }
 
     function refreshSelectedItem() {
@@ -372,8 +371,12 @@ Page {
         repeat: false
         running: pageActive && watchFailed
         onTriggered: {
-            startWatch()
-            Api.dashboard(status, page)
+            if (Api.eventWatchActive(page)) {
+                watchFailed = false
+                Api.dashboard(status, page)
+            } else {
+                startWatch()
+            }
         }
     }
 

@@ -40,6 +40,8 @@ class RingAnalysisDecision:
     capture_unit_id: str | None = None
     capture_mode: str | None = None
     capture_press_seq: int | None = None
+    # Why the capture names no unit although its ring had one: display_switched.
+    capture_unit_withheld: str | None = None
 
 
 async def async_evaluate_ring_analysis(
@@ -94,6 +96,7 @@ async def async_evaluate_ring_analysis(
         capture_unit_id=guardrail["capture_unit_id"] or None,
         capture_mode=guardrail["capture_mode"] or None,
         capture_press_seq=guardrail["capture_press_seq"],
+        capture_unit_withheld=guardrail["capture_unit_withheld"],
     )
 
 
@@ -230,6 +233,9 @@ def _capture_guardrail_result(
         "capture_unit_id": valid_unit_id((capture_payload or {}).get("unit_id")),
         "capture_mode": str((capture_payload or {}).get("capture_mode") or ""),
         "capture_press_seq": valid_press_seq((capture_payload or {}).get("press_seq")),
+        "capture_unit_withheld": (
+            "display_switched" if (capture_payload or {}).get("unit_withheld") == "display_switched" else None
+        ),
     }
 
 

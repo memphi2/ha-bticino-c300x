@@ -81,11 +81,14 @@ class RingAnalysisUseCase:
         call_id = valid_call_id(getattr(decision, "capture_call_id", None))
         rang = valid_unit_id(getattr(decision, "capture_unit_id", None))
         press = valid_press_seq(getattr(decision, "capture_press_seq", None))
+        if getattr(decision, "capture_unit_withheld", None) == "display_switched":
+            # The display showed another unit or a camera while it recorded.
+            raise service_validation_error("ring_capture_display_switched", entry=entry)
         if (getattr(decision, "capture_mode", None) != "ring" or call_id is None or rang is None
                 or press is None or press >= 2**31):
-            raise HomeAssistantError("C300X ring capture has no confirmed doorbell press")
+            raise service_validation_error("ring_capture_unit_unknown", entry=entry)
         if unit_id and rang != unit_id:
-            raise HomeAssistantError("C300X ring capture belongs to another outdoor unit")
+            raise service_validation_error("ring_capture_other_unit", entry=entry)
         if not await async_mark_ring_capture_used(
             self._hass,
             getattr(decision, "capture_id", None),

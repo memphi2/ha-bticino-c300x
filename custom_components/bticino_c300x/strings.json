@@ -1863,6 +1863,15 @@
     "call_not_current": {
       "message": "That call is over or is not the current call. Nothing was sent to the station."
     },
+    "ring_capture_display_switched": {
+      "message": "The station's display showed another outdoor unit or a camera while this ring was recorded, so the recording cannot open a door. Nothing was sent to the station."
+    },
+    "ring_capture_other_unit": {
+      "message": "This recording is of a ring at another outdoor unit, so it cannot open this unit's door. Nothing was sent to the station."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "This recording is not of a doorbell ring whose outdoor unit the station named, so it cannot open a door. Nothing was sent to the station."
+    },
     "ring_call_not_active": {
       "message": "Home Assistant is not connected to this ringing call, so it cannot answer or hang it up; the station keeps ringing. Nothing was sent to the station."
     },

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.bticino_c300x import ring_capture_ledger as ledger
 from custom_components.bticino_c300x.ring_decision import async_evaluate_ring_analysis
@@ -204,8 +204,9 @@ def test_unlock_opens_the_unit_that_rang_not_a_later_one(tmp_path, target, opene
         if opened:
             await evaluate
         else:
-            with pytest.raises(HomeAssistantError, match="another outdoor unit"):
+            with pytest.raises(ServiceValidationError) as refused:
                 await evaluate
+            assert refused.value.translation_key == "ring_capture_other_unit"
         assert calls == opened
 
     asyncio.run(run())

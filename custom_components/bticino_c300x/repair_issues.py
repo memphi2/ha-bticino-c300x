@@ -93,6 +93,8 @@ UNSUPPORTED_ACTIVE_ROUTE_ISSUE = UNSUPPORTED_ACTIVE_ROUTE
 # 3.1.0 moved the doorbell entities to outdoor unit devices and removed
 # services; what users must redo, shown once until dismissed.
 OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE = "outdoor_units_breaking_change"
+# The outdoor unit the station camera dials did not answer the station.
+VIEW_UNIT_NO_ANSWER_ISSUE = "view_unit_no_answer"
 _MIGRATION_GUIDE_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md"
 ALL_REPAIR_ISSUES = frozenset(
     {
@@ -118,6 +120,7 @@ ALL_REPAIR_ISSUES = frozenset(
         FOREIGN_ACTIVE_ROUTE_ISSUE,
         UNSUPPORTED_ACTIVE_ROUTE_ISSUE,
         OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE,
+        VIEW_UNIT_NO_ANSWER_ISSUE,
         C100X_DISPLAY_ROLLED_BACK_ISSUE,
         C100X_DISPLAY_BOOT_CHECK_ISSUE,
     }
@@ -223,6 +226,25 @@ def async_create_breaking_change_issue(
         severity=ir.IssueSeverity.WARNING,
         is_persistent=True,
         learn_more_url=_MIGRATION_GUIDE_URL,
+    )
+
+
+@callback
+def async_create_view_unit_no_answer_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+    *,
+    address: str,
+    time: str,
+) -> None:
+    """Tell that the outdoor unit at ``address`` did not answer the station's view request."""
+
+    _create_issue(
+        hass,
+        entry,
+        VIEW_UNIT_NO_ANSWER_ISSUE,
+        severity=ir.IssueSeverity.WARNING,
+        placeholders={"address": address, "time": time},
     )
 
 

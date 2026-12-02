@@ -223,9 +223,10 @@ action:
         event_type: mobile_app_notification_action
         event_data:
           action: "{{ hangup_action }}"
-      # Someone let the visitor in -- from the phone, the station, the app or
-      # any other lock control: a Door event of this station fires. A Door
-      # entity that comes back after a reload keeps its time and is no opening.
+      # Someone let the visitor in -- from the phone, the station, the
+      # manufacturer's app or any other lock control: a Door event of this
+      # station fires. A Door entity that comes back after a reload keeps its
+      # time and is no opening.
       - id: door_unlock
         platform: template
         value_template: >-

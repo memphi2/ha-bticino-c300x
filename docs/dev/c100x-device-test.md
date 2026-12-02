@@ -131,9 +131,9 @@ Run the steps in order, after the backup. Stop at the first failure.
 | 8 | Press **Restore original display** | One reboot, stock display back |
 | 9 | Optional: repeat step 7 and pull the power within 60 s after the reboot | Stock display back, repair message in HA, no further reboot |
 
-After step 1, before the others: the physical keys and the BTicino app work as
-before, and the display programs (`BtClass100`, `BtClass100_qws`, the QML
-files) have their hashes from the backup. An accepted Home Assistant service
+After step 1, before the others: the physical keys and calls in the manufacturer's app
+work as before, and the display programs (`BtClass100`, `BtClass100_qws`, the
+QML files) have their hashes from the backup. An accepted Home Assistant service
 call is no proof that a light or a door operated; report what happened at the
 door. After any reboot the diagnostics show `agent_init_link_ok: true` and a
 small `agent_started_after_boot_seconds`.
@@ -207,8 +207,8 @@ been idle for two minutes; do not ring or call meanwhile unless a step says so.
 ## Stop Conditions and Recovery
 
 Stop on an unexpected reboot (the display activation's own reboots are
-expected), if a vendor call, the BTicino app or a physical key stops working,
-if a display file changed outside the display activation, if
+expected), if a vendor call, a call in the manufacturer's app or a physical key stops
+working, if a display file changed outside the display activation, if
 `bt_answering_machine` has neither of the two hashes above, if an account or
 route target from your backup is missing, or if setup fails. Do not repeat a
 failing installation, force a capability, delete backups, restart the vendor
@@ -227,7 +227,7 @@ To go back, in this order:
 If that fails, the files setup wrote can be put back by hand from
 `pretest.tar`, one path at a time and only after the agent has stopped
 (`pidof c300x-agent-native` returns nothing). Never extract the whole archive
-over `/`: it holds the configuration of the BTicino app and of Companion.
+over `/`: it holds the configuration of the manufacturer's app and of Companion.
 Remount `/` writable only for the three paths outside `/home/bticino/cfg` and
 return it read-only afterwards.
 

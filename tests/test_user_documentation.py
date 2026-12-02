@@ -192,6 +192,53 @@ def test_no_separate_rooting_page_and_no_link_to_a_rooting_tool():
             assert not any(project.split("/")[0] in text for project in ROOTING_PROJECTS), document.name
 
 
+# The manufacturer's app is not named in user texts; CHANGELOG.md and the
+# release notes keep the published history and lie outside these folders.
+VENDOR_APP_NAME = re.compile(
+    r"bticino[\s-]*app(?:lication)?\b|bticino['’]s\s+app\b|\bapp\s+bticino"
+    r"|\bappli(?:cation|cazione)\s+bticino|\baplicaci[oó]n\s+bticino|door\s+entry\s+app",
+    re.IGNORECASE,
+)
+# Neither "a smartphone" nor a bare "the app" stands for the manufacturer's
+# app: in Home Assistant both read as Home Assistant on a phone (the Companion
+# app). The Forwarding choice is named "Smartphone" and stays allowed; the
+# developer pages under docs/dev/ are not user texts.
+VENDOR_APP_STAND_IN = re.compile(
+    r"\ba\s+smartphone\b|auf\s+dem\s+Smartphone|sur\s+le\s+smartphone"
+    r"|en\s+el\s+smartphone|sullo\s+smartphone|\bthe\s+app\b",
+    re.IGNORECASE,
+)
+
+
+def _vendor_app_texts() -> list[Path]:
+    component = ROOT / "custom_components" / "bticino_c300x"
+    return [
+        ROOT / "README.md",
+        *sorted(DOCS.rglob("*.md")),
+        component / "strings.json",
+        *sorted((component / "translations").glob("*.json")),
+        component / "frontend" / "c300x-translations.js",
+        component / "services.yaml",
+        *sorted((ROOT / "blueprints").rglob("*.yaml")),
+        *sorted((component / "blueprints").rglob("*.yaml")),
+    ]
+
+
+def test_user_texts_do_not_name_the_manufacturers_app():
+    named = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
+             for path in _vendor_app_texts()
+             for match in VENDOR_APP_NAME.finditer(path.read_text(encoding="utf-8"))]
+    assert named == []
+
+
+def test_user_texts_call_the_vendor_app_the_manufacturers_app():
+    ambiguous = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
+                 for path in _vendor_app_texts()
+                 if (DOCS / "dev") not in path.parents
+                 for match in VENDOR_APP_STAND_IN.finditer(path.read_text(encoding="utf-8"))]
+    assert ambiguous == []
+
+
 def test_removal_docs_distinguish_entry_package_device_and_retained_data():
     text = flat(section(REMOVAL_LINK.split("#")[0], "Remove the Integration"))
     for phrase in (

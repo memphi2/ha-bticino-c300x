@@ -54,7 +54,7 @@ video to be on; the station determines which quality settings are available.
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
 | Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
 | Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for manually started station video when **Camera resolution** is **High**. | Yes; a changed setting restarts the station. |
-| Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for the app and Home Assistant views using Low. | Yes; a changed setting restarts the station. |
+| Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for the manufacturer's app and Home Assistant views using Low. | Yes; a changed setting restarts the station. |
 | Video and audio > Advanced: High video over SIP (C300X 1.7.19 and 2.0.2) | Independent High feed switches for ring calls and outdoor-unit live views (both off by default). The High feed follows the station's active camera. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
 | Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
 | Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
@@ -234,7 +234,7 @@ equipment (or their entities) are refused.
 | `list_video_sources` | Lists named camera sources from the selected station on request. Does not start a stream. Camera addresses are not door or light targets. | None |
 | `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
 | `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. | `audio` |
-| `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the BTicino app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
+| `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
 | `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
@@ -388,8 +388,9 @@ blueprints only **BTicino Doorbell notification** works with it.
 Set **Stair light on time** under **Configure > Devices and functions > Stair
 light address** to match your installation's
 light timer (1 to 3600 seconds; 0 is the default). Presses from the station,
-app or Home Assistant restart the estimate for that address only. The
-corresponding button exposes `stair_light_on` when its address is known.
+the manufacturer's app or Home Assistant restart the estimate for that
+address only. The corresponding button exposes `stair_light_on` when its
+address is known.
 The doorbell card highlights the active button, and a station dashboard tile
 using the button's state secondary line shows On or Off. This is an estimate,
 not light feedback: it does not change the physical timer or send an off

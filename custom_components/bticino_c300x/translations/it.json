@@ -71,7 +71,7 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Qualità video",
-        "description": "Salvato → consigliato per questa stazione.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nAnche l’app usa il flusso Low. Seleziona cosa salvare. Riavvia la stazione al termine della configurazione per applicare le modifiche (circa 1 minuto).",
+        "description": "Salvato → consigliato per questa stazione.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nAnche l’app del produttore usa il flusso Low. Seleziona cosa salvare. Riavvia la stazione al termine della configurazione per applicare le modifiche (circa 1 minuto).",
         "data": {
           "use_recommended_high": "Salva i valori High consigliati",
           "use_recommended_low": "Salva i valori Low consigliati"
@@ -184,7 +184,7 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
@@ -855,7 +855,7 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per le viste SIP di HA senza video High. Anche l’app usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "description": "Per le viste SIP di HA senza video High. Anche l’app del produttore usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -1996,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "Configurazione utente dispositivo non riuscita. Controlla l'accesso manutenzione e riprova.",
-          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app, poi riprova. In seguito l'inoltro può restare su Smartphone."
+          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app del produttore. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app del produttore, poi riprova. In seguito l'inoltro può restare su Smartphone."
         },
         "abort": {
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."

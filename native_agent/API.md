@@ -448,8 +448,13 @@ HTTP and event payloads carry snapshot metadata:
 - `heartbeat_seconds`: configured maximum interval between successful pushes
   when values are unchanged, normally 600 seconds.
 
-CPU changes at the displayed precision (one decimal place) trigger a push at the
-next regular sample. Other metrics retain their configured thresholds. Failed
+A regular sample is pushed when CPU usage, a load value or memory usage differs
+from the last delivered snapshot by `systemMetrics.changePercent` percentage
+points or more (default 5), when the temperature differs by that percentage,
+when a value appears or disappears, or when the Wi-Fi connection or power-save
+state changes. CPU usage of 90 % or more is pushed at every sample, and so is
+the first sample below 90 % after one. Smaller movements are carried by the
+heartbeat. Failed
 deliveries remain pending until a subsequent regular sample is acknowledged;
 only the newest snapshot is sent. Home Assistant rejects out-of-order snapshots
 and expires the cache after the heartbeat plus two sample intervals. No periodic

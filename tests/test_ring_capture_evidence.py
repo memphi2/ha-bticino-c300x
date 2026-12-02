@@ -18,7 +18,14 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from agent_event_path import agent_event, agent_only, connect, fake_agent, view_frame
+from agent_event_path import (
+    agent_event,
+    agent_only,
+    connect,
+    fake_agent,
+    ring_press,
+    view_frame,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from test_ring_capture import (
@@ -43,7 +50,7 @@ from custom_components.bticino_c300x.ring_capture import (
 from custom_components.bticino_c300x.use_cases.ring_analysis import RingAnalysisUseCase
 
 CALL = "00000001-1"
-RING = {"raw": "*8*1#1#4#21*11##", "call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"}
+# The agent sends a press pending; the caller frame names unit 20 (ring_press).
 FRAMES = {
     "own_unit": view_frame("20", "unit", "20", call_id=CALL, unit="20"),
     "camera": view_frame("21#2", "camera", call_id=CALL, unit="20"),
@@ -73,7 +80,7 @@ async def _record(
 ) -> dict[str, Any]:
     target = Path(hass.config.path("www", "c300x", "clip.mp4"))
     if ring:
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
 
     async def ready(_url: str) -> None:
         if when == "rtsp_wait" and frame is not None:
@@ -176,10 +183,6 @@ async def _refusal(hass: Any, entry: Any, metadata: dict[str, Any]) -> str | Non
     return None
 
 
-def _ring(call_id: str) -> dict[str, Any]:
-    return {**RING, "call_id": call_id}
-
-
 @pytest.mark.parametrize("views_end", [False, True])
 def test_display_toggles_during_a_ring_never_rebuild_its_record(tmp_path, monkeypatch, views_end):
     """The display switches 21/20 eight times during a unit-20 ring: the ring keeps its contradiction."""
@@ -187,7 +190,7 @@ def test_display_toggles_during_a_ring_never_rebuild_its_record(tmp_path, monkey
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
         for toggle in range(1, 9):
             view = f"00000001-{toggle + 1}"
             await agent_event(agent, entry, "call.view_started", {"call_id": view, "unit": "21"})
@@ -212,10 +215,10 @@ def test_a_ring_whose_record_was_dropped_is_refused_as_switched(tmp_path, monkey
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
         # Home Assistant's own bookkeeping: the agent keeps one live ring.
         for ring in range(2, 10):
-            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"), agent_sees=False)
+            await ring_press(agent, entry, f"00000001-{ring}", agent_sees=False)
         assert CALL not in registry.evidence
         await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         assert CALL not in registry.evidence
@@ -224,7 +227,7 @@ def test_a_ring_whose_record_was_dropped_is_refused_as_switched(tmp_path, monkey
         assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
         # Memory stays bounded however many calls pass.
         for ring in range(10, 200):
-            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"), agent_sees=False)
+            await ring_press(agent, entry, f"00000001-{ring}", agent_sees=False)
         assert len(registry.evidence) <= 8 and len(registry.lost) <= 64 and len(registry.calls) <= 8
 
     asyncio.run(run())
@@ -236,7 +239,7 @@ def test_a_ring_the_registry_no_longer_holds_is_refused_as_switched(tmp_path, mo
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
         # Home Assistant's own bookkeeping; the agent still lists the ring.
         await agent_event(agent, entry, "call.ended", {"call_id": CALL, "reason": "hangup"}, agent_sees=False)
         registry.set_calls(SimpleNamespace(calls=(), station_state=None))
@@ -255,7 +258,7 @@ def test_more_frames_than_a_record_keeps_prove_nothing(tmp_path, monkeypatch):
 
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
         for _ in range(MAX_FRAMES + 1):
             await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
@@ -271,7 +274,7 @@ def test_a_ring_first_named_by_its_second_press_gets_no_record(tmp_path, monkeyp
     async def run() -> None:
         _hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
-        await agent_event(agent, entry, "doorbell.pressed", {**RING, "press_seq": 2})
+        await ring_press(agent, entry, CALL, 2)
         await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         assert registry.call(CALL).press_seq == 2 and CALL not in registry.evidence
         assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=2, read_at=None,
@@ -292,12 +295,7 @@ def _held_ring(entry: Any, press_seq: int = 1) -> None:
 
 
 async def _identified_press(agent: HomeAssistant, entry: Any, press_seq: int, unit: str) -> None:
-    await agent_event(agent, entry, "doorbell.pressed", {
-        "raw": "*8*1#1#4#21*11##", "call_id": CALL, "press_seq": press_seq, "attribution": "pending",
-    })
-    await agent_event(agent, entry, "call.caller_identified", {
-        "call_id": CALL, "press_seq": press_seq, "unit": unit, "where": unit, "attribution": "caller_frame",
-    })
+    await ring_press(agent, entry, CALL, press_seq, unit)
 
 
 def test_a_ring_the_call_list_held_before_its_first_press_keeps_its_unit(tmp_path, monkeypatch):
@@ -362,7 +360,7 @@ def test_a_frame_the_agent_never_delivered_still_withholds_the_unit(tmp_path, mo
     async def run() -> None:
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
-        await agent_event(agent, entry, "doorbell.pressed", RING)
+        await ring_press(agent, entry, CALL)
         agent_only(entry, "doorbell.view_requested", FRAMES[frame])
         assert {frame.unit for frame in registry.call_evidence(CALL).frames} == {"20"}
         assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
@@ -384,7 +382,7 @@ def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeyp
     async def run() -> None:
         hass, entry, events = _ring_station(tmp_path, monkeypatch)
         known = fake_agent(entry)
-        await agent_event(events, entry, "doorbell.pressed", RING)
+        await ring_press(events, entry, CALL)
 
         async def ffmpeg(*_args: Any, **_kwargs: Any) -> None:
             target = Path(hass.config.path("www", "c300x", "clip.mp4"))
@@ -462,5 +460,24 @@ def test_a_view_after_the_ring_ended_is_not_the_rings(tmp_path, monkeypatch):
                            decided_at=time.monotonic()) == Proof("20")
         assert next(call for call in fake_agent(entry).payload()["calls"]
                     if call["call_id"] == CALL)["display_other"] is False
+
+    asyncio.run(run())
+
+
+def test_a_view_whose_start_never_reached_home_assistant_still_withholds_the_unit(tmp_path, monkeypatch):
+    """The agent opens a view of 21 at its view frame; HA gets the frame but not call.view_started."""
+
+    async def run() -> None:
+        _hass, entry, events = _ring_station(tmp_path, monkeypatch)
+        registry = entry.runtime_data.calls
+        await _identified_press(events, entry, 1, "20")
+        await agent_event(events, entry, "doorbell.view_requested", view_frame("21", "unit", "21"))
+        listed = fake_agent(entry).payload()
+        assert [(c["kind"], c["unit"], c["state"]) for c in listed["calls"]] == [
+            ("view", "21", "viewing"), ("ring", "20", "ringing")]
+        assert (listed["current_call_id"], listed["calls"][1]["display_other"]) == (CALL, True)
+        assert registry.call("fake-view-2") is None
+        assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
+                           decided_at=time.monotonic()) == Proof(None, switched=True)
 
     asyncio.run(run())

@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from agent_event_path import agent_event, connect, view_frame
+from agent_event_path import agent_event, connect, ring_press, view_frame
 from homeassistant.core import HomeAssistant
 from multidict import MultiDict
 from test_media_history_scoped import scoped
@@ -22,7 +22,6 @@ from custom_components.bticino_c300x import snapshot_capture as capture
 from custom_components.bticino_c300x.call_registry import C300XCallRegistry
 
 CALL = "0badc0de-1"
-RING = {"raw": "*8*1#1#4#21*11##", "call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame"}
 
 
 def station(tmp_path, monkeypatch):
@@ -48,10 +47,23 @@ def station(tmp_path, monkeypatch):
     return manager, registry, request, view
 
 
+async def press_caller(manager, press_seq=1, unit="20"):
+    await send(manager, "call.caller_identified", {
+        "call_id": CALL, "press_seq": press_seq, "unit": unit, "attribution": "caller_frame",
+        "where": unit, "action_where": unit, "raw": f"*8*9#1#4*{unit}##",
+    })
+
+
 async def send(manager, event_type, data):
     """An agent event, e.g. doorbell.pressed, through the webhook handler."""
 
     await agent_event(manager.hass.agent, manager.entry, event_type, data)
+
+
+async def press(manager, press_seq=1, unit="20", attribution="caller_frame"):
+    """A press as the agent sends it: pending, then the caller frame's unit."""
+
+    await ring_press(manager.hass.agent, manager.entry, CALL, press_seq, unit, attribution=attribution)
 
 
 def held(manager):
@@ -98,16 +110,14 @@ def test_station_capture_is_listed_under_the_unit_of_its_call(tmp_path, monkeypa
                        view_frame("20", "unit", "20", call_id="0badc0de-2", unit="20"))
             gate.set()
         elif case == "ring_identified_later":
-            await send(manager, "doorbell.pressed", {**RING, "unit": None, "attribution": "pending"})
-            await send(manager, "call.caller_identified", {
-                "call_id": CALL, "press_seq": 1, "unit": "20", "attribution": "caller_frame",
-                "where": "20", "action_where": "20", "raw": "*8*9#1#4*20##",
-            })
+            await press(manager, unit=None, attribution="pending")
+            await asyncio.sleep(0)
+            await press_caller(manager)
         else:
             # A single-unit ring as captured: ring frame 21, caller 20, and
             # the display's view frame of unit 20.
             gate = held(manager)
-            await send(manager, "doorbell.pressed", RING)
+            await press(manager)
             if case == "ring_with_its_view_frame":
                 await send(manager, "doorbell.view_requested", view_frame("20", "unit", "20", call_id=CALL, unit="20"))
             gate.set()
@@ -132,15 +142,14 @@ def test_station_capture_without_a_named_unit_stays_unattributed(tmp_path, monke
             gate = held(manager)
             manager.capture.capture_requested("stream")
             await asyncio.sleep(0)
-        ring = {**RING, "attribution": "caller_frame" if attribution in ("other_press", "joined") else attribution}
-        if attribution == "pending":
-            ring["unit"] = None
         if attribution == "other_press":
             gate = held(manager)
-        await send(manager, "doorbell.pressed", ring)
+        await press(manager, unit=None if attribution == "pending" else "20",
+                    attribution="caller_frame" if attribution in ("other_press", "joined") else attribution)
         if attribution == "other_press":
             # The call moved on to a later press before the image was stored.
-            registry.apply_event("doorbell_pressed", {**ring, "press_seq": 2})
+            registry.apply_event("doorbell_pressed", {"call_id": CALL, "press_seq": 2, "unit": None,
+                                                      "attribution": "pending"})
         if attribution in ("joined", "other_press"):
             gate.set()
         await drain(manager)
@@ -185,7 +194,7 @@ def test_switching_off_another_device_keeps_the_capture_under_way(tmp_path, monk
     async def run():
         manager, registry, request, view = station(tmp_path, monkeypatch)
         gate = held(manager)
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await asyncio.sleep(0)
         await manager.async_set_saving(switched, False)
         gate.set()
@@ -210,7 +219,7 @@ def test_without_the_station_switch_the_station_takes_no_display_image(tmp_path,
 
     async def run():
         manager, registry, request, view = station(tmp_path, monkeypatch)
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await drain(manager)
         assert len(await listing(view, request, unit_id="20")) == 1
         assert scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "20"))
@@ -219,7 +228,7 @@ def test_without_the_station_switch_the_station_takes_no_display_image(tmp_path,
         await manager.async_set_saving("station", False)
         api = manager.entry.runtime_data.api.async_doorbell_snapshot
         api.reset_mock()
-        await send(manager, "doorbell.pressed", {**RING, "press_seq": 2})
+        await press(manager, 2)
         await drain(manager)
         # No display read, nothing stored, although unit 20 saves.
         api.assert_not_called()
@@ -277,7 +286,7 @@ def test_a_ring_joining_a_view_capture_of_another_unit_leaves_it_unattributed(tm
         await asyncio.sleep(0)
         assert manager.capture.bound_call == (watched, None)
         # Unit 20 rings while the frame of unit 21's view is being read.
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         assert manager.capture.bound_call is None
         gate.set()
         await drain(manager)
@@ -305,7 +314,7 @@ def test_the_station_switch_holds_while_it_is_written(tmp_path, monkeypatch, cap
         switching = asyncio.ensure_future(manager.async_set_saving("station", False))
         await asyncio.sleep(0)
         # Unit 20 rings while the switch state is still being written.
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await drain(manager)
         api.assert_not_called()
         assert manager.capture.last_failure is None
@@ -362,7 +371,7 @@ def test_a_view_frame_during_a_ring_capture_drops_the_ringing_unit(tmp_path, mon
     async def run():
         manager, registry, request, view = station(tmp_path, monkeypatch)
         gate = held(manager)
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await reading(manager)
         # The agent names the ring (current over a view); the frame shows something else.
         data = {
@@ -399,7 +408,7 @@ def test_a_frame_counts_as_the_agent_resolved_it(tmp_path, monkeypatch, shows_un
         manager, registry, request, view = station(tmp_path, monkeypatch)
         units(registry, ("20", "20#1"), ("20_2", "20#2"), default="20")
         gate = held(manager)
-        await send(manager, "doorbell.pressed", {**RING, "unit": "20_2"})
+        await press(manager, unit="20_2")
         await reading(manager)
         await send(manager, "doorbell.view_requested", view_frame("20", "unit", shows_unit, call_id=CALL, unit="20_2"))
         gate.set()
@@ -416,7 +425,7 @@ def test_a_frame_while_the_store_is_busy_still_drops_the_unit(tmp_path, monkeypa
         manager, registry, request, view = station(tmp_path, monkeypatch)
         # The store is busy (another image is being written) when the frame is read.
         await manager.lock.acquire()
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await reading(manager)
         await asyncio.sleep(0.1)
         # The display shows a TVCC after the read, before the image is written.
@@ -437,7 +446,7 @@ def test_the_record_is_fed_by_the_webhook_from_the_rings_start(tmp_path, monkeyp
         manager, registry, request, view = station(tmp_path, monkeypatch)
         manager.capture.close()
         listeners = manager.hass.agent.bus.async_listeners()
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         await send(manager, "doorbell.view_requested", view_frame("21#2", "camera", call_id=CALL, unit="20"))
         await send(manager, "doorbell.view_requested", view_frame("20", "unit", "20", call_id=CALL, unit="20"))
         record = registry.evidence[CALL]
@@ -463,7 +472,7 @@ def test_a_station_image_keeps_its_unit_only_as_the_agent_confirms(tmp_path, mon
     async def run():
         manager, registry, request, view = station(tmp_path, monkeypatch)
         gate = held(manager)
-        await send(manager, "doorbell.pressed", RING)
+        await press(manager)
         known = fake_agent(manager.entry)
         if agent == "dropped_frame":
             # The agent's post of the camera frame was lost: HA's record stays clean.

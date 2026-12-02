@@ -9,6 +9,7 @@ import logging
 import math
 import shutil
 import threading
+import time
 import unicodedata
 from collections.abc import Mapping
 from datetime import UTC, datetime
@@ -63,7 +64,6 @@ from .ring_talkback import (
     async_keep_talkback_alive_when_ready as _async_keep_talkback_alive_when_ready,
 )
 from .value_parsing import optional_mapping
-from .view_frames import ViewFrameWatch
 
 _LOGGER = logging.getLogger(__name__)
 _RTSP_READY_TIMEOUT_SECONDS = 5.0
@@ -170,9 +170,6 @@ async def _async_capture_to_output(
     current = registry.current_call if registry is not None and not on_demand else None
     # An on-demand view can be the current call; it is no ring.
     call_id = current.call_id if current is not None and current.kind == "ring" else None
-    # A view frame of another unit or a camera during the recording means the
-    # clip does not show only the ringing unit.
-    frames = ViewFrameWatch(hass, entry.entry_id) if not on_demand else None
     capture_task = asyncio.create_task(
         _async_run_ffmpeg(
             rtsp_url,
@@ -250,14 +247,11 @@ async def _async_capture_to_output(
             if bound_start is not None and bound_start.attribution == "caller_frame" and bound_start.unit != unit:
                 unit = None
             metadata.update(call_id=binding.call_id, unit_id=unit, press_seq=binding.press_seq)
-        if frames is not None and metadata["unit_id"] is not None and frames.contradicts(entry, metadata["unit_id"]):
-            metadata["unit_id"] = None
+        _prove_clip_unit(registry, metadata)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)
     finally:
-        if frames is not None:
-            frames.close()
         talkback_stop.set()
         if talkback_task is not None and not talkback_task.done():
             talkback_task.cancel()
@@ -275,6 +269,30 @@ async def _async_capture_to_output(
             if await asyncio.to_thread(_output_signature, target) != output_before:
                 await asyncio.to_thread(_unlink_quietly, target)
     return metadata
+
+
+def _prove_clip_unit(registry: Any, metadata: dict[str, Any]) -> None:
+    """Keep the clip's unit only as far as the ring's record proves it (see call_evidence).
+
+    Decided now that the clip is complete: a view frame since the ring began
+    that showed something else drops the unit, and names why.
+    """
+
+    from .call_evidence import proven_unit
+
+    unit, call_id = metadata.get("unit_id"), metadata.get("call_id")
+    if unit is None or registry is None or not isinstance(call_id, str):
+        metadata["unit_id"] = None
+        return
+    proof = proven_unit(
+        registry.call(call_id), registry.evidence.get(call_id), press_seq=metadata.get("press_seq"),
+        read_at=None, decided_at=time.monotonic(),
+    )
+    if proof.unit != unit:
+        metadata["unit_id"] = None
+        if proof.switched:
+            # The station showed another unit or a camera meanwhile.
+            metadata["unit_withheld"] = "display_switched"
 
 
 def _output_signature(path: Path) -> tuple[int, int, int] | None:

@@ -470,6 +470,10 @@ CHANGED_SINCE_2_10_0 = frozenset({
     "options/error/invalid_device_activations",
     "options/step/dashboard_alarm/data_description/alarm_page_entity_id",
     "selector/device_activation_item_type/options/stair_light",
+    # The display follow-up Repair also serves the agent install for a
+    # reflashed station, where nothing failed: it says what is still to do (3.1.0).
+    "issues/device_display_followup_pending/fix_flow/step/confirm/description",
+    "issues/device_display_followup_pending/title",
 })
 # Texts of 2.10.0 that are gone: 3.1.0 removed the agent event entity, the
 # doorbell state sensor, the station's door button (each unit has its own) and
@@ -595,11 +599,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "en": "08910d75a09e31b7259cefaa6eb884e390ce768a2e628c850a0f2377714b9fe2",
-    "de": "1bfbde91aef9a432e57daad35b752404a650a35f1e491d1cb53c59eead5c6273",
-    "it": "e049c7d1c72aa515fc1594b722215e97d89883d1a3ce5ecba1d28beaebb818a1",
-    "fr": "4ffb8e0702ef9b62e99beed612ad985c52481023bf511fef77400b91ed014a6e",
+    "base": "e682ffd31c98494557810c2f2162f2d74f6b816ee159658d5d4aaf848399186b",
+    "en": "e682ffd31c98494557810c2f2162f2d74f6b816ee159658d5d4aaf848399186b",
+    "de": "dbc75715888a23e08c714e79344c0a4623580832026c7e2456591650ac4a54bf",
+    "it": "514262e72839671cd52f6b2c6e2404c5f460505a0823bbf1cdb11d07df0125f2",
+    "fr": "0847980d851ea04a3d74bad9653b66f715b26af9d5671080081e9976ea178b7a",
 }
 
 

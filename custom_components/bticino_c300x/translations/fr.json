@@ -1979,12 +1979,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Les pages de l'écran C300X doivent encore être appliquées après la mise à jour",
+      "title": "Les pages de l'écran C300X doivent encore être appliquées",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Appliquer à nouveau les pages de l'écran C300X",
-            "description": "{entry_title} : la mise à jour ou l'installation de l'agent appareil est terminée, mais les étapes de l'écran qui la suivent n'ont pas abouti sur l'écran de l'appareil. Les pages de l'écran du nouvel agent appareil ne sont pas encore confirmées ; l'appareil affiche peut-être encore les pages de l'agent précédent ou l'écran d'origine.\n\nHome Assistant exécute les étapes de l'écran laissées en suspens par la mise à jour : le hook média core, les pages de l'écran si le patch display est activé, et un redémarrage de l'écran de l'appareil. L'écran s'éteint et redémarre pendant la réparation ; cela peut prendre quelques minutes."
+            "description": "{entry_title} : l'agent appareil a été mis à jour ou installé, et les étapes de l'écran qui suivent restent à faire sur l'écran de l'appareil. Les pages de l'écran de cet agent appareil ne sont pas encore appliquées ; l'appareil affiche peut-être encore les pages de l'agent précédent ou l'écran d'origine.\n\nHome Assistant exécute maintenant ces étapes de l'écran : le hook média core, les pages de l'écran si le patch display est activé, et un redémarrage de l'écran de l'appareil. L'écran s'éteint et redémarre pendant la réparation ; cela peut prendre quelques minutes."
           }
         },
         "error": {

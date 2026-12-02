@@ -4,6 +4,7 @@
 #include "device_detect.h"
 #include "http_util.h"
 #include "mic_capture.h"
+#include "mic_cue.h"
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -73,6 +74,11 @@ int c300x_mic_capture_supported(const struct c300x_mic_capture *mic)
         && access(config, R_OK) == 0;
 }
 
+int c300x_mic_capture_offer(const struct c300x_mic_capture *mic)
+{
+    return !c300x_mic_capture_supported(mic) ? 0 : c300x_mic_cue_supported() ? 2 : 1;
+}
+
 /* The sound device to record from, and where the chip tool's library is
  * unless the firmware has it in its library path (3.0.x: /usr/lib). The
  * shared device gives the same 8 kHz stereo: its plug converts. */
@@ -82,11 +88,11 @@ static void device_arguments(const char **sound_device, const char **library_pat
     *library_path = shared_sound_device() ? "" : "/home/bticino/lib";
 }
 
-int c300x_mic_capture_start_script(struct c300x_command_job *job, int client_fd)
+int c300x_mic_capture_start_script(struct c300x_command_job *job, int client_fd, int cue)
 {
     const char *sound_device, *library_path;
     char *argv[] = {"/bin/sh", "-c", (char *)C300X_MIC_CAPTURE_SCRIPT, C300X_MIC_CAPTURE_NAME,
-        (char *)c300x_mic_capture_state_dir(), STR(C300X_MIC_CAPTURE_SECONDS), NULL, NULL, NULL};
+        (char *)c300x_mic_capture_state_dir(), STR(C300X_MIC_CAPTURE_SECONDS), NULL, NULL, cue ? "1" : "", NULL};
     int flags = fcntl(client_fd, F_GETFL);
     int one = 1, null_fd;
 
@@ -119,12 +125,12 @@ int c300x_mic_capture_start_script(struct c300x_command_job *job, int client_fd)
     return 1;
 }
 
-int c300x_mic_capture_start_restore(struct c300x_command_job *job, int delay_seconds)
+int c300x_mic_capture_start_restore(struct c300x_command_job *job, int delay_seconds, int cue)
 {
     const char *sound_device, *library_path;
     char delay_text[16];
     char *argv[] = {"/bin/sh", "-c", (char *)C300X_MIC_RESTORE_SCRIPT, C300X_MIC_RESTORE_NAME,
-        (char *)c300x_mic_capture_state_dir(), delay_text, NULL, NULL, NULL};
+        (char *)c300x_mic_capture_state_dir(), delay_text, NULL, NULL, cue ? "1" : "", NULL};
 
     device_arguments(&sound_device, &library_path);
     argv[6] = (char *)sound_device;

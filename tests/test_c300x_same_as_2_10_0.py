@@ -458,7 +458,7 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.
-        assert capabilities.pop("mic_capture") == {"supported": False}
+        assert capabilities.pop("mic_capture") == {"supported": False, "cue": False}
         capabilities["call_events"] = False
         # 3.1.0: the camera resolution became Live view under Video resolution,
         # offered exactly where 2.10.0 offered its select; Doorbell calls is new

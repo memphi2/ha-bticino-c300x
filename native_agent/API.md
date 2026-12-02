@@ -389,8 +389,9 @@ Important top-level fields:
   the agent does not restart.
   `wifi` is `{"supported":true,"power_save":true}` on every station: the
   Wi-Fi facts in the system metrics and [`/api/v1/wifi`](#get-apiv1wifi).
-  `mic_capture` is `{"supported":true}` where the agent can send the
-  station's microphone to a client, see [Microphone](#microphone).
+  `mic_capture` is `{"supported":true,"cue":true}` where the agent can send
+  the station's microphone to a client; `cue` tells whether it can play a
+  tone on the station before and after, see [Microphone](#microphone).
 
 ### `GET /api/v1/state`
 
@@ -1134,7 +1135,9 @@ example for a voice command spoken at the station. Capability
 has the sound tools this needs (`arecord`, `amixer`, the audio chip tool and
 its configuration for recording), where the agent has joined the multicast
 group of the door entry events, without which a capture could not give way to
-a door call. The C100X has no capture.
+a door call. `mic_capture.cue` is true where the station also has its player
+(`aplay`), its key tone and the audio chip's configuration for it; it is
+never true without `supported`. The C100X has no capture.
 
 `GET /api/v1/mic` returns
 
@@ -1160,12 +1163,18 @@ capture ended and is empty before the first one and while one runs:
 | `timeout` | The capture did not end by itself within `max_seconds` + 5 s. |
 | `failed` | Any other end. |
 
-`POST /api/v1/mic/actions/start` takes no fields. It answers at once with one
-of these refusals, and nothing is switched:
+`POST /api/v1/mic/actions/start` takes no body, or a JSON object with the
+optional field `cue`. With `{"cue": true}` the station plays a short tone
+right before its microphone is switched on and a second one after the capture
+has ended, see [the tones](#the-tones-of-a-capture). Without the field, or with
+`false`, nothing is played. It answers at once with one of these refusals,
+and nothing is switched:
 
 | Status | `error` | Meaning |
 | --- | --- | --- |
+| 400 | `mic_invalid_request` | `cue` is not `true` or `false`. (A body that is not a JSON object is `400 invalid_json`, as for every route.) |
 | 409 | `mic_unsupported` | No capture on this station. |
+| 409 | `mic_cue_unsupported` | `cue` was asked for and `mic_capture.cue` is false. |
 | 409 | `mic_busy` | A capture runs, or the audio chip is still being set back. |
 | 409 | `mic_announcement_busy` | An announcement plays or its speaker is not switched off yet. |
 | 409 | `mic_ring_busy` | A ring was less than a minute ago (the hold of the announcements). |
@@ -1174,12 +1183,13 @@ of these refusals, and nothing is switched:
 
 Otherwise the capture is accepted and its answer comes from the capture
 itself, on the same connection, once the device has let the microphone go or
-not. That takes up to about three seconds:
+not. That takes up to about three seconds, and with `cue` longer by the
+tone:
 
 | Status | Body | Meaning |
 | --- | --- | --- |
 | 200 | the sound | `Content-Type: audio/L16;rate=8000;channels=2`, `Connection: close`, no `Content-Length`. Signed 16 bit little endian samples, two channels interleaved, the microphone on the first one. The stream ends with the capture; `result` tells why. |
-| 409 | `{"ok":false,"error":"mic_device_busy"}` | The station's sound state was not off, or its sound device not closed, for more than a second. Nothing was switched. |
+| 409 | `{"ok":false,"error":"mic_device_busy"}` | The station's sound state was not off, or its sound device not closed, for more than a second; nothing was switched. Or, with `cue`, the station took its sound path during the tone; nothing is set back. |
 | 500 | `{"ok":false,"error":"mic_sound_path_failed"}` | See `result`. What had been switched is set back. |
 
 A capture that gives way before its answer was written ends the connection
@@ -1224,6 +1234,48 @@ it sets the audio chip back. The 3.0.x path follows the firmware's files and
 kernel and has not run on a station yet. Announcements and the microphone share the sound path: while
 `busy` is true `POST /api/v1/announcements/actions/play` answers
 `409 announcement_busy`.
+
+#### The tones of a capture
+
+With `{"cue": true}` the station tells the person in front of it when it
+listens. The tone is the station's own key tone, played the way its software
+plays it on a touch (the same on firmware 1.7.x, 2.0.x and 3.0.x): the sound
+state for a key tone, the audio chip's configuration for it
+(`BEEP.cr`, to RAM only), speaker gain 64 and amplifier 14 (the station's
+own values for a key tone: 80 % in its table for ringing), the speaker
+unmuted, and `/home/bticino/ringtones/beep.wav` (0.17 s) through `aplay` on
+the sound device the capture records from. The volume is fixed and does not
+follow the station's ringer volume or its key tone setting. A tone the
+station cannot play (the player fails) does not stop the capture.
+
+The first tone comes after the idle check and after the state to set back
+is noted, and before the microphone is switched: when it is switched the
+player has ended, the amplifier is off and the speaker muted, so the tone is
+not in the sound. The 200 answer still means "the microphone is on, its sound
+follows"; it comes later by the tone: the loading of one more configuration,
+four controls, the 0.17 s of the tone and two more controls, about half a
+second to a second in all (estimated, not measured on a station).
+
+The second tone comes after a capture that ended with `completed`, `closed`,
+`stopped` or `timeout`, before the audio chip and the controls are set back;
+`busy` is true until then. The setting back comes last and ends in exactly
+the noted state, as without the tones. There is no second tone after
+`yielded`, after a failure, or when a restarted agent sets back what an
+agent before it left: after `yielded` the station has the sound path and
+nothing is played or set back.
+
+A door call or a sound state of the station's own during a tone ends it like
+a capture. The file `cue` beside the noted state marks the key tone state as
+the agent's own while a tone is on: firmware 3.0.x keeps that state when the
+player ends, and the agent switches it off only with this mark. If a tone was
+cut off and the station is idle three seconds later, the agent switches the
+amplifier off and mutes the speaker (as the station does after its key tone)
+and nothing else; a station that is not idle is left alone. A touch on the
+display during a tone can cut the tone or the capture short, as it can a
+capture without tones.
+
+The tones follow the station's files and programs and have not run on a
+station yet.
 
 ### `POST /api/v1/ringer`
 

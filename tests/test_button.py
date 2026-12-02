@@ -652,6 +652,128 @@ def test_the_station_has_one_stair_light_button() -> None:
     assert activations(alone) == {"station_stair_light": "mdi:lightbulb-on"}
 
 
+def test_the_stair_light_button_tracks_the_address_the_agent_switches() -> None:
+    # The agent reports where it switches the light without an address: its
+    # configured default, else the station's own. A discovered item is no source.
+    def address(options: dict[str, Any], reported: str) -> str | None:
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": reported}})
+        runtime.activations = {"items": [{"id": "station_stair_light", "type": "stair_light",  # type: ignore[attr-defined]
+                                          "address": "13", "source": "station"}]}
+        return C300XStairLightButton(_FakeEntry(options=options, runtime_data=runtime))._stair_light_address()
+
+    manual = {CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+              CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "01", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "02"}
+    assert address({}, "11") == "11"
+    assert address(manual, "11") == "12"
+    assert address({}, "") is None
+
+
+def test_the_stair_light_button_asks_for_its_address_after_a_press(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Its agent started before the station wrote conf.xml and reported none.
+    # Home Assistant's own press then gets 503 stair_light_address_unknown, so
+    # the light is lit by presses at the station, which the agent reports.
+    from custom_components.bticino_c300x import entity as base_entity
+
+    class _Timer:
+        """Notifies as StairLightTimer does: on only when the address was off."""
+
+        def __init__(self) -> None:
+            self.targets: list[Any] = []
+            self.lit: set[str] = set()
+
+        def subscribe(self, target: Any) -> Any:
+            self.targets.append(target)
+            return lambda: None
+
+        def is_on(self, address: str) -> bool:
+            return address in self.lit
+
+        def _notify(self, address: str, on: bool) -> None:
+            for target in self.targets:
+                target(address, on)
+
+        def pulse(self, address: str) -> None:
+            if address not in self.lit:
+                self.lit.add(address)
+                self._notify(address, True)
+
+        def expire(self, address: str) -> None:
+            self.lit.discard(address)
+            self._notify(address, False)
+
+    class _Api:
+        """The first read waits for the gate; conf.xml is written after the second."""
+
+        def __init__(self) -> None:
+            self.reads = 0
+            self.gate = asyncio.Event()
+
+        async def async_validate_setup(self) -> dict[str, Any]:
+            self.reads += 1
+            if self.reads == 1:
+                await self.gate.wait()
+            address = "11" if self.reads >= 3 else ""
+            return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
+
+    async def _run() -> None:
+        timer, api = _Timer(), _Api()
+        runtime = _FakeRuntimeData(capabilities={"stair_light": {"supported": True, "default_address": ""}})
+        runtime.api = api  # type: ignore[assignment]
+        runtime.event_state = types.SimpleNamespace(stair_light_timer=timer)  # type: ignore[attr-defined]
+        entry = _FakeEntry(runtime_data=runtime)
+        tasks: list[asyncio.Task[None]] = []
+        # Started eagerly, as Home Assistant does: a read may end before it is stored.
+        entry.async_create_background_task = (  # type: ignore[attr-defined]
+            lambda _hass, coro, _name: tasks.append(asyncio.Task(coro, loop=asyncio.get_running_loop(), eager_start=True)) or tasks[-1]
+        )
+        monkeypatch.setattr(base_entity, "async_dispatcher_connect", lambda *_args: lambda: None)
+        light = C300XStairLightButton(entry)  # type: ignore[arg-type]
+        light.hass = _FakeHass()  # type: ignore[assignment]
+        writes: list[dict[str, Any] | None] = []
+        light.async_write_ha_state = lambda: writes.append(light.extra_state_attributes)  # type: ignore[method-assign]
+        await light.async_added_to_hass()
+        assert light.extra_state_attributes is None
+
+        # A press at the station; the agent still has no conf.xml to read.
+        timer.pulse("11")
+        assert api.reads == 1
+        # Another address lit while that read is in flight: no second read.
+        timer.pulse("12")
+        assert (api.reads, len(tasks)) == (1, 1)
+        api.gate.set()
+        await asyncio.gather(*tasks)
+        assert (api.reads, light.extra_state_attributes) == (1, None)
+        # Pressed again while lit: the timer only restarts, nothing is read.
+        timer.pulse("11")
+        assert api.reads == 1
+        # A light going off is no press: nothing is read.
+        timer.expire("11")
+        assert api.reads == 1
+        timer.expire("12")
+        assert api.reads == 1
+
+        # The next press; this read ends at once, still without conf.xml.
+        timer.pulse("11")
+        assert api.reads == 2
+        await asyncio.gather(*tasks)
+        assert light.extra_state_attributes is None
+        timer.expire("11")
+        assert api.reads == 2
+
+        # A read that ended at once does not hold back the next: conf.xml is there now.
+        timer.pulse("11")
+        await asyncio.gather(*tasks)
+        assert api.reads == 3
+        assert light.extra_state_attributes == {"stair_light_on": True}
+        assert writes[-1] == {"stair_light_on": True}
+        # Known now: later presses read nothing again.
+        timer.expire("11")
+        timer.pulse("11")
+        assert (api.reads, len(tasks)) == (3, 3)
+
+    asyncio.run(_run())
+
+
 def test_activation_discovery_ignores_agent_failures() -> None:
     async def _run() -> None:
         for error in (

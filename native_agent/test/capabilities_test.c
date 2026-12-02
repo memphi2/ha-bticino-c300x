@@ -15,6 +15,8 @@ int main(int argc, char **argv)
         .board = "BTicino SHARK board (Dig-D/Car-C) \"x\"",
         .device_firmware = "1.7.19\"test",
         .bundle_hash = "",
+        /* The address the agent resolved, not the configured "0" below. */
+        .stair_light_address = "11",
         .activations_count = 3,
         .ringer_min_volume = 0,
         .ringer_max_volume = 10,

@@ -112,7 +112,8 @@ class FakeAgent:
             return web.json_response({"subscription": subscription}, status=201)
         if key == ("GET", "/api/v1/maintenance/auth"):
             return web.json_response(
-                {"activations_enabled": True, "activations_auto_discover": True}
+                {"activations_enabled": True, "activations_auto_discover": True,
+                 "stair_light_default_address": ""}
             )
         if key == ("GET", "/api/v1/activations"):
             return web.json_response({"items": []})

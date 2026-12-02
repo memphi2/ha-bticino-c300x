@@ -204,13 +204,19 @@ class _ApiDeviceMixin(_C300XApiCore):
         enabled: bool,
         auto_discover: bool,
         items: Sequence[Mapping[str, Any]],
+        stair_light_address: str,
     ) -> AuthConfigStatus:
-        """Configure native-agent C300X activation discovery."""
+        """Configure native-agent C300X activation discovery and the stair light's address.
+
+        An empty address leaves the stair light at the station's own.
+        """
 
         payload: dict[str, Any] = {
             "activationsEnabled": bool(enabled),
             "activationsAutoDiscover": bool(auto_discover),
             "activationItemsJson": activation_items_json(items),
+            "stairLightDefaultAddress": normalize_stair_light_address(stair_light_address)
+            if stair_light_address else "",
         }
         data = await self._request_json(
             "POST",

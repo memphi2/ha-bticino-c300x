@@ -445,6 +445,7 @@ def test_configure_device_activations_writes_only_on_mismatch() -> None:
         {
             "activations_enabled": True,
             "activations_auto_discover": True,
+            "stair_light_default_address": "12",
         }
     )
     entry = SimpleNamespace(
@@ -543,7 +544,9 @@ class _FakeActivationConfigApi:
         enabled: bool,
         auto_discover: bool,
         items: list[dict[str, object]],
+        stair_light_address: str,
     ) -> dict[str, object]:
+        self.status["stair_light_default_address"] = stair_light_address
         self.calls.append(
             (
                 "configure",

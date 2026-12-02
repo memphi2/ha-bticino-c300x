@@ -10,7 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
-from .activation_address import stair_light_where_from_entry_values
+from .activation_address import (
+    stair_light_where_from_entry_values,
+    user_stair_light_where,
+)
 from .api import (
     C300XAgentApi,
     C300XAgentApiAuthError,
@@ -96,6 +99,7 @@ from .error_text import compact_error_text
 from .identity import station_id_known
 from .install_pcmu import async_start_install_pcmu
 from .runtime_auth import async_request_reauth
+from .stair_light import async_refresh_stair_light_capability
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -1061,15 +1065,18 @@ async def _async_configure_device_activations(
     """Synchronize configured C300X activation discovery with the native agent."""
 
     enabled, auto_discover, items = _entry_activation_config(entry)
+    stair_light_address = _entry_stair_light_address(entry)
     try:
         status = await api.async_auth_config_status()
         current_enabled = status.get("activations_enabled")
         current_auto_discover = status.get("activations_auto_discover")
         if current_enabled is None or current_auto_discover is None:
             return
+        stair_light_matches = status.get("stair_light_default_address") == stair_light_address
         if (
             current_enabled is enabled
             and current_auto_discover is auto_discover
+            and stair_light_matches
             and await _async_device_activation_items_match(api, items)
         ):
             return
@@ -1077,7 +1084,11 @@ async def _async_configure_device_activations(
             enabled=enabled,
             auto_discover=auto_discover,
             items=items,
+            stair_light_address=stair_light_address,
         )
+        if not stair_light_matches:
+            # The capabilities were read before this sync: read where the agent switches it now.
+            await async_refresh_stair_light_capability(api, entry.runtime_data.capabilities)
     except C300XAgentApiUnsupportedError:
         _LOGGER.debug("C300X device agent does not support activation configuration")
     except C300XAgentApiError as err:
@@ -1106,6 +1117,16 @@ async def _async_device_activation_items_match(
         if isinstance(item, dict) and item.get("source") == "config"
     ]
     return activation_items_match(desired_items, configured_items)
+
+
+def _entry_stair_light_address(entry: BticinoC300XConfigEntry) -> str:
+    """The agent's stair light address: Manual's, else "" for the station's own."""
+
+    return user_stair_light_where(
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_MODE, ""),
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, ""),
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, ""),
+    ) or ""
 
 
 def _entry_activation_config(

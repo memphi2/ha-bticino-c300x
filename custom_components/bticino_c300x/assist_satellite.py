@@ -4,7 +4,8 @@ The station has no wake word. It listens after a press of its **Talk to
 Assist** button, or when Home Assistant starts a conversation or asks a
 question; the microphone is open for at most 20 seconds each time. The sound
 goes to the Assist pipeline chosen for the station, the answer is played
-through the station's sound queue like every other sound.
+through the station's sound queue like every other sound. After an answer
+with which the assistant asked something back, it listens once more.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ from .const import DOMAIN
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .exceptions import home_assistant_error
-from .speaker_queue import speaker_queue
+from .speaker_queue import SPEAKER_RESULT_PLAYED, speaker_queue
 
 if TYPE_CHECKING:
     from .api import C300XAgentApi
@@ -120,6 +121,8 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
         self._settling: asyncio.Task[None] | None = None
         self._answering: asyncio.Task[None] | None = None
         self._answer_started = False
+        # The assistant asked something back in this run: listen again after its answer.
+        self._follow_up = False
         # What the agent said about the microphone after the last capture.
         self.mic_status: MicStatus | None = None
 
@@ -397,13 +400,17 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
             self._release_mic()
         if event.type is PipelineEventType.RUN_START:
             self._answer_started = False
+            self._follow_up = False
+        elif event.type is PipelineEventType.INTENT_END:
+            intent: Any = (event.data or {}).get("intent_output") or {}
+            self._follow_up = intent.get("continue_conversation") is True
         elif event.type is PipelineEventType.TTS_END:
             output: Any = (event.data or {}).get("tts_output") or {}
             url = output.get("url")
             if isinstance(url, str) and url:
                 self._answer_started = True
                 self._answering = self._entry.async_create_background_task(
-                    self.hass, self._async_answer(url), f"{self.entity_id} answer",
+                    self.hass, self._async_answer(url, self._follow_up), f"{self.entity_id} answer",
                 )
         elif event.type is PipelineEventType.ERROR:
             _LOGGER.debug("Assist pipeline error on the C300X: %s", (event.data or {}).get("code"))
@@ -415,13 +422,36 @@ class C300XAssistSatellite(C300XEntity, AssistSatelliteEntity):
             # The answer's speech failed: nothing will be played.
             self.tts_response_finished()
 
-    async def _async_answer(self, url: str) -> None:
-        """Play the pipeline's answer once the microphone is free, then be idle."""
+    async def _async_answer(self, url: str, follow_up: bool) -> None:
+        """Play the pipeline's answer once the microphone is free, then be idle.
 
+        After an answer that asked something back and was played to its end
+        the station listens again; a door call that took the speaker ends
+        the conversation.
+        """
+
+        result = ""
         try:
             if self._settling is not None:
                 await asyncio.wait({self._settling})
-            await self._queue.async_play_and_wait(url, entity_id=self.entity_id)
+            result = await self._queue.async_play_and_wait(url, entity_id=self.entity_id)
         except HomeAssistantError as err:
             _LOGGER.warning("The C300X did not play the answer of Assist: %s", err)
         self.tts_response_finished()
+        if follow_up and result == SPEAKER_RESULT_PLAYED:
+            await self._async_follow_up()
+
+    async def _async_follow_up(self) -> None:
+        """Listen for what is said to the assistant's question, like a started conversation."""
+
+        if self._listening is not None and not self._listening.done():
+            # The run that made the answer ends with it.
+            await asyncio.wait({self._listening})
+        try:
+            await self._async_start_listening(local=False)
+        except HomeAssistantError as err:
+            # A ring, a call or a view has the station: the conversation is over.
+            _LOGGER.info(
+                "The C300X does not listen for the answer to Assist's question: %s",
+                err.translation_key or err,
+            )

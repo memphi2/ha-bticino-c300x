@@ -43,6 +43,7 @@ FRONTEND_MODULES = (
     "c300x-ringback-tone.js",
     "c300x-ring-preview-state.js",
     "c300x-source-view.js",
+    "c300x-state-events.js",
     "c300x-state-model.js",
     "c300x-stream-snapshots.js",
     "c300x-translations.js",

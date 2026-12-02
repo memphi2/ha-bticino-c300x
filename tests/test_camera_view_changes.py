@@ -41,9 +41,13 @@ class _ViewApi(_FakeApi):
     def __init__(self) -> None:
         super().__init__()
         self.status: dict[str, Any] = IDLE
+        self.activation: dict[str, Any] = {"ok": True, "audio": False}
         self.failures = 0
         # The next read answers only when released, with the status it started with.
         self.hold: asyncio.Event | None = None
+
+    async def async_activate_doorbell_video(self, audio: bool = True) -> dict[str, Any]:
+        return self.activation
 
     async def async_doorbell_video_status(self) -> dict[str, Any]:
         if self.failures:
@@ -167,6 +171,34 @@ def test_the_view_event_stays_out_of_the_logbook_and_recorder(tmp_path) -> None:
             assert fired == []
             await push("doorbell.media.closed", {"raw": "*8*3#5#4*21##", "kind": "view"})
             assert [event.data.get("event_type") for event in fired] == ["doorbell_media_closed"]
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
+
+
+def test_a_station_start_passes_its_own_outcome_to_the_card(tmp_path) -> None:
+    """The activation answer says whether the start joined a fixed view: the
+    camera shows it while that view runs, whatever station_joins said before."""
+
+    async def run() -> None:
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
+        try:
+            # A stale fact: the status read before the start said it would take over.
+            api.status = _fixed_view("/outdoor-units/20/video", False)
+            api.activation = {"ok": True, "audio": True, "view_joined": True}
+            await camera._rtsp_orchestrator.async_warmup_video(audio=False)
+            assert camera.extra_state_attributes["view_joined"] is True
+            # The joined view ends: a later start says anew.
+            api.status = IDLE
+            await push("video.view_changed", {"view": None})
+            assert camera.extra_state_attributes["view_joined"] is False
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            api.activation = {"ok": True, "audio": True, "view_taken_over": True}
+            await camera._rtsp_orchestrator.async_warmup_video(audio=False)
+            assert camera.extra_state_attributes["view_joined"] is False
             for remove in removers:
                 remove()
         finally:

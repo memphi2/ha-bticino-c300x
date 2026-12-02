@@ -1292,7 +1292,10 @@ Request fields:
 A success that had to end a running view of another target first (see the
 optional `unit` in Outdoor units and calls, and `bridge.view.station_joins`
 for a start without `unit`) adds `"view_taken_over": true`; the clients of
-that view lost it.
+that view lost it. A success after which a station-path connection joins a
+running fixed view and only listens (no backchannel) adds
+`"view_joined": true`, decided as `bridge.view.station_joins` is: the
+start's outcome, where `station_joins` read before the start may be stale.
 
 The endpoint may return `409 Conflict` with `external_session_active` when
 another media owner is active, for example a call answered on the station's

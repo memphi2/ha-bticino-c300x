@@ -2880,6 +2880,8 @@ static void scoped_station_start(int kind) {
     expect_view(view);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     assert(!strstr(data, "\"view_taken_over\":true") == joins);
+    /* The answer says what the station path's connection then does. */
+    assert(!strstr(data, "\"view_joined\":true") == !joins);
     if (!joins) {
         wait_byes(1);
         assert(recv(fixed, &byte, 1, 0) == 0);

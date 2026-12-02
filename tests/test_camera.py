@@ -627,6 +627,7 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         # No running view: no card joins one.
         "view_unit": None,
         "view_station_joins": False,
+        "view_joined": False,
     }
 
 

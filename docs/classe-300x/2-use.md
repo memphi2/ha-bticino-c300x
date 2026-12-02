@@ -269,9 +269,8 @@ recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
 On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind
 of view. Both are High by default; a change applies to the next stream
-without a restart. **Doorbell calls** is offered on 1.7.19 and 2.0.2 only,
-where the station sends a second High stream; other 1.7.x and 2.0.x versions
-show **Live view** alone. On 3.0.6 every view uses Low.
+without a restart. **Doorbell calls** is offered on 1.7.19 and 2.0.2 only;
+other 1.7.x and 2.0.x versions show **Live view** alone. On 3.0.6 every view uses Low.
 
 | What you open | Which quality it uses |
 | --- | --- |

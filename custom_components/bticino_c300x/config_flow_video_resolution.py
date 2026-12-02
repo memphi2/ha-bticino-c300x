@@ -4,8 +4,8 @@ Both values live on the station, which uses them from the next stream on,
 without a restart: the area reads them when it opens and saves a change in
 one write. Each field is shown where the agent offers it: Live view on a
 station whose camera resolution is not fixed, as the former Camera
-resolution select (``video_resolution_live``); Doorbell calls where the
-camera sends both streams on (``video_resolution_ring``).
+resolution select (``video_resolution_live``); Doorbell calls on 1.7.19 and
+2.0.2, by firmware version (``video_resolution_ring``).
 """
 
 from __future__ import annotations

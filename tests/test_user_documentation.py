@@ -909,24 +909,24 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     """Live view on every Qt 4 firmware; Doorbell calls on 1.7.19 and 2.0.2 only."""
 
     detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
-    # Only C300X 3.0.x is not Qt 4; only 1.7.19 and 2.0.2 send both streams on.
+    # Only C300X 3.0.x is not Qt 4; Doorbell calls only on 1.7.19 and 2.0.2.
     assert 'declared = strncmp(firmware, "3.0.", 4) == 0' in detect and "? STOCK_RCC : STOCK_QT4;" in detect
     assert 'if (strcmp(firmware, "1.7.19") == 0 || strcmp(firmware, "2.0.2") == 0)' in detect
     use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
     assert ("On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind of view." in use
-            and "**Doorbell calls** is offered on 1.7.19 and 2.0.2 only, where the station sends a second "
-            "High stream; other 1.7.x and 2.0.x versions show **Live view** alone." in use)
+            and "**Doorbell calls** is offered on 1.7.19 and 2.0.2 only; other 1.7.x and 2.0.x versions show "
+            "**Live view** alone." in use)
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     assert ("| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 "
             "on `1.7.19` and `2.0.2` only |") in reference
     assert "| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) |" in reference
-    assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only, where the station sends a second High stream)" in reference
+    assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only):" in reference
     rows = [line for line in reference.splitlines() if line.startswith(("| Video resolution", "| Video and audio > Video resolution"))]
     assert len(rows) == 2 and not any("`1.7.x` and `2.0.2`" in row for row in rows)
 
 
 def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
-    """(High) where the station also has Low or Live view; (Low) only with both streams."""
+    """(High) where the station also has Low or Live view; (Low) only on 1.7.19 and 2.0.2."""
 
     flow = (ROOT / "custom_components/bticino_c300x/config_flow_camera_quality.py").read_text(encoding="utf-8")
     assert "high = dual or live_view_offered(entry)" in flow
@@ -937,7 +937,21 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
     assert "return station_declaration() == STOCK_QT4_DUAL" in detect
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-    # Live view: the Qt 4 firmwares; both streams: 1.7.19 and 2.0.2 (see the test above).
+    # Live view: the Qt 4 firmwares; Low: 1.7.19 and 2.0.2 (see the test above).
     assert "| Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) |" in reference
     assert "| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) |" in reference
     assert "dual-stream C300X" not in reference
+
+
+def test_the_texts_give_no_stream_count_as_the_reason_for_doorbell_calls():
+    """The agent offers Doorbell calls by firmware version and joins the one High stream during a ring."""
+
+    texts = {
+        name: " ".join((ROOT / name).read_text(encoding="utf-8").split())
+        for name in ("docs/classe-300x/2-use.md", "docs/reference.md", "docs/dev/behaviour-details.md",
+                     "native_agent/API.md", "native_agent/src/c300x_agent.h",
+                     "custom_components/bticino_c300x/config_flow_video_resolution.py")
+    }
+    for name, text in texts.items():
+        for claim in ("second High stream", "sends both streams on", "dual-stream"):
+            assert claim not in text, (name, claim)

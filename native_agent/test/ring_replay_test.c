@@ -684,6 +684,15 @@ static void wait_clients(int count) {
     }
 }
 
+/* The agent answers PLAY and then counts the client as playing, on that
+ * client's thread. A packet forwarded in between goes to the keyframe cache
+ * only and reaches the client with the next packet, which a case that waits
+ * for the first one never sends. The answer to a further request on the same
+ * connection comes after that step. */
+static void rtsp_playing(int fd, const char *path) {
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+}
+
 static void ring_starts(int *preview) {
     char ring_sdp[1024];
     snprintf(ring_sdp, sizeof(ring_sdp), "%s", station_sdp);
@@ -694,6 +703,7 @@ static void ring_starts(int *preview) {
     /* HA's ring preview pulls the stream while it rings. */
     *preview = rtsp_open();
     assert(rtsp_play(*preview, "/doorbell-video") == 200);
+    rtsp_playing(*preview, "/doorbell-video");
 }
 
 /* A Stream press: activate plus one go2rtc PLAY, both refused. */
@@ -2613,6 +2623,7 @@ static void scoped_ring_talkback(const char *path) {
     assert(describe_code == 200);
     assert(rtsp_request(preview, "SETUP", "/doorbell-video", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
     assert(rtsp_request(preview, "PLAY", "/doorbell-video", "") == 200);
+    rtsp_playing(preview, "/doorbell-video");
     assert(c300x_video_doorbell_call_answer(runtime->video));
     wait_ring_code(200, 1);
     assert(c300x_media_ring_talkback_peer_ready(runtime->video, preview));

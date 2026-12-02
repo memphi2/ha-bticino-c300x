@@ -1,15 +1,19 @@
 """The agent's microphone routes: status, the capture as a stream, stop.
 
-Everything Home Assistant assumes about these routes is in this module:
+Everything Home Assistant knows about these routes (native_agent/API.md,
+"Microphone") is in this module:
 
 - ``GET /api/v1/mic`` answers ``supported``, ``capturing``, ``busy`` and
-  ``result``, how the last capture ended (``yielded`` when the station took
-  its sound path back for a ring, a call, a view or a touch tone).
-- ``POST /api/v1/mic/actions/start`` answers 200 with the sound itself,
-  ``Content-Type: audio/L16;rate=8000;channels=2``, until the capture ends
-  after at most 20 seconds; a refusal is a JSON error, 409 while the station
-  uses its sound path.
-- ``POST /api/v1/mic/actions/stop`` ends the capture.
+  ``result``, how the last capture ended. While ``busy`` is true the agent
+  takes neither a capture nor an announcement.
+- ``POST /api/v1/mic/actions/start`` takes no body. It is refused at once
+  with a JSON ``error``, or it answers after up to about three seconds: 200
+  with the sound itself, ``Content-Type: audio/L16;rate=8000;channels=2``,
+  until the capture ends after at most 20 seconds; a JSON ``error``; or no
+  answer at all, when the station took its sound path before the capture
+  could answer.
+- ``POST /api/v1/mic/actions/stop`` ends the capture and answers like the
+  status. Closing the connection ends the capture as well.
 """
 
 from __future__ import annotations
@@ -17,7 +21,13 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from typing import Any, TypedDict
 
-from aiohttp import ClientError, ClientTimeout
+from aiohttp import (
+    ClientConnectorError,
+    ClientError,
+    ClientOSError,
+    ClientTimeout,
+    ServerDisconnectedError,
+)
 
 from ._api_core import _C300XApiCore, _decode_text
 from .api_errors import C300XAgentApiConnectionError, C300XAgentApiResponseError
@@ -31,10 +41,21 @@ MIC_STOP_PATH = "/api/v1/mic/actions/stop"
 MIC_MAX_SECONDS = 20
 # How a capture ended that the station cut off for its own sound.
 MIC_RESULT_YIELDED = "yielded"
+# Every way a capture ends, as `result` tells it; empty before the first one
+# and while one runs.
+MIC_RESULTS = frozenset({
+    "completed", "closed", "stopped", MIC_RESULT_YIELDED, "device_busy",
+    "sound_path_failed", "capture_failed", "timeout", "failed",
+})
+# The `error` of a refused start.
+MIC_REFUSALS = frozenset({
+    "mic_unsupported", "mic_busy", "mic_announcement_busy", "mic_ring_busy",
+    "mic_media_busy", "mic_device_busy", "mic_start_failed", "mic_sound_path_failed",
+})
 # The stream has no end time of its own, but the sound comes without a pause:
 # an agent that sends nothing for this long is gone. The answer's first line
-# comes once the station has switched its microphone on.
-_MIC_READ_SECONDS = 5.0
+# comes after up to about three seconds, once the station let the microphone go.
+_MIC_READ_SECONDS = 8.0
 # More than the agent sends in its longest capture is not read.
 _MIC_SPARE_SECONDS = 2
 _MAX_ERROR_BYTES = 64 * 1024
@@ -61,6 +82,14 @@ def normalize_mic_status(data: Any) -> MicStatus:
         busy=values.get("busy") is True,
         last_result=result if isinstance(result, str) else "",
     )
+
+
+class C300XMicNoAnswerError(C300XAgentApiConnectionError):
+    """The agent closed the connection of a start without an answer.
+
+    The capture gave way to the station before it could answer; the status
+    then has ``yielded`` as its result.
+    """
 
 
 class MicCapture:
@@ -113,17 +142,18 @@ class _ApiMicMixin(_C300XApiCore):
 
         return normalize_mic_status(await self._request_json("GET", MIC_STATUS_PATH))
 
-    async def async_stop_mic(self) -> None:
-        """End the running capture; without one nothing happens."""
+    async def async_stop_mic(self) -> MicStatus:
+        """End the running capture and return the status; without one nothing happens."""
 
-        await self._request_json("POST", MIC_STOP_PATH, json_data={})
+        return normalize_mic_status(await self._request_json("POST", MIC_STOP_PATH))
 
     async def async_open_mic(self) -> MicCapture:
         """Start a capture and return it once the agent has answered.
 
         A refusal raises C300XAgentApiConnectionError with the HTTP status
-        and the agent's error code in ``agent_state``. The caller closes the
-        capture it got.
+        and the agent's error code, one of MIC_REFUSALS, in ``agent_state``;
+        a connection the agent closed without an answer raises
+        C300XMicNoAnswerError. The caller closes the capture it got.
         """
 
         try:
@@ -132,7 +162,6 @@ class _ApiMicMixin(_C300XApiCore):
                 f"{self._base_url}{MIC_START_PATH}",
                 allow_redirects=False,
                 headers=self._auth_headers(None),
-                json={},
                 # No total: the request lasts as long as the capture.
                 timeout=ClientTimeout(
                     total=None, sock_connect=self._timeout, sock_read=_MIC_READ_SECONDS,
@@ -140,6 +169,11 @@ class _ApiMicMixin(_C300XApiCore):
             )
         except TimeoutError as err:
             raise C300XAgentApiConnectionError("device-agent request timed out") from err
+        except ClientConnectorError as err:
+            raise C300XAgentApiConnectionError(str(err)) from err
+        except (ServerDisconnectedError, ClientOSError) as err:
+            # Connected, then closed or reset before an answer.
+            raise C300XMicNoAnswerError("the microphone start got no answer") from err
         except ClientError as err:
             raise C300XAgentApiConnectionError(str(err)) from err
         try:

@@ -8,10 +8,19 @@ import struct
 from typing import Any
 
 import pytest
-from aiohttp import ClientConnectionError, ClientTimeout
+from aiohttp import (
+    ClientConnectionError,
+    ClientOSError,
+    ClientTimeout,
+    ServerDisconnectedError,
+)
 
 from custom_components.bticino_c300x import _api_mic
-from custom_components.bticino_c300x._api_mic import MicCapture, normalize_mic_status
+from custom_components.bticino_c300x._api_mic import (
+    C300XMicNoAnswerError,
+    MicCapture,
+    normalize_mic_status,
+)
 from custom_components.bticino_c300x.api import (
     C300XAgentApi,
     C300XAgentApiConnectionError,
@@ -181,18 +190,21 @@ def test_the_capture_is_read_as_long_as_it_lasts_with_a_short_read_timeout() -> 
     [request] = session.requests
     assert (request["method"], request["url"]) == ("POST", "http://agent/api/v1/mic/actions/start")
     assert request["headers"] == {"Authorization": "Bearer key"}
+    # The start takes no fields.
+    assert "json" not in request and "data" not in request
     timeout = request["timeout"]
     assert isinstance(timeout, ClientTimeout)
     assert timeout.total is None
     assert timeout.sock_connect == 4.0
-    assert timeout.sock_read == _api_mic._MIC_READ_SECONDS <= 10
+    # The answer's head comes after up to about three seconds, then sound without a pause.
+    assert 3 < timeout.sock_read == _api_mic._MIC_READ_SECONDS <= 10
     # The connection is given up once the capture is over.
     assert response.closed
 
 
 def test_a_refused_start_tells_the_agents_reason_and_closes_the_answer() -> None:
     response = _Response(
-        409, "application/json", [json.dumps({"ok": False, "error": "mic_device_busy"}).encode()],
+        409, "application/json", [json.dumps({"ok": False, "error": "mic_ring_busy"}).encode()],
     )
     api, _session = _api(response)
 
@@ -200,7 +212,7 @@ def test_a_refused_start_tells_the_agents_reason_and_closes_the_answer() -> None
         asyncio.run(api.async_open_mic())
 
     assert refused.value.http_status == 409
-    assert refused.value.agent_state == "mic_device_busy"
+    assert refused.value.agent_state == "mic_ring_busy" in _api_mic.MIC_REFUSALS
     assert response.closed
 
 
@@ -226,7 +238,18 @@ def test_an_answer_that_is_not_the_known_stream_is_refused(content_type: str) ->
 def test_an_agent_that_does_not_answer_the_start_is_a_connection_error(failure: Exception) -> None:
     api, _session = _api(failure)
 
-    with pytest.raises(C300XAgentApiConnectionError):
+    with pytest.raises(C300XAgentApiConnectionError) as error:
+        asyncio.run(api.async_open_mic())
+
+    assert not isinstance(error.value, C300XMicNoAnswerError)
+
+
+@pytest.mark.parametrize("failure", [ServerDisconnectedError(), ClientOSError(104, "Connection reset by peer")])
+def test_a_connection_the_agent_closes_without_an_answer_is_told_apart(failure: Exception) -> None:
+    # The capture gave way to the station before it could answer.
+    api, _session = _api(failure)
+
+    with pytest.raises(C300XMicNoAnswerError):
         asyncio.run(api.async_open_mic())
 
 
@@ -314,12 +337,14 @@ def test_status_keeps_the_four_fields_and_stop_asks_the_agent() -> None:
     api = C300XAgentApi(session, "http://agent", "key")  # type: ignore[arg-type]
 
     status = asyncio.run(api.async_mic_status())
-    asyncio.run(api.async_stop_mic())
+    stopped = asyncio.run(api.async_stop_mic())
 
     assert status == {"supported": True, "capturing": False, "busy": True, "last_result": "yielded"}
+    # The stop answers like the status.
+    assert stopped == status
     assert session.requests == [
         ("GET", "http://agent/api/v1/mic", None),
-        ("POST", "http://agent/api/v1/mic/actions/stop", {}),
+        ("POST", "http://agent/api/v1/mic/actions/stop", None),
     ]
 
 
@@ -339,7 +364,14 @@ def test_a_real_connection_streams_refuses_and_closes_like_the_stand_ins() -> No
 
     async def start(request: web.Request) -> web.StreamResponse:
         assert request.headers["Authorization"] == "Bearer key"
-        if request.query.get("busy") or served.count("start") >= 2:
+        assert await request.read() == b""
+        if served.count("start") == 2 and "gave way" not in served:
+            # The capture gave way before its answer: the connection ends without one.
+            served.append("gave way")
+            assert request.transport is not None
+            request.transport.close()
+            return web.Response()
+        if served.count("start") >= 2:
             served.append("refused")
             return web.json_response({"ok": False, "error": "mic_device_busy"}, status=409)
         served.append("start")
@@ -378,6 +410,8 @@ def test_a_real_connection_streams_refuses_and_closes_like_the_stand_ins() -> No
                 await asyncio.sleep(0.05)
                 waiting.close()
                 assert await asyncio.wait_for(reader, 2)
+                with pytest.raises(C300XMicNoAnswerError):
+                    await api.async_open_mic()
                 with pytest.raises(C300XAgentApiConnectionError) as refused:
                     await api.async_open_mic()
                 assert refused.value.http_status == 409
@@ -394,4 +428,4 @@ def test_a_real_connection_streams_refuses_and_closes_like_the_stand_ins() -> No
 
     assert heard[:6] == [1, 1, 1, 2, 2, 3]
     # Both captures ended on the server because the client closed its connection.
-    assert sorted(served) == ["client closed", "client closed", "refused", "start", "start"]
+    assert sorted(served) == ["client closed", "client closed", "gave way", "refused", "start", "start"]

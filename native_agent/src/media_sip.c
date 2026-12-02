@@ -223,7 +223,7 @@ bool c300x_media_sip_parse_sdp_sdes_key(
                     if (end - key != 40) return false;
                     memcpy(encoded, key, 40);
                     encoded[40] = '\0';
-                    bool valid = c300x_media_base64_decode(encoded, decoded, sizeof(decoded), &decoded_len)
+                    bool valid = c300x_media_base64_decode(C300X_BASE64_FIELD, encoded, decoded, sizeof(decoded), &decoded_len)
                         && decoded_len == C300X_MEDIA_SRTP_MASTER_KEY_LEN;
                     secure_zero(encoded, sizeof(encoded));
                     if (valid) memcpy(out, decoded, C300X_MEDIA_SRTP_MASTER_KEY_LEN);

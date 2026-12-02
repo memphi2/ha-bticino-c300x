@@ -114,21 +114,6 @@ int c300x_announce_file_write(long offset,
     return close(fd) == 0 && ok;
 }
 
-/* Plain base64 only: the shared decoder stops at some characters and would
- * store a cut piece. */
-int c300x_announce_plain_base64(const char *text)
-{
-    size_t len = strlen(text), pad = 0;
-
-    if (len == 0 || len % 4 != 0) {
-        return 0;
-    }
-    while (pad < 2 && text[len - 1 - pad] == '=') {
-        pad++;
-    }
-    return strspn(text, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/") == len - pad;
-}
-
 int c300x_announce_supported(const struct c300x_announce *announce)
 {
     return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()

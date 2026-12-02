@@ -78,6 +78,7 @@
 #include "memo_vendor.h"
 #include "firewall_file.h"
 #include "firewall_routes.h"
+#include "media_base64.h"
 #include "detached_command.h"
 #include "http_origin.h"
 #include "media_view_source.h"
@@ -789,69 +790,6 @@ static int parse_file_mode(const char *value, mode_t fallback, mode_t *mode)
         return 0;
     }
     *mode = (mode_t)parsed;
-    return 1;
-}
-
-static int base64_value(int ch)
-{
-    if (ch >= 'A' && ch <= 'Z') {
-        return ch - 'A';
-    }
-    if (ch >= 'a' && ch <= 'z') {
-        return ch - 'a' + 26;
-    }
-    if (ch >= '0' && ch <= '9') {
-        return ch - '0' + 52;
-    }
-    if (ch == '+') {
-        return 62;
-    }
-    if (ch == '/') {
-        return 63;
-    }
-    return -1;
-}
-
-static int base64_decode_bytes(
-    const char *input,
-    unsigned char *output,
-    size_t output_len,
-    size_t *decoded_len
-)
-{
-    unsigned int value = 0;
-    int bits = -8;
-    size_t used = 0;
-
-    if (decoded_len != NULL) {
-        *decoded_len = 0;
-    }
-    for (const unsigned char *ptr = (const unsigned char *)input; *ptr != '\0'; ptr++) {
-        int sextet;
-
-        if (isspace(*ptr)) {
-            continue;
-        }
-        if (*ptr == '=') {
-            break;
-        }
-        sextet = base64_value(*ptr);
-        if (sextet < 0) {
-            return 0;
-        }
-        value = ((value << 6) | (unsigned int)sextet) & 0x00ffffffU;
-        bits += 6;
-        if (bits >= 0) {
-            if (used >= output_len) {
-                return 0;
-            }
-            output[used++] = (unsigned char)((value >> bits) & 0xff);
-            bits -= 8;
-        }
-    }
-    if (decoded_len != NULL) {
-        *decoded_len = used;
-    }
     return 1;
 }
 
@@ -6483,7 +6421,7 @@ static void handle_text_memo_create(
     c300x_json_string_field(request->body, "text_b64", text_b64, sizeof(text_b64));
     if (
         text_b64[0] == '\0'
-        || !base64_decode_bytes(text_b64, text, sizeof(text) - 1, &memo.text_len)
+        || !c300x_media_base64_decode(C300X_BASE64_LENIENT, text_b64, text, sizeof(text) - 1, &memo.text_len)
         || !c300x_text_memo_normalize(text, &memo.text_len)
     ) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_text\"}\n");
@@ -6845,7 +6783,8 @@ static void handle_agent_update_file(
         free(workspace);
         return;
     }
-    if (!base64_decode_bytes(workspace->data_text, workspace->decoded, sizeof(workspace->decoded), &decoded_len)) {
+    if (!c300x_media_base64_decode(C300X_BASE64_LENIENT, workspace->data_text, workspace->decoded,
+            sizeof(workspace->decoded), &decoded_len)) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_update_data\"}\n");
         free(workspace);
         return;

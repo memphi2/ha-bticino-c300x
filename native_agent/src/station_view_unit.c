@@ -17,46 +17,49 @@ void c300x_station_view_set_fallback(struct c300x_station_view_state *state, con
 {
     if (strcmp(state->fallback, fallback) == 0) return;
     snprintf(state->fallback, sizeof(state->fallback), "%s", fallback);
-    c300x_station_view_store_save(state->path, state->standard, state->units, state->fallback);
+    c300x_station_view_store_save(state->path, state->standard, state->fallback);
 }
 
-/* The default address of the station's files as they are now, and the
- * fallback stored for exactly that default and unit list: one learned for
- * another configuration ends. */
-static void refresh_locked(const struct c300x_config *config)
+/* The station's files, read once: an installation stays as it is, and one
+ * that was changed takes an agent restart. The station writes conf.xml
+ * while it boots, so the first use may come before it is there: until both
+ * files were read the answer is the configured address, nothing is learned
+ * and no stored fallback is used or removed, and the next use reads again. */
+static void read_locked(const struct c300x_config *config)
 {
+    static const struct c300x_station_archive nothing;
     const char *configured = config ? config->video_sip_devaddr : "";
-    struct c300x_station_file_mark files[2];
+    const char *archive_state = "unreadable";
+    struct c300x_station_archive *station;
 
-    c300x_station_file_mark(C300X_ARCHIVE_XML_PATH, &files[0]);
-    c300x_station_file_mark(C300X_CONF_XML_PATH, &files[1]);
-    if (cache.valid && memcmp(files, cache.files, sizeof(files)) == 0 && strcmp(configured, cache.configured) == 0) {
-        return;
+    if (cache.valid) return;
+    station = malloc(sizeof(*station));
+    if (station != NULL) {
+        c300x_station_archive_load(station, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH, &archive_state);
     }
-    struct c300x_outdoor_units *units = c300x_station_view_units(config);
-    /* Without memory the answer is the configured address, asked again next time. */
-    cache.valid = units != NULL;
-    c300x_station_view_standard(units, configured, cache.standard, sizeof(cache.standard));
-    c300x_station_view_units_key(units, cache.units, sizeof(cache.units));
-    int evidence = c300x_station_view_evidence(units, cache.standard);
-    free(units);
+    memset(&cache.units, 0, sizeof(cache.units));
+    c300x_outdoor_units_build(&cache.units, station ? station : &nothing, archive_state, configured,
+                              config ? config->lock_address : "");
+    /* Without a configuration there is no place for what is learned. */
+    cache.valid = config != NULL && station != NULL && station->conf_read && strcmp(archive_state, "unreadable") != 0;
+    free(station);
+    c300x_station_view_standard(&cache.units, configured, cache.standard, sizeof(cache.standard));
+    if (!cache.valid) return;
     c300x_unit_state_path(config, "station-view-fallback", cache.path, sizeof(cache.path));
     c300x_unit_state_path(config, "station-view-default-known", cache.known_path, sizeof(cache.known_path));
-    cache.fallback[0] = '\0';
-    cache.known = 0;
-    if (cache.valid) {
-        cache.known = c300x_station_view_known_load(cache.known_path, cache.standard);
-        c300x_station_view_store_load(cache.path, cache.standard, cache.units, cache.fallback, sizeof(cache.fallback));
-        if (cache.known || evidence) c300x_station_view_set_fallback(&cache, "");
+    cache.known = c300x_station_view_known_load(cache.known_path, cache.standard);
+    c300x_station_view_store_load(cache.path, cache.standard, cache.fallback, sizeof(cache.fallback));
+    struct c300x_outdoor_units *units = c300x_station_view_units(config, &cache.units);
+    if (cache.known || c300x_station_view_evidence(units ? units : &cache.units, cache.standard)) {
+        c300x_station_view_set_fallback(&cache, "");
     }
-    memcpy(cache.files, files, sizeof(files));
-    snprintf(cache.configured, sizeof(cache.configured), "%s", configured);
+    free(units);
 }
 
-struct c300x_station_view_state *c300x_station_view_lock(const struct c300x_config *config, int refresh)
+struct c300x_station_view_state *c300x_station_view_lock(const struct c300x_config *config)
 {
     pthread_mutex_lock(&cache_mutex);
-    if (refresh) refresh_locked(config);
+    if (config != NULL) read_locked(config);
     return &cache;
 }
 
@@ -65,7 +68,7 @@ void c300x_station_view_unlock(void) { pthread_mutex_unlock(&cache_mutex); }
 void c300x_station_view_default(const struct c300x_config *config, char *out, size_t out_len)
 {
     pthread_mutex_lock(&cache_mutex);
-    refresh_locked(config);
+    read_locked(config);
     snprintf(out, out_len, "%s", cache.standard);
     pthread_mutex_unlock(&cache_mutex);
 }
@@ -73,7 +76,7 @@ void c300x_station_view_default(const struct c300x_config *config, char *out, si
 void c300x_station_view_unit(const struct c300x_config *config, char *out, size_t out_len)
 {
     pthread_mutex_lock(&cache_mutex);
-    refresh_locked(config);
+    read_locked(config);
     snprintf(out, out_len, "%s", cache.fallback[0] ? cache.fallback : cache.standard);
     pthread_mutex_unlock(&cache_mutex);
 }
@@ -81,9 +84,8 @@ void c300x_station_view_unit(const struct c300x_config *config, char *out, size_
 int c300x_station_view_fallback(const struct c300x_config *config, char *out, size_t out_len)
 {
     pthread_mutex_lock(&cache_mutex);
-    refresh_locked(config);
+    read_locked(config);
     snprintf(out, out_len, "%s", cache.fallback);
     pthread_mutex_unlock(&cache_mutex);
     return out_len > 0 && out[0] != '\0';
 }
-

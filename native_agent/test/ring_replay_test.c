@@ -2064,7 +2064,7 @@ static void station_fallback(bool heard) {
     wait_disconnects(++closed);
     if (heard) {
         FILE *file = fopen("station-view-fallback", "r");
-        assert(file && fgets(data, sizeof(data), file) && !strcmp(data, "20 21 -\n"));
+        assert(file && fgets(data, sizeof(data), file) && !strcmp(data, "20 21\n"));
         fclose(file);
     }
 

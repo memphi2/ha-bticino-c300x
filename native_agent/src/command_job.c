@@ -23,8 +23,9 @@ void c300x_command_job_init(struct c300x_command_job *job)
     job->output_fd = -1;
 }
 
+/* stdout_fd -1: the job's pipe, or /dev/null for a wait-only job. */
 static int start_job(struct c300x_command_job *job, const char *program,
-    char *const argv[], int dynamic_homepage, int timeout_ms, int wait_only)
+    char *const argv[], int dynamic_homepage, int timeout_ms, int wait_only, int stdout_fd)
 {
     int pipes[2];
     posix_spawn_file_actions_t actions;
@@ -63,7 +64,9 @@ static int start_job(struct c300x_command_job *job, const char *program,
     if (posix_spawnattr_init(&attr) != 0) {
         goto fail_actions;
     }
-    error = wait_only
+    error = stdout_fd >= 0
+        ? posix_spawn_file_actions_adddup2(&actions, stdout_fd, STDOUT_FILENO)
+        : wait_only
         ? posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0)
         : posix_spawn_file_actions_adddup2(&actions, pipes[1], STDOUT_FILENO);
     error |= posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0);
@@ -120,19 +123,26 @@ int c300x_command_job_start(struct c300x_command_job *job, const char *program,
     const char *argument, int dynamic_homepage, int timeout_ms)
 {
     char *argv[] = {(char *)program, (char *)argument, NULL};
-    return start_job(job, program, argv, dynamic_homepage, timeout_ms, 0);
+    return start_job(job, program, argv, dynamic_homepage, timeout_ms, 0, -1);
 }
 
 int c300x_command_job_start_wait(struct c300x_command_job *job, const char *program,
     char *const argv[], int timeout_ms)
 {
-    return start_job(job, program, argv, -1, timeout_ms, 1);
+    return start_job(job, program, argv, -1, timeout_ms, 1, -1);
+}
+
+int c300x_command_job_start_stdout(struct c300x_command_job *job, const char *program,
+    char *const argv[], int stdout_fd, int timeout_ms)
+{
+    return stdout_fd > STDERR_FILENO && timeout_ms > 0
+        && start_job(job, program, argv, -1, timeout_ms, 1, stdout_fd);
 }
 
 int c300x_command_job_start_output(struct c300x_command_job *job, const char *program,
     char *const argv[], int timeout_ms)
 {
-    return start_job(job, program, argv, -1, timeout_ms, 0);
+    return start_job(job, program, argv, -1, timeout_ms, 0, -1);
 }
 
 int c300x_command_job_start_capture(struct c300x_command_job *job, const char *program,

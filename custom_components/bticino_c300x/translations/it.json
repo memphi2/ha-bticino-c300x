@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Scegli automatico o manuale per la modalità indirizzo delle attivazioni.",
       "invalid_action_map": "Il JSON della allowlist delle azioni non è valido.",
       "invalid_dashboard_entity_display_overrides": "Un'impostazione del display non è valida. Controlla i nomi personalizzati e i nomi delle pagine (al massimo 60 caratteri).",
+      "invalid_live_camera_address": "Un indirizzo del flusso dal vivo non è valido. Inizia con `rtsp:` e due barre, poi facoltativamente `nome:password@`, l'indirizzo IPv4 numerico della telecamera, facoltativamente `:porta` e un percorso che inizia con una barra. Ha al massimo 255 caratteri e non contiene spazi, virgolette o barre rovesciate.",
+      "too_many_live_cameras": "Al massimo 8 riquadri di telecamera possono avere un indirizzo del flusso dal vivo.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Riquadri del display",
-        "description": "Ogni riquadro ha una propria sezione, nell'ordine del display: prima la pagina, poi l'entità. Apri una sezione per modificare il suo riquadro.\n\n- **Larghezza** e **Altezza**: metà o piena. Automatico usa la dimensione abituale del tipo di entità. Ad altezza piena il riquadro mostra i tasti dell'entità.\n- **Nome**: scrivi un nome tuo. Se il campo resta vuoto, il riquadro mostra il nome di Home Assistant.\n- **Riga secondaria**: la seconda riga sotto il nome.\n\nL'azione rapida Alarmo non è su nessuna pagina; ha solo nome e riga secondaria."
+        "description": "Ogni riquadro ha una propria sezione, nell'ordine del display: prima la pagina, poi l'entità. Apri una sezione per modificare il suo riquadro.\n\n- **Larghezza** e **Altezza**: metà o piena. Automatico usa la dimensione abituale del tipo di entità. Ad altezza piena il riquadro mostra i tasti dell'entità.\n- **Nome**: scrivi un nome tuo. Se il campo resta vuoto, il riquadro mostra il nome di Home Assistant.\n- **Riga secondaria**: la seconda riga sotto il nome.\n- **Indirizzo del flusso dal vivo** (riquadri delle telecamere, solo dove la stazione può mostrare il video dal vivo): l'indirizzo del flusso H.264 della telecamera via RTSP, con un indirizzo IPv4 numerico al posto di un nome host, possibilmente 800x480, di solito il flusso secondario della telecamera. Se il campo resta vuoto, il riquadro mostra solo l'immagine.\n\nL'azione rapida Alarmo non è su nessuna pagina; ha solo nome e riga secondaria."
       },
       "init": {
         "title": "Impostazioni C300X",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "Un'entità non può essere mostrata sul display.",
       "invalid_device_activation_mode": "Scegli automatico o manuale per la modalità indirizzo delle attivazioni.",
       "invalid_dashboard_entity_display_overrides": "Un'impostazione del display non è valida. Controlla i nomi personalizzati e i nomi delle pagine (al massimo 60 caratteri).",
+      "invalid_live_camera_address": "Un indirizzo del flusso dal vivo non è valido. Inizia con `rtsp:` e due barre, poi facoltativamente `nome:password@`, l'indirizzo IPv4 numerico della telecamera, facoltativamente `:porta` e un percorso che inizia con una barra. Ha al massimo 255 caratteri e non contiene spazi, virgolette o barre rovesciate.",
+      "too_many_live_cameras": "Al massimo 8 riquadri di telecamera possono avere un indirizzo del flusso dal vivo.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",
@@ -2199,6 +2203,7 @@
         "height": "Altezza",
         "name": "Nome",
         "secondary": "Riga secondaria",
+        "live": "Indirizzo del flusso dal vivo",
         "status_page": "Pagina di stato",
         "untitled_page": "Pagina senza titolo",
         "alarm_page": "Pagina Allarme"

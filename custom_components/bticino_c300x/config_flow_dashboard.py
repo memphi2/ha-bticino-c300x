@@ -58,6 +58,7 @@ from .dashboard_entities import (
     normalize_dashboard_pages,
 )
 from .dashboard_page_order import DASHBOARD_NAVIGATIONS, dashboard_navigation
+from .live_cameras import LIVE_CAMERA_DOMAIN, LIVE_URL_KEY
 from .schema_compat import vol
 
 DASHBOARD_PREVENT_RETURN_DEFAULT = False
@@ -71,6 +72,7 @@ _DASHBOARD_ENTITY_NAME_FIELD_SUFFIX = " - Name"
 _DASHBOARD_ENTITY_CUSTOM_NAME_FIELD_SUFFIX = " - Custom name"
 _DASHBOARD_ENTITY_SECONDARY_FIELD_SUFFIX = " - Secondary line"
 _DASHBOARD_ENTITY_SIZE_FIELDS = (("width", "Width"), ("height", "Height"))
+_DASHBOARD_ENTITY_LIVE_FIELD_SUFFIX = " - Live stream address"
 
 
 def dashboard_entity_ids(value: Any) -> list[str]:
@@ -131,6 +133,10 @@ def _dashboard_entity_custom_name_field(index: int, entity_id: str) -> str:
     return f"{_dashboard_entity_field_label(index, entity_id)}{_DASHBOARD_ENTITY_CUSTOM_NAME_FIELD_SUFFIX}"
 
 
+def _dashboard_entity_live_field(index: int, entity_id: str) -> str:
+    return f"{_dashboard_entity_field_label(index, entity_id)}{_DASHBOARD_ENTITY_LIVE_FIELD_SUFFIX}"
+
+
 def _dashboard_entity_layout_field(index: int, entity_id: str, name: str) -> str:
     return f"{_dashboard_entity_field_label(index, entity_id)} - {name}"
 
@@ -147,6 +153,7 @@ def dashboard_entity_display_field_names(entity_ids: Any) -> dict[str, dict[str,
             "name": _dashboard_entity_name_field(index, entity_id),
             "custom_name": _dashboard_entity_custom_name_field(index, entity_id),
             "secondary": _dashboard_entity_secondary_field(index, entity_id),
+            "live": _dashboard_entity_live_field(index, entity_id),
             **{
                 size_key: _dashboard_entity_layout_field(index, entity_id, size_label)
                 for size_key, size_label in _DASHBOARD_ENTITY_SIZE_FIELDS
@@ -238,6 +245,14 @@ def dashboard_entity_display_overrides_from_fields(
                 options["custom_name"] = custom_name
         if secondary != DASHBOARD_ENTITY_SECONDARY_INFO_STATE:
             options["secondary"] = secondary
+        # The address is kept as it was typed; the tiles step and the
+        # validation of the settings refuse one the agent would not take.
+        live_url = str(user_input.get(
+            _dashboard_entity_live_field(index, entity_id),
+            existing.get(entity_id, {}).get(LIVE_URL_KEY, ""),
+        ) or "").strip()
+        if live_url and entity_id.startswith(LIVE_CAMERA_DOMAIN + "."):
+            options[LIVE_URL_KEY] = live_url
         if options:
             result[entity_id] = options
     return result

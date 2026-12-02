@@ -12,6 +12,7 @@
 static const char *unit_wheres[4];
 static const char *unit_dials[4];
 static const char *camera_ids[4];
+static int joins;
 
 int c300x_media_target_decode(const char *key, char *where, size_t len)
 {
@@ -71,6 +72,7 @@ static void expect(const char *dial, int tvcc, const char *json)
     config.video_enabled = 1;
     status.view_running = 1;
     status.view_fixed = 1;
+    status.view_station_joins = joins;
     snprintf(status.view.dial, sizeof(status.view.dial), "%s", dial);
     status.view.tvcc = tvcc;
     assert(c300x_view_source_json(&config, &status, out, sizeof(out)));
@@ -84,17 +86,20 @@ int main(void)
     unit_wheres[1] = "21"; unit_dials[1] = "21";
     camera_ids[0] = "tvcc_21_2";
     camera_ids[1] = "vde_camera_24";
-    expect("21", 0, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true}");
-    expect("21_2", 1, "{\"source\":\"/cameras/tvcc_21_2/video\",\"fixed\":true}");
-    expect("24", 0, "{\"source\":\"/cameras/vde_camera_24/video\",\"fixed\":true}");
-    expect("25", 0, "{\"source\":null,\"fixed\":true}");
+    expect("21", 0, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}");
+    expect("21_2", 1, "{\"source\":\"/cameras/tvcc_21_2/video\",\"fixed\":true,\"station_joins\":false}");
+    expect("24", 0, "{\"source\":\"/cameras/vde_camera_24/video\",\"fixed\":true,\"station_joins\":false}");
+    expect("25", 0, "{\"source\":null,\"fixed\":true,\"station_joins\":false}");
+    joins = 1;
+    expect("20", 0, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
+    joins = 0;
     /* Two units dial the same address: no fixed path is named, so a start of
      * either takes the view over instead of guessing which one it shows. */
     unit_dials[1] = "20";
-    expect("20", 0, "{\"source\":null,\"fixed\":true}");
+    expect("20", 0, "{\"source\":null,\"fixed\":true,\"station_joins\":false}");
     unit_dials[1] = "21";
     /* A unit and a camera show the same view. */
     unit_wheres[2] = "24"; unit_dials[2] = "24";
-    expect("24", 0, "{\"source\":null,\"fixed\":true}");
+    expect("24", 0, "{\"source\":null,\"fixed\":true,\"station_joins\":false}");
     return 0;
 }

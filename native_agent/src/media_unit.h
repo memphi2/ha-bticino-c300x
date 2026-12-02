@@ -33,6 +33,10 @@ void c300x_media_unit_station(const char *fallback, char *out, size_t out_len);
 void c300x_media_unit_forget(void);
 /* A session runs or starts for another unit than devaddr. */
 int c300x_media_unit_other(const char *devaddr);
+/* What a station-path start, which names no unit, asks for (out: fallback,
+ * else 20) and whether its activation keeps the running session rather
+ * than ending it, as c300x_media_unit_request and _other decide. */
+int c300x_media_unit_station_keeps(const char *fallback, char *out, size_t out_len);
 
 /* What a view shows: the address its SIP dialog dials, and whether as TVCC. */
 struct c300x_media_view {

@@ -2549,7 +2549,7 @@ static void scoped_live(int named) {
     send_video(port, 98, 0x21);
     expect_video(fd, 0x21);
     char view[128];
-    snprintf(view, sizeof(view), "{\"source\":\"%s\",\"fixed\":true}", path);
+    snprintf(view, sizeof(view), "{\"source\":\"%s\",\"fixed\":true,\"station_joins\":false}", path);
     expect_view(view);
     assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
     assert(atomic_load(&ondemand_invites) == 1);
@@ -2816,9 +2816,10 @@ static void scoped_join_fixed(void) {
     expect_video(owner, 0x21);
     expect_video(station, 0x21);
     expect_video(second, 0x21);
-    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true}");
+    /* The default unit's fixed view: a station-path start joins it. */
+    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
     /* Its start went out once: the clients that joined it started none. */
-    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true}");
+    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
     expect_view_other_unit();
     close(owner);
     wait_byes(1);
@@ -2842,7 +2843,7 @@ static void scoped_view_bye(void) {
     atomic_store(&station_busy, 0);
     int owner = rtsp_open();
     join_play(owner, unit, false);
-    expect_view_event(1, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true}");
+    expect_view_event(1, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}");
     assert(c300x_media_sip_send_all(atomic_load(&scoped_sip_fd), scoped_peer_bye, strlen(scoped_peer_bye)) > 0);
     long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
     while (!atomic_load(&scoped_bye_ack)) {
@@ -2882,7 +2883,7 @@ static void scoped_takeover_parked(void) {
     station_play(station, "/doorbell", true);
     wait_invites(1);
     /* The station path's view and the fixed view each go out at start and end. */
-    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":false}");
+    expect_view_event(1, "{\"source\":\"/outdoor-units/20/video\",\"fixed\":false,\"station_joins\":false}");
     c300x_video_stop(runtime->video);
     wait_byes(1);
     expect_view_event(2, "null");
@@ -2892,7 +2893,7 @@ static void scoped_takeover_parked(void) {
     assert(recv(station, &byte, 1, 0) == 0);
     close(station);
     expect_unit_clients(1, 1);
-    expect_view_event(3, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true}");
+    expect_view_event(3, "{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}");
     close(fixed);
     wait_byes(2);
     wait_clients(0);
@@ -3001,7 +3002,7 @@ static void scoped_join_shared(void) {
     send_rtp(atomic_load(&relay_video_port), 96, 1, idr, sizeof(idr), false, 'A');
     expect_video(station, 0x31);
     expect_video(fixed, 0x31);
-    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":false}");
+    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":false,\"station_joins\":false}");
     expect_view_other_unit();
     close(station);
     wait_clients(1);

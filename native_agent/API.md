@@ -1167,7 +1167,7 @@ video), in their own view or joined to another view; they are part of
 `bridge.view` names the running on-demand view, as a connection would meet
 it, without opening one: `null` when no view runs that a connection could
 join (also during a ring, a home call or a stop), else
-`{"source": <path>, "fixed": <bool>}`. `source` is the fixed path whose
+`{"source": <path>, "fixed": <bool>, "station_joins": <bool>}`. `source` is the fixed path whose
 connection joins the view, `/outdoor-units/<unit_id>/video` or
 `/cameras/<camera_id>/video`, or `null` when no fixed path or more than
 one shows it (two units that dial the same address, a unit and a camera
@@ -1177,7 +1177,11 @@ connection to any fixed path but `source` may be refused with
 `view_other_unit`.
 `fixed` is true when a fixed path started the view: a station path
 (`/doorbell`, `/doorbell-video`) that shows the same source then joins it
-and only listens. The doorbell events' `video.bridge` carries the same
+and only listens. `station_joins` is true when a station-path start now
+joins that fixed view instead of ending it: its activation names no unit,
+so it asks for the default unit (`video.sipDevaddr`) and keeps the view only
+when that is the view's unit, and its connection then joins it. A camera's
+view, or another unit's, is ended by a station-path start: `false`. The doorbell events' `video.bridge` carries the same
 `view`.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view

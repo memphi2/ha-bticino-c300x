@@ -2,7 +2,7 @@
 
 A fixed unit or camera path starts and ends its view without the station
 path's doorbell events, so its media state and running view (view_unit,
-view_fixed) would stay as they were. The agent's video.view_changed says
+view_station_joins) would stay as they were. The agent's video.view_changed says
 only that the view changed: the status says how.
 """
 

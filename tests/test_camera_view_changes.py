@@ -25,12 +25,12 @@ IDLE = {"available": True, "window_available": False, "media_owner": "idle",
         "bridge": {"media_owner": "idle", "clients": 0, "view": None}}
 
 
-def _fixed_view(source: str) -> dict[str, Any]:
+def _fixed_view(source: str, joins: bool) -> dict[str, Any]:
     """A fixed path's view: the agent owns the media, no doorbell event told HA."""
     return {
         "available": True, "window_available": True, "media_owner": "agent",
         "bridge": {"media_owner": "agent", "media_active": True, "call_active": True, "clients": 1,
-                   "unit_view_clients": 1, "view": {"source": source, "fixed": True}},
+                   "unit_view_clients": 1, "view": {"source": source, "fixed": True, "station_joins": joins}},
     }
 
 
@@ -55,7 +55,7 @@ def test_the_agent_names_the_view_event_home_assistant_subscribes() -> None:
 def test_the_station_camera_follows_a_fixed_view_through_the_agent_event(tmp_path) -> None:
     """The view's start and both of its ends (its owner leaves; the station
     ends it after 30 s, its bus end frame following) reach view_unit,
-    view_fixed and the media state the cards decide by."""
+    view_station_joins and the media state the cards decide by."""
 
     async def run() -> None:
         hass = await _hass(tmp_path)
@@ -79,16 +79,16 @@ def test_the_station_camera_follows_a_fixed_view_through_the_agent_event(tmp_pat
 
             def facts() -> tuple[Any, ...]:
                 attributes = camera.extra_state_attributes
-                return attributes["view_unit"], attributes["view_fixed"], attributes["media_state"]
+                return attributes["view_unit"], attributes["view_station_joins"], attributes["media_state"]
 
             assert facts() == (None, False, "idle")
-            for source, unit, end in (
-                ("/outdoor-units/21/video", "21", "owner_leaves"),
-                ("/cameras/tvcc_21_2/video", None, "station_ends"),
+            for source, unit, joins, end in (
+                ("/outdoor-units/20/video", "20", True, "owner_leaves"),
+                ("/cameras/tvcc_21_2/video", None, False, "station_ends"),
             ):
-                api.status = _fixed_view(source)
+                api.status = _fixed_view(source, joins)
                 await push("video.view_changed", {"view": api.status["bridge"]["view"]})
-                assert facts() == (unit, True, "on_demand_active"), source
+                assert facts() == (unit, joins, "on_demand_active"), source
                 assert camera.extra_state_attributes["video_owner"] == "agent"
                 api.status = IDLE
                 await push("video.view_changed", {"view": None})

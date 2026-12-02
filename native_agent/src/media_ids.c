@@ -163,12 +163,3 @@ bool generate_random_sdes_key(size_t key_len, char *out, size_t out_len) {
     secure_zero(key, sizeof(key));
     return ok;
 }
-
-void secure_zero(void *ptr, size_t len) {
-    volatile unsigned char *p = ptr;
-
-    while (len > 0) {
-        *p++ = 0;
-        len--;
-    }
-}

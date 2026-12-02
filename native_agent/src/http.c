@@ -1156,21 +1156,6 @@ static int entry_number_from_prefixed_name(const char *name, const char *prefix,
     return 1;
 }
 
-static const char *trim_ascii(char *value)
-{
-    char *start = value;
-    char *end;
-    while (*start != '\0' && isspace((unsigned char)*start)) {
-        start++;
-    }
-    end = start + strlen(start);
-    while (end > start && isspace((unsigned char)end[-1])) {
-        end--;
-    }
-    *end = '\0';
-    return start;
-}
-
 static void iso_time_from_unix(long long unix_time, char *out, size_t out_len)
 {
     time_t now;
@@ -3337,7 +3322,7 @@ static int copy_trimmed_config_value(char *target, size_t target_len, const char
     if (snprintf(buffer, sizeof(buffer), "%s", value) >= (int)sizeof(buffer)) {
         return 0;
     }
-    trimmed = (char *)trim_ascii(buffer);
+    trimmed = (char *)c300x_trim_ascii(buffer);
     len = strlen(trimmed);
     if (
         len >= 2
@@ -3345,7 +3330,7 @@ static int copy_trimmed_config_value(char *target, size_t target_len, const char
     ) {
         trimmed[len - 1] = '\0';
         trimmed++;
-        trimmed = (char *)trim_ascii(trimmed);
+        trimmed = (char *)c300x_trim_ascii(trimmed);
     }
     if (strlen(trimmed) >= target_len) {
         return 0;
@@ -3427,7 +3412,7 @@ static int legacy_mqtt_import_config(struct c300x_config *updated, int *imported
     }
     line = strtok_r(content, "\n", &saveptr);
     while (line != NULL) {
-        char *trimmed = (char *)trim_ascii(line);
+        char *trimmed = (char *)c300x_trim_ascii(line);
         char *equals;
         char *key;
         char *value;
@@ -3442,8 +3427,8 @@ static int legacy_mqtt_import_config(struct c300x_config *updated, int *imported
             continue;
         }
         *equals = '\0';
-        key = (char *)trim_ascii(trimmed);
-        value = (char *)trim_ascii(equals + 1);
+        key = (char *)c300x_trim_ascii(trimmed);
+        value = (char *)c300x_trim_ascii(equals + 1);
 
         if (strcmp(key, "MQTT_HOST") == 0) {
             if (!legacy_mqtt_copy_nonempty_value(updated->mqtt_host, sizeof(updated->mqtt_host), value, imported)) {

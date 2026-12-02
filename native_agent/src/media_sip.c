@@ -1,6 +1,7 @@
 #include "media_sip.h"
 
 #include "media_base64.h"
+#include "string_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,16 +37,6 @@ void c300x_media_sip_append_headers(
             break;
         }
         line = line_end + 2;
-    }
-}
-
-static void secure_zero(void *ptr, size_t len)
-{
-    volatile unsigned char *p = ptr;
-
-    while (len > 0) {
-        *p++ = 0;
-        len--;
     }
 }
 

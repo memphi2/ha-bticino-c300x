@@ -49,7 +49,11 @@ readiness again.
 7. If it still fails, use **Download diagnostics** on the integration right
    after the failed attempt. In the `video_bridge` section, `last_error`
    names the step the start failed at and `last_error_at` says when (UTC).
-   Add the file to a report.
+   `last_error` is empty again after the next start of any camera;
+   `last_start_failure` keeps the failed start of the station camera
+   (`station`) and of an outdoor unit's or named camera's own view (`fixed`)
+   with its bus address until such a start works, and `station_dial` is the
+   address the station camera calls. Add the file to a report.
 
 ## The Card Shows Stream Instead of Answer
 

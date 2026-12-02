@@ -22,8 +22,9 @@ Go through
 [Stream Shows No Picture](../classe-300x/4-troubleshooting.md#stream-shows-no-picture)
 first. If it still fails, use **Download diagnostics** on the integration
 right after the failed attempt. In the `video_bridge` section, `last_error`
-names the step the start failed at and `last_error_at` says when (UTC). Add
-the file to a report.
+names the step the start failed at and `last_error_at` says when (UTC);
+`last_start_failure` and `station_dial` are explained there. Add the file to
+a report.
 
 ## Home Assistant's Address and Certificate
 

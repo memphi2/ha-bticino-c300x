@@ -518,9 +518,12 @@ Check scope:
   This is no shell parser. Every line outside the block must be blank, a
   comment, a top-level assignment, a `for`/`do`/`done` line in valid loop
   syntax (a `do` where one is due, no empty loop body) or an `iptables`/`ip6tables`
-  command of plain words with known options (no quotes, `;`, `#` after a
+  command of plain words with known options (no quotes, `;`, `#` inside a
   word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
-  `-t` other than `filter`). Assigned and loop variable names must contain a
+  `-t` other than `filter`). A word that starts with `#` starts a comment
+  that runs to the end of the line. The lock options `-w`/`--wait` (with an
+  optional number) and `-W`/`--wait-interval` (with a number) are allowed
+  and change no rule; any other value after them reads `unknown`. Assigned and loop variable names must contain a
   lowercase letter or be one the stock 3.0.6 script sets (so never `PATH` or
   `IFS`); `$name` only for such a variable and only as an option value. Any other line, a loop variable used after or set
   inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to

@@ -38,6 +38,7 @@ from custom_components.bticino_c300x.const import (
     CONF_REINSTALL_AGENT,
 )
 from custom_components.bticino_c300x.device_installer import C300XDeviceInstallError
+from custom_components.bticino_c300x.device_profile import STATION_MODEL
 from custom_components.bticino_c300x.device_ssh_login import SSH_UNREACHABLE
 from custom_components.bticino_c300x.discovery_move import identity_proof
 from custom_components.bticino_c300x.station_identity import (
@@ -506,3 +507,43 @@ def test_another_station_at_the_entry_address_points_to_reconfigure_before_any_r
     if name.endswith("de.json"):
         # The model is "der {model}"; the user is addressed with "du".
         assert "der {model} von {name}" in text and " Sie " not in text and "trag sie" in text
+
+
+_DOCS = Path(__file__).resolve().parents[1] / "docs"
+
+
+@pytest.mark.parametrize(("stored", "model", "login"), [
+    ("C300X", "C300X", "C300X"),
+    ("C100X", "C100X", "C100X"),
+    # The entry never named its model: the text keeps the C300X one, as
+    # reconfigure does, and the installer tries both factory logins.
+    (None, "C300X", ""),
+])
+def test_the_reinstall_names_the_model_of_the_entry_and_logs_in_as_it(monkeypatch, stored, model, login):
+    """The agent is missing, so only the entry knows the model.
+
+    The form names it, so the checkbox reads as the Repair for a replaced
+    call routing and the troubleshooting page quote it; the install tries
+    that model's factory login, and its refusal names the model as well.
+    """
+    existing = _entry(STATION, "station.example")
+    if stored is not None:
+        existing.data[STATION_MODEL] = stored
+    installer = AsyncMock(side_effect=C300XDeviceInstallError(WRONG_STATION))
+    flow, _, _ = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"], installer)
+    form = asyncio.run(flow.async_step_user(dict(_AT_THE_ENTRY)))
+    assert form["description_placeholders"]["model"] == model
+
+    result = asyncio.run(flow.async_step_agent_missing_entry({config_flow.CONF_BOOTSTRAP_INSTALL_AGENT: True}))
+    assert installer.await_args.args[0].device_model == login
+    assert result["reason"] == "address_of_another_station"
+    assert result["description_placeholders"]["model"] == model
+
+    if stored is None:
+        return
+    texts = json.loads((_TEXTS / "strings.json").read_text(encoding="utf-8"))
+    label = texts["config"]["step"]["agent_missing_entry"]["data"]["bootstrap_install_agent"].replace("{model}", model)
+    repair = texts["issues"]["foreign_active_route"]["description"].replace("{model}", model)
+    assert f"**{label}**" in repair
+    page = _DOCS / f"classe-{model[1:4]}x" / "4-troubleshooting.md"
+    assert f"**{label}**" in " ".join(page.read_text(encoding="utf-8").split())

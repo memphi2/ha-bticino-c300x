@@ -35,10 +35,12 @@ from .const import (
     DEFAULT_AGENT_PORT,
     DOMAIN,
 )
+from .device_profile import entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import async_identity_proven, async_ipv4_addresses
 from .entry_config import entry_config_value
+from .factory_login import login_model
 from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
@@ -191,6 +193,18 @@ class StationEntrySteps:
         if entry is None:
             raise AbortFlow(REINSTALL_ENTRY_REMOVED)
         return entry
+
+    def _setup_login_model(self: Any) -> str:
+        """The model whose factory login an install tries: the agent's answer, else the reinstalled entry's.
+
+        Empty when neither is known: the installer then tries both.
+        """
+
+        if model := login_model(self._setup_agent_info):
+            return model
+        entry_id = self._setup_reinstall_entry
+        entry = None if entry_id is None else self.hass.config_entries.async_get_entry(entry_id)
+        return (entry_known_model(entry) or "") if entry is not None else ""
 
     def _setup_install_scope(self: Any) -> dict[str, Any]:
         """The station an install must reach: the reinstalled entry's, else any.

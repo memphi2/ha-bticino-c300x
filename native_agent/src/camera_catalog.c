@@ -1,5 +1,6 @@
 #define _LARGEFILE64_SOURCE 1
 #include "camera_catalog.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -7,9 +8,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #include "archive_xml.h"
@@ -86,13 +84,8 @@ static int parse(struct c300x_camera_catalog *catalog, const char *xml, int len)
 
 static int archive_file(int fd, struct c300x_camera_archive_file *file)
 {
-#ifdef __arm__
-    struct stat64 st;
-    if (syscall(SYS_fstat64, fd, &st) != 0) return 0;
-#else
-    struct stat st;
-    if (fstat(fd, &st) != 0) return 0;
-#endif
+    c300x_file_stat st;
+    if (c300x_fd_stat(fd, &st) != 0) return 0;
     if (!S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > XML_LIMIT) return 0;
     *file = (struct c300x_camera_archive_file){st.st_dev, st.st_ino, (size_t)st.st_size, st.st_mtim, st.st_ctim};
     return 1;

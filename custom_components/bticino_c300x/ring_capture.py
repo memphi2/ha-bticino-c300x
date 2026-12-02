@@ -11,7 +11,7 @@ import shutil
 import threading
 import time
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -88,8 +88,14 @@ async def async_capture_doorbell_ring_call(
     announcement_path: str | None = None,
     capture_mode: str = "ring",
     binding: RingCaptureBinding | None = None,
+    after_recording: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
-    """Record a short C300X doorbell RTSP clip on Home Assistant."""
+    """Record a short C300X doorbell RTSP clip on Home Assistant.
+
+    ``after_recording`` runs once the clip is recorded and its call read,
+    before the clip's unit is proven: the ring's owner hangs up there, so a
+    slow agent read does not keep the station's call open.
+    """
 
     duration = _validate_duration(duration_seconds)
     # Path.resolve() reads the filesystem: never on the event loop.
@@ -98,7 +104,7 @@ async def async_capture_doorbell_ring_call(
         return await _async_capture_to_output(
             hass, entry, target, wav_output_dir=wav_output_dir, duration=duration,
             include_audio=include_audio, announcement_path=announcement_path,
-            capture_mode=capture_mode, binding=binding,
+            capture_mode=capture_mode, binding=binding, after_recording=after_recording,
         )
 
 
@@ -106,6 +112,7 @@ async def _async_capture_to_output(
     hass: Any, entry: Any, target: Path, *, wav_output_dir: str | None,
     duration: int, include_audio: bool, announcement_path: str | None,
     capture_mode: str = "ring", binding: RingCaptureBinding | None = None,
+    after_recording: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
     if capture_mode not in {"ring", "on_demand"}:
         raise ValueError("Invalid C300X capture mode")
@@ -248,6 +255,8 @@ async def _async_capture_to_output(
             if bound_start is not None and bound_start.attribution == "caller_frame" and bound_start.unit != unit:
                 unit = None
             metadata.update(call_id=binding.call_id, unit_id=unit, press_seq=binding.press_seq)
+        if after_recording is not None:
+            await after_recording()
         await _async_prove_clip_unit(entry, registry, metadata, bound_end)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True

@@ -7,7 +7,7 @@ import types
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 import yaml
@@ -1278,6 +1278,7 @@ def test_capture_doorbell_call_service_records_on_home_assistant(monkeypatch) ->
                 "kwargs": {
                     "capture_mode": "ring",
                     "binding": None,
+                    "after_recording": ANY,
                     "output_path": "/media/c300x/test.mp4",
                     "wav_output_dir": "/config/c300x",
                     "duration_seconds": 3,
@@ -1663,6 +1664,7 @@ def test_capture_doorbell_call_service_video_only_keeps_ring_available(
                     "capture_mode": "ring",
                     "output_path": None,
                     "binding": None,
+                    "after_recording": ANY,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,
@@ -2061,6 +2063,7 @@ def test_capture_doorbell_call_service_answers_announcement_without_capture_audi
                     "capture_mode": "ring",
                     "output_path": None,
                     "binding": None,
+                    "after_recording": ANY,
                     "wav_output_dir": None,
                     "duration_seconds": 5,
                     "include_audio": False,

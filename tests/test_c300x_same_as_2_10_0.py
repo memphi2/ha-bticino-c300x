@@ -87,6 +87,63 @@ ALARM_REVISION_ADDITIONS = {
         b"                    eventRevision = Number(data.revision)\n",
     ),
 }
+# The house symbol of the home page is the talk key of Assist (3.1.0). Each
+# pair is the text as it is written now and the text 2.10.0 wrote in its
+# place; an addition has nothing in its place. Every one occurs exactly once.
+TALK_KEY_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
+    "HomePage.qml": (
+        ('(event && (event.topic === "notifications" || event.topic === "assist"))',
+         '(event && event.topic === "notifications")'),
+        ('    property string assistState: ""\n    property bool assistSending: false\n', ""),
+        ("function(alarmConfigured, dashboardAvailable, valid, reason, pages, assist) {",
+         "function(alarmConfigured, dashboardAvailable, valid, reason, pages) {"),
+        ('            page.assistState = valid && assist ? assist : ""\n', ""),
+        ("    function assistKey() {\n"
+         '        if (page.assistSending || (page.assistState !== "idle" && page.assistState !== "listening")) return\n'
+         "        page.assistSending = true\n"
+         "        HAConfig.assistKey(function(state) {\n"
+         "            page.assistSending = false\n"
+         '            if (state !== "") page.assistState = state\n'
+         "            else page.refreshDisplayBridgeButtons()\n"
+         "        }, page)\n"
+         "    }\n"
+         "\n", ""),
+        ("        Rectangle {\n"
+         '            objectName: "assistMark"\n'
+         '            visible: c300xDisplayPreferences.bridgeProblem === "" && page.assistState !== "" && page.assistState !== "idle"\n'
+         "            anchors.horizontalCenter: parent.right\n"
+         "            anchors.verticalCenter: parent.bottom\n"
+         "            width: 16\n"
+         "            height: 16\n"
+         "            radius: 8\n"
+         '            color: page.assistState === "listening" ? "#58d68d" : "#c7d0d9"\n'
+         "        }\n", ""),
+        ("            onPressed: {\n"
+         '                if (c300xDisplayPreferences.bridgeProblem === "" && page.assistState !== "") {\n'
+         "                    page.assistKey()\n"
+         "                } else {\n"
+         "                    c300xDisplayPreferences.openIntegration = true\n"
+         "                    tabView.activateTab(settingsPage)\n"
+         "                }\n"
+         "            }\n",
+         "            onPressed: {\n"
+         "                c300xDisplayPreferences.openIntegration = true\n"
+         "                tabView.activateTab(settingsPage)\n"
+         "            }\n"),
+    ),
+    "js/c300x_ha.js": (
+        ("                !data || data.device_ui_enabled !== false,\n"
+         '                data && typeof data.assist === "string" ? data.assist : ""\n',
+         "                !data || data.device_ui_enabled !== false\n"),
+        ("function assistKey(callback, owner) {\n"
+         "    if (owner) useBaseUrl(owner.uiBaseUrl)\n"
+         '    forwardRequest("/homeassistant?domain=c300x&service=toggle&entities=assist_key", function(data) {\n'
+         '        callback(data && typeof data.assist === "string" ? data.assist : "")\n'
+         "    }, function() { callback(\"\") }, null, null, owner)\n"
+         "}\n"
+         "\n", ""),
+    ),
+}
 PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys()
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
@@ -125,6 +182,24 @@ def _without_alarm_revision_addition(relative: str, data: bytes) -> bytes:
     return data.replace(addition + following, following, 1)
 
 
+def _without_talk_key(relative: str, data: bytes) -> bytes:
+    for current, historical in TALK_KEY_EDITS.get(relative, ()):
+        assert data.count(current.encode()) == 1, (relative, current)
+        data = data.replace(current.encode(), historical.encode(), 1)
+    return data
+
+
+def test_only_the_declared_talk_key_texts_are_taken_out() -> None:
+    page = "".join(current for current, _historical in TALK_KEY_EDITS["HomePage.qml"])
+    assert _without_talk_key("HomePage.qml", page.encode()).decode() == "".join(
+        historical for _current, historical in TALK_KEY_EDITS["HomePage.qml"])
+    assert _without_talk_key("Other.qml", page.encode()) == page.encode()
+    # A page in which one of the texts is missing, changed or doubled is not reduced.
+    for broken in (page.replace("width: 16", "width: 18"), page + page):
+        with pytest.raises(AssertionError):
+            _without_talk_key("HomePage.qml", broken.encode())
+
+
 def test_only_the_reviewed_french_label_is_normalized() -> None:
     row = '    "stair_light": "Lumière d\'escalier",\n'
     other = '    "other": "Lumière d\'escalier",\n'
@@ -156,10 +231,10 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        historical = _without_reviewed_french_label(name, without_spanish(data))
+        historical = _without_talk_key(name, _without_reviewed_french_label(name, without_spanish(data)))
         assert hashlib.sha256(historical).hexdigest() == expected, name
     for name in ALARM_REVISION_ADDITIONS:
-        historical = _without_alarm_revision_addition(name, (gui / name).read_bytes())
+        historical = _without_talk_key(name, _without_alarm_revision_addition(name, (gui / name).read_bytes()))
         assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
 
 
@@ -233,7 +308,7 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
     def historical_bytes(path: Path) -> bytes:
         name = path.relative_to(gui).as_posix()
         data = _without_reviewed_french_label(name, _without_spanish(path))
-        return _without_alarm_revision_addition(name, data)
+        return _without_talk_key(name, _without_alarm_revision_addition(name, data))
 
     applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")

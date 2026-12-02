@@ -481,3 +481,37 @@ def test_a_view_whose_start_never_reached_home_assistant_still_withholds_the_uni
                            decided_at=time.monotonic()) == Proof(None, switched=True)
 
     asyncio.run(run())
+
+
+def test_the_ring_is_hung_up_before_the_agent_is_read_for_its_unit(tmp_path, monkeypatch):
+    """after_recording (the owner's hangup) runs once the clip is recorded, before the agent read."""
+
+    from custom_components.bticino_c300x import agent_display
+
+    async def run() -> None:
+        hass, entry, events = _ring_station(tmp_path, monkeypatch)
+        known = fake_agent(entry)
+        await ring_press(events, entry, CALL)
+        order: list[str] = []
+        read = known.async_calls
+
+        async def calls() -> Any:
+            order.append("read")
+            return await read()
+
+        entry.runtime_data.api.async_calls = calls
+        known.hang = True
+        monkeypatch.setattr(agent_display, "AGENT_DISPLAY_TIMEOUT", 0.05)
+        _capture_fakes(monkeypatch, AsyncMock(side_effect=lambda *_a, **_k: order.append("recorded")))
+        monkeypatch.setattr(ring_capture_module, "_async_wait_rtsp_ready", AsyncMock())
+
+        async def hang_up() -> None:
+            order.append("hangup")
+
+        metadata = await async_capture_doorbell_ring_call(
+            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"), after_recording=hang_up,
+        )
+        assert order == ["recorded", "hangup", "read"]
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
+
+    asyncio.run(run())

@@ -58,7 +58,13 @@ struct c300x_calls {
     int station_state;   /* *#8**35, C300X_STATION_STATE_UNKNOWN until one is seen */
     long long station_ms;
     long long idle_ms;   /* the station went idle then; -1 while it is not */
+    /* What the newest *8* frame showed, for its doorbell.view_requested: a
+     * view frame of an outdoor unit (view_unit) or of a camera, else none. */
+    int view_shows;
+    char view_unit[C300X_UNIT_WHERE_LEN];
 };
+
+enum { C300X_VIEW_SHOWS_NONE = 0, C300X_VIEW_SHOWS_UNIT, C300X_VIEW_SHOWS_CAMERA };
 
 /* What the agent's media state says now. */
 struct c300x_call_media {

@@ -1640,7 +1640,11 @@ Other events are
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
 `outdoor_units.changed`) and `outdoor_units.changed`; `door_unlock.*` and `doorbell.view_requested`
-carry `unit` and `call_id` when they belong to a unit. `doorbell.media.closed`
+carry `unit` and `call_id` when they belong to a unit. The
+`doorbell.view_requested` of a view frame (`*8*1#5#…`) also carries `shows`:
+what the display shows, as the agent resolved that frame (the camera archive,
+then the outdoor units): `"unit"` with `shows_unit`, the unit id, `"camera"`,
+or `"unknown"`. `doorbell.media.closed`
 carries `kind` (`ring` for the close of the agent's ring leg or the bus end
 frame `*8*3#1#…`, else `view`) and `call_id`, the live call that media
 belongs to (the ring call, or the newest view), `null` when none is live.

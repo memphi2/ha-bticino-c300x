@@ -27,6 +27,7 @@ CASES = (
     "hangup_reason",
     "view_and_media_closed",
     "close_ends_its_own_call",
+    "view_frame_shows",
     "timeouts_and_json",
     "hangup_refusals",
     "recorded_ring_after_hangup",

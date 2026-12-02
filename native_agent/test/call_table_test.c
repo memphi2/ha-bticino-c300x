@@ -449,6 +449,33 @@ static void view_and_media_closed(void)
     assert(c300x_calls_is_current(&calls, "8f3a1c2e-3"));
 }
 
+static int camera_21_2(void *context, const char *where)
+{
+    (void)context;
+    return strcmp(where, "21#2") == 0;
+}
+
+/* What a view frame showed, kept for its doorbell.view_requested: the unit
+ * it resolves to, a camera, or none for every other *8* frame. */
+static void view_frame_shows(void)
+{
+    reset(ARCHIVE_THREE);
+    sink.camera_view = camera_21_2;
+    frame("*8*1#5#4#21*11##", 0);
+    assert(calls.view_shows == C300X_VIEW_SHOWS_UNIT && strcmp(calls.view_unit, "21") == 0);
+    frame("*8*1#5#4#21#2*11##", 100);
+    assert(calls.view_shows == C300X_VIEW_SHOWS_CAMERA);
+    frame("*8*1#5#4#22*11##", 200);
+    assert(calls.view_shows == C300X_VIEW_SHOWS_UNIT && strcmp(calls.view_unit, "22") == 0);
+    ring(300);
+    frame("*8*9#1#4*21##", 400);
+    assert(calls.view_shows == C300X_VIEW_SHOWS_NONE);
+    frame("*8*1#5#4#22*11##", 500);
+    frame("*8*1#5#4#bad*11", 600);
+    assert(calls.view_shows == C300X_VIEW_SHOWS_NONE);
+    sink.camera_view = NULL;
+}
+
 /* A close ends only the call whose media closed. HA's view during a bus
  * ring (no ring leg) and the display's view of another unit during a ring:
  * their ends end the view, the ring call rings on until its own end. */
@@ -1097,6 +1124,7 @@ int main(int argc, char **argv)
         {"hangup_reason", hangup_reason},
         {"view_and_media_closed", view_and_media_closed},
         {"close_ends_its_own_call", close_ends_its_own_call},
+        {"view_frame_shows", view_frame_shows},
         {"timeouts_and_json", timeouts_and_json},
         {"hangup_refusals", hangup_refusals},
         {"recorded_ring_after_hangup", recorded_ring_after_hangup},

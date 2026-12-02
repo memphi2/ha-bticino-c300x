@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from io import BytesIO
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
@@ -21,7 +22,6 @@ from .entity import entry_video_enabled, supports_capability
 from .event_payload import agent_event_key, ring_media_closed, ring_press_seq
 from .media_owner import STATION, station_image_owners, unit_owner
 from .snapshot_store import MAX_SNAPSHOT_BYTES
-from .view_frames import frame_shows_unit, view_frame_where
 
 if TYPE_CHECKING:
     from .snapshots import StreamSnapshots
@@ -107,8 +107,8 @@ class SnapshotCapture:
         # The call (and press) this capture was started for, when an event
         # named one. A capture that a ring joins later keeps none.
         self.bound_call: tuple[str, int | None] | None = None
-        # A view frame of the bound call's unit was seen during the capture.
-        self.frame_seen = False
+        # When the read of the image began (time.monotonic()).
+        self.read_from: float | None = None
         self.last_ring: str | None = None
         self.visitor_id: str | None = None
         self.unsubscribe: Any = None
@@ -159,21 +159,8 @@ class SnapshotCapture:
             self.ring_call = event.data.get("call_id")
             self._request(visitor, _bound(event.data, ring_press_seq(event.data)))
         elif key == "doorbell_view_requested":
-            call, where = _bound(event.data, None), view_frame_where(event.data)
-            if self.identity is not None and self.bound_call is not None and (
-                call is None or call[0] != self.bound_call[0]
-            ):
-                # The station switched to another view while the capture
-                # waited: its frame need not show the call's unit.
-                self.bound_call = None
-            self._request(call=call)
-            if where is not None and self.bound_call is not None:
-                if _frame_shows(self.manager.entry, self.bound_call, where):
-                    self.frame_seen = True
-                else:
-                    # A view frame of another address (a camera, another unit)
-                    # under the same call: the display no longer shows its unit.
-                    self.bound_call = None
+            # What the display shows meanwhile is the call registry's record.
+            self._request(call=_bound(event.data, None))
         elif key == "door_unlock_started" and self.hurry is not None:
             # The visitor is let in: take the pending image now, not after the delay.
             self.hurry.set()
@@ -204,7 +191,7 @@ class SnapshotCapture:
         self.identity = uuid4().hex
         self.visitor_id = visitor_id
         self.bound_call = call
-        self.frame_seen = False
+        self.read_from = None
         self.generation += 1
         if self.task is not None and not self.task.done():
             # Keep only the newest request while cancelled executor work drains.
@@ -277,22 +264,12 @@ class SnapshotCapture:
         return STATION if self.bound_call is None else None
 
     def _unit(self) -> str | None:
-        """The unit the image shows, as far as the station proved it.
+        """The unit the image shows, as far as the station proved it until now."""
 
-        A view counts only once a frame of its unit was seen: HA's own
-        on-demand view starts without one, and the agent holds back the
-        station's view frames shortly after such a start, so a switch to a
-        camera there would go unseen.
-        """
-
-        unit = capture_unit(self.manager.entry, self.bound_call)
-        if unit is None or self.frame_seen:
-            return unit
-        from .call_sync import entry_call_registry
-
-        registry = entry_call_registry(self.manager.entry)
-        call = registry.call(self.bound_call[0]) if registry is not None and self.bound_call else None
-        return unit if call is not None and call.kind == "ring" else None
+        return capture_unit(
+            self.manager.entry, self.bound_call, read_at=self.read_from,
+            decided_at=time.monotonic(),
+        )
 
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
         """Skip the device read when the image would not be kept.
@@ -304,7 +281,7 @@ class SnapshotCapture:
 
         if not self.manager.reads(STATION):
             return False
-        unit = capture_unit(self.manager.entry, call)
+        unit = named_unit(self.manager.entry, call)
         return unit is None or self.manager.reads(unit_owner(unit))
 
     def _supported(self) -> bool:
@@ -366,6 +343,7 @@ class SnapshotCapture:
                     async_ring_snapshot,
                 )
 
+                self.read_from = time.monotonic()
                 try:
                     image = await async_ring_snapshot(
                         self.manager, options, lambda: self._current(generation), self._settle,
@@ -387,6 +365,7 @@ class SnapshotCapture:
             # acquisition budget: retries, conversion and the wait for the store.
             async with asyncio.timeout(CAPTURE_TIMEOUT) as limit:
                 if image is None:
+                    self.read_from = time.monotonic()
                     frame = await self._read_frame(generation, options.size, limit)
                     if frame is None or not self._current(generation):
                         return
@@ -410,8 +389,8 @@ class SnapshotCapture:
                         raise TimeoutError
                     limit.reschedule(None)
 
-                # A frame of another view that arrives while the store is busy
-                # still counts: the unit is decided again when the write starts.
+                # Decided again when the write starts, from what the station
+                # showed until then: a later frame can only drop the unit.
                 item = await self.manager.save(
                     image, identity, is_current=lambda: self._current(generation),
                     writing=writing, unit=self._unit,
@@ -456,18 +435,8 @@ def _bound(data: Any, press_seq: int | None) -> tuple[str, int | None] | None:
     return (call_id, press_seq) if isinstance(call_id, str) else None
 
 
-def _frame_shows(entry: Any, bound: tuple[str, int | None], where: str) -> bool:
-    """Whether a view frame shows the unit of the bound call."""
-
-    from .call_sync import entry_call_registry
-
-    registry = entry_call_registry(entry)
-    call = registry.call(bound[0]) if registry is not None else None
-    return call is not None and frame_shows_unit(entry, call.unit, where)
-
-
-def capture_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None:
-    """The outdoor unit of the call a station capture was started for.
+def named_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None:
+    """The outdoor unit the call a station capture was started for names.
 
     Only a unit the station named by its caller or view frame, for that call
     and that press, counts; a pending or default-fallback call gives none.
@@ -484,6 +453,22 @@ def capture_unit(entry: Any, bound: tuple[str, int | None] | None) -> str | None
             or call.press_seq != bound[1] or registry is None or registry.current_call_id != call.call_id):
         return None
     return valid_unit_id(call.unit)
+
+
+def capture_unit(
+    entry: Any, bound: tuple[str, int | None] | None, *, read_at: float | None, decided_at: float,
+) -> str | None:
+    """The unit a station image shows: the call's named unit, as its record proves it (see call_evidence)."""
+
+    from .call_evidence import proven_unit
+    from .call_sync import entry_call_registry
+
+    if named_unit(entry, bound) is None or bound is None or (registry := entry_call_registry(entry)) is None:
+        return None
+    return proven_unit(
+        registry.call(bound[0]), registry.evidence.get(bound[0]), press_seq=bound[1],
+        read_at=read_at, decided_at=decided_at,
+    ).unit
 
 
 def snapshot_failure_cause(err: BaseException) -> str:

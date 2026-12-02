@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ._api_calls import normalize_station_state, valid_press_seq, valid_unit_id
+from ._api_calls import (
+    normalize_station_state,
+    valid_call_id,
+    valid_press_seq,
+    valid_unit_id,
+)
 from .api_errors import C300XAgentApiError
+from .call_evidence import view_frame
 from .call_registry import (
     SIGNAL_CALLS_CHANGED,
     SIGNAL_DOORS_CHANGED,
@@ -195,6 +202,7 @@ def async_apply_call_event(
     if event_type in DOOR_EVENT_STATES:
         _apply_door_event(hass, entry, registry, valid_unit_id(data.get("unit")), DOOR_EVENT_STATES[event_type])
     call = registry.apply_event(event_type, data) if event_type in CALL_EVENT_TYPES else None
+    _note_evidence(hass, registry, event_type, data, call)
     ring_unit = None
     if call is not None:
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
@@ -224,6 +232,17 @@ def async_apply_call_event(
         # The unit whose doorbell event entity fires for this event.
         fields["ring_unit_id"] = ring_unit
     return fields
+
+
+def _note_evidence(
+    hass: HomeAssistant, registry: C300XCallRegistry, event_type: str, data: dict[str, Any], call: Any,
+) -> None:
+    """Start a ring's or a view's record, and keep every view frame with when it arrived."""
+
+    if event_type in {"doorbell_pressed", "call_view_started"} and call is not None:
+        registry.open_evidence(call.call_id, time.monotonic())
+    elif event_type == "doorbell_view_requested" and (frame := view_frame(data, time.monotonic())) is not None:
+        registry.note_view_frame(valid_call_id(data.get("call_id")), frame)
 
 
 def _apply_door_event(

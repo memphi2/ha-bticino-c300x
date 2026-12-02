@@ -81,9 +81,10 @@ class RingAnalysisUseCase:
         call_id = valid_call_id(getattr(decision, "capture_call_id", None))
         rang = valid_unit_id(getattr(decision, "capture_unit_id", None))
         press = valid_press_seq(getattr(decision, "capture_press_seq", None))
-        if getattr(decision, "capture_unit_withheld", None) == "display_switched":
-            # The display showed another unit or a camera while it recorded.
-            raise service_validation_error("ring_capture_display_switched", entry=entry)
+        if getattr(decision, "capture_unit_withheld", None) == "unit_unproven":
+            # The display showed another unit or a camera while it recorded,
+            # or neither Home Assistant nor the agent can prove it did not.
+            raise service_validation_error("ring_capture_unit_unproven", entry=entry)
         if (getattr(decision, "capture_mode", None) != "ring" or call_id is None or rang is None
                 or press is None or press >= 2**31):
             raise service_validation_error("ring_capture_unit_unknown", entry=entry)

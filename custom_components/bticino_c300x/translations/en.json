@@ -1863,7 +1863,7 @@
     "call_not_current": {
       "message": "That call is over or is not the current call. Nothing was sent to the station."
     },
-    "ring_capture_display_switched": {
+    "ring_capture_unit_unproven": {
       "message": "Home Assistant cannot prove which outdoor unit the station's display showed while this ring was recorded (the display switched, or the record of what it showed is incomplete), so the recording cannot open a door. Nothing was sent to the station."
     },
     "ring_capture_other_unit": {

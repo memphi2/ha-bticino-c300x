@@ -1863,7 +1863,7 @@
     "call_not_current": {
       "message": "Cet appel est terminé ou n'est pas l'appel en cours. Rien n'a été envoyé à la station."
     },
-    "ring_capture_display_switched": {
+    "ring_capture_unit_unproven": {
       "message": "Home Assistant ne peut pas prouver quel poste extérieur l'écran de la station affichait pendant l'enregistrement de cette sonnerie (l'écran a changé, ou le relevé de ce qu'il affichait est incomplet), l'enregistrement ne peut donc ouvrir aucune porte. Rien n'a été envoyé à la station."
     },
     "ring_capture_other_unit": {

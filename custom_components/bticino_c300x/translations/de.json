@@ -1863,7 +1863,7 @@
     "call_not_current": {
       "message": "Dieser Anruf ist vorbei oder nicht der aktuelle Anruf. An die Station wurde nichts gesendet."
     },
-    "ring_capture_display_switched": {
+    "ring_capture_unit_unproven": {
       "message": "Home Assistant kann nicht belegen, welche Außenstation das Display der Station während der Aufnahme dieses Klingelns zeigte (das Display wechselte, oder die Aufzeichnung dessen, was es zeigte, ist unvollständig), daher kann die Aufnahme keine Tür öffnen. An die Station wurde nichts gesendet."
     },
     "ring_capture_other_unit": {

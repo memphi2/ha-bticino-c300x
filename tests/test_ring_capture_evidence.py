@@ -113,7 +113,8 @@ def test_a_ring_recording_keeps_its_unit_only_while_the_display_shows_it(tmp_pat
         metadata = await _record(hass, entry, agent, monkeypatch, when, frame)
         assert metadata["call_id"] == CALL and metadata["press_seq"] == 1
         assert metadata["unit_id"] == ("20" if kept else None)
-        assert metadata.get("unit_withheld") == (None if kept else "display_switched")
+        assert metadata.get("unit_withheld") == (None if kept else "unit_unproven")
+        assert metadata.get("unit_unproven_reason") == (None if kept else "display_switched")
         stored = json.loads(await asyncio.to_thread(Path(metadata["metadata_path"]).read_text))
         assert (stored["unit_id"], stored.get("unit_withheld")) == (metadata["unit_id"], metadata.get("unit_withheld"))
 
@@ -141,7 +142,7 @@ def test_the_ring_analysis_opens_only_the_door_of_a_proven_recording(tmp_path, m
         if frame == "camera":
             with pytest.raises(ServiceValidationError) as refused:
                 await evaluate
-            assert refused.value.translation_key == "ring_capture_display_switched"
+            assert refused.value.translation_key == "ring_capture_unit_unproven"
             unlock.assert_not_awaited()
         else:
             await evaluate
@@ -202,8 +203,8 @@ def test_display_toggles_during_a_ring_never_rebuild_its_record(tmp_path, monkey
         assert CALL in registry.calls and len(registry.evidence) <= 8
         assert any(frame.unit == "21" for frame in registry.call_evidence(CALL).frames)
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
         entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
 
     asyncio.run(run())
@@ -223,8 +224,8 @@ def test_a_ring_whose_record_was_dropped_is_refused_as_switched(tmp_path, monkey
         await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         assert CALL not in registry.evidence
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
         # Memory stays bounded however many calls pass.
         for ring in range(10, 200):
             await ring_press(agent, entry, f"00000001-{ring}", agent_sees=False)
@@ -245,8 +246,8 @@ def test_a_ring_the_registry_no_longer_holds_is_refused_as_switched(tmp_path, mo
         registry.set_calls(SimpleNamespace(calls=(), station_state=None))
         assert CALL not in registry.calls and CALL in registry.evidence
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
 
     asyncio.run(run())
 
@@ -262,8 +263,8 @@ def test_more_frames_than_a_record_keeps_prove_nothing(tmp_path, monkeypatch):
         for _ in range(MAX_FRAMES + 1):
             await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
 
     asyncio.run(run())
 
@@ -366,8 +367,10 @@ def test_a_frame_the_agent_never_delivered_still_withholds_the_unit(tmp_path, mo
         assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
                            decided_at=time.monotonic()) == Proof("20")
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        # Only the agent saw the frame: it says the display switched.
+        assert metadata["unit_unproven_reason"] == "display_switched"
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
         entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
 
     asyncio.run(run())
@@ -410,8 +413,10 @@ def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeyp
             assert await _refusal(hass, entry, metadata) is None
             entry.runtime_data.api.async_unlock_recorded_ring.assert_awaited_once_with("20", CALL, 1)
         else:
-            assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
-            assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+            # The agent could not be read or does not say: no display switch is claimed.
+            assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+            assert metadata["unit_unproven_reason"] == "agent_unconfirmed"
+            assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
 
     asyncio.run(run())
 
@@ -437,8 +442,8 @@ def test_a_caller_frame_of_another_unit_in_the_same_press_withholds_the_unit(tmp
             hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"),
         )
         assert (metadata["call_id"], metadata["unit_id"]) == (CALL, None)
-        assert metadata.get("unit_withheld") == "display_switched"
-        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        assert metadata.get("unit_withheld") == "unit_unproven"
+        assert await _refusal(hass, entry, metadata) == "ring_capture_unit_unproven"
         entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
 
     asyncio.run(run())
@@ -512,6 +517,7 @@ def test_the_ring_is_hung_up_before_the_agent_is_read_for_its_unit(tmp_path, mon
             hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"), after_recording=hang_up,
         )
         assert order == ["recorded", "hangup", "read"]
-        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "unit_unproven")
+        assert metadata["unit_unproven_reason"] == "agent_unconfirmed"
 
     asyncio.run(run())

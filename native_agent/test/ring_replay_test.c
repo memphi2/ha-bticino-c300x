@@ -100,7 +100,11 @@ void *__wrap_dlsym(void *handle, const char *name) {
 }
 int __wrap_dlclose(void *handle) { return handle == &fake_srtp_handle ? 0 : __real_dlclose(handle); }
 
-/* Fixed RTP/RTCP/talkback ports would collide with parallel test runs. */
+/* Fixed RTP/RTCP/talkback ports would collide with parallel test runs. The
+ * agent sets SO_REUSEADDR on them, and for a UDP socket with it the kernel's
+ * choice of a free port includes the ports of other such sockets, of this
+ * run or of one beside it: the socket bound last then takes the packets.
+ * Without the option the port is this socket's alone. */
 int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
@@ -116,6 +120,8 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
         if (!getsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, &n) && !reuse)
             return __real_bind(fd, address, length); /* Scoped session's real ephemeral pair. */
         any.sin_port = 0;
+        reuse = 0;
+        assert(setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse)) == 0);
         int result = __real_bind(fd, (const struct sockaddr *)&any, sizeof(any));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == C300X_TALKBACK_RTP_PORT)
             atomic_store(&talkback_port, bound_port(fd));
@@ -678,6 +684,15 @@ static void wait_clients(int count) {
     }
 }
 
+/* The agent answers PLAY and then counts the client as playing, on that
+ * client's thread. A packet forwarded in between goes to the keyframe cache
+ * only and reaches the client with the next packet, which a case that waits
+ * for the first one never sends. The answer to a further request on the same
+ * connection comes after that step. */
+static void rtsp_playing(int fd, const char *path) {
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+}
+
 static void ring_starts(int *preview) {
     char ring_sdp[1024];
     snprintf(ring_sdp, sizeof(ring_sdp), "%s", station_sdp);
@@ -688,6 +703,7 @@ static void ring_starts(int *preview) {
     /* HA's ring preview pulls the stream while it rings. */
     *preview = rtsp_open();
     assert(rtsp_play(*preview, "/doorbell-video") == 200);
+    rtsp_playing(*preview, "/doorbell-video");
 }
 
 /* A Stream press: activate plus one go2rtc PLAY, both refused. */
@@ -2607,6 +2623,7 @@ static void scoped_ring_talkback(const char *path) {
     assert(describe_code == 200);
     assert(rtsp_request(preview, "SETUP", "/doorbell-video", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
     assert(rtsp_request(preview, "PLAY", "/doorbell-video", "") == 200);
+    rtsp_playing(preview, "/doorbell-video");
     assert(c300x_video_doorbell_call_answer(runtime->video));
     wait_ring_code(200, 1);
     assert(c300x_media_ring_talkback_peer_ready(runtime->video, preview));

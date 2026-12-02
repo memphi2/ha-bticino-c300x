@@ -30,7 +30,8 @@ SIGNAL_DOORS_CHANGED = f"{DOMAIN}_doors_changed"
 
 # Calls the registry keeps: the agent keeps at most eight, ended ones 60 s.
 _MAX_CALLS = 8
-# Records of calls whose record was dropped: never opened afresh.
+# Calls whose record was dropped, and calls an agent event named: at most
+# this many each, newest kept.
 _MAX_LOST = 64
 _LIVE = frozenset({"ringing", "answered", "viewing"})
 
@@ -68,6 +69,8 @@ class C300XCallRegistry:
     # call_evidence); newest last. Calls whose record was dropped, newest last.
     evidence: dict[str, CallEvidence] = field(default_factory=dict)
     lost: dict[str, None] = field(default_factory=dict)
+    # Calls an agent event named since the agent started; newest last.
+    named: dict[str, None] = field(default_factory=dict)
 
     # --- units ---------------------------------------------------------------
 
@@ -282,8 +285,18 @@ class C300XCallRegistry:
 
         return LOST if call_id in self.lost else self.evidence.get(call_id)
 
+    def name_call(self, call_id: str | None) -> bool:
+        """An agent event names this call: whether it is the first event that does."""
+
+        if call_id is None or call_id in self.named:
+            return False
+        self.named[call_id] = None
+        while len(self.named) > _MAX_LOST:
+            del self.named[next(iter(self.named))]
+        return True
+
     def open_evidence(self, call_id: str) -> None:
-        """Start the record of a call that starts now (Home Assistant sees it begin).
+        """Start the record of a call that starts now (see call_sync._note_evidence).
 
         Never for a call whose record was dropped: a record opened later
         would miss what the display showed before. Records of ended calls
@@ -301,15 +314,9 @@ class C300XCallRegistry:
             while len(self.lost) > _MAX_LOST:
                 del self.lost[next(iter(self.lost))]
 
-    def note_view_frame(self, call_id: str | None, frame: ViewFrame) -> None:
-        """A view frame: whatever call it came with, the display shows it for every call.
+    def note_view_frame(self, frame: ViewFrame) -> None:
+        """A view frame: whatever call it came with, the display shows it for every call."""
 
-        A view's frame can come before its call_view_started: it starts the
-        record of a call the registry does not hold yet.
-        """
-
-        if call_id is not None and call_id not in self.calls:
-            self.open_evidence(call_id)
         for record in self.evidence.values():
             record.add(frame)
 
@@ -320,6 +327,7 @@ class C300XCallRegistry:
         self.calls.clear()
         self.evidence.clear()
         self.lost.clear()
+        self.named.clear()
         self.rung.clear()
         self.waiting_rings.clear()
 

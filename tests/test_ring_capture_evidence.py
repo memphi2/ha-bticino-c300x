@@ -283,3 +283,76 @@ def test_a_ring_whose_first_press_home_assistant_missed_names_no_unit(tmp_path, 
                            decided_at=time.monotonic()) == Proof(None)
 
     asyncio.run(run())
+
+
+def _held_ring(entry: Any, press_seq: int = 1) -> None:
+    """The agent's call list (renewal, reconnect, restart) holds the ring before any of its events."""
+
+    from custom_components.bticino_c300x._api_calls import normalize_calls
+
+    entry.runtime_data.calls.set_calls(normalize_calls({"current_call_id": CALL, "calls": [{
+        "call_id": CALL, "kind": "ring", "state": "ringing", "unit": "20", "attribution": "pending",
+        "press_seq": press_seq,
+    }]}))
+
+
+async def _identified_press(agent: HomeAssistant, entry: Any, press_seq: int, unit: str) -> None:
+    await agent_event(agent, entry, "doorbell.pressed", {
+        "raw": "*8*1#1#4#21*11##", "call_id": CALL, "press_seq": press_seq, "attribution": "pending",
+    })
+    await agent_event(agent, entry, "call.caller_identified", {
+        "call_id": CALL, "press_seq": press_seq, "unit": unit, "where": unit, "attribution": "caller_frame",
+    })
+
+
+def test_a_ring_the_call_list_held_before_its_first_press_keeps_its_unit(tmp_path, monkeypatch):
+    """The call list arrived before the ring's first press: the press still starts its record."""
+
+    async def run() -> None:
+        hass, entry, agent = _ring_station(tmp_path, monkeypatch)
+        _held_ring(entry)
+        await _identified_press(agent, entry, 1, "20")
+        metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == ("20", None)
+        assert await _refusal(hass, entry, metadata) is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("earlier", ["view_frame", "press_2"])
+def test_a_ring_an_earlier_event_named_gets_no_record(tmp_path, monkeypatch, earlier):
+    """Home Assistant reloaded mid-ring: the call list holds the ring, and its first event is not its start."""
+
+    async def run() -> None:
+        hass, entry, agent = _ring_station(tmp_path, monkeypatch)
+        _held_ring(entry, 2 if earlier == "press_2" else 1)
+        if earlier == "view_frame":
+            await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
+            await _identified_press(agent, entry, 1, "20")
+        else:
+            await _identified_press(agent, entry, 2, "20")
+        assert CALL not in entry.runtime_data.calls.evidence
+        metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, None)
+
+    asyncio.run(run())
+
+
+def test_each_press_of_a_ring_names_only_its_own_caller(tmp_path, monkeypatch):
+    """Press 1 is unit 20, press 2 unit 21: only press 2, the call's current press, names a unit."""
+
+    async def run() -> None:
+        _hass, entry, agent = _ring_station(tmp_path, monkeypatch)
+        registry = entry.runtime_data.calls
+        await _identified_press(agent, entry, 1, "20")
+        await _identified_press(agent, entry, 2, "21")
+        call = registry.call(CALL)
+        assert (call.unit, call.press_seq, call.attribution) == ("21", 2, "caller_frame")
+
+        def proof(press_seq: int) -> Proof:
+            return proven_unit(call, registry.call_evidence(CALL), press_seq=press_seq, read_at=None,
+                               decided_at=time.monotonic())
+
+        assert (proof(1), proof(2)) == (Proof(None), Proof("21"))
+
+    asyncio.run(run())

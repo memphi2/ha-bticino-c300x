@@ -201,9 +201,9 @@ def async_apply_call_event(
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
     if event_type in DOOR_EVENT_STATES:
         _apply_door_event(hass, entry, registry, valid_unit_id(data.get("unit")), DOOR_EVENT_STATES[event_type])
-    new_call = valid_call_id(data.get("call_id")) not in registry.calls
+    first = registry.name_call(valid_call_id(data.get("call_id")))
     call = registry.apply_event(event_type, data) if event_type in CALL_EVENT_TYPES else None
-    _note_evidence(registry, event_type, data, call if new_call else None)
+    _note_evidence(registry, event_type, data, call if first else None)
     ring_unit = None
     if call is not None:
         async_dispatcher_send(hass, SIGNAL_CALLS_CHANGED, entry.entry_id)
@@ -235,19 +235,25 @@ def async_apply_call_event(
     return fields
 
 
-def _note_evidence(registry: C300XCallRegistry, event_type: str, data: dict[str, Any], new_call: Any) -> None:
+def _note_evidence(registry: C300XCallRegistry, event_type: str, data: dict[str, Any], started: Any) -> None:
     """Start the record of a ring or view that starts now; keep every view frame with when it arrived.
 
-    A call the registry already held (read from the agent) and a ring whose
-    first press Home Assistant missed get no record: it would miss what came
-    before.
+    A call starts with its first event: the agent sends a ring's first press
+    (press_seq 1) as it creates the ring, and a view's call.view_started
+    before the frame that opened it. It posts its events one at a time, in
+    order, so every frame of the call comes after that event. ``started`` is
+    the call when this is the first event that names it, even when a call
+    list read from the agent (set_calls) already holds it: that list only
+    came first. A call whose first event Home Assistant missed, or that an
+    earlier event already named, gets no record: it would miss what the
+    display showed before.
     """
 
-    if new_call is not None and (event_type == "call_view_started" or (
-            event_type == "doorbell_pressed" and new_call.press_seq == 1)):
-        registry.open_evidence(new_call.call_id)
+    if started is not None and (event_type == "call_view_started" or (
+            event_type == "doorbell_pressed" and started.press_seq == 1)):
+        registry.open_evidence(started.call_id)
     elif event_type == "doorbell_view_requested" and (frame := view_frame(data, time.monotonic())) is not None:
-        registry.note_view_frame(valid_call_id(data.get("call_id")), frame)
+        registry.note_view_frame(frame)
 
 
 def _apply_door_event(

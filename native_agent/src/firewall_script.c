@@ -2,10 +2,11 @@
 
 #include <string.h>
 
-/* Bytes of one line, without its newline and trailing blanks. */
+/* Bytes of one line, without its newline and trailing blanks. A \r is no
+ * blank to the shell: it is part of a word. */
 static size_t trimmed_len(const char *line, size_t len)
 {
-    while (len > 0 && (line[len - 1] == ' ' || line[len - 1] == '\t' || line[len - 1] == '\r')) {
+    while (len > 0 && (line[len - 1] == ' ' || line[len - 1] == '\t')) {
         len--;
     }
     return len;
@@ -39,7 +40,7 @@ enum c300x_input_filter c300x_firewall_script_input(const char *content, size_t 
                 return C300X_INPUT_FILTER_ON;
             }
         } else {
-            while (lead < line_len && (line[lead] == ' ' || line[lead] == '\t' || line[lead] == '\r')) {
+            while (lead < line_len && (line[lead] == ' ' || line[lead] == '\t')) {
                 lead++;
             }
             /* Only blank lines and comments: no command, no open quote. */

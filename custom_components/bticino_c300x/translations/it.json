@@ -906,9 +906,9 @@
         "menu_option_descriptions": {
           "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
           "audio_codec": "Speex o PCMU per l'audio della stazione. Una modifica riavvia la stazione.",
-          "video_resolution": "High o Low per la telecamera della stazione e, dove supportato, le chiamate del campanello.",
-          "camera_quality_high": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione (Vista in diretta) e, dove supportato, le chiamate del campanello.",
-          "camera_quality_low": "Per tutte le altre viste, comprese le telecamere delle unità esterne.",
+          "video_resolution": "High o Low per la telecamera della stazione e, dove supportato, le telecamere delle unità esterne e le chiamate del campanello.",
+          "camera_quality_high": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione e, dove supportato, le telecamere delle unità esterne (Vista in diretta) e le chiamate del campanello.",
+          "camera_quality_low": "Per le viste impostate su Low in Risoluzione video.",
           "camera_quality": "Regola il flusso principale di questo dispositivo.",
           "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
           "init": "Torna alle impostazioni."
@@ -927,19 +927,19 @@
       },
       "video_resolution": {
         "title": "Risoluzione video",
-        "description": "High è l’immagine grande della telecamera, Low quella piccola. Una modifica vale dal prossimo flusso, senza riavvio. Le telecamere delle unità esterne aperte in Home Assistant usano sempre Low.",
+        "description": "High è l’immagine grande della telecamera, Low quella piccola. Una modifica vale dal prossimo flusso, senza riavvio.",
         "data": {
           "live_view": "Vista in diretta",
           "doorbell_calls": "Chiamate del campanello"
         },
         "data_description": {
-          "live_view": "La telecamera della stazione.",
+          "live_view": "La telecamera della stazione e, dove supportato, le telecamere delle unità esterne aperte in Home Assistant.",
           "doorbell_calls": "L’immagine in diretta mentre un visitatore suona."
         }
       },
       "camera_quality_high": {
         "title": "Qualità della telecamera (High)",
-        "description": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione (Vista in diretta) e, dove supportato, le chiamate del campanello.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "description": "Per le viste impostate su High in Risoluzione video: Vista in diretta e, dove supportato, le chiamate del campanello.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -955,7 +955,7 @@
       },
       "camera_quality_low": {
         "title": "Qualità della telecamera (Low)",
-        "description": "Per tutte le altre viste, comprese le telecamere delle unità esterne. Anche l’app del produttore usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "description": "Per le viste impostate su Low in Risoluzione video. Anche l’app del produttore usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",

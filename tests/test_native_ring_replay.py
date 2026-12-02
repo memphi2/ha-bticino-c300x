@@ -51,7 +51,7 @@ CASES = {
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "display_other_mid_ring": 0, "caller_changes_mid_press": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "ring_preview_exact": 0,
-    "sip_high_ring": 0, "ring_low_flip_on": 0, "unit_view_low": 1,
+    "sip_high_ring": 0, "ring_low_flip_on": 0, "unit_view_low": 1, "unit_view_high": 1,
     "ring_answer_three_rtsp_clients": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
     "lifecycle_ondemand_view": 1, "live_quality_kept": 1, "ondemand_units": 4, "refused_answer_then_station": 0,
@@ -180,7 +180,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     result = subprocess.run([str(replay_binary), case], cwd=cwd, capture_output=True, text=True, timeout=90)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"ondemand_invites={invites}" in result.stdout
-    if (case.startswith("scoped_snapshot_") or case in {"sip_high_ring", "unit_view_low"}) and shutil.which("ffmpeg"):
+    if (case.startswith("scoped_snapshot_") or case in {"sip_high_ring", "unit_view_low", "unit_view_high"}) and shutil.which("ffmpeg"):
         frame = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", str(cwd / "snapshot.h264"), "-frames:v", "1",
              "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],

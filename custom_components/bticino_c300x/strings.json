@@ -906,9 +906,9 @@
         "menu_option_descriptions": {
           "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
           "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
-          "video_resolution": "High or Low for the station camera and, where supported, doorbell calls.",
-          "camera_quality_high": "For the views set to High under Video resolution: the station camera (Live view) and, where supported, doorbell calls.",
-          "camera_quality_low": "For all other views, including outdoor-unit cameras.",
+          "video_resolution": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
+          "camera_quality_high": "For the views set to High under Video resolution: the station camera and, where supported, the outdoor-unit cameras (Live view) and doorbell calls.",
+          "camera_quality_low": "For the views set to Low under Video resolution.",
           "camera_quality": "Sets the main stream on this device.",
           "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
           "init": "Back to settings."
@@ -927,19 +927,19 @@
       },
       "video_resolution": {
         "title": "Video resolution",
-        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart. Outdoor-unit cameras opened in Home Assistant always use Low.",
+        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart.",
         "data": {
           "live_view": "Live view",
           "doorbell_calls": "Doorbell calls"
         },
         "data_description": {
-          "live_view": "The station camera.",
+          "live_view": "The station camera and, where supported, the outdoor-unit cameras you open in Home Assistant.",
           "doorbell_calls": "The live picture while a visitor rings."
         }
       },
       "camera_quality_high": {
         "title": "Camera quality (High)",
-        "description": "For the views set to High under Video resolution: the station camera (Live view) and, where supported, doorbell calls.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "description": "For the views set to High under Video resolution: Live view and, where supported, doorbell calls.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -955,7 +955,7 @@
       },
       "camera_quality_low": {
         "title": "Camera quality (Low)",
-        "description": "For all other views, including outdoor-unit cameras. The manufacturer's app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "description": "For the views set to Low under Video resolution. The manufacturer's app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",

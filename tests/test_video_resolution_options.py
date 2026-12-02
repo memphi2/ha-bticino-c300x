@@ -179,39 +179,44 @@ def test_every_language_names_the_video_resolution(path: Path) -> None:
     assert "camera_resolution" not in texts["entity"]["select"]
 
 
-# Live view sets only the station camera; outdoor-unit views always use Low.
+# Live view sets the station camera and, where the station sends its High
+# stream on (1.7.19 and 2.0.2), the outdoor-unit cameras: no text says they
+# always use Low.
 LIVE_VIEW = {
-    "strings.json": "The station camera.", "en.json": "The station camera.", "de.json": "Die Stationskamera.",
-    "es.json": "La cámara de la estación.", "fr.json": "La caméra de la station.",
-    "it.json": "La telecamera della stazione.",
+    "strings.json": "The station camera and, where supported, the outdoor-unit cameras you open in Home Assistant.",
+    "en.json": "The station camera and, where supported, the outdoor-unit cameras you open in Home Assistant.",
+    "de.json": "Die Stationskamera und, sofern die Station es unterstützt, die Kameras der Außenstellen, "
+               "die du in Home Assistant öffnest.",
+    "es.json": "La cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores "
+               "que abres en Home Assistant.",
+    "fr.json": "La caméra de la station et, si la station le permet, les caméras des unités extérieures "
+               "ouvertes dans Home Assistant.",
+    "it.json": "La telecamera della stazione e, dove supportato, le telecamere delle unità esterne "
+               "aperte in Home Assistant.",
 }
-UNITS_LOW = {
-    "strings.json": "Outdoor-unit cameras opened in Home Assistant always use Low.",
-    "en.json": "Outdoor-unit cameras opened in Home Assistant always use Low.",
-    "de.json": "Die Kameras der Außenstellen, die du in Home Assistant öffnest, nutzen immer Low.",
-    "es.json": "Las cámaras de las unidades exteriores que abres en Home Assistant usan siempre Low.",
-    "fr.json": "Les caméras des unités extérieures ouvertes dans Home Assistant utilisent toujours Low.",
-    "it.json": "Le telecamere delle unità esterne aperte in Home Assistant usano sempre Low.",
+UNIT_CAMERAS = {
+    "strings.json": "outdoor-unit cameras", "en.json": "outdoor-unit cameras", "de.json": "Kameras der Außenstellen",
+    "es.json": "unidades exteriores", "fr.json": "unités extérieures", "it.json": "unità esterne",
 }
 
 
 @pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
                          ids=lambda path: path.name)
-def test_live_view_names_only_the_station_camera(path: Path) -> None:
+def test_live_view_names_the_station_and_the_outdoor_unit_cameras(path: Path) -> None:
     step = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]["video_resolution"]
     assert step["data_description"]["live_view"] == LIVE_VIEW[path.name]
-    assert step["description"].endswith(" " + UNITS_LOW[path.name])
+    assert UNIT_CAMERAS[path.name] not in step["description"]
 
 
 # Camera quality (High) applies to the views set to High under Video
-# resolution; Camera quality (Low) to all others, outdoor-unit cameras included.
+# resolution; Camera quality (Low) to those set to Low.
 LOW_VIEWS = {
-    "strings.json": "For all other views, including outdoor-unit cameras.",
-    "en.json": "For all other views, including outdoor-unit cameras.",
-    "de.json": "Für alle anderen Ansichten, auch die Kameras der Außenstellen.",
-    "es.json": "Para todas las demás vistas, también las cámaras de las unidades exteriores.",
-    "fr.json": "Pour toutes les autres vues, y compris les caméras des unités extérieures.",
-    "it.json": "Per tutte le altre viste, comprese le telecamere delle unità esterne.",
+    "strings.json": "For the views set to Low under Video resolution.",
+    "en.json": "For the views set to Low under Video resolution.",
+    "de.json": "Für die Ansichten, die unter Videoauflösung auf Low stehen.",
+    "es.json": "Para las vistas en Low en Resolución de vídeo.",
+    "fr.json": "Pour les vues réglées sur Low dans Résolution vidéo.",
+    "it.json": "Per le viste impostate su Low in Risoluzione video.",
 }
 
 
@@ -231,12 +236,16 @@ def test_camera_quality_names_the_views_of_each_stream(path: Path) -> None:
 
 
 MENU = {
-    "strings.json": "High or Low for the station camera and, where supported, doorbell calls.",
-    "en.json": "High or Low for the station camera and, where supported, doorbell calls.",
-    "de.json": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, für Klingelrufe.",
-    "es.json": "High o Low para la cámara de la estación y, si la estación lo admite, las llamadas del timbre.",
-    "fr.json": "High ou Low pour la caméra de la station et, si la station le permet, les appels de sonnette.",
-    "it.json": "High o Low per la telecamera della stazione e, dove supportato, le chiamate del campanello.",
+    "strings.json": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
+    "en.json": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
+    "de.json": "High oder Low für die Stationskamera und, sofern die Station es unterstützt, "
+               "für die Kameras der Außenstellen und Klingelrufe.",
+    "es.json": "High o Low para la cámara de la estación y, si la estación lo admite, "
+               "las cámaras de las unidades exteriores y las llamadas del timbre.",
+    "fr.json": "High ou Low pour la caméra de la station et, si la station le permet, "
+               "les caméras des unités extérieures et les appels de sonnette.",
+    "it.json": "High o Low per la telecamera della stazione e, dove supportato, "
+               "le telecamere delle unità esterne e le chiamate del campanello.",
 }
 
 
@@ -256,8 +265,9 @@ WHERE_SUPPORTED = {
 
 
 # A Qt 4 station other than 1.7.19 and 2.0.2 (e.g. 1.7.17)
-# offers Live view alone. The texts it shows are fixed strings, so they must
-# not promise doorbell calls on High: every mention carries the condition.
+# offers Live view alone, for its station camera. The texts it shows are fixed
+# strings, so they must not promise doorbell calls or outdoor-unit cameras on
+# High: every mention carries the condition.
 @pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],
                          ids=lambda path: path.name)
 def test_a_live_view_only_station_is_not_promised_doorbell_calls(path: Path) -> None:
@@ -275,6 +285,10 @@ def test_a_live_view_only_station_is_not_promised_doorbell_calls(path: Path) -> 
         condition = text.find(WHERE_SUPPORTED[path.name])
         assert 0 < condition < text.lower().find(doorbell_calls), text
         assert text.lower().count(doorbell_calls) == 1, text
+    # Outdoor-unit cameras on High need the same High stream as doorbell calls.
+    for text in (menu["video_resolution"], menu["camera_quality_high"],
+                 steps["video_resolution"]["data_description"]["live_view"]):
+        assert 0 < text.find(WHERE_SUPPORTED[path.name]) < text.find(UNIT_CAMERAS[path.name]), text
 
 
 def test_the_german_save_error_uses_the_model_s_article() -> None:

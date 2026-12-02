@@ -182,8 +182,19 @@ typedef struct {
 } media_bridge_t;
 
 
+/* One video packet of this scoped view: its dialog's Low (payload type 98)
+ * or, high, the station's local High stream, to the view's client and the
+ * clients that joined it. High goes to all of them from a keyframe. */
 void scoped_video_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
-                         unsigned char *packet, int len);
+                         unsigned char *packet, int len, bool high);
+struct c300x_local_high;
+/* Under the mutex, once at an outdoor unit's view start: whether it reads the
+ * station's local High stream (Live view High, where supported). The dialog's
+ * own video then starts it and is held while High starts and plays. */
+bool scoped_unit_high_locked(const media_bridge_t *bridge, unsigned long owner);
+/* The High packets that arrived, at most 32, through scoped_video_packet. */
+void scoped_high_packets(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
+                         struct c300x_local_high *high);
 /* One PCMU packet of this scoped dialog, only to the played slot of that view. */
 void scoped_audio_packet(media_bridge_t *bridge, unsigned long owner, unsigned long generation,
                          const unsigned char *packet, size_t len);

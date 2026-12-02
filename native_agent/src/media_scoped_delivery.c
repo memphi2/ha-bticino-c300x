@@ -1,6 +1,7 @@
 #include "media_bridge_state.h"
 #include "media_audio.h"
 #include "media_gop_cache.h"
+#include "media_local_high.h"
 #include "media_scoped.h"
 #include "scoped_snapshot.h"
 #include "time_util.h"
@@ -144,9 +145,9 @@ bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long 
 }
 
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
-                         unsigned char *packet, int len) {
+                         unsigned char *packet, int len, bool high) {
     size_t offset;
-    if (!owner || len <= 12 || (packet[1] & 127) != 98 || !c300x_rtp_payload_offset(packet, len, &offset)
+    if (!owner || len <= 12 || (!high && (packet[1] & 127) != 98) || !c300x_rtp_payload_offset(packet, len, &offset)
         || offset >= (size_t)len) return;
     /* [0]: the view's own client; then the station clients that joined it. */
     rtsp_send_target_t targets[1 + C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS] = {{.fd = -1}};
@@ -180,11 +181,24 @@ void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long g
     }
     pthread_mutex_unlock(&b->mutex);
     bool own = targets[0].fd >= 0;
-    if (own || guests) {
+    if (own || guests || (high && accepted)) {
         packet[1] = (packet[1] & 128) | 96;
-        if (own) c300x_rtsp_send_targets(targets, 1, packet, (size_t)len);
-        /* A joined client starts at a keyframe and has its own numbering. */
-        if (guests) c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + 1, guests, packet, (size_t)len);
-        c300x_video_bridge_rtp_packet(b->video);
+        if (own && !high) c300x_rtsp_send_targets(targets, 1, packet, (size_t)len);
+        /* A joined client starts at a keyframe and has its own numbering; on
+         * High the view's own client too, and High is cached before its PLAY. */
+        size_t first = own && high ? 0 : 1, count = guests + (own && high);
+        if (count || high) c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + first, count, packet, (size_t)len);
+        if (own || guests) c300x_video_bridge_rtp_packet(b->video);
     }
+}
+
+bool scoped_unit_high_locked(const media_bridge_t *b, unsigned long owner) {
+    return owner && !strncmp(b->scoped_snapshot_path, "/outdoor-units/", 15)
+        && c300x_local_high_live_enabled(b->config);
+}
+
+void scoped_high_packets(media_bridge_t *b, unsigned long owner, unsigned long generation,
+                         struct c300x_local_high *high) {
+    for (int i = 0, n; i < 32 && (n = c300x_local_high_read(high)) > 0; ++i)
+        scoped_video_packet(b, owner, generation, high->packet, n, true);
 }

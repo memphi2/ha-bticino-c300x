@@ -38,7 +38,7 @@ def test_native_agent_ring_receiver_matches_captured_sip_media_flow() -> None:
     ]
     ring_preview_share_body = media_bridge[
         media_bridge.index("static bool ring_preview_sharing_allowed_locked") :
-        media_bridge.index("static void sync_legacy_rtsp_client_locked")
+        media_bridge.index("static void sync_rtsp_audio_enabled_locked")
     ]
     ring_talkback_body = media_bridge[
         media_bridge.index("static bool forward_ring_talkback_packet") :

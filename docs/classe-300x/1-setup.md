@@ -10,8 +10,9 @@ Home Assistant.
 
 - Home Assistant `2026.10.0` or newer.
 - A Classe 300X (`344642` or `344643`) with firmware `1.7.x`, `2.0.2` or
-  `3.0.6`.
-- The station is set up in the BTicino Door Entry app.
+  `3.0.6`. A Classe 300X2 is recognised but not supported; setup installs
+  nothing on it.
+- The station is set up in the manufacturer's app.
 - Home Assistant and the station are in the same trusted local network.
 - SSH access on the station (next section).
 
@@ -48,9 +49,10 @@ the station; you do it at your own risk and without warranty.
 
 | Field | What to enter |
 | --- | --- |
+| **Name** | Keep the suggestion, or give the station its own name. |
 | **Address of the C300X/C100X** | The station's IP address. Give it a fixed address (DHCP reservation) in your router. |
 | **Port** | `8091`. |
-| **Address of Home Assistant for the C300X/C100X (optional)** | Leave empty. |
+| **Address of Home Assistant for the C300X/C100X (optional)** | Leave empty. The station then uses Home Assistant's local (internal) address, and HTTPS automatically when that address is `https://` with a host name (an `https://` address with an IP address is not used). |
 
 ## Install the Device Agent
 
@@ -76,13 +78,22 @@ below leave the model out.
 **An agent is already installed:** setup asks for its **Access key** and
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
-with new keys. Display pages and settings on the station stay, and the
-station does not restart.
+with new keys. Display pages, settings and the audio codec on the station
+stay, and the station does not restart.
 
 ## Choose Options
 
-Setup now walks through the settings. Later you find them under
-**Configure** on the integration. Good choices for the start:
+Video is enabled by default. When the station offers camera quality, setup
+shows the saved and recommended picture size, bit rate and frame rate for
+each available stream. You can keep the current values or save a recommendation;
+it takes effect at the next station restart. The wizard does not restart it.
+The visitor-snapshot settings follow. To change media settings later, open
+**Configure > Video and audio** on the integration. **Live video and sound**
+contains the connection and sound settings; **Visitor Snapshot** sets up
+saved images. See [Camera quality](2-use.md#camera-quality) for the firmware
+choices. **Back** returns to the main Configure menu.
+
+Good choices for the start:
 
 | Setting | Choose |
 | --- | --- |
@@ -93,11 +104,23 @@ Setup now walks through the settings. Later you find them under
 | **Connection paths for the live picture** | **IPv4 and local IPv6 (ULA) - recommended**. Change it only when the live picture does not connect ([choices](../reference.md#connection-paths-for-the-live-picture)). |
 | **Talk through the Home Assistant camera view** | Off. Talking in the card does not need it. |
 | **Visitor Snapshot** | Keep the defaults. |
-| **Additional device activations** | Leave empty for now ([activations](2-use.md#door-stair-light-and-activations)). |
+| **Devices and functions** | Review the names, functions and addresses from the station. Only add a [manual function](2-use.md#door-stair-light-and-activations) if needed. |
 | **Home Assistant pages on the display** | On (the default); the next step picks the pages ([station display](3-display.md)). |
 | **Alarm (Alarmo)** | Leave empty. |
 
-<img src="../images/readme/ha-options-video-audio-en.webp" alt="Video and audio settings with video on, access set up on the station, door level and the recommended connection paths" width="320">
+If the station archive is empty, **Devices and functions** shows the
+station-reported default entrance and its camera path when available.
+Start there. Ring once at each entrance and use other devices normally,
+then choose **Read inventory again**. Not all equipment appears from bus
+activity; you do not need to create a door for the default entrance.
+
+**Firmware `1.7.x` and `2.0.2`:** when setup installed the agent, its last
+dialog says that the station restarts once. As soon as no call or stream is
+running, the station restarts to switch its sound to PCMU
+([audio codec](2-use.md#audio-codec)). Until it is back, its entities are
+unavailable; then they connect again by themselves. If the switch fails, the
+station stays on Speex and does not restart; the Home Assistant log says
+why.
 
 ## Apply the Core Media Hook
 
@@ -106,8 +129,9 @@ Setup now walks through the settings. Later you find them under
    **Apply C300X core media hook**.
 3. On the device page, press **Reload device display**.
 
-The hook tells Home Assistant when the station display ends a video session
-and keeps **Ringer mute** in step with the station.
+The hook tells Home Assistant when the station display ends a video session.
+The hook also lets the station confirm changes to **Ringer volume**
+and **Ringer mute**.
 
 ## Check Media Readiness
 
@@ -121,25 +145,43 @@ Open the **Media readiness** sensor on the device page.
 
 ## Add the Card
 
-Repairs offers **Add the C300X Lovelace card**. Run it to get a C300X view
-with the card in a dashboard.
+In **Settings > Repairs**, open **Add the C300X Lovelace card** and choose
+**Create or refresh card**. Select the dashboard and view, then confirm.
+Nothing is added before you confirm.
 
-Or add the card yourself:
+Ring once at each entrance first: an entrance not listed in the station's
+configuration may appear only after someone uses it. The station card
+follows calls from all entrances. Leave **Include additional entrances,
+cameras and devices** checked for separate cards, or clear it to add only
+the station card. Existing cards are kept. The Repair can offer newly
+discovered equipment later.
+
+The repair writes only to storage-mode dashboards. For manual setup:
 
 1. Open a dashboard, switch it to edit mode and choose **Add card**.
 2. Choose **BTicino Doorbell Call Card**.
-3. Select the station's camera entity (**Doorbell camera**). Keep the mode
-   **Doorstation + Home Call**.
+3. For the station card, select the **Doorbell camera** on the indoor station
+   (the wall monitor) and keep **Doorstation + Home Call**.
+4. For a separate device, choose **Card type**: **Outdoor entrance**,
+   **Camera**, **Intercom** or **Actuator**. Select its name under
+   **Device**; you do not need to choose a camera entity as well.
+   A stream-capable camera offers playback; a registered intercom with no
+   call action offers device details, not a call to the wall monitor.
+
+The station is one device; each outdoor unit is a device below it
+([outdoor units](2-use.md#station-and-outdoor-units)).
 
 ## First Test
 
-1. **Live video:** press **Stream** in the card.
+1. **Live video:** if this entrance provides video, press **Stream** in
+   the station card (not a pinned card).
 2. **Home Call:** start and stop a Home Call in the card. The station display
    rings.
 3. **Ring Call:** set the **Forwarding** select on the device page to
    **Home Assistant**. Ring at the door, then press **Answer** in the card.
-4. **Door:** press **Door unlock** on the device page while someone is at the
-   door.
+4. **Door:** press the door button on the outdoor unit's device page while
+   someone is at the door: **Door unlock**, or the name of the unit's lock
+   (for example **Gartentor**).
 
 Talking to the door needs Home Assistant over HTTPS (or Home Assistant Cloud)
 and a browser that may use the microphone.
@@ -150,16 +192,17 @@ everything later, see
 
 ## Firmware 3.0.6
 
-Everything works as on `1.7.x` and `2.0.2`, with these differences:
+Use the same setup steps as for `1.7.x` and `2.0.2`. On this firmware:
 
-- The camera sends only its low-resolution stream. There is no **Camera
-  resolution** select and no 960x576 picture.
-- **Audio codec** is already PCMU from the factory.
+- The camera sends only its low-resolution stream. There is no **Video
+  resolution** setting and no 960x576 picture.
+- **Audio codec** is already PCMU from the factory; there is no codec setting.
 - Picture controls may only work during a Ring Call until the station has set
   the contrast once after a start.
 - The display pages load when the station's display starts
   ([details](3-display.md#firmware-306)).
 - There is no **IPv6 firewall patch** switch.
+- [Assist](2-use.md#assist) has not run on a `3.0.6` station.
 
 On a `3.0.6` station, Ring Call, the camera at its factory size, the door and
 activations ran with earlier releases, and the display pages loaded at start.

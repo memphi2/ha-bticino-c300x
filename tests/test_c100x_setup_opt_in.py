@@ -164,7 +164,11 @@ def test_an_update_of_an_existing_entry_needs_no_question():
     repairs = (COMPONENT / "repairs.py").read_text(encoding="utf-8")
     assert repairs.count("c100x_confirmed=True") == 1
     flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
-    assert flow.count("c100x_confirmed=self._c100x_confirmed") == 1
+    # The setup's install takes the confirmation from its scope: a new setup's
+    # own answer, or the existing entry's at its address (config_flow_station_entry).
+    assert "c100x_confirmed" not in flow and flow.count("**self._setup_install_scope()") == 1
+    scope = (COMPONENT / "config_flow_station_entry.py").read_text(encoding="utf-8")
+    assert scope.count('"c100x_confirmed": self._c100x_confirmed') == 1
     assert 'setdefault("model", "C100X")' not in flow
 
 

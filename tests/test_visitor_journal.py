@@ -3,7 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -20,7 +20,7 @@ from custom_components.bticino_c300x.visitor_journal_media import (
 
 def event(kind="doorbell_pressed", sequence=1, *, entry="one", instance="boot", **payload):
     return SimpleNamespace(data={
-        "entry_id": entry, "event_key": kind, "source_event_id": f"native-{instance}-{sequence}",
+        "entry_id": entry, "event_type": kind, "source_event_id": f"native-{instance}-{sequence}",
         "data": payload,
     })
 
@@ -68,15 +68,16 @@ def test_snapshot_only_changes_invalidate_without_persisting_journal(tmp_path, m
         elif operation == "save":
             await manager.save(jpeg(), "on-demand")
         elif operation == "switch":
-            await manager.async_set_enabled(False)
+            await manager.async_set_saving("station", False)
         else:
             manager.store.save(jpeg(), "existing", 14)
             await manager.refresh()
         assert json.dumps(journal._payload()) == before
         journal.store.async_delay_save.assert_not_called()
-        journal.hass.bus.async_fire.assert_called_once_with(
-            journal_module.EVENT_JOURNAL_CHANGED, {"entry_id": "one"},
-        )
+        # A turn to off tells twice: its images hide at once, its state when written.
+        assert journal.hass.bus.async_fire.call_args_list == [
+            call(journal_module.EVENT_JOURNAL_CHANGED, {"entry_id": "one"}),
+        ] * (2 if operation == "switch" else 1)
         manager.close()
         journal.hass.bus.async_fire.reset_mock()
         manager.notify()
@@ -225,24 +226,27 @@ def test_metadata_retention_quota_and_invalid_restore(tmp_path, monkeypatch):
 def test_real_ha_storage_restores_without_restoring_active_call(tmp_path):
     async def run():
         hass = HomeAssistant(str(tmp_path))
-        entry = SimpleNamespace(entry_id="one", options={}, data={})
-        first = VisitorJournal(hass, entry)
-        await first.load()
-        first.start()
-        first.event(event())
-        await first.shutdown()
-        second = VisitorJournal(hass, entry)
-        await second.load()
-        assert len(second.items()) == 1
-        assert second.active is None
-        second.event(event())
-        assert len(second.items()) == 1
-        other = VisitorJournal(hass, SimpleNamespace(entry_id="two", options={}, data={}))
-        await other.load()
-        assert other.items() == []
-        await second.shutdown()
-        await other.shutdown()
-        await hass.async_block_till_done()
+        try:
+            entry = SimpleNamespace(entry_id="one", options={}, data={})
+            first = VisitorJournal(hass, entry)
+            await first.load()
+            first.start()
+            first.event(event())
+            await first.shutdown()
+            second = VisitorJournal(hass, entry)
+            await second.load()
+            assert len(second.items()) == 1
+            assert second.active is None
+            second.event(event())
+            assert len(second.items()) == 1
+            other = VisitorJournal(hass, SimpleNamespace(entry_id="two", options={}, data={}))
+            await other.load()
+            assert other.items() == []
+            await second.shutdown()
+            await other.shutdown()
+            await hass.async_block_till_done()
+        finally:
+            await hass.async_stop(force=True)
 
     asyncio.run(run())
 
@@ -321,17 +325,20 @@ def test_snapshot_completion_links_original_ring_without_extra_acquisition(tmp_p
 def test_removal_deletes_metadata_but_not_existing_artifacts(tmp_path):
     async def run():
         hass = HomeAssistant(str(tmp_path))
-        journal = VisitorJournal(hass, SimpleNamespace(entry_id="one", data={}, options={}))
-        hass.data.setdefault("bticino_c300x", {})["stream_snapshots"] = {"one": SimpleNamespace(journal=journal)}
-        await journal.load()
-        journal.event(event())
-        await journal.shutdown()
-        path = tmp_path / ".storage" / "bticino_c300x.visitor_journal.one"
-        assert path.exists()
-        await journal_module.async_remove_journal(hass, "one")
-        await journal.shutdown()
-        assert not path.exists()
-        await hass.async_block_till_done()
+        try:
+            journal = VisitorJournal(hass, SimpleNamespace(entry_id="one", data={}, options={}))
+            hass.data.setdefault("bticino_c300x", {})["stream_snapshots"] = {"one": SimpleNamespace(journal=journal)}
+            await journal.load()
+            journal.event(event())
+            await journal.shutdown()
+            path = tmp_path / ".storage" / "bticino_c300x.visitor_journal.one"
+            assert path.exists()
+            await journal_module.async_remove_journal(hass, "one")
+            await journal.shutdown()
+            assert not path.exists()
+            await hass.async_block_till_done()
+        finally:
+            await hass.async_stop(force=True)
 
     asyncio.run(run())
 
@@ -404,7 +411,7 @@ def test_ring_adopts_the_image_already_requested_for_an_open_stream(tmp_path, mo
         journal.event(ring)
         manager.capture._event(ring)
         await drain(manager)
-        manager.entry.runtime_data.api.async_doorbell_snapshot.assert_awaited_once()
+        assert manager.entry.runtime_data.api.async_doorbell_snapshot.await_count == 2
         assert journal.items()[0]["snapshot"]["name"] == manager.latest.name
         manager.close()
 
@@ -475,3 +482,48 @@ def test_a_clip_stays_with_its_visit_when_the_visitor_rings_again_during_it(tmp_
         assert journal.records[second]["clip"] is None
 
     asyncio.run(run())
+
+
+def test_a_later_caller_frame_moves_the_visit_to_its_unit(tmp_path, monkeypatch):
+    _, journal = fixture(tmp_path, monkeypatch)
+
+    def call_event(kind, sequence, unit, attribution):
+        item = event(kind, sequence, call_id="0badc0de-1", unit=unit, press_seq=1, attribution=attribution)
+        item.data.update({"call_id": "0badc0de-1", "unit": unit})
+        return item
+
+    journal.event(call_event("doorbell_pressed", 1, None, "pending"))
+    journal.event(call_event("call_caller_identified", 2, "20", "default_fallback"))
+    assert [item["unit"] for item in journal.items()] == [None]
+    # No caller frame within 1 s took the default unit; the late frame names the caller.
+    journal.event(call_event("call_caller_identified", 3, "21", "caller_frame"))
+    assert [item["unit"] for item in journal.items()] == ["21"]
+    journal.event(call_event("call_caller_identified", 4, None, "caller_frame"))
+    assert [item["unit"] for item in journal.items()] == ["21"]
+
+
+def test_only_the_rings_own_media_close_ends_its_visit(tmp_path, monkeypatch):
+    # The live view of a unit closes while the visitor's ring goes on: the
+    # agent keeps the ring call, so does the journal; another ring's close
+    # neither ends it. The ring's own close does.
+    _, journal = fixture(tmp_path, monkeypatch)
+
+    def call_event(event_type, sequence, call_id, media=None):
+        item = event(event_type, sequence)
+        item.data.update({"call_id": call_id, "data": {"kind": media} if media else {}})
+        return item
+
+    journal.event(call_event("doorbell_pressed", 1, "0badc0de-2"))
+    visit = journal.active
+    assert visit is not None
+    journal.event(call_event("doorbell_media_closed", 2, "0badc0de-3", "view"))
+    journal.event(call_event("doorbell_media_closed", 3, None, "view"))
+    journal.event(call_event("doorbell_media_closed", 4, "0badc0de-1", "ring"))
+    assert journal.active == visit
+    journal.event(call_event("doorbell_media_closed", 5, "0badc0de-2", "ring"))
+    assert journal.active is None
+    # A ring whose call the agent did not name ends with its close, as before.
+    journal.event(call_event("doorbell_pressed", 6, "0badc0de-4"))
+    assert journal.active is not None
+    journal.event(call_event("doorbell_media_closed", 7, None, "ring"))
+    assert journal.active is None

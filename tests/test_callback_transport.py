@@ -1,7 +1,6 @@
-"""Exercise explicit TLS opt-in without adding HTTP traffic or restart loops."""
+"""Exercise agent TLS following the callback URL without HTTP work or restart loops."""
 
 import asyncio
-from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
@@ -23,30 +22,59 @@ def _capabilities(*, active=False, configured=None, available=None):
     }
 
 
-def _transport(override="", capabilities=None):
-    entry = SimpleNamespace(data={}, options={"callback_base_url": override})
+def _transport(capabilities=None):
     api = AsyncMock()
-    return CallbackTransport(entry, api, capabilities or {}), api
+    return CallbackTransport(api, capabilities or {}), api
 
 
 @pytest.mark.parametrize("capabilities", [{}, _capabilities()])
-@pytest.mark.parametrize("override", ["", "http://192.0.2.1:8123"])
-def test_http_never_calls_transport_api(capabilities, override):
-    transport, api = _transport(override, capabilities)
+def test_http_never_calls_transport_api(capabilities):
+    transport, api = _transport(capabilities)
     for _ in range(3):
         assert not asyncio.run(transport.async_prepare("http://192.0.2.1/callback"))
     assert not api.mock_calls
 
 
-def test_automatic_https_url_is_not_an_opt_in():
-    transport, api = _transport(capabilities=_capabilities())
-    with pytest.raises(C300XAgentApiError, match="explicit HTTPS"):
+def test_derived_https_url_enables_agent_tls_without_an_override():
+    transport, api = _transport(_capabilities())
+    api.async_configure_callback_https.return_value = normalize_auth_config_status(
+        {"https_callbacks_configured": True}
+    )
+    api.async_validate_setup.return_value = {
+        "capabilities": _capabilities(configured=True)
+    }
+    with pytest.raises(C300XAgentApiError, match="awaiting agent restart"):
         asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
+    api.async_configure_callback_https.assert_awaited_once_with(True)
+    api.async_restart_agent.assert_awaited_once_with(only_if_idle=True)
+    api.async_validate_setup.return_value = {"capabilities": _capabilities(active=True)}
+    assert asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
+    api.reset_mock()
+    assert not asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
     assert not api.mock_calls
 
 
+def test_changed_callback_scheme_reconciles_again_with_one_new_restart():
+    transport, api = _transport(_capabilities(active=True))
+    assert not asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
+    assert not api.mock_calls
+    api.async_configure_callback_https.return_value = normalize_auth_config_status(
+        {"https_callbacks_configured": False}
+    )
+    api.async_validate_setup.return_value = {
+        "capabilities": _capabilities(active=True, configured=False)
+    }
+    for _ in range(2):
+        with pytest.raises(C300XAgentApiError, match="awaiting agent restart"):
+            asyncio.run(transport.async_prepare("http://192.0.2.1:8123/callback"))
+    api.async_configure_callback_https.assert_awaited_once_with(False)
+    api.async_restart_agent.assert_awaited_once_with(only_if_idle=True)
+    api.async_validate_setup.return_value = {"capabilities": _capabilities()}
+    assert asyncio.run(transport.async_prepare("http://192.0.2.1:8123/callback"))
+
+
 def test_https_requires_an_opt_in_capable_agent():
-    transport, api = _transport("https://ha.example.com")
+    transport, api = _transport()
     with pytest.raises(C300XAgentApiUnsupportedError, match="Update"):
         asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
     assert not api.mock_calls
@@ -55,7 +83,7 @@ def test_https_requires_an_opt_in_capable_agent():
 @pytest.mark.parametrize("enable", [False, True])
 def test_mode_change_writes_and_restarts_once_then_stays_idle(enable):
     url = f"{'https' if enable else 'http'}://ha.example.com"
-    transport, api = _transport(url, _capabilities(active=not enable))
+    transport, api = _transport(_capabilities(active=not enable))
     api.async_configure_callback_https.return_value = normalize_auth_config_status({
         "https_callbacks_configured": enable
     })
@@ -75,7 +103,7 @@ def test_mode_change_writes_and_restarts_once_then_stays_idle(enable):
 
 
 def test_busy_media_defers_restart_without_rewriting_config():
-    transport, api = _transport("https://ha.example.com", _capabilities())
+    transport, api = _transport(_capabilities())
     api.async_configure_callback_https.return_value = {"https_callbacks_configured": True}
     api.async_restart_agent.side_effect = [C300XAgentApiError("media_session_active"), {}]
     api.async_validate_setup.return_value = {
@@ -90,35 +118,15 @@ def test_busy_media_defers_restart_without_rewriting_config():
 
 
 def test_pending_opt_in_can_be_cancelled_without_restart():
-    transport, api = _transport("", _capabilities(configured=True))
+    transport, api = _transport(_capabilities(configured=True))
     api.async_configure_callback_https.return_value = {"https_callbacks_configured": False}
     assert asyncio.run(transport.async_prepare("http://192.0.2.1/callback"))
     api.async_configure_callback_https.assert_awaited_once_with(False)
     api.async_restart_agent.assert_not_awaited()
 
 
-def test_clearing_override_disables_tls_even_if_ha_generates_https():
-    transport, api = _transport("", _capabilities(active=True))
-    api.async_configure_callback_https.return_value = normalize_auth_config_status(
-        {"https_callbacks_configured": False}
-    )
-    with pytest.raises(C300XAgentApiError, match="awaiting agent restart"):
-        asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
-    api.async_configure_callback_https.assert_awaited_once_with(False)
-    api.async_restart_agent.assert_awaited_once_with(only_if_idle=True)
-    api.async_validate_setup.return_value = {"capabilities": _capabilities()}
-    with pytest.raises(C300XAgentApiError, match="explicit HTTPS"):
-        asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
-    api.reset_mock()
-    with pytest.raises(C300XAgentApiError, match="explicit HTTPS"):
-        asyncio.run(transport.async_prepare("https://ha.example.com/callback"))
-    assert not api.mock_calls
-
-
 def test_enabled_but_unavailable_tls_never_restarts_or_falls_back():
-    transport, api = _transport(
-        "https://ha.example.com", _capabilities(active=True, available=False)
-    )
+    transport, api = _transport(_capabilities(active=True, available=False))
     for _ in range(2):
         with pytest.raises(C300XAgentApiError, match="unavailable"):
             asyncio.run(transport.async_prepare("https://ha.example.com"))
@@ -126,7 +134,7 @@ def test_enabled_but_unavailable_tls_never_restarts_or_falls_back():
 
 
 def test_config_requires_confirmation_before_restart():
-    transport, api = _transport("https://ha.example.com", _capabilities())
+    transport, api = _transport(_capabilities())
     api.async_configure_callback_https.return_value = {}
     with pytest.raises(C300XAgentApiError, match="did not confirm"):
         asyncio.run(transport.async_prepare("https://ha.example.com"))
@@ -134,14 +142,14 @@ def test_config_requires_confirmation_before_restart():
 
 
 def test_already_enabled_https_needs_no_requests():
-    transport, api = _transport("https://ha.example.com", _capabilities(active=True))
+    transport, api = _transport(_capabilities(active=True))
     assert not asyncio.run(transport.async_prepare("https://ha.example.com"))
     assert not api.mock_calls
 
 
 def test_overlapping_registration_attempts_do_not_duplicate_mode_changes():
     async def scenario():
-        transport, api = _transport("https://ha.example.com", _capabilities())
+        transport, api = _transport(_capabilities())
 
         async def configure(enabled):
             await asyncio.sleep(0)

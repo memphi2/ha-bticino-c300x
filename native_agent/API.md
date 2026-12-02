@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.0.0`
+- Current agent version: `3.1.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -104,6 +104,8 @@ This allows first setup through `/setup` or Home Assistant. Once tokens are
 configured, setup completion closes `api.noAuth` and noAuth maintenance access.
 The setup page never returns token values; it only reports configured flags and
 non-secret fingerprints.
+It has no stair light address: Home Assistant owns it (see
+[`POST /api/v1/maintenance/auth`](#post-apiv1maintenanceauth)).
 
 ## Common Response Rules
 
@@ -145,7 +147,8 @@ answer, hangup, home call start and stop) run one at a time each, in the order
 they arrived; the others wait for their turn with the connection open. Three
 requests may wait in all. One more is answered `openwebnet_busy` (502) or
 `media_busy` (503): nothing was sent or changed, and the request can be
-repeated. A request that had to wait and whose caller has closed the
+repeated. `GET /api/v1/calls` is answered without the station's call state
+instead. A request that had to wait and whose caller has closed the
 connection meanwhile, also only its sending side, is not run and answered
 `client_gone`; of the media actions this applies to the three that start
 something, a stop still runs unless a new request needed its place. A
@@ -204,7 +207,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/events/subscriptions` | API | None. |
 | `POST` | `/api/v1/events/subscriptions` | API | Adds or replaces a runtime event subscription. |
 | `DELETE` | `/api/v1/events/subscriptions/{id}` | API | Removes a runtime event subscription. |
-| `POST` | `/api/v1/stair-light/actions/activate` | API | Sends one OpenWebNet stair-light command. |
+| `POST` | `/api/v1/stair-light/actions/activate` | API | Presses the stair light and releases it 100 ms later. |
 | `POST` | `/api/v1/locks/{id}/actions/unlock` | API | Sends one configured lock command. |
 | `GET` | `/api/v1/activations` | API | None. |
 | `POST` | `/api/v1/activations/{id}/actions/run` | API | Runs one configured activation. |
@@ -212,10 +215,15 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/smartphone-forwarding` | API | Changes forwarding mode. |
 | `GET` | `/api/v1/ringer` | API | Reads ringer mute and volume state. |
 | `POST` | `/api/v1/ringer` | API | Changes ringer mute state or volume. |
+| `GET` | `/api/v1/wifi` | API | Reads the Wi-Fi link and the power save setting. |
+| `POST` | `/api/v1/wifi` | API | Saves and applies the Wi-Fi power save setting. |
 | `GET` | `/api/v1/announcements` | API | Reads whether a sound is playing and how the last one ended. |
 | `POST` | `/api/v1/announcements/audio` | API | Writes one piece of the sound file to play. |
 | `POST` | `/api/v1/announcements/actions/play` | API | Plays the sound file over the device speaker. |
 | `POST` | `/api/v1/announcements/actions/stop` | API | Ends the sound that is playing. |
+| `GET` | `/api/v1/mic` | API | Reads whether the microphone is captured and how the last capture ended. |
+| `POST` | `/api/v1/mic/actions/start` | API | Switches the station's microphone on; the answer is its sound. |
+| `POST` | `/api/v1/mic/actions/stop` | API | Ends the capture. |
 | `GET`, `POST` | `/api/v1/display/touch-tone` | API | Reads GUI-confirmed touch tone; POST `{"enabled":true}` waits up to five seconds for GUI acknowledgement. Requires the Display patch. |
 | `GET` | `/api/v1/answering-machine` | API | Reads answering-machine state. |
 | `POST` | `/api/v1/answering-machine` | API | Changes answering-machine enabled state. |
@@ -229,14 +237,23 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/video/doorbell` | API | None. |
 | `GET` | `/api/v1/video/doorbell/status` | API | None. |
 | `GET` | `/api/v1/video/doorbell/snapshot` | API | Reads the active video framebuffer into bounded RAM and returns BMP data for HA-side conversion. Optional `width` (64-800) and `height` (64-480), both or neither, give the image size; without them it is the display size scaled to fit 800x480. Any other value answers `400 invalid_snapshot_size`; a request within two seconds of the previous one answers `429 snapshot_throttled`, and no readable video frame answers `503 snapshot_unavailable`. No file writes, video activation or call answer. |
+| `GET` | `/api/v1/video/doorbell/snapshot/high` | API bearer required | Returns a cached complete `video/h264` Annex B IDR (up to 256 KiB) from the first press of the active ring's High feed, with an opaque `X-C300X-Video-Generation` for the current SIP media session. Returns `404 ring_high_snapshot_disabled` when the active ring started on Low (without an active ring: when Doorbell calls is Low; a changed setting applies to the next ring), `409 ring_high_snapshot_unavailable` without a current usable frame, or `409 ring_high_snapshot_unattributed` when a newer press invalidates this dialog's still. Does not start media or answer a call. This is a station-level still, not attributed to an outdoor unit. |
 | `POST` | `/api/v1/video/doorbell/audio` | API | Updates runtime-only doorstation downstream audio gain. |
 | `POST` | `/api/v1/video/doorbell/actions/activate` | API | Starts or renews on-demand doorbell media. |
 | `POST` | `/api/v1/video/doorbell/actions/stop` | API | Stops agent-owned on-demand doorbell media. |
 | `GET`, `POST` | `/api/v1/video/picture` | API | GET reads brightness, contrast and saturation; POST changes one of them on the active video source. |
 | `GET` | `/api/v1/calls/doorbell` | API | None. |
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
-| `POST` | `/api/v1/calls/doorbell/actions/answer` | API | Answers active ring-call media locally. |
-| `POST` | `/api/v1/calls/doorbell/actions/hangup` | API | Hangs up active ring-call media. |
+| `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
+| `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
+| `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
+| `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current ring matching `press_seq` in the JSON body. Optional `unit` also requires that entrance to be confirmed by a caller frame. |
+| `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |
+| `GET` | `/api/v1/station/inventory` | API | Lists configured functions and their addresses; does not operate them. |
+| `GET` | `/api/v1/cameras` | API | Reads the station's named surveillance cameras; never creates outdoor units or locks. |
+| `GET` | `/api/v1/outdoor-units/{id}/video/snapshot`, `/api/v1/cameras/{id}/video/snapshot` | API | Reads one frame from the exact live fixed outdoor or TVCC stream. |
+| `POST` | `/api/v1/cameras/{id}/actions/activate` | API | Selects a catalog source for on-demand media; optional boolean `audio`. |
+| `POST` | `/api/v1/outdoor-units/{unit_id}/actions/unlock` | API | Sends the lock command of that outdoor unit. |
 | `POST` | `/api/v1/calls/doorbell/actions/capture` | API | Marks native capture action accepted. |
 | `GET` | `/api/v1/calls/home` | API | None. |
 | `GET` | `/api/v1/calls/home/status` | API | None. |
@@ -278,8 +295,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore-core` | maintenance | Restores core media QML hook. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/apply` | maintenance | Applies full display QML patch. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore` | maintenance | Restores full display QML patch. |
-| `GET` | `/api/v1/maintenance/camera-resolution` | maintenance | Reads the camera resolution. |
-| `POST` | `/api/v1/maintenance/camera-resolution` | maintenance | Saves the camera resolution for the next stream. |
+| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for live views (the station camera and, on 1.7.19 and 2.0.2, the outdoor units) and for doorbell calls, as far as the station offers each. |
 | `GET` | `/api/v1/maintenance/camera-quality` | maintenance | Reads size, bit rate and frame rate of the camera stream Home Assistant receives (the low one on firmware 3.0.x). |
 | `POST` | `/api/v1/maintenance/camera-quality` | maintenance | Saves them and restarts the device after confirmation. |
 | `GET` | `/api/v1/maintenance/audio-codec` | maintenance | Reads the device audio codec (speex/PCMU) state. |
@@ -342,16 +358,12 @@ Important top-level fields:
 - `device.model`: `C300X` or `C100X`, read on the device, not taken from the
   agent config. The station names it in `<webserver_type>` of
   `/home/bticino/sp/dbfiles_ws.xml`; the display program (`BtClass100` on the
-  C100X) is the cross-check and decides where that name is missing or
-  disagrees.
-- `device.model_check`: `ok` (both sources agree), `unread` (the station names
-  no model; the display program decided) or `mismatch` (they disagree; the
-  display program decided, and neither the Display patch nor the C100X display
-  activation is written). On a mismatch the `maintenance` Display patch
-  members (`qml_patch`, `qml_core_patch` and the others) are false and the
-  Home Assistant media user is set up without its label on the display; a
-  patch that is already there is removed over SSH with
-  `qml_patch.sh restore-all`.
+  C100X) and Qt5 library corroborate that declaration; they do not select
+  the profile. Missing or unrecognized identity falls back to C300X Qt4.
+- `device.model_check`: `ok` (markers corroborate the declaration), `unread`
+  (unknown model, no conflicting markers) or `mismatch` (the markers
+  contradict the declaration or fallback). A mismatch keeps maintenance
+  read-only: no patch, restore, GUI restart, or C100X activation is performed.
 - `device.display_kind`: `qt4_ondisk` (C300X 1.7.x/2.0.x), `qt5_rcc` (C300X
   3.0.x, display files built into the program) or `qt5_ondisk` (C100X)
 - `device.camera`: `high_res` when the camera resolution can be switched,
@@ -361,13 +373,25 @@ Important top-level fields:
   `BTicino ZIA board HW Rev 3`; empty when it cannot be read
 - `device.article`: the article number from `/var/tmp/flags/codename` without
   its padding, for example `344642`; empty where the station has none (C100X)
-- `device.firmware`
+- `device.firmware`: `<ver_webserver>` from the same XML file. A configured
+  firmware value is only a fallback if the XML version cannot be read.
+- `capabilities.stair_light.default_address`: where the stair light is
+  switched when a request names no address, resolved as
+  `POST /api/v1/stair-light/actions/activate` resolves it: the configured
+  `device.stairLightDefaultAddress`, else the station's own address from
+  `conf.xml`; empty when there is neither. Home Assistant shows the light's
+  estimated state at this address.
 - `capabilities`. `touch_tone`, `display_alerts`, `display_bridge` and
-  `ringer.mute` are reported on every C300X as before; on the C100X only once
+  both `ringer.mute` and `ringer.volume` are reported on every C300X; on the C100X only once
   the display adapter was confirmed in its trial boot (see
   [C100X display activation](#c100x-display-activation)).
   `maintenance.gui_reload` is not offered on the C100X, whose display program
   the agent does not restart.
+  `wifi` is `{"supported":true,"power_save":true}` on every station: the
+  Wi-Fi facts in the system metrics and [`/api/v1/wifi`](#get-apiv1wifi).
+  `mic_capture` is `{"supported":true,"cue":true}` where the agent can send
+  the station's microphone to a client; `cue` tells whether it can play a
+  tone on the station before and after, see [Microphone](#microphone).
 
 ### `GET /api/v1/state`
 
@@ -431,6 +455,14 @@ only the newest snapshot is sent. Home Assistant rejects out-of-order snapshots
 and expires the cache after the heartbeat plus two sample intervals. No periodic
 Home Assistant polling is required.
 
+Each sample carries the Wi-Fi worker's last reading, taken since the previous
+sample, and queues the next one: `wifi_connected`, `wifi_power_save`,
+`wifi_signal_dbm`, `wifi_tx_bitrate_mbps`, `wifi_rx_bitrate_mbps` and
+`wifi_frequency_mhz`, with the meaning given at
+[`GET /api/v1/wifi`](#get-apiv1wifi). A change of
+`wifi_connected` or `wifi_power_save` triggers a push at that sample; signal and
+bit rates ride along with the next push.
+
 ## Self-Test
 
 ### `GET /api/v1/self-test`
@@ -462,20 +494,123 @@ Response shape:
 }
 ```
 
-Each check must include `ok` and `reason`. Additional fields are diagnostic and
-must not contain tokens, SIP secrets, webhook URLs, or raw file contents.
+Each check must include `ok` and `reason`; `ok` is `null` when the check could
+not be made. Additional fields are diagnostic and must not contain tokens, SIP
+secrets, webhook URLs, or raw file contents.
 
 Check scope:
 
 - `capabilities`: verifies the running agent can report contract metadata.
-- `firewall`: reads configured IPv4/IPv6 firewall scripts and checks for the
-  managed media-port blocks. It does not run iptables or ip6tables.
+- `firewall`: decides per address family whether the media ports are open now
+  and stay open after the next boot. It reads the configured boot script
+  (`/etc/network/if-pre-up.d/iptables`, `iptables6`) and the kernel's
+  `filter`, `raw` and `mangle` tables (the query `iptables -S` makes; it
+  does not run iptables or ip6tables and adds, removes or changes no rule).
+  As with `iptables -S`, the kernel registers an empty table (all policies
+  `ACCEPT`) on this first query if nothing has used iptables since boot;
+  that lets the same traffic through.
+
+  | Boot script | Kernel filter table | Media ports |
+  | --- | --- | --- |
+  | carries the managed block, nothing ahead of its rules stops the ports | any | open |
+  | carries the managed block, a `DROP` or `REJECT` ahead of its rules may match the ports, or the block lacks a port's rule | any | missing |
+  | carries the managed block, with a line the check cannot classify | any | unknown |
+  | runs any command, without the block | any | missing |
+  | none, or runs no command | `off` | open |
+  | none, or runs no command | `on` | missing |
+  | none, or runs no command | `unknown` | unknown |
+  | unreadable, or larger than 48 KiB | any | unknown |
+
+  A shell script cannot be judged reliably from its text (sourced files,
+  variables, functions, quoting), so a script counts as filtering (`on`)
+  unless it provably runs no command: no NUL byte, at most a `#!/bin/sh` or
+  `#!/bin/bash` first line, and otherwise only blank and comment lines (a
+  `\r` is no blank: the shell reads it as part of a command). It
+  runs again at the next boot, so the kernel's current table does not count
+  then. A script that lets everything in still reads `missing`; applying the
+  Firewall switch then only appends `ACCEPT` rules. Without a script, a kernel
+  table that still filters reads `missing` although nothing restores it at
+  the next boot.
+
+  The managed block appends its IPv4 rules to `INPUT` and inserts its IPv6
+  rules at the top, each only when `iptables -C` finds no rule like it. So
+  every `INPUT` rule before the block counts, and after the block an inserted
+  rule. The block must hold the rule for the API port and, with video on, the
+  RTSP and talkback ports, and exactly the line sequence the agent writes,
+  each `-C` guard with the rule it wraps; a block written for other ports or
+  without video reads `missing`.
+  This is no shell parser. Every line outside the block must be blank, a
+  comment, a top-level assignment, a `for`/`do`/`done` line in valid loop
+  syntax (a `do` where one is due, no empty loop body) or an `iptables`/`ip6tables`
+  command of plain words with known options (no quotes, `;`, `#` inside a
+  word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
+  `-t` other than `filter`). A word that starts with `#` starts a comment
+  that runs to the end of the line. The lock options `-w`/`--wait` (with an
+  optional number) and `-W`/`--wait-interval` (with a number) are allowed
+  and change no rule; any other value after them reads `unknown`. Assigned and loop variable names must contain a
+  lowercase letter or be one the stock 3.0.6 script sets (so never `PATH` or
+  `IFS`); `$name` only for such a variable and only as an option value. Any other line, a loop variable used after or set
+  inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to
+  another chain or `RETURN`, an `OUTPUT` policy other than `ACCEPT` or an
+  `OUTPUT` rule with a target other than `ACCEPT` or `LOG` (the replies leave
+  through `OUTPUT`) makes the check `unknown`. A `DROP` or `REJECT` rule
+  counts as harmless only when a match provably leaves the API, RTSP and
+  talkback ports out: an ICMP or IGMP protocol, destination ports (also
+  through a `for` loop variable) that are all other ports, written without a
+  leading zero, or the state `INVALID` alone, written in full, none of them
+  negated with `!` (dropping `ESTABLISHED` or `RELATED` cuts a connection
+  after its first packet). Interface, address,
+  source-port and TCP-flag matches do not count. All four stock scripts
+  (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read `open` with the block appended.
+  Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,
+  are outside this check.
+
+  The kernel reads `on` when the filter table's `INPUT` chain has a `DROP`
+  policy or a rule that drops, rejects, logs or jumps to another chain. It
+  reads `off` when that chain (if the filter table exists) has policy
+  `ACCEPT` and only `ACCEPT`, `RETURN` and target-less (counting) rules,
+  and so do filter `OUTPUT` (the replies leave there), raw `PREROUTING` and
+  `OUTPUT`, and mangle `PREROUTING`, `INPUT`, `OUTPUT` and `POSTROUTING`; a
+  missing raw or mangle table counts as accepting. Any other policy or rule
+  in those chains (also a `MARK` in mangle), or a table that cannot be
+  read, reads `unknown`. The `nat` table is not read.
+  `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
+  `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`.
+  The boot scripts are read with video on or off: `ipv4_script_filter` is
+  always reported, `ipv6_script_filter` is `not_checked` only with IPv6 off
+  in the config. The kernel is read only with video on: `ipv4_filter` is
+  `not_checked` with video off, `ipv6_filter` with video off or IPv6 off.
+  Reasons:
+  - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
+    the IPv6 firewall is enabled in the config.
+  - `ipv4_media_ports_missing` (`ok: false`): the IPv4 ports are missing.
+    Applying the Firewall switch writes or rewrites the managed block,
+    also one that lacks a port's rule.
+  - `ipv4_media_ports_blocked_before_block` (`ok: false`): the managed block
+    is in the boot script, but a rule of the station's own before its rules
+    stops the IPv4 ports. Applying the Firewall switch does not change that;
+    the rule has to be removed or narrowed. For IPv6 this reads
+    `media_ports_open_ipv6_optional_missing`.
+  - `ipv4_media_ports_unknown` (`ok: null`): the IPv4 ports are unknown. Not
+    a finding; the top-level `ok` is `false` until the check passes.
+  - `media_ports_open_ipv6_optional_missing` /
+    `media_ports_open_ipv6_optional_unknown` (`ok: true`): IPv4 is open; the
+    optional IPv6 ports are missing or unknown.
 - `rtsp`: reads in-process video bridge state. It does not activate media and
   does not open a client connection.
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
-  readiness. It does not send RTP packets.
+  readiness. It does not send RTP packets. It follows the IPv4 `firewall`
+  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
+  `talkback_rtp_blocked_before_block` (`ok: false`, with
+  `ipv4_media_ports_blocked_before_block`) or `talkback_rtp_firewall_unknown`
+  (`ok: null`).
 - `homeassistant_user`: reads Flexisip user and route files and reports whether
-  a usable media identity is available.
+  a usable media identity is available. An active route that is not one of the
+  vendor route links (`supported: false`) fails it before any other reason:
+  with `foreign_active_route` for a regular file (another tool replaced the
+  link), with `unsupported_active_route` for a route that cannot be read or
+  links elsewhere. `device_routing` then fails with `not_checked_` and the same
+  reason: ensure refuses such a station, so no media-user setup can repair it.
 - `device_routing`: reads local media routing setup and display setup status. It
   does not apply or restore setup changes.
 - `startup`: checks whether the agent init script and rc link are present.
@@ -523,6 +658,10 @@ Validation:
 - `callback_url` is required.
 - `events` must contain at least one event and at most 32; more are refused
   with `too_many_events`, never cut.
+- Subscribe to `stair_light.retriggered` alongside `stair_light.activated`
+  to receive same-address press frames suppressed by the normal one-second
+  deduplication window. Both carry the OpenWebNet `data.address` and
+  `data.raw`. Without that opt-in the normal stair light events are unchanged.
 - Unsupported callback URLs are rejected with `unsupported_callback_url`.
 - HTTP and HTTPS are accepted. HTTPS requires `capabilities.https_callbacks`;
   otherwise registration returns `https_unavailable`. TLS verifies the server's
@@ -677,13 +816,30 @@ every device or firmware version.
 
 Authentication: normal API token.
 
-Side effects: sends a stair-light OpenWebNet command.
+Side effects: sends `*8*21*<address>##` and, 100 ms later on the same bus
+session, `*8*22*<address>##`, as the station's display does (its stair-light
+release timer is 100 ms on 1.7.19, 2.0.2, 3.0.6 and the C100X 1.5.8). An agent
+stop during the 100 ms finishes the exchange; nothing is stored, so a restart
+or reboot leaves no state behind.
 
-Request fields:
+Request fields: `address`, optional. Without it the light is at
+`device.stairLightDefaultAddress` when that is set, else at the station's own
+address from `conf.xml` (`vdes/communication` `dev` + `address`, outside
+`p_default`): `11` on a station with dev 1 and address 1, where its display
+sends `*8*21*11##`. That file has this block on 1.7.19, 2.0.2, 3.0.6 and the
+C100X 1.5.8. The installers before 3.1 always wrote the address `10`: at its
+first start the agent clears a `10` from a file written before 3.1 (one with
+`activations.discoveryRoots`) and saves the file once.
 
 ```json
-{"address": "10"}
+{"address": "11"}
 ```
+
+Response: `{"ok": true, "address": "11"}`. `400 invalid_stair_light_address`
+for an address that is not digits and `#` (or not a string);
+`503 stair_light_address_unknown` without an address, a configured default and
+a readable own address in `conf.xml`; a bus error answers `502` with the
+OpenWebNet error.
 
 ### `POST /api/v1/locks/{id}/actions/unlock`
 
@@ -700,10 +856,63 @@ Authentication: normal API token.
 
 Side effects: none.
 
-Returns configured activation items. Activation items use `addressMode:
-"manual"` when the configured `address` contains the OpenWebNet `where` value.
-`addressMode: "auto"` is reserved for read-only device discovery; auto items
-without a discovered address or explicit command are returned as non-executable.
+Returns the configured activation items and the ones the station itself
+knows. The station's files are read again on every request.
+
+```json
+{
+  "ok": true,
+  "enabled": true,
+  "supported": true,
+  "auto_discover": true,
+  "station": "ok",
+  "count": 3,
+  "items": [
+    {"id": "gate", "name": "Gate", "type": "actuator", "addressMode": "manual",
+     "address": "25", "source": "config", "executable": true, "unit": null},
+    {"id": "station_lock_21", "name": "Garden lock", "type": "lock", "addressMode": "manual",
+     "address": "21", "source": "station", "executable": true, "unit": "21"},
+    {"id": "station_stair_light", "name": "Stairs", "type": "stair_light", "addressMode": "manual",
+     "address": "11", "source": "station", "executable": true, "unit": null}
+  ]
+}
+```
+
+- `enabled`: `activations.enabled`. Off: no items, `count` 0, and running one
+  answers `404 activations_disabled`.
+- `auto_discover`: `activations.autoDiscover`, whether the station's items are
+  listed. `station` is the state of the station's `archive.xml`: `ok`, `empty`
+  (no outdoor unit, lock, actuator or stair light in it), `missing` or
+  `unreadable`; `null` while station items are off.
+- `supported`: at least one item. `count`: the number of items.
+- Items: the configured ones first (`source: "config"`, in their configured
+  order), then the station's (`source: "station"`). Every item has `id`,
+  `name`, `type` (`lock`, `actuator`, `stair_light`, `generic`, `scenario`,
+  or an unknown type of a configured item), `addressMode` (`manual` with the
+  OpenWebNet `where` in `address`; `auto` items without an address or command
+  are not executable), `address`, `executable` and `unit`: the id of the
+  outdoor unit (`GET /api/v1/outdoor-units`) whose door lock a `lock` item is,
+  `null` for any other item or a lock no unit has. The request reads the
+  outdoor units again too, so `unit` is right from the first request after
+  the agent starts.
+
+The station's items, from `archive.xml` and `conf.xml`, as its display reads
+them (an `<ist>` attribute it lacks is its `<obj>`'s; the address is `dev` +
+`where`, `dev` 2 when empty):
+
+| Archive object | Item | `id` |
+| --- | --- | --- |
+| `<obj cid="10050">`, `<ist cid="10060">` with `dev` not 5 | `lock` of that outdoor unit; `dev` 5 is a cloud lock, not on the bus, and is left out | `station_lock_<address>` |
+| `<obj cid="3008">`, each `<ist>` | `actuator` | `station_actuator_<address>` |
+| `<obj cid="2009">` | `stair_light`, at `device.stairLightDefaultAddress` when set, else at the station's own address (`conf.xml` `vdes/communication` `dev` + `address`, `11` for 1 and 1); without either it is left out | `station_stair_light` |
+
+In an id, `#` of the address becomes `_`; an item whose id would be longer than
+32 characters is left out. Other objects (10051 cameras, 10052 and 10053
+intercoms, 10061, unknown ones) give no item. A configured item with the same
+id, or of the same type at the same address, hides the station's. The station's
+items are run like configured ones, by their id. Names are the archive's
+`descr`, else the object's, else empty: Home Assistant names such an item by
+its type and address, in its own language.
 
 ### `POST /api/v1/activations/{id}/actions/run`
 
@@ -712,6 +921,25 @@ Authentication: normal API token.
 Side effects: runs one configured activation.
 
 The id is percent-decoded and bounded by `C300X_MAX_ACTIVATION_ID_LEN`.
+
+Activation types and their frames (an item's own `pressCommand` and
+`releaseCommand` take precedence):
+
+| `type` | Press | Release |
+| --- | --- | --- |
+| `lock` | `*8*19*<address>##` | `*8*20*<address>##` after `holdMs`, else `locks.releaseDelayMs` |
+| `actuator` | `*8*19*<address>##` | `*8*20*<address>##` after `holdMs`, else `locks.releaseDelayMs` |
+| `stair_light` | `*8*21*<address>##` | `*8*22*<address>##` after `holdMs`, else 100 ms |
+| `generic`, `scenario` | `pressCommand` | `releaseCommand`, if any |
+
+`actuator` is the station's generic actuator (AutomationVDE, shown as
+"Generic" on the display, archive object 3008): the display presses and
+releases it with the lock frames at its address `2N`. The type `light` no
+longer exists: at its first start the agent leaves the `light` items of its
+configuration file out and saves the file once without them. The station's
+actuators and stair light are its own items (see above). Requests that set
+activation items with `type: "light"` are refused (`invalid_activation_items`,
+detail `activations item type is invalid`).
 
 ## Device Feature State
 
@@ -772,6 +1000,63 @@ on the `0..10` scale. The firmware treats `0` as muted. OpenWebNet `41` stores
 the same UI value in tens, so the agent maps raw code `20` to API/UI volume
 `2`, raw code `10` to API/UI volume `1`, and raw code `0` to API/UI volume
 `0`.
+
+### `GET /api/v1/wifi`
+
+Authentication: normal API token.
+
+Side effects: queues a fresh reading. The answer is the last finished one.
+
+All Wi-Fi work runs on one worker thread, one job at a time: the client
+interface (station mode), its access point's station entry and the power save
+state are read through the kernel's nl80211 netlink family (a few netlink
+messages, no program start). The kernel runs the driver inside those calls,
+and a driver waiting on a hung chip can hold them for its own timeout; the
+agent's other work never waits for them. Before the first finished reading
+every fact is `null`.
+
+```json
+{"ok":true,"power_save_setting":true,"connected":true,"power_save":true,
+ "signal_dbm":-61,"tx_bitrate_mbps":86.6,"rx_bitrate_mbps":65.0,"frequency_mhz":2437}
+```
+
+- `power_save_setting`: the saved setting, `true` = stock (the kernel's power
+  save is left alone), `false` = the agent keeps power save off.
+- `connected`: an access point is associated.
+- `power_save`: the kernel's current state for the interface.
+- `signal_dbm`: the averaged signal where the driver gives one, else the last
+  one; `tx_bitrate_mbps` and `rx_bitrate_mbps`: the last link rates;
+  `frequency_mhz`: the frequency of the primary (control) channel, not the
+  centre of a wider channel.
+
+A value the kernel does not give, or every value when the interface cannot be
+read, is `null`. Network names, addresses and interface names are never read
+into the agent.
+
+### `POST /api/v1/wifi`
+
+Authentication: normal API token.
+
+Body: `{"power_save": false}` or `{"power_save": true}`.
+
+Saves `wifi.powerSave` in the agent config and queues the write on the Wi-Fi
+worker. With `false` the agent turns power save off now, at every start, and
+again whenever its check (at the system metrics sample interval, also when
+metrics are disabled) finds it on, for example after the driver was loaded
+again. With
+`true` it turns power save on once and then leaves the kernel alone; an agent
+start with this setting writes nothing. Nothing is written to the station's
+own network configuration. The answer is the same object as `GET`, with the
+new setting and the reading from before the write; the result shows in the
+next reading and metrics sample. A write the kernel did not take is retried by
+the check while the setting is `false`.
+
+Errors: `400 invalid_power_save` (missing or not a boolean),
+`409 device_model_incompatible` (`device.model_check` is `mismatch`),
+`500 config_save_failed`, `405 method_not_allowed`,
+`503 wifi_worker_unavailable` (the Wi-Fi worker thread could not be started;
+the setting is saved and the write runs once a later request starts the
+worker, with `false` at the next check).
 
 ### Announcements
 
@@ -835,11 +1120,162 @@ player), takes over the gain to set back, and then acts as after a door
 frame: a minute without new sounds, then switching off. A touch tone or
 another sound of the device during an announcement can cut it short.
 
-Errors: `409 announcement_busy` while `busy` is true, `409
+Errors: `409 announcement_busy` while `busy` is true or the
+[microphone](#microphone) has the sound path, `409
 announcement_device_busy` after a door frame as above, `409
 announcement_unsupported`, `400 announcement_invalid_audio`, `400
 announcement_invalid_volume`, `500 announcement_write_failed`, `500
 announcement_start_failed`.
+
+### Microphone
+
+The agent sends the sound of the station's microphone to one client, for
+example for a voice command spoken at the station. Capability
+`mic_capture.supported` is true on a C300X that
+has the sound tools this needs (`arecord`, `amixer`, the audio chip tool and
+its configuration for recording), where the agent has joined the multicast
+group of the door entry events, without which a capture could not give way to
+a door call. `mic_capture.cue` is true where the station also has its player
+(`aplay`), its key tone and the audio chip's configuration for it; it is
+never true without `supported`. The C100X has no capture.
+
+`GET /api/v1/mic` returns
+
+```json
+{"ok": true, "supported": true, "capturing": false, "busy": false,
+ "result": "completed", "rate": 8000, "channels": 2, "max_seconds": 20}
+```
+
+`capturing` is true from an accepted start until the capture has ended.
+`busy` stays true after it until the audio chip is set back; no new capture
+and no announcement is taken while it is true. `result` tells how the last
+capture ended and is empty before the first one and while one runs:
+
+| `result` | Meaning |
+| --- | --- |
+| `completed` | The recorder ended after `max_seconds`. |
+| `closed` | The client closed the connection. |
+| `stopped` | `POST /api/v1/mic/actions/stop`, or the agent ended. |
+| `yielded` | The device took its sound path: a door call, media the agent started, or a sound state of the device's own. Nothing was set back. |
+| `device_busy` | The device was using its sound path; nothing was switched. |
+| `sound_path_failed` | The audio chip's configuration could not be read or loaded. |
+| `capture_failed` | The recorder failed. |
+| `timeout` | The capture did not end by itself within `max_seconds` + 5 s. |
+| `failed` | Any other end. |
+
+`POST /api/v1/mic/actions/start` takes no body, or a JSON object with the
+optional field `cue`. With `{"cue": true}` the station plays a short tone
+right before its microphone is switched on and a second one after the capture
+has ended, see [the tones](#the-tones-of-a-capture). Without the field, or with
+`false`, nothing is played. It answers at once with one of these refusals,
+and nothing is switched:
+
+| Status | `error` | Meaning |
+| --- | --- | --- |
+| 400 | `mic_invalid_request` | `cue` is not `true` or `false`. (A body that is not a JSON object is `400 invalid_json`, as for every route.) |
+| 409 | `mic_unsupported` | No capture on this station. |
+| 409 | `mic_cue_unsupported` | `cue` was asked for and `mic_capture.cue` is false. |
+| 409 | `mic_busy` | A capture runs, or the audio chip is still being set back. |
+| 409 | `mic_announcement_busy` | An announcement plays or its speaker is not switched off yet. |
+| 409 | `mic_ring_busy` | A ring was less than a minute ago (the hold of the announcements). |
+| 409 | `mic_media_busy` | A view, a call or a talk of the agent runs on the station. |
+| 500 | `mic_start_failed` | The capture could not be started. |
+
+Otherwise the capture is accepted and its answer comes from the capture
+itself, on the same connection, once the device has let the microphone go or
+not. That takes up to about three seconds, and with `cue` longer by the
+tone:
+
+| Status | Body | Meaning |
+| --- | --- | --- |
+| 200 | the sound | `Content-Type: audio/L16;rate=8000;channels=2`, `Connection: close`, no `Content-Length`. Signed 16 bit little endian samples, two channels interleaved, the microphone on the first one. The stream ends with the capture; `result` tells why. |
+| 409 | `{"ok":false,"error":"mic_device_busy"}` | The station's sound state was not off, or its sound device not closed, for more than a second; nothing was switched. Or, with `cue`, the station took its sound path during the tone; nothing is set back. |
+| 500 | `{"ok":false,"error":"mic_sound_path_failed"}` | See `result`. What had been switched is set back. |
+
+A capture that gives way before its answer was written ends the connection
+without one. The client ends a capture by closing the connection or with
+`POST /api/v1/mic/actions/stop`, which answers like `GET /api/v1/mic`.
+
+The agent waits up to about 1.5 s for an idle station: sound state off and the
+sound device closed for playing and recording. It then notes what it will set
+back in a file under `/run/c300x-mic`: the vendor configuration of the audio
+chip closest to the one the chip has (at most 16 of its registers differ, else
+nothing is switched) and seven controls (`ZL0 Mute Rout`, `ZL0 Mute Sout`,
+`ZL0 AEC Adaptation Disable`, `ZL0 LEC Adaptation Disable`,
+`ZL0 Rout Gain Volume`, `ZL0 Sout Gain Volume`, `TPA2028D1 Volume`). It
+switches the station to its sound state for recording a memo, loads the audio
+chip's configuration for it (to RAM only), unmutes the microphone's way out of
+the chip and records for at most `max_seconds`.
+
+After a capture that ended by itself, by its client, by a stop or by a failure
+the agent loads the noted configuration and sets the controls back, once the
+station is idle; a station that is not idle within about two seconds has set
+its sound path itself and is left alone. An agent that starts ends a capture
+an agent before it left running and sets back what that one had noted.
+
+The station has priority. A call being set up or answered (`*8*1#…`,
+`*8*2#…`) ends the capture at once and frees the sound device, as does media
+the agent itself starts on the station. While the recorder runs the agent
+also looks at the station's sound state several times a second: any state
+other than the one for recording means the station's software took the sound
+path, and the recorder ends. After giving way nothing is set back and the
+noted state is dropped; `busy` stays true for three more seconds, after which
+only a recording state that the capture itself left on an idle station is
+switched off.
+
+On firmware 1.7.x and 2.0.x the recorder opens the sound card itself
+(`plughw:0,0`), which only one program can record from, and the sound driver
+switches the sound state off when the card is closed. On firmware 3.0.x the
+station's own software records through the shared capture of
+`/etc/asound.conf`, and so does the agent (`default`, never the card itself);
+the stream is the same 8000 Hz stereo. Its sound driver leaves the sound
+state as it is, so the agent switches the recording state off itself before
+it sets the audio chip back. The 3.0.x path follows the firmware's files and
+kernel and has not run on a station yet. Announcements and the microphone share the sound path: while
+`busy` is true `POST /api/v1/announcements/actions/play` answers
+`409 announcement_busy`.
+
+#### The tones of a capture
+
+With `{"cue": true}` the station tells the person in front of it when it
+listens. The tone is the station's own key tone, played the way its software
+plays it on a touch (the same on firmware 1.7.x, 2.0.x and 3.0.x): the sound
+state for a key tone, the audio chip's configuration for it
+(`BEEP.cr`, to RAM only), speaker gain 64 and amplifier 14 (the station's
+own values for a key tone: 80 % in its table for ringing), the speaker
+unmuted, and `/home/bticino/ringtones/beep.wav` (0.17 s) through `aplay` on
+the sound device the capture records from. The volume is fixed and does not
+follow the station's ringer volume or its key tone setting. A tone the
+station cannot play (the player fails) does not stop the capture.
+
+The first tone comes after the idle check and after the state to set back
+is noted, and before the microphone is switched: when it is switched the
+player has ended, the amplifier is off and the speaker muted, so the tone is
+not in the sound. The 200 answer still means "the microphone is on, its sound
+follows"; it comes later by the tone: the loading of one more configuration,
+four controls, the 0.17 s of the tone and two more controls, about half a
+second to a second in all (estimated, not measured on a station).
+
+The second tone comes after a capture that ended with `completed`, `closed`,
+`stopped` or `timeout`, before the audio chip and the controls are set back;
+`busy` is true until then. The setting back comes last and ends in exactly
+the noted state, as without the tones. There is no second tone after
+`yielded`, after a failure, or when a restarted agent sets back what an
+agent before it left: after `yielded` the station has the sound path and
+nothing is played or set back.
+
+A door call or a sound state of the station's own during a tone ends it like
+a capture. The file `cue` beside the noted state marks the key tone state as
+the agent's own while a tone is on: firmware 3.0.x keeps that state when the
+player ends, and the agent switches it off only with this mark. If a tone was
+cut off and the station is idle three seconds later, the agent switches the
+amplifier off and mutes the speaker (as the station does after its key tone)
+and nothing else; a station that is not idle is left alone. A touch on the
+display during a tone can cut the tone or the capture short, as it can a
+capture without tones.
+
+The tones follow the station's files and programs and have not run on a
+station yet.
 
 ### `POST /api/v1/ringer`
 
@@ -876,13 +1312,17 @@ the command deadline, device readback and response delivery.
 The core QML hook must be updated and loaded; the optional display bridge
 pages are not required. A missing GUI returns `503 ringer_gui_unavailable`,
 a concurrent command `409 ringer_gui_busy`, and a missing acknowledgment
-`504 ringer_gui_timeout` after five seconds. Failed/mismatching GUI
+`504 ringer_gui_timeout` five seconds after GUI command dispatch. Failed/mismatching GUI
 acknowledgments never fall back to an unsynchronized device write.
 
 `volume` accepts the C300X UI
 range `0..10` and translates it to the OpenWebNet `41` tens code before sending
-`*#8**#41*<code>##`. A volume write is only reported as successful after a
-fresh `*#8**41##` readback returns the requested value. If the write ACKs but
+`*#8**#41*<code>##`. Success requires both a fresh `*#8**41##` readback and
+matching readback of the OEM GUI's ringtone volume setting. For volume alone,
+the agent reserves the GUI waiter during the bus write, then asks the GUI to
+apply the setting; it does not change mute. If the GUI disconnects after the
+bus write, a failed response does not imply that the bus value was rolled back.
+For a combined mute and volume command, GUI confirmation comes first. If the write ACKs but
 the readback still reports a different volume, the endpoint returns
 `409 Conflict` with `error: "ringer_volume_not_applied"` and the confirmed
 readback value.
@@ -1054,7 +1494,74 @@ state. The endpoint must reflect agent/device state, not Home Assistant UI
 state. `bridge.audio_level` reports the door level and fine adjustment (see
 `POST /api/v1/video/doorbell/audio`) and where the door level is applied.
 `bridge.ring_hangup_requested` is true while the native ring-call hangup path is
-being driven.
+being driven. `bridge.unit_view_clients` counts the connected, unparked
+clients of a fixed outdoor-unit or camera path (see Source-specific RTSP
+video), in their own view or joined to another view; they are part of
+`bridge.clients`.
+
+`bridge.view` names the running on-demand view, as a connection would meet
+it, without opening one: `null` when no view runs that a connection could
+join (also during a ring, a home call or a stop), else
+`{"source": <path>, "fixed": <bool>, "station_joins": <bool>}`. `source` is the fixed path whose
+connection joins the view, `/outdoor-units/<unit_id>/video` or
+`/cameras/<camera_id>/video`, or `null` when no fixed path or more than
+one shows it (two units that dial the same address, a unit and a camera
+on one address): the agent never guesses which one the view shows. A
+client that finds `null` takes the view over instead of joining it; a
+connection to any fixed path but `source` may be refused with
+`view_other_unit`.
+`fixed` is true when a fixed path started the view: a station path
+(`/doorbell`, `/doorbell-video`) that shows the same source then joins it
+and only listens. `station_joins` tells what a station-path start (an activation without
+`unit`, then `/doorbell`) does beside that view, decided as the activation
+decides it. Its target is the station path's own: the unit or camera an
+activation last named explicitly, else the station path's default address
+(see Outdoor units and calls). A fixed path's view never changes that target.
+`true`: the view dials what that target dials (the address and TVCC or
+not, as a connection compares them; a unit's archive address such as `20#2`
+that dials `20` is the same view as the target `20`), so the start keeps it
+and its connection joins it and only listens (no backchannel). `false`: the
+view dials another unit or a camera, and the start takes it over (`view_taken_over`, the
+fixed path's clients lose it) and the station path shows its own target
+with a backchannel. The doorbell events' `video.bridge` carries the same
+`view`.
+
+`bridge.station_dial` is the address (`a=DEVADDR`) a station-path start
+dials now: the unit or camera an activation last named, else the station
+path's fallback, else the default address (see Outdoor units and calls);
+`null` when that target is no address the station views.
+`bridge.station_default` is the default address and
+`bridge.station_fallback` the unit dialed in its place after it did not
+answer, `null` without one.
+
+`bridge.last_start_failure` keeps why the last on-demand start failed,
+separately for the two kinds of start, because `bridge.last_error` is
+cleared by every session that starts, also another path's:
+`{"station": <failure>, "fixed": <failure>}`, each `null` or
+`{"code": <string>, "at": <UTC time>, "address": <string or null>}`.
+`station` is the station path's start (`/doorbell`, `/doorbell-video`
+after an activation or on its own), `fixed` the start of a fixed
+outdoor-unit or camera path. `code` is the start's error code: for
+`station` what `last_error` read then (`view_unit_no_answer:<address>`,
+`ondemand_sip_setup_failed:<reason>`, `talkback_start_failed`,
+`rtp_relay_start_failed`, `media_takeover_failed`), for `fixed` the PLAY's
+reject reason (`scoped_sip_answer_481` when the unit did not answer the
+view request, `scoped_video_timeout`, ...). `address` is the dialed
+`a=DEVADDR`, verbatim (`21`, `20#2`): the address that did not answer, also
+when the next start dials the fallback. A record ends only when a start of
+the same kind succeeds, also the fallback's; a refused start (`station_busy`,
+`view_unit_retry_wait`, `external_session_active`), a start that lost its
+view to a ring or a stop, and the agent's restart leave or reset it: it is
+kept in memory.
+
+`video.view_changed` (subscribe with `doorbell_video`) goes out when a view
+starts and when one whose start went out ends, of the station path or a
+fixed path, however it ends: a stop, its last client leaving, the station's
+BYE (its 30 s limit), a ring or Home Call taking the station. A fixed path's
+view sends no `doorbell.view_requested`, and its end no
+`doorbell.media.closed` unless a stop through the API ends it. Its data is
+`{"view": <bridge.view>}` as status names it when the event goes out: a
+client reads the status anew for everything else.
 
 ### `POST /api/v1/video/doorbell/audio`
 
@@ -1147,6 +1654,14 @@ Request fields:
 {"audio": true}
 ```
 
+A success that had to end a running view of another target first (see the
+optional `unit` in Outdoor units and calls, and `bridge.view.station_joins`
+for a start without `unit`) adds `"view_taken_over": true`; the clients of
+that view lost it. A success after which a station-path connection joins a
+running fixed view and only listens (no backchannel) adds
+`"view_joined": true`, decided as `bridge.view.station_joins` is: the
+start's outcome, where `station_joins` read before the start may be stale.
+
 The endpoint may return `409 Conflict` with `external_session_active` when
 another media owner is active, for example a call answered on the station's
 display; that guard lasts for the whole display call (at least 65 s, renewed by
@@ -1158,6 +1673,196 @@ the station; an RTSP `PLAY` that would start on-demand media
 gets `503` (reason `ondemand_start_refused`). The guard is set when the
 station answers the on-demand call with `486 Busy`, lasts up to 65 s and is
 freed at once by the next call-end bus frame.
+
+When the outdoor unit at the dialed address does not answer the station's
+view request, a station-path start fails with `last_error`
+`view_unit_no_answer:<address>` (`PLAY` gets `500`, reason
+`media_start_failed`). `<address>` is the dialed `a=DEVADDR` with `_` for
+`#` (`20`, `21_2`). The station sends `*8*4#1<own>*<DEVADDR>##` for the
+INVITE, waits 1.9 s for the unit and then declines the INVITE with SIP 481:
+no outdoor unit is at that address, or it is not reachable or busy. Any
+other SIP failure of the start reads `ondemand_sip_setup_failed:<reason>`
+(`register_<status>`, `answer_<status>`, `answer_timeout`, `register_io`,
+`invite_io`, `setup`).
+
+After `view_unit_no_answer` the agent does not call the station again for
+that target for 65 s, so a client that redials every few seconds does not
+put a view request on the bus each time: an activation that would dial it
+answers `503` with `error` `video_activate_failed` and `last_error`
+`view_unit_retry_wait` (also `bridge.last_block_reason`), an RTSP `PLAY`
+that would start it gets `503` (reason `ondemand_start_refused`). The
+window is the busy guard's: a unit busy with another call is free again
+within it, and a unit that is not there answers no retry. No bus frame ends
+it early. The agent holds up to four such targets at a time. An activation
+that names another unit, the station path's start at its fallback (see
+Outdoor units and calls) and the fixed unit and camera paths are not held
+back; when the fallback does not answer either, both addresses wait and
+`last_error` names the fallback's. Rings and answered calls never pass
+this guard.
+
+### Named surveillance cameras
+
+The camera catalog is read on request. Each item has `id`, `name`, `where`,
+`type` (`tvcc` or `vde_camera`) and boolean `executable`. For example,
+`tvcc_21_2` is TVCC at `21#2`, not the door or lock at that address.
+Only named bus-camera instances of archive objects 10061 and 10051 are
+listed. No inferred default, IP camera, lock child, or manually supplied
+address is accepted. Missing or malformed archives yield no items.
+The agent also checks view frames against that catalog. A qualified or
+unqualified camera echo, even after media teardown, is not a door address.
+While such a view is attributed only to a camera, implicit current-unit
+unlock is refused. A separately addressed lock is unaffected.
+
+Activation re-reads the catalog. Unknown IDs return 404; unsupported media
+or a conflicting call returns 409. A 200 echoes the selected `source_id`,
+not proof of video. The unqualified doorbell warmup preserves that selection.
+In the stock C300X 1.7.19/2.0.2/3.0.6 and C100X 1.5.8 answering machines,
+TVCC adds the session SDP attribute `a=TVCC:1`: the station issues
+`*8*86#1<own>*<DEVADDR>##` instead of the ordinary view's WHAT 4.
+
+The doorbell video status reports `bridge.source_id` only for an established,
+agent-owned named media session. It is null for a selection awaiting PLAY,
+an outdoor-unit view, ring, home call, or stopped session. It identifies the
+SIP request, not the physical source of every frame. The shared RTSP path,
+snapshot and stop action are not bound to that ID. Do not use them as
+source-guarded operations. No cycle action is advertised: stock dialog
+camera sliding is not an unqualified request to start the next camera.
+
+### Source-specific RTSP video
+
+When `capabilities.unit_stream` is true the station RTSP listener also
+accepts these paths under its existing access policy:
+
+| Path | ID comes from | Required on the item |
+| --- | --- | --- |
+| `/outdoor-units/<id>/video` | `GET /api/v1/outdoor-units`, including bus-learned units | `unit_stream_supported: true` |
+| `/cameras/<id>/video` | `GET /api/v1/cameras`, including VDE and TVCC | `executable: true` |
+
+Pass the inventory ID, not a lock address or an inferred camera number.
+An outdoor unit's ID can be `20` while its archive address is `20#2`.
+For an archive default behind an apartment interface, the full address
+identifies the entrance but the SIP dial address can be the configured
+station default (`20`). A scoped view uses that mapping only when the
+station's explicit default, complete archive and learned addresses agree
+unambiguously. Otherwise no such default view is offered. The agent checks
+both identity and destination again at PLAY. Other entrances, including a
+bus-learned `21`, keep their full address; there is no fallback to `20`.
+The general `on_demand_supported` field does **not** guarantee a fixed stream.
+Do not send these URLs to older agents that do not advertise `unit_stream`.
+
+DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
+(`streamid=1`). For `/outdoor-units/<id>/video`, and when
+`capabilities.unit_stream_talk` is true, it also lists the station path's
+backchannel track (`streamid=2`, `a=sendonly`, PCMA or PCMU 8000 Hz). A
+camera path (`/cameras/<id>/video`) has none: the station does not take
+audio into a TVCC view, and a camera has no speaker. SETUP uses
+interleaved TCP, once per track; the channel pairs must not overlap
+(`461`). The video track is required, the audio tracks are optional. Any
+other track or a refused SETUP ends the connection. PLAY rechecks the
+target and starts a view on an idle station: the door audio of that dialog
+goes to the client. It does not answer a ring or open a lock. The client
+receives only audio and video authenticated for its own SIP session, not a
+previous viewer's keyframe cache. A client that did not set up the audio
+track receives video only. The scoped client releases its own session on
+teardown or disconnect.
+
+The client that starts an outdoor unit's view talks to that unit the way
+the station path's client does: the RTP it sends on the backchannel
+channel after PLAY goes, in the station's configured codec (Speex or
+PCMU), into the view's own SIP dialog; while it sends nothing, the dialog
+carries silence, as the station path's view does. The view's dialog never
+takes the microphone of a ring call: a ring ends the view first, and a
+camera's view sends no audio.
+
+The station has one on-demand view at a time. A connection that needs the
+view already running joins it instead of starting another; the view's SIP
+dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection
+would. The view's source counts from the moment it starts, also while its
+dialog is still being set up:
+
+- A fixed path joins the station path's running view of its source with
+  the SDP above (no backchannel): the door audio and video of that view,
+  or video only (the H.264 track alone) when the station path's clients
+  are video-only (`/doorbell-video`). It keeps the view after the station
+  path's clients have left and is closed when the view ends or the agent
+  stops it.
+- A station path (`/doorbell`, `/doorbell-video`) joins a fixed path's
+  running view when the station path shows that source: the unit selected
+  by the last activation or by that fixed view, else the default unit.
+  `/doorbell` gets the SDP above (no backchannel) and the view's door audio
+  and video, `/doorbell-video` its video-only SDP and the video; each is
+  numbered on its own and starts at a keyframe. It is closed when that view
+  ends, also when its fixed client leaves.
+- Another connection to a fixed path whose view runs joins that view the
+  same way, for example a second consumer of the same outdoor unit, and is
+  closed when the view ends.
+- A joined client's SETUP of a backchannel track answers `461`; the
+  connection goes on. Only the client that started the view talks; a
+  client that joins listens.
+
+A fixed path that starts its own view on an idle station ends the station
+path clients that an explicit stop parked: they belonged to the ended view.
+
+A connection that needs another source while a view runs is refused at its
+first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
+`bridge.last_rtsp_reject_reason` reads `view_other_unit`. Every `453` names
+its reason in `X-C300X-Refusal`: also `view_busy` (a fixed path while
+station path clients are connected without a view it could join),
+`client_capacity`, and `incompatible_path` (a DESCRIBE whose audio mode
+differs from the clients already sharing the view). Only an activation
+for another view ends the running view (`view_taken_over` in its answer):
+one whose target dials another address than the running view, with a
+`unit` or without one (then `bridge.view.station_joins` is `false`). A
+target that dials the running view keeps it. An RTSP
+connection never does.
+
+#### Outdoor ring preview
+
+With `capabilities.ring_preview_scoped: true`, use
+`rtsp://<agent>/ring-preview/<call_id>/<unit_id>` for a video-only preview of
+an already active unanswered ring. Admission requires the current ring and
+its confirmed caller, not a default attribution. DESCRIBE and PLAY cannot
+start another view. If the caller changes, another press invalidates that
+association, or the SIP dialog ends, the agent closes this preview. It
+does not rebind an ambiguous dialog to a different entrance. The station's
+ordinary ring stream is unchanged.
+
+#### Passive scoped snapshots
+
+Use these API-bearer authenticated GETs only when `capabilities.scoped_video_snapshot`
+is literal `true`, and only while the exact fixed outdoor-unit or TVCC view
+is playing. Use the same canonical ID as in the scoped RTSP URL. Named VDE
+cameras, rings, the default station camera, and shared video are not sources
+for these endpoints. A configured API bearer is required even in no-auth
+bootstrap mode; the capability is absent when video or the API token is
+not configured.
+
+A successful response is `200`, `Content-Type: video/h264`,
+`Cache-Control: no-store`, and `X-C300X-Video-Generation` containing a
+positive decimal station-process view generation. The body is one Annex B
+H.264 IDR access unit with its in-band SPS and PPS, at most 262144 bytes
+including start codes. The frame must be no more than 10 seconds old at the
+time of the read. Only the successful snapshot exposes this generation; it
+is not a boot ID, an artifact identifier, or a value to compare with a
+separate status request. Clients must still discard results if their own
+exact playback session is no longer current.
+
+Unknown or unsupported IDs return `404 scoped_snapshot_source_not_found`.
+A supported source with no exact live owner or no complete recent frame
+returns `409 scoped_snapshot_unavailable`. The read does not open, change,
+or wait for a stream, write files, request an IDR, or fall back to another
+camera. Firmware that does not supply a complete bounded in-band frame
+is unavailable rather than substituted.
+
+For a refused authenticated PLAY, check `bridge.rtsp_play_failures` and
+`bridge.last_rtsp_reject_reason` in `GET /api/v1/video/doorbell`.
+`scoped_busy` means local admission failed; `view_other_unit` that a view
+of another source runs (also for a refused DESCRIBE); `scoped_sip_register_403` and
+`scoped_sip_answer_486` are examples of numeric SIP refusals.
+`scoped_sdp_unusable` means the accepted dialog had no usable negotiated media.
+`scoped_video_timeout` means no eligible authenticated source video arrived
+before the deadline; `scoped_generation_revoked` means the view lost ownership
+during admission or setup. The reason describes the last rejection, not a history.
 
 ### `POST /api/v1/video/doorbell/actions/stop`
 
@@ -1274,18 +1979,215 @@ PLAY. HA waits for this before sending an announcement. This field uses the same
 peer-admission check as UDP media; it does not reserve a connection or replace
 per-packet checks. Older agents omit it and retain their legacy readiness behavior.
 
-### `POST /api/v1/calls/doorbell/actions/answer`
+### Station inventory
 
-Authentication: normal API token.
+`GET /api/v1/station/inventory` requires the API bearer token, even if
+unauthenticated API access is otherwise enabled. It returns the installed
+station configuration as read-only metadata. The response contains `archive` (read status),
+`partial`, `truncated` and `items`. Each item describes one configured
+function by `type`, numeric `class_id`, display `name` and `address`.
+An identified variant can also have a numeric `variant_id`.
+A missing address is not replaced
+with that of a nearby outdoor unit. Configuration templates alone are not
+installed devices. No network credentials or video URLs are returned.
 
-Side effects: answers the active doorbell ring call locally through the native
-media path.
+Use this list to show users what is configured. Membership is **not**
+permission to open a lock, make a call or request video. For playable
+sources use the dedicated camera and outdoor-unit endpoints and their
+capability flags. Bus-learned entrances can appear in `/outdoor-units`
+even when absent from the archive. An unreadable archive is not evidence
+of an empty installation. A file containing no bytes or only XML whitespace
+reports `archive: "empty"`, not an authoritative empty equipment list. The
+agent bounds each read to 128 KiB and each
+response to 128 records. An unrecognized structure is reported as partial;
+reaching the row limit also marks the response truncated.
 
-### `POST /api/v1/calls/doorbell/actions/hangup`
+### Outdoor units and calls
 
-Authentication: normal API token.
+Several outdoor units per station: units, calls, timing and identities are
+specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
+Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
+`capabilities.calls`; `capabilities.unit_stream` and
+`capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
+are true with configured video.
 
-Side effects: hangs up the active doorbell ring call.
+- `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
+  `on_demand_supported` (boolean: configured video and a supported target),
+  `lock_where`, `name`, `source`, `default`, `door`), `default_unit` and
+  `archive`. The `seen` units and the full `where` that a unit without an
+  archive entry took from a caller frame are kept in `outdoor-units-seen`
+  next to the agent's configuration, so they survive an agent restart. `door` is `null` for a unit without a door contact, else
+  `{"state": "open"|"closed"|null, "age_ms": N|null}`: the state and the
+  time since its last change, `null` while no frame came since the agent
+  started. A unit has a door contact once a door frame of it was seen
+  (bt_vct: `*8*66*<where>##` opened, `*8*65*<where>##` closed, `<where>`
+  the plain unit address such as `20`; a frame of a unit not known yet adds
+  it as `seen`); the agent keeps that in `outdoor-units-doors` next to its
+  configuration. The station has no query for the state. `500
+  out_of_memory` when the agent cannot allocate the answer.
+- `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,
+  `caller_frames_ignored`, `station_state` and live calls plus calls ended in
+  the last 60 s. Each call carries `can_hangup`: `true` while a hang-up of it
+  would be taken (see below), `false` for an ended call and for one the agent
+  holds no leg of. Each call also carries `display_other`: `true` once any view
+  frame (`*8*1#5#…`) since the call started showed something other than the
+  call's `unit` (another unit, a camera, an address no unit has, or a view
+  frame the agent cannot read), once a caller frame named another unit than
+  an earlier caller frame of the call (in the same press or a later one), and
+  while the call names no unit; else `false`. It covers every press of a
+  ring: a frame of the first press's unit marks a later press of another
+  unit. A frame after the call ended no longer counts for it. The agent sees
+  every bus frame, also one whose event Home Assistant never received.
+  `station_state` is the station's own call state from its frame
+  `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
+  one was seen; while none was seen the first request asks the station
+  (`*#8**35##`) once. A request that finds every OpenWebNet waiting place
+  taken is not refused: it is answered without asking (`station_state:
+  null` while none was seen), and a later request asks. `state` by `code`:
+  `0` `idle`, `1` `setup` (a ring or view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
+  without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
+  and the call still waits), `6` `conversation`, `7` `answering_machine`
+  (it took the call), `8` `greeting`, `9` `recording`; any other code has
+  `state: null`. A ringing call is answered when the station reports `6`
+  or the answer frame `*8*2#1#…` comes (`answered_by` `ha` while Home
+  Assistant answered the ring leg, else `station`), when it reports `7`
+  (`answering_machine`) and when the agent answers its ring leg for Home
+  Assistant (`ha`). An on-demand view during a ring answers nothing: every
+  on-demand view reports `3`, then `6` (after `*8*2#5#…`), so `6` answers
+  no ring while the agent's own on-demand view runs and it has no ring leg;
+  the answer frame `*8*2#1#…` still does. A
+  media close ends only its own call: the close of the agent's ring leg or
+  the bus end frame `*8*3#1#…` the ring call, the close of the agent's
+  on-demand view, the bus end frame `*8*3#5#…` or `*7*0*##` a view call; a
+  view that ends during a ring leaves the ring call ringing. A bus end frame
+  is a media close only while the agent has media of that call: its ring leg
+  or view, or the display's or the app's after their answer or view. The end
+  frame of a ring that nobody answered and that the agent has no ring leg of
+  (only the bus rang) ends nothing: that call ends on the station's idle
+  (1.5 s after `*#8**35*0`) or after 90 s without a change
+  (`reason: "timeout"`). A call
+  the station holds stays live while its state is not `idle`; once it is `idle`, a call that was live
+  then and that nothing else ended within 1.5 s ends with
+  `reason: "station_idle"`.
+- `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`: answer or hang
+  up the current call: the live ring call, else the live on-demand view, which
+  a hang-up stops (an answer of a view gets `409 call_not_ringing`). A
+  hang-up ends only a call the agent holds a leg of: its ring leg (ringing,
+  or answered by Home Assistant) or its own on-demand view. A ring call that
+  the display, the app or the answering machine answered and a view that the
+  display or the app holds get `409 station_busy`; a ringing call without the
+  agent's ring leg (only the bus rang, for example with smartphone
+  forwarding) gets `409 ring_call_not_active`, as its answer does. Nothing
+  reaches the station then, the call goes on and stays current, and a
+  running on-demand view goes on: a ring call's hang-up never stops a view.
+  A call id
+  that is unknown, ended or not current gets `409 call_not_current` with
+  `current_call_id`; nothing reaches the station. Success bodies are those of
+  the 3.0 unscoped routes, which are gone.
+- `POST /api/v1/outdoor-units/{unit_id}/actions/unlock-call` requires an
+  explicit unit and `{"call_id":"<id>"}`. At bus dispatch the current ring
+  must still be ringing or answered, confirmed since its last press by a caller frame for that
+  unit, and not closing. Otherwise no unlock is sent. A queued request is
+  checked again. Never fall back to ordinary unlock on error.
+- `POST /api/v1/outdoor-units/{unit_id}/actions/unlock-recorded-ring` also
+  requires a positive integer `press_seq` matching the confirmed press at
+  dispatch. Once Home Assistant answers and hangs up, the same press remains
+  eligible for up to 60 seconds, only if that call was the latest and no call
+  is active. A newer press or a replacement call invalidates that recording's
+  unlock. `GET /api/v1/calls` reports the press sequence.
+- `POST /api/v1/outdoor-units/{unit_id}/actions/unlock`, `{unit_id}` may be
+  `current`; optional body `{"call_id": "..."}`, which must be a call of that
+  unit, live or ended less than 60 s ago (else `409 call_not_current`).
+  `404 unknown_unit` for an unknown unit. While the ring call's unit is not
+  known yet (from the ring until its caller frame, at most 1 s, then the
+  default unit stands in, also for a ring answered before then), `current` is no unit: `409 call_unit_pending` with
+  the ring's `call_id` and `retry_after_ms` (the time left until the default
+  unit stands in, 1-1000); nothing reaches the station, and the request can
+  be repeated then or after `call.caller_identified`.
+- `POST /api/v1/video/doorbell/actions/activate` takes an optional `unit`
+  (without it: the current ring's unit, else the selected view, else the default unit; while the ring
+  call's unit is not known yet, `409 call_unit_pending` as for the unlock,
+  unless the ring's own video answers). During a ring an explicit unit must
+  match the identified caller; otherwise it gets 409. On
+  demand, the INVITE's `a=DEVADDR` names the unit: the station path's default
+  address (see below) without a named unit, the unit's full address (`where`,
+  verbatim, e.g. `21` or `20#2`) for any other. The station's bt_answering_machine sends a
+  view (`*8*4#1<own>*<DEVADDR>##`) for a DEVADDR that starts with `2` and
+  whose number after that `2`, up to `#`, is below 96 (`21`, `210`,
+  `295#1`; not `296`); it reads an empty number as 0. The agent refuses a
+  DEVADDR without a unit address after the `2` (`2`, `2#1`), which names no
+  unit. Another unit gets
+  `409 unit_video_unsupported`, also while a view runs, which then goes on.
+- The station path (an activation without `unit`, a `PLAY` of `/doorbell`
+  or `/doorbell-video` without one) dials the station's default unit, the
+  one `default_unit` names: `conf.xml` `p_default`, without one
+  `video.sip.devaddr`, without that `20`; by the default address itself
+  (`20` for a default unit `20#2`) and whether or not `archive.xml` lists a
+  unit there, because the archive only has the units someone added on the
+  display. The files are read again when they change.
+  Only after the default address did not answer a view request
+  (`view_unit_no_answer`) and while nothing shows a unit there, the next
+  station-path start dials another unit the station knows, the fallback,
+  instead of waiting. A unit is known at the default address when
+  `archive.xml` lists it, when it rang or reported its door (a caller frame
+  `*8*9#1#<mode>*<where>##` or a door frame; never the view frame, which a
+  view request may cause), or when a view of it started; the last two are
+  kept in `station-view-default-known` next to the agent's configuration
+  (one line, the address; written once). With a known unit an unanswered
+  request means busy or out of reach: the guard and no fallback, so another
+  flat's call never moves the station path to the other entrance. The
+  fallback is the first unit of
+  `archive.xml`, then the first `seen` unit, that the station can view (see
+  the rule above), that is at another address than the default and that did
+  not itself fail to answer in the last 65 s. A view request cannot add a
+  `seen` unit: it names the default address or a unit that is in the list
+  already. Without such a unit the default address stays. The fallback is
+  kept while it works, also across agent restarts and reboots, in
+  `station-view-fallback` next to the agent's configuration (one line: the
+  default address, the fallback and the archive's unit addresses it was
+  learned against; written when the fallback changes, never per start). It
+  ends when the fallback itself does not answer, when the default unit
+  rings, reports its door or a view of it starts (its fixed path, or an
+  activation that names the default unit), and when the default address or
+  the archive's units change.
+  An activation that names a unit always dials that unit, also the default
+  unit.
+  A running view of another unit ends first
+  (BYE, its cached frames dropped, `doorbell.media.closed`, the view call
+  ends); the RTSP clients stay connected and get the new unit's view. The unit
+  stays selected for later streams until the next activation. An activation
+  that waits for its media operation keeps the unit it started with: a ring
+  or a display view that comes meanwhile changes neither its unit nor its
+  answer.
+
+The separate wired apartment bell publishes `floor_bell.pressed` with
+empty `data` on the press edge. Subscribe when the flat capability
+`floor_bell` is true. This signal has no call ID or outdoor unit. Key
+release and repeat do not publish events or change the station call state.
+
+Events: `doorbell.pressed` carries `call_id`, `press_seq`, `unit` and `attribution`.
+The first accepted press of a call has `press_seq: 1`. Another accepted press
+increments it and starts with no confirmed unit, even within the same call.
+Match the caller event by both fields; duplicate bus frames are not new presses.
+Other events are
+`call.caller_identified`, `call.answered`, `call.view_started`, `call.ended`,
+`station.call_state` (`code`, `state` as above, on every change),
+`door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
+unit's door state, the first frame of a unit also sends
+`outdoor_units.changed`) and `outdoor_units.changed`; `door_unlock.*` and `doorbell.view_requested`
+carry `unit` and `call_id` when they belong to a unit. The
+`doorbell.view_requested` of a view frame (`*8*1#5#…`) also carries `shows`:
+what the display shows, as the agent resolved that frame (the camera archive,
+then the outdoor units): `"unit"` with `shows_unit`, the unit id, `"camera"`,
+or `"unknown"`. `doorbell.media.closed`
+carries `kind` (`ring` for the close of the agent's ring leg or the bus end
+frame `*8*3#1#…`, else `view`) and `call_id`, the live call that media
+belongs to (the ring call, or the newest view), `null` when none is live.
+`call.caller_identified` (`call_id`, `press_seq`, `unit`, `where`, `action_where`,
+`attribution`, `raw`) names the ring call's unit: its caller frame
+(`attribution: "caller_frame"`), else 1 s after the ring the default unit
+(`"default_fallback"`, `raw: null`), whether the call still rings or was
+answered before then.
 
 ### `POST /api/v1/calls/doorbell/actions/capture`
 
@@ -1359,8 +2261,10 @@ The endpoint must derive the local SIP/domain state from device files. It must
 not hardcode device-specific SIP domains or account ids.
 
 An active route must use the recognized internal or external route symlink.
-An unrecognized link or regular active-route file reports `supported: false`,
-`routes_consistent: false` and `unsupported_active_route`. Internal readiness
+Otherwise the status reports `supported: false` and `routes_consistent: false`,
+with `error` `foreign_active_route` for a regular active-route file (another
+tool replaced the link) and `unsupported_active_route` for an unrecognized link
+or a route that cannot be read; ensure refuses with the same `detail`. Internal readiness
 requires the HA destination in the active route; external forwarding deliberately
 excludes it.
 
@@ -1386,6 +2290,12 @@ Unrecognized active routing is rejected before modifying routing binaries or SIP
 files. Applying the binary patch requires a complete known firmware hash, not
 only matching instruction ranges. These checks do not authorize replacing
 third-party routing files with stock configuration.
+
+On firmware 1.7.19 and 2.0.2 the routing binary also reads as patched when the
+whole file is exactly this agent's patched build, without a stock backup:
+agents before 3.0.0 removed themselves without restoring it and deleted the
+backup. Ensure then writes no routing file; restore and agent removal still
+fail with `routing_backup_missing`.
 
 When the media user cannot be set up after the routing binary was patched by
 this request, the routing is restored before the error is returned. Ensure and
@@ -1488,9 +2398,15 @@ Common request fields:
   "mdnsEnabled": true,
   "firewallEnabled": true,
   "ipv6FirewallEnabled": true,
-  "stairLightDefaultAddress": "10"
+  "stairLightDefaultAddress": "11"
 }
 ```
+
+`stairLightDefaultAddress` replaces the configured address when it is given;
+`""` clears it, so the stair light is at the station's own address again.
+When its entry is set up with the agent reachable (also after every options
+save), Home Assistant sends it if it differs from the entry's: the address of
+**Stair light address** Manual, or `""` for Automatic.
 
 Validation examples:
 
@@ -2100,15 +3016,37 @@ reboot only then. Such a root stays the agent's own (a mark in `/run` keeps
 it across an agent restart): the next write retries the read-only remount,
 and a retry that is still busy is not a failure.
 
-### Camera Resolution
+### Video Resolution
 
-`GET /api/v1/maintenance/camera-resolution` returns
-`{"ok": true, "high_resolution": true}`. `POST` with
-`{"high_resolution": false}` saves `video.av.highResolution` and returns the
-same body; it applies from the next stream that starts. Capabilities advertise
-it as `maintenance.camera_resolution`. On firmware 3.0.x the agent fixes the low
-resolution, does not advertise the setting, and answers a request for high
-resolution with `409` and `error: "high_resolution_unsupported"`.
+`GET /api/v1/maintenance/video-resolution` returns
+`{"ok":true,"live_high":true,"ring_high":true}`, with only the fields the
+station offers. `POST` sends one or both boolean fields; a field left out keeps
+its value. It returns the same body as `GET`. `live_high` (`video.av.highResolution`) is
+the station camera started on demand and, on 1.7.19 and 2.0.2, an outdoor
+unit's view (`/outdoor-units/{id}/video`); it is read when the view starts and
+kept until it stops. `ring_high` (`video.av.ringHighResolution`) is the live picture of a
+doorbell call. Both are `true` by default and apply from the next stream,
+without a restart.
+
+Capabilities advertise each field. `maintenance.video_resolution_live`: with
+video enabled where the camera's resolution is not fixed (every Qt 4 C300X, as
+the former `camera_resolution`). `maintenance.video_resolution_ring`: with
+video enabled on C300X 1.7.19 and 2.0.2, decided by the firmware version the
+station declares. With neither the endpoint answers `409` with
+`error: "video_resolution_unsupported"`; a `POST` with a field the station does
+not offer answers the same `409` with `"field"` naming it (`live_high` or
+`ring_high`) and saves nothing. Missing or non-boolean values answer `400`
+`invalid_video_resolution`. On firmware 3.0.x and the Classe 100X every view
+uses the low stream. A
+doorbell call on High and an outdoor unit's view with `live_high` read the
+station's local High stream once the dialog's own video arrived, and hold that
+Low video meanwhile; when High does not arrive within about 2 s, they stay on
+the dialog's Low video. The local stream follows the station's active camera:
+a station-side switch to another entrance ends the unit's view, as on Low.
+Clients that joined the view get the same High picture, from a keyframe, and
+the view's still (`/outdoor-units/{id}/video/snapshot`) is then a High frame.
+A TVCC camera's view stays on Low. SIP call handling, audio and the app feed
+are unchanged.
 
 ### Camera Quality
 
@@ -2121,7 +3059,7 @@ only the low-resolution stream, that one (`"stream": "low"`):
 {"ok": true, "supported": true, "stream": "high", "bitrate_kbps": 800, "fps": 15,
  "size": "688x480", "running_bitrate_kbps": 800, "running_fps": 15,
  "running_size": "688x480", "bitrate_min": 300, "bitrate_max": 3000,
- "fps_min": 5, "fps_max": 24, "sizes": ["688x480", "704x576", "960x576"],
+ "fps_min": 5, "fps_max": 24, "sizes": ["688x480", "704x576", "800x480", "960x576"],
  "restart_required": false, "changed": false, "remount_ro_failed": false,
  "rebooting": false}
 ```
@@ -2131,7 +3069,7 @@ the device started with (`0` and `""` when the agent cannot tell), and
 `restart_required` is `true` while the two differ. When the file could not be
 read at the agent's start, the agent takes the values the file has before its
 first change as the running ones. `sizes` lists the sizes a
-request may choose. `960x576` is included only for the exact verified C300X
+request may choose. `800x480` and `960x576` are included only for the exact verified C300X
 1.7.19 and 2.0.2 media executables, either original or patched. Each build
 requires its own matching stock backup; build IDs are not normalized away. Other builds retain the
 legacy High sizes. The high stream takes 300–3000 kbit/s and 5–24 fps: at
@@ -2145,6 +3083,13 @@ checked offline, not on hardware. Sizes other than 400x288, their framing and
 performance remain untested on a 3.0.x device. Low writes only configuration;
 it does not patch the executable or change the LCD window. 960x576 is never
 offered for the Low path. See [3.0.6 Low evidence](../docs/dev/firmware-3.0.6-camera.md).
+
+On C300X 1.7.19 and 2.0.2, `maintenance.camera_quality_low` advertises
+`GET /api/v1/maintenance/camera-quality/low` and the corresponding `POST`.
+They use the same request and response format but read and write Low values
+only. Selectable sizes are 400x288, 480x288 and 640x384. The app also uses Low.
+The original route continues
+to address High on these devices and Low on Low-only devices.
 
 `POST` with `{"confirm": "apply_camera_quality", "size": "960x576",
 "bitrate_kbps": 3000, "fps": 24}` saves new values and returns the same body;
@@ -2173,9 +3118,9 @@ high stream the device crops the camera picture when `Width` is more than
 1.5 times `Height`. The offered sizes keep `Width=800`, `Height=480`, which
 also describe the LCD output, and adjust the crop in `stack_open.xml`:
 `688x480` uses `(16,48,688,480)`; `704x576` uses `(8,0,704,576)`.
-`960x576` uses the latter crop plus two hash-pinned instruction replacements
-in the original media program. Both High caps filters then request width 960
-before the existing hardware encoder; the height remains 576. There is no
+`800x480` and `960x576` use those respective crops plus two hash-pinned
+instruction replacements in the original media program. Both High caps
+filters request the selected width before the existing hardware encoder. There is no
 additional encoding stage. Selecting a legacy size restores the original
 binary. The low stream is scaled to `WidthLow` x `HeightLow` and is not patched.
 The 960x576 live test does not establish the answering-machine recording format.
@@ -2350,17 +3295,21 @@ fresh read before another write.
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight
 is allowed. One connection waits indefinitely without periodic device reads.
-An authorized API ringer request returns `{ok, id, muted, expires}` to that
-connection; `id` is a fresh 128-bit random command identifier and `expires` a
-Unix-millisecond deadline. The GUI applies unexpired commands and reconnects
-with `?completed=<id>&muted=0|1`, confirming its actual saved state. Stale,
-incorrect and missing confirmations cannot complete another command. The API
-request has a monotonic five-second deadline. Diagnostics expose
+The GUI advertises volume support with `volume_sync=1` on each wait. An
+authorized API ringer request delivers `ok`, `id`, `expires` and the requested
+`muted` and/or `volume` fields. The ID is a fresh 128-bit random identifier;
+`expires` is a Unix-millisecond deadline. The GUI applies unexpired commands
+and reconnects with `completed=<id>` and the corresponding readbacks:
+`muted=0|1` for mute, `volume=0..10` for volume, or both for a combined command. Stale,
+incorrect and missing confirmations cannot complete another command. The
+five-second monotonic deadline starts when the agent dispatches the GUI command.
+For volume-only requests, the bus write and readback happen before that timer
+starts, so five seconds is not an end-to-end HTTP timeout. Diagnostics expose
 `ringer_gui_ready` and `ringer_command_pending`, but never command identifiers.
 
 ## Compatibility
 
-Agent `3.0.0` retains self-test contract `api_version: "1.1"` for firmware families
+The agent retains self-test contract `api_version: "1.1"` for firmware families
 `1.7.x`, `2.0.x` and `3.0.x`; a C100X firmware reads `1.5.x`. `firmware_family` is derived from `device.firmware` of
 the agent config, or from the station's firmware info when that is empty, which
 is what the installer writes; it is `unknown` only when neither is readable. Of

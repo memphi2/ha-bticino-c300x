@@ -19,6 +19,7 @@ from custom_components.bticino_c300x.const import (
     CONF_DASHBOARD_ENTITIES,
     CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES,
     CONF_DASHBOARD_PREVENT_RETURN,
+    CONF_DEVICE_ACTIVATION_MODE,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_DEVICE_UI_ENABLED,
@@ -177,14 +178,15 @@ class FakeApi:
     unlock_calls: list[str] = field(default_factory=list)
     answering_machine_enabled: bool = False
 
-    async def async_stair_light(self, address: str) -> dict[str, bool]:
+    async def async_stair_light(self, address: str | None = None) -> dict[str, Any]:
         self.stair_light_calls += 1
         self.last_stair_light_address = address
-        return {"ok": True}
+        # The agent answers the address it used: without one the station's own.
+        return {"ok": True, "address": address or "11"}
 
-    async def async_unlock_door(self, lock_id: str) -> dict[str, bool]:
-        self.unlock_calls.append(lock_id)
-        return {"ok": True}
+    async def async_unlock_outdoor_unit(self, unit_id: str, call_id: str | None = None) -> dict[str, Any]:
+        self.unlock_calls.append(unit_id)
+        return {"ok": True, "unit": "21" if unit_id == "current" else unit_id}
 
     async def async_answering_machine_status(self) -> dict[str, bool]:
         return {"enabled": self.answering_machine_enabled}
@@ -528,9 +530,8 @@ def test_async_execute_action_calls_allowlisted_service() -> None:
     assert hass.services.calls == [
         ("light", "toggle", {"entity_id": "light.entry"}, False)
     ]
-    assert hass.bus.events == [
-        ("bticino_c300x_action_received", {"entry_id": "entry-1", "action_id": "entry_light"})
-    ]
+    # No event of its own: automations react to the switched entity.
+    assert hass.bus.events == []
 
 
 def test_async_execute_action_forwards_target_only_actions() -> None:
@@ -565,6 +566,8 @@ def test_async_execute_dashboard_action_toggles_selected_switch() -> None:
     assert hass.services.calls == [
         ("switch", "toggle", {"entity_id": "switch.entry"}, True)
     ]
+    # A display tile fires no event of its own either.
+    assert hass.bus.events == []
 
 
 def test_async_execute_dashboard_action_toggles_selected_automation_or_siren() -> None:
@@ -2128,26 +2131,36 @@ def test_async_trigger_stair_light_calls_agent_api() -> None:
 
     result = run(async_trigger_stair_light(hass, entry))
 
-    assert result == {"ok": True, "action_id": "stair_light", "address": "10"}
+    # No address set by the user: the agent takes the station's own.
+    assert result == {"ok": True, "action_id": "stair_light", "address": "11"}
     assert entry.runtime_data.api.stair_light_calls == 1
-    assert entry.runtime_data.api.last_stair_light_address == "10"
+    assert entry.runtime_data.api.last_stair_light_address is None
     assert hass.bus.events == []
 
 
-def test_async_trigger_stair_light_uses_default_p_n_address() -> None:
-    hass = FakeHass()
-    entry = FakeEntry(data={})
+def test_async_trigger_stair_light_sends_no_address_the_user_did_not_set() -> None:
+    """Automatic mode, also with P and N stored: they are the manual mode's only."""
 
-    result = run(async_trigger_stair_light(hass, entry))
+    for data, options in (
+        ({}, {}),
+        ({CONF_DEVICE_ACTIVATION_MODE: "automatic", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "01",
+          CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "00"}, {}),
+        ({}, {CONF_DEVICE_ACTIVATION_MODE: "automatic"}),
+    ):
+        hass = FakeHass()
+        entry = FakeEntry(data=data, options=options)
 
-    assert result == {"ok": True, "action_id": "stair_light", "address": "10"}
-    assert entry.runtime_data.api.last_stair_light_address == "10"
+        result = run(async_trigger_stair_light(hass, entry))
+
+        assert result == {"ok": True, "action_id": "stair_light", "address": "11"}
+        assert entry.runtime_data.api.last_stair_light_address is None
 
 
-def test_async_trigger_stair_light_uses_configured_p_n_address() -> None:
+def test_async_trigger_stair_light_uses_the_user_set_p_n_address() -> None:
     hass = FakeHass()
     entry = FakeEntry(
         data={
+            CONF_DEVICE_ACTIVATION_MODE: "manual",
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "01",
         }
@@ -2157,16 +2170,6 @@ def test_async_trigger_stair_light_uses_configured_p_n_address() -> None:
 
     assert result == {"ok": True, "action_id": "stair_light", "address": "21"}
     assert entry.runtime_data.api.last_stair_light_address == "21"
-
-
-def test_async_trigger_stair_light_uses_default_p_n_address_with_options() -> None:
-    hass = FakeHass()
-    entry = FakeEntry(data={}, options={})
-
-    result = run(async_trigger_stair_light(hass, entry))
-
-    assert result == {"ok": True, "action_id": "stair_light", "address": "10"}
-    assert entry.runtime_data.api.last_stair_light_address == "10"
 
 
 def test_async_trigger_stair_light_accepts_override_address() -> None:
@@ -2179,28 +2182,27 @@ def test_async_trigger_stair_light_accepts_override_address() -> None:
     assert entry.runtime_data.api.last_stair_light_address == "31"
 
 
-def test_async_unlock_door_calls_agent_api() -> None:
+def test_async_unlock_door_opens_the_calling_outdoor_unit() -> None:
     hass = FakeHass()
     entry = FakeEntry()
 
-    result = run(async_unlock_door(hass, entry, "default"))
+    result = run(async_unlock_door(hass, entry))
 
-    assert result == {
-        "ok": True,
-        "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK,
-        "lock_id": "default",
-    }
-    assert entry.runtime_data.api.unlock_calls == ["default"]
-    assert hass.bus.events == [
-        (
-            "bticino_c300x_action_received",
-            {
-                "entry_id": "entry-1",
-                "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK,
-                "lock_id": "default",
-            },
-        )
-    ]
+    # "current": the agent opens the unit of the current call and names it.
+    assert result == {"ok": True, "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK, "unit_id": "21"}
+    assert entry.runtime_data.api.unlock_calls == ["current"]
+    # The station's frame fires the unit's Door event.
+    assert hass.bus.events == []
+
+
+def test_the_station_buttons_fire_no_event_of_their_own() -> None:
+    hass = FakeHass()
+    entry = FakeEntry(data={})
+
+    run(async_execute_dashboard_action(hass, entry, DASHBOARD_ENTITY_DOOR_UNLOCK))
+    run(async_execute_dashboard_action(hass, entry, "stair_light"))
+    run(async_unlock_door(hass, entry, "21", "0badc0de-1"))
+    assert hass.bus.events == []
 
 
 def test_async_dashboard_payload_uses_main_page_for_status_and_actions_page() -> None:

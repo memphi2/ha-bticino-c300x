@@ -313,6 +313,28 @@ static void real_partial_recovery(void)
     close(pair[0]); close(pair[1]);
 }
 
+static void *retire_preview(void *opaque)
+{
+    usleep(20000);
+    c300x_rtsp_writer_retire(opaque, c300x_monotonic_ms() + 40);
+    return NULL;
+}
+
+static void retired_preview_deadline(void)
+{
+    int pair[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    struct c300x_rtsp_writer *writer = c300x_rtsp_writer_create();
+    pthread_t thread;
+    assert(writer && pthread_create(&thread, NULL, retire_preview, writer) == 0);
+    long long start = c300x_monotonic_ms();
+    assert(c300x_rtsp_wait_readable(writer, pair[0], 3, 0) == 0);
+    assert(c300x_monotonic_ms() - start < 2500);
+    assert(pthread_join(thread, NULL) == 0 && c300x_rtsp_writer_retired(writer));
+    c300x_rtsp_writer_release(writer);
+    close(pair[0]); close(pair[1]);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -325,6 +347,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "real_partial_recovery") == 0) real_partial_recovery();
     else if (strcmp(argv[1], "slow_reader") == 0) slow_reader_test();
     else if (strcmp(argv[1], "stall_limit") == 0) stall_limit_test();
+    else if (strcmp(argv[1], "retired_preview_deadline") == 0) retired_preview_deadline();
     else assert(!"unknown case");
     return 0;
 }

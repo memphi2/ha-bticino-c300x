@@ -1,5 +1,5 @@
 /* An on-demand start against a fake station: it streams from the first
- * media command on, through the takeover's waits, with a large first IDR.
+ * media command on, while the takeover waits for it, with a large first IDR.
  * The first client must get that IDR whole, a later one the newest IDR from
  * the cache, both with their own continuous numbering. Real RTSP handlers;
  * SIP and the device media service are faked. */
@@ -15,6 +15,10 @@ static int test_setsockopt(int, int, int, const void *, socklen_t);
 #define setsockopt test_setsockopt
 #undef _POSIX_C_SOURCE
 #include "../src/media_bridge.c"
+
+static uint32_t load_be32(const unsigned char *in) {
+    return (uint32_t)in[0] << 24 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 8 | in[3];
+}
 #undef connect
 #undef bind
 #undef setsockopt
@@ -170,8 +174,9 @@ static void *station_audio(void *arg) {
 
 static atomic_int takeovers;
 /* The device media service: the stream begins with the first command; the
- * takeover then waits, here shortened, as device_media.c does. */
-bool c300x_device_media_takeover(const struct c300x_config *config) {
+ * takeover then waits for it to arrive, as device_media.c does. */
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality,
+                                 c300x_device_media_video_wait_fn wait, void *context) { (void)quality;
     (void)config;
     atomic_fetch_add(&takeovers, 1);
     struct sockaddr_in bound;
@@ -186,13 +191,12 @@ bool c300x_device_media_takeover(const struct c300x_config *config) {
     station_t0 = now_us();
     assert(pthread_create(&video_thread, NULL, station_video, NULL) == 0);
     assert(pthread_create(&audio_thread, NULL, station_audio, NULL) == 0);
-    usleep(150000);
-    usleep(300000);
-    usleep(150000);
+    assert(wait(context, 1500) == 1);
     return true;
 }
-bool c300x_device_media_start(const struct c300x_config *config) { (void)config; return true; }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality; (void)config; return true; }
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
 
 /* ---- RTSP clients ---- */
 
@@ -353,3 +357,4 @@ int main(void) {
     puts("ok");
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

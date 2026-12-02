@@ -103,6 +103,10 @@ static int start(struct c100x_activation *activation, enum c100x_display_action 
 {
     char *argv[] = {"/bin/sh", "-c", "exec /bin/sh \"$0\" \"$1\" 2>&1", activation->bundle,
         (char *)action_names[action], NULL};
+    if (action != C100X_ACTION_STATUS && !c300x_device_identity_allows_writes()) {
+        set_error(activation, action, "device model incompatible");
+        return 0;
+    }
     if (!c100x_payload_usable(activation->bundle)) {
         set_error(activation, action, "payload unavailable");
         if (action == C100X_ACTION_STATUS) {
@@ -276,6 +280,11 @@ static int reboot_step(struct c100x_activation *activation, const struct c100x_a
     }
     activation->blocked = "";
     if (reason == REBOOT_NONE) {
+        return 0;
+    }
+    if (!c300x_device_identity_allows_writes()) {
+        activation->blocked = "device_model_incompatible";
+        activation->idle_since_ms = 0;
         return 0;
     }
     if (activation->reboot_requests > 0 && now - activation->reboot_ms < C100X_ACTIVATION_REBOOT_RETRY_MS) {

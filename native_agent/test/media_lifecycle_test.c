@@ -71,13 +71,14 @@ static atomic_bool wait_for_stop;
 static atomic_bool fail_create;
 
 /* Keep device dependencies out of this executable, even on a failing test. */
-bool c300x_device_media_takeover(const struct c300x_config *config) {
-    (void)config;
+bool c300x_device_media_takeover(const struct c300x_config *config, int quality, c300x_device_media_video_wait_fn wait, void *context) { (void)quality;
+    (void)config; (void)wait; (void)context;
     assert(!"unexpected device media start");
     return false;
 }
-void c300x_device_media_stop(const struct c300x_config *config) { (void)config; }
-bool c300x_device_media_start(const struct c300x_config *config) {
+void c300x_device_media_stop(const struct c300x_config *config, int quality) { (void)config; (void)quality; }
+bool c300x_device_media_start(const struct c300x_config *config, int quality) {
+    (void)quality;
     (void)config;
     assert(pthread_equal(pthread_self(), g_bridge.sip_thread));
     atomic_fetch_add(&renewals, 1);
@@ -588,6 +589,41 @@ static void stalled_client_test(void) {
     c300x_rtsp_writer_release(healthy_writer);
 }
 
+/* A scoped registration never consumes the station-wide GOP, on-demand RTP
+ * or ring RTP. Late authenticated callbacks must carry its producer identity. */
+static void scoped_delivery_test(void) {
+    int pair[2];
+    assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, pair));
+    struct c300x_rtsp_writer *writer = c300x_rtsp_writer_create();
+    assert(writer);
+    unsigned char pkt[] = {0x80,96,0,1,0,0,0,1,0,0,0,1,0x65,20}, out[32];
+    forward_rtsp_video_packet(&g_bridge, C300X_MEDIA_GOP_ONDEMAND, pkt, sizeof(pkt));
+    g_bridge.scoped_owner = 9;
+    g_bridge.media_generation = 3;
+    rtsp_client_slot_t *slot = g_bridge.rtsp_clients;
+    *slot = (rtsp_client_slot_t){.active=true, .played=true, .source_bound=true,
+        .fd=pair[0], .writer=writer, .video_id=9, .transport_tcp=true};
+    pkt[3]++;
+    forward_rtsp_video_packet(&g_bridge, C300X_MEDIA_GOP_ONDEMAND, pkt, sizeof(pkt));
+    forward_rtsp_video_packet(&g_bridge, C300X_MEDIA_GOP_RING, pkt, sizeof(pkt));
+    pkt[1] = 98;
+    scoped_video_packet(&g_bridge, 8, 3, pkt, sizeof(pkt), false);
+    scoped_video_packet(&g_bridge, 9, 2, pkt, sizeof(pkt), false);
+    slot->played = false;
+    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt), false); /* Before PLAY 200. */
+    assert(g_bridge.ondemand_video_seen);
+    assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) < 0 && errno == EAGAIN);
+    slot->played = true;
+    pkt[13] = 21;
+    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt), false);
+    assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) == 18 && out[17] == 21);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    memset(slot, 0, sizeof(*slot));
+    c300x_rtsp_writer_release(writer);
+    close(pair[0]);
+    close(pair[1]);
+}
+
 static void home_test(struct c300x_config *config, struct c300x_video *video, const char *mode) {
     config->video_enabled = 1;
     bool concurrent = strcmp(mode, "home_concurrent") == 0;
@@ -714,6 +750,8 @@ int main(int argc, char **argv) {
         stalled_client_test();
     } else if (strcmp(argv[1], "target_ownership") == 0) {
         target_ownership_test();
+    } else if (strcmp(argv[1], "scoped_delivery") == 0) {
+        scoped_delivery_test();
     } else if (strcmp(argv[1], "read_timeout") == 0) {
         extern long long c300x_monotonic_ms(void);
         long long now = c300x_monotonic_ms();
@@ -750,3 +788,4 @@ int main(int argc, char **argv) {
     c300x_video_destroy(video);
     return 0;
 }
+#include "media_local_high_disabled_stub.h"

@@ -13,32 +13,33 @@ GUI_RELOAD_DELAY_SECONDS="${C300X_QML_GUI_RELOAD_DELAY_SECONDS:-2}"
 GUI_STOP_SECONDS="${C300X_QML_GUI_STOP_SECONDS:-10}"
 PROC_DIR="${C300X_QML_PROC_DIR:-/proc}"
 # device-profile-begin
-# The station this script runs on: model and display mechanism. The same
-# block stands in qml_patch.sh and remove_agent.sh and matches the agent's
-# device_detect.c; nothing else in the scripts reads these files. The station
-# names its model itself; where that name is missing or disagrees with the
-# display program, the program decides model and display, and the Display
-# patch is not written on a station whose two sources disagree.
+# Keep this declaration and marker check in sync with device_detect.c.
 DEVICE_INFO_XML="${C300X_QML_DEVICE_INFO_XML:-/home/bticino/sp/dbfiles_ws.xml}"
 QT5_MARKER="${C300X_QML_QT5_MARKER:-/usr/lib/libQt5Core.so.5}"
 C100X_MARKER="${C300X_QML_C100X_MARKER:-/home/bticino/bin/gui/BtClass100}"
-DEVICE_MODEL="$(sed -n 's:.*<webserver_type>[[:space:]]*\(C[13]00X\)[[:space:]]*</webserver_type>.*:\1:p' \
-    "$DEVICE_INFO_XML" 2>/dev/null | sed -n 1p)" || DEVICE_MODEL=""
-DEVICE_PROGRAM_MODEL=C300X
-[ ! -e "$C100X_MARKER" ] || DEVICE_PROGRAM_MODEL=C100X
-DEVICE_MODEL_CHECK=ok
-if [ -z "$DEVICE_MODEL" ]; then
-    DEVICE_MODEL_CHECK=unread
-elif [ "$DEVICE_MODEL" != "$DEVICE_PROGRAM_MODEL" ]; then
-    DEVICE_MODEL_CHECK=mismatch
-fi
-DEVICE_MODEL="$DEVICE_PROGRAM_MODEL"
+DEVICE_MODEL="$(sed -n -e 's:.*<webserver_type>[[:space:]]*\(C[13]00X\)[[:space:]]*</webserver_type>.*:\1:p' \
+    -e 's:.*<webserver_type>[[:space:]]*\(C3X2\)[[:space:]]*</webserver_type>.*:\1:p' \
+    "$DEVICE_INFO_XML" 2>/dev/null | sed -n 1p)"
 DEVICE_DISPLAY=qt4_ondisk
-if [ "$DEVICE_MODEL" = "C100X" ]; then
-    DEVICE_DISPLAY=qt5_ondisk
+DEVICE_MODEL_CHECK=ok
+case "$DEVICE_MODEL" in
+    C100X) DEVICE_DISPLAY=qt5_ondisk ;;
+    C300X)
+        if sed -n 's:.*<ver_webserver>[[:space:]]*3\.0\.[0-9][0-9]*[[:space:]]*</ver_webserver>.*:rcc:p' \
+                "$DEVICE_INFO_XML" 2>/dev/null | grep -q -x rcc; then
+            DEVICE_DISPLAY=qt5_rcc
+        fi
+        ;;
+    C3X2) DEVICE_MODEL_CHECK=mismatch ;;
+    *) DEVICE_MODEL=C300X; DEVICE_MODEL_CHECK=unread ;;
+esac
+DEVICE_MARKER_DISPLAY=qt4_ondisk
+if [ -e "$C100X_MARKER" ]; then
+    DEVICE_MARKER_DISPLAY=qt5_ondisk
 elif [ -e "$QT5_MARKER" ]; then
-    DEVICE_DISPLAY=qt5_rcc
+    DEVICE_MARKER_DISPLAY=qt5_rcc
 fi
+[ "$DEVICE_DISPLAY" = "$DEVICE_MARKER_DISPLAY" ] || DEVICE_MODEL_CHECK=mismatch
 # device-profile-end
 AGENT_BIN="${C300X_QML_AGENT_BIN:-${C300X_AGENT_DIR:-/home/bticino/cfg/extra/c300x-native-agent}/c300x-agent-native}"
 # 1: stock layout, 0: side by side, unset: keep the layout on the device.
@@ -802,12 +803,19 @@ gui_restart() {
     fi
     mkdir -p "$GUI_RUN_DIR/requests" "$GUI_RUN_DIR/serving" "$GUI_RUN_DIR/done" || return 1
     gui_id="${GUI_PENDING_ID:-}"
+    if [ "${FINISH_STEP_REPEAT:-0}" = "1" ] && [ -n "${GUI_PENDING_ANSWER:-}" ]; then
+        [ "$GUI_PENDING_ANSWER" = "0" ] && return 0
+        return 1
+    fi
     # A finishing step repeated after a signal waits for the request it filed.
     if [ "${FINISH_STEP_REPEAT:-0}" != "1" ] || [ -z "$gui_id" ] \
         || { [ ! -f "$GUI_RUN_DIR/requests/$gui_id" ] && [ ! -f "$GUI_RUN_DIR/serving/$gui_id" ] \
             && [ ! -f "$GUI_RUN_DIR/done/$gui_id" ]; }; then
         GUI_REQUESTS=$((GUI_REQUESTS + 1))
         gui_id="$$.$GUI_REQUESTS"
+        # Recovery can re-enter as soon as the rename makes the request visible.
+        GUI_PENDING_ID="$gui_id"
+        GUI_PENDING_ANSWER=
         rm -f "$GUI_RUN_DIR/done/$gui_id"
         if ! printf '%s\n' "$1" > "$GUI_RUN_DIR/requests/$gui_id.tmp" \
             || ! mv -f "$GUI_RUN_DIR/requests/$gui_id.tmp" "$GUI_RUN_DIR/requests/$gui_id"; then
@@ -815,7 +823,6 @@ gui_restart() {
             return 1
         fi
     fi
-    GUI_PENDING_ID="$gui_id"
     gui_until=$((SCRIPT_STARTED + GUI_BUDGET_SECONDS))
     while :; do
         # At most 5 s after the first signal, also across a repeated step.
@@ -827,8 +834,8 @@ gui_restart() {
         fi
         gui_answer="$(cat "$GUI_RUN_DIR/done/$gui_id" 2>/dev/null || true)"
         if [ -n "$gui_answer" ]; then
+            GUI_PENDING_ANSWER="$gui_answer"
             rm -f "$GUI_RUN_DIR/done/$gui_id"
-            GUI_PENDING_ID=
             [ "$gui_answer" = "0" ] && return 0
             return 1
         fi
@@ -1146,6 +1153,7 @@ abort_recovery() {
 }
 
 recover_transactions() {
+    GUI_PENDING_ID= GUI_PENDING_ANSWER=
     trap abort_recovery HUP INT TERM
     recover_rc=0
     recover_pass || recover_rc=$?
@@ -1159,6 +1167,7 @@ finish_signal() {
 }
 
 finish_step() {
+    GUI_PENDING_ID= GUI_PENDING_ANSWER=
     FINISH_STEP_SIGNALLED=0
     finish_step_rc=0
     "$@" || finish_step_rc=$?
@@ -1617,7 +1626,7 @@ patch_home_page() {
             print ""
             print "    function handleMessageNotificationEvent(event) {"
             print "        var registrationPossible = event && (event.missedRevisions || event.topic === \"display_bridge.state\")"
-            print "        if (registrationPossible || (event && event.topic === \"notifications\")) {"
+            print "        if (registrationPossible || (event && (event.topic === \"notifications\" || event.topic === \"assist\"))) {"
             print "            if (registrationPossible) page.buttonRetries = 0"
             print "            HAConfig.invalidateSharedRead(\"/ui/state\")"
             print "            refreshDisplayBridgeButtons()"
@@ -1643,6 +1652,8 @@ patch_home_page() {
             print "    property bool haButtonVisible: false"
             print "    property int buttonReadGeneration: 0"
             print "    property int buttonRetries: 0"
+            print "    property string assistState: \"\""
+            print "    property bool assistSending: false"
             print "    Timer {"
             print "        id: buttonRetryTimer"
             print "        repeat: false"
@@ -1653,8 +1664,9 @@ patch_home_page() {
             print "        if (!page.visible) return"
             print "        buttonRetryTimer.stop()"
             print "        var generation = ++page.buttonReadGeneration"
-            print "        HAConfig.homeButtons(function(alarmConfigured, dashboardAvailable, valid, reason, pages) {"
+            print "        HAConfig.homeButtons(function(alarmConfigured, dashboardAvailable, valid, reason, pages, assist) {"
             print "            if (!page.visible || generation !== page.buttonReadGeneration) return"
+            print "            page.assistState = valid && assist ? assist : \"\""
             print "            if (!valid) {"
             print "                if (page.buttonRetries < 6) {"
             print "                    buttonRetryTimer.interval = 1000 * Math.pow(2, page.buttonRetries++)"
@@ -1671,6 +1683,16 @@ patch_home_page() {
             print "            page.alarmButtonVisible = alarmConfigured"
             print "            page.haButtonVisible = dashboardAvailable"
             print "        }, page, function() { return page.visible && generation === page.buttonReadGeneration })"
+            print "    }"
+            print ""
+            print "    function assistKey() {"
+            print "        if (page.assistSending || (page.assistState !== \"idle\" && page.assistState !== \"listening\")) return"
+            print "        page.assistSending = true"
+            print "        HAConfig.assistKey(function(state) {"
+            print "            page.assistSending = false"
+            print "            if (state !== \"\") page.assistState = state"
+            print "            else page.refreshDisplayBridgeButtons()"
+            print "        }, page)"
             print "    }"
             print ""
             print "    Image {"
@@ -1696,12 +1718,26 @@ patch_home_page() {
             print "                font.bold: true"
             print "            }"
             print "        }"
+            print "        Rectangle {"
+            print "            objectName: \"assistMark\""
+            print "            visible: c300xDisplayPreferences.bridgeProblem === \"\" && page.assistState !== \"\" && page.assistState !== \"idle\""
+            print "            anchors.horizontalCenter: parent.right"
+            print "            anchors.verticalCenter: parent.bottom"
+            print "            width: 16"
+            print "            height: 16"
+            print "            radius: 8"
+            print "            color: page.assistState === \"listening\" ? \"#58d68d\" : \"#c7d0d9\""
+            print "        }"
             print "        BeepingMouseArea {"
             print "            anchors.fill: parent"
             print "            anchors.margins: -6"
             print "            onPressed: {"
-            print "                c300xDisplayPreferences.openIntegration = true"
-            print "                tabView.activateTab(settingsPage)"
+            print "                if (c300xDisplayPreferences.bridgeProblem === \"\" && page.assistState !== \"\") {"
+            print "                    page.assistKey()"
+            print "                } else {"
+            print "                    c300xDisplayPreferences.openIntegration = true"
+            print "                    tabView.activateTab(settingsPage)"
+            print "                }"
             print "            }"
             print "        }"
             print "    }"
@@ -3202,17 +3238,10 @@ restore_all_patch_files() {
 }
 
 # A C100X has no Display patch and its display program cannot be restarted:
-# everything but the status is refused there. A station whose own model name
-# and display program disagree gets no new Display patch either; what is
-# already there can still be restored. Status stays readable everywhere.
+# everything but the status is refused there or when the markers disagree.
 action_refused() {
     [ "$ACTION" = "status" ] && return 1
-    [ "$DEVICE_DISPLAY" = "qt5_ondisk" ] && return 0
-    [ "$DEVICE_MODEL_CHECK" = "mismatch" ] || return 1
-    case "$ACTION" in
-        apply|core-apply|media-user-label-apply|qt5-import) return 0 ;;
-    esac
-    return 1
+    [ "$DEVICE_DISPLAY" = "qt5_ondisk" ] || [ "$DEVICE_MODEL_CHECK" = "mismatch" ]
 }
 
 if action_refused; then

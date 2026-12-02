@@ -11,6 +11,7 @@
 #define C300X_MAX_TOKEN_LEN 256
 #define C300X_MAX_ADDRESS_LEN 32
 #define C300X_MAX_MODEL_LEN 32
+#define C300X_STATION_ID_LEN 19
 #define C300X_MAX_VERSION_LEN 64
 #define C300X_MAX_LOCK_ID_LEN 32
 #define C300X_MAX_LOCK_NAME_LEN 64
@@ -20,8 +21,8 @@
 #define C300X_MAX_ACTIVATION_TYPE_LEN 24
 #define C300X_MAX_ACTIVATION_ADDRESS_MODE_LEN 8
 #define C300X_MAX_ACTIVATIONS 16
-#define C300X_MAX_ACTIVATION_DISCOVERY_ROOTS 4
-#define C300X_MAX_DISCOVERED_ACTIVATIONS 16
+/* The station's locks and actuators (16 each) and its stair light. */
+#define C300X_MAX_DISCOVERED_ACTIVATIONS 33
 #define C300X_MAX_FRAME_LEN 256
 #define C300X_MAX_ERROR_LEN 256
 #define C300X_MAX_PATH_LEN 256
@@ -47,8 +48,12 @@ struct c300x_config {
     int allow_lan;
     int display_bridge_enabled;
     int display_feedback_enabled;
+    /* 0 keeps the kernel's Wi-Fi power save off. 1 is stock: a change to 1
+     * turns it on once, after that and at start nothing is written. */
+    int wifi_power_save;
     char config_path[C300X_MAX_PATH_LEN];
     char device_model[C300X_MAX_MODEL_LEN];
+    char station_id[C300X_STATION_ID_LEN];
     char device_firmware[C300X_MAX_VERSION_LEN];
     int home_assistant_request_timeout_ms;
     char api_token[C300X_MAX_TOKEN_LEN];
@@ -66,9 +71,8 @@ struct c300x_config {
     int lock_release_delay_ms;
     int activations_enabled;
     int activations_auto_discover;
-    int activation_discovery_root_count;
-    char activation_discovery_roots[C300X_MAX_ACTIVATION_DISCOVERY_ROOTS][C300X_MAX_PATH_LEN];
     int activations_count;
+    int config_migrated; /* the loaded file was changed from an older agent's: save it once */
     struct c300x_activation activations[C300X_MAX_ACTIVATIONS];
     int maintenance_enabled;
     int maintenance_ssh_start_enabled;
@@ -116,7 +120,10 @@ struct c300x_config {
     char video_av_host[C300X_MAX_HOST_LEN];
     uint16_t video_av_port;
     int video_av_timeout_ms;
+    /* High or Low: the station camera started on demand (Live view) and the
+     * live picture of a doorbell call (1.7.19 and 2.0.2 only). */
     int video_av_high_resolution;
+    int video_av_ring_high_resolution;
     uint16_t video_rtsp_port;
     uint16_t video_rtp_port_start;
     int video_rtp_port_count;
@@ -166,10 +173,12 @@ int c300x_config_set_activation_items_json(
     char *error,
     size_t error_len
 );
-int c300x_save_camera_high_resolution(struct c300x_config *live, int enabled,
-                                       char *error, size_t error_len, int *changed);
+int c300x_save_video_resolution(struct c300x_config *live, int live_high, int ring_high,
+                                char *error, size_t error_len, int *changed);
 int c300x_save_display_feedback(struct c300x_config *live, int enabled,
                                 char *error, size_t error_len, int *changed);
+int c300x_save_wifi_power_save(struct c300x_config *live, int enabled,
+                               char *error, size_t error_len, int *changed);
 int c300x_save_mqtt_config(const struct c300x_config *live, const struct c300x_config *updated,
                           char *error, size_t error_len, int *changed);
 int c300x_normalize_config(const struct c300x_config *live, char *error, size_t error_len, int *changed);

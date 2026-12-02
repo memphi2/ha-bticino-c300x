@@ -11,21 +11,22 @@ from .action import (
     alarm_service_for_command,
     normalize_action_id,
 )
-from .activation_address import stair_light_where_from_entry_values
+from .activation_address import user_stair_light_where
 from .alarm_state import (
     _ALARMO_DOMAIN,
     _alarmo_command_preflight,
     _current_alarm_state,
     _target_alarm_states,
 )
+from .assist_display import ASSIST_KEY_ACTION, assist_display_state, async_assist_key
 from .const import (
     ALARM_DOMAIN,
+    CONF_DEVICE_ACTIVATION_MODE,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     DASHBOARD_ENTITY_ANSWERING_MACHINE,
     DASHBOARD_ENTITY_DOOR_UNLOCK,
     DASHBOARD_ENTITY_STAIR_LIGHT,
-    EVENT_ACTION_RECEIVED,
 )
 from .dashboard_config import (
     _DASHBOARD_CHOICE_ACTIONS,
@@ -87,10 +88,6 @@ async def async_execute_action(
         blocking=blocking,
         target=target or None,
         context=context,
-    )
-    hass.bus.async_fire(
-        EVENT_ACTION_RECEIVED,
-        {"entry_id": entry.entry_id, "action_id": normalized_id},
     )
     return {"ok": True, "action_id": normalized_id}
 
@@ -245,46 +242,52 @@ async def async_execute_alarm_command(
     }
 
 
+def user_stair_light_address(entry: BticinoC300XConfigEntry) -> str | None:
+    """The stair light's address the user set, else None: the agent takes its own."""
+
+    return user_stair_light_where(
+        entry_config_value(entry, CONF_DEVICE_ACTIVATION_MODE, ""),
+        entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, ""),
+        entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, ""),
+    )
+
+
 async def async_trigger_stair_light(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
     address: str | None = None,
 ) -> dict[str, Any]:
-    """Activate the staircase light through the configured agent."""
+    """Activate the staircase light through the configured agent.
 
-    target_address = address or stair_light_where_from_entry_values(
-        entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, ""),
-        entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, ""),
-    )
-    await entry.runtime_data.api.async_stair_light(target_address)
+    An address goes along only when given or set by the user; else the agent
+    takes its own and answers which one it used.
+    """
+
+    target_address = address or user_stair_light_address(entry)
+    result = await entry.runtime_data.api.async_stair_light(target_address)
+    used = result.get("address")
     return {
         "ok": True,
         "action_id": DASHBOARD_ENTITY_STAIR_LIGHT,
-        "address": str(target_address),
+        "address": used if isinstance(used, str) else target_address,
     }
 
 
 async def async_unlock_door(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
-    lock_id: str = "default",
+    unit_id: str = "current",
+    call_id: str | None = None,
 ) -> dict[str, Any]:
-    """Unlock a configured C300X door lock through the device agent."""
+    """Open an outdoor unit's lock; ``current`` is the calling unit, else the default one.
 
-    await entry.runtime_data.api.async_unlock_door(lock_id)
-    hass.bus.async_fire(
-        EVENT_ACTION_RECEIVED,
-        {
-            "entry_id": entry.entry_id,
-            "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK,
-            "lock_id": str(lock_id),
-        },
-    )
-    return {
-        "ok": True,
-        "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK,
-        "lock_id": str(lock_id),
-    }
+    With ``call_id`` the agent opens only while that call belongs to the unit.
+    The station's own frame fires the unit's Door event, whatever opened the door.
+    """
+
+    result = await entry.runtime_data.api.async_unlock_outdoor_unit(unit_id, call_id)
+    unit = result.get("unit") if isinstance(result.get("unit"), str) else unit_id
+    return {"ok": True, "action_id": DASHBOARD_ENTITY_DOOR_UNLOCK, "unit_id": unit}
 
 
 async def async_execute_dashboard_action(
@@ -301,6 +304,8 @@ async def async_execute_dashboard_action(
     if entity_id.startswith(NOTIFICATION_PREFIX):
         return await async_notification_action(hass, entry, entity_id[len(NOTIFICATION_PREFIX):], option)
 
+    if entity_id == ASSIST_KEY_ACTION and assist_display_state(entry) is not None:
+        return await async_assist_key(entry)
     if entity_id == DASHBOARD_ENTITY_STAIR_LIGHT:
         return await async_trigger_stair_light(hass, entry)
     if entity_id == DASHBOARD_ENTITY_DOOR_UNLOCK:
@@ -387,10 +392,6 @@ async def _async_execute_dashboard_entity(
     else:
         raise ValueError("read_only_dashboard_entity")
 
-    hass.bus.async_fire(
-        EVENT_ACTION_RECEIVED,
-        {"entry_id": entry.entry_id, "action_id": entity_id},
-    )
     return {"ok": True, "action_id": entity_id}
 
 

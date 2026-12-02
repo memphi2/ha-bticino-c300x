@@ -27,10 +27,10 @@ from custom_components.bticino_c300x.switch import (  # noqa: E402
     C300XNativeMqttBridgeSwitch,
     C300XNoAuthSwitch,
     C300XRingerMuteSwitch,
-    C300XSnapshotSwitch,
     _async_refresh_initial_states,
     async_setup_entry,
 )
+from custom_components.bticino_c300x.switch_save_images import C300XSnapshotSwitch
 
 
 def test_config_switches_are_disabled_by_default() -> None:
@@ -57,19 +57,20 @@ def test_display_patch_switch_is_shown_by_default() -> None:
 
 
 def test_snapshot_switch_changes_manager_without_device_io(monkeypatch) -> None:
-    import custom_components.bticino_c300x.switch as module
+    import custom_components.bticino_c300x.switch_save_images as module
 
     entry = _FakeEntry()
     switch = C300XSnapshotSwitch(entry)
     switch.hass = SimpleNamespace()
-    manager = SimpleNamespace(enabled=True, closed=False)
+    states = {}
+    manager = SimpleNamespace(closed=False, saves=lambda owner: states.get(owner, True))
     changes = []
 
-    async def set_enabled(enabled):
-        changes.append(enabled)
-        manager.enabled = enabled
+    async def set_saving(owner, enabled):
+        changes.append((owner, enabled))
+        states[owner] = enabled
 
-    manager.async_set_enabled = set_enabled
+    manager.async_set_saving = set_saving
     monkeypatch.setattr(module, "get_snapshots", lambda *_: manager)
     assert switch.available
     assert switch.is_on
@@ -77,7 +78,7 @@ def test_snapshot_switch_changes_manager_without_device_io(monkeypatch) -> None:
     assert switch.is_on is False
     asyncio.run(switch.async_turn_on())
     assert switch.is_on is True
-    assert changes == [False, True]
+    assert changes == [("station", False), ("station", True)]
     manager.closed = True
     assert switch.available is False
     with pytest.raises(HomeAssistantError, match="unavailable"):
@@ -85,11 +86,11 @@ def test_snapshot_switch_changes_manager_without_device_io(monkeypatch) -> None:
 
 
 def test_snapshot_switch_names_why_the_last_visitor_image_failed(monkeypatch) -> None:
-    import custom_components.bticino_c300x.switch as module
+    import custom_components.bticino_c300x.switch_save_images as module
 
     switch = C300XSnapshotSwitch(_FakeEntry())
     switch.hass = SimpleNamespace()
-    manager = SimpleNamespace(enabled=True, closed=False,
+    manager = SimpleNamespace(closed=False, saves=lambda owner: True,
                               capture=SimpleNamespace(last_failure="snapshot_unavailable"))
     monkeypatch.setattr(module, "get_snapshots", lambda *_: manager)
     assert switch.extra_state_attributes == {"last_failure": "snapshot_unavailable"}
@@ -519,8 +520,20 @@ class _FakeEntry:
     options: dict[str, Any] = field(default_factory=dict)
     runtime_data: _FakeRuntimeData = field(default_factory=_FakeRuntimeData)
 
+    def __post_init__(self) -> None:
+        # A set-up 3.1 entry: the config flow stored the station id.
+        self.data.setdefault("station_id", "c300x-0123456789ab")
 
-def test_setup_entry_adds_capability_backed_switches() -> None:
+    def async_on_unload(self, func: Any) -> None:
+        pass
+
+
+def test_setup_entry_adds_capability_backed_switches(monkeypatch) -> None:
+    import custom_components.bticino_c300x.switch_save_images as save_images
+
+    # The unit switches follow the station's units; covered with the switches themselves.
+    monkeypatch.setattr(save_images, "async_track_outdoor_units", lambda *args: None)
+    monkeypatch.setattr(save_images, "async_dispatcher_connect", lambda *args: None)
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
             capabilities={
@@ -1798,3 +1811,26 @@ def test_a_c100x_gets_no_answering_machine_switch() -> None:
         entities: list[Any] = []
         asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
         assert any(isinstance(entity, C300XAnsweringMachineSwitch) for entity in entities) is expected
+
+
+@pytest.mark.parametrize("refusal", ["foreign_active_route", "unsupported_active_route"])
+def test_homeassistant_media_user_setup_names_a_foreign_active_route(refusal: str) -> None:
+    from custom_components.bticino_c300x.api import C300XAgentApi
+
+    entry = _FakeEntry()
+    entity = C300XHomeAssistantMediaUserSetupSwitch(entry)  # type: ignore[arg-type]
+    entity.hass = SimpleNamespace(config=SimpleNamespace(location_name="Test"))
+
+    async def refused_ensure(*, account_label: str | None = None) -> dict[str, Any]:
+        _ = account_label
+        C300XAgentApi(object(), "http://agent.local:8080", "token")._raise_for_agent_status(  # type: ignore[arg-type]
+            500,
+            '{"ok":false,"error":"device_user_update_failed","detail":"' + refusal + '"}',
+            "/api/v1/maintenance/device-user/actions/ensure-homeassistant",
+        )
+        raise AssertionError("refusal not raised")
+
+    entry.runtime_data.api.async_ensure_homeassistant_user = refused_ensure  # type: ignore[method-assign]
+    with pytest.raises(Exception) as raised:
+        asyncio.run(entity.async_turn_on())
+    assert getattr(raised.value, "translation_key", None) == refusal

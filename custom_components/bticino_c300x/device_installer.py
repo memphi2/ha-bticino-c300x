@@ -20,18 +20,21 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from .activation_address import stair_light_where_from_entry_values
+from .activation_address import (
+    stair_light_where_from_entry_values,
+    user_stair_light_where,
+)
 from .const import (
     DEFAULT_AGENT_PORT,
     DEFAULT_STAIR_LIGHT_N,
     DEFAULT_STAIR_LIGHT_P,
     DEFAULT_VIDEO_PORT,
     DEVICE_ACTIVATION_MODE_AUTO,
-    DEVICE_ACTIVATION_MODE_MANUAL,
     DOMAIN,
 )
 from .device_activations import desired_activation_items
 from .device_profile import (
+    C3X2_NOT_SUPPORTED,
     C100X_CONFIRMATION_REQUIRED,
     NOT_A_BTICINO_STATION,
     QT4_ONDISK,
@@ -57,7 +60,13 @@ from .display_activation import (
     display_unsupported,
 )
 from .factory_login import LOGIN_REFUSED, factory_login_candidates
-from .station_identity import WRONG_STATION, read_station_names, station_is_another
+from .station_identity import (
+    STATION_UNREADABLE,
+    WRONG_STATION,
+    read_station_names,
+    station_is_another,
+    station_matches,
+)
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -181,6 +190,9 @@ class C300XDeviceInstallRequest:
     # The unique id of the entry this install is for; empty for a new setup.
     # A station proven to be another one is refused before any write.
     station_id: str = ""
+    # The station must be proven to be the entry's before any write: one
+    # whose facts cannot be read is refused as well (STATION_UNREADABLE).
+    require_station: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -334,8 +346,9 @@ def _install_device_agent_sync(
     try:
         existing = _read_remote_config_sync(client, config_path)
         kind = _admit_station_sync(client, bundle, request.remote_dir, request.c100x_confirmed)
-        if request.station_id and station_is_another(request.station_id, read_station_names(client.run)):
-            raise C300XDeviceInstallError(WRONG_STATION)
+        # A required station is checked also without a name: nothing proves it then.
+        if request.station_id or request.require_station:
+            _check_station_sync(client, request)
         if display is not None:
             display.kind = kind
         if request.apply_gui_patch and kind == QT5_ONDISK:
@@ -427,6 +440,21 @@ def _install_device_agent_sync(
     return tuple(changed_files)
 
 
+def _check_station_sync(client: _DeviceSshClient, request: C300XDeviceInstallRequest) -> None:
+    """Refuse, before any write, a station that is not the entry's."""
+
+    names = read_station_names(client.run)
+    if not request.require_station:
+        if station_is_another(request.station_id, names):
+            raise C300XDeviceInstallError(WRONG_STATION)
+        return
+    match = station_matches(request.station_id, names)
+    if match is False:
+        raise C300XDeviceInstallError(WRONG_STATION)
+    if match is None:
+        raise C300XDeviceInstallError(STATION_UNREADABLE)
+
+
 def _admit_station_sync(
     client: _DeviceSshClient, bundle: _ResolvedBundle, remote_dir: str, c100x_confirmed: bool,
 ) -> str:
@@ -436,12 +464,15 @@ def _admit_station_sync(
     alone proves nothing. Every Classe 300X is served, as before. A Classe
     100X needs the user's explicit confirmation and a package bound to its
     agent binary that names itself compatible. A station whose own model name
-    and display program disagree is left alone.
+    and display program disagree is left alone. A Classe 300X2 is not served
+    yet, whatever the caller confirmed.
     """
 
     if not is_bticino_station(client.run, _quote):
         raise C300XDeviceInstallError(NOT_A_BTICINO_STATION)
     profile = _device_profile(client)
+    if not profile.supported:
+        raise C300XDeviceInstallError(C3X2_NOT_SUPPORTED)
     if not profile.model_confirmed:
         raise C300XDeviceInstallError("device_model_incompatible")
     kind = profile.display
@@ -613,10 +644,12 @@ def _device_config_json(
         "device": {
             "model": "C300X",
             "firmware": "",
-            "stairLightDefaultAddress": stair_light_where_from_entry_values(
-                DEFAULT_STAIR_LIGHT_P,
-                DEFAULT_STAIR_LIGHT_N,
-            ),
+            # Empty: the station's own address, unless the user set one.
+            "stairLightDefaultAddress": user_stair_light_where(
+                device_activation_mode,
+                device_activation_stair_light_p,
+                device_activation_stair_light_n,
+            ) or "",
         },
         "activations": activations,
         "maintenance": {
@@ -697,6 +730,7 @@ _DEVICE_OWNED_CONFIG_SECTIONS = (
     "systemMetrics",
     "video",
     "displayBridge",
+    "wifi",
 )
 
 
@@ -735,6 +769,9 @@ def _merge_existing_device_config(template: bytes, existing: Any) -> bytes:
     for section in _DEVICE_OWNED_CONFIG_SECTIONS:
         if isinstance(existing.get(section), dict):
             config[section] = existing[section]
+    existing_device = existing.get("device")
+    if isinstance(existing_device, dict) and isinstance(existing_device.get("stationId"), str):
+        config.setdefault("device", {})["stationId"] = existing_device["stationId"]
     return (json.dumps(config, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 
@@ -796,9 +833,12 @@ def _device_activation_config(
     stair_light_n: str,
     device_activations: Any = None,
 ) -> dict[str, Any]:
-    """Return the native-agent activation config for a bootstrap install."""
+    """Return the native-agent activation config for a bootstrap install.
 
-    auto_discover = mode != DEVICE_ACTIVATION_MODE_MANUAL
+    The station's own items are always read: Manual only sets the stair
+    light's address.
+    """
+
     stair_light_address = stair_light_where_from_entry_values(
         stair_light_p,
         stair_light_n,
@@ -810,12 +850,7 @@ def _device_activation_config(
     )
     return {
         "enabled": True,
-        "autoDiscover": auto_discover,
-        "discoveryRoots": [
-            "/home/bticino/cfg/extra/47",
-            "/home/bticino/cfg/extra",
-            "/home/bticino/cfg",
-        ],
+        "autoDiscover": True,
         "items": items,
     }
 

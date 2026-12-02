@@ -16,10 +16,14 @@ def media_binaries(request, tmp_path_factory):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
     sources = [
         "config", "json_parse", "json_util", "string_util", "time_util", "video_rtsp", "sha256", "audio_codec", "device_file",
-        "media_audio", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io", "media_sip_dialog",
-        "media_base64", "media_session_guard",
+        "media_audio", "media_audio_out", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io", "media_sip_dialog",
+        "media_base64", "media_session_guard", "media_rtsp_diagnostics",
         "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711", "device_detect", "device_file_sync", "file_io",
-        "root_mount", "media_gop_cache",
+        "root_mount", "media_gop_cache", "media_unit", "station_archive", "archive_xml",
+        "media_default_route", "station_inventory", "station_inventory_schema",
+        "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
+        "outdoor_units", "camera_catalog", "firmware_version", "media_local_high", "view_start_failure", "station_view_unit", "station_view_rule",
+    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status", "station_file_mark",
     ]
     for name, dependencies in (
         ("media_lifecycle", sources),
@@ -58,6 +62,7 @@ def test_ring_receiver_stop_ownership(media_binaries):
 
 @pytest.mark.parametrize("case", [
     "response_after_rtp", "rtp_after_response", "audio_after_video", "framing", "timeouts", "partial_failure", "real_partial_recovery", "slow_reader", "stall_limit",
+    "retired_preview_deadline",
 ])
 def test_rtsp_writer(media_binaries, case):
     result = subprocess.run([str(media_binaries / "media_rtsp_writer"), case],
@@ -76,7 +81,7 @@ def test_rtsp_write_deadlines(media_binaries, case):
     assert result.returncode == 0, result.stderr
 
 
-@pytest.mark.parametrize("case", ["accept_error", "unauth_eviction"])
+@pytest.mark.parametrize("case", ["accept_error", "unauth_eviction", "nodelay"])
 def test_rtsp_listener(media_binaries, case):
     result = subprocess.run([str(media_binaries / "media_accept"), case],
                             capture_output=True, text=True, timeout=30)
@@ -97,7 +102,7 @@ def test_stop_cancels_inflight_sip_setup(media_binaries):
 
 
 @pytest.mark.parametrize("case", [
-    "admission", "auth", "legacy", "pending_stop", "home_stop", "home_restart", "home_concurrent", "stalled_client", "target_ownership", "interleaved", "unauth_rejections", "unauth_lifetime", "unauth_trickle", "talkback_stop_race", "relay_ports", "read_timeout", "sip_join", "sip_renew",
+    "admission", "auth", "legacy", "pending_stop", "home_stop", "home_restart", "home_concurrent", "stalled_client", "target_ownership", "scoped_delivery", "interleaved", "unauth_rejections", "unauth_lifetime", "unauth_trickle", "talkback_stop_race", "relay_ports", "read_timeout", "sip_join", "sip_renew",
 ])
 def test_media_lifecycle(media_binaries, case):
     result = subprocess.run([str(media_binaries / "media_lifecycle"), case],
@@ -153,7 +158,7 @@ def test_a_playing_ring_or_home_call_client_gets_the_advertised_timeout():
     call = handler[handler.index("c300x_rtsp_read_timeout("):][:240]
     assert "playing ? RTSP_IDLE_TIMEOUT_SECONDS : 0" in call
     assert "media_started" not in call
-    play = handler[handler.index("media_started = !ring_session && !home_call_session;"):][:120]
+    play = handler[handler.index("media_started = !ring_session && !home_call_session && joined"):][:120]
     assert play.split(";")[1].strip() == "playing = true"
 
 

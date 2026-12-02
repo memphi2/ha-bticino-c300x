@@ -70,6 +70,7 @@ from custom_components.bticino_c300x.config_schemas import (  # noqa: E402
 )
 from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_ACTIONS,
+    CONF_STATION_ID,
     CONF_ACTIONS_JSON,
     CONF_AGENT_TOKEN,
     CONF_AGENT_HOST,
@@ -129,7 +130,8 @@ def authenticated_connection_boundary(monkeypatch):
     from custom_components.bticino_c300x import config_flow_auth
 
     async def validate(_hass, _connection):
-        return {}, {}
+        # A 3.1 agent always names its station.
+        return {"device_id": "c300x-0123456789ab"}, {}
 
     monkeypatch.setattr(config_flow_auth, "async_validate_connection", validate)
 
@@ -137,6 +139,13 @@ def authenticated_connection_boundary(monkeypatch):
         return {}, {}
 
     monkeypatch.setattr(config_flow_auth, "async_validate_entry_connection", validate_entry)
+    from custom_components.bticino_c300x import config_flow_inventory
+    from custom_components.bticino_c300x.station_inventory import StationInventory
+
+    labels = json.loads((Path(config_flow_module.__file__).parent / "strings.json").read_text())[
+        "selector"]["inventory_text"]["options"]
+    monkeypatch.setattr(config_flow_inventory, "async_inventory_page", AsyncMock(
+        return_value=(StationInventory(), labels)))
 
 
 def test_probe_agent_requires_event_subscription_endpoint(
@@ -800,6 +809,28 @@ def test_feature_input_rejects_audio_levels_outside_the_choices(door, fine) -> N
     assert data[CONF_AUDIO_FINE_GAIN_DB] == DEFAULT_AUDIO_FINE_GAIN_DB
 
 
+def test_stair_light_on_time_is_saved_and_preserved_across_settings_sections() -> None:
+    from custom_components.bticino_c300x.config_flow_activations import activation_settings_step
+
+    key = "stair_light_on_time"
+    entry = SimpleNamespace(data={}, options={key: 30})
+    defaults = _current_feature_options(entry)
+    assert defaults[key] == 30
+    data, errors = _feature_input(_feature_input_defaults({}, defaults))
+    assert not errors
+    assert data[key] == 30
+    schema = config_schemas.stair_light_schema(data)
+    assert schema({})[key] == 30
+
+    for value in (1.5, True, -1, 3601):
+        _, errors = activation_settings_step({key: value}, data)
+        assert errors == {key: "invalid_stair_light_on_time"}
+    for value in (1.0, 0):
+        updated, errors = activation_settings_step({key: value}, data)
+        assert not errors
+        assert updated[key] == int(value)
+
+
 def test_feature_input_collects_activation_and_dashboard_errors() -> None:
     data, errors = _feature_input(
         {
@@ -1166,11 +1197,14 @@ def test_manual_setup_reachable_agent_creates_entry_after_dashboard_display(
         }
     }
     assert result["options"][CONF_DASHBOARD_PAGES] == [{"name": "C300X", "order": 1}]
+    # Every entity is named by the station: the entry stores its id from the start.
+    assert result["data"][CONF_STATION_ID] == "c300x-0123456789ab"
     assert calls == [
         "unique:bticino_c300x:c300x.local:8091",
         "abort_check",
         "probe:c300x.local",
-        "unique:bticino_c300x:c300x.local:8091",
+        # The station the agent names is the entry's identity.
+        "unique:c300x0123456789ab",
         "abort_check",
         "create_entry",
     ]
@@ -2482,6 +2516,19 @@ def _options_flow(entry):
     return flow
 
 
+def _set_manual_stair_light(flow, overview, p, n):
+    first = asyncio.run(overview({"inventory_action": "stair_light"}))
+    assert CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P not in first["data_schema"]({})
+    manual = asyncio.run(flow.async_step_stair_light_settings({CONF_DEVICE_ACTIVATION_MODE: "manual"}))
+    assert CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P in manual["data_schema"].schema
+    with pytest.raises(config_schemas.vol.Invalid):
+        manual["data_schema"]({})
+    asyncio.run(flow.async_step_stair_light_settings({
+        CONF_DEVICE_ACTIVATION_MODE: "manual",
+        CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: p, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: n,
+    }))
+
+
 def _options_area(entry, step_id, user_input=None):
     """Open one area of the options menu on a flow of its own."""
 
@@ -2615,7 +2662,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     )
     # Without the Display patch there are no pages or tiles to set up.
     assert _options_menu_of(entry) == [
-        "connection", "features", "device_activations", "dashboard", "dashboard_alarm",
+        "connection", "video_audio", "device_activations", "dashboard", "dashboard_alarm",
     ]
 
     _flow, result = _options_area(entry, "connection", {
@@ -2635,15 +2682,15 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     _save_options_area(entry, result)
 
     # The activations are edited over several forms of one flow.
-    flow, activation_item_form = _options_area(entry, "device_activations", {
-        CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
-        CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
-        CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "01",
+    flow, _ = _options_area(entry, "device_activations")
+    _set_manual_stair_light(flow, flow.async_step_device_activations, "02", "01")
+    asyncio.run(flow.async_step_device_activations({"inventory_action": "manual"}))
+    activation_item_form = asyncio.run(flow.async_step_manual_functions({
         CONF_DEVICE_ACTIVATION_FLOW_ACTION: DEVICE_ACTIVATION_FLOW_ACTION_ADD,
-    })
-    assert activation_item_form["step_id"] == "device_activation_item"
+    }))
+    assert activation_item_form["step_id"] == "manual_function"
     activation_manage_form = asyncio.run(
-        flow.async_step_device_activation_item(
+        flow.async_step_manual_function(
             {
                 CONF_DEVICE_ACTIVATION_ITEM_ID: "front_lock",
                 CONF_DEVICE_ACTIVATION_ITEM_NAME: "Front lock",
@@ -2652,7 +2699,8 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
             }
         )
     )
-    assert activation_manage_form["step_id"] == "device_activations"
+    assert activation_manage_form["step_id"] == "manual_functions"
+    asyncio.run(flow.async_step_manual_functions({CONF_DEVICE_ACTIVATION_FLOW_ACTION: "done"}))
     _save_options_area(entry, asyncio.run(
         flow.async_step_device_activations(
             {CONF_DEVICE_ACTIVATION_FLOW_ACTION: DEVICE_ACTIVATION_FLOW_ACTION_DONE}
@@ -2667,7 +2715,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     _save_options_area(entry, result)
     # The patch is on: pages can be set up, and there are no tiles yet.
     assert _options_menu_of(entry) == [
-        "connection", "features", "visitor_snapshot", "device_activations",
+        "connection", "video_audio", "device_activations",
         "dashboard", "dashboard_page_list", "dashboard_alarm",
     ]
 
@@ -2716,7 +2764,7 @@ def test_options_flow_saves_each_area_and_keeps_the_others() -> None:
     })
     _save_options_area(entry, result)
     assert _options_menu_of(entry) == [
-        "connection", "features", "visitor_snapshot", "device_activations",
+        "connection", "video_audio", "device_activations",
         "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm",
     ]
     # The areas saved since then left the visitor image settings alone.
@@ -2884,18 +2932,13 @@ def test_reconfigure_flow_runs_connection_features_and_dashboard_pages(
     activation_form = asyncio.run(
         flow.async_step_reconfigure_visitor_snapshot(snapshot_form["data_schema"]({}))
     )
-    activation_item_form = asyncio.run(
-        flow.async_step_reconfigure_device_activations(
-            {
-                CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
-                CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
-                CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "03",
-                CONF_DEVICE_ACTIVATION_FLOW_ACTION: DEVICE_ACTIVATION_FLOW_ACTION_ADD,
-            }
-        )
-    )
+    _set_manual_stair_light(flow, flow.async_step_reconfigure_device_activations, "02", "03")
+    asyncio.run(flow.async_step_reconfigure_device_activations({"inventory_action": "manual"}))
+    activation_item_form = asyncio.run(flow.async_step_manual_functions({
+        CONF_DEVICE_ACTIVATION_FLOW_ACTION: DEVICE_ACTIVATION_FLOW_ACTION_ADD,
+    }))
     activation_manage_form = asyncio.run(
-        flow.async_step_reconfigure_device_activation_item(
+        flow.async_step_manual_function(
             {
                 CONF_DEVICE_ACTIVATION_ITEM_ID: "front_lock",
                 CONF_DEVICE_ACTIVATION_ITEM_NAME: "Front lock",
@@ -2950,8 +2993,8 @@ def test_reconfigure_flow_runs_connection_features_and_dashboard_pages(
 
     assert features_form["step_id"] == "reconfigure_features"
     assert activation_form["step_id"] == "reconfigure_device_activations"
-    assert activation_item_form["step_id"] == "reconfigure_device_activation_item"
-    assert activation_manage_form["step_id"] == "reconfigure_device_activations"
+    assert activation_item_form["step_id"] == "manual_function"
+    assert activation_manage_form["step_id"] == "manual_functions"
     assert alarm_form["step_id"] == "reconfigure_dashboard_alarm"
     assert dashboard_form["step_id"] == "reconfigure_dashboard"
     assert pages_form["step_id"] == "reconfigure_dashboard_pages"
@@ -3125,7 +3168,7 @@ def test_options_flow_opens_every_area_from_the_saved_settings() -> None:
 
     menu = _options_menu_of(entry)
     assert menu == [
-        "connection", "features", "device_activations",
+        "connection", "video_audio", "device_activations",
         "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm",
     ]
     for step_id in menu:
@@ -3143,7 +3186,7 @@ def test_options_flow_opens_every_area_from_the_saved_settings() -> None:
     # Tiles need something to show: without an entity the menu leaves them out.
     entry.data[CONF_DASHBOARD_ENTITIES] = []
     assert _options_menu_of(entry) == [
-        "connection", "features", "device_activations",
+        "connection", "video_audio", "device_activations",
         "dashboard", "dashboard_page_list", "dashboard_alarm",
     ]
 
@@ -3490,3 +3533,20 @@ def test_connection_input_keeps_a_saved_key_for_an_empty_field() -> None:
     assert errors == {}
     assert changed[CONF_AGENT_TOKEN] == "new-agent"
     assert changed[CONF_MAINTENANCE_TOKEN] == "new-maint"
+
+
+def test_options_inventory_does_not_pass_cached_station_rows_off_as_a_successful_read() -> None:
+    entry = SimpleNamespace(
+        data={CONF_AGENT_HOST: "agent.local"},
+        options={"device_activations": [
+            {"id": "gate", "name": "Gate", "type": "actuator", "addressMode": "manual", "address": "25"},
+        ]},
+        runtime_data=SimpleNamespace(activations={"items": [
+            {"id": "station_lock_21", "name": "Old lock", "type": "lock", "address": "21", "source": "station"},
+        ]}), entry_id="entry-station-activations",
+    )
+    _, form = _options_area(entry, "device_activations")
+    shown = form["description_placeholders"]
+    assert shown["manual_records"] == "- Actuator · Gate · 25"
+    assert "unavailable" in shown["station_records"]
+    assert "Old lock" not in str(shown)

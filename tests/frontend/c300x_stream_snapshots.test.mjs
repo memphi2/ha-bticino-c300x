@@ -6,7 +6,8 @@ import { C300XStreamSnapshots } from "../../custom_components/bticino_c300x/fron
 
 const flush = () => new Promise(setImmediate);
 const jpeg = () => new Blob(["jpeg"], { type: "image/jpeg" });
-const response = () => ({ ok: true, headers: new Headers({ "Content-Type": "image/jpeg" }), blob: async () => jpeg() });
+const response = () => new Response(jpeg());
+const scope = {unit_id: "21"};
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -19,14 +20,32 @@ function fixture(t) {
   let nextUrl = 0;
   t.mock.method(URL, "createObjectURL", () => `blob:${++nextUrl}`);
   t.mock.method(URL, "revokeObjectURL", (url) => revoked.push(url));
-  const hass = { fetchWithAuth: async (...args) => { requests.push(args); return response(); } };
+  let at = Date.now() / 1000;
+  const hass = { fetchWithAuth: async (...args) => {
+    requests.push(args);
+    const url = new URL(args[0], "http://ha.invalid");
+    assert.equal(url.search, "?unit_id=21");
+    if (url.pathname.endsWith("/entry-1")) return Response.json({scope, items: [{
+      kind: "image", id: "a".repeat(64), at, expires_at: at + 365 * 86400, revision: "1",
+    }]});
+    return response();
+  }};
   const snapshots = new C300XStreamSnapshots({
     getHass: () => hass, showPreview: (...args) => previews.push(args),
   });
-  t.after(() => snapshots.dispose());
-  const update = (attrs = {}, _active = false, entryId = "entry-1") => snapshots.update({
-    entryId, attributes: { stream_snapshots: true, ...attrs },
+  let previewLoad;
+  const loadPreview = snapshots.loadPreview.bind(snapshots);
+  t.mock.method(snapshots, "loadPreview", (...args) => {
+    previewLoad = loadPreview(...args);
+    return previewLoad;
   });
+  t.after(() => snapshots.dispose());
+  const update = (attrs = {}, _active = false, entryId = "entry-1") => {
+    at = attrs.snapshot_captured_at;
+    previewLoad = undefined;
+    snapshots.update({entryId, scope, attributes: {stream_snapshots: true, ...attrs}});
+    return previewLoad;
+  };
   return { snapshots, requests, previews, revoked, hass, update };
 }
 
@@ -47,30 +66,27 @@ test("archived preview is fetched once and expires locally at fourteen days", as
   const f = fixture(t);
   const capturedAt = Date.now() / 1000;
   const attrs = { snapshot_latest: "image-1", snapshot_captured_at: capturedAt };
-  f.update(attrs, false);
-  await flush();
+  await f.update(attrs, false);
   assert.deepEqual(f.previews.at(-1), ["blob:1", capturedAt]);
   f.update(attrs, false);
-  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests.length, 2);
   t.mock.timers.tick(14 * 86400000);
   assert.deepEqual(f.previews.at(-1), ["", 0]);
   assert.deepEqual(f.revoked, ["blob:1"]);
   f.update(attrs, false);
-  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests.length, 2);
 });
 
 test("retention changes expire old previews and long retention respects timer limits", async (t) => {
   const f = fixture(t);
   const attrs = { snapshot_latest: "image-1", snapshot_captured_at: Date.now() / 1000 - 2 * 86400 };
-  f.update(attrs, false);
-  await flush();
+  await f.update(attrs, false);
   f.update({ ...attrs, snapshot_retention_days: 1 }, false);
   assert.deepEqual(f.previews.at(-1), ["", 0]);
-  f.update({ ...attrs, snapshot_retention_days: 365 }, false);
-  await flush();
+  await f.update({ ...attrs, snapshot_retention_days: 365 }, false);
   t.mock.timers.tick(2147483647);
   assert.equal(f.previews.at(-1)[0], "blob:2");
-  assert.equal(f.requests.length, 2);
+  assert.equal(f.requests.length, 4);
 });
 
 test("disabled or missing settings never load a preview; stale failures cannot clear a newer one", async (t) => {
@@ -82,12 +98,11 @@ test("disabled or missing settings never load a preview; stale failures cannot c
   const pending = deferred();
   const fetch = f.hass.fetchWithAuth;
   f.hass.fetchWithAuth = () => pending.promise;
-  f.update(attrs, false);
+  const stale = f.update(attrs, false);
   f.hass.fetchWithAuth = fetch;
-  f.update({ ...attrs, snapshot_latest: "new" }, false);
-  await flush();
+  await f.update({ ...attrs, snapshot_latest: "new" }, false);
   pending.reject(new Error("late failure"));
-  await flush();
+  await stale;
   assert.deepEqual(f.previews.at(-1), ["blob:1", attrs.snapshot_captured_at]);
   f.update({ stream_snapshots: false }, false);
   assert.deepEqual(f.previews.at(-1), ["", 0]);
@@ -96,12 +111,18 @@ test("disabled or missing settings never load a preview; stale failures cannot c
 test("disable while preview body is pending discards the response", async (t) => {
   const f = fixture(t);
   const pending = deferred();
-  f.hass.fetchWithAuth = async () => ({ ...response(), blob: () => pending.promise });
-  f.update({ snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 }, false);
-  await flush();
+  const requested = deferred();
+  const fetch = f.hass.fetchWithAuth;
+  f.hass.fetchWithAuth = (url, options) => {
+    if (!url.includes("aaaa")) return fetch(url, options);
+    requested.resolve();
+    return pending.promise;
+  };
+  const load = f.update({ snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 }, false);
+  await requested.promise;
   f.update({ stream_snapshots: false }, false);
-  pending.resolve(jpeg());
-  await flush();
+  pending.resolve(response());
+  await load;
   assert.equal(f.snapshots.url, "");
   assert.equal(f.previews.some(([url]) => !!url), false);
 });
@@ -154,15 +175,15 @@ test("preview loads need a device entry and valid unexpired timestamp", (t) => {
 test("invalid content types, empty and oversized archives remain blank", async (t) => {
   const f = fixture(t);
   const invalid = [
-    { ...response(), ok: false },
-    { ...response(), headers: new Headers({ "Content-Type": "text/html" }) },
-    { ...response(), blob: async () => new Blob([]) },
-    { ...response(), blob: async () => new Blob([new Uint8Array(512 * 1024 + 1)]) },
+    new Response("denied", {status: 403}),
+    new Response("invalid", {headers: {"Content-Type": "text/html"}}),
+    new Response("", {headers: {"Content-Type": "image/jpeg"}}),
+    new Response(new Uint8Array(512 * 1024 + 1), {headers: {"Content-Type": "image/jpeg"}}),
   ];
+  const fetch = f.hass.fetchWithAuth;
   for (const [i, result] of invalid.entries()) {
-    f.hass.fetchWithAuth = async () => result;
-    f.update({ snapshot_latest: `image-${i}`, snapshot_captured_at: Date.now() / 1000 });
-    await flush();
+    f.hass.fetchWithAuth = (url, options) => url.includes("aaaa") ? result : fetch(url, options);
+    await f.update({ snapshot_latest: `image-${i}`, snapshot_captured_at: Date.now() / 1000 });
     assert.equal(f.snapshots.url, "");
   }
 });
@@ -171,9 +192,8 @@ test("synchronous card rerender does not duplicate a preview request", async (t)
   const f = fixture(t);
   const attrs = { snapshot_latest: "image", snapshot_captured_at: Date.now() / 1000 };
   f.snapshots.showPreview = () => f.update(attrs);
-  f.update(attrs);
-  await flush();
-  assert.equal(f.requests.length, 1);
+  await f.update(attrs);
+  assert.equal(f.requests.length, 2);
   // Restore the callback before teardown, which intentionally clears metadata.
   f.snapshots.showPreview = () => {};
 });

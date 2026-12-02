@@ -10,9 +10,9 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DEFAULT_VIDEO_STREAM_PATH, DOMAIN
 from .entry_types import BticinoC300XConfigEntry
+from .identity import media_camera_unique_id
 
 CAMERA_DOMAIN = "camera"
-DOORBELL_CAMERA_UNIQUE_ID_SUFFIX = "doorbell_camera"
 _CAMERA_PROXY_IMAGE_B64 = (
     "iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAACCUlEQVR4nO3dMU4CQRSA4cFwAmsTW6m9hCewpKS0"
     "8CAWlpSUnMBLWFNzE4uJZAKKMbBv3/7zfxUmIOv8voVdyTq7vXso4roZewM0LAPDGRjOwHAGhjMwnIHh5u0XT2+f"
@@ -28,10 +28,10 @@ _CAMERA_PROXY_IMAGE_B64 = (
 TRANSPARENT_CAMERA_PROXY_IMAGE = b64decode(_CAMERA_PROXY_IMAGE_B64)
 
 
-def doorbell_camera_unique_id(entry: BticinoC300XConfigEntry) -> str:
+def doorbell_camera_unique_id(entry: BticinoC300XConfigEntry) -> str | None:
     """Return the stable unique ID used by the doorbell camera entity."""
 
-    return f"{entry.entry_id}_{DOORBELL_CAMERA_UNIQUE_ID_SUFFIX}"
+    return media_camera_unique_id(entry)
 
 
 def resolve_doorbell_camera_entity_id(
@@ -40,14 +40,11 @@ def resolve_doorbell_camera_entity_id(
 ) -> str | None:
     """Resolve the current doorbell camera entity ID from the entity registry."""
 
+    unique_id = doorbell_camera_unique_id(entry)
     registry = er.async_get(hass)
-    if registry is None or not hasattr(registry, "async_get_entity_id"):
+    if unique_id is None or registry is None or not hasattr(registry, "async_get_entity_id"):
         return None
-    entity_id = registry.async_get_entity_id(
-        CAMERA_DOMAIN,
-        DOMAIN,
-        doorbell_camera_unique_id(entry),
-    )
+    entity_id = registry.async_get_entity_id(CAMERA_DOMAIN, DOMAIN, unique_id)
     return entity_id if isinstance(entity_id, str) else None
 
 

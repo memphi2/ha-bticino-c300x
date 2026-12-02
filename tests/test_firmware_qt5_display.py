@@ -42,12 +42,18 @@ def config_probe(tmp_path_factory):
     def run(
         *, qt5: bool, high_resolution: bool | None = None, display_patch: bool = False,
         save: bool | None = None, c100x_display: bool = False, names_itself: str | None = None,
+        video: bool = False, firmware: str | None = None, ring: bool | None = None,
+        extra_av: dict | None = None,
     ) -> dict:
         marker.unlink(missing_ok=True)
         c100x.unlink(missing_ok=True)
         named.unlink(missing_ok=True)
-        if names_itself is not None:
-            named.write_text(f"<root><webserver_type>{names_itself}</webserver_type></root>\n", encoding="utf-8")
+        model = names_itself or ("C100X" if c100x_display else "C300X")
+        version = firmware or ("1.5.8" if c100x_display else "3.0.6" if qt5 else "1.7.19")
+        named.write_text(
+            f"<root><webserver_type>{model}</webserver_type><ver_webserver>{version}</ver_webserver></root>\n",
+            encoding="utf-8",
+        )
         if qt5:
             marker.write_bytes(b"")
         if c100x_display:
@@ -56,6 +62,8 @@ def config_probe(tmp_path_factory):
         config["video"]["av"].pop("highResolution", None)
         if high_resolution is not None:
             config["video"]["av"]["highResolution"] = high_resolution
+        config["video"]["av"].update(extra_av or {})
+        config["video"]["enabled"] = video
         if display_patch:
             config["maintenance"]["adminToken"] = "admin"
             config["maintenance"]["qmlPatch"] = {"enabled": True, "script": "/data/qml_patch.sh"}
@@ -63,9 +71,13 @@ def config_probe(tmp_path_factory):
         path = folder / "config.json"
         path.write_text(json.dumps(config), encoding="utf-8")
         command = [str(binary), str(path)] + ([] if save is None else [str(int(save))])
+        command += [] if ring is None else [str(int(ring))]
         result = subprocess.run(command, check=True, capture_output=True, text=True)
         answer = json.loads(result.stdout)
-        answer["stored"] = json.loads(path.read_text(encoding="utf-8"))["video"]["av"].get("highResolution")
+        stored = json.loads(path.read_text(encoding="utf-8"))["video"]["av"]
+        answer["stored"] = stored.get("highResolution")
+        answer["stored_ring"] = stored.get("ringHighResolution")
+        answer["stored_av"] = stored
         return answer
 
     return run
@@ -161,21 +173,21 @@ def test_the_scripts_ask_one_profile_block_for_the_station():
     ("C300X", True, False, "C300X ok qt5_rcc"),
     ("C100X", True, True, "C100X ok qt5_ondisk"),
     (None, False, False, "C300X unread qt4_ondisk"),
-    (None, True, False, "C300X unread qt5_rcc"),
-    (None, True, True, "C100X unread qt5_ondisk"),
-    ("C500X", True, False, "C300X unread qt5_rcc"),
-    # They disagree: the display program decides, as in 2.10.0.
-    ("C300X", True, True, "C100X mismatch qt5_ondisk"),
-    ("C100X", True, False, "C300X mismatch qt5_rcc"),
-    ("C100X", False, False, "C300X mismatch qt4_ondisk"),
+    (None, True, False, "C300X mismatch qt4_ondisk"),
+    (None, True, True, "C300X mismatch qt4_ondisk"),
+    ("C500X", True, False, "C300X mismatch qt4_ondisk"),
+    ("C300X", True, True, "C300X mismatch qt5_rcc"),
+    ("C100X", True, False, "C100X mismatch qt5_ondisk"),
+    ("C100X", False, False, "C100X mismatch qt5_ondisk"),
 ])
 def test_the_script_profile_block_reads_the_station_like_the_agent(tmp_path, named, qt5, c100x, expected):
     """The same table as tests/test_native_device_identity.py for the agent."""
 
     if named is not None:
+        firmware = "3.0.6" if qt5 else "1.7.19"
         (tmp_path / "dbfiles_ws.xml").write_text(
             f"<Root_Element>\n      <webserver_type>{named}</webserver_type>\n"
-            "      <ver_webserver>1.7.19</ver_webserver>\n</Root_Element>\n", encoding="utf-8")
+            f"      <ver_webserver>{firmware}</ver_webserver>\n</Root_Element>\n", encoding="utf-8")
     if qt5:
         (tmp_path / "qt5").write_bytes(b"")
     if c100x:
@@ -192,13 +204,74 @@ def test_the_script_profile_block_reads_the_station_like_the_agent(tmp_path, nam
         assert result.stdout.strip() == expected, shell
 
 
-def test_the_agent_offers_the_camera_resolution_except_on_a_qt5_display():
+def test_the_agent_offers_each_video_resolution_field_where_it_applies():
+    # Runtime behaviour per firmware: tests/test_native_http_video_resolution.py.
     http = (NATIVE / "src/http.c").read_text(encoding="utf-8")
     capabilities = (NATIVE / "src/capabilities.c").read_text(encoding="utf-8")
     assert ".camera_resolution_fixed = c300x_device_camera_resolution_fixed()," in http
+    assert ".video_resolution_ring = c300x_local_high_supported(config)," in http
     assert ".display_kind = c300x_display_kind_name(profile.display)," in http
-    assert '\\"camera_resolution\\":%s,\\"camera_quality\\":%s}' in capabilities
+    assert '\\"video_resolution_live\\":%s,\\"video_resolution_ring\\":%s,\\"camera_quality\\":%s' in capabilities
     assert "config->video_enabled && !context->camera_resolution_fixed" in capabilities
+    assert "config->video_enabled && context->video_resolution_ring" in capabilities
+    assert "camera_resolution\\\"" not in capabilities and "sip_video_high" not in capabilities
+    assert "/api/v1/maintenance/video-resolution" in http
+    assert "/api/v1/maintenance/camera-resolution" not in http and "sip-video-high" not in http
+
+
+# Live view: every Qt 4 C300X, as the former Camera resolution select.
+# Doorbell calls: only on 1.7.19 and 2.0.2, by firmware version.
+@pytest.mark.parametrize(("firmware", "qt5", "c100x_display", "live", "ring"), [
+    ("1.7.19", False, False, True, True),
+    ("2.0.2", False, False, True, True),
+    ("1.7.17", False, False, True, False),
+    ("3.0.6", True, False, False, False),
+    ("1.5.8", False, True, False, False),
+], ids=["1.7.19", "2.0.2", "1.7.17", "3.0.6", "c100x-1.5.8"])
+def test_live_views_and_doorbell_calls_default_to_high_where_offered(
+    config_probe, firmware, qt5, c100x_display, live, ring,
+):
+    answer = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True)
+    # Nothing saved: the defaults decide (camera_quality 0 is the High branch).
+    assert answer["ring_high_resolution"] == 1
+    assert (answer["camera_quality"], answer["ring_local_high"]) == (int(not live), int(ring))
+    assert answer["high_resolution"] == int(live) == int(not answer["resolution_fixed"])
+    # An outdoor unit's view reads the local High stream with Live view where
+    # doorbell calls can: on 1.7.19 and 2.0.2 only.
+    assert answer["unit_local_high"] == int(ring)
+    # Without video no doorbell call or unit view reads the local High stream either.
+    off = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=False)
+    assert off["ring_local_high"] == off["unit_local_high"] == 0
+    # Live view is writable wherever it is offered; High is refused elsewhere.
+    low = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=False, ring=True)
+    assert (low["saved"], low["camera_quality"], low["unit_local_high"]) == (1, 1, 0)
+    high = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=True, ring=True)
+    assert (high["saved"], high["camera_quality"]) == ((1, 0) if live else (0, 1))
+
+
+def test_live_view_sets_the_live_views_and_doorbell_calls_their_own_picture(config_probe):
+    low = config_probe(qt5=False, video=True, high_resolution=True, save=False, ring=True)
+    assert (low["saved"], low["changed"], low["high_resolution"], low["camera_quality"]) == (1, 1, 0, 1)
+    assert (low["ring_high_resolution"], low["ring_local_high"], low["unit_local_high"]) == (1, 1, 0)
+    assert (low["stored"], low["stored_ring"]) == (False, None)
+    ring_low = config_probe(qt5=False, video=True, save=True, ring=False)
+    assert (ring_low["saved"], ring_low["changed"], ring_low["camera_quality"], ring_low["ring_local_high"]) == (1, 1, 0, 0)
+    # Doorbell calls on Low leave an outdoor unit's view on Live view's High.
+    assert ring_low["unit_local_high"] == 1
+    assert (ring_low["stored"], ring_low["stored_ring"]) == (True, False)
+    back = config_probe(qt5=False, video=True, extra_av={"ringHighResolution": False}, save=True, ring=True)
+    assert (back["saved"], back["changed"], back["ring_local_high"], back["stored_ring"]) == (1, 1, 1, None)
+    same = config_probe(qt5=False, video=True, save=True, ring=True)
+    assert (same["saved"], same["changed"]) == (1, 0)
+
+
+def test_the_removed_sip_high_modes_are_not_carried_over(config_probe):
+    # The former per-view switches (off by default) are not migrated: the
+    # station's views follow the two settings, High unless chosen otherwise.
+    answer = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 0})
+    assert (answer["camera_quality"], answer["ring_local_high"]) == (0, 1)
+    saved = config_probe(qt5=False, video=True, extra_av={"sipHighModes": 3}, save=False, ring=True)
+    assert saved["changed"] == 1 and "sipHighModes" not in saved["stored_av"]
 
 
 def test_the_agent_offers_the_display_patch_on_both_displays(config_probe):
@@ -215,11 +288,9 @@ def test_a_station_whose_name_contradicts_its_display_is_offered_no_display_patc
         agreed = config_probe(qt5=qt5, display_patch=True, names_itself=names_itself)
         assert agreed["files_patchable"] == agreed["display_patch"] == 1
     mismatch = config_probe(qt5=qt5, display_patch=True, names_itself="C100X")
-    assert (mismatch["model"], mismatch["display_kind"]) == ("C300X", "qt5_rcc" if qt5 else "qt4_ondisk")
+    assert (mismatch["model"], mismatch["display_kind"]) == ("C100X", "qt5_ondisk")
     assert mismatch["files_patchable"] == mismatch["display_patch"] == 0
-    # The display program can still be restarted, and nothing else of the configuration changes.
-    assert mismatch["restartable"] == mismatch["gui_reload"] == 1
-    assert {**mismatch, "files_patchable": 1, "display_patch": 1} == agreed
+    assert mismatch["restartable"] == mismatch["gui_reload"] == 0
 
 
 def test_the_agent_asks_the_patch_script_for_the_label_on_both_displays():
@@ -241,7 +312,9 @@ class _Device:
     def run(self, command: str) -> str:
         self.commands.append(command)
         if "libQt5Core" in command:
-            return ("qt5" if self.qt5 else "qt4") + "\n" + ("c100x" if self.c100x else "c300x") + "\n"
+            marker = "qt5" if self.qt5 else "qt4"
+            model = "c100x\nnamed-C100X" if self.c100x else "c300x\nnamed-C300X"
+            return f"{marker}\n{model}\n" + ("firmware-3.0.6\n" if self.qt5 else "")
         return json.dumps({"ok": True, "core_patched": True, "gui_running": True, "patched": True})
 
 
@@ -251,8 +324,12 @@ def test_the_installer_names_the_display_like_the_agent():
     assert device.commands == [
         "test -e /usr/lib/libQt5Core.so.5 && echo qt5 || echo qt4; "
         "test -e /home/bticino/bin/gui/BtClass100 && echo c100x || echo c300x; "
-        "sed -n 's:.*<webserver_type>[[:space:]]*\\(C[13]00X\\)[[:space:]]*</webserver_type>.*:named-\\1:p' "
-        "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null | sed -n 1p"
+        "sed -n -e 's:.*<webserver_type>[[:space:]]*\\(C[13]00X\\)[[:space:]]*</webserver_type>.*:named-\\1:p' "
+        "-e 's:.*<webserver_type>[[:space:]]*\\(C3X2\\)[[:space:]]*</webserver_type>.*:named-\\1:p' "
+        "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null; "
+        "sed -n 's:.*<ver_webserver>[[:space:]]*\\(3\\.0\\.[0-9][0-9]*\\)[[:space:]]*</ver_webserver>.*:firmware-\\1:p' "
+        "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null | sed -n 1p; "
+        "echo machine-$(uname -m 2>/dev/null)"
     ]
     assert installer._device_display_kind(_Device(qt5=False)) == "qt4_ondisk"
     assert installer._device_display_kind(_Device(qt5=True, c100x=True)) == "qt5_ondisk"

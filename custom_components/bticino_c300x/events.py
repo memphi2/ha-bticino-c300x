@@ -20,8 +20,8 @@ from .agent_diagnostics import async_refresh_agent_diagnostics
 from .api import C300XAgentApi
 from .api_errors import C300XAgentApiAuthError
 from .callback_transport import CallbackTransport
-from .callback_url import async_generate_agent_callback_url
-from .capabilities import EVENT_ENTITY_EXCLUDED_TYPES, events_for_capabilities
+from .callback_url import NoLocalCallbackAddressError, async_generate_agent_callback_url
+from .capabilities import events_for_capabilities
 from .const import (
     CONF_EVENT_WEBHOOK_ID,
     CONF_EVENT_WEBHOOK_TOKEN,
@@ -32,9 +32,10 @@ from .const import (
 from .data import C300XConnectionState
 from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
-from .event_types import HA_EVENT_TYPES
 from .fingerprint import fnv1a64_fingerprint
+from .identity import station_id_known, station_unique_id
 from .runtime_auth import async_classify_runtime_auth_error, async_request_reauth
+from .stair_light import STAIR_LIGHT_RETRIGGER_EVENT, configured_stair_light_seconds
 from .system_metrics import invalidate_system_metrics
 
 _LOGGER = logging.getLogger(__name__)
@@ -143,7 +144,7 @@ class _AgentEventRegistration:
         self._entry = entry
         self._api = api
         self._capabilities = capabilities
-        self._callback_transport = CallbackTransport(entry, api, capabilities)
+        self._callback_transport = CallbackTransport(api, capabilities)
         self._connection_state = connection_state
         self._on_runtime_registration_created = on_runtime_registration_created
         self._subscription_id: str | None = None
@@ -239,11 +240,16 @@ class _AgentEventRegistration:
         self._registration_stage = "callback_url"
         runtime = getattr(self._entry, "runtime_data", None)
         prior_metrics = getattr(runtime, "system_metrics", None)
-        base_url = await async_generate_agent_callback_url(
-            self._hass,
-            self._entry,
-            self._entry.data[CONF_EVENT_WEBHOOK_ID],
-        )
+        try:
+            base_url = await async_generate_agent_callback_url(
+                self._hass,
+                self._entry,
+                self._entry.data[CONF_EVENT_WEBHOOK_ID],
+            )
+        except NoLocalCallbackAddressError as err:
+            await self._handle_no_local_address(err)
+            return
+        self._connection_state.event_subscription_no_local_address = False
         self._check_active()
         token = self._entry.data[CONF_EVENT_WEBHOOK_TOKEN]
         registration_events = _active_events_for_capabilities(
@@ -258,12 +264,7 @@ class _AgentEventRegistration:
             datetime.now(UTC),
         )
         self._registration_stage = "callback_transport"
-        if (
-            getattr(self._connection_state, "authentication_failed", False)
-            and self._connection_state.last_reconnect_reason == "maintenance_auth"
-        ):
-            await self._api.async_validate_maintenance_auth()
-            self._check_active()
+        await self._async_check_rejected_maintenance_key()
         transport_changed = await self._callback_transport.async_prepare(base_url)
         self._check_active()
         if registration_events:
@@ -279,6 +280,11 @@ class _AgentEventRegistration:
                 events=registration_events,
             )
             self._check_active()
+            self._connection_state.event_subscription_delivery_error = (
+                _callback_delivery_error(
+                    subscriptions, self._subscription_id, created=registration_created
+                )
+            )
             self._schedule_renewal()
         else:
             self._registration_stage = "subscription_cleanup"
@@ -324,6 +330,54 @@ class _AgentEventRegistration:
         except Exception as err:  # noqa: BLE001 - optional diagnostics are not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration diagnostics failed: %s", compact_error_text(err))
+        self._registration_stage = "calls"
+        try:
+            from . import call_sync
+
+            # A callback the agent could not deliver is never resent.
+            await call_sync.async_resync(self._hass, self._entry)
+        except Exception as err:  # noqa: BLE001 - the call mirror is not registration
+            if not self._stopped:
+                _LOGGER.debug("C300X post-registration call sync failed: %s", compact_error_text(err))
+
+    async def _async_check_rejected_maintenance_key(self) -> None:
+        """Raise the auth error again while a rejected maintenance key is still in place."""
+
+        if (
+            getattr(self._connection_state, "authentication_failed", False)
+            and self._connection_state.last_reconnect_reason == "maintenance_auth"
+        ):
+            await self._api.async_validate_maintenance_auth()
+            self._check_active()
+
+    async def _handle_no_local_address(self, err: NoLocalCallbackAddressError) -> None:
+        """Event delivery alone fails: the agent keeps its callback and stays available.
+
+        The subscription list only proves the agent answers; its errors take the
+        normal failure path. The renewal cadence retries the address.
+        """
+
+        state = self._connection_state
+        # HA's own address is missing whether or not the station answers, so
+        # the address issue holds even when the steps below fail.
+        state.event_subscription_no_local_address = True
+        # No callback is in use: no certificate or reachability issue beside it.
+        state.event_subscription_callback_scheme = None
+        state.event_subscription_callback_host_type = None
+        state.event_subscription_delivery_error = None
+        self._registration_stage = "callback_transport"
+        # Clearing the auth failure below needs the same proof as a registration.
+        await self._async_check_rejected_maintenance_key()
+        self._registration_stage = "event_subscription_list"
+        await self._api.async_list_event_subscriptions()
+        self._check_active()
+        state.mark_event_subscription_failure(datetime.now(UTC), compact_error_text(err))
+        state.authentication_failed = False
+        state.mark_connected()
+        self._retry_delay_seconds = _REGISTRATION_RETRY_SECONDS
+        _LOGGER.debug("C300X event registration has no local address: %s", err)
+        self._send_connection_state_changed()
+        self._schedule_renewal()
 
     async def _handle_runtime_registration_created(self) -> None:
         """Refresh runtime-only agent features after a new agent subscription."""
@@ -514,6 +568,8 @@ def _active_events_for_capabilities(
     """Return only push events that currently have an enabled HA consumer."""
 
     events = events_for_capabilities(capabilities)
+    if "stair_light.activated" in events and configured_stair_light_seconds(entry):
+        events.append(STAIR_LIGHT_RETRIGGER_EVENT)
     try:
         from homeassistant.helpers import entity_registry as er
     except ImportError:
@@ -523,109 +579,38 @@ def _active_events_for_capabilities(
         registry = getattr(hass, "entity_registry", None)
     if registry is None or not hasattr(registry, "async_get_entity_id"):
         return events
-    return _filter_events_for_active_entities(events, entry.entry_id, registry)
+    return _filter_events_for_active_entities(events, entry, registry)
 
 
-_EVENT_ENTITY_CONSUMER = ("event", "agent_event")
-_INTERNAL_SAFETY_EVENTS = frozenset({"system.metrics_changed"})
-_DEFAULT_DISABLED_EVENT_CONSUMERS = frozenset(
-    {
-        _EVENT_ENTITY_CONSUMER,
-        ("camera", "doorbell_camera"),
-        ("sensor", "agent_diagnostics"),
-        ("sensor", "device_cpu"),
-        ("sensor", "device_load"),
-        ("sensor", "device_memory"),
-        ("sensor", "device_temperature"),
-    }
-)
+# Every event reaches Home Assistant whatever entities are enabled: automations
+# and the call registry depend on them. Only the write diagnostics stay tied
+# to the sensor that shows them (they are large and frequent while writing).
+_DEFAULT_DISABLED_EVENT_CONSUMERS = frozenset({("sensor", "agent_diagnostics")})
 _EVENT_CONSUMERS: dict[str, tuple[tuple[str, str], ...]] = {
     "agent.diagnostics_changed": (("sensor", "agent_diagnostics"),),
-    "system.metrics_changed": (
-        ("camera", "doorbell_camera"),
-        ("sensor", "device_cpu"),
-        ("sensor", "device_load"),
-        ("sensor", "device_memory"),
-        ("sensor", "device_temperature"),
-    ),
-    "answering_machine.messages_changed": (
-        ("sensor", "voicemail_messages"),
-        ("button", "delete_latest_video_message"),
-    ),
-    "memos.changed": (
-        ("sensor", "text_memos"),
-        ("sensor", "voice_memos"),
-        ("button", "delete_latest_text_memo"),
-        ("button", "delete_latest_voice_memo"),
-    ),
-    "smartphone_forwarding.changed": (("select", "smartphone_forwarding_mode"),),
-    "ringer.muted": (("switch", "ringer_mute"),),
-    "display.touch_tone_changed": (("switch", "touch_tone"),),
-    "ringer.unmuted": (("switch", "ringer_mute"),),
-    "ringer.volume_changed": (("number", "ringer_volume"),),
-    "doorbell.pressed": (
-        ("event", "doorbell_event"),
-        ("sensor", "doorbell_state"),
-        ("camera", "doorbell_camera"),
-    ),
-    "doorbell.view_requested": (
-        ("sensor", "doorbell_state"),
-        ("camera", "doorbell_camera"),
-    ),
-    "doorbell.media.closed": (
-        ("sensor", "doorbell_state"),
-        ("camera", "doorbell_camera"),
-    ),
-    "home_call.started": (
-        ("binary_sensor", "home_call_active"),
-        ("camera", "doorbell_camera"),
-    ),
-    "home_call.answered": (
-        ("binary_sensor", "home_call_active"),
-        ("camera", "doorbell_camera"),
-    ),
-    "home_call.ended": (
-        ("binary_sensor", "home_call_active"),
-        ("camera", "doorbell_camera"),
-    ),
 }
 
 
 def _filter_events_for_active_entities(
     events: list[str],
-    entry_id: str,
+    entry: Any,
     registry: Any,
 ) -> list[str]:
-    """Filter agent event subscriptions to enabled HA consumers."""
+    """Drop only the events whose sole consumer is a disabled entity."""
 
-    event_entity_active = _consumer_active(
-        registry,
-        entry_id,
-        *_EVENT_ENTITY_CONSUMER,
-    )
-    active_events: list[str] = []
-    for event in events:
-        if event in _INTERNAL_SAFETY_EVENTS:
-            active_events.append(event)
-            continue
-        ha_event_type = HA_EVENT_TYPES.get(event)
-        visible_in_event_entity = (
-            ha_event_type is not None and ha_event_type not in EVENT_ENTITY_EXCLUDED_TYPES
+    return [
+        event for event in events
+        if event not in _EVENT_CONSUMERS
+        or any(
+            _consumer_active(registry, entry, domain, key)
+            for domain, key in _EVENT_CONSUMERS[event]
         )
-        if visible_in_event_entity and event_entity_active:
-            active_events.append(event)
-            continue
-        if any(
-            _consumer_active(registry, entry_id, domain, key)
-            for domain, key in _EVENT_CONSUMERS.get(event, ())
-        ):
-            active_events.append(event)
-    return active_events
+    ]
 
 
 def _consumer_active(
     registry: Any,
-    entry_id: str,
+    entry: Any,
     domain: str,
     key: str,
 ) -> bool:
@@ -633,7 +618,7 @@ def _consumer_active(
 
     return _registry_entity_active(
         registry,
-        entry_id,
+        entry,
         domain,
         key,
         missing_active=(domain, key) not in _DEFAULT_DISABLED_EVENT_CONSUMERS,
@@ -642,14 +627,16 @@ def _consumer_active(
 
 def _registry_entity_active(
     registry: Any,
-    entry_id: str,
+    entry: Any,
     domain: str,
     key: str,
     *,
     missing_active: bool = True,
 ) -> bool:
-    unique_id = f"{entry_id}_{key}"
-    entity_id = registry.async_get_entity_id(domain, DOMAIN, unique_id)
+    if not station_id_known(entry):
+        # No entity is built before the identity migration.
+        return missing_active
+    entity_id = registry.async_get_entity_id(domain, DOMAIN, station_unique_id(entry, key))
     if entity_id is None:
         return missing_active
     entity = registry.async_get(entity_id)
@@ -693,6 +680,33 @@ async def _remove_inactive_subscriptions(
         subscription_id = _subscription_id({"subscription": subscription})
         if subscription_id:
             await api.async_delete_event_subscription(subscription_id)
+
+
+def _callback_delivery_error(
+    subscriptions: dict[str, Any],
+    subscription_id: str | None,
+    *,
+    created: bool,
+) -> str | None:
+    """Return the failed last delivery of the subscription in use, if any.
+
+    The list was read before the subscription was ensured: a subscription
+    created now is not in it and has delivered nothing yet. Unknown is not
+    rejected, so only a reported error counts.
+    """
+
+    if created or subscription_id is None:
+        return None
+    for subscription in _subscriptions(subscriptions):
+        if subscription.get("id") != subscription_id:
+            continue
+        delivery = subscription.get("last_delivery")
+        if isinstance(delivery, dict) and delivery.get("ok") is not True:
+            error = delivery.get("error")
+            if isinstance(error, str) and error:
+                return error
+        return None
+    return None
 
 
 def _subscriptions(response: dict[str, Any]) -> list[dict[str, Any]]:

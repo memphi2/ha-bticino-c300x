@@ -4,7 +4,7 @@
 [4. Troubleshooting](4-troubleshooting.md) | [5. Update and removal](5-update-and-removal.md) | [Reference](../reference.md)
 
 This page explains daily use: the card, calls, the door, messages, sound,
-picture, visitor images and notifications.
+picture, visitor images, Assist and notifications.
 
 ## Doorbell Card
 
@@ -14,7 +14,16 @@ The **BTicino Doorbell Call Card** shows live video, ring calls, Home Calls,
 saved images and recordings. Keep its mode on **Doorstation + Home Call**.
 
 - Click the picture for a large view. A running call continues.
-- The door and light buttons open the door and switch the stair light.
+- The card follows the current call and shows the calling outdoor unit's
+  name.
+- By default, **Open door** opens the main entrance when idle. During a
+  ring it opens only the confirmed caller's door. If the station never
+  identifies the caller, the shortcut stays disabled, even if only one
+  entrance is listed. **Stair light** operates the station's light.
+- If several locks or lights are available, choose the named button in
+  the card editor. This is useful for an idle shortcut such as a garden
+  gate. During a ring, a selected lock that is not the caller's door is
+  unavailable; the card does not open a different door instead.
 - The arrows on the picture page through saved images and recordings.
 - The sliders icon opens the [picture controls](#picture).
 - In the Sections layout the card needs at least six rows.
@@ -25,16 +34,37 @@ Card options (in the card editor):
 | --- | --- |
 | **Show media readiness line** | On |
 | **Show Open door button** | On |
-| **Show staircase light button** | On |
+| **Show Stair light button** | On |
 | **Browse saved images and videos** | On |
 | **Show picture controls for supported live video** | On |
 | **Home Call ringback tone and volume** | On, 12 % |
+
+### Pinned Entrances
+
+Use a pinned card when you want the side entrance to stay the side
+entrance, even if someone rings at the front. It shows that unit's last
+visitor image if one was saved. While the station is idle, press **Stream**
+to watch this entrance on its card, then **Stop** to close the view. An
+archive image is only a preview: the status still says **Idle**. Play is
+available only if the entrance's own camera entity supports streaming.
+The card never substitutes the station camera or starts a Home Call.
+**Stop** closes this viewer. Home Assistant can keep the camera stream
+open briefly for other viewers; the button does not hang up a call.
+
+An entrance without a physical camera can still ring and have its own door
+button. If its camera **entity** is missing in Home Assistant, use the
+station card; selecting a different camera does not link it to that door.
+No picture is required to identify the caller. When the station confirms
+that **this** entrance is calling, use **Answer** to talk and **Hang Up**
+to end the conversation. When the call ends, the card returns to that
+entrance. A ring at another entrance, or one with no confirmed caller,
+does not enable call controls here.
 
 ## Video, Ring Calls and Home Calls
 
 | What | How | Needs |
 | --- | --- | --- |
-| Live video | Press **Stream** in the card. | **Door station video and audio** on. |
+| Live video | Press **Stream** in the card. It shows the unit of the current call, else the default outdoor unit. | **Door station video and audio** on. |
 | Ring Call | Someone rings. Press **Answer**, later **Hang Up**. | Video on, and **Forwarding** on **Home Assistant**. |
 | Home Call | Press **Call Home** in the card. The station display rings; audio only. | Video on. |
 
@@ -42,49 +72,168 @@ The **Forwarding** select on the device page decides where a ring goes:
 
 | Choice | Result |
 | --- | --- |
-| **Smartphone** | The BTicino Door Entry app gets the call. Home Assistant cannot answer it. |
+| **Smartphone** | The manufacturer's app gets the call. Home Assistant cannot answer it. |
 | **Home Assistant** | The card shows the ring with **Answer** and **Hang Up**. |
 | **Blocked** | Nobody can answer. Home Assistant still gets the ring event. |
 
 Several browsers can show a ring. After one answers, only that one keeps the
-call controls.
+call controls. Automations answer with `bticino_c300x.answer_call` and end
+the call with `bticino_c300x.hangup_call`
+([Reference](../reference.md#actions)).
 
 ### Talking to the Door
 
-The card uses the browser's microphone when you answer, start a stream or
-start a Home Call. The microphone button mutes it.
+The card uses the browser's microphone when you answer, start a stream,
+start an outdoor unit's live view or start a Home Call. The microphone
+button mutes it. When a second card or browser shows the same entrance,
+only the view that started first talks; the others listen.
 
 - The browser must allow the microphone. That needs Home Assistant over
   HTTPS or Home Assistant Cloud. Over plain HTTP the card only listens.
 - A phone notification cannot open the microphone. Open the card and answer
   there.
 
-Talking in Home Assistant's own camera view is optional. It needs Home
+Talking in Home Assistant's own camera view, of the station or of an
+outdoor unit, is optional. It needs Home
 Assistant 2026.11 or newer, **Two-way audio** under **Settings > System >
 Labs**, HTTPS and the option **Talk through the Home Assistant camera view**.
 It never answers a call: answer in the card first.
 
+## Station and Outdoor Units
+
+The station is one device. Every outdoor unit (entrance panel) is its own
+device below it, also when there is only one. The station names its units
+from its own configuration; a unit that is not configured appears with its
+first ring. The device of a unit the station no longer reports can be
+deleted on its device page.
+
+In the integration's **Devices** list, a standalone camera or intercom
+configured with its own bus address also has a device page below the
+indoor station. Use the configured name, type and bus address to tell
+similar devices apart. Groups and scenes appear only in the
+[functions overview](../reference.md#which-functions-appear). An entrance's
+lock stays on that entrance; you do not need to set up a second door.
+
+Each outdoor unit has:
+
+- a **Doorbell ring event** and a **Call** sensor (`idle`, `ringing`,
+  `answered`, `viewing`) with the `call_id` of its call;
+- a **Door unlock** button and a **Door** event, which fires whatever opened
+  the door: the button, the station or the manufacturer's app;
+- a **Door contact** sensor, only when the unit is wired with one; it appears
+  with the first door message.
+
+The indoor station is the wall monitor inside your home, not another
+outdoor camera. In Home Assistant, the device you open determines which
+picture you request:
+
+| Device in Home Assistant | Camera to open | Picture |
+|---|---|---|
+| **BTicino C300X** (the monitor) | **Doorbell camera** | The entrance that rings, or the default entrance when you start video without a call. |
+| **Front door** (your outdoor unit's name) | **Camera** | Requests the front door, in the quality **Live view** sets on `1.7.19` and `2.0.2`, else in Low. |
+
+If the front door is the only physical entrance and supports entrance-specific
+video, both entities can show the same front-door picture. They do not
+represent two physical cameras. The station shows one entrance at a time:
+both can be open together while they show the same entrance, and starting
+another entrance ends the running view; its card then says so.
+
+A fixed camera requests video from its own address, on demand over
+WebRTC, both in Home Assistant's camera view and on its BTicino card.
+It also plays that entrance's sound and, like the station camera, sends
+your microphone to the door ([Talking to the Door](#talking-to-the-door)).
+A view that joins one already running for the same entrance only listens.
+Stopping the view closes its WebRTC session; it does not start a replacement
+stream.
+It does not answer a call or open a lock. Without an open view, the camera
+shows its own last saved picture wherever Home Assistant shows a camera
+picture: area and dashboard tiles, picture cards and the entity dialog. A
+camera without a saved picture of its own stays blank. Opening an outdoor
+camera does not change the indoor station's camera selection.
+
+Use **Station ring** on the indoor station to react immediately when a
+visitor rings at any outdoor entrance. Use **Floor bell** for the
+separately wired push button at the apartment door. It appears only when
+the agent can read that input. Pressing it does not start a camera or a
+call. Both events are separate from **Stair light** and the **Station call
+state** sensor ([all entities](../reference.md#entities)).
+
+### Separate Cameras and TVCC
+
+A camera wired to an audio entrance can supply its normal ring picture.
+That is different from a camera listed separately on the station, such as
+a driveway CCTV camera (often called **TVCC**). The picture does not
+identify which door to unlock.
+
+For a configured standalone camera that supports a stream, open its
+named camera entity. It streams on demand with any sound the station sends
+for it, listen only: unlike an entrance, a camera has no speaker. A CCTV camera usually
+has no sound. It does not add a door button. No card configuration is required.
+
+To see the configured camera names, open **Developer tools > Actions**,
+choose **List configured cameras** (`bticino_c300x.list_video_sources`)
+and target the station's **Doorbell camera**. This reads a list; it does
+not start video. A name in the list does not guarantee the physical
+camera will answer. The station card still follows the active call; it
+does not cycle through surveillance cameras during a ring.
+
+If another integration already provides the driveway camera as a
+**separate camera entity in Home Assistant**, you can select it as the
+card's camera instead. Its button opens that camera's own Home Assistant
+viewer, without the station's answer, lock or light controls.
+
 ## Door, Stair Light and Activations
 
-- **Door unlock** opens the door lock.
-- **Stair light** switches the stair light.
+- **Door unlock** on an outdoor unit opens that unit's door. It has the
+  name of the lock activation you added at that lock's address, else the
+  name the station gives that lock, as on its display (for example
+  **Gartentor**). Without a name, or with the unit's own name, it is
+  **Door unlock**.
+- **Stair light** is a momentary button. To show how long the light is
+  likely to stay on, set **Stair light on time** under **Configure >
+  Devices and functions > Stair light address** to match the installed timer
+  (1 to 3600 seconds; the default, 0, disables tracking). Each observed
+  press restarts the estimate for that light's address. The card
+  highlights the selected light until its timer expires. Expiry sends no
+  off command, does not change the physical timer, and is not feedback
+  from the lamp.
 
-Extra locks or lights of your door system (for example a second door) become
-buttons of their own:
+The actuators that the station itself is set up with become buttons of the
+station too, named as on its display; one without a name there is named by
+its type and address, for example **Actuator 25**. Its stair light is
+**Stair light**. A lock at the address of an
+outdoor unit's lock, from the station or added by you, is that unit's
+**Door unlock**. Locks that belong to no outdoor unit and actuators of your
+door system (for example a gate opener) can be added as buttons of their
+own:
 
-1. Open **Configure > Activations: locks, lights, stair light**.
-2. Choose **Add an activation**. Enter an **ID**, a **Name**, the **Type**
-   (**Door lock**, **Light** or **Stair light**) and the **Address**
-   (OpenWebNet `where` value).
-3. Choose **Finish and save**.
+1. Open **Configure > Devices and functions**. The overview shows names,
+   functions and addresses reported by the station. Looking at the list
+   does not start a camera, call an intercom or operate a lock.
+2. Choose **Edit manual functions**, then **Add a function**. Enter an **ID**, a **Name**, the **Type**
+   (**Door lock**, **Actuator** or **Stair light**) and the **Address**
+   (OpenWebNet `where` value). An actuator is what the station's display
+   calls "Generic"; it is pressed and released like a door lock.
+3. Choose **Back to overview**, then **Continue** under **Next step** to save.
 
-**Stair light address:** **Automatic** uses what the station reports.
-**Manual (P and N)** sets the stair light from its P and N numbers (0-99
-each). At most 16 activations are possible.
+A manual activation of the same type at the same address replaces the
+station's activation. It does not replace a different function at that
+address. An entry in the overview describes the station configuration;
+it does not guarantee a playable stream or a callable intercom in HA.
+Use **Read inventory again** after changing the station configuration.
+
+**Stair light address:** **Automatic** switches the stair light at the
+station's own address, as its display does. **Manual** sets only
+the stair light's address, from its P and N numbers (0-99 each); the
+station's own activations are listed in both modes. At most 16 activations
+are possible.
 
 ## Ringer, Messages and Memos
 
-- **Ringer volume**: `0` to `10`; `0` is silent.
+- **Ringer volume**: `0` to `10`; `0` is silent. This changes the
+  station's ringtone setting, not the door conversation volume. The
+  [core media hook](1-setup.md#apply-the-core-media-hook) must confirm the
+  change. Setting a level does not play a test tone or change mute.
 - **Ringer mute**: mutes the ringtone, in step with the station's own
   setting.
 - **Answering machine**: switches the station's answering machine on or off.
@@ -118,40 +267,72 @@ only.
 
 ### Camera Quality
 
-**Configure > Camera quality** sets picture size, bit rate and frame rate.
-**Saving restarts the station** (about a minute). Choose a time without a
-call, then open a new stream.
+Open **Configure > Video and audio**. On firmware **1.7.19 and 2.0.2**,
+there are separate **Camera quality (High)** and **Camera quality (Low)**
+settings. Other 1.7.x and 2.0.x versions show **Camera quality (High)**
+alone. On **3.0.6** there is only **Camera quality**, which sets Low.
+Each resolution shows the ratio of the encoded pixels. For High, choose the
+recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 
-<img src="../images/readme/ha-options-camera-quality-en.webp" alt="Camera quality settings: the values currently running, picture size 960x576, bit rate 3000 kbit/s, frame rate 24 fps and the recommended snapshot size box" width="320">
+On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind
+of view. Both are High by default; a change applies to the next stream
+without a restart. **Doorbell calls** is offered on 1.7.19 and 2.0.2 only;
+other 1.7.x and 2.0.x versions show **Live view** alone. On 3.0.6 every view
+uses Low.
 
-| Firmware | Picture sizes | Bit rate | Frame rate |
+| What you open | Which quality it uses |
+| --- | --- |
+| **Doorbell camera** started manually | **Live view** |
+| An outdoor unit's **Camera** | **Live view** on 1.7.19 and 2.0.2; Low on other versions |
+| The live picture of a ring call and its visitor image | **Doorbell calls**; Low where **Doorbell calls** is not offered |
+
+An outdoor unit's **Camera** and a ring call on High receive the station's
+High picture of the entrance they show. When it does not arrive within about
+2 seconds, they stay on Low. The manufacturer's app always uses Low.
+
+Recommended starting values:
+
+| Setting | Picture size | Bit rate | Frame rate |
 | --- | --- | --- | --- |
-| `1.7.x`, `2.0.2` | 688x480 (factory), 704x576 (full height), 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
-| `3.0.6` | 320x240 to 720x576 (factory 400x288) | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
+| **Camera quality (High)** | 960x576 (5:3) when offered, else 800x480 (5:3), else 688x480 | 800 kbit/s | 15 fps |
+| **Camera quality (Low)** | 640x384 (5:3) | 180 kbit/s | 10 fps |
+| **Camera quality** (3.0.6) | 400x288 | 180 kbit/s | 10 fps |
+
+**Active** shows the stream settings in effect; the fields show the saved
+values. The form also lists the factory resolution, bit rate and frame rate.
+
+The Low form (on 3.0.6: **Camera quality**) allows up to 2,000 kbit/s and
+25 fps. Its largest offered size is 640x384 on 1.7.19 and 2.0.2, and 720x576
+on 3.0.6. These are selectable limits, not a guarantee that every
+combination runs at the requested resolution, bit rate and frame rate.
+
+**Saving changed camera quality restarts the station** (about a minute).
+Choose a time without a call, then open a new stream.
 
 - Blurry or blocky: raise the bit rate. Grey blocks or stalls: lower it.
 - Jerky: raise the frame rate.
-- **960x576** fills the 5:3 shape of the station display. It is offered only
-  for the exact media program of firmware `1.7.19` or `2.0.2`. The station
-  keeps a backup of the original program; choosing another size restores it.
+- High **960x576** and **800x480** both produce 5:3 video. The former keeps
+  the full picture height; the latter keeps the factory crop. These modes are
+  offered only for the exact media program of firmware `1.7.19` or `2.0.2`.
+  The station keeps a backup; choosing 688x480 or 704x576 restores it.
+- Low **480x288** and **640x384** are both 5:3 when offered.
 - On `3.0.6` only the factory size is tested on a station.
-- When you change the size, tick **Use recommended snapshot size (800×480)**
-  so visitor images keep the display's shape.
-
-The **Camera resolution** select (not on `3.0.6`) switches between the
-**High** stream (default) and the **Low** stream (400x288) for the next
-stream.
+- When offered, tick **Use recommended snapshot size (800×480)** to keep
+  station snapshots in the display's shape.
 
 ## Sound
 
 ### Audio Codec
 
-Set the **Audio codec** select to **PCMU** for clearer sound. The station
-restarts once. Firmware `3.0.6` uses PCMU from the factory.
+On firmware `1.7.x` and `2.0.2`, open **Configure > Video and audio >
+Audio codec** and choose **PCMU** for clearer sound. **Active** names the
+codec the station runs. Saving a changed codec restarts the station once
+(about a minute). A new installation sets PCMU itself, and firmware `3.0.6`
+uses PCMU from the factory, so it has no such setting.
 
 ### Door Level and Fine Adjustment
 
-Under **Configure > Video and audio**:
+Under **Configure > Video and audio > Live video and sound**:
 
 | Setting | Choices | Default |
 | --- | --- | --- |
@@ -164,19 +345,68 @@ sound. Too quiet: raise **Door level** first. Too loud or harsh: lower it or
 use a negative fine adjustment.
 
 - **Door level** is set in the station's audio chip, so calls answered in the
-  BTicino app get louder too. Set it to Stock, or remove the agent, to undo
+  manufacturer's app get louder too. Set it to Stock, or remove the agent, to undo
   that. If the chip cannot be used, the agent adds the level in software.
 - **Fine adjustment** is always added in software.
 - The card plays the sound as it comes; it has no volume boost of its own.
 - Home Call is not changed by these settings.
 
+## Wi-Fi
+
+The indoor station's device shows **Wi-Fi signal** (in dBm, with the frequency
+and band as attributes) and **Wi-Fi link rate** (disabled by default) under
+Diagnostic. The agent reads these values with the system metrics, at their
+sample interval (30 seconds by default), without starting a program.
+With system metrics turned off in the agent config these
+sensors are not updated.
+
+**Wi-Fi power save** under Configuration is on by default: the station behaves
+as delivered and its Wi-Fi chip sleeps between packets. Turn it off for faster
+answers on the network, for example quicker live video and call setup; the
+chip then stays awake and uses a little more power. The agent applies the
+setting at once, again at every start, and checks at the same interval
+whether the driver came back with power save on; this check also runs with
+system metrics turned off. It does not change the station's own network
+settings; turning the switch on again restores the delivered behaviour.
+
 ## Visitor Images
 
-The **Save images** switch (on by default) saves one image on every ring and
-every stream, even with no dashboard open. Find them in the card (arrows on
-the picture) and under **Media > BTicino C300X/C100X Media**.
+Home Assistant stores snapshots as JPEGs. It does not open a separate
+stream to take a picture. The station, every outdoor unit and every camera
+device has its own **Save images** switch (on by default). An image
+belongs to the device whose camera took it; the station's image of a ring
+or view belongs to the outdoor unit the station named for that call, else
+to the station. It stays the station's when the display showed another
+outdoor unit or a camera during the ring or view, up to when the image is
+stored, and a view counts for its unit only once the station reported that
+view before the image was taken. The station takes every display image:
+with its switch off it takes none, whatever the unit's switch says, and a
+unit's display images also need the station's switch. A TVCC camera
+without a device of its own follows the station's switch. Off stops saving
+for that device and hides its saved images everywhere: the preview, the
+camera's still, the card's history and visitor list, and
+**Media > BTicino C300X/C100X Media**; the files stay until they expire.
 
-**Configure > Visitor Snapshot**:
+| Where you look | When a snapshot is saved |
+| --- | --- |
+| **Doorbell camera** on the indoor station | A ring or live view can save a preview even without a dashboard open. With **Doorbell calls** on High, the preview uses the High stream if a complete frame is available; otherwise it can use the station display. |
+| **Camera** on an outdoor unit, or a TVCC camera | Opening the camera can save a preview from the same feed as its live view. A ring alone does not open this feed; the station's image of a ring or view is also listed for the outdoor unit the station named for that call. |
+
+The configured delay starts when the first decodable frame is ready. A door
+unlock during the delay takes the station's image at once instead of after
+the delay; it is still the one image of that ring or view. A short call or an
+audio-only entrance may leave no image. An outdoor unit's **Camera**
+takes its stills from its own live picture, High or Low as it is shown, so
+they keep that stream's aspect ratio and stay tied to that entrance.
+
+The card's photo and clip history is limited to the camera it can identify.
+A ring recording is also listed for the outdoor unit the station named for
+that ring. If the display showed another outdoor unit or a camera between
+the ring and the end of the recording, the recording stays the station's,
+and a ring analysis cannot open a door with it.
+Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
+
+**Configure > Video and audio > Visitor Snapshot**:
 
 | Setting | Default |
 | --- | --- |
@@ -186,8 +416,13 @@ the picture) and under **Media > BTicino C300X/C100X Media**.
 | **Write date and time into the image** | On |
 
 At most 1,000 images or 128 MiB per station are kept; the oldest go first.
-When an image fails, **Save images** shows the cause as **Last failure**
+When an image fails, the station's **Save images** shows the cause as **Last failure**
 ([codes](../reference.md#visitor-image-failures)).
+
+The station card and the card for the identified entrance can both show
+the incoming call, even in separate browsers. The entrance preview is
+video-only until you answer. It stops if the call ends or the station
+reports a different caller. Other entrance cards do not start playback.
 
 ## Recording a Ring
 
@@ -196,12 +431,15 @@ The card does not record. Use the **BTicino Ring capture** blueprint:
 1. Set **Forwarding** to **Home Assistant**.
 2. Open **Settings > Automations & scenes > Blueprints** and create an
    automation from **BTicino Ring capture**.
-3. Select the door station and the length (5 seconds by default, 1-15).
+3. Select the **Doorbell ring event** of the outdoor unit to record, or the
+   station's **Station ring** event to record every ring at once, and the
+   length (5 seconds by default, 1-15).
 4. **Include audio** is on by default and **answers the call** to record
    sound. Turn it off for video only.
 
 MP4 files go to `/media/c300x/` and show up in the card's history. For a
-recording without a ring, and all fields, see
+clip, the image retention setting does not delete the file; manage recordings
+in Home Assistant. For recording without a ring and all action fields, see
 [Recording](../reference.md#recording-clips).
 
 ## Speaker and Announcements
@@ -228,6 +466,45 @@ The attribute `last_result` says how the last sound ended
 ([values](../reference.md#speaker-results)). Tested on firmware `1.7.19`. On
 `2.0.2` and `3.0.6` the agent uses each station's own sound files; playing is
 not yet tested there.
+
+## Assist
+
+A Classe 300X can be an Assist satellite: you speak at the station and Home
+Assistant's assistant answers over the station's speaker. Home Assistant
+offers it where the station's agent reports the microphone and the
+**Speaker** exists; a Classe 100X has none. It needs an assistant under
+**Settings > Voice assistants** in Home Assistant. Assist is tested on
+firmware `1.7.19`, not on `2.0.2`; on `3.0.6` its microphone path has not
+run at all.
+
+The station has no wake word. It listens only:
+
+- after a press of **Talk to Assist**, on the device page or with
+  `button.press` in an automation;
+- after a tap on the house symbol next to the power button of the station's
+  home page, with the [display pages](3-display.md) on. A green dot at the
+  symbol means "speak now", a grey one that the assistant is thinking or
+  answering. The symbol is the talk key only when the selected assistant
+  has speech-to-text and text-to-speech; otherwise it opens the
+  **Integration** tab;
+- when Home Assistant starts a conversation or asks a question
+  (`assist_satellite.start_conversation`, `assist_satellite.ask_question`),
+  or when the assistant answered with a question of its own.
+
+With **Listening tone** on, speak after the tone. A pause ends what you
+said, at the latest after 20 seconds. **A door call always wins:** a ring, a
+call or a camera view closes the microphone at once.
+
+| Entity | Sets |
+| --- | --- |
+| **Assistant** | The Assist pipeline the station talks to. |
+| **Finished speaking detection** | How long a pause ends what was said. |
+| **Listening tone** | On (default): a short tone right before the microphone opens and right after it closes. |
+
+`assist_satellite.announce` plays a message on the station without
+listening. When a press is refused and how a capture ended:
+[Assist Satellite](../reference.md#assist-satellite). Where the sound of the
+microphone goes: [Privacy](../../PRIVACY.md#video-and-audio).
 
 ## Notifications on the Station
 
@@ -267,14 +544,26 @@ Blueprints** at its start. If one is missing, restart Home Assistant once.
 | **BTicino Ring Call iOS phone alert** | Rings an iPhone (critical sound) with **Answer**, **Hang Up** and **Open**. |
 | **BTicino Ring capture** | Records a clip on a ring. |
 | **BTicino Ring capture and Wyoming transcription** | Records and transcribes with a local Wyoming Whisper service. Always answers the call. |
-| **BTicino strict phrase decision** | Checks a transcription for an exact phrase; can unlock the door (off by default). |
+| **BTicino strict phrase decision** | Checks a transcription for an exact phrase; can open the door of the outdoor unit that rang (off by default). |
 | **BTicino Calendar display reminder** | Shows a notice on the station before a calendar event. |
+
+The ring blueprints start from the **Doorbell ring event** of the outdoor
+unit you select and act on that unit's call. For the fastest reaction select
+the station's **Station ring** event instead: it fires at once with every
+ring, the unit's event as soon as the station names the caller (about 0.3 s,
+at most 1 s). The calendar reminder takes the station device. The strict
+phrase decision takes the station, which opens the door of the unit that
+called, or one outdoor unit. The **Floor bell** event of the indoor station
+works only with the doorbell notification: it starts no call, so the phone
+alerts have nothing to answer and the ring captures nothing to record.
 
 The phone alerts need **Forwarding** on **Home Assistant** and the Home
 Assistant Companion app on the phone. **Answer** opens the dashboard with the
-call; talk there.
+call; talk there. The alert stops ringing when a **Door** event of one of
+the station's outdoor units fires, whatever opened the door.
 
-For your own automations, use the **Doorbell ring event** entity or the
-events in the [Reference](../reference.md#events).
+For your own automations, use the outdoor unit's **Doorbell ring event**,
+the **Station ring**, the **Door** and **Stair light** events, or the events
+in the [Reference](../reference.md#events).
 
 **Next: [3. Station display](3-display.md)**

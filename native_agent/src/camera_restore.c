@@ -11,6 +11,18 @@
 #include <string.h>
 #include <unistd.h>
 
+static int restore_secondary_low(const char *settings, const char *backup, const char **error)
+{
+    struct c300x_camera_values current, original;
+    int ro_failed = 0;
+    /* If the original has no usable Low settings, the agent could not have changed them. */
+    if (!c300x_camera_files_read(1, backup, NULL, &original)) return 1;
+    *error = "managed_camera_config_unreadable";
+    if (!c300x_camera_files_read(1, settings, NULL, &current)) return 0;
+    return memcmp(&current, &original, sizeof(current)) == 0
+        || c300x_camera_update(1, &current, &original, 0, 0, settings, NULL, &ro_failed, error);
+}
+
 static int camera_quality_remove_patches_locked(const char **error)
 {
     char backup[C300X_MAX_PATH_LEN], cut_backup[C300X_MAX_PATH_LEN];
@@ -29,6 +41,8 @@ static int camera_quality_remove_patches_locked(const char **error)
         && !c300x_media_geometry_restore(&ro_failed, error)) return 0;
     if (!settings_saved && !cut_saved)
         return c300x_media_geometry_restore(&ro_failed, error);
+    if (settings_saved && c300x_device_camera_has_dual_quality()
+        && !restore_secondary_low(settings, backup, error)) return 0;
     if (!c300x_camera_files_read(low, settings, crop, &current)) {
         if (geometry != C300X_MEDIA_GEOMETRY_UNKNOWN) {
             *error = "managed_camera_config_unreadable";
@@ -39,7 +53,7 @@ static int camera_quality_remove_patches_locked(const char **error)
     *error = "backup_unreadable";
     if (!c300x_camera_files_read(low, settings_saved ? backup : settings,
             cut_saved ? cut_backup : crop, &original)) return 0;
-    int patched = geometry == C300X_MEDIA_GEOMETRY_PATCHED;
+    int patched = geometry > 0 ? geometry : C300X_MEDIA_GEOMETRY_STOCK;
     if ((memcmp(&current, &original, sizeof(original)) != 0 || patched)
         && !c300x_camera_update(low, &current, &original, patched, 0,
             settings, crop, &ro_failed, error)) return 0;

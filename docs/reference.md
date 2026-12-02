@@ -3,6 +3,12 @@
 This page lists what each model offers, every option, entity, action and
 event. How to use them: [Classe 300X](classe-300x/2-use.md),
 [Classe 100X](classe-100x/2-use.md).
+Updating from 3.0.x? See the [3.1 migration guide](migrate-to-3.1.md) for
+replacements for older events, actions and entities.
+
+[Models](#models-and-features) · [Options](#options) · [Entities](#entities) ·
+[Actions](#actions) · [Notify](#notify-fields) · [Recordings](#recording-clips) ·
+[Assist](#assist-satellite) · [Events and automation example](#events)
 
 ## Models and Features
 
@@ -12,25 +18,28 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 
 | Feature | Classe 300X | Classe 100X 1.5.8 |
 | --- | --- | --- |
+| Outdoor units as devices, door contact, station call state | Yes | In test |
 | Door unlock, stair light, activations | Yes | In test |
 | Live video, Ring Call, Home Call, talking | Yes | In test |
 | Forwarding select | Yes | In test |
 | Picture controls | Yes; tested on `1.7.19` | In test |
 | Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
-| Camera resolution select, 960x576 | `1.7.x` and `2.0.2`; 960x576 on `1.7.19` and `2.0.2` only | No |
+| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
 | Visitor images, ring recordings | Yes | In test |
-| Audio codec select | Yes; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
+| Audio codec setting | `1.7.x` and `2.0.2`; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
 | Fine adjustment | Yes | In test |
-| Ringer volume | Yes | In test |
+| Ringer volume | Yes | In test; after the display activation |
 | Ringer mute | Yes | In test; after the display activation |
 | Answering machine, video messages, voice memos | Yes | No |
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
+| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; tested on `1.7.19`, not on `2.0.2`, and on `3.0.6` the microphone path has not run at all | No |
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |
+| Wi-Fi sensors, Wi-Fi power save switch | Yes | In test |
 | Message LED (Notify `led`) | Where the station has one | No |
 | Home page buttons, Reload device display | Yes | No |
 | Agent install, update and removal | Yes | In test |
@@ -38,14 +47,21 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 ## Options
 
 **Configure** on the integration opens a menu. Each area saves on submit.
+Open **Video and audio** for the media settings below. **Back** returns to
+the main Configure menu. Camera quality and **Visitor Snapshot** require
+video to be on; the station determines which quality settings are available.
 
 | Area | Fields (default) | Writes to the station |
 | --- | --- | --- |
-| Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
-| Video and audio | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
-| Visitor Snapshot (video on) | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
-| Camera quality (video on) | Picture size; bit rate; frame rate; Use recommended snapshot size (800×480). | Yes; the station restarts. |
-| Activations: locks, lights, stair light | Stair light address (Automatic, or Manual with P and N); activations with ID, name, type and address. | Only when the list changed. |
+| Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address in use changes (with the field empty: Home Assistant's internal URL): the agent restarts once no call runs. |
+| Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
+| Video and audio > Audio codec (C300X 1.7.x and 2.0.2) | Audio codec (station restart): Speex or PCMU, read from the station when the area opens. | Yes; a changed codec restarts the station. |
+| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) | **Live view** (High): the station camera; on `1.7.19` and `2.0.2` also the outdoor units' **Camera**. **Doorbell calls** (High, `1.7.19` and `2.0.2` only): the live picture of a ring call and its visitor image. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
+| Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) | Picture size, bit rate and frame rate for the views set to High under **Video resolution**. | Yes; a changed setting restarts the station. |
+| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) | Picture size, bit rate and frame rate for the manufacturer's app and the views set to Low under **Video resolution**. | Yes; a changed setting restarts the station. |
+| Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |
+| Video and audio > Visitor Snapshot | Width 64-800 (`800`); height 64-480 (`480`); delay 1-300 s (`3`); keep 1-365 days (`14`); date and time in the image (on). | No. |
+| Devices and functions | View device names, functions and addresses. **Edit manual functions** adds your own. **Stair light address** selects the station's own address (Automatic) or your P and N (Manual); **Stair light on time** is in seconds (0 disables). Changes are saved with **Continue** on the overview. | Viewing inventory does not change the station. |
 | Speech (Classe 300X with display pages) | Text-to-speech engine; Language. | No. |
 | Display > Display and Display patch | Home Assistant pages on the display; Allowed actions; Keep the page open on screen standby; Page navigation; Home page buttons (Stock view). | Yes: the Display patch is applied or restored. Changing the home page buttons applies it again and restarts the display once. |
 | Display > Display pages, Display tiles | Pages, their entities, weather and tile sizes. | No; the display asks Home Assistant. |
@@ -58,6 +74,39 @@ On a Classe 100X the display area is called **Home Assistant pages on the
 display**, has no home page buttons, and turning it off restores the original
 display with one reboot. Before the display activation the menu shows
 **Alarmo** in place of **Display**.
+
+### Which functions appear?
+
+**Devices and functions** shows what the installer configured on this
+station, not a checklist of everything the model could support. In addition
+to entrances, cameras, intercoms and locks, a configured installation can
+include call destinations, lighting, automation, heating and cooling,
+energy meters and loads, alarm functions, audio sources, groups and scenes.
+A general call or a group can be a real function without a bus address.
+An empty firmware template does not appear as an installed device.
+
+In the integration's **Devices** list, configured hardware with
+its own bus address, such as a standalone camera or an intercom, has a
+device page linked to the indoor station. Look for the configured name,
+bus address and the device type or variant identified by the firmware.
+Under **Diagnostics**, **Bus address** shows the address with an icon for
+the equipment type. The icon belongs to the diagnostic, not to the device
+header. A firmware class or variant describes how the station identifies
+the equipment; it is not the manufacturer's product article number.
+Groups, scenes and call functions stay in the overview; they are not
+separate devices. An outdoor unit keeps its existing device and lock.
+
+Inventory and control are separate: seeing a camera or intercom in this
+list does not promise a playable stream or an HA call action. If the
+configuration cannot be fully read, the overview says so. You do not have
+to add those devices manually or change the stair light address.
+
+An empty station archive (`archive.xml`) does not mean there is no
+equipment. Start with the default entrance and camera path reported by
+the station, if shown. This is not proof of a working camera. Ring once
+at each entrance, use other devices normally, then choose **Read
+inventory again**. Entrances can be identified from bus activity, but
+not every kind of device announces itself on the bus.
 
 ## Connection Paths for the Live Picture
 
@@ -108,78 +157,133 @@ offer actions from this list.
 
 ## Entities
 
+The station is one device. Every outdoor unit the station knows is its own
+device below it, also when there is only one. It takes the unit's name from
+the station's configuration, else **Outdoor unit** and its address (for
+example **Outdoor unit 21**). A unit that is not configured on the station
+appears with its first ring.
+
+Outdoor unit entities:
+
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
-| Doorbell camera | camera | Live picture and calls; shows the latest visitor image when idle. | In test |
+| Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
+| Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
+| Camera | camera | Requests this entrance's video and sound and, like the station camera, talks through your microphone; shows only its saved still. It can exist on the default unit even when it is the only entrance. It uses the stream **Live view** sets on `1.7.19` and `2.0.2`, else Low. | Experimental |
+| Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
+| Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
+| Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |
+| Save images | switch | Configuration. Saves this unit's images: its camera's stills and the station's images of its rings and views (these also need the station's switch). Off also hides the ones already saved, everywhere including the media browser; the files stay until they expire. | In test |
+
+Entities on configured equipment:
+
+| Entity | Type | Notes | Classe 100X |
+| --- | --- | --- | --- |
+| Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
+| Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
+| Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
+
+Station entities:
+
+| Entity | Type | Notes | Classe 100X |
+| --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
-| Doorbell ring event | event | Fires `ring` on a doorbell press. | In test |
-| Device event | event | All other station events. | In test |
+| Assist satellite | Assist satellite | The station's microphone and speaker for Assist: `idle`, `listening`, `processing`, `responding`. Announces, starts conversations and asks questions. [Assist Satellite](#assist-satellite) | No |
+| Talk to Assist | button | Opens the microphone for one request to Assist. | No |
+| Assistant, Finished speaking detection | select | Configuration. The Assist pipeline the station talks to, and how long a pause ends what was said. | No |
+| Listening tone | switch | Configuration, on by default. The station plays a tone right before its microphone opens and right after it closes. | No |
+| Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
+| Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
+| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
+| Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
+| Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `conversation`, `answering_machine`, `greeting`, `recording`; attribute `code`. | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
-| Doorbell state | sensor | Idle, Ringing or Camera view active. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
+| Wi-Fi signal, Wi-Fi link rate | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
-| Camera resolution | select | High or Low. Not on `3.0.6`. | No |
-| Audio codec | select | Speex or PCMU; a change restarts the station. | No |
-| Ringer volume | number | `0` to `10`. | In test |
+| Ringer volume | number | `0` to `10`. | After the display activation |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
+| Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | In test |
 | Answering machine | switch | | No |
-| Save images | switch | Visitor images; attribute `last_failure`. | In test |
+| Save images | switch | Configuration. The station takes every display image: off, it takes none, also for a ring of an outdoor unit whose switch is on. Saves and shows the station's own images (a ring or view without a named outdoor unit) and the stills of cameras without a device of their own; off also hides the ones already saved, the units' display images included. Attribute `last_failure`. | In test |
 | Home Assistant media user | switch | Station access for video and calls. | In test |
 | SSH, Agent noAuth, Agent noAuth maintenance, Agent mDNS discovery | switch | Maintenance. | In test |
 | Display patch | switch | Display pages on or off. | No |
 | API firewall patch, IPv6 firewall patch | switch | No IPv6 switch on `3.0.6`. | In test |
 | Native MQTT bridge, Legacy MQTT bridge | switch | Local MQTT. | In test |
-| Door unlock, Stair light, one per activation | button | | In test |
+| Stair light, one per activation | button | **Stair light** switches the station's stair light; a stair light activation at another address has a button of its own. The lock of an outdoor unit is that unit's **Door unlock**, not an activation of the station. An item of the station without a name there is named by its type and address, for example **Actuator 25**. An activation of the station at the address of a configured device is on that device. An activation has the attributes `activation_id`, `activation_type`, `address_mode`, `address`, `source` (`config` or `station`) and `unit`. | In test |
 | Stop doorbell video | button | Ends a stream. | In test |
 | Reboot, Restart device agent, Remove device agent | button | Maintenance. | In test |
 | Reload device display | button | Restarts the station's display. | No |
 | Activate display pages, Restore original display | button | Display pages on or off with one reboot. | Classe 100X only |
 | Delete latest video message, text memo, voice memo | button | Need the Display patch. | No |
 
+Disabled by default: **Device agent diagnostics**, **Device load**, **Device
+memory**, **Home Assistant media user**, **SSH**, **Agent noAuth**, **Agent
+noAuth maintenance**, **Agent mDNS discovery**, **API firewall patch**,
+**IPv6 firewall patch**, **Native MQTT bridge**, **Legacy MQTT bridge** and
+**Remove device agent**.
+
 ## Actions
 
-All actions are `bticino_c300x.<name>`. With more than one station add
-`entry_id`.
+All actions are `bticino_c300x.<name>`. Except for `run_ring_wyoming_analysis`
+and the call-bound `unlock_call`, they
+take a target: one station or one outdoor unit, as a device or one of its
+entities. With one station the target can be left out; with more than one it
+is required. A station target means the unit of the current call, else the
+default unit. Areas, floors, labels, `all` and the devices of configured
+equipment (or their entities) are refused.
 
 | Action | Does | Main fields |
 | --- | --- | --- |
-| `activate_doorbell_video`, `stop_doorbell_video` | Starts or stops live video. | `audio` |
-| `answer_doorbell_call`, `hangup_doorbell_call` | Answers or ends a Ring Call. | |
+| `list_video_sources` | Lists named camera sources from the selected station on request. Does not start a stream. Camera addresses are not door or light targets. | None |
+| `unlock_call` | Opens only the confirmed caller's door during that incoming call. Select the unit's **Door unlock** button explicitly, even on a single-station system. A changed call, unknown caller or mismatched door is refused; it never falls back to an ordinary button press. | `entity_id`, `unit`, `call_id` (all required) |
+| `activate_doorbell_video` | Starts live video of the targeted unit, else of the unit of the current call, else of the default unit. For about a minute after an outdoor unit did not answer the station, a new start of that unit is refused with "The outdoor unit did not answer the station's request for its picture", and nothing is sent to the station. | `audio` |
+| `answer_call`, `hangup_call` | Answers or ends the current Ring Call; without a ring, `hangup_call` ends a view that Home Assistant started. A view that the station's display or the manufacturer's app holds is refused with "The station is busy with a call", and nothing is sent. With `call_id`, a call that is over or no longer current is refused, and with an outdoor unit as target a call of another unit; nothing is sent then. Right after a ring a unit target waits until the station has named the calling unit (at most about 1 s). | `call_id` |
 | `start_home_call`, `stop_home_call` | Home Call to the station display. | `duration_seconds` |
-| `camera_picture` | Reads or sets brightness, contrast, saturation during live video. | `control`, `value` (0-100, steps of 10) |
-| `unlock_door` | Opens a door lock. | `lock_id` |
-| `stair_light` | Switches the stair light. | `address` |
-| `run_device_activation` | Runs an activation. | `activation_id` |
+| `camera_picture` | Reads or sets brightness, contrast or saturation for the current live picture. This does not create a saved profile for the next call. | `control`, `value` (0-100, steps of 10) |
 | `alarm_command` | Sends a command to the Alarmo panel. | `command`, `code`, `force` |
 | `run_action` | Runs one allowed action. | `action_id` |
 | `show_display_notification` | Quiet notice on the display. | `notification_id`, `title`, `message`, `icon` (`info`, `warning`, `calendar`), `priority` (`normal`, `important`, `urgent`), `expires_in` (1-604800 s), `actions` (up to two allowed actions) |
 | `dismiss_display_notification` | Removes that notice. | `notification_id` |
 | `capture_doorbell_call` | Records a clip ([below](#recording-clips)). | |
 | `run_ring_wyoming_analysis` | Transcribes a recording with a local Wyoming service. | `wyoming_host`, `wyoming_port`, `language`, paths |
-| `evaluate_ring_analysis` | Checks a transcription for an exact phrase; unlocks only on a match when asked. | `expected_phrase`, `unlock_on_match`, `lock_id` |
+| `evaluate_ring_analysis` | Checks a transcription for an exact phrase. An unlock requires a recording tied to the confirmed press and entrance. If Home Assistant answered and ended the call, the same press can still be used briefly, provided no other call has started. An on-demand recording, another entrance or a newer press cannot unlock. | `expected_phrase`, `unlock_on_match` |
 | `play_latest_video_message`, `play_latest_voice_memo` | Plays the latest item. Classe 300X only. | `media_player_entity_id` |
 | `write_text_memo` | Writes a text memo. Classe 300X only; not during a call. | `text`, `read` |
-| `delete_latest_video_message`, `delete_latest_text_memo`, `delete_latest_voice_memo` | Deletes the latest item. Classe 300X with the Display patch. | |
-| `reboot` | Restarts the station. | |
-| `reload_gui` | Restarts the station's display. Classe 300X only. | |
 
-Also: the Notify action (`notify.bticino_c300x`) and `tts.speak` on the
-**Speaker**.
+Door, stair light, activations, stopping live video, deleting the latest
+message or memo, reboot and display reload are buttons: press them with
+`button.press`. Also: the Notify action (`notify.bticino_c300x`) and
+`tts.speak` on the **Speaker**.
 
-**Permissions:** a user who is not an admin needs control of the matching
-entity (the camera for video and calls, the button for door and activations,
-the alarm panel for `alarm_command`). `run_action` is open to every user.
-Everything else is for admins only.
+**Permissions for these actions:** non-admin users need control of the
+station's doorbell camera for video, camera listing and calls. `unlock_call`
+requires control of the specific door button; camera access is not enough.
+`alarm_command` requires control of the configured alarm panel. A user can
+request an allowlisted `run_action`; the target Home Assistant service still
+applies its own permission checks. The remaining integration actions in the
+table require an admin when called by a user. See also
+[stored media access](../SECURITY.md#stored-media-access).
+
+**Saved camera history:** Reading the unfiltered archive requires read access
+to the indoor station's **Doorbell camera**. It can include media from any
+entrance or configured camera on that station. A reader with access only to
+an entrance or a named camera can read only that camera's history through
+the integration: both listing and playback require its exact camera permission
+and the same `unit_id` or `source_id` filter. Only files whose source was
+established at capture appear there; older files without that evidence stay
+in the station archive. This does not change the HA media browser's permissions.
 
 ## Notify Fields
 
 The Notify action exists while **Home Assistant pages on the display** is on.
-The first station uses `notify.bticino_c300x`; a station named **Front door**
-gets `notify.bticino_c300x_front_door`. Do not set `target`.
+A station with the default name uses `notify.bticino_c300x`; a station named
+**Front door** gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 | Field in `data` | Values |
 | --- | --- |
@@ -198,8 +302,7 @@ gets `notify.bticino_c300x_front_door`. Do not set `target`.
 - Popup, wake and tone only appear on the station's home page or Home
   Assistant page, never during a call or on the Alarm page.
 - Without any switch the call works as `display` and also lights the LED.
-  The old `mode` field (`display`, `speech`, `both`, `led`) still works but
-  cannot be combined with the switches.
+- A call with a `mode` field is refused; use the switches.
 - Classe 100X: only `display`, without `sound_duration`.
 
 ## Recording Clips
@@ -208,7 +311,7 @@ gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 | `capture_mode` | Starts from | Call |
 | --- | --- | --- |
-| `ring` (default) | A ringing Ring Call. | With `include_audio` or `announcement_path` the call is answered first. |
+| `ring` (default) | A ringing Ring Call. | With `include_audio` (on by default) or `announcement_path` the call is answered first. |
 | `on_demand` | No ring; the camera must be free. | Never answers or hangs up. |
 
 ```yaml
@@ -231,8 +334,8 @@ gets `notify.bticino_c300x_front_door`. Do not set `target`.
 
 ## Visitor Image Failures
 
-The **Save images** switch shows the cause of the last failed image as
-**Last failure** (attribute `last_failure`):
+The station's **Save images** switch shows the cause of the last failed
+image as **Last failure** (attribute `last_failure`):
 
 | Code | Shown as |
 | --- | --- |
@@ -251,34 +354,139 @@ The **Speaker** attribute `last_result`:
 | Value | Meaning |
 | --- | --- |
 | `played`, `stopped` | Finished, or stopped with **Stop**. |
-| `preempted` | Ended by a door call. |
+| `preempted` | Ended by a door call or a camera view. |
 | `device_busy` | Not started: the station was using its speaker. |
 | `not_played` | The agent did not take the sound. |
 | `sound_path_failed`, `play_failed` | The station could not switch on the speaker or play. |
 | `failed` | Broke off for another reason. |
 | `unknown` | The agent could not be asked. |
 
+## Assist Satellite
+
+A Classe 300X is an Assist satellite where its agent reports the microphone
+and the **Speaker** exists; a Classe 100X is not. It has no wake word: it
+listens after a press. How to use it:
+[Classe 300X: Use](classe-300x/2-use.md#assist).
+
+- **Talk to Assist** opens the microphone. Speak; when you stop, the
+  microphone closes, at the latest after 20 seconds. The answer comes over
+  the station's speaker, in turn with other sounds. The first 0.2 seconds
+  are not heard: the microphone clicks when the station switches it on.
+- **Talk key on the display:** with the display pages on, a tap on the
+  house symbol next to the power button of the station's home page does
+  the same as **Talk to Assist**. A green dot at the symbol means the
+  station listens, a grey dot that the assistant is thinking or answering;
+  without a dot the station is ready. A tap while it listens closes the
+  microphone and the assistant takes what was said until then; a tap while
+  it thinks or answers does nothing. The dot turns green right after the
+  tap, while the microphone is still being opened; a further tap until it
+  is open does nothing, and after a tap the station cannot follow (the
+  reasons of a refused press below) the dot goes out again. While the symbol has its
+  yellow mark, the tap opens the **Integration** tab instead, as on a
+  station without Assist.
+- **Assistant** selects the Assist pipeline, **Finished speaking detection**
+  how long a pause ends what was said. Without the selects the preferred
+  pipeline and the default are used.
+- **Listening tone** (on by default): the station plays a short tone right
+  before the microphone opens and right after it closes, so you hear when
+  to speak. It applies to every time the station listens. Home Assistant
+  keeps the setting; nothing is written to the station.
+- When the assistant answers with a question, the microphone opens again
+  once the answer has been played to its end, for at most 20 seconds, and
+  what you say continues the conversation. A ring, a call or a camera view
+  ends the conversation instead.
+- `assist_satellite.announce` plays a message. `assist_satellite.start_conversation`
+  and `assist_satellite.ask_question` play theirs and then open the
+  microphone without a press.
+- **A door call always wins.** A ring, a call or a camera view closes the
+  microphone at once; what was said until then is still taken.
+- A press is refused with a message that says why: the station still
+  listens or answers, plays a sound, rang less than a minute ago, shows a
+  camera view or runs a call, or uses its microphone or speaker itself.
+- After a conversation the answer waits until the station has its sound
+  path back, a few seconds after a door call.
+- Wake words cannot be configured.
+
+The **Assist satellite** attribute `last_result` says how the last capture
+ended:
+
+| Value | Meaning |
+| --- | --- |
+| `closed`, `stopped` | Home Assistant had heard enough. |
+| `completed` | The station listened for the full 20 seconds. |
+| `yielded` | The station took its sound path: a door call, a view or its own sound. |
+| `device_busy` | Not started: the station was using its sound path. |
+| `sound_path_failed`, `capture_failed` | The station could not switch on the microphone or record. |
+| `timeout`, `failed` | The capture did not end as expected. |
+| `unknown` | A result this version does not know. |
+
 ## Events
 
-Home Assistant fires `bticino_c300x_agent_event_received` for every station
-event, with `entry_id`, `event_key`, `event_at` and the event data. The
-**Device event** entity shows the last one.
+For a ring, trigger on the event entities: the outdoor unit's **Doorbell
+ring event** to know which unit rang, the **Station ring** for the fastest
+reaction. Both carry the same `call_id`.
 
 ```yaml
 triggers:
-  - trigger: event
-    event_type: bticino_c300x_agent_event_received
-    event_data:
-      event_key: doorbell_pressed
+  - trigger: state
+    entity_id: event.front_gate_doorbell_ring_event
+    not_from: unavailable
+    not_to: [unavailable, unknown]
+actions:
+  - action: bticino_c300x.answer_call
+    target:
+      entity_id: event.front_gate_doorbell_ring_event
+    data:
+      call_id: "{{ trigger.to_state.attributes.call_id }}"
 ```
 
-| `event_key` | When |
+| Event entity | Fires | Attributes |
+| --- | --- | --- |
+| Station ring | `ring` when any outdoor entrance calls. | `call_id`, `unit` (empty until the station names the caller), `press_seq`, `last_ring_at`, `camera_entity_id` |
+| Floor bell | `ring` once per press of the wired floor bell, not on release. | No call or outdoor unit |
+| Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `press_seq`, `last_ring_at`, `camera_entity_id` |
+| Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
+| Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
+
+For a notification at the apartment door, select the indoor station's
+**Floor bell** event, not an outdoor unit's **Doorbell ring event**.
+There is no call to answer or video to record for this input, so of the ring
+blueprints only **BTicino Doorbell notification** works with it.
+
+Set **Stair light on time** under **Configure > Devices and functions > Stair
+light address** to match your installation's
+light timer (1 to 3600 seconds; 0 is the default). Presses from the station,
+the manufacturer's app or Home Assistant restart the estimate for that
+address only. The corresponding button exposes `stair_light_on` when its
+address is known.
+The doorbell card highlights the active button, and a station dashboard tile
+using the button's state secondary line shows On or Off. This is an estimate,
+not light feedback: it does not change the physical timer or send an off
+command. Reloading the integration clears active estimates.
+
+`attribution` is `caller_frame` when the station named the unit, or
+`default_fallback` when it did not within one second and the default unit
+was assumed. `press_seq` counts the visitor's presses within one call,
+starting at 1.
+
+Home Assistant also fires `bticino_c300x_agent_event_received` for every
+station event, with `event_type` (a key from the table below), `entry_id`,
+`device_id` (the outdoor unit's device, else the station's; `null` until the
+agent update Repair has run), `unit`, `call_id`, `event_at` and `data`. The logbook shows each station event on its
+device.
+
+| `event_type` | When |
 | --- | --- |
 | `doorbell_pressed` | Someone rang. |
+| `floor_bell_pressed` | The wired floor bell was pressed; no call and no outdoor unit. |
+| `call_caller_identified` | The station named the unit that rings. |
+| `call_answered`, `call_view_started`, `call_ended` | A call was answered (`data.answered_by`: `ha`, `station` or `answering_machine`), a view started, a call ended (`data.reason`: `hangup`, `media_closed`, `superseded`, `station_idle` or `timeout`). |
+| `station_call_state` | The station's own call state changed (`data.state`, `data.code`). |
+| `outdoor_units_changed` | The station's outdoor units changed. |
+| `door_opened`, `door_closed` | The door contact of an outdoor unit changed. |
 | `doorbell_view_requested`, `doorbell_media_closed` | The camera view started or ended. |
-| `call_started`, `call_ended` | A call on the station started or ended. |
 | `home_call_started`, `home_call_answered`, `home_call_ended` | Home Call steps. |
-| `door_unlock_started`, `door_unlock_ended` | Door unlock. |
+| `door_unlock_started`, `door_unlock_ended` | Door unlock, whatever opened it. |
 | `stair_light_activated`, `stair_light_released` | Stair light. |
 | `activation_executed` | An activation ran. |
 | `ringer_muted`, `ringer_unmuted`, `ringer_volume_changed` | Ringer changed. |
@@ -286,8 +494,5 @@ triggers:
 | `display_touch_tone_changed` | Touch tone changed. |
 | `answering_machine_messages_changed`, `memos_changed` | Messages or memos changed. |
 | `agent_restarted` | The agent restarted. |
-
-`bticino_c300x_action_received` fires when Home Assistant itself ran
-`run_action`, `unlock_door` or a display tile command.
 
 Start values and reconnects only update the entities; they fire no event.

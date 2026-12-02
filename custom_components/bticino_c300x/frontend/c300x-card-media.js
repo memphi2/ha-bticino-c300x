@@ -1,6 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=edf8e259c990f730";
-import "./c300x-media-controls.js?v=edf8e259c990f730";
-import "./c300x-picture-controls.js?v=edf8e259c990f730";
+import { c300xMediaState } from "./c300x-state-model.js?v=c9745395ac2144b4";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=c9745395ac2144b4";
+import "./c300x-media-controls.js?v=c9745395ac2144b4";
+import "./c300x-picture-controls.js?v=c9745395ac2144b4";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -23,6 +24,7 @@ export class C300XCardMedia {
     });
     this.frame?.addEventListener("close", () => this.collapsed());
     this.controls?.addEventListener("archive-changed", () => card._scheduleUpdate());
+    this.controls?.addEventListener("archive-refused", () => card._snapshots?.clearPreview(true, true));
     this.controls?.addEventListener("media-volume", (event) => {
       if (card._disposed) return;
       event.stopPropagation();
@@ -30,8 +32,7 @@ export class C300XCardMedia {
       if (!Number.isFinite(volume)) return;
       card._playbackVolume = Math.max(0, Math.min(1, volume));
       card._playbackMuted = event.detail?.muted === true;
-      card._webrtc?.refreshPlayback();
-      card._transitionWebrtc?.refreshPlayback();
+      for (const client of card._playbackClients()) client?.refreshPlayback();
       this.configure();
     });
     this.controls?.addEventListener("media-fullscreen", () => this.toggleFullscreen());
@@ -81,7 +82,7 @@ export class C300XCardMedia {
   pictureSession(entity) {
     const card = this.card;
     const attrs = entity?.attributes;
-    if (!card._entryId() || card._isHomeCallMode() || attrs?.picture_controls_supported !== true
+    if ((card._sourceRole && card._sourceRole() !== "media") || !card._entryId() || card._isHomeCallMode() || attrs?.picture_controls_supported !== true
       || card._config.show_picture_controls === false) return null;
     const state = c300xMediaState(entity);
     if (/^(ring_pending|ring_preview_active|ring_answering|ring_active)$/.test(state)) return "ring";
@@ -95,23 +96,32 @@ export class C300XCardMedia {
     const card = this.card;
     if (card._disposed || !card._config) return;
     const entity = card._cameraEntity();
+    const role = card._sourceRole?.();
+    const route = role === "unit" ? card._unitRoute() : null;
+    const equipment = role === "equipment" ? card._equipmentRoute() : null;
+    const scope = equipment ? equipment.scope : archiveScope(card, role, route);
+    const fixedCamera = route?.fixedId || equipment?.memberId;
+    const posterAttrs = role === "media" ? entity?.attributes
+      : fixedCamera ? card._entitySnapshot(fixedCamera)?.attributes : null;
+    card._snapshots?.update({entryId: card._entryId(), scope, stationPreview: stationPosterAllowed(card, role),
+      attributes: posterAttrs || {}});
     const state = c300xMediaState(entity);
     const lifecycle = card._lifecycle;
     const live = !!card._webrtc?.remoteStream;
-    this.picture?.configure?.(card._hass, card._entryId(), this.pictureSession(entity));
+    this.picture?.configure?.(card._hass, card._entryId() && card._resolvedCameraEntityId(), this.pictureSession(entity));
     // The panel is see-through only over a live picture; over the empty text
     // or a still it stays opaque.
     this.picture?.toggleAttribute?.("live", !this.browsing
       && !!card._webrtc?.remoteStream?.getVideoTracks?.().some(track => track.readyState === "live"));
-    const busy = live || !!card._webrtc?.running || !!card._transitionWebrtc
+    const busy = live || !!card._unitPlayer || !!card._webrtc?.running || !!card._transitionWebrtc
       || card._talkbackStarting || lifecycle.startingCall || lifecycle.answeringDoorbell
       || lifecycle.hangupInProgress || lifecycle.activeHomeCallSession
       || /^(ring_|home_call_)/.test(state) || entity?.attributes?.external_media_active === true;
     this.controls?.configure?.({
-      hass: card._hass, entryId: card._entryId(),
-      enabled: !card._isHomeCallMode() && card._config.show_media_history !== false,
+      hass: card._hass, entryId: equipment?.entry || card._entryId(), scope,
+      enabled: !!scope && card._config.show_media_history !== false,
       busy: !!busy, live: live && !!card._webrtc.remoteStream.getVideoTracks?.().length,
-      hasAudio: !!card._webrtc?.remoteStream?.getAudioTracks?.().length,
+      hasAudio: [card._webrtc, card._unitPlayer?.client].some(client => client?.remoteStream?.getAudioTracks?.().length > 0),
       volume: card._playbackVolume ?? 1, muted: card._playbackMuted === true,
       still: this.card._snapshotEl?.hidden === false,
       // While browsing the still is hidden, but it is what the card returns to.

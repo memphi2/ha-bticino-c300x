@@ -1,6 +1,6 @@
-import { C300XMediaHistory } from "./c300x-media-history.js?v=edf8e259c990f730";
-import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=edf8e259c990f730";
-import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=edf8e259c990f730";
+import { C300XMediaHistory } from "./c300x-media-history.js?v=c9745395ac2144b4";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=c9745395ac2144b4";
+import { MEDIA_CONTROLS_TEMPLATE } from "./c300x-media-controls-template.js?v=c9745395ac2144b4";
 
 const boundedVolume = (value) => Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
 const time = (value) => {
@@ -26,7 +26,7 @@ export class C300XMediaControls extends HTMLElement {
     this.config = { enabled: true, busy: false, live: false, hasAudio: false,
       volume: 1, muted: false, fullscreenAvailable: false, fullscreen: false,
       expandAvailable: false, expanded: false, still: false };
-    this.history = new C300XMediaHistory(() => this.changed());
+    this.history = new C300XMediaHistory(() => this.changed(), () => this.dispatchEvent(new Event("archive-refused")));
     this.archiveVolume = 1;
     this.archiveMuted = false;
     this.wasBrowsing = false;
@@ -83,10 +83,10 @@ export class C300XMediaControls extends HTMLElement {
     this.configure(this.config);
   }
 
-  configure({ hass, entryId, enabled = true, busy = false, live = false, hasAudio = false,
+  configure({ hass, entryId, scope, enabled = true, busy = false, live = false, hasAudio = false,
     volume = 1, muted = false, label = "", fullscreenAvailable = false, fullscreen = false,
     expandAvailable = false, expanded = false, still = false, stillAt = null } = {}) {
-    const next = { hass, entryId, enabled, busy, live, hasAudio, volume: boundedVolume(volume),
+    const next = { hass, entryId, scope, enabled, busy, live, hasAudio, volume: boundedVolume(volume),
       muted: !!muted, label: typeof label === "string" ? label : "", fullscreenAvailable, fullscreen,
       expandAvailable: !!expandAvailable, expanded: !!expanded, still: !!still, stillAt };
     this.config = next;
@@ -188,7 +188,7 @@ export class C300XMediaControls extends HTMLElement {
     const available = c.enabled && h.active && !c.busy;
     n.previous.hidden = !available;
     n.next.hidden = !available;
-    n.previous.disabled = !!h.listPromise || (!h.dirty && h.neighbour(1) >= h.items.length);
+    n.previous.disabled = !!h.listPromise || (!!h.unsubscribe && !h.dirty && h.neighbour(1) >= h.items.length);
     n.next.disabled = !this.browsing || !!h.listPromise;
     n.expand.hidden = !c.expandAvailable || c.expanded;
     n.close.hidden = !c.expanded;

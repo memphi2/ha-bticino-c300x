@@ -17,6 +17,10 @@
 #include "pthread_compat.h"
 
 #define MQTT_CONNECT_TIMEOUT_MS 1500
+/* Cancellation cannot interrupt libc DNS. Allow a replacement while one old
+ * attempt drains, but do not accumulate detached stacks and wake pipes. */
+#define MQTT_MAX_LIVE_ATTEMPTS 2
+static atomic_int live_attempts;
 
 enum { ATTEMPT_RUNNING, ATTEMPT_DONE, ATTEMPT_CANCELLED };
 
@@ -98,6 +102,7 @@ static void attempt_free(struct c300x_mqtt_connect *attempt)
     close(attempt->wake[0]);
     close(attempt->wake[1]);
     free(attempt);
+    atomic_fetch_sub(&live_attempts, 1);
 }
 
 static void *attempt_run(void *context)
@@ -119,16 +124,19 @@ static void *attempt_run(void *context)
 
 struct c300x_mqtt_connect *c300x_mqtt_connect_start(const char *host, uint16_t port)
 {
-    struct c300x_mqtt_connect *attempt = calloc(1, sizeof(*attempt));
+    struct c300x_mqtt_connect *attempt;
     pthread_attr_t attr;
     pthread_t thread;
     int started;
 
-    if (attempt == NULL || strlen(host) >= sizeof(attempt->host)) {
-        free(attempt);
+    if (strlen(host) >= sizeof(attempt->host)) return NULL;
+    if (atomic_fetch_add(&live_attempts, 1) >= MQTT_MAX_LIVE_ATTEMPTS) {
+        atomic_fetch_sub(&live_attempts, 1);
         return NULL;
     }
-    if (!c300x_openwebnet_wake_pipe(attempt->wake)) {
+    attempt = calloc(1, sizeof(*attempt));
+    if (attempt == NULL || !c300x_openwebnet_wake_pipe(attempt->wake)) {
+        atomic_fetch_sub(&live_attempts, 1);
         free(attempt);
         return NULL;
     }
@@ -140,8 +148,8 @@ struct c300x_mqtt_connect *c300x_mqtt_connect_start(const char *host, uint16_t p
         attempt_free(attempt);
         return NULL;
     }
-    (void)pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    started = pthread_create(&thread, &attr, attempt_run, attempt) == 0;
+    started = pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED) == 0
+        && pthread_create(&thread, &attr, attempt_run, attempt) == 0;
     (void)pthread_attr_destroy(&attr);
     if (!started) {
         attempt_free(attempt);

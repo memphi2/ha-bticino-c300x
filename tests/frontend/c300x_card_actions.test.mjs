@@ -43,7 +43,20 @@ function fakeCard(overrides = {}) {
       return false;
     },
     _serviceData() {
-      return { entry_id: "entry-1" };
+      return { entity_id: "camera.door" };
+    },
+    _resolvedCameraEntityId() { return "camera.door"; },
+    _label(key) { return key; },
+    _cameraEntity() {
+      return { state: "streaming", attributes: { call_id: "0badc0de-1", call_state: "answered" } };
+    },
+    // As the card's own _callData: the call id of the camera's current call.
+    _callData() {
+      const callId = this._cameraEntity()?.attributes?.call_id;
+      return callId ? { ...this._serviceData(), call_id: callId } : null;
+    },
+    _stopVideoData() {
+      return { entity_id: "button.stop_video" };
     },
     async _startAnsweredDoorbellStream() {
       calls.push(["answered_stream"]);
@@ -56,6 +69,7 @@ function fakeCard(overrides = {}) {
     },
     ...overrides,
   };
+  if (card._lifecycle.doorbellAnswered) card._lifecycle.answeredRingKey = "camera.door#0badc0de-1";
   return { calls, card };
 }
 
@@ -82,7 +96,7 @@ test("action controller answers a ring call before promoting the answered stream
   await actions.handlePrimaryAction();
 
   assert.deepEqual(calls, [
-    ["service", "bticino_c300x", "answer_doorbell_call", { entry_id: "entry-1" }],
+    ["service", "bticino_c300x", "answer_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
     ["answered_stream"],
     ["update_state"],
   ]);
@@ -106,7 +120,7 @@ test("an answered call stays answered when its stream does not start", async () 
   });
   await new C300XCardActions(card).handlePrimaryAction();
   assert.deepEqual(calls.slice(0, 2), [
-    ["service", "bticino_c300x", "answer_doorbell_call", { entry_id: "entry-1" }],
+    ["service", "bticino_c300x", "answer_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
     ["talkback"],
   ]);
   // Hang up must stay possible for the call that is answered on the device.
@@ -148,6 +162,7 @@ test("a stale device-action error cannot overwrite a replacement card's feedback
   let fail;
   const { calls, card } = fakeCard({
     _deviceActionEntity: () => "button.door_unlock",
+    _cameraEntity: () => ({state: "idle"}),
     _hass: { callService() {
       return new Promise((resolve, reject) => { fail = reject; });
     } },
@@ -163,7 +178,7 @@ test("a stale device-action error cannot overwrite a replacement card's feedback
   assert.deepEqual(calls, [["clear_notice"], ["update_state"]]);
 });
 
-test("action controller stops doorstation media before closing the local peer", async () => {
+test("an answered ring hangs up only its own call before closing the local peer", async () => {
   const { calls, card } = fakeCard({
     _doorstationView() {
       return { action: "hang_up" };
@@ -182,13 +197,12 @@ test("action controller stops doorstation media before closing the local peer", 
   await actions.handlePrimaryAction();
 
   assert.deepEqual(calls, [
-    ["service", "bticino_c300x", "hangup_doorbell_call", { entry_id: "entry-1" }],
-    ["service", "bticino_c300x", "stop_doorbell_video", { entry_id: "entry-1" }],
+    ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
     ["close_peer", true],
   ]);
 });
 
-test("action controller keeps ring-call hangup failures visible after video stop", async () => {
+test("a rejected ring hangup keeps its error and never stops station media", async () => {
   const { calls, card } = fakeCard({
     _doorstationView() {
       return { action: "hang_up" };
@@ -196,7 +210,7 @@ test("action controller keeps ring-call hangup failures visible after video stop
     _hass: {
       async callService(domain, service, data) {
         calls.push(["service", domain, service, data]);
-        if (service === "hangup_doorbell_call") {
+        if (service === "hangup_call") {
           throw new Error("ring hangup failed");
         }
       },
@@ -215,8 +229,7 @@ test("action controller keeps ring-call hangup failures visible after video stop
   await actions.handlePrimaryAction();
 
   assert.deepEqual(calls, [
-    ["service", "bticino_c300x", "hangup_doorbell_call", { entry_id: "entry-1" }],
-    ["service", "bticino_c300x", "stop_doorbell_video", { entry_id: "entry-1" }],
+    ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
     ["close_peer", false],
   ]);
   assert.equal(card._error, "ring hangup failed");
@@ -254,7 +267,7 @@ for (const key of ["door_unlock", "stair_light"]) {
   });
 
   test(`${key} uses one HA button press without changing media`, async () => {
-    const { calls, card } = fakeCard({ _deviceActionEntity: () => `button.${key}` });
+    const { calls, card } = fakeCard({ _deviceActionEntity: () => `button.${key}`, _cameraEntity: () => ({state: "idle"}) });
     const actions = new C300XCardActions(card);
     await actions.handleDeviceAction(key);
     assert.deepEqual(calls, [
@@ -270,6 +283,7 @@ test("physical actions prevent duplicate requests and retain errors", async () =
   let reject;
   let presses = 0;
   const { card } = fakeCard({
+    _cameraEntity: () => ({state: "idle"}),
     _deviceActionEntity: () => "button.door",
     _hass: { callService() {
       presses++;
@@ -295,4 +309,81 @@ test("missing or unavailable device buttons do not execute commands", async () =
   card._hass.states = { "button.door": { state: "unavailable" } };
   await actions.handleDeviceAction("door_unlock");
   assert.deepEqual(calls, []);
+});
+
+test("hanging up an ended call leaves replacement media alone without an error", async () => {
+  const { calls, card } = fakeCard({
+    _doorstationView: () => ({ action: "hang_up" }),
+    _hass: {
+      async callService(domain, service, data) {
+        calls.push(["service", domain, service, data]);
+        if (service === "hangup_call") {
+          throw { code: "service_validation_error", translation_key: "call_not_current", message: "gone" };
+        }
+      },
+    },
+    _lifecycle: {
+      activeHomeCallSession: false,
+      answeringDoorbell: false,
+      doorbellAnswered: true,
+      hangupInProgress: false,
+      ringPreviewActive: false,
+      startingCall: false,
+    },
+  });
+  await new C300XCardActions(card).handlePrimaryAction();
+  assert.deepEqual(calls, [
+    ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
+    ["close_peer", true],
+  ]);
+  assert.equal(card._error, "");
+});
+
+function withoutStopButton() {
+  return () => { throw new Error("device_unresolved"); };
+}
+
+test("hanging up an answered call does not need the stop video button", async () => {
+  // A disabled Stop doorbell video button has no state; the call still ends.
+  const { calls, card } = fakeCard({
+    _doorstationView: () => ({ action: "hang_up" }),
+    _stopVideoData: withoutStopButton(),
+    _lifecycle: {
+      activeHomeCallSession: false, answeringDoorbell: false, doorbellAnswered: true,
+      hangupInProgress: false, ringPreviewActive: false, startingCall: false,
+    },
+  });
+  await new C300XCardActions(card).handlePrimaryAction();
+  assert.deepEqual(calls, [
+    ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-1" }],
+    ["close_peer", true],
+  ]);
+  assert.equal(card._error, "");
+});
+
+test("ending an on-demand view without the stop video button ends the view call", async () => {
+  // The attributes Home Assistant publishes for a live view; that it really
+  // does is tests/test_card_view_call.py.
+  const { calls, card } = fakeCard({
+    _doorstationView: () => ({ action: "hang_up" }),
+    _stopVideoData: withoutStopButton(),
+    _cameraEntity: () => ({ state: "streaming", attributes: { call_id: "0badc0de-5", call_state: "viewing" } }),
+  });
+  await new C300XCardActions(card).handlePrimaryAction();
+  assert.deepEqual(calls, [
+    ["service", "bticino_c300x", "hangup_call", { entity_id: "camera.door", call_id: "0badc0de-5" }],
+    ["close_peer", true],
+  ]);
+  assert.equal(card._error, "");
+});
+
+test("closing a ring preview without the stop video button leaves the ring alone", async () => {
+  const { calls, card } = fakeCard({
+    _doorstationView: () => ({ action: "hang_up" }),
+    _stopVideoData: withoutStopButton(),
+    _cameraEntity: () => ({ attributes: { call_id: "0badc0de-1", call_state: "ringing" } }),
+  });
+  await new C300XCardActions(card).handlePrimaryAction();
+  assert.deepEqual(calls, [["close_peer", true]]);
+  assert.equal(card._error, "");
 });

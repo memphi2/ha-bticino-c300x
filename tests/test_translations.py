@@ -6,9 +6,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-from custom_components.bticino_c300x.doorbell_state import DOORBELL_STATES
-from custom_components.bticino_c300x.event_types import HA_EVENT_TYPES
-
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATION = ROOT / "custom_components" / "bticino_c300x"
 TRANSLATIONS = INTEGRATION / "translations"
@@ -22,33 +19,65 @@ def test_localized_translation_files_match_english_keys() -> None:
         assert _leaf_paths(localized) == _leaf_paths(english)
 
 
-ACTIVATIONS_HINT = {
-    "strings": ("Further door locks and lights", "are added here"),
-    "en": ("Further door locks and lights", "are added here"),
-    "de": ("Weitere Türschlösser und Lichter", "legst du hier an"),
-    "fr": ("Les serrures et lumières supplémentaires", "s'ajoutent ici"),
-    "it": ("Serrature e luci aggiuntive", "si aggiungono qui"),
-    "es": ("más cerraduras y luces", "Aquí se añaden"),
+def test_devices_and_functions_has_one_name_and_the_same_groups_in_every_flow() -> None:
+    for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
+        data = _load_json(path)
+        options = data["options"]["step"]
+        overview = options["device_activations"]
+        for model in ("init", "init_c100x"):
+            assert options[model]["menu_options"]["device_activations"] == overview["title"]
+        for prefix in ("user_", "reconfigure_"):
+            assert data["config"]["step"][prefix + "device_activations"] == overview
+        for group in ("station_records", "observed_records", "manual_records"):
+            assert "{" + group + "}" in overview["description"]
+        for area in ("config", "options"):
+            stair = data[area]["step"]["stair_light_settings"]
+            assert stair["data"]["device_activation_mode"] == stair["title"]
+        if path.stem in ("en", "strings", "de"):
+            assert overview["title"] == ("Geräte und Funktionen" if path.stem == "de" else "Devices and functions")
+            assert stair["title"] == ("Treppenlicht-Adresse" if path.stem == "de" else "Stair light address")
+
+
+# Each language has one word for the station ("station", "stazione"); the
+# outdoor unit keeps its own ("poste extérieur", "posto esterno").
+OTHER_WORDS_FOR_THE_STATION = {
+    "de": ("innenstation",),
+    "fr": ("platine", "poste intérieur"),
+    "it": ("postazione", "posto interno"),
 }
 
 
-def test_the_activations_form_says_that_further_locks_and_lights_are_added_there() -> None:
-    """Users looked elsewhere for a second door or a light; the form says it is the place."""
+def test_each_language_has_one_word_for_the_station() -> None:
+    for language, words in OTHER_WORDS_FOR_THE_STATION.items():
+        text = (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8").lower()
+        for word in words:
+            assert not re.search(rf"\b{word}\b", text), (language, word)
 
+
+# The words for the stair light that its button does not use.
+OTHER_WORDS_FOR_THE_STAIR_LIGHT = {"fr": ("éclairage", "lumière escalier")}
+
+
+def test_each_language_has_one_word_for_the_stair_light() -> None:
+    # The button's word, also for the activation type, the event and the card.
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
         data = _load_json(path)
-        hint = ACTIVATIONS_HINT[path.stem]
-        for area, step in (
-            ("config", "user_device_activations"), ("config", "reconfigure_device_activations"),
-            ("options", "device_activations"),
-        ):
-            description = data[area]["step"][step]["description"]
-            first = description.split("\n\n", 1)[0]
-            assert all(part in first for part in hint), (path.name, step)
+        word = data["entity"]["button"]["stair_light"]["name"]
+        types = data["selector"]["device_activation_item_type"]["options"]
+        assert types["stair_light"] == data["entity"]["event"]["stair_light"]["name"] == word, path.name
+        # A station item without a name: its type, then its address.
+        for kind, label in types.items():
+            assert data["entity"]["button"][f"activation_{kind}"]["name"] == f"{label} {{address}}", (path.name, kind)
+    card = (INTEGRATION / "frontend" / "c300x-translations.js").read_text(encoding="utf-8").lower()
+    for language, words in OTHER_WORDS_FOR_THE_STAIR_LIGHT.items():
+        text = (TRANSLATIONS / f"{language}.json").read_text(encoding="utf-8").lower()
+        for other in words:
+            assert other not in text and other not in card, (language, other)
 
 
-def test_snapshot_size_help_distinguishes_native_framebuffer_from_high_stream() -> None:
-    """The display sets the limit and proportions, even for the 960x576 stream."""
+def test_snapshot_size_help_distinguishes_display_stills_from_video_stills() -> None:
+    """A still of the 800x480 display is resized to the size; a still from the
+    video (a ring on High, an outdoor unit's camera) is fitted into it."""
 
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
         data = _load_json(path)
@@ -57,10 +86,12 @@ def test_snapshot_size_help_distinguishes_native_framebuffer_from_high_stream() 
             ("options", "visitor_snapshot"),
         ):
             help_texts = data[area]["step"][step]["data_description"]
-            height = help_texts["snapshot_height"]
-            assert all(size in height for size in ("800×480", "960×576", "400×240", "5:3")), (path.name, step)
-            width = help_texts["snapshot_width"]
-            assert "800×480" in width
+            height, width = help_texts["snapshot_height"], help_texts["snapshot_width"]
+            assert all(size in height for size in ("800×480", "400×240", "5:3")), (path.name, step)
+            assert "800×480" in width and "High" in width, (path.name, step)
+            # Not every still is taken from the display.
+            text = (width + " " + height).lower()
+            assert "framebuffer" not in text and "960×576" not in text, (path.name, step)
             assert "688" not in width and "587×480" not in height
         for area in ("config", "options"):
             assert "800×480" in data[area]["error"]["invalid_snapshot_option"], path.name
@@ -85,7 +116,7 @@ SPEAKER_PREEMPTED = {
 
 
 def test_the_speaker_shows_its_state_and_last_result_in_words_with_a_state_icon() -> None:
-    from custom_components.bticino_c300x.media_player import _RESULT_ERRORS
+    from custom_components.bticino_c300x.speaker_queue import _RESULT_ERRORS
 
     assert set(_RESULT_ERRORS) <= SPEAKER_RESULTS
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
@@ -238,24 +269,6 @@ def test_the_home_page_buttons_name_the_home_page_like_the_rest_of_german() -> N
             assert "Hauptseite" not in text, (step, text)
 
 
-def test_doorbell_state_translations_cover_all_raw_agent_values() -> None:
-    for path in (
-        INTEGRATION / "strings.json",
-        TRANSLATIONS / "en.json",
-        TRANSLATIONS / "de.json",
-        TRANSLATIONS / "it.json",
-        TRANSLATIONS / "fr.json",
-    ):
-        translated_states = _path_value(
-            _load_json(path),
-            "entity",
-            "sensor",
-            "doorbell_state",
-            "state",
-        )
-        assert set(DOORBELL_STATES) <= set(translated_states)
-
-
 def test_smartphone_forwarding_select_translates_internal_options() -> None:
     for path in (
         INTEGRATION / "strings.json",
@@ -274,36 +287,26 @@ def test_smartphone_forwarding_select_translates_internal_options() -> None:
         assert set(translated_states) == {"enabled", "homeassistant", "blocked"}
 
 
-def test_agent_event_translations_cover_all_mapped_event_types() -> None:
-    expected = set(HA_EVENT_TYPES.values())
-
-    for path in (
-        INTEGRATION / "strings.json",
-        TRANSLATIONS / "en.json",
-        TRANSLATIONS / "de.json",
-        TRANSLATIONS / "it.json",
-        TRANSLATIONS / "fr.json",
-    ):
-        translated_states = _path_value(
-            _load_json(path),
-            "entity",
-            "event",
-            "agent_event",
-            "state_attributes",
-            "event_type",
-            "state",
-        )
-        assert expected <= set(translated_states)
-        assert all(translated_states[key].strip() and translated_states[key] != key for key in expected)
-
-
 def test_event_labels_translate_the_attribute_not_the_timestamp_state() -> None:
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
         events = _load_json(path)["entity"]["event"]
-        for key in ("doorbell_event", "agent_event"):
+        assert "agent_event" not in events
+        for key in ("doorbell_event", "ring"):
             assert "state" not in events[key], (path.name, key)
-        ring = events["doorbell_event"]["state_attributes"]["event_type"]["state"]["ring"]
-        assert ring.strip() and ring != "ring", path.name
+            ring = events[key]["state_attributes"]["event_type"]["state"]["ring"]
+            assert ring.strip() and ring != "ring", path.name
+
+
+def test_no_string_contains_a_url_because_hassfest_refuses_it() -> None:
+    for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
+        strings = _strings(_load_json(path))
+        assert [key for key, text in strings if "://" in text] == [], path.name
+
+
+def _strings(value: Any, prefix: str = "") -> list[tuple[str, str]]:
+    if isinstance(value, dict):
+        return [item for key, child in value.items() for item in _strings(child, f"{prefix}.{key}")]
+    return [(prefix, value)] if isinstance(value, str) else []
 
 
 def test_localized_translation_placeholders_match_base_strings() -> None:
@@ -560,15 +563,20 @@ def test_every_reason_the_flows_abort_with_has_a_message() -> None:
 
 
 def test_options_menu_names_and_explains_every_area() -> None:
-    """Each entry of the settings menu and of its Display submenu has a label and a line."""
+    """Each entry of the settings and its submenus has a label and a line."""
 
     menus = {
         "init": {
-            "features", "visitor_snapshot", "camera_quality", "device_activations", "speech", "connection",
+            "video_audio", "device_activations", "speech", "connection",
             "display", "dashboard_alarm", "done",
         },
         "display": {
             "dashboard", "dashboard_page_list", "dashboard_entity_display", "dashboard_alarm", "init",
+        },
+        "video_audio": {
+            "features", "audio_codec", "camera_quality", "camera_quality_high", "camera_quality_low",
+            "video_resolution",
+            "visitor_snapshot", "init",
         },
     }
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
@@ -742,37 +750,56 @@ def test_every_raised_service_error_has_a_message_in_every_language() -> None:
 
 
 def test_camera_quality_form_says_which_stream_it_sets_when_the_resolution_is_low() -> None:
-    # On older firmware the values belong to the high-resolution stream; with
-    # the Camera resolution select on Low, Home Assistant gets the other one.
     base = Path(__file__).parents[1] / "custom_components" / "bticino_c300x"
     for path in [base / "strings.json", *sorted((base / "translations").glob("*.json"))]:
         texts = json.loads(path.read_text(encoding="utf-8"))
-        select = texts["entity"]["select"]["camera_resolution"]
-        description = texts["options"]["step"]["camera_quality"]["description"]
-
-        assert f"**{select['name']}**" in description, path.name
-        assert select["state"]["high"] in description, path.name
-        assert select["state"]["low"] in description, path.name
-        assert "3.0.x" in description, path.name
+        option = texts["options"]["step"]
+        assert "High" in option["camera_quality_high"]["description"], path.name
+        assert "Low" in option["camera_quality_low"]["title"], path.name
+        assert re.search(r"app", option["camera_quality_low"]["description"], re.IGNORECASE), path.name
+        setup = _load_json(path)["config"]["step"]["user_video_quality"]["description"]
+        assert re.search(r"app", setup, re.IGNORECASE), path.name
+        assert not re.search(r"door[- ]entry", path.read_text(encoding="utf-8"), re.IGNORECASE), path.name
 
 
 def test_camera_quality_help_is_brief_and_preserves_reboot_and_runtime_details() -> None:
     reboot_hints = {
-        "strings": ("automatically reboots the device", "about a minute"),
-        "en": ("automatically reboots the device", "about a minute"),
-        "de": ("Gerät automatisch neu", "etwa eine Minute"),
-        "fr": ("redémarre automatiquement l'appareil", "environ une minute"),
-        "it": ("riavvia automaticamente il dispositivo", "circa un minuto"),
-        "es": ("reinicia automáticamente el dispositivo", "un minuto"),
+        "strings": "restarts the station",
+        "en": "restarts the station",
+        "de": "starten die Station neu",
+        "fr": "redémarre la station",
+        "it": "riavvia la stazione",
+        "es": "reinicia la estación",
+    }
+    wait_hints = {
+        "strings": "about 1 minute",
+        "en": "about 1 minute",
+        "de": "etwa 1 Minute",
+        "fr": "environ 1 minute",
+        "it": "circa 1 minuto",
+        "es": "aproximadamente 1 minuto",
     }
     for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
-        step = _load_json(path)["options"]["step"]["camera_quality"]
-        assert re.findall(r"\{([^{}]+)\}", step["description"]) == ["running"], path.name
-        assert len(step["description"]) <= 300, path.name
-        assert all(hint in step["description"] for hint in reboot_hints[path.stem]), path.name
-        assert set(step["data_description"]) == {"size", "bitrate_kbps", "fps", "use_recommended_snapshot_size"}, path.name
-        for key, text in step["data_description"].items():
-            assert len(text) <= (170 if key == "size" else 120), (path.name, key)
+        texts = _load_json(path)
+        steps = texts["options"]["step"]
+        wait_hint = wait_hints[path.stem]
+        assert wait_hint in texts["config"]["step"]["user_video_quality"]["description"], path.name
+        assert wait_hint in texts["options"]["error"]["camera_quality_restart_pending"], path.name
+        for step_id in ("camera_quality", "camera_quality_high", "camera_quality_low"):
+            step = steps[step_id]
+            placeholders = ["factory", "running"] if step_id == "camera_quality_low" else [
+                "recommended", "factory", "running",
+            ]
+            assert re.findall(r"\{([^{}]+)\}", step["description"]) == placeholders, path.name
+            assert len(step["description"]) <= 300, path.name
+            assert reboot_hints[path.stem] in step["description"], path.name
+            assert wait_hint in step["description"], path.name
+            expected = {"size", "bitrate_kbps", "fps"}
+            if step_id != "camera_quality_low":
+                expected.add("use_recommended_snapshot_size")
+            assert set(step["data_description"]) == expected, path.name
+            for key, text in step["data_description"].items():
+                assert len(text) <= (170 if key == "size" else 120), (path.name, key)
 
 
 def test_camera_quality_size_help_explains_agent_dependent_optional_size() -> None:
@@ -959,3 +986,164 @@ def test_the_busy_station_message_is_plain_in_every_language() -> None:
     for language, message in messages.items():
         # No agent, error code or HTTP wording reaches the user.
         assert not re.search(r"agent|409|station_busy|HTTP", message, re.IGNORECASE), language
+
+
+_MIGRATION_GUIDE = "docs/migrate-to-3.1.md"
+_MIGRATION_PRESERVES = {
+    "strings": "These three entities keep their IDs and history.",
+    "en": "These three entities keep their IDs and history.",
+    "de": "Die Entitäts-IDs und der Verlauf dieser drei Entitäten bleiben erhalten.",
+    "es": "Estas tres entidades conservan sus ID y su historial.",
+    "fr": "Ces trois entités conservent leurs identifiants et leur historique.",
+    "it": "Queste tre entità mantengono i propri ID e la cronologia.",
+}
+_MIGRATION_CAMERA_LOCATION = {
+    "strings": "on the indoor station", "en": "on the indoor station", "de": "bei der Station",
+    "es": "en la estación", "fr": "sur la station", "it": "nella stazione",
+}
+
+
+def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() -> None:
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        data = _load_json(path)
+        issue = data["issues"]["outdoor_units_breaking_change"]
+        text = issue["description"]
+        intro, steps = text.split("\n\n", 1)
+        camera = data["entity"]["camera"]["doorbell_camera"]["name"].casefold()
+        outdoor, _, rest = intro.partition(". ")
+        assert camera not in outdoor.casefold(), path.name
+        assert any(camera in sentence.casefold() and _MIGRATION_CAMERA_LOCATION[path.stem] in sentence
+                   for sentence in rest.split(". ")), path.name
+        assert set(re.findall(r"\{(\w+)\}", text)) == {"entry_title"}, path.name
+        assert _MIGRATION_PRESERVES[path.stem] in intro, path.name
+        assert re.findall(r"(?m)^(\d+)\. ", steps) == ["1", "2", "3"], path.name
+        assert len(text.split()) < 100, path.name
+        assert not re.search(r"https?://|\]\(", text), path.name
+        assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
+    german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
+    assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"
+
+
+def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:
+    # 3.1 replaced the ring blueprints' Door station device with a Doorbell
+    # event input; an automation made from them does not run until it is set.
+    blueprints = INTEGRATION / "blueprints" / "automation" / "bticino_c300x"
+    ring = sorted(path.name for path in blueprints.glob("*.yaml")
+                  if "\n    doorbell_event:\n      name: Doorbell\n" in path.read_text(encoding="utf-8"))
+    assert ring == ["doorbell_call_android.yaml", "doorbell_call_ios.yaml", "doorbell_notification.yaml",
+                    "ring_capture.yaml", "ring_capture_wyoming.yaml"]
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        steps = _load_json(path)["issues"]["outdoor_units_breaking_change"]["description"].split("\n\n", 1)[1]
+        first = steps.split("\n2. ", 1)[0]
+        for name in ("Doorbell notification", "Ring Call Android", "iOS phone alert", "Ring capture,",
+                     "Ring capture and Wyoming transcription"):
+            assert name in first, (path.name, name)
+        # The input to select, by the name the blueprint gives it.
+        assert re.search(r"\bDoorbell\b(?! notification)", first), path.name
+
+
+def test_the_migration_guide_preserves_concrete_replacements() -> None:
+    text = (ROOT / _MIGRATION_GUIDE).read_text(encoding="utf-8")
+    normalized = " ".join(text.split())
+    mappings = [row.split(" | ", 1) for row in text.splitlines() if row.startswith("| ") and " | " in row]
+    for old, new in (
+        ("Doorbell state", "Call"),
+        ("Device event", "bticino_c300x_agent_event_received"),
+        ("bticino_c300x_action_received", "Door"),
+        ("BTicino Calendar display reminder", "Door station"),
+        ("BTicino strict phrase decision", "Door"),
+        ("answer_doorbell_call", "answer_call"),
+        ("hangup_doorbell_call", "hangup_call"),
+        ("evaluate_ring_analysis", "unit that rang"),
+        ("unlock_door", "Door unlock"),
+        ("unlock_door", "lock_address"),
+        ("unlock_door", "lock_name"),
+        ("stair_light", "Stair light"),
+        ("run_device_activation", "activation's button"),
+        ("stop_doorbell_video", "Stop doorbell video"),
+        ("reboot", "Reboot"),
+        ("reload_gui", "Reload device display"),
+        ("delete_latest_video_message", "Delete latest"),
+        ("delete_latest_text_memo", "Delete latest"),
+        ("delete_latest_voice_memo", "Delete latest"),
+        ("Notify with", "led: true"),
+    ):
+        assert any(old in before and new in after for before, after in mappings), (old, new)
+    assert "These three entities keep their IDs and history." in normalized.replace("**", "")
+    assert "**Doorbell camera** on the indoor station" in normalized
+    assert "will no longer fire" in normalized
+    assert "`event_key: doorbell_pressed` with `event_type: doorbell_pressed`" in normalized
+    assert "event_data:\n      event_type: doorbell_pressed" in text
+    assert "top-level `address` moved to `data.address`" in normalized
+    assert "use `button.press`" in normalized
+    for key in (
+        "event", "event_key", "event_type_key", "event_name", "event_value", "event_label", "event_label_*",
+        "video_available", "call_id", "unit", "last_ring_at",
+    ):
+        assert f"`{key}`" in text, key
+    assert "**Station ring** for the earliest trigger" in normalized
+    assert "**Light activations were removed**, not converted to **Actuator**" in normalized
+    assert "instead of address `10`" in normalized
+    assert "old lock and manual stair light buttons" in normalized
+    for model in ("classe-300x", "classe-100x"):
+        guide = ROOT / "docs" / model / "5-update-and-removal.md"
+        assert "](../migrate-to-3.1.md)" in guide.read_text(encoding="utf-8")
+
+
+# The word for the target, as target_unsupported asks for it, and the old
+# word for an entry.
+_TARGET_WORDS = {
+    "strings": ("target", "entry"), "en": ("target", "entry"), "de": ("Ziel", "Eintrag"),
+    "fr": ("cible", "entrée"), "it": ("obiettivo", "voce"), "es": ("destino", "entrada"),
+}
+
+
+def test_an_unknown_target_is_reported_as_a_target() -> None:
+    # service_target.py raises it for an entity of another integration, an
+    # entity without a device and a device that is gone; none is an entry.
+    for path in [INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))]:
+        exceptions = _load_json(path)["exceptions"]
+        message = exceptions["unknown_entry"]["message"]
+        target, entry = _TARGET_WORDS[path.stem]
+        assert target in exceptions["target_unsupported"]["message"], path.name
+        assert target in message.lower() or target in message, path.name
+        assert entry not in message, path.name
+
+
+def test_french_calls_the_outdoor_unit_poste_exterieur() -> None:
+    # "platine" is the station in the French texts since 2.10.0; the outdoor
+    # unit must not read almost the same.
+    from custom_components.bticino_c300x.capabilities import EVENT_LABELS
+
+    texts = (TRANSLATIONS / "fr.json").read_text(encoding="utf-8")
+    for text in (texts, *EVENT_LABELS["fr"].values()):
+        assert "platine de rue" not in text.lower() and "platines de rue" not in text.lower()
+    assert _load_json(TRANSLATIONS / "fr.json")["device"]["outdoor_unit"]["name"] == "Poste extérieur {unit}"
+    assert EVENT_LABELS["fr"]["call_caller_identified"].startswith("Poste extérieur")
+
+
+def test_italian_names_a_ring_with_one_word() -> None:
+    events = _load_json(TRANSLATIONS / "it.json")["entity"]["event"]
+    unit = events["doorbell_event"]["state_attributes"]["event_type"]["state"]["ring"]
+    station = events["ring"]["state_attributes"]["event_type"]["state"]["ring"]
+    assert unit == station == "Suono"
+    assert events["ring"]["name"].startswith(station)
+    assert "squillo" not in (TRANSLATIONS / "it.json").read_text(encoding="utf-8").lower()
+
+
+def test_ssh_and_display_leftover_texts_name_no_root_tool_and_no_old_agent() -> None:
+    # Setup texts name no rooting tool and no image building (only that SSH
+    # root access is needed), and no text describes agents of old releases.
+    forbidden = re.compile(
+        r"root tool|Root-Tool|outil root|strumento di root|herramienta de root"
+        r"|\bimage\b|\bImage\b|\bimmagine\b|\bimagen\b"
+        r"|\b[Aa]gent[e]? (?:\d+\.\d+|von)|2\.9\.0",
+    )
+    for path in (INTEGRATION / "strings.json", *sorted(TRANSLATIONS.glob("*.json"))):
+        data = _load_json(path)
+        texts = [data["issues"]["device_qml_transaction_stuck"]["description"]]
+        for errors in (data["config"]["error"], data["issues"]["device_agent_update_required"]["fix_flow"]["error"]):
+            texts += [errors["ssh_unreachable"], errors["ssh_password_login_disabled"]]
+        for text in texts:
+            assert not forbidden.search(text), (path.name, text)
+        assert "SSH" in texts[1] and "root" in texts[1].casefold(), path.name

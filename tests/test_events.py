@@ -160,6 +160,8 @@ class _FakeConnectionState:
     event_subscription_last_success_at: Any = None
     event_subscription_last_failure_at: Any = None
     event_subscription_last_error: str | None = None
+    event_subscription_delivery_error: str | None = None
+    event_subscription_no_local_address: bool = False
     last_connection_error: str | None = None
     last_reconnect_reason: str | None = None
     next_reconnect_delay_seconds: int | None = None
@@ -259,7 +261,7 @@ class _FakeBus:
 class _FakeEntry:
     entry_id: str = "entry-1"
     title: str = "C300X"
-    options: dict[str, str] = field(default_factory=dict)
+    options: dict[str, str | int] = field(default_factory=dict)
     data: dict[str, str] = field(
         default_factory=lambda: {
             "event_webhook_id": "event-hook",
@@ -274,6 +276,9 @@ async def _drain_hass_tasks(hass: _FakeHass) -> None:
         if not pending:
             return
         await asyncio.gather(*pending, return_exceptions=True)
+
+
+_ENTRY = types.SimpleNamespace(entry_id="entry-1", data={})
 
 
 class _FakeEntityRegistry:
@@ -337,8 +342,9 @@ def test_async_start_agent_event_registration_reuses_ram_subscription() -> None:
         (
             "event-hook",
             {
-                "allow_external": False,
                 "allow_internal": True,
+                "allow_external": False,
+                "allow_ip": True,
                 "prefer_external": False,
             },
         )
@@ -477,20 +483,37 @@ def test_async_start_agent_event_registration_reuses_matching_subscription_from_
 def test_filter_events_for_active_entities_skips_disabled_internal_diagnostics() -> None:
     assert _filter_events_for_active_entities(
         ["agent.diagnostics_changed", "agent.restarted"],
-        "entry-1",
-        _FakeEntityRegistry(
-            disabled={
-                ("sensor", "agent_diagnostics"),
-                ("event", "agent_event"),
-            }
-        ),
-    ) == []
+        _ENTRY,
+        _FakeEntityRegistry(disabled={("sensor", "agent_diagnostics")}),
+    ) == ["agent.restarted"]
+
+
+def test_event_delivery_does_not_depend_on_enabled_entities() -> None:
+    # 2.x dropped door_unlock.started while the diagnostic event entity was
+    # disabled, and rings while the doorbell entities were.
+    events = [
+        "doorbell.pressed", "doorbell.view_requested", "doorbell.media.closed",
+        "door_unlock.started", "home_call.started", "call.caller_identified",
+        "call.ended", "outdoor_units.changed", "system.metrics_changed",
+    ]
+    disabled = {
+        ("event", "agent_event"), ("event", "doorbell_event"), ("sensor", "doorbell_state"),
+        ("camera", "doorbell_camera"), ("binary_sensor", "home_call_active"),
+        ("sensor", "device_cpu"), ("sensor", "device_load"), ("sensor", "device_memory"),
+        ("sensor", "device_temperature"),
+    }
+    assert _filter_events_for_active_entities(
+        events, _ENTRY, _FakeEntityRegistry(disabled=disabled),
+    ) == events
+    assert _filter_events_for_active_entities(
+        events, _ENTRY, _FakeEntityRegistry(missing=disabled),
+    ) == events
 
 
 def test_filter_events_for_active_entities_keeps_metric_event_for_active_metric_sensor() -> None:
     assert _filter_events_for_active_entities(
         ["system.metrics_changed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(
             disabled={
                 ("sensor", "device_cpu"),
@@ -505,7 +528,7 @@ def test_filter_events_for_active_entities_keeps_metric_event_for_active_metric_
 def test_filter_events_for_active_entities_keeps_metric_event_for_active_camera_watchdog() -> None:
     assert _filter_events_for_active_entities(
         ["system.metrics_changed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(
             disabled={
                 ("sensor", "device_cpu"),
@@ -520,7 +543,7 @@ def test_filter_events_for_active_entities_keeps_metric_event_for_active_camera_
 def test_filter_events_for_active_entities_keeps_metric_event_for_safety_watchdog() -> None:
     assert _filter_events_for_active_entities(
         ["system.metrics_changed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(
             disabled={
                 ("camera", "doorbell_camera"),
@@ -536,7 +559,7 @@ def test_filter_events_for_active_entities_keeps_metric_event_for_safety_watchdo
 def test_filter_events_for_active_entities_keeps_missing_metrics_for_safety_watchdog() -> None:
     assert _filter_events_for_active_entities(
         ["system.metrics_changed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(
             missing={
                 ("camera", "doorbell_camera"),
@@ -552,7 +575,7 @@ def test_filter_events_for_active_entities_keeps_missing_metrics_for_safety_watc
 def test_filter_events_for_active_entities_skips_missing_default_disabled_diagnostics() -> None:
     assert _filter_events_for_active_entities(
         ["agent.diagnostics_changed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(missing={("sensor", "agent_diagnostics")}),
     ) == []
 
@@ -560,26 +583,15 @@ def test_filter_events_for_active_entities_skips_missing_default_disabled_diagno
 def test_filter_events_for_active_entities_keeps_visible_event_for_event_entity() -> None:
     assert _filter_events_for_active_entities(
         ["door_unlock.started"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(),
     ) == ["door_unlock.started"]
-
-
-def test_filter_events_for_active_entities_skips_missing_default_disabled_event_entity() -> None:
-    assert (
-        _filter_events_for_active_entities(
-            ["door_unlock.started"],
-            "entry-1",
-            _FakeEntityRegistry(missing={("event", "agent_event")}),
-        )
-        == []
-    )
 
 
 def test_filter_events_for_active_entities_keeps_home_call_events_for_consumers() -> None:
     assert _filter_events_for_active_entities(
         ["home_call.started", "home_call.answered", "home_call.ended"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(disabled={("event", "agent_event")}),
     ) == ["home_call.started", "home_call.answered", "home_call.ended"]
 
@@ -587,43 +599,9 @@ def test_filter_events_for_active_entities_keeps_home_call_events_for_consumers(
 def test_filter_events_for_active_entities_keeps_doorbell_state_events_for_sensor() -> None:
     assert _filter_events_for_active_entities(
         ["doorbell.pressed", "doorbell.view_requested", "doorbell.media.closed"],
-        "entry-1",
+        _ENTRY,
         _FakeEntityRegistry(disabled={("event", "agent_event")}),
     ) == ["doorbell.pressed", "doorbell.view_requested", "doorbell.media.closed"]
-
-
-def test_filter_events_for_active_entities_skips_doorbell_state_events_without_consumers() -> None:
-    assert (
-        _filter_events_for_active_entities(
-            ["doorbell.view_requested", "doorbell.media.closed"],
-            "entry-1",
-            _FakeEntityRegistry(
-                disabled={
-                    ("event", "agent_event"),
-                    ("sensor", "doorbell_state"),
-                    ("camera", "doorbell_camera"),
-                }
-            ),
-        )
-        == []
-    )
-
-
-def test_filter_events_for_active_entities_skips_home_call_when_consumers_disabled() -> None:
-    assert (
-        _filter_events_for_active_entities(
-            ["home_call.started", "home_call.answered", "home_call.ended"],
-            "entry-1",
-            _FakeEntityRegistry(
-                disabled={
-                    ("event", "agent_event"),
-                    ("binary_sensor", "home_call_active"),
-                    ("camera", "doorbell_camera"),
-                }
-            ),
-        )
-        == []
-    )
 
 
 def test_async_start_agent_event_registration_registers_when_missing() -> None:
@@ -970,6 +948,20 @@ def test_async_start_agent_event_registration_updates_event_set_mismatch() -> No
     assert api.delete_calls == []
     assert connection_state.connection_state == "connected"
     assert _active_scheduled_delays() == [events_module._SUBSCRIPTION_REFRESH_SECONDS]
+
+
+@pytest.mark.parametrize("seconds", [0, 30])
+def test_stair_light_retrigger_subscription_is_opt_in(seconds: int) -> None:
+    api = _FakeApi([{"subscription": {"id": "stair-events"}}], subscriptions=[])
+    entry = _FakeEntry()
+    entry.options = {"stair_light_on_time": seconds}
+    asyncio.run(async_start_agent_event_registration(
+        _FakeHass(), entry, api, {"stair_light": {"supported": True}}, _FakeConnectionState(),
+    ))
+
+    events = api.subscription_calls[0][2]
+    assert {"stair_light.activated", "stair_light.released"} <= set(events)
+    assert ("stair_light.retriggered" in events) is bool(seconds)
 
 
 def test_metric_subscription_is_skipped_until_metric_entity_is_enabled() -> None:
@@ -1392,3 +1384,309 @@ def test_registry_filter_looks_the_entity_up_because_the_event_names_only_the_en
     assert affects("switch.c300x_mine") is True
     # A removed entity is no longer registered and cannot be ruled out.
     assert affects("switch.gone", "remove") is True
+
+
+class _TlsApi(_FakeApi):
+    def __init__(self, responses: list[Any]) -> None:
+        super().__init__(responses)
+        self.configure_calls: list[bool] = []
+        self.restart_calls: list[bool] = []
+        self.active = False
+
+    async def async_configure_callback_https(self, enabled: bool) -> dict[str, Any]:
+        self.configure_calls.append(enabled)
+        return {"https_callbacks_configured": enabled}
+
+    async def async_restart_agent(self, *, only_if_idle: bool) -> dict[str, Any]:
+        self.restart_calls.append(only_if_idle)
+        self.active = True
+        return {}
+
+    async def async_validate_setup(self) -> dict[str, Any]:
+        return {"capabilities": _https_capabilities(configured=True, active=self.active)}
+
+
+def _https_capabilities(*, configured: bool, active: bool) -> dict[str, Any]:
+    return {
+        "https_callbacks_configurable": True,
+        "https_callbacks_configured": configured,
+        "https_callbacks_enabled": active,
+        "https_callbacks": active,
+    }
+
+
+def test_derived_https_internal_url_enables_agent_tls_without_an_override(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha.lan.example:8123/webhook/{key}",
+    )
+    api = _TlsApi([{"subscription": {"id": "sub-a"}}])
+    hass = _FakeHass()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=False, active=False),
+            _FakeConnectionState(),
+        )
+        await _drain_hass_tasks(hass)
+        assert api.subscription_calls == []
+        retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS)
+        assert len(retry) == 1
+        await retry[0].callback()
+
+    asyncio.run(_run())
+
+    assert api.configure_calls == [True]
+    assert api.restart_calls == [True]
+    assert api.subscription_calls == [
+        ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
+    ]
+
+
+def _delivery(ok: bool, error: str) -> dict[str, Any]:
+    return {
+        "id": "sub-a",
+        "callback_url": "https://ha.lan.example:8123/webhook/event-hook",
+        "token_fingerprint": event_token_fingerprint("event-token"),
+        "events": ["agent.restarted"],
+        "last_delivery": {"ok": ok, "event_type": "system.metrics_changed",
+                          "delivered_at": "", "http_status": 0, "error": error},
+    }
+
+
+def test_renewal_reports_an_untrusted_certificate_while_the_agent_does(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha.lan.example:8123/webhook/{key}",
+    )
+    api = _FakeApi(
+        [],
+        subscription_lists=[
+            [_delivery(False, "https_certificate_invalid")],
+            [_delivery(False, "https_certificate_invalid")],
+            [_delivery(True, "")],
+            [_delivery(False, "")],
+        ],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState()
+    seen: list[str | None] = []
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+        seen.append(state.event_subscription_delivery_error)
+        for _ in range(3):
+            renewal = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
+            assert len(renewal) == 1
+            await renewal[0].callback()
+            seen.append(state.event_subscription_delivery_error)
+
+    asyncio.run(_run())
+
+    assert api.subscription_calls == []
+    # A subscription that has not delivered yet is unknown, not rejected.
+    assert seen == ["https_certificate_invalid", "https_certificate_invalid", None, None]
+
+
+def test_new_https_subscription_clears_a_rejected_certificate_at_once(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha-new.lan.example:8123/webhook/{key}",
+    )
+    # The old host's subscription still reports the rejected certificate.
+    api = _FakeApi(
+        [{"subscription": {"id": "sub-b"}}],
+        subscriptions=[_delivery(False, "https_certificate_invalid")],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState(event_subscription_delivery_error="https_certificate_invalid")
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+
+    assert [call[0] for call in api.subscription_calls] == [
+        "https://ha-new.lan.example:8123/webhook/event-hook"
+    ]
+    assert state.event_subscription_delivery_error is None
+
+
+def test_https_only_home_assistant_without_a_host_name_keeps_the_agent_callback(
+    monkeypatch,
+) -> None:
+    from homeassistant.components import webhook
+    from homeassistant.helpers.network import NoURLAvailableError
+
+    internal: list[str] = []
+
+    def generate(_hass: Any, key: str, **_kwargs: Any) -> str:
+        if not internal:
+            raise NoURLAvailableError
+        return f"{internal[0]}/webhook/{key}"
+
+    monkeypatch.setattr(webhook, "async_generate_url", generate)
+    api = _TlsApi([{"subscription": {"id": "sub-a"}}])
+    hass = _FakeHass()
+    hass.config = types.SimpleNamespace(  # type: ignore[attr-defined]
+        external_url=None, api=types.SimpleNamespace(use_ssl=True, port=8123)
+    )
+    state = _FakeConnectionState()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=False, active=False),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+        # Event delivery alone fails: the agent answers and stays available.
+        assert state.event_subscription_no_local_address is True
+        assert state.available is True and state.connection_state == "connected"
+        assert state.next_reconnect_delay_seconds is None
+        assert _active_scheduled_delays() == [events_module._SUBSCRIPTION_REFRESH_SECONDS]
+        assert api.list_calls == 1
+        assert api.configure_calls == [] and api.restart_calls == []
+        assert api.subscription_calls == []
+        internal.append("https://ha.lan.example:8123")
+        renewal = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
+        await renewal[0].callback()
+        retry = _active_scheduled_calls(events_module._REGISTRATION_RETRY_SECONDS)
+        assert len(retry) == 1
+        await retry[0].callback()
+
+    asyncio.run(_run())
+
+    assert state.event_subscription_no_local_address is False
+    assert api.configure_calls == [True]
+    assert api.subscription_calls == [
+        ("https://ha.lan.example:8123/webhook/event-hook", "event-token", ["agent.restarted"]),
+    ]
+
+
+def test_missing_local_address_replaces_the_https_delivery_issues(monkeypatch) -> None:
+    from homeassistant.components import webhook
+    from homeassistant.helpers.network import NoURLAvailableError
+
+    from custom_components.bticino_c300x import repair_issues
+    from custom_components.bticino_c300x.data import C300XConnectionState
+
+    def generate(*_args: Any, **_kwargs: Any) -> str:
+        raise NoURLAvailableError
+
+    created: dict[str, Any] = {}
+    monkeypatch.setattr(webhook, "async_generate_url", generate)
+    monkeypatch.setattr(
+        repair_issues.ir, "async_create_issue", lambda **kw: created.__setitem__(kw["issue_id"], kw)
+    )
+    monkeypatch.setattr(
+        repair_issues.ir, "async_delete_issue", lambda **kw: created.pop(kw["issue_id"], None)
+    )
+    hass = _FakeHass()
+    hass.config = types.SimpleNamespace(  # type: ignore[attr-defined]
+        external_url=None, api=types.SimpleNamespace(use_ssl=True, port=8123)
+    )
+    state = C300XConnectionState()
+    state.mark_event_subscription_attempt(
+        "https://ha.old.example:8123/webhook/event-hook", 1, None  # type: ignore[arg-type]
+    )
+    state.event_subscription_delivery_error = "https_certificate_invalid"
+    entry = _FakeEntry()
+    entry.runtime_data = types.SimpleNamespace(  # type: ignore[attr-defined]
+        connection_state=state, capabilities={"https_callbacks": True},
+    )
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass, entry, _TlsApi([]),  # type: ignore[arg-type]
+            _https_capabilities(configured=True, active=True), state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+    for sync in (
+        repair_issues._sync_callback_certificate_issue,
+        repair_issues._sync_callback_unreachable_issue,
+        repair_issues._sync_callback_address_issue,
+    ):
+        sync(hass, entry)  # type: ignore[arg-type]
+
+    assert state.event_subscription_callback_scheme is None
+    assert state.event_subscription_delivery_error is None
+    issues = {issue_id.removesuffix("_entry-1") for issue_id in created}
+    assert "callback_address_unavailable" in issues
+    assert "callback_certificate_untrusted" not in issues
+    assert "callback_https_unreachable" not in issues
+
+
+def test_a_subscription_created_now_ignores_an_earlier_one_with_its_id(monkeypatch) -> None:
+    """The agent may hand out an id again; the list read before ensure shows the old one."""
+
+    from homeassistant.components import webhook
+
+    monkeypatch.setattr(
+        webhook,
+        "async_generate_url",
+        lambda _hass, key, **_kwargs: f"https://ha-new.lan.example:8123/webhook/{key}",
+    )
+    api = _FakeApi(
+        [{"subscription": {"id": "sub-a"}}],
+        subscriptions=[_delivery(False, "https_certificate_invalid")],
+    )
+    hass = _FakeHass()
+    state = _FakeConnectionState()
+    fake_scheduler.reset()
+
+    async def _run() -> None:
+        await async_start_agent_event_registration(
+            hass,
+            _FakeEntry(),  # type: ignore[arg-type]
+            api,
+            _https_capabilities(configured=True, active=True),
+            state,
+        )
+        await _drain_hass_tasks(hass)
+
+    asyncio.run(_run())
+
+    assert len(api.subscription_calls) == 1
+    assert state.event_subscription_delivery_error is None

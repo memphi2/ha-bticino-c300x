@@ -50,6 +50,13 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "announce_device.c": (4_500, 110),
         "announce_leftover.c": (2_500, 70),
         "announce_frames.c": (2_000, 50),
+        "mic_capture.c": (8_500, 250),
+        "mic_capture_device.c": (8_000, 220),
+        "mic_capture_script.c": (7_000, 130),
+        "mic_capture_leftover.c": (2_500, 70),
+        "http_mic_capture.c": (3_000, 80),
+        "mic_cue.c": (1_500, 45),
+        "mic_cue.h": (2_500, 45),
         "device_file.c": (5_500, 210),
         "openwebnet_async.c": (6_500, 215),
         "openwebnet_waiters.c": (2_500, 95),
@@ -68,6 +75,14 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "c100x_reboot_gate.c": (2_000, 60),
         "http_c100x_display.c": (3_500, 90),
         "http_c100x_display_api.c": (4_500, 100),
+        "station_view_unit.c": (5_000, 130),
+        "view_start_failure.c": (5_000, 130),
+        "station_view_rule.c": (3_000, 70),
+        "station_view_store.c": (2_500, 70),
+        "station_view_status.c": (1_800, 35),
+        "station_file_mark.c": (1_200, 40),
+        "station_view_learn.c": (2_800, 70),
+        "station_view_evidence.c": (3_000, 85),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

@@ -27,6 +27,8 @@ class _FakeEntry:
     entry_id: str = "entry-1"
     title: str = "C300X"
     runtime_data: _FakeRuntimeData = field(default_factory=_FakeRuntimeData)
+    # A set-up 3.1 entry: the config flow stored the station id.
+    data: dict[str, Any] = field(default_factory=lambda: {"station_id": "c300x-0123456789ab"})
 
 
 def test_home_call_active_tracks_agent_state_events() -> None:
@@ -37,7 +39,7 @@ def test_home_call_active_tracks_agent_state_events() -> None:
         SimpleNamespace(
             data={
                 "entry_id": "entry-1",
-                "event_key": "home_call_started",
+                "event_type": "home_call_started",
                 "data": {
                     "home_call": {
                         "running": True,
@@ -57,7 +59,7 @@ def test_home_call_active_tracks_agent_state_events() -> None:
         SimpleNamespace(
             data={
                 "entry_id": "entry-1",
-                "event_key": "home_call_answered",
+                "event_type": "home_call_answered",
                 "data": {
                     "home_call": {
                         "running": True,
@@ -81,7 +83,7 @@ def test_home_call_active_tracks_agent_state_events() -> None:
         SimpleNamespace(
             data={
                 "entry_id": "entry-1",
-                "event_key": "home_call_ended",
+                "event_type": "home_call_ended",
                 "data": {"home_call": {"rtp_packets": 3, "rtcp_packets": 1}},
             }
         )
@@ -105,7 +107,7 @@ def test_home_call_active_ignores_unrelated_events_and_reports_errors() -> None:
         SimpleNamespace(
             data={
                 "entry_id": "other-entry",
-                "event_key": "home_call_started",
+                "event_type": "home_call_started",
                 "data": {"home_call": {"running": True}},
             }
         )
@@ -114,7 +116,7 @@ def test_home_call_active_ignores_unrelated_events_and_reports_errors() -> None:
         SimpleNamespace(
             data={
                 "entry_id": "entry-1",
-                "event_key": "doorbell_pressed",
+                "event_type": "doorbell_pressed",
                 "data": {"home_call": {"running": True}},
             }
         )

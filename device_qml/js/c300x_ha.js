@@ -544,7 +544,8 @@ function homeButtons(callback, owner, wanted) {
                 data && data.dashboard_available === true,
                 true,
                 "",
-                !data || data.device_ui_enabled !== false
+                !data || data.device_ui_enabled !== false,
+                data && typeof data.assist === "string" ? data.assist : ""
             )
         }
     }, function(error) {
@@ -573,6 +574,13 @@ function bridgeDetails(callback, owner) {
     }, function(error) {
         callback(null, error === "API error: 404" ? "bridge_not_registered" : "bridge_unreachable")
     }, owner)
+}
+
+function assistKey(callback, owner) {
+    if (owner) useBaseUrl(owner.uiBaseUrl)
+    forwardRequest("/homeassistant?domain=c300x&service=toggle&entities=assist_key", function(data) {
+        callback(data && typeof data.assist === "string" ? data.assist : "")
+    }, function() { callback("") }, null, null, owner)
 }
 
 function displaySetting(key, value, callback, owner) {
@@ -1574,6 +1582,7 @@ function requestNextEvent() {
             try {
                 var data = JSON.parse(xhr.responseText)
                 if (data && data.revision !== undefined) {
+                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1
                     eventRevision = Number(data.revision)
                 }
                 if (data && data.changed === true && eventCallback) {

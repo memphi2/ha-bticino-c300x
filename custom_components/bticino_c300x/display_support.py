@@ -14,6 +14,8 @@ DISPLAY_SUPPORTED = "device_display_supported"
 def device_display_support(setup: Mapping[str, Any]) -> bool | None:
     """Return explicit support, leaving older/temporarily offline agents unknown."""
 
+    if setup.get("model_check") == "mismatch":
+        return False
     capabilities = setup.get("capabilities", {})
     # Only the C100X: a C300X keeps its display options on every firmware.
     if _c100x(setup):
@@ -33,8 +35,6 @@ def device_display_support(setup: Mapping[str, Any]) -> bool | None:
         maintenance.get("qml_patch")
         if isinstance(maintenance, Mapping) and maintenance.get("supported") is True else None
     )
-    # A C300X whose own model name and display program disagree keeps its
-    # bridge, but the agent offers no Display patch: the pages cannot run.
     if patch is False:
         return False
     bridge = capabilities.get("display_bridge")

@@ -846,6 +846,7 @@ for (const [lang, catalog, weather] of [["de", I18n.DE, I18n.WEATHER_DE], ["fr",
 assert.notEqual(I18n.text("de", "ha_feedback_colors"), I18n.text("en", "ha_feedback_colors"));
 assert.equal(I18n.text("pt", "ha_feedback_colors"), I18n.EN.ha_feedback_colors, "a language without texts shows English");
 assert.equal(I18n.text("es-ES", "ha_feedback_colors"), "Mensajes de estado", "Spanish of Spain picks the Spanish texts");
+assert.equal(I18n.text("fr", "stair_light"), "Lumière d'escalier");
 const shadowed = keysOf(I18n.EN).filter(key => I18n.CONTROL_LABELS.en[key] || I18n.DETAIL_LABELS.en[key]);
 assert.deepEqual(shadowed, [], "no text is defined twice");
 console.log("Display languages passed");

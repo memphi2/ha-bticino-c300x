@@ -9,10 +9,27 @@ from typing import Any
 from .const import DEVICE_ACTIVATION_MODE_MANUAL
 from .validation_patterns import ACTIVATION_ID_RE, DEVICE_ACTIVATION_ADDRESS_RE
 
-DEVICE_ACTIVATION_TYPES = ("lock", "light", "stair_light", "generic", "scenario")
+DEVICE_ACTIVATION_TYPES = ("lock", "actuator", "stair_light", "generic", "scenario")
+# Types the agent presses at an address with its own frames.
+ADDRESSED_ACTIVATION_TYPES = frozenset({"lock", "actuator", "stair_light"})
 DEVICE_ACTIVATION_ADDRESS_MODES = ("manual", "auto")
 MAX_DEVICE_ACTIVATIONS = 16
 MAX_DEVICE_ACTIVATION_NAME_LEN = 63
+
+
+def unnamed_activation_key(item: Mapping[str, Any]) -> str | None:
+    """The translation key that names an item without a name by its type and address.
+
+    The agent reports a station item its archive names nowhere without a
+    name; its button reads entity.button.activation_<type>.name, for a lock
+    "Door lock {address}". None for an item with a name, of another type or
+    without an address.
+    """
+
+    kind = item.get("type")
+    if item.get("name") or not item.get("address") or kind not in ADDRESSED_ACTIVATION_TYPES:
+        return None
+    return f"activation_{kind}"
 
 
 class DeviceActivationConfigError(ValueError):
@@ -97,6 +114,23 @@ def activation_items_match(left: Sequence[Mapping[str, Any]], right: Any) -> boo
         return False
 
 
+def activation_items_without_light(value: Any) -> Any:
+    """Stored items of an entry before 3.1.0, without those of type "light".
+
+    The type is gone: it sent the stair-light frame at the item's address, and
+    an actuator there would get the lock frames (address 20 is the door of
+    outdoor unit 20). The station's actuators and stair light come from the
+    station. Anything that is not a list is returned as is.
+    """
+
+    if not isinstance(value, list):
+        return value
+    return [
+        item for item in value
+        if not (isinstance(item, Mapping) and item.get("type") == "light")
+    ]
+
+
 def _raw_activation_items(value: Any) -> list[Any]:
     if value in (None, "", []):
         return []
@@ -162,6 +196,6 @@ def _validate_executable_activation(
 ) -> None:
     if address_mode == "auto":
         return
-    if activation_type in {"lock", "light", "stair_light"} and address:
+    if activation_type in ADDRESSED_ACTIVATION_TYPES and address:
         return
     raise DeviceActivationConfigError("invalid_device_activation_address")

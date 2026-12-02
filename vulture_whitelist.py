@@ -44,9 +44,6 @@ _ = (
     _hass.async_step_dashboard_entity_display,
     _hass.async_step_reconfigure_dashboard_entity_display,
     _hass.async_step_user_dashboard_entity_display,
-    _hass.async_step_device_activation_item,
-    _hass.async_step_reconfigure_device_activation_item,
-    _hass.async_step_user_device_activation_item,
     # HA _attr_* entity attributes
     _hass._attr_device_info,
     _hass._attr_event_types,

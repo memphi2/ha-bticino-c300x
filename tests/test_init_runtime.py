@@ -14,6 +14,10 @@ import custom_components.bticino_c300x as integration
 import custom_components.bticino_c300x.entry_locks as entry_locks
 import custom_components.bticino_c300x.runtime_manager as runtime_manager
 from custom_components.bticino_c300x import api_errors
+from custom_components.bticino_c300x._api_calls import (
+    normalize_calls,
+    normalize_outdoor_units,
+)
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
     CONF_AGENT_TOKEN,
@@ -29,9 +33,11 @@ from custom_components.bticino_c300x.const import (
     CONF_HOMEASSISTANT_MEDIA_USER_BOOTSTRAPPED,
     CONF_MAINTENANCE_TOKEN,
     CONF_SHARED_SECRET,
+    CONF_STATION_ID,
     CONF_VIDEO_ENABLED,
     CONF_WEBHOOK_ID,
     DATA_RUNTIME_ENTRIES,
+    DEVICE_ACTIVATION_MODE_AUTO,
     DEVICE_ACTIVATION_MODE_MANUAL,
     DOMAIN,
 )
@@ -84,7 +90,7 @@ def test_migrate_entry_generates_missing_setup_fields(monkeypatch: pytest.Monkey
             },
             "options": {},
             "version": 1,
-            "minor_version": 3,
+            "minor_version": 4,
         }
     ]
 
@@ -107,6 +113,8 @@ def test_async_setup_registers_frontend_services_and_websocket(
     debug_ws.async_register_debug_ws = lambda _hass: calls.append("debug-ws")
     camera = types.ModuleType("custom_components.bticino_c300x.camera")
     camera.async_register_home_call_ws = lambda _hass: calls.append("ws")
+    ring_preview_ws = types.ModuleType("custom_components.bticino_c300x.camera_media.ring_preview_ws")
+    ring_preview_ws.async_register_ring_preview_ws = lambda _hass: calls.append("ring-preview-ws")
     monkeypatch.setitem(
         sys.modules,
         "custom_components.bticino_c300x.blueprint_installer",
@@ -128,12 +136,13 @@ def test_async_setup_registers_frontend_services_and_websocket(
         debug_ws,
     )
     monkeypatch.setitem(sys.modules, "custom_components.bticino_c300x.camera", camera)
+    monkeypatch.setitem(sys.modules, ring_preview_ws.__name__, ring_preview_ws)
     hass = SimpleNamespace(data={})
 
     assert asyncio.run(integration.async_setup(hass, {})) is True
 
     assert hass.data[DOMAIN] == {}
-    assert calls == ["blueprints", "frontend", "services", "debug-ws", "ws"]
+    assert calls == ["blueprints", "frontend", "services", "debug-ws", "ws", "ring-preview-ws"]
 
 
 @pytest.mark.parametrize(
@@ -148,6 +157,8 @@ def test_async_setup_registers_frontend_services_and_websocket(
         "frontend_card_setup_repair_version",
         # Removed once a new entry applied its Display setting.
         "display_setting_pending",
+        # The PCMU switch a new installation owes its first start.
+        "install_pcmu_pending",
         # The model the agent named last; a loaded entry reads its agent.
         "station_model",
     ],
@@ -178,23 +189,30 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
     snapshot_runtime_boundary,
 ) -> None:
     calls: list[str] = []
-    from homeassistant.helpers import aiohttp_client, dispatcher
+    from homeassistant.helpers import aiohttp_client, dispatcher, entity_registry
 
     monkeypatch.setattr(aiohttp_client, "async_get_clientsession", lambda _hass: "session")
+    monkeypatch.setattr(entity_registry, "async_get", lambda _hass: SimpleNamespace(async_get_entity_id=lambda *_: None))
     signals = []
     monkeypatch.setattr(
         dispatcher, "async_dispatcher_send", lambda *args: signals.append(args)
     )
+    import custom_components.bticino_c300x.call_sync as call_sync
+
+    call_signals = []
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: call_signals.append(args[1:]))
 
     import custom_components.bticino_c300x.agent_update as agent_update
     import custom_components.bticino_c300x.capabilities as capabilities
     import custom_components.bticino_c300x.events as events
+    import custom_components.bticino_c300x.inventory_devices as inventory_devices
     import custom_components.bticino_c300x.media as media
     import custom_components.bticino_c300x.repair_issues as repair_issues
     import custom_components.bticino_c300x.services as services
     import custom_components.bticino_c300x.webhook as webhook
 
     monkeypatch.setattr(agent_update, "async_load_packaged_bundle_metadata", _async_empty)
+    monkeypatch.setattr(inventory_devices, "async_register_inventory_devices", _async_empty)
     monkeypatch.setattr(
         agent_update,
         "compare_agent_bundle",
@@ -272,6 +290,7 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
             CONF_SHARED_SECRET: "secret",
             CONF_EVENT_WEBHOOK_ID: "event-webhook-id",
             CONF_EVENT_WEBHOOK_TOKEN: "event-token",
+            **_STATION,
         },
         options={CONF_VIDEO_ENABLED: True},
     )
@@ -296,6 +315,8 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
     asyncio.run(setup())
     snapshot_runtime_boundary.assert_awaited_once_with(hass, entry)
     assert len(signals) == 1
+    # The units and calls are read before the platforms load.
+    assert call_signals == [(call_sync.SIGNAL_CALLS_CHANGED, "entry-1")]
 
     assert entry.runtime_data.agent_info["version"] == "1.2.0"
     assert runtime_manager.CAMERA_PLATFORM in entry.runtime_data.loaded_platforms
@@ -315,71 +336,6 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
         "repair-sync",
     ]
     assert entry.added_listeners
-
-
-@pytest.mark.parametrize("patched", [True, False])
-@pytest.mark.parametrize("legacy_transient", [True, False])
-def test_setup_registers_delete_services_from_loaded_patch_status(
-    monkeypatch: pytest.MonkeyPatch,
-    snapshot_runtime_boundary,
-    patched: bool,
-    legacy_transient: bool,
-) -> None:
-    from custom_components.bticino_c300x import repair_issues, services
-
-    entry = _entry(options={} if legacy_transient else {CONF_DEVICE_UI_ENABLED: True})
-    entry.add_update_listener = lambda callback: lambda: None
-    entry.async_on_unload = lambda callback: None
-    registered: set[tuple[str, str]] = set()
-    hass = SimpleNamespace(
-        data={},
-        config_entries=SimpleNamespace(async_entries=lambda domain: [entry]),
-        services=SimpleNamespace(
-            async_register=lambda domain, name, *args, **kwargs: registered.add((domain, name)),
-            async_remove=lambda domain, name: registered.discard((domain, name)),
-        ),
-    )
-    status = {"available": True, "patched": patched}
-    reads = [api_errors.C300XAgentApiConnectionError("temporary"), status] if legacy_transient else [status]
-    api = SimpleNamespace(async_qml_patch_status=AsyncMock(side_effect=reads))
-    manager = runtime_manager.C300XRuntimeManager(hass, entry)
-    manager.capabilities = {
-        "maintenance": {"supported": True, "qml_status": True},
-        "memos": {"supported": True, "delete": True},
-        "answering_machine": {
-            "supported": True,
-            "messages": {"supported": True, "delete": True},
-        },
-    }
-    manager.unregister_webhook = lambda: None
-    manager.unregister_event_webhook = lambda: None
-    monkeypatch.setattr(manager, "_build_agent_api", lambda: api)
-    for method in (
-        "async_validate_agent", "async_register_callbacks",
-        "async_sync_activation_state", "async_forward_platforms",
-    ):
-        monkeypatch.setattr(manager, method, AsyncMock())
-    monkeypatch.setattr(manager, "async_schedule_startup_sync", lambda: None)
-    monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *_: None)
-    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *_: None)
-    monkeypatch.setattr(services, "async_dispatcher_connect", lambda *_: lambda: None)
-
-    setup_services = services.async_setup_services
-
-    async def check_gate_then_setup(hass):
-        assert entry.runtime_data.qml_patch_status["patched"] is patched
-        await setup_services(hass)
-
-    monkeypatch.setattr(services, "async_setup_services", check_gate_then_setup)
-    assert asyncio.run(manager._async_prepare_runtime()) is True
-
-    assert api.async_qml_patch_status.await_count == len(reads)
-    assert entry.runtime_data.qml_patch_status["patched"] is patched
-    for service in (
-        "delete_latest_video_message", "delete_latest_text_memo", "delete_latest_voice_memo",
-    ):
-        # These destructive services additionally require explicit UI opt-in.
-        assert ((DOMAIN, service) in registered) is (patched and not legacy_transient)
 
 
 def test_setup_entry_rejects_missing_required_fields() -> None:
@@ -438,12 +394,13 @@ def test_setup_failure_releases_callbacks_and_allows_retry(
     manager_type = runtime_manager.C300XRuntimeManager
     monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
     monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())
+    monkeypatch.setattr(manager_type, "async_sync_calls", noop)
     monkeypatch.setattr(manager_type, "async_validate_agent", noop)
     monkeypatch.setattr(manager_type, "async_sync_platform_gate_state", noop)
     monkeypatch.setattr(manager_type, "async_sync_activation_state", noop)
     monkeypatch.setattr(manager_type, "async_forward_platforms", platforms)
     monkeypatch.setattr(manager_type, "async_schedule_startup_sync", lambda self: None)
-    entry = _entry()
+    entry = _entry(data=dict(_STATION))
     entry.add_update_listener = lambda callback: lambda: None
     entry.async_on_unload = lambda callback: None
     hass = SimpleNamespace(data={})
@@ -465,6 +422,58 @@ def test_setup_failure_releases_callbacks_and_allows_retry(
     asyncio.run(exercise())
 
 
+@pytest.mark.parametrize("migrated", [False, True])
+def test_an_entry_builds_entities_only_with_the_station_id(
+    monkeypatch, migrated, caplog, snapshot_runtime_boundary,
+):
+    """An entry from before 3.1.0 that could not migrate yet (station offline,
+    outdated agent) loads no platform: the entry id never stands in."""
+    from custom_components.bticino_c300x import events, repair_issues, services, webhook
+
+    forwarded = []
+
+    async def noop(*args, **kwargs):
+        return None
+
+    async def platforms(self):
+        forwarded.append(self.entry.entry_id)
+
+    async def sync_calls(self):
+        if migrated:
+            # The migration stores the station id before the platforms load.
+            self.entry.data = {**self.entry.data, **_STATION}
+
+    monkeypatch.setattr(webhook, "async_register_webhook", lambda *args: lambda: None)
+    monkeypatch.setattr(webhook, "async_register_agent_event_webhook", lambda *args: lambda: None)
+    monkeypatch.setattr(events, "async_start_agent_event_registration", lambda *a, **k: _async_value(lambda: None))
+    monkeypatch.setattr(services, "async_setup_services", noop)
+    monkeypatch.setattr(repair_issues, "async_sync_entry_repair_issues", lambda *args: None)
+    monkeypatch.setattr(runtime_manager, "_async_remove_stale_gui_dependent_entities", lambda *args: None)
+    manager_type = runtime_manager.C300XRuntimeManager
+    monkeypatch.setattr(manager_type, "_required_config_present", lambda self: True)
+    monkeypatch.setattr(manager_type, "_build_agent_api", lambda self: object())
+    monkeypatch.setattr(manager_type, "async_sync_calls", sync_calls)
+    monkeypatch.setattr(manager_type, "async_validate_agent", noop)
+    monkeypatch.setattr(manager_type, "async_sync_platform_gate_state", noop)
+    monkeypatch.setattr(manager_type, "async_sync_activation_state", noop)
+    monkeypatch.setattr(manager_type, "async_forward_platforms", platforms)
+    monkeypatch.setattr(manager_type, "async_schedule_startup_sync", lambda self: None)
+    entry = _entry(data={}, options={CONF_DEVICE_UI_ENABLED: False})
+    entry.add_update_listener = lambda callback: lambda: None
+    entry.async_on_unload = lambda callback: None
+    hass = SimpleNamespace(data={})
+
+    assert asyncio.run(manager_type(hass, entry).async_prepare())
+    if migrated:
+        assert forwarded == ["entry-1"]
+        assert entry.runtime_data.loaded_platforms
+    else:
+        assert forwarded == []
+        assert entry.runtime_data.loaded_platforms == ()
+        assert "waits for the station's outdoor units" in caplog.text
+    runtime_manager.cleanup_entry_runtime_resources(hass, entry)
+
+
 def test_remove_entry_clears_repair_issues_and_runtime_resources(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -479,6 +488,8 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
 
     remove_name = AsyncMock()
     monkeypatch.setattr(notify_names, "async_remove_name", remove_name)
+    remove_index = AsyncMock()
+    monkeypatch.setattr("custom_components.bticino_c300x.scoped_media_index.async_remove_scoped_index", remove_index)
     cleared: list[str] = []
     cancelled: list[str] = []
     callbacks: list[str] = []
@@ -517,6 +528,7 @@ def test_remove_entry_clears_repair_issues_and_runtime_resources(
 
     asyncio.run(integration.async_remove_entry(hass, entry))
     remove_journal.assert_awaited_once_with(hass, entry.entry_id)
+    remove_index.assert_awaited_once_with(hass, entry.entry_id)
 
     remove_name.assert_awaited_once_with(hass, entry.entry_id)
     assert cleared == [entry.entry_id]
@@ -685,9 +697,10 @@ def test_device_user_and_activation_config_helpers() -> None:
         }
     )
 
+    # Manual sets the stair light's address; the station's items are read all the same.
     assert runtime_manager._entry_activation_config(entry) == (
         True,
-        False,
+        True,
         [
             {
                 "address": "10",
@@ -701,7 +714,7 @@ def test_device_user_and_activation_config_helpers() -> None:
 
 
 def test_configure_device_activations_updates_only_when_needed() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -720,7 +733,7 @@ def test_configure_device_activations_updates_only_when_needed() -> None:
     assert api.configured == [
         (
             True,
-            False,
+            True,
             [
                 {
                     "address": "77",
@@ -735,7 +748,7 @@ def test_configure_device_activations_updates_only_when_needed() -> None:
 
 
 def test_entry_activation_config_includes_additional_activation_items() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -753,7 +766,7 @@ def test_entry_activation_config_includes_additional_activation_items() -> None:
 
     assert runtime_manager._entry_activation_config(entry) == (
         True,
-        False,
+        True,
         [
             {
                 "address": "77",
@@ -773,8 +786,19 @@ def test_entry_activation_config_includes_additional_activation_items() -> None:
     )
 
 
-def test_configure_device_activations_uses_p_n_address() -> None:
-    entry = _entry(
+_MANUAL_STAIR_LIGHT_21 = {
+    "address": "21",
+    "addressMode": "manual",
+    "id": "stair_light",
+    "name": "Stair light",
+    "type": "stair_light",
+}
+
+
+def test_an_existing_manual_entry_reads_the_station_s_items_after_its_next_sync() -> None:
+    """Manual sets only the stair light's address; before 3.1 it switched the station's items off."""
+
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
@@ -786,15 +810,35 @@ def test_configure_device_activations_uses_p_n_address() -> None:
             "activations_enabled": True,
             "activations_auto_discover": False,
         },
-        items=[
-            {
-                "address": "21",
-                "addressMode": "manual",
-                "id": "stair_light",
-                "name": "Stair light",
-                "type": "stair_light",
-            }
-        ],
+        items=[_MANUAL_STAIR_LIGHT_21],
+    )
+
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+
+    # The same configured items; only the station's are switched on again.
+    assert api.configured == [(True, True, [_MANUAL_STAIR_LIGHT_21])]
+    api.configured.clear()
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+    assert api.configured == []
+
+
+@pytest.mark.parametrize("mode", [DEVICE_ACTIVATION_MODE_AUTO, DEVICE_ACTIVATION_MODE_MANUAL])
+def test_configure_device_activations_leaves_an_agent_that_matches(mode: str) -> None:
+    entry = _activation_entry(
+        options={
+            CONF_DEVICE_ACTIVATION_MODE: mode,
+            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
+            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "01",
+        }
+    )
+    manual = mode == DEVICE_ACTIVATION_MODE_MANUAL
+    api = _ActivationApi(
+        {
+            "activations_enabled": True,
+            "activations_auto_discover": True,
+            "stair_light_default_address": "21" if manual else "",
+        },
+        items=[_MANUAL_STAIR_LIGHT_21] if manual else [],
     )
 
     asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
@@ -802,37 +846,52 @@ def test_configure_device_activations_uses_p_n_address() -> None:
     assert api.configured == []
 
 
-def test_configure_device_activations_skips_unknown_manual_address() -> None:
-    entry = _entry(
-        options={
-            CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
-            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "02",
-            CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "01",
-        }
+@pytest.mark.parametrize(("options", "address", "switched"), [
+    ({CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO}, "", "11"),
+    ({CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
+      CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "03", CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: "04"}, "34", "34"),
+])
+def test_the_agent_s_stair_light_address_follows_the_entry(
+    options: dict[str, Any], address: str, switched: str,
+) -> None:
+    """Installed in Manual at 21, then saved as Automatic or at another address: no reinstall."""
+
+    entry = _activation_entry(options=options)
+    entry.runtime_data.capabilities["stair_light"]["default_address"] = "21"
+    items = [] if address == "" else [{**_MANUAL_STAIR_LIGHT_21, "address": address}]
+    api = _ActivationApi(
+        {"activations_enabled": True, "activations_auto_discover": True, "stair_light_default_address": "21"},
+        items=items,
     )
+
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+
+    assert api.stair_light_addresses == [address]
+    # The capabilities were read before the sync; the button follows the new address.
+    assert entry.runtime_data.capabilities["stair_light"]["default_address"] == switched
+    asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
+    assert api.stair_light_addresses == [address]
+
+
+def test_configure_device_activations_keeps_automatic_as_it_was() -> None:
+    """Automatic reads the station's items and sends no stair-light item of its own."""
+
+    entry = _activation_entry(options={CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_AUTO})
     api = _ActivationApi(
         {
             "activations_enabled": True,
             "activations_auto_discover": False,
         },
-        items=[
-            {
-                "address": "21",
-                "addressMode": "manual",
-                "id": "stair_light",
-                "name": "Stair light",
-                "type": "stair_light",
-            }
-        ],
+        items=[_MANUAL_STAIR_LIGHT_21],
     )
 
     asyncio.run(runtime_manager._async_configure_device_activations(entry, api))
 
-    assert api.configured == []
+    assert api.configured == [(True, True, [])]
 
 
 def test_configure_device_activations_ignores_agent_errors() -> None:
-    entry = _entry(
+    entry = _activation_entry(
         options={
             CONF_DEVICE_ACTIVATION_MODE: DEVICE_ACTIVATION_MODE_MANUAL,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: "07",
@@ -1722,8 +1781,8 @@ def test_display_bridge_notify_ignores_stale_runtime() -> None:
     assert old_runtime.display_bridge_alarm_notify_pending is False
 
 
-@pytest.mark.parametrize("explicit_disabled", [True, False])
-def test_remove_stale_gui_entities_removes_registry_and_state(monkeypatch, explicit_disabled) -> None:  # noqa: ANN001
+@pytest.mark.parametrize("off_by", ["setting", "patch_status", "no_display"])
+def test_remove_stale_gui_entities_removes_registry_and_state(monkeypatch, off_by) -> None:  # noqa: ANN001
     import homeassistant.helpers.entity_registry as entity_registry
 
     class FakeRegistry:
@@ -1750,8 +1809,13 @@ def test_remove_stale_gui_entities_removes_registry_and_state(monkeypatch, expli
     hass = SimpleNamespace(
         states=SimpleNamespace(async_remove=lambda entity_id: state_removed.append(entity_id))
     )
-    entry = _entry(options={CONF_DEVICE_UI_ENABLED: False} if explicit_disabled else {})
-    if not explicit_disabled:
+    # The Display integration is known to be off: by the setting, by the
+    # station's patch status, or because the station has no display.
+    entry = _entry(
+        data={**_STATION, **({"device_display_supported": False} if off_by == "no_display" else {})},
+        options={CONF_DEVICE_UI_ENABLED: False} if off_by == "setting" else {},
+    )
+    if off_by == "patch_status":
         entry.runtime_data = SimpleNamespace(qml_patch_status={"patched": False})
 
     runtime_manager._async_remove_stale_gui_dependent_entities(hass, entry)
@@ -1934,6 +1998,10 @@ def _record_async(calls: list[str], value: str) -> Any:
     return recorder
 
 
+# A set-up 3.1 entry: the config flow stored the station id.
+_STATION = {CONF_STATION_ID: "c300x-0123456789ab"}
+
+
 def _entry(
     *,
     data: dict[str, Any] | None = None,
@@ -1945,6 +2013,14 @@ def _entry(
         data=data or {},
         options=options or {},
     )
+
+
+def _activation_entry(*, options: dict[str, Any]) -> SimpleNamespace:
+    """An entry set up with the capabilities its agent answered before the sync."""
+
+    entry = _entry(options=options)
+    entry.runtime_data = SimpleNamespace(capabilities={"stair_light": {"supported": True, "default_address": ""}})
+    return entry
 
 
 def _hass_with_config_updates() -> tuple[SimpleNamespace, list[dict[str, Any]]]:
@@ -1978,11 +2054,17 @@ class _ActivationApi:
         self._items = list(items or [])
         self._error = error
         self.configured: list[tuple[bool, bool, list[dict[str, Any]]]] = []
+        self.stair_light_addresses: list[str] = []
 
     async def async_auth_config_status(self) -> dict[str, Any]:
         if self._error is not None:
             raise self._error("unsupported")
         return self._status
+
+    async def async_validate_setup(self) -> dict[str, Any]:
+        # The agent at dev 1, address 1 switches its own address without one configured.
+        address = self._status.get("stair_light_default_address") or "11"
+        return {"capabilities": {"stair_light": {"supported": True, "default_address": address}}}
 
     async def async_activations(self) -> dict[str, Any]:
         if self._error is not None:
@@ -1995,12 +2077,15 @@ class _ActivationApi:
         enabled: bool,
         auto_discover: bool,
         items: list[dict[str, Any]],
+        stair_light_address: str,
     ) -> None:
         self.configured.append((enabled, auto_discover, items))
+        self.stair_light_addresses.append(stair_light_address)
         self._status.update(
             {
                 "activations_enabled": enabled,
                 "activations_auto_discover": auto_discover,
+                "stair_light_default_address": stair_light_address,
             }
         )
         self._items = list(items)
@@ -2095,6 +2180,12 @@ class _SetupApi:
     async def async_self_test(self) -> dict[str, Any]:
         return {"ok": True, "checks": {}}
 
+    async def async_outdoor_units(self) -> Any:
+        return normalize_outdoor_units({"units": []})
+
+    async def async_calls(self) -> Any:
+        return normalize_calls({"calls": []})
+
 
 class _RecoveringSetupApi:
     def __init__(self) -> None:
@@ -2130,11 +2221,9 @@ def test_setup_reads_the_patch_status_before_cleaning_up_gui_buttons() -> None:
 @pytest.mark.parametrize("status", [{"patched": True}, {}, {"patched": None}, None])
 @pytest.mark.parametrize("available", [False, True])
 def test_remove_stale_gui_entities_leaves_patch_backed_buttons_alone(monkeypatch, status, available) -> None:  # noqa: ANN001
-    """The button platform creates these under entry_device_ui_enabled_or_patch_
-    active. Gating the cleanup on the strict predicate meant an entry predating
-    the device-UI option but running an active patch had its buttons removed
-    here and re-added moments later on every setup, discarding the user's own
-    entity id, name, area and hidden flags each time."""
+    """An unknown or active Display state removes nothing: removing and
+    re-adding the buttons on every setup discarded the user's own entity id,
+    name, area and hidden flags each time."""
 
     import homeassistant.helpers.entity_registry as entity_registry
 
@@ -2157,9 +2246,7 @@ def test_remove_stale_gui_entities_leaves_patch_backed_buttons_alone(monkeypatch
     monkeypatch.setattr(entity_registry, "async_get", lambda _hass: registry)
     state_removed: list[str] = []
     hass = SimpleNamespace(states=SimpleNamespace(async_remove=state_removed.append))
-    # Legacy entries retain their registry metadata unless status confirms
-    # the patch is absent, including when an offline startup cannot read it.
-    entry = _entry()
+    entry = _entry(data=dict(_STATION))
     entry.runtime_data = SimpleNamespace(
         qml_patch_status=status,
         connection_state=SimpleNamespace(available=available),
@@ -2333,7 +2420,7 @@ def test_migrate_entry_leaves_the_home_page_layout_as_stored(
     update = migrate({CONF_AGENT_HOST: "192.0.2.60"}, {})
     assert "dashboard_dynamic_homepage" not in update["data"]
     assert "dashboard_dynamic_homepage" not in update["options"]
-    assert update["minor_version"] == 3
+    assert update["minor_version"] == 4
     for stored in (True, False):
         update = migrate({CONF_AGENT_HOST: "192.0.2.60", "dashboard_dynamic_homepage": stored}, {})
         assert update["data"]["dashboard_dynamic_homepage"] is stored
@@ -2365,6 +2452,41 @@ def test_display_patch_apply_sends_the_stored_home_page_layout(data, options, ex
     api.async_apply_qml_patch.assert_awaited_once_with(dynamic_homepage=expected)
 
 
+def test_migrate_entry_drops_light_activations_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Activations stored as "light" are removed from data and options, once."""
+
+    monkeypatch.setattr(integration.secrets, "token_urlsafe", lambda n: f"token-{n}")
+    # As an actuator, a light at address 20 would open outdoor unit 20's door.
+    light = {"id": "lamp", "name": "Lamp", "type": "light", "addressMode": "manual", "address": "20"}
+    lock = {"id": "front", "name": "Front", "type": "lock", "addressMode": "manual", "address": "21"}
+
+    def migrate(minor: int) -> list[dict[str, Any]]:
+        updates: list[dict[str, Any]] = []
+        entry = SimpleNamespace(
+            data={CONF_AGENT_HOST: "192.0.2.60", "device_activations": [light, lock]},
+            options={"device_activations": [light]},
+            minor_version=minor,
+        )
+        hass = SimpleNamespace(
+            config_entries=SimpleNamespace(
+                async_update_entry=lambda _entry, **kwargs: updates.append(kwargs)
+            )
+        )
+        assert asyncio.run(integration.async_migrate_entry(hass, entry)) is True
+        return updates
+
+    update, = migrate(3)
+    assert update["data"]["device_activations"] == [lock]
+    assert update["options"]["device_activations"] == []
+    assert update["minor_version"] == 4
+    # An entry at the current minor version had its items migrated already.
+    update, = migrate(4)
+    assert update["data"]["device_activations"] == [light, lock]
+    assert update["options"]["device_activations"] == [light]
+
+
 @pytest.mark.parametrize(("data", "info", "removed"), [
     # The model the agent named last, and the live answer.
     ({"station_model": "C100X"}, {"model": None, "display_kind": None}, ["button.reload_gui"]),
@@ -2383,7 +2505,7 @@ def test_a_c100x_entry_loses_the_display_reload_button_of_an_offline_start(
             self.removed: list[str] = []
 
         def async_get_entity_id(self, platform: str, domain: str, unique_id: str) -> str | None:
-            return "button.reload_gui" if unique_id == "entry-1_reload_gui" else None
+            return "button.reload_gui" if unique_id == f"{_STATION[CONF_STATION_ID]}_reload_gui" else None
 
         def async_remove(self, entity_id: str) -> None:
             self.removed.append(entity_id)
@@ -2391,9 +2513,9 @@ def test_a_c100x_entry_loses_the_display_reload_button_of_an_offline_start(
     registry = FakeRegistry()
     monkeypatch.setattr(entity_registry, "async_get", lambda _hass: registry)
     hass = SimpleNamespace(states=SimpleNamespace(async_remove=lambda _entity_id: None))
-    entry = _entry(data=data, options={CONF_DEVICE_UI_ENABLED: True})
+    entry = _entry(data={**_STATION, **data}, options={CONF_DEVICE_UI_ENABLED: True})
     entry.runtime_data = SimpleNamespace(agent_info=info, qml_patch_status={}, capabilities={})
-    monkeypatch.setattr(runtime_manager, "entry_device_ui_enabled_or_patch_active", lambda _entry: True)
+    monkeypatch.setattr(runtime_manager, "entry_device_ui_effective", lambda _entry: True)
 
     runtime_manager._async_remove_stale_gui_dependent_entities(hass, entry)
 

@@ -7,7 +7,7 @@ Item {
     property string uiBaseUrl: ""
     property bool stopped: false
 
-    function waitForCommand(completed, muted, pictureReply) {
+    function waitForCommand(completed, muted, pictureReply, volume) {
         if (stopped || !uiBaseUrl || Ringer.currentRequest())
             return
         var request = new XMLHttpRequest()
@@ -29,23 +29,40 @@ Item {
                             waitForCommand(null, false, Ringer.pictureReply(command, source))
                             return
                         }
-                        if (typeof command.muted !== "boolean") { reconnect.start(); return }
-                        if (command.muted)
-                            global.audioState.enableState(AudioState.RingtoneMute)
-                        else
-                            global.audioState.disableState(AudioState.RingtoneMute)
-                        waitForCommand(command.id,
-                            global.audioState.isStateEnabled(AudioState.RingtoneMute))
+                        var hasMute = typeof command.muted === "boolean"
+                        var hasVolume = typeof command.volume === "number" &&
+                            command.volume >= 0 && command.volume <= 10 && command.volume % 1 === 0
+                        if ((!hasMute && !hasVolume) || (!hasMute && command.muted !== undefined) ||
+                                (!hasVolume && command.volume !== undefined)) { reconnect.start(); return }
+                        var readVolume
+                        var readMute
+                        if (hasMute) {
+                            if (command.muted)
+                                global.audioState.enableState(AudioState.RingtoneMute)
+                            else
+                                global.audioState.disableState(AudioState.RingtoneMute)
+                            readMute = global.audioState.isStateEnabled(AudioState.RingtoneMute)
+                        }
+                        if (hasVolume && (!hasMute || readMute === command.muted)) {
+                            global.audioState.setVolume(AudioState.RingtoneVolume, command.volume * 10)
+                            var percent = global.audioState.getVolume(AudioState.RingtoneVolume)
+                            readVolume = typeof percent === "number" ? percent / 10 : -1
+                            if (readVolume === command.volume && !Ringer.syncRingSlider(
+                                    typeof settingsPage !== "undefined" && settingsPage.item, percent)) readVolume = -1
+                        }
+                        waitForCommand(command.id, readMute, null, readVolume)
                         return
                     }
                 } catch (error) {}
             }
             reconnect.start()
         }
-        var url = uiBaseUrl + "/ui/ringer/next?picture=1"
+        var url = uiBaseUrl + "/ui/ringer/next?picture=1&volume_sync=1"
         if (pictureReply) url += pictureReply
         if (completed)
-            url += "&completed=" + completed + "&muted=" + (muted ? "1" : "0")
+            url += "&completed=" + completed
+        if (completed && typeof muted === "boolean") url += "&muted=" + (muted ? "1" : "0")
+        if (completed && typeof volume === "number") url += "&volume=" + volume
         request.open("GET", url, true)
         request.setRequestHeader("X-C300X-GUI", "ringer-v1")
         request.send()

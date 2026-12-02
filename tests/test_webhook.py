@@ -7,6 +7,7 @@ import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.components import webhook
@@ -49,14 +50,23 @@ from custom_components.bticino_c300x import (  # noqa: E402
     agent_diagnostics as agent_diagnostics_module,
 )
 from custom_components.bticino_c300x import (  # noqa: E402
+    call_sync,
     media_watchdog,
+    unit_entity,
 )
 from custom_components.bticino_c300x import (  # noqa: E402
     webhook as webhook_module,
 )
+from custom_components.bticino_c300x._api_calls import (  # noqa: E402
+    normalize_outdoor_units,
+)
+from custom_components.bticino_c300x.call_registry import (  # noqa: E402
+    C300XCallRegistry,
+)
 from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_EVENT_WEBHOOK_TOKEN,
     CONF_SHARED_SECRET,
+    CONF_STATION_ID,
     EVENT_AGENT_EVENT_RECEIVED,
     HEADER_EVENT_TOKEN,
     HEADER_SHARED_SECRET,
@@ -74,9 +84,7 @@ from custom_components.bticino_c300x.webhook import (  # noqa: E402
     _async_handle_agent_event,
     _async_handle_webhook,
     _event_payload,
-    _event_type_value,
     _is_snapshot_payload,
-    _normalize_event_type,
     _optional_bool,
     _optional_int,
     async_register_agent_event_webhook,
@@ -202,36 +210,6 @@ def test_event_payload_rejects_oversized_body_via_read_limit(
     )
 
     assert asyncio.run(_event_payload(request)) == {}
-
-
-def test_event_type_value_prefers_payload_aliases() -> None:
-    payload = {"event": "doorbell.pressed"}
-
-    assert _event_type_value(payload) == "doorbell_pressed"
-
-
-def test_event_type_value_prefers_nested_alias() -> None:
-    payload = {"data": {"event_type": "ringer.unmuted", "mode": "enabled"}}
-
-    assert _event_type_value(payload) == "ringer_unmuted"
-
-
-def test_event_type_value_handles_stair_light_event_from_namespace() -> None:
-    payload = {"event_type": "stair_light.released"}
-
-    assert _event_type_value(payload) == "stair_light_released"
-
-
-def test_normalize_event_type_aliases_do_not_raise() -> None:
-    assert _normalize_event_type("agent.restarted") == "agent_restarted"
-    assert _normalize_event_type("agent") == ""
-    assert _normalize_event_type("") == ""
-    assert _normalize_event_type(None) == ""
-
-
-def test_normalize_event_type_includes_stair_light_activation() -> None:
-    assert _normalize_event_type("stair_light.activated") == "stair_light_activated"
-    assert _normalize_event_type("stair_light.released") == "stair_light_released"
 
 
 def test_event_payload_rejects_non_post_or_invalid_json() -> None:
@@ -679,7 +657,7 @@ def test_agent_event_webhook_rejects_unauthorized_or_unsupported_events() -> Non
             hass,  # type: ignore[arg-type]
             entry,  # type: ignore[arg-type]
             event_state,
-            _FakeRequest("bad-token", {"event": "ringer.muted"}),  # type: ignore[arg-type]
+            _FakeRequest("bad-token", {"type": "ringer.muted"}),  # type: ignore[arg-type]
         )
     )
     unsupported = asyncio.run(
@@ -693,6 +671,34 @@ def test_agent_event_webhook_rejects_unauthorized_or_unsupported_events() -> Non
 
     assert unauthorized.status == 401
     assert unsupported.status == 400
+    assert hass.bus.events == []
+
+
+def test_agent_event_webhook_reads_only_the_agents_dotted_type() -> None:
+    hass = _FakeHass()
+    event_state = C300XEventState()
+    entry = SimpleNamespace(
+        entry_id="entry-1",
+        title="C300X",
+        data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
+        options={},
+        runtime_data=SimpleNamespace(event_state=event_state),
+    )
+
+    for payload in (
+        {"type": "ringer_muted"}, {"type": "Ringer Muted"}, {"type": "ringer:muted"},
+        {"event": "ringer.muted"}, {"event_type": "ringer.muted"},
+        {"event_key": "ringer_muted"}, {"data": {"type": "ringer.muted"}},
+    ):
+        response = asyncio.run(
+            _async_handle_agent_event(
+                hass,  # type: ignore[arg-type]
+                entry,  # type: ignore[arg-type]
+                event_state,
+                _FakeRequest("event-token", payload),  # type: ignore[arg-type]
+            )
+        )
+        assert response.status == 400, payload
     assert hass.bus.events == []
 
 
@@ -711,7 +717,7 @@ def test_doorbell_media_closed_clears_runtime_video_state() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.media.closed",
+            "type": "doorbell.media.closed",
             "data": {
                 "doorbell": "idle",
                 "video": {"available": False, "window_available": False},
@@ -737,9 +743,9 @@ def test_doorbell_media_closed_clears_runtime_video_state() -> None:
     assert event_state.video_available is False
     assert event_state.video_window_available is False
     assert event_state.video_stream_path is None
-    assert event_state.last_event_data["event_key"] == "doorbell_media_closed"
+    assert event_state.last_event_data["event_type"] == "doorbell_media_closed"
     assert event_state.last_event_data["doorbell"] == "idle"
-    assert hass.bus.events[-1][1]["event_key"] == "doorbell_media_closed"
+    assert hass.bus.events[-1][1]["event_type"] == "doorbell_media_closed"
 
 
 def test_real_doorbell_event_fires_public_event() -> None:
@@ -754,7 +760,7 @@ def test_real_doorbell_event_fires_public_event() -> None:
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "doorbell.pressed", "event_id": "native-boot-42", "data": {"doorbell": "ringing"}},
+        {"type": "doorbell.pressed", "event_id": "native-boot-42", "data": {"doorbell": "ringing"}},
     )
 
     original_resolve_camera = webhook_module.resolve_doorbell_camera_entity_id
@@ -791,7 +797,7 @@ def test_ringer_event_updates_state_and_public_event_data() -> None:
         options={},
         runtime_data=SimpleNamespace(event_state=event_state),
     )
-    request = _FakeRequest("event-token", {"event": "ringer.muted"})
+    request = _FakeRequest("event-token", {"type": "ringer.muted"})
 
     response = asyncio.run(
         _async_handle_agent_event(
@@ -805,13 +811,12 @@ def test_ringer_event_updates_state_and_public_event_data() -> None:
     assert response.status == 200
     assert event_state.ringer_muted is True
     assert event_state.last_event_data["muted"] is True
-    assert hass.bus.events[-1][1]["event_key"] == "ringer_muted"
-    labels = {key: value for key, value in hass.bus.events[-1][1].items() if key.startswith("event_label_")}
-    assert labels == {
-        "event_label_en": "Ringer muted", "event_label_de": "Klingelton stummgeschaltet",
-        "event_label_it": "Suoneria disattivata", "event_label_fr": "Sonnerie coupee",
-        "event_label_es": "Timbre silenciado",
-    }
+    assert hass.bus.events[-1][1]["event_type"] == "ringer_muted"
+    # The stable key only: no label in any language, no duplicate of the key.
+    assert not {"event", "event_key", "event_type_key", "event_name", "event_value", "event_label"} & set(
+        hass.bus.events[-1][1]
+    )
+    assert not [key for key in hass.bus.events[-1][1] if key.startswith("event_label_")]
 
 
 def test_ringer_volume_event_updates_state_and_public_event_data() -> None:
@@ -826,7 +831,7 @@ def test_ringer_volume_event_updates_state_and_public_event_data() -> None:
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "ringer.volume_changed", "data": {"volume": 7}},
+        {"type": "ringer.volume_changed", "data": {"volume": 7}},
     )
 
     response = asyncio.run(
@@ -841,7 +846,7 @@ def test_ringer_volume_event_updates_state_and_public_event_data() -> None:
     assert response.status == 200
     assert event_state.ringer_volume == 7
     assert event_state.last_event_data["volume"] == 7
-    assert hass.bus.events[-1][1]["event_key"] == "ringer_volume_changed"
+    assert hass.bus.events[-1][1]["event_type"] == "ringer_volume_changed"
 
 
 def test_smartphone_forwarding_event_updates_state_and_public_event_data() -> None:
@@ -856,7 +861,7 @@ def test_smartphone_forwarding_event_updates_state_and_public_event_data() -> No
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "smartphone_forwarding.changed", "data": {"mode": 2}},
+        {"type": "smartphone_forwarding.changed", "data": {"mode": 2}},
     )
 
     response = asyncio.run(
@@ -885,7 +890,7 @@ def test_smartphone_forwarding_event_preserves_unprovisioned_state() -> None:
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "smartphone_forwarding.changed", "data": {"mode": 3}},
+        {"type": "smartphone_forwarding.changed", "data": {"mode": 3}},
     )
 
     response = asyncio.run(
@@ -914,7 +919,7 @@ def test_door_unlock_event_keeps_address_in_public_event_data() -> None:
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "door_unlock.started", "data": {"address": "20"}},
+        {"type": "door_unlock.started", "data": {"address": "20"}},
     )
 
     response = asyncio.run(
@@ -928,7 +933,8 @@ def test_door_unlock_event_keeps_address_in_public_event_data() -> None:
 
     assert response.status == 200
     assert event_state.door_unlock_state == "door_unlock_started"
-    assert event_state.last_event_data["address"] == "20"
+    assert event_state.last_event_data["data"]["address"] == "20"
+    assert "address" not in event_state.last_event_data
 
 
 def test_stair_light_release_event_keeps_address_in_public_event_data() -> None:
@@ -943,7 +949,7 @@ def test_stair_light_release_event_keeps_address_in_public_event_data() -> None:
     )
     request = _FakeRequest(
         "event-token",
-        {"event": "stair_light.released", "data": {"address": "21"}},
+        {"type": "stair_light.released", "data": {"address": "21"}},
     )
 
     response = asyncio.run(
@@ -956,33 +962,302 @@ def test_stair_light_release_event_keeps_address_in_public_event_data() -> None:
     )
 
     assert response.status == 200
-    assert event_state.last_event_data["event_key"] == "stair_light_released"
-    assert event_state.last_event_data["address"] == "21"
+    assert event_state.last_event_data["event_type"] == "stair_light_released"
     assert event_state.last_event_data["data"]["address"] == "21"
 
 
-def test_call_events_update_call_active_state() -> None:
+@pytest.mark.parametrize("seconds", [0, 30])
+def test_stair_light_timing_follows_bus_presses_per_address(
+    monkeypatch: pytest.MonkeyPatch, seconds: int,
+) -> None:
+    from custom_components.bticino_c300x import button, event
+    from custom_components.bticino_c300x import entity as base_entity
+
+    hass = _FakeHass()
+    state = C300XEventState()
+    timers: list[SimpleNamespace] = []
+    callbacks = []
+    transitions = []
+    writes = []
+
+    def call_later(delay, callback, *args):
+        timer = SimpleNamespace(delay=delay, cancelled=False, run=lambda: callback(*args))
+        timer.cancel = lambda: setattr(timer, "cancelled", True)
+        timers.append(timer)
+        return timer
+
+    hass.loop = SimpleNamespace(call_later=call_later)
+    entry = SimpleNamespace(
+        entry_id="entry-1", title="C300X",
+        data={
+            "station_id": "c300x-0123456789ab", "event_webhook_id": "events",
+            CONF_EVENT_WEBHOOK_TOKEN: "token",
+        },
+        options={"stair_light_on_time": seconds},
+        runtime_data=SimpleNamespace(
+            event_state=state, capabilities={"stair_light": {"default_address": "21"}},
+        ),
+    )
+    primary = button.C300XStairLightButton(entry)
+    secondary = button.C300XDeviceActivationButton(entry, {
+        "id": "yard", "name": "Yard", "type": "stair_light", "address": "12", "executable": True,
+    })
+    entity = event.C300XStairLightEventEntity(entry)
+    monkeypatch.setattr(entity, "_trigger_event", lambda key, data: transitions.append((key, data)))
+    monkeypatch.setattr(entity, "async_write_ha_state", lambda: None)
+    monkeypatch.setattr(
+        webhook_module.webhook, "async_register",
+        lambda hass, domain, name, webhook_id, handler, **kwargs: callbacks.append(handler),
+    )
+    monkeypatch.setattr(webhook_module.webhook, "async_unregister", lambda *args: None)
+
+    async def run() -> None:
+        unsub = async_register_agent_event_webhook(hass, entry, state)
+        # Capture real dispatcher subscriptions without depending on HA scheduling.
+        listeners = {}
+        def connect(_hass, signal, target):
+            listeners.setdefault(signal, []).append(target)
+            return lambda: None
+
+        monkeypatch.setattr(base_entity, "async_dispatcher_connect", connect)
+        if (stair_light := sys.modules.get("custom_components.bticino_c300x.stair_light")) is not None:
+            monkeypatch.setattr(stair_light, "async_dispatcher_connect", connect)
+            monkeypatch.setattr(
+                stair_light, "async_dispatcher_send",
+                lambda _hass, signal, *args: [target(*args) for target in listeners.get(signal, ())],
+            )
+        entity.hass = hass
+        for light in (primary, secondary):
+            light.hass = hass
+            monkeypatch.setattr(light, "async_write_ha_state", lambda light=light: writes.append(light))
+            await light.async_added_to_hass()
+        hass.bus.async_listen = lambda *_args: lambda: None
+        await entity.async_added_to_hass()
+
+        async def frame(kind, address, **extra):
+            response = await callbacks[0](hass, "events", _FakeRequest(
+                "token", {"type": f"stair_light.{kind}", "data": {"address": address}, **extra},
+            ))
+            assert response.status == 200
+            if not extra:
+                entity._agent_event(SimpleNamespace(data=hass.bus.events[-1][1]))
+
+        await frame("activated", "21", snapshot=True)
+        assert not timers
+        await frame("activated", "21")
+        await frame("released", "21")
+        assert [item[0] for item in transitions] == ["activated"]
+        if not seconds:
+            event_count = len(hass.bus.events)
+            await frame("retriggered", "21", internal=True)
+            assert len(hass.bus.events) == event_count
+            assert not timers
+            assert not writes
+            assert "stair_light_on" not in (primary.extra_state_attributes or {})
+            assert transitions == [("activated", {"address": "21"})]
+            unsub()
+            return
+
+        assert (primary.extra_state_attributes or {}).get("stair_light_on") is True
+        assert writes == [primary]
+        assert secondary.extra_state_attributes["stair_light_on"] is False
+        await frame("activated", "12")
+        await frame("retriggered", "21")
+        assert [timer.delay for timer in timers] == [seconds] * 3
+        assert timers[0].cancelled
+        assert secondary.extra_state_attributes["stair_light_on"] is True
+        timers[1].run()
+        assert primary.extra_state_attributes["stair_light_on"] is True
+        assert secondary.extra_state_attributes["stair_light_on"] is False
+        assert transitions[-1] == ("deactivated", {"address": "12", "stair_light_on": False})
+        timers[2].run()
+        assert primary.extra_state_attributes["stair_light_on"] is False
+        assert transitions[-1] == ("deactivated", {"address": "21", "stair_light_on": False})
+        assert writes == [primary, secondary, secondary, primary]
+        await frame("activated", "21")
+        assert transitions[-1] == ("activated", {"address": "21", "stair_light_on": True})
+        unsub()
+        assert timers[3].cancelled
+
+    asyncio.run(run())
+
+
+def test_floor_bell_webhook_is_station_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass = _FakeHass()
+    state = C300XEventState()
+    registry = C300XCallRegistry()
+    registry.apply_event("doorbell_pressed", {"call_id": "0badc0de-1", "unit": "21"})
+    entry = SimpleNamespace(entry_id="entry-1", data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
+                            runtime_data=SimpleNamespace(event_state=state, calls=registry, capabilities={"floor_bell": True}))
+    monkeypatch.setattr(webhook_module, "event_device_id", lambda _hass, _entry, unit: unit or "station")
+
+    def press() -> None:
+        response = asyncio.run(_async_handle_agent_event(
+            hass, entry, state, _FakeRequest("event-token", {
+                "type": "floor_bell.pressed", "data": {"call_id": "0badc0de-1", "unit": "21"},
+            }),
+        ))
+        assert response.status == 200
+
+    press()
+    name, data = hass.bus.events[-1]
+    assert name == EVENT_AGENT_EVENT_RECEIVED
+    assert data["data"] == {}
+    assert (data["event_type"], data["device_id"], data["unit"], data["call_id"]) == (
+        "floor_bell_pressed", "station", None, None)
+    assert registry.current_call_id == "0badc0de-1"
+    assert not state.video_available and not state.video_window_available and state.door_unlock_state is None
+    assert "camera_entity_id" not in data
+    entry.runtime_data.capabilities = {"floor_bell": 1}
+    press()
+    assert len(hass.bus.events) == 1
+
+
+def test_call_events_feed_the_call_registry_and_name_the_unit(monkeypatch: pytest.MonkeyPatch) -> None:
     hass = _FakeHass()
     event_state = C300XEventState()
+    registry = C300XCallRegistry()
+    registry.set_units(normalize_outdoor_units({"default_unit": "20", "units": [
+        {"id": "20", "where": "20", "name": "Gate", "default": True},
+        {"id": "21", "where": "21", "name": "Garden"},
+    ]}))
     entry = SimpleNamespace(
         entry_id="entry-1",
         title="C300X",
         data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
         options={},
-        runtime_data=SimpleNamespace(event_state=event_state),
+        runtime_data=SimpleNamespace(event_state=event_state, calls=registry),
+        async_create_background_task=Mock(side_effect=lambda _hass, coro, _name, *, eager_start: coro.close()),
     )
+    signals: list[tuple] = []
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: signals.append(args))
+    monkeypatch.setattr(webhook_module, "resolve_doorbell_camera_entity_id", lambda _hass, _entry: None)
+    fired: list[dict] = []
+    hass.bus.async_fire = lambda event_type, data: fired.append(data)  # type: ignore[method-assign]
 
-    for event_name, expected in (("call.started", True), ("call.ended", False)):
+    def send(event: str, data: dict) -> None:
         response = asyncio.run(
             _async_handle_agent_event(
                 hass,  # type: ignore[arg-type]
                 entry,  # type: ignore[arg-type]
                 event_state,
-                _FakeRequest("event-token", {"event": event_name}),  # type: ignore[arg-type]
+                _FakeRequest("event-token", {"type": event, "data": data}),  # type: ignore[arg-type]
             )
         )
         assert response.status == 200
-        assert event_state.call_active is expected
+
+    send("doorbell.pressed", {"call_id": "0badc0de-1", "unit": None, "attribution": "pending"})
+    assert fired[-1]["call_id"] == "0badc0de-1" and fired[-1]["unit"] is None
+    send("call.caller_identified", {"call_id": "0badc0de-1", "unit": "21", "attribution": "caller_frame"})
+    assert fired[-1]["unit"] == "21" and "unit_name" not in fired[-1]
+    assert registry.unit_state("21") == ("ringing", "0badc0de-1")
+    # A second unit rings: its own call, which becomes the current one.
+    send("doorbell.pressed", {"call_id": "0badc0de-2", "unit": "20", "attribution": "caller_frame"})
+    assert entry.async_create_background_task.call_args.args[2] == "bticino_c300x_calls_entry-1"
+    assert registry.current_call_id == "0badc0de-2"
+    send("call.answered", {"call_id": "0badc0de-1", "unit": "21", "answered_by": "station"})
+    assert registry.current_call_id == "0badc0de-1"
+    send("door_unlock.started", {"address": "21", "unit": "21", "call_id": "0badc0de-1"})
+    assert (fired[-1]["call_id"], fired[-1]["unit"], fired[-1]["device_id"]) == ("0badc0de-1", "21", "device-unit-21")
+    # A door opened outside a call names its unit too.
+    send("door_unlock.started", {"address": "20", "unit": "20", "call_id": None})
+    assert (fired[-1]["call_id"], fired[-1]["unit"], fired[-1]["device_id"]) == (None, "20", "device-unit-20")
+    send("call.ended", {"call_id": "0badc0de-1", "unit": "21", "kind": "ring", "reason": "hangup"})
+    assert registry.unit_state("21") == ("idle", None)
+    assert registry.current_call_id == "0badc0de-2"
+
+def test_station_call_state_and_door_contact_events_reach_the_bus(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The agent's new call hub events are station events like any other."""
+
+    hass = _FakeHass()
+    event_state = C300XEventState()
+    registry = C300XCallRegistry()
+    registry.set_units(normalize_outdoor_units({"default_unit": "20", "units": [
+        {"id": "20", "where": "20", "name": "Gate", "default": True, "door": {"state": None, "age_ms": None}},
+    ]}))
+    entry = SimpleNamespace(
+        entry_id="entry-1", title="C300X", data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"}, options={},
+        runtime_data=SimpleNamespace(event_state=event_state, calls=registry),
+    )
+    hass.async_create_background_task = lambda coro, name: coro.close()  # type: ignore[attr-defined]
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    fired: list[tuple[str, dict]] = []
+    hass.bus.async_fire = lambda event_type, data: fired.append((event_type, data))  # type: ignore[method-assign]
+
+    def send(event: str, data: dict) -> None:
+        response = asyncio.run(
+            _async_handle_agent_event(
+                hass,  # type: ignore[arg-type]
+                entry,  # type: ignore[arg-type]
+                event_state,
+                _FakeRequest("event-token", {"type": event, "data": data}),  # type: ignore[arg-type]
+            )
+        )
+        assert response.status == 200, event
+
+    send("station.call_state", {"code": 2, "state": "ringing"})
+    name, data = fired[-1]
+    assert name == "bticino_c300x_agent_event_received"
+    assert (data["event_type"], data["unit"], data["data"]) == ("station_call_state", None, {"code": 2, "state": "ringing"})
+    send("door.opened", {"unit": "20", "where": "20", "raw": "*8*66*20##"})
+    assert (fired[-1][1]["event_type"], fired[-1][1]["unit"], fired[-1][1]["device_id"]) == (
+        "door_opened", "20", "device-unit-20")
+    send("door.closed", {"unit": "20", "where": "20", "raw": "*8*65*20##"})
+    assert (fired[-1][1]["event_type"], fired[-1][1]["unit"]) == ("door_closed", "20")
+
+
+def test_events_reach_the_bus_while_the_entry_waits_for_its_station_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An entry from before 3.1.0 gets its station id from the agent update
+    Repair; its events are registered before that. A ring still fires the bus
+    event, without a device, and names the device once the id is known."""
+
+    monkeypatch.setattr(webhook_module, "event_device_id", unit_entity.event_device_id)
+    devices = {
+        ("bticino_c300x", "c300x-0123456789ab:unit:20"): "device-unit-20",
+        ("bticino_c300x", "c300x-0123456789ab"): "device-station",
+    }
+
+    def by_identifier(identifier: tuple[str, str], config_entry_id: str) -> object:
+        assert config_entry_id == "entry-1"
+        return SimpleNamespace(id=devices[identifier]) if identifier in devices else None
+
+    registry_stub = SimpleNamespace(async_get_device_by_identifier=by_identifier)
+    monkeypatch.setattr(unit_entity.dr, "async_get", lambda _hass: registry_stub)
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    monkeypatch.setattr(webhook_module, "resolve_doorbell_camera_entity_id", lambda _hass, _entry: None)
+    hass = _FakeHass()
+    fired: list[tuple[str, dict]] = []
+    hass.bus.async_fire = lambda event_type, data: fired.append((event_type, data))  # type: ignore[method-assign]
+    event_state = C300XEventState()
+    entry = SimpleNamespace(
+        entry_id="entry-1", title="C300X", data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"}, options={},
+        runtime_data=SimpleNamespace(event_state=event_state, calls=C300XCallRegistry()),
+        async_create_background_task=Mock(side_effect=lambda _hass, coro, _name, *, eager_start: coro.close()),
+    )
+
+    def send(event: str, data: dict) -> dict:
+        response = asyncio.run(
+            _async_handle_agent_event(
+                hass,  # type: ignore[arg-type]
+                entry,  # type: ignore[arg-type]
+                event_state,
+                _FakeRequest("event-token", {"type": event, "data": data}),  # type: ignore[arg-type]
+            )
+        )
+        assert response.status == 200, event
+        name, fired_data = fired[-1]
+        assert name == EVENT_AGENT_EVENT_RECEIVED
+        return fired_data
+
+    ring = send("doorbell.pressed", {"call_id": "0badc0de-1", "unit": "20", "attribution": "caller_frame"})
+    assert entry.async_create_background_task.call_args.args[2] == "bticino_c300x_units_entry-1"
+    assert (ring["event_type"], ring["unit"], ring["device_id"]) == ("doorbell_pressed", "20", None)
+    assert send("ringer.muted", {})["device_id"] is None
+    assert send("door_unlock.started", {"address": "20", "unit": "20"})["device_id"] is None
+    assert len(fired) == 3
+    entry.data = {**entry.data, CONF_STATION_ID: "c300x-0123456789ab"}
+    assert send("door_unlock.started", {"address": "20", "unit": "20"})["device_id"] == "device-unit-20"
+    assert send("ringer.muted", {})["device_id"] == "device-station"
 
 
 def test_external_doorbell_view_does_not_advertise_ha_video_available() -> None:
@@ -998,7 +1273,7 @@ def test_external_doorbell_view_does_not_advertise_ha_video_available() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.view_requested",
+            "type": "doorbell.view_requested",
             "data": {
                 "doorbell": "view_requested",
                 "video": {"available": False, "window_available": False},
@@ -1044,7 +1319,7 @@ def test_doorbell_view_uses_explicit_ha_video_availability() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.view_requested",
+            "type": "doorbell.view_requested",
             "data": {
                 "doorbell": "view_requested",
                 "video": {
@@ -1106,7 +1381,7 @@ def test_doorbell_view_keeps_agent_video_available_without_camera_entity_id() ->
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.view_requested",
+            "type": "doorbell.view_requested",
             "data": {
                 "doorbell": "view_requested",
                 "video": {
@@ -1151,7 +1426,7 @@ def test_external_media_active_overrides_doorbell_video_availability() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.view_requested",
+            "type": "doorbell.view_requested",
             "data": {
                 "video": {
                     "available": True,
@@ -1197,7 +1472,7 @@ def test_snapshot_doorbell_event_updates_state_without_public_event() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "doorbell.pressed",
+            "type": "doorbell.pressed",
             "snapshot": True,
             "data": {"doorbell": "ringing"},
         },
@@ -1257,7 +1532,7 @@ def test_touch_tone_snapshots_refresh_only_internal_state(monkeypatch, snapshot,
         assert len(hass.bus.events) == 1
         topic, event = hass.bus.events[0]
         assert topic == EVENT_AGENT_EVENT_RECEIVED
-        assert event["event_key"] == "display_touch_tone_changed"
+        assert event["event_type"] == "display_touch_tone_changed"
         assert event["data"] == data
         assert event_state.event_sequence == 1
 
@@ -1284,7 +1559,7 @@ def test_snapshot_memo_event_refreshes_memo_entities_without_public_event() -> N
     request = _FakeRequest(
         "event-token",
         {
-            "event": "memos.changed",
+            "type": "memos.changed",
             "snapshot": True,
             "data": {
                 "memos": {
@@ -1350,7 +1625,7 @@ def test_snapshot_voicemail_event_refreshes_message_entities_without_public_even
     request = _FakeRequest(
         "event-token",
         {
-            "event": "answering_machine.messages_changed",
+            "type": "answering_machine.messages_changed",
             "source": "snapshot",
             "data": {
                 "voicemail": {
@@ -1407,7 +1682,7 @@ def test_system_metrics_event_updates_cache_without_public_event() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "system.metrics_changed",
+            "type": "system.metrics_changed",
             "data": {
                 "system_metrics": {
                     "cpu_count": 1,
@@ -1526,7 +1801,7 @@ def test_system_metrics_event_runtime_watchdog_stops_home_call(
             request = _FakeRequest(
                 "event-token",
                 {
-                    "event": "system.metrics_changed",
+                    "type": "system.metrics_changed",
                     "data": {"system_metrics": {"cpu_usage_percent": cpu_percent}},
                 },
             )
@@ -1648,7 +1923,7 @@ def test_agent_diagnostics_event_refreshes_cache_without_public_event() -> None:
     request = _FakeRequest(
         "event-token",
         {
-            "event": "agent.diagnostics_changed",
+            "type": "agent.diagnostics_changed",
             "data": {"agent_write_count": 3},
         },
     )
@@ -1734,7 +2009,7 @@ def test_a_snapshot_schedules_the_read_that_brings_the_items_back(event, key, ta
         )
         request = _FakeRequest(
             "event-token",
-            {"event": event, "snapshot": True, "data": {key: {"available": True, "total": 1}}},
+            {"type": event, "snapshot": True, "data": {key: {"available": True, "total": 1}}},
         )
         response = await _async_handle_agent_event(
             hass,  # type: ignore[arg-type]

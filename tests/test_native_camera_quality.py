@@ -46,6 +46,8 @@ def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
              '-DC300X_NATIVE_AGENT_VERSION=\\"test\\" -DC300X_REBOOT_PROGRAM=\\"./reboot-test.sh\\" '
              '-DC300X_QT5_DISPLAY_MARKER=\\"./qt5-mark\\" '
+             '-DC300X_C100X_DISPLAY_MARKER=\\"./c100x-mark\\" '
+             '-DC300X_DEVICE_INFO_XML=\\"./dbfiles_ws.xml\\" '
              f'-DC300X_DEVICE_PATCH_STOCK_SHA256=\\"{hashlib.sha256(ROUTING_STOCK).hexdigest()}\\"')
     subprocess.run(["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", f"CFLAGS={flags}",
                     "-j2", "all"], check=True, capture_output=True, text=True)
@@ -70,10 +72,11 @@ class Lab:
         self.process.wait(timeout=5)
         self.process = self.start()
 
-    def call(self, payload: dict | None = None, *, status: int = 200, headers: dict | None = None) -> dict:
+    def call(self, payload: dict | None = None, *, status: int = 200, headers: dict | None = None,
+             low: bool = False, path: str = PATH) -> dict:
         conn = HTTPConnection("127.0.0.1", self.port, timeout=10)
         try:
-            conn.request("GET" if payload is None else "POST", PATH,
+            conn.request("GET" if payload is None else "POST", path + ("/low" if low else ""),
                          body=None if payload is None else json.dumps(payload),
                          headers=HEADERS if headers is None else headers)
             result = conn.getresponse()
@@ -112,7 +115,13 @@ def media_image(request: pytest.FixtureRequest) -> bytes:
 
 
 @pytest.fixture
-def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: bytes) -> Iterator[Lab]:
+def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: bytes,
+        request: pytest.FixtureRequest) -> Iterator[Lab]:
+    yield from camera_lab(binary, tmp_path, reboot, qt5, media_image, getattr(request, "param", None))
+
+
+def camera_lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: bytes,
+               firmware: str | None = None) -> Iterator[Lab]:
     port, ui_port, own = free_tcp_ports(3)
     settings = tmp_path / "bt_answering_machine"
     settings.write_text(SETTINGS)
@@ -145,6 +154,14 @@ def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: byte
     (tmp_path / "reboot-test.sh").chmod(0o700)
     if qt5:
         (tmp_path / "qt5-mark").touch()
+        (tmp_path / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
+    elif firmware:
+        model = "C100X" if firmware == "1.5.8" else "C300X"
+        if model == "C100X":
+            (tmp_path / "c100x-mark").touch()
+        (tmp_path / "dbfiles_ws.xml").write_text(
+            f"<root><webserver_type>{model}</webserver_type><ver_webserver>{firmware}</ver_webserver></root>"
+        )
     env = {**os.environ, "C300X_CAMERA_QUALITY_FILE": str(settings), "C300X_CAMERA_CROP_FILE": str(stack),
            "C300X_BOOT_ID_FILE": str(tmp_path / "boot_id"),
            "C300X_CAMERA_RUNNING_NOTE": str(tmp_path / "camera-running"),
@@ -173,6 +190,47 @@ def lab(binary: Path, tmp_path: Path, reboot: bool, qt5: bool, media_image: byte
             lab.process.terminate()
             lab.process.wait(timeout=5)
         log.close()
+
+
+@pytest.mark.parametrize("lab", ["1.7.19", "2.0.2"], indirect=True)
+def test_dual_quality_keeps_independent_values_and_restart_baselines(lab: Lab) -> None:
+    assert lab.call(path="/api/v1/capabilities")["capabilities"]["maintenance"]["camera_quality_low"] is True
+    high = lab.call()
+    low = lab.call(low=True)
+    assert (low["stream"], low["size"], low["bitrate_kbps"], low["fps"]) == ("low", "400x288", 180, 10)
+    assert low["sizes"] == ["400x288", "480x288", "640x384"]
+    assert lab.call({**CONFIRM, "size": "960x576"}, low=True, status=400)["error"] == "camera_quality_invalid_size"
+    changed = lab.call({**CONFIRM, "size": "640x384", "bitrate_kbps": 500, "fps": 12}, low=True)
+    assert changed["restart_required"] is True
+    assert (changed["running_size"], changed["running_bitrate_kbps"], changed["running_fps"]) == (
+        "400x288", 180, 10,
+    )
+    assert lab.call() == high
+    assert lab.backup.read_text() == SETTINGS
+    assert lab.stack.read_text() == STACK
+    lab.restart_agent()
+    assert lab.call(low=True)["running_size"] == "400x288"
+    assert lab.call()["restart_required"] is False
+    assert lab.call({**CONFIRM, "fps": 20})["changed"] is True
+    assert lab.call(low=True)["size"] == "640x384"
+    restored = subprocess.run([str(lab.binary), "--restore-media-patches"], cwd=lab.settings.parent,
+                              env=lab.env, capture_output=True, text=True, timeout=10, check=False)
+    assert restored.returncode == 0, restored.stderr
+    assert lab.settings.read_text() == SETTINGS
+
+
+def test_unknown_firmware_does_not_offer_secondary_low_settings(lab: Lab) -> None:
+    assert "camera_quality_low" not in lab.call(path="/api/v1/capabilities")["capabilities"]["maintenance"]
+    assert lab.call(low=True)["supported"] is False
+    assert lab.call({**CONFIRM, "fps": 12}, low=True, status=409)["error"] == "camera_quality_unsupported"
+    assert lab.settings.read_text() == SETTINGS
+
+
+@pytest.mark.parametrize("lab", ["1.5.8"], indirect=True)
+def test_c100x_exposes_only_its_primary_low_settings(lab: Lab) -> None:
+    assert lab.call()["stream"] == "low"
+    assert "camera_quality_low" not in lab.call(path="/api/v1/capabilities")["capabilities"]["maintenance"]
+    assert lab.call(low=True)["supported"] is False
 
 
 def test_reads_the_values_of_the_high_resolution_stream(lab: Lab) -> None:
@@ -416,6 +474,7 @@ def test_firmware_3_sets_the_low_stream_its_only_stream(lab: Lab) -> None:
     assert body["sizes"] == ["320x240", "352x288", "400x288", "480x288", "640x384",
                              "640x480", "704x576", "720x432", "720x576"]
     assert body["running_size"] == "400x288"
+    assert lab.call(low=True)["supported"] is False
     assert (body["bitrate_min"], body["bitrate_max"], body["fps_max"]) == (100, 2000, 25)
     body = lab.call({**CONFIRM, "bitrate_kbps": 600, "fps": 25, "size": "720x576"})
     assert body["changed"] is True and body["restart_required"] is True
@@ -495,6 +554,21 @@ def test_removal_puts_back_the_original_size(lab: Lab) -> None:
         assert result.returncode == 0, result.stderr
         assert lab.settings.read_text() == SETTINGS
         assert lab.stack.read_text() == STACK.replace("<min>30</min>", "<min>40</min>")
+
+
+@pytest.mark.parametrize("lab", ["1.7.19", "2.0.2"], indirect=True)
+def test_low_update_requires_a_restorable_backup(lab: Lab) -> None:
+    lab.settings.write_text(SETTINGS.replace("WidthLow=400\n", ""))
+    lab.call({**CONFIRM, "fps": 20})
+    broken_low_backup = lab.backup.read_bytes()
+    assert b"WidthLow=" not in broken_low_backup
+    live_config = lab.settings.read_text().replace("HeightLow=288\n", "WidthLow=400\nHeightLow=288\n")
+    lab.settings.write_text(live_config)
+
+    assert lab.call(low=True)["size"] == "400x288"
+    assert lab.call({**CONFIRM, "size": "640x384"}, low=True, status=500)["error"] == "camera_quality_backup_failed"
+    assert lab.settings.read_text() == live_config
+    assert lab.backup.read_bytes() == broken_low_backup
 
 
 def test_a_failed_backup_leaves_the_file_unchanged(lab: Lab) -> None:

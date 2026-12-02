@@ -151,7 +151,8 @@ def test_bootstrap_device_config_supports_manual_stair_light_activation() -> Non
     )
 
     assert config["activations"]["enabled"] is True
-    assert config["activations"]["autoDiscover"] is False
+    # Manual sets the stair light's address; the station's items are read all the same.
+    assert config["activations"]["autoDiscover"] is True
     assert config["activations"]["items"] == [
         {
             "address": "12",
@@ -1380,6 +1381,15 @@ def test_bootstrap_firewall_logic_lives_in_project_script() -> None:
     assert "--dport $TALKBACK_RTP_PORT" in script
     assert "# c300x-native-agent firewall begin" in script
     assert "# c300x-native-agent ipv6 firewall begin" in script
+
+
+def test_reinstall_preserves_station_id_without_preserving_old_device_metadata() -> None:
+    template = b'{"device":{"model":"C300X","firmware":"2.0.2"}}'
+    existing = {"device": {"stationId": "c300x-021122334455", "firmware": "1.7.19"}}
+    merged = json.loads(device_installer._merge_existing_device_config(template, existing))
+    assert merged["device"] == {
+        "model": "C300X", "firmware": "2.0.2", "stationId": "c300x-021122334455",
+    }
 
 
 def test_merge_existing_device_config_keeps_device_owned_sections() -> None:

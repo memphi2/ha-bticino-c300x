@@ -15,33 +15,6 @@ from .api import (
     C300XAgentApiAuthError,
     C300XAgentApiError,
 )
-from .config_flow_activations import (
-    ACTIVATION_STEP_DONE as _ACTIVATION_STEP_DONE,
-)
-from .config_flow_activations import (
-    ACTIVATION_STEP_ITEM as _ACTIVATION_STEP_ITEM,
-)
-from .config_flow_activations import (
-    activation_item_form as _activation_item_form,
-)
-from .config_flow_activations import (
-    activation_item_limit as _activation_item_limit,
-)
-from .config_flow_activations import (
-    activation_item_step as _activation_item_step,
-)
-from .config_flow_activations import (
-    activation_items_from_feature_data as _activation_items_from_feature_data,
-)
-from .config_flow_activations import (
-    activation_manage_form as _activation_manage_form,
-)
-from .config_flow_activations import (
-    activation_manage_step as _activation_manage_step,
-)
-from .config_flow_activations import (
-    activation_settings_step as _activation_settings_step,
-)
 from .config_flow_agent import (
     async_agent_ready_for_setup as _async_agent_ready_for_setup,
 )
@@ -50,6 +23,7 @@ from .config_flow_agent import (
 )
 from .config_flow_alarm import alarm_step as _alarm_step
 from .config_flow_alarm import alarm_values as _alarm_values
+from .config_flow_audio_codec import AudioCodecOptionsStep
 from .config_flow_camera_quality import CameraQualityOptionsStep
 from .config_flow_dashboard import (
     DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT as _DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT,
@@ -153,6 +127,7 @@ from .config_flow_input import (
     _setup_connection_schema,
     _weather_entity_id,
 )
+from .config_flow_inventory import DevicesSteps
 from .config_flow_options_menu import OptionsMenuSteps
 from .config_flow_qml import (
     QML_PATCH_STATUS_UNKNOWN as _QML_PATCH_STATUS_UNKNOWN,
@@ -165,6 +140,8 @@ from .config_flow_speech import SpeechOptionsStep
 from .config_flow_tiles import TileForm as _TileForm
 from .config_flow_tiles import async_tile_entity_fields as _async_tile_entity_fields
 from .config_flow_tiles import async_tile_form as _async_tile_form
+from .config_flow_video_resolution import VideoResolutionOptionsStep
+from .config_flow_video_setup import VideoQualityWizardStep
 from .config_schemas import (
     reconfigure_connection_schema as _reconfigure_connection_schema,
 )
@@ -191,7 +168,6 @@ from .const import (
     CONF_DASHBOARD_PAGES,
     CONF_DASHBOARD_PREVENT_RETURN,
     CONF_DASHBOARD_STATUS_PAGE_ENABLED,
-    CONF_DEVICE_ACTIVATIONS,
     CONF_DEVICE_UI_ENABLED,
     CONF_DISPLAY_FOLLOWUP_PENDING,
     CONF_DISPLAY_SETTING_PENDING,
@@ -203,12 +179,14 @@ from .const import (
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_ROTATE_SHARED_SECRET,
     CONF_SHARED_SECRET,
+    CONF_STATION_ID,
     CONF_VIDEO_ENABLED,
     CONF_WEBHOOK_ID,
     CONF_WEBRTC_ICE_POLICY,
     DEFAULT_AGENT_PORT,
     DEFAULT_NAME,
     DOMAIN,
+    ENTRY_MINOR_VERSION,
 )
 from .dashboard_optional_config import optional_page_values
 from .device_installer import (
@@ -232,6 +210,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .factory_login import install_login, login_model
 from .model_names import ModelTextConfigFlow, ModelTextOptionsFlow
 from .mqtt_migration import async_migrate_legacy_mqtt_for_connection
+from .station_identity import names_a_station
 
 __all__ = [
     "_agent_auth_input",
@@ -258,11 +237,14 @@ _SETUP_VIDEO_ENABLED_DEFAULT = True
 _CREATE_HOMEASSISTANT_USER_DEFAULT = True
 
 
-class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps, SnapshotWizardSteps, config_entries.ConfigFlow, domain=DOMAIN):
+class BticinoC300XConfigFlow(
+    ModelTextConfigFlow, config_flow_auth.AuthFlowSteps, VideoQualityWizardStep,
+    SnapshotWizardSteps, DevicesSteps, config_entries.ConfigFlow, domain=DOMAIN,
+):
     """Handle a config flow for BTicino C300X."""
 
-    VERSION = 1
-    MINOR_VERSION = 3
+    VERSION = 2
+    MINOR_VERSION = ENTRY_MINOR_VERSION
 
     def __init__(self) -> None:
         """Initialize transient flow state."""
@@ -270,21 +252,21 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
         super().__init__()
         self._setup_connection: dict[str, Any] = {}
         self._setup_unique_id: str | None = None
+        self._setup_station_id: str | None = None
         self._setup_agent_info: dict[str, Any] = {}
         self._setup_agent_needs_token = False
         self._setup_bootstrapped = False
+        # The existing entry at this address whose station lost its agent:
+        # this setup installs the agent for it (see the duplicate check).
+        self._setup_reinstall_entry = None
         self._setup_pending_features: dict[str, Any] | None = None
         self._setup_feature_data: dict[str, Any] = {}
-        self._setup_device_activations: list[dict[str, Any]] = []
-        self._setup_activation_edit_id: str | None = None
         self._setup_dashboard_input: dict[str, Any] = {}
         self._setup_alarm: dict[str, Any] = {}
         self._tile_form: _TileForm | None = None
         self._reconfigure_connection: dict[str, Any] = {}
         self._factory_login_tried = False
         self._reconfigure_feature_data: dict[str, Any] = {}
-        self._reconfigure_device_activations: list[dict[str, Any]] = []
-        self._reconfigure_activation_edit_id: str | None = None
         self._reconfigure_dashboard_input: dict[str, Any] = {}
         self._reconfigure_alarm: dict[str, Any] = {}
 
@@ -313,7 +295,10 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
                     errors=errors,
                 )
 
-            await self._async_abort_if_manual_setup_duplicate()
+            self._setup_reinstall_entry = None
+            await self._async_abort_if_manual_setup_duplicate(reinstall_if_agent_missing=True)
+            if self._setup_reinstall_entry is not None:
+                return await self.async_step_agent_missing()
             probe = await _async_probe_agent(self.hass, self._setup_connection)
             self._setup_agent_needs_token = probe == "auth_required"
             if probe == "missing":
@@ -339,18 +324,38 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
         if not self._setup_connection:
             return await self.async_step_user()
 
+        # Ends the setup when the entry it installs for was removed meanwhile.
+        entry = self._setup_reinstall_target()
         if user_input is not None:
             if bool(user_input.get(CONF_BOOTSTRAP_INSTALL_AGENT, True)):
                 self._factory_login_tried = False
                 return await self.async_step_bootstrap_install()
+            if self._setup_reinstall_entry is not None:
+                # The station has an entry; only the agent install was missing.
+                return self.async_abort(reason="already_configured")
             self._setup_agent_needs_token = False
             return await self.async_step_agent_auth()
 
+        if entry is not None:
+            # The install is for that entry: its own text names it.
+            return self.async_show_form(
+                step_id="agent_missing_entry",
+                data_schema=_agent_missing_schema(),
+                description_placeholders={"name": str(entry.title or "")},
+            )
         return self.async_show_form(
             step_id="agent_missing",
             data_schema=_agent_missing_schema(),
             errors={},
         )
+
+    async def async_step_agent_missing_entry(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> FlowResult:
+        """The agent_missing choice for the entry at the setup's address."""
+
+        return await self.async_step_agent_missing(user_input)
 
     async def async_step_bootstrap_install(
         self,
@@ -369,12 +374,12 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
             api_token, maintenance_token = self._setup_install_keys()
             request = C300XDeviceInstallRequest(
                 host=self._setup_connection[CONF_AGENT_HOST],
-                **install_login(user_input, login_model(self._setup_agent_info)),
+                **install_login(user_input, self._setup_login_model()),
                 agent_port=int(
                     self._setup_connection.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)
                 ),
                 apply_gui_patch=False,
-                c100x_confirmed=self._c100x_confirmed,
+                **self._setup_install_scope(),
             )
             try:
                 await async_ensure_installer_dependencies(self.hass)
@@ -388,6 +393,8 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
                     return await self._async_ask_c100x_opt_in("install", user_input)
                 errors["base"] = err.reason
                 await self._async_keep_written_keys(err, api_token, maintenance_token)
+                if done := self._setup_reinstall_refused(err):
+                    return done
             else:
                 if getattr(install_result, "display_pending", False):
                     # The core display step failed on the Qt 5 display: the
@@ -396,6 +403,12 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
                 else:
                     # A later install in this flow did what an earlier one owed.
                     self._setup_connection.pop(CONF_DISPLAY_FOLLOWUP_PENDING, None)
+                if done := await self._async_hand_keys_to_reinstalled_entry(
+                    api_token, maintenance_token,
+                    display_pending=bool(getattr(install_result, "display_pending", False)),
+                    display_kind=str(getattr(install_result, "display_kind", "") or ""),
+                ):
+                    return done
                 self._setup_connection[CONF_AGENT_TOKEN] = api_token
                 self._setup_connection[CONF_MAINTENANCE_TOKEN] = maintenance_token
                 self._setup_bootstrapped = True
@@ -436,18 +449,47 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
             errors=errors,
         )
 
-    async def _async_abort_if_manual_setup_duplicate(self) -> None:
-        """Abort duplicate manual setup before any device mutation can run."""
+    async def _async_abort_if_manual_setup_duplicate(
+        self, *, reinstall_if_agent_missing: bool = False,
+    ) -> None:
+        """Abort duplicate manual setup before any device mutation can run.
 
-        await self.async_set_unique_id(_manual_setup_unique_id(self._setup_connection))
-        self._abort_if_unique_id_configured()
+        An entry under its station's identity at this address whose station
+        answers no agent (a reflash removed it, or its firewall drops the
+        port) is no duplicate when asked: the setup goes on to the agent
+        install for that entry, which first proves over SSH that the station
+        is the entry's. A station whose agent answers, even with an auth
+        error, is already configured, and so is an entry under its address.
+        """
+
+        unique_id = _manual_setup_unique_id(self._setup_connection)
+        await self.async_set_unique_id(unique_id)
+        duplicate = None
         for entry in self._async_current_entries():
             # The entry a failed install of this setup handed its keys to is no duplicate.
             handed = self._setup_keys_entry is not None and entry.entry_id == self._setup_keys_entry
-            if not handed and _entry_connection_matches_discovery(
+            if not handed and (entry.unique_id == unique_id or _entry_connection_matches_discovery(
                 entry, self._setup_connection,
+            )):
+                duplicate = entry
+                break
+        if duplicate is not None:
+            if self._setup_reinstall_entry is not None and duplicate.entry_id == self._setup_reinstall_entry:
+                return
+            if (
+                reinstall_if_agent_missing
+                # Only an entry under its station's name: the install proves
+                # over SSH that it reached that station. An entry without one
+                # (none, an address, the agent's fallback) has nothing to
+                # prove it by.
+                and names_a_station(duplicate.unique_id)
+                and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):
-                raise AbortFlow("already_configured")
+                self._setup_reinstall_entry = duplicate.entry_id
+                return
+        self._abort_if_unique_id_configured()
+        if duplicate is not None:
+            raise AbortFlow("already_configured")
 
     async def _async_adopt_agent_unique_id(self, *, api_token: str = "") -> None:
         """Use the agent's mDNS identity before creating the config entry."""
@@ -610,12 +652,8 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
             )
 
             self._setup_feature_data = feature_data
-            self._setup_device_activations = _activation_items_from_feature_data(
-                feature_data
-            )
             if feature_data[CONF_VIDEO_ENABLED]:
-                # Visitor images exist only with video; the step is skipped without it.
-                return await self.async_step_user_visitor_snapshot()
+                return await self.async_step_user_video_quality()
             return await self.async_step_user_device_activations()
 
         return self.async_show_form(
@@ -628,81 +666,16 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
         )
 
     async def async_step_user_device_activations(
-        self,
-        user_input: dict[str, Any] | None = None,
+        self, user_input: dict[str, Any] | None = None,
     ) -> FlowResult:
-        """Manage additional C300X device activations during setup."""
-
         if not self._setup_feature_data:
             return await self.async_step_user_features()
-
-        self._setup_feature_data, setting_errors = _activation_settings_step(
-            user_input,
-            self._setup_feature_data,
+        form = await self._async_devices(
+            "user_device_activations", self._setup_connection, self._setup_feature_data, user_input,
         )
-        if setting_errors:
-            return _activation_manage_form(
-                self.async_show_form,
-                step_id="user_device_activations",
-                items=self._setup_device_activations,
-                feature_data=self._setup_feature_data,
-                errors=setting_errors,
-            )
-
-        result = _activation_manage_step(
-            user_input,
-            self._setup_device_activations,
-            max_items=_activation_item_limit(self._setup_feature_data),
-        )
-        self._setup_device_activations = result.items
-        self._setup_activation_edit_id = result.edit_id
-        if result.next_step == _ACTIVATION_STEP_DONE:
-            self._setup_feature_data[CONF_DEVICE_ACTIVATIONS] = list(result.items)
-            return await self.async_step_user_dashboard_alarm()
-        if result.next_step == _ACTIVATION_STEP_ITEM:
-            return _activation_item_form(
-                self.async_show_form,
-                step_id="user_device_activation_item",
-                items=result.items,
-                edit_id=result.edit_id,
-                errors=result.errors,
-            )
-
-        return _activation_manage_form(
-            self.async_show_form,
-            step_id="user_device_activations",
-            items=result.items,
-            feature_data=self._setup_feature_data,
-            errors=result.errors,
-        )
-
-    async def async_step_user_device_activation_item(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> FlowResult:
-        """Add or edit one C300X device activation during setup."""
-
-        if not self._setup_feature_data:
-            return await self.async_step_user_features()
-
-        result = _activation_item_step(
-            user_input,
-            self._setup_device_activations,
-            self._setup_activation_edit_id,
-            self._setup_feature_data,
-        )
-        self._setup_device_activations = result.items
-        self._setup_activation_edit_id = result.edit_id
-        if result.next_step != _ACTIVATION_STEP_ITEM:
-            return await self.async_step_user_device_activations()
-
-        return _activation_item_form(
-            self.async_show_form,
-            step_id="user_device_activation_item",
-            items=result.items,
-            edit_id=result.edit_id,
-            errors=result.errors,
-        )
+        if form is not None:
+            return form
+        return await self.async_step_user_dashboard_alarm()
 
     async def async_step_user_dashboard_alarm(
         self,
@@ -926,6 +899,7 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
                 **self._setup_connection,
                 **feature_data,
                 **({DISPLAY_SUPPORTED: display_supported} if display_supported is not None else {}),
+                CONF_STATION_ID: self._setup_station_id,
                 **station_model_data(self._setup_agent_info),
                 CONF_WEBHOOK_ID: secrets.token_urlsafe(24),
                 CONF_SHARED_SECRET: secrets.token_urlsafe(32),
@@ -1040,9 +1014,6 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
             )
 
             self._reconfigure_feature_data = feature_data
-            self._reconfigure_device_activations = _activation_items_from_feature_data(
-                feature_data
-            )
             if feature_data[CONF_VIDEO_ENABLED]:
                 # Visitor images exist only with video; the step is skipped without it.
                 return await self.async_step_reconfigure_visitor_snapshot()
@@ -1058,81 +1029,16 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
         )
 
     async def async_step_reconfigure_device_activations(
-        self,
-        user_input: dict[str, Any] | None = None,
+        self, user_input: dict[str, Any] | None = None,
     ) -> FlowResult:
-        """Reconfigure additional C300X device activations."""
-
         if not self._reconfigure_feature_data:
             return await self.async_step_reconfigure_features()
-
-        self._reconfigure_feature_data, setting_errors = _activation_settings_step(
-            user_input,
-            self._reconfigure_feature_data,
+        form = await self._async_devices(
+            "reconfigure_device_activations", self._reconfigure_connection, self._reconfigure_feature_data, user_input,
         )
-        if setting_errors:
-            return _activation_manage_form(
-                self.async_show_form,
-                step_id="reconfigure_device_activations",
-                items=self._reconfigure_device_activations,
-                feature_data=self._reconfigure_feature_data,
-                errors=setting_errors,
-            )
-
-        result = _activation_manage_step(
-            user_input,
-            self._reconfigure_device_activations,
-            max_items=_activation_item_limit(self._reconfigure_feature_data),
-        )
-        self._reconfigure_device_activations = result.items
-        self._reconfigure_activation_edit_id = result.edit_id
-        if result.next_step == _ACTIVATION_STEP_DONE:
-            self._reconfigure_feature_data[CONF_DEVICE_ACTIVATIONS] = list(result.items)
-            return await self.async_step_reconfigure_dashboard_alarm()
-        if result.next_step == _ACTIVATION_STEP_ITEM:
-            return _activation_item_form(
-                self.async_show_form,
-                step_id="reconfigure_device_activation_item",
-                items=result.items,
-                edit_id=result.edit_id,
-                errors=result.errors,
-            )
-
-        return _activation_manage_form(
-            self.async_show_form,
-            step_id="reconfigure_device_activations",
-            items=result.items,
-            feature_data=self._reconfigure_feature_data,
-            errors=result.errors,
-        )
-
-    async def async_step_reconfigure_device_activation_item(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> FlowResult:
-        """Add or edit one C300X device activation during reconfigure."""
-
-        if not self._reconfigure_feature_data:
-            return await self.async_step_reconfigure_features()
-
-        result = _activation_item_step(
-            user_input,
-            self._reconfigure_device_activations,
-            self._reconfigure_activation_edit_id,
-            self._reconfigure_feature_data,
-        )
-        self._reconfigure_device_activations = result.items
-        self._reconfigure_activation_edit_id = result.edit_id
-        if result.next_step != _ACTIVATION_STEP_ITEM:
-            return await self.async_step_reconfigure_device_activations()
-
-        return _activation_item_form(
-            self.async_show_form,
-            step_id="reconfigure_device_activation_item",
-            items=result.items,
-            edit_id=result.edit_id,
-            errors=result.errors,
-        )
+        if form is not None:
+            return form
+        return await self.async_step_reconfigure_dashboard_alarm()
 
     async def async_step_reconfigure_dashboard_alarm(
         self,
@@ -1410,8 +1316,9 @@ class BticinoC300XConfigFlow(ModelTextConfigFlow, config_flow_auth.AuthFlowSteps
 
 
 class BticinoC300XOptionsFlow(
-    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, SpeechOptionsStep, DisplayMenuSteps,
-    OptionsMenuSteps, config_entries.OptionsFlow,
+    ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, AudioCodecOptionsStep,
+    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, OptionsMenuSteps, DevicesSteps,
+    config_entries.OptionsFlow,
 ):
     """Handle C300X options.
 
@@ -1425,8 +1332,6 @@ class BticinoC300XOptionsFlow(
         self._config_entry = config_entry
         self._connection_options: dict[str, Any] = {}
         self._feature_options: dict[str, Any] = {}
-        self._device_activations: list[dict[str, Any]] = []
-        self._activation_edit_id: str | None = None
         self._dashboard_options: dict[str, Any] = {}
         self._tile_form: _TileForm | None = None
 
@@ -1461,9 +1366,6 @@ class BticinoC300XOptionsFlow(
                     {CONF_VIDEO_ENABLED: feature_defaults[CONF_VIDEO_ENABLED]},
                     feature_defaults,
                 )
-            )
-            self._device_activations = _activation_items_from_feature_data(
-                self._feature_options
             )
         if not self._dashboard_options:
             self._dashboard_options = _dashboard_input_defaults({}, feature_defaults)
@@ -1551,77 +1453,15 @@ class BticinoC300XOptionsFlow(
         )
 
     async def async_step_device_activations(
-        self,
-        user_input: dict[str, Any] | None = None,
+        self, user_input: dict[str, Any] | None = None,
     ) -> FlowResult:
-        """Manage additional C300X device activations in the options flow."""
-
         feature_defaults = self._load_saved()
-        self._feature_options, setting_errors = _activation_settings_step(
-            user_input,
-            self._feature_options,
+        form = await self._async_devices(
+            "device_activations", _current_connection_options(self._config_entry), self._feature_options, user_input,
         )
-        if setting_errors:
-            return _activation_manage_form(
-                self.async_show_form,
-                step_id="device_activations",
-                items=self._device_activations,
-                feature_data=self._feature_options,
-                errors=setting_errors,
-            )
-
-        result = _activation_manage_step(
-            user_input,
-            self._device_activations,
-            max_items=_activation_item_limit(self._feature_options),
-        )
-        self._device_activations = result.items
-        self._activation_edit_id = result.edit_id
-        if result.next_step == _ACTIVATION_STEP_DONE:
-            self._feature_options[CONF_DEVICE_ACTIVATIONS] = list(result.items)
-            return await self._async_save_options(feature_defaults)
-        if result.next_step == _ACTIVATION_STEP_ITEM:
-            return _activation_item_form(
-                self.async_show_form,
-                step_id="device_activation_item",
-                items=result.items,
-                edit_id=result.edit_id,
-                errors=result.errors,
-            )
-
-        return _activation_manage_form(
-            self.async_show_form,
-            step_id="device_activations",
-            items=result.items,
-            feature_data=self._feature_options,
-            errors=result.errors,
-        )
-
-    async def async_step_device_activation_item(
-        self,
-        user_input: dict[str, Any] | None = None,
-    ) -> FlowResult:
-        """Add or edit one C300X device activation in the options flow."""
-
-        self._load_saved()
-        result = _activation_item_step(
-            user_input,
-            self._device_activations,
-            self._activation_edit_id,
-            self._feature_options,
-        )
-        self._device_activations = result.items
-        self._activation_edit_id = result.edit_id
-        if result.next_step != _ACTIVATION_STEP_ITEM:
-            return await self.async_step_device_activations()
-
-        return _activation_item_form(
-            self.async_show_form,
-            step_id="device_activation_item",
-            items=result.items,
-            edit_id=result.edit_id,
-            errors=result.errors,
-        )
+        if form is not None:
+            return form
+        return await self._async_save_options(feature_defaults)
 
     async def async_step_dashboard(
         self,

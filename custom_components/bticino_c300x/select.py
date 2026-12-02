@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import (
@@ -17,39 +15,27 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import C300XAgentApiError
-from .capabilities import entry_maintenance_action_is_advertised
+from .assist_support import entry_assist_satellite_supported
 from .const import (
     DOMAIN,
     EVENT_AGENT_EVENT_RECEIVED,
     SIGNAL_AGENT_INFO_CHANGED,
-    SIGNAL_CONNECTION_STATE_CHANGED,
     SIGNAL_FORWARDING_CHANGED,
     SIGNAL_SETTING_STATE,
     SMARTPHONE_FORWARDING_MODES,
 )
-from .device_profile import entry_profile
 from .entity import C300XEntity, supports_capability
 from .entity import (
     async_refresh_initial_states as _async_refresh_initial_states,
 )
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
-from .exceptions import home_assistant_error
 from .forwarding import coerce_forwarding_mode_state, forwarding_state_from_value
-from .select_camera_resolution import C300XCameraResolutionSelect
 
 if TYPE_CHECKING:
     from homeassistant.core import Event
 
 PARALLEL_UPDATES = 1
-
-
-def _audio_codec_select_allowed(entry: BticinoC300XConfigEntry) -> bool:
-    """The firmware codec can be switched on a C300X only; a C100X stays on Speex."""
-
-    return not entry_profile(entry).is_c100x and (
-        entry_maintenance_action_is_advertised(entry, "audio_codec_apply")
-    )
 
 
 # The options are the agent's mode keys; their texts come from the state
@@ -71,13 +57,15 @@ async def async_setup_entry(
     entities: list[SelectEntity] = []
     if supports_capability(entry, "smartphone_forwarding"):
         entities.append(C300XSmartphoneForwardingModeSelect(entry))
-    if _audio_codec_select_allowed(entry):
-        entities.append(C300XAudioCodecSelect(entry))
-    if entry_maintenance_action_is_advertised(entry, "camera_resolution"):
-        entities.append(C300XCameraResolutionSelect(entry))
     if entities:
         await _async_refresh_initial_states(entities)
         async_add_entities(entities)
+    if entry_assist_satellite_supported(entry):
+        # Loaded only where the station is an Assist satellite: the selects are
+        # those of Home Assistant's pipeline component.
+        from .assist_selects import assist_selects  # noqa: PLC0415
+
+        async_add_entities(assist_selects(hass, entry))
 
 
 class C300XSmartphoneForwardingModeSelect(C300XEntity, SelectEntity):
@@ -217,186 +205,6 @@ class C300XSmartphoneForwardingModeSelect(C300XEntity, SelectEntity):
         else:
             self._apply_status(status)
         self.async_write_ha_state()
-
-
-class C300XAudioCodecSelect(C300XEntity, SelectEntity):
-    """Select the on-demand/intercom audio codec (speex or native PCMU).
-
-    Firmware 3.0.x runs PCMU from the factory. When supported,
-    this is the single source of truth in HA for the codec mode: the card reads
-    this entity's state (no agent round-trip). Choosing an option patches the
-    device config and reboots for the change to take effect.
-    """
-
-    _attr_should_poll = False
-    _attr_translation_key = "audio_codec"
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = True
-    _attr_options = ["speex", "pcmu"]
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "audio_codec")
-        self._state = "unknown"
-        self._pending_option: str | None = None
-        self._seen_reboot_gap = False
-        self._resolving_pending = False
-        self._pending_refresh_task: asyncio.Task[None] | None = None
-        self._removed = False
-        self._attr_available = True
-
-    @property
-    def available(self) -> bool:
-        return super().available and _audio_codec_select_allowed(self._entry)
-
-    @property
-    def current_option(self) -> str | None:
-        """Return the codec the device is currently running (None while partial)."""
-
-        return self._state if self._state in ("speex", "pcmu") else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, str | None]:
-        """Expose the live state plus any codec change staged for a reboot."""
-
-        return {"state": self._state, "pending_option": self._pending_option}
-
-    async def async_select_option(self, option: str) -> None:
-        """Switch the device codec (apply=PCMU, restore=speex); reboots."""
-
-        if not _audio_codec_select_allowed(self._entry):
-            raise home_assistant_error("maintenance_action_not_supported", entry=self._entry)
-        api = self._entry.runtime_data.api
-        try:
-            if option == "pcmu":
-                status = await api.async_apply_audio_codec()
-            elif option == "speex":
-                status = await api.async_restore_audio_codec()
-            else:
-                return
-        except C300XAgentApiError as err:
-            raise HomeAssistantError("C300X audio codec change failed") from err
-        self._apply_action_result(option, status)
-        self.async_write_ha_state()
-
-    async def async_update(self) -> None:
-        """Refresh the codec state from the device."""
-
-        runtime = self._entry.runtime_data
-        try:
-            status = await runtime.api.async_audio_codec_status()
-        except C300XAgentApiError:
-            if not self._removed and self._entry.runtime_data is runtime:
-                self._attr_available = False
-            return
-        if self._removed or self._entry.runtime_data is not runtime:
-            return
-        self._apply_status(status)
-
-    def _apply_action_result(self, target: str, status: Mapping[str, Any]) -> None:
-        # apply/restore patch the config files, which the status reports as the
-        # target codec immediately -- but the device's media service, linphone
-        # and the agent only adopt it on reboot. Until the codec is actually live, keep
-        # reporting the running codec (the card keys its gain path off this
-        # entity) and surface the change as pending. It resolves when the agent
-        # actually restarts: the connection drops and comes back, and we then
-        # re-read the now-live codec (see _handle_reboot_reconnect) -- no polling.
-        if bool(status.get("reboot_required")):
-            self._pending_option = target
-            self._seen_reboot_gap = False
-        else:
-            self._clear_pending()
-            self._state = target
-            self._record_running_codec()
-        self._attr_available = True
-
-    @callback
-    def _handle_reboot_reconnect(self, entry_id: str) -> None:
-        # Resolve a pending codec change without polling by re-reading the live
-        # codec whenever the agent is reachable. A codec change only goes live on
-        # a device restart; `_apply_status` keeps it pending until the device
-        # actually reports the new *running* codec, so re-reading is safe even
-        # before the reboot and never optimistically claims a switch the device
-        # did not make. We do NOT require first observing a down->up availability
-        # gap: a reboot triggered by the codec apply often re-registers within the
-        # reconnect grace window, so `available` never flips and the gap is never
-        # seen -- which used to leave the change stuck pending until a manual
-        # reload. (The gap flag is still recorded for legacy agents that report
-        # only the on-disk codec; see `_apply_status`.)
-        if self._removed or entry_id != self._entry.entry_id or not self._pending_option:
-            return
-        if not self._entry.runtime_data.connection_state.available:
-            self._seen_reboot_gap = True
-            return
-        if self._resolving_pending:
-            return
-        self._resolving_pending = True
-        self._pending_refresh_task = self.hass.async_create_task(self._async_resolve_pending())
-
-    @callback
-    def _cancel_pending_refresh(self) -> None:
-        self._removed = True
-        if self._pending_refresh_task is not None:
-            self._pending_refresh_task.cancel()
-            self._pending_refresh_task = None
-
-    async def _async_resolve_pending(self) -> None:
-        runtime = self._entry.runtime_data
-        try:
-            await self.async_update()
-        finally:
-            self._resolving_pending = False
-        if not self._removed and self._entry.runtime_data is runtime:
-            self.async_write_ha_state()
-
-    def _clear_pending(self) -> None:
-        self._pending_option = None
-        self._seen_reboot_gap = False
-
-    async def async_added_to_hass(self) -> None:
-        """Resolve pending codec changes when the agent reconnects post-reboot."""
-
-        # Home Assistant adds the same entity again after its id was renamed.
-        self._removed = False
-        await super().async_added_to_hass()
-        self.async_on_remove(self._cancel_pending_refresh)
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                SIGNAL_CONNECTION_STATE_CHANGED,
-                self._handle_reboot_reconnect,
-            )
-        )
-
-    def _apply_status(self, status: Mapping[str, Any]) -> None:
-        # New agents report both the running codec and the configured on-disk
-        # target. Older agents only reported the on-disk state; if we already
-        # know a change is pending, keep the live state until a reboot gap was
-        # observed and resolved through _handle_reboot_reconnect.
-        has_running_state = isinstance(status.get("running_state"), str)
-        if self._pending_option and not self._seen_reboot_gap and not has_running_state:
-            self._attr_available = True
-            return
-        state = status.get("running_state", status.get("state", "unknown"))
-        self._state = state if isinstance(state, str) else "unknown"
-        configured_state = status.get("configured_state", status.get("state"))
-        if (
-            bool(status.get("reboot_required"))
-            and configured_state in ("speex", "pcmu")
-        ):
-            self._pending_option = str(configured_state)
-            self._seen_reboot_gap = False
-        else:
-            self._clear_pending()
-        self._record_running_codec()
-        self._attr_available = True
-
-    def _record_running_codec(self) -> None:
-        # Mirror the resolved running codec into shared runtime state so
-        # consumers (ring-capture talkback) still see it while this entity is
-        # unavailable during an agent-connection blip. Only real codecs are
-        # published; "unknown" leaves the last-known value untouched.
-        if self._state in ("speex", "pcmu"):
-            self._entry.runtime_data.event_state.audio_codec = self._state
 
 
 def _normalize_smartphone_forwarding_event(

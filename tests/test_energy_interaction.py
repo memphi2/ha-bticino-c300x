@@ -54,7 +54,14 @@ def test_native_chart_click_readouts_geometry_and_dismissal(tmp_path, view, inde
     assert result.returncode == 0, result.stdout + result.stderr
     report = json.loads((tmp_path / "output/report.json").read_text())
     assert not report["messages"]
-    assert len(report["cases"]) == 32
+    expected = sorted(
+        f"{language}-{scenario}-{view}-{height}-{tabs}"
+        for language in HARNESS.LANGUAGES
+        for scenario in ("normal", "stress")
+        for height in (300, 230)
+        for tabs in ("single", "multi")
+    )
+    assert sorted(case["name"] for case in report["cases"]) == expected
     for case in report["cases"]:
         assert case["inspection"] == {"index": index, "same_payload_preserved": True, "dismissed": True}
         assert not case["issues"]

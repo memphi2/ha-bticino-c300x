@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -40,6 +41,17 @@ def _rewrite_yaml(path: Path, mutate) -> None:
 
 def test_repository_policy_passes() -> None:
     assert check_dependency_updates(ROOT) == []
+
+
+@pytest.mark.parametrize("lock", ["requirements-dev.txt", "requirements-dev-min-ha.txt"])
+def test_media_validation_does_not_install_withdrawn_pyav(lock: str) -> None:
+    requirements = [
+        Requirement(line) for line in (ROOT / lock).read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    [pyav] = [req for req in requirements if req.name.lower() == "av"]
+    # PyAV withdrew 18.1.0 for memory corruption during audio decoding.
+    assert "18.1.0" not in pyav.specifier
 
 
 def test_browser_tools_must_be_monitored(policy_repo: Path) -> None:

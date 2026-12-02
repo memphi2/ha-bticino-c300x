@@ -72,6 +72,7 @@ from .const import (
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_REINSTALL_AGENT,
     CONF_ROTATE_SHARED_SECRET,
+    CONF_STAIR_LIGHT_ON_TIME,
     CONF_VIDEO_ENABLED,
     CONF_VIDEO_PORT,
     CONF_VIDEO_STREAM_PATH,
@@ -99,6 +100,7 @@ from .device_activations import (
     normalize_device_activations,
 )
 from .schema_compat import vol
+from .stair_light import stair_light_seconds
 from .validation_patterns import ENTITY_OBJECT_ID_RE
 
 _CREATE_HOMEASSISTANT_USER_DEFAULT = True
@@ -571,6 +573,7 @@ def _feature_input(
             CONF_DEVICE_ACTIVATIONS: device_activations,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P: device_activation_stair_light_p,
             CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N: device_activation_stair_light_n,
+            CONF_STAIR_LIGHT_ON_TIME: stair_light_seconds(user_input.get(CONF_STAIR_LIGHT_ON_TIME)) or 0,
             CONF_VIDEO_ENABLED: media_enabled,
             CONF_NATIVE_TWO_WAY_AUDIO: (
                 media_enabled

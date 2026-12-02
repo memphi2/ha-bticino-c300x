@@ -11,6 +11,7 @@ from __future__ import annotations
 from typing import Any
 
 from .camera_media.state_machine import MediaState
+from .camera_media.view_changes import view_reconcile_due
 
 
 def _restart_count(camera: Any) -> int:
@@ -42,6 +43,7 @@ def reconcile_due(camera: Any, entry_id: str) -> bool:
     # status read keeps it while the agent still reports the display call.
     return (
         pending
+        or view_reconcile_due(camera)
         or bool(camera._webrtc_sessions.active)
         or camera._last_media_state
         in (MediaState.RTSP_BUSY, MediaState.EXTERNAL_MEDIA_ACTIVE)

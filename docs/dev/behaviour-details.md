@@ -102,9 +102,10 @@ inconsistencies. To remove the user, use the C300X display's user management,
 then run setup or Repair again if media features are still enabled.
 
 On a C100X the media user is set up the same way, in test. Setup refuses a
-station whose active SIP route is not one of the stock route files, for
-example one changed by BTicino Companion (`unsupported_active_route`), and
-writes nothing then. Turning the **Home Assistant media user** switch off
+station whose active SIP route is not one of the stock route links, and
+writes nothing then: a regular file, for example one BTicino Companion wrote
+(`foreign_active_route`), or a link it does not know or a route it cannot read
+(`unsupported_active_route`). Turning the **Home Assistant media user** switch off
 restores the stock routing program from its backup; the added user lines
 stay.
 
@@ -180,7 +181,17 @@ browser microphone does not need HTTPS callbacks.
 
 The URL must be reachable from the C300X directly. Avoid `homeassistant.local`
 and other `.local` names, loopback, unspecified and link-local addresses, and
-public or remote-only URLs. For an `http://` URL, Home Assistant replaces a
+public or remote-only URLs. With the field empty, the integration uses only
+Home Assistant's internal URL, never its external or Home Assistant Cloud
+address; an internal URL with the same host as the external URL, or a
+`nabu.casa` host, is ignored, and so is an `https://` internal URL with an IP
+address as host (a certificate names a host; the agent is never switched to
+TLS for an IP). Without a usable internal URL it uses Home Assistant's own
+`http://` address on the route to the C300X. When Home Assistant serves HTTPS
+itself it has no `http://` address: the agent then keeps its callback
+unchanged, nothing is suggested, and Repairs shows **C300X has no local https
+address for Home Assistant** until the override or the internal URL names a
+host. A manually entered address is always used as entered. For an `http://` URL, Home Assistant replaces a
 `.local`, loopback or link-local host with its own address on the route to the
 C300X. When the URL still cannot work, Repairs shows **C300X callback URL is
 not usable by the device agent** with a suggested value.
@@ -192,13 +203,19 @@ Assistant keeps the generated webhook path and token.
 
 | Address field | Transport |
 | --- | --- |
-| Empty | The address Home Assistant knows for itself; no HTTPS. |
+| Empty | Home Assistant's internal URL as above; HTTPS when that URL is `https://`. |
 | `http://` | Lightweight HTTP, also when browsers use an HTTPS reverse proxy in front of Home Assistant. |
 | `https://` | TLS for events and display callbacks; adds TLS work on the C300X. |
 
 HTTPS needs a trusted certificate matching the hostname, a correct device clock
 and working DNS. The hostname is never replaced with an IP address, and a
-certificate failure never falls back to unencrypted HTTP. Switching between
+certificate failure never falls back to unencrypted HTTP. When the agent
+reports a rejected certificate for the last delivery of the subscription in
+use, Repairs shows **C300X does not trust Home Assistant's certificate** (no
+fix button). It goes away when a delivery succeeds or a new subscription
+replaces that one (another address, an agent restart); a subscription that has
+not delivered yet counts as unknown, not rejected. Home Assistant reads the
+delivery result at each subscription renewal, about every five minutes. Switching between
 HTTP and HTTPS restarts only the agent, not the device or its GUI, and waits
 while a call, stream or media teardown is active. Home Assistant itself still
 reaches the agent over plain local HTTP.
@@ -419,7 +436,6 @@ More: [Tokens and Access](#tokens-and-access).
 
 ## Entity Notes
 
-- Enabling the **Audio codec** entity does not change the codec.
 - The status attribute `agent_restart_count` counts changes of the agent
   process seen since the entry was loaded. It does not count device reboots; a
   lower uptime alone is not taken as a restart.
@@ -444,21 +460,21 @@ More: [Tokens and Access](#tokens-and-access).
 
 ## Events for Automations
 
-The integration fires two Home Assistant events; the bundled blueprints use
-them.
+For a ring, trigger on the event entities: the outdoor unit's Doorbell ring
+event to know which unit rang, the Station ring for the fastest reaction. The
+bundled blueprints use the outdoor unit's event.
 
-- `bticino_c300x_agent_event_received`: every station event. Data:
-  `entry_id`, `event_key`, `event_at`, `event` (label in the HA language),
-  `event_label_de`, `event_label_en`, `event_label_es`, `event_label_fr` and
-  `event_label_it` (the label in each language), `data` (the agent's raw
-  event data), `source_event_id` when the agent sends one, and the extra data
-  from the table above. The Device event entity keeps the labels of the last
-  event as the attributes `last_event_label_<language>`.
-- `bticino_c300x_action_received`: Home Assistant itself ran an action. Data:
-  `entry_id`, `action_id`; for `unlock_door` the `action_id` is `door_unlock`
-  with `lock_id`. Fired by `run_action`, `unlock_door` and display tile
-  commands (`action_id` is then the entity ID). An unlock from HA also appears
-  on the Device event entity as `door_unlock_started`.
+The integration also fires `bticino_c300x_agent_event_received` for every
+station event. Data: `event_type` (the key from the
+[event table](../reference.md#events), never a label), `entry_id`,
+`device_id` (the outdoor unit's device, else the station's; `null` while the
+entry waits for its station id, before the agent update Repair), `unit` and
+`call_id` (`null` when the event has none), `event_at`, `data` (the agent's
+raw event data, with `raw` and `address` for door and stair light frames),
+`source_event_id` when the agent sends one, and the extra data of the event.
+
+The logbook shows each station event on its device (the outdoor unit or the
+station) in the language of Home Assistant.
 
 ## Media Transport
 
@@ -516,22 +532,26 @@ controls under it; they return when the panel closes.
 Automations use `bticino_c300x.camera_picture` in an active session: omit
 `control` and `value` to read, or send both (for example `control: contrast`,
 `value: 60`). The response holds `brightness`, `contrast` and `saturation`.
-Add `entry_id` with more than one station.
+With more than one station, target the station or one of its entities.
 
 ## Stream Settings
 
-**Configure > Camera quality** sets picture size, bit rate and frame rate of the
-station's video stream. The settings are stored on the station, not in Home
-Assistant, and the form shows the saved values and the ones the device
-currently runs with. **Saving reboots the station** (allow about a minute);
-choose a time without a call or recording, then open a new stream.
+Under **Configure > Video and audio**, **Camera quality (High)** and
+**Camera quality (Low)** set the two streams independently on firmware
+1.7.19 and 2.0.2; other 1.7.x and 2.0.x builds show **Camera quality (High)**
+alone. On 3.0.x and the Classe 100X, which send only Low, the form is
+**Camera quality**. Picture size,
+bit rate and frame rate are stored on the station; the form shows both the
+saved and running values. **Saving a change reboots the station** (allow
+about a minute); choose a time without a call or recording.
 
 
 | Firmware | Stream | Sizes | Bit rate | Frame rate |
 | --- | --- | --- | --- | --- |
-| 1.7.x, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 960x576 | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
+| 1.7.19, 2.0.2 | High | 688x480 (factory cut-out), 704x576 (full height), optional 800x480 and 960x576 (5:3) | 300-3000 kbit/s (factory 800) | 5-24 fps (factory 15) |
+| 1.7.19, 2.0.2 | Low | 400x288 (factory), 480x288, 640x384 | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
 | 3.0.6 | Low | 320x240 to 720x576, including the 5:3 sizes 480x288, 640x384 and 720x432 (factory 400x288) | 100-2000 kbit/s (factory 180) | 5-25 fps (factory 10) |
-| Classe 100X 1.5.8 | Low | 352x288 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
+| Classe 100X 1.5.8 | Low | 320x240 to 720x576 (factory 640x480) | 100-2000 kbit/s (factory 800) | 5-25 fps (factory 12) |
 
 On 3.0.6 only the factory size is tested on a device. The 5:3 sizes match the
 display's ratio, not its pixel count, and do not change its picture. Only the
@@ -543,9 +563,28 @@ unless you deliberately test another one
 only about 8 fps. A higher bit rate reduces compression artifacts; lower it
 again if your network shows stalls or grey blocks.
 
-The **Camera resolution** select picks the high (688x480 from the factory,
-default) or low (400x288) stream from the next stream on. Firmware 3.0.x and
-the Classe 100X always use the low stream and have no such select.
+**Video resolution** has two settings, both High by default, saved on the
+station and applied from the next stream: **Live view** (`video.av.highResolution`)
+picks the stream of the station camera started manually and, on 1.7.19 and
+2.0.2, of an outdoor unit's view; **Doorbell calls**
+(`video.av.ringHighResolution`) that of a ring call's live picture and its
+High still. Each view reads its choice once at its start; the station camera
+keeps it for the 20 s renew and the stop. A ring call or an outdoor unit's
+view on High adds the agent as a receiver of the station's local High stream
+when the dialog's own video arrives, and holds that Low video meanwhile; when
+High does not arrive within about 2 s, it keeps the dialog's Low video. The
+local stream is the station's active camera, the same picture as the dialog:
+a station-side switch to another entrance ends the unit's view as on Low.
+Clients that joined a unit's view get its High picture from a keyframe, and
+its still is a High frame. The app, TVCC and named cameras use Low
+regardless. The agent offers
+**Live view** wherever the camera's resolution is not fixed, as it offered the
+former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only on
+firmware 1.7.19 and 2.0.2, decided by the firmware version the station
+declares; firmware 3.0.x and the Classe 100X have neither. The former Camera
+resolution select wrote the same key, so **Live view** keeps its value. The
+Advanced: High video over SIP switches (`video.av.sipHighModes`) are gone and
+their values are dropped.
 
 ## 960x576
 
@@ -566,44 +605,68 @@ detail.
 
 ## Snapshot Size
 
-Snapshots read the 800x480 display, not the stream, so 960x576 does not make
-them larger. When you change the stream size, tick **Use recommended snapshot
-size (800×480)** to keep the display proportions for future snapshots, or
-leave it unticked to keep your size. See [Automatic Images](#automatic-images).
+Station snapshots read the 800x480 display, so 960x576 does not make them
+larger. When offered, tick **Use recommended snapshot size (800×480)** to
+keep the display proportions for future station snapshots, or leave it
+unticked to keep your size. See [Automatic Images](#automatic-images).
 
 ## Automatic Images
 
-The device switch **Save images** (on by default) saves one image on every ring
-and every video stream started through HA, also with every dashboard closed.
-The agent reads the station's 800x480 display picture; HA encodes and stores
-the JPEG, and no image files are written to the C300X.
+Each device with a camera has a **Save images** switch (on by default): the
+station, every outdoor unit and every VDE or TVCC camera device. It enables
+still capture on ring and video sessions, even with every dashboard closed.
+An image belongs to the device whose camera took it; a station image of a
+ring or view belongs to the outdoor unit the station named for that call,
+else to the station. The station takes every display image, so it needs the
+station's switch, and a named unit's switch too: with the station's switch
+off no display read happens and none is shown. A camera without a device of its own follows the
+station's switch. The station
+preview comes from the station display. A still for a fixed entrance or
+named camera needs a verified source; a station preview is not evidence of
+one. Home Assistant stores the JPEGs; no image files are written to the station.
 
-**Configure > Visitor Snapshot** (offered while video is on):
+**Configure > Video and audio > Visitor Snapshot** (offered while video is on):
 
 | Setting | Default | Notes |
 | --- | --- | --- |
 | Image width and height | 800x480 | The display's own pixels and 5:3 shape. Width 64-800, height 64-480. For a smaller image with the same shape use 400x240; other shapes stretch the image. |
-| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. |
+| Image delay | 3 seconds | Counted from the ring or stream start. A call or stream that ends earlier may give no image. A door unlock (from any source) during the delay takes the station image at once, at least 2 s after the station's previous display read. |
 | Keep images | 14 days | Expired images are deleted, also with **Save images** off. |
 | Write date and time into the image | On | Drawn in the lower right corner. The card adds no second stamp. |
 
 
-The agent resizes the full frame without cropping; HA does not resize it again.
-A saved size such as 688x480 stays as it is; select 800x480 for the display
-proportions in future images. Existing images are never resized.
+For the station preview the agent resizes the full display frame without
+cropping. A selected size such as 688x480 stays as it is; select 800x480
+for the display proportions in future station previews. Existing images are
+never resized.
 
 Images are kept per device in `c300x/snapshots/<device-directory>/` under the HA
 media root (not `www`) and appear in **Media > BTicino C300X/C100X Media**, at most
-**1,000 images or 128 MiB per device**, oldest removed first. The latest image
-is the preview of the camera entity and the card: a saved image, not live
-video, and absent until the first capture.
+**1,000 images or 128 MiB per device**, oldest removed first. The idle station
+camera and card use the latest station preview. A station image of a ring
+or view counts for the outdoor unit the station named for that call by its
+caller or view frame, while that call is still the station's current ring or
+view when the image is stored; a switch to another view or camera during the
+capture, or an unnamed unit, leaves it the station's. A view counts only once
+the station's view frame of that unit was seen: an image of Home Assistant's
+own on-demand view stays the station's, because the agent holds back the
+station's view frames shortly after such a start (the unit camera keeps its
+own stills). An outdoor
+unit's camera shows the newest of its own verified stills and the station
+images attributed to it, by capture time; never an unattributed station image
+or one of another unit. A TVCC or named camera shows only stills verified for
+that camera, never a station image. These are saved images, not live video.
 
-Turning **Save images** off stops new images and hides snapshots in the card,
-including the history. Clips and clip automations are not affected; existing
-images stay until they expire.
+Turning a device's **Save images** off stops its new images and hides its
+saved ones everywhere: the station preview, the camera's still, the card's
+history and visitor list, a direct image address and the media browser.
+Turning the station's switch off also ends a capture under way and hides the
+station display images of every unit.
+Clips and clip automations are not affected; existing images stay until they
+expire.
 
 When an image cannot be taken, the last one stays, HA logs a warning once per
-cause, and **Save images** shows the cause as **Last failure** (attribute
+cause, and the station's **Save images** shows the cause as **Last failure** (attribute
 `last_failure`) until the next image succeeds; after a success the attribute
 is absent. The entity shows the text in your language, automations and
 templates read the code:
@@ -666,8 +729,9 @@ HA access.
 
 ```yaml
 - action: bticino_c300x.capture_doorbell_call
+  target:
+    device_id: YOUR_STATION_DEVICE_ID
   data:
-    entry_id: YOUR_C300X_ENTRY_ID
     capture_mode: on_demand
     duration_seconds: 5
     include_audio: true
@@ -846,19 +910,19 @@ data:
     led: true
 ```
 
-**Without switches** (and without `mode`) the call works as `mode: display`
-always did: notice, popup, wake and tone, and the notice also lights the LED
-where the agent supports it.
+**Without switches** the call shows the notice with popup, wake and tone, and
+the notice also lights the LED where the agent supports it, without requiring
+that support. `tts_engine` and `language` are ignored then; nothing is spoken.
 
-**Legacy `mode`.** Existing automations keep working; new ones should use the
-switches. `mode` cannot be combined with any switch; HA refuses that.
+The `mode` field of earlier releases is gone; a call that still sends it is
+refused and names the switches. Replace it like this:
 
-| `mode` | Same as | Difference |
-| --- | --- | --- |
-| `display` | `display` | The notice also lights the LED where supported, without requiring it. `tts_engine` and `language` are ignored instead of refused. |
-| `speech` | `tts` | Durations, `severity`, `expires_in` and `notification_id` are ignored instead of refused. |
-| `both` | `display`, `tts` | Lights the LED like `display`. |
-| `led` | `led` | None. |
+| Old `mode` | Switches in `data` |
+| --- | --- |
+| `display` | `display: true` |
+| `speech` | `tts: true` |
+| `both` | `display: true`, `tts: true` |
+| `led` | `led: true` |
 
 Set engine and language for the speech once under **Configure > Speech** (for
 example `tts.piper`); a language is saved the way the engine names it, such as
@@ -902,30 +966,37 @@ match a known original. If one is missing, restart Home Assistant once, or use
 | BTicino strict phrase decision | `strict_phrase_decision.yaml` | Checks a transcription for an exact phrase; optional unlock. |
 | BTicino Calendar display reminder | `calendar_display_reminder.yaml` | Reminder on the station's HA page before a calendar event. |
 
-The device-based blueprints find the camera, forwarding select and Media
-Readiness sensor of the selected C300X and match its ring events, so no entry
-ID is needed. Phone alerts and captures run only while readiness is `ready` or
+The ring blueprints start from the **Doorbell ring event** of the outdoor unit
+you select and act on that unit's call. They find the forwarding select and
+the Media Readiness sensor on the station the unit belongs to. For the fastest
+reaction, without the unit's name, select the station's **Station ring**
+event instead: it fires at once with every ring, the unit's event as soon as
+the station names the caller (about 0.3 s, at most 1 s, also with one
+unit). Phone alerts and captures run only while readiness is `ready` or
 `warning`.
 
 ### Phone Alerts
 
 Both phone alerts need **Forwarding** set to **Home Assistant** and the Companion
 App notify service of the phone, for example `notify.mobile_app_your_phone`.
+The alert stops ringing when a **Door** event of the station fires, whatever
+opened the door; the call itself goes on.
 
 - **Android:** a high-priority notification. **Answer** calls
-  `bticino_c300x.answer_doorbell_call`, swaps the ringing notification for a
+  `bticino_c300x.answer_call` for this call, swaps the ringing notification for a
   quiet in-call one with **Hang Up**, and opens the dashboard with a temporary
   `c300x_ring_answer` URL marker so the card attaches to the answered call.
   **Open** alone does not answer. Set the ringtone in the Companion App for the
   blueprint's notification channel. Opening uses the `command_webview` command;
   the app may ask once to display over other apps.
 - **iOS:** a critical notification. **Answer** opens the dashboard with the same
-  marker and calls `bticino_c300x.answer_doorbell_call`.
+  marker and calls `bticino_c300x.answer_call` for this call.
 
 ### Doorbell Notification
 
 This blueprint leaves the action to you (mobile app, persistent notification or
-script). The action can use `camera_entity`, `dashboard_path` and `entry_id`:
+script). The action can use `camera_entity`, `dashboard_path`, `call_id`,
+`unit_name` and `entry_id`:
 
 ```yaml
 action: notify.mobile_app_your_phone
@@ -953,12 +1024,36 @@ path must not be shared between automations or devices.
 Run it after transcription, for example from an `input_button`. It calls
 `bticino_c300x.evaluate_ring_analysis`, which unlocks only if the result
 belongs to a fresh capture not yet used for an unlock, the phrase matches
-exactly and `unlock_on_match` is on (off by default). Set the entry ID for
-unlock when more than one C300X is configured; a capture from another entry is
-rejected. Each capture is reserved before the unlock is sent, also across HA
-restarts within the freshness window, so it is never used twice. After a
-failed or cancelled unlock, make a new capture. An unreadable reservation file
-blocks unlocking; do not delete it to retry a still-fresh capture.
+exactly and `unlock_on_match` is on (off by default). Select the door station
+or the door's outdoor unit as the device. The unlock opens the door of the
+outdoor unit that rang; a capture from another station, or a device of another
+outdoor unit, is rejected. Each capture is reserved before the unlock is sent,
+also across HA restarts within the freshness window, so it is never used
+twice. A capture during which the station's display showed another outdoor
+unit or a camera, at any time between the ring and the end of the recording,
+names no unit and cannot unlock; so does one for which Home Assistant cannot
+prove what the display showed (its record was dropped after too many calls,
+the call is no longer listed, or more display switches came than a record
+keeps), and one the agent does not confirm: once the recording is complete
+and the ring is hung up, Home Assistant reads the agent's call list, which
+says per call whether any view frame or caller frame since the call started
+named something else (`display_other`), also a frame whose event never
+reached Home Assistant. A read that fails or takes longer than 3 s confirms
+nothing. Such a capture's metadata has `unit_withheld: "unit_unproven"` and
+`unit_unproven_reason`: `display_switched` when Home Assistant's record or
+the agent saw another unit or a camera (or the record is incomplete),
+`agent_unconfirmed` when the agent's call list could not be read in time or
+does not confirm the unit. The refusal is `ring_capture_unit_unproven`. A
+station image is kept under the unit only on the same two conditions, with
+the agent read after the display. A capture that names no unit for another
+reason is refused as `ring_capture_unit_unknown`:
+it is not of a ring, the station named no unit, or the first event of the
+ring Home Assistant received was not its first press, so no record of the
+display was started. One of another unit is refused as
+`ring_capture_other_unit`.
+After a failed or cancelled unlock, make a new capture. An unreadable
+reservation file blocks unlocking; do not delete it to retry a still-fresh
+capture.
 
 ### Calendar Reminder
 
@@ -970,10 +1065,12 @@ ahead (see the
 
 ## Device Activations
 
-Extra door locks and lights of the door system, for example a second door,
-become activations: button entities that also run with
-`bticino_c300x.run_device_activation`. Configure them in setup, options or
-reconfigure under **Activations: locks, lights, stair light**. Changes are
+Door locks that belong to no outdoor unit and actuators of the door system,
+for example a gate opener, become activations: button entities
+(`button.press`). A lock activation at the lock address of an outdoor unit is
+that unit's **Door unlock** button and gives it its name.
+Configure them in setup, options or reconfigure under **Activations: locks,
+actuators, stair light**. Changes are
 collected and saved with **Finish and save**; the device is written only when
 its activation list differs, never on a plain HA start.
 
@@ -981,17 +1078,30 @@ its activation list differs, never on a plain HA start.
 | --- | --- |
 | ID | Letters, numbers, `_` and `-`, up to 32 characters, unique. |
 | Name | Button name, up to 63 characters. |
-| Type | Door lock, Light or Stair light. Activations reported by the agent can also be `scenario` or `generic`. |
+| Type | Door lock, Actuator or Stair light. An actuator is what the station's display calls "Generic": it is pressed and released like a door lock. Activations reported by the agent can also be `scenario` or `generic`. |
 | Address | OpenWebNet `where` value, up to 31 characters. |
 
 **Stair light address:**
 
-- **Automatic** uses the activations set up here or reported by the device and
-  leaves the built-in stair-light action alone.
-- **Manual (P and N)** builds one `stair_light` activation from the P and N
-  parts (0-99 each) and reserves that ID, so up to 15 more activations fit.
+- **Automatic** switches the stair light at the station's own address, which
+  the station knows from its configuration (for example `11`), as its
+  display does. Home Assistant sends no address.
+- **Manual (P and N)** uses the address built from the P and N parts (0-99
+  each) for the stair light button and builds one `stair_light` activation
+  from it; that ID is reserved, so up to 15 more activations fit. Manual
+  sets only this address: the station's own activations are read in both
+  modes.
 
 At most 16 activations are sent to the agent.
+
+**From the station:** the door locks of the outdoor units, the actuators and
+the stair light that the station itself is set up with (its own
+configuration, as its display shows them) are activations too, each with a
+button. The settings list them under **From the station**, the ones set up
+here under **Manual**; a manual activation of the same type at the same
+address replaces the station's. The button's attributes name the `source`
+(`config` for manual, `station`) and, for a station lock, the `unit` whose
+door it opens.
 
 ## Display Pages: General
 
@@ -1332,7 +1442,8 @@ data:
 | `priority` | `normal` (default), `important` or `urgent`. |
 | `expires_in` | Seconds, 1 to 604800 (7 days); default 3600. |
 | `actions` | Up to two `{action_id: ..., label: ...}` entries from the allowed actions. |
-| `entry_id` | Needed with more than one C300X entry. |
+
+With more than one station, add a `target` with the station's device.
 
 `bticino_c300x.dismiss_display_notification` with the same `notification_id`
 removes a notice.
@@ -1407,7 +1518,10 @@ that could not be saved, or a request that got no answer in time.
 ### Home Assistant not reachable
 
 A house symbol beside the power button of the home page stands for the
-connection to Home Assistant; tapping it opens the **Integration** tab. The
+connection to Home Assistant; tapping it opens the **Integration** tab. Where
+the station is an Assist satellite and the symbol has no yellow mark, the tap
+starts Assist instead (the state read of the home page carries `assist` then),
+and the tab is reached through **Settings**. The
 home page asks Home Assistant which of its two buttons to show. If that fails
 seven times in a row (about a minute), the symbol gets a yellow exclamation
 mark and the page keeps asking every five minutes while it is visible. The
@@ -1436,7 +1550,7 @@ offers the same setting as the **Touch tone** switch under **Configuration**.
 It follows changes made on the station, is unavailable while the agent has no
 connection to the station's interface, and Home Assistant never sets it on
 start. A confirmed
-change fires a **Touch tone changed** device event; see
+change fires `display_touch_tone_changed` on `bticino_c300x_agent_event_received`; see
 [Events](../reference.md#events).
 
 Turning the Display patch off restores the original Settings menu. A Settings

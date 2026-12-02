@@ -131,13 +131,20 @@ Key sections:
   the local **Settings > Integration > Status messages** choice (default true).
   Changing it needs no HA connection or GUI restart and writes config only when
   the value changes.
+- `wifi.powerSave`: `true` (default) is stock: setting it back to `true`
+  turns the kernel's Wi-Fi power save on once, and after that and at every
+  start the agent writes nothing; `false` keeps it off at runtime through
+  nl80211, re-applied at start and by a check at the metrics sample interval.
+  Set by the **Wi-Fi power save** switch.
 
 ## Callbacks
 
 User-side setup (HTTP or HTTPS, which addresses to avoid, the override field) is
 in [Callback URL](behaviour-details.md#callback-url). The integration
 overrides only the callback base URL; the webhook path and shared secret stay.
-HA derives the agent's internal `callbacks.httpsEnabled` from the override.
+HA derives the agent's internal `callbacks.httpsEnabled` from the scheme of the
+callback URL in use: the override, or the internal URL HA derives when the
+override is empty.
 
 - The HTTP transport neither loads nor initialises libcurl/TLS.
 - With HTTPS enabled, the agent advertises `https_callbacks` when the device has
@@ -146,6 +153,16 @@ HA derives the agent's internal `callbacks.httpsEnabled` from the override.
   `/etc/ssl/certs/ca-certificates.crt`; the device clock must be correct.
   Redirects and environment proxies are disabled; HTTPS errors never fall back
   to HTTP. A missing or unsuitable curl build needs a device-library update.
+- A failed HTTPS delivery sets the subscription's `last_delivery.error` to a
+  fixed identifier: `https_certificate_invalid` (chain, host name or dates;
+  curl 60, and 51, which libcurl before 7.62 returns for a host name mismatch;
+  the firmware images ship libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on
+  C300X 3.0.6 and 7.61.0 on C100X 1.5.8),
+  `https_ca_unavailable`, `https_timeout`, `https_response_too_large`,
+  `https_http_status`, `https_transfer_failed`. HA raises its certificate
+  Repairs issue on the first one and its "cannot reach Home Assistant over
+  https" issue on `https_transfer_failed` (name lookup, connection, TLS
+  handshake) and `https_timeout`; both clear on `ok`.
 - Connections are not pooled. Device CPU and memory cost of HTTPS has not been
   measured.
 - Switching mode writes the setting once and restarts only the agent. Active
@@ -299,7 +316,7 @@ refreshes are one-shot and shared.
 
 ## Optional 960x576 High Video
 
-**Configure > Camera quality** offers an opt-in **960x576** high stream only for
+**Configure > Video and audio > Camera quality (High)** offers **960x576** only for
 the exact verified media executables of firmware **1.7.19** and **2.0.2**. The
 **688x480** and **704x576** choices keep their stock behaviour. Firmware 3.0.x
 and its low-stream path are unchanged. User view:
@@ -484,8 +501,8 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   pages, the restart and recovery paths are offline only. Process presence is
   not proof of QML readiness or watchdog safety.
 - Its vendor media process forwards only the low-resolution stream. The camera
-  is fixed to that stream (`video.av.highResolution: false`) and the Camera
-  resolution entity is not offered. Camera quality sets the low stream
+  is fixed to that stream (`video.av.highResolution: false`) and the Video
+  resolution setting is not offered. Camera quality sets the low stream
   (`BitrateRtpL`, `FpsRtpL`, `WidthLow`, `HeightLow`); sizes other than the
   factory 400x288 are untested on a 3.0.6 device. The Low sizes 320x240,
   480x288, 640x384 and 720x432 come through configuration only, without a
@@ -493,7 +510,7 @@ Firmware `3.0.6` fails this check and is supported with its own display path:
   [Firmware 3.0.6 Low Camera Evidence](firmware-3.0.6-camera.md).
 - `bt_answering_machine` is another build with its own routing table.
 - As on the other versions, Ring Call and video need a device registered once
-  through the Door Entry app, which creates the Flexisip SIP user, domain and
+  through the app, which creates the Flexisip SIP user, domain and
   keystore.
 
 `device_routing.c` holds one patch table per known stock build of the routing

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import Any, cast
 
 from aiohttp import ClientError, ClientSession
@@ -17,14 +18,23 @@ from .agent_update import (
     async_retry_update_maintenance_busy,
 )
 from .api_errors import (
+    ACTIVE_ROUTE_REFUSALS,
+    VIEW_UNIT_RETRY_WAIT,
     C300XAgentApiAuthError,
     C300XAgentApiConnectionError,
     C300XAgentApiResponseError,
     C300XAgentApiUnsupportedError,
     C300XAgentUpdateError,
+    C300XCallNotCurrentError,
+    C300XCallUnitPendingError,
     C300XDeviceNotRegisteredError,
     C300XDisplayBridgeNotRegisteredError,
+    C300XRingCallNotActiveError,
     C300XStationBusyError,
+    C300XUnitVideoUnsupportedError,
+    C300XUnknownUnitError,
+    C300XUnsupportedActiveRouteError,
+    C300XViewUnitRetryWaitError,
 )
 from .const import (
     HEADER_MAINTENANCE_TOKEN,
@@ -149,6 +159,12 @@ class _C300XApiCore:
         *,
         max_bytes: int | None = None,
     ) -> tuple[bytes, str]:
+        content, _, headers = await self._request_media(method, path, extra_headers, max_bytes=max_bytes)
+        return content, headers.get("Content-Type", "application/octet-stream").partition(";")[0]
+
+    async def _request_media(
+        self, method: str, path: str, extra_headers: dict[str, str] | None = None, *, max_bytes: int | None = None,
+    ) -> tuple[bytes, int, Mapping[str, str]]:
         media_limit = (
             _MAX_MEDIA_RESPONSE_BYTES
             if max_bytes is None else min(max_bytes, _MAX_MEDIA_RESPONSE_BYTES)
@@ -180,17 +196,13 @@ class _C300XApiCore:
                         _decode_text(content, response.charset),
                         path,
                     )
-                content_type = response.headers.get(
-                    "Content-Type",
-                    "application/octet-stream",
-                )
+                return content, response.status, response.headers
         except TimeoutError as err:
             raise C300XAgentApiConnectionError(
                 "device-agent request timed out"
             ) from err
         except ClientError as err:
             raise C300XAgentApiConnectionError(str(err)) from err
-        return content, content_type.split(";", 1)[0]
 
     def _auth_headers(self, extra_headers: dict[str, str] | None) -> dict[str, str]:
         """Return the bearer auth headers merged with any caller headers."""
@@ -216,10 +228,17 @@ class _C300XApiCore:
                 "ringer_gui_header_required",
             ):
                 raise C300XAgentApiResponseError("device agent denied this operation")
+            if code in ("audio_codec_apply_failed", "audio_codec_restore_failed"):
+                # The key was taken; the switch refuses the model the agent detected.
+                raise C300XAgentApiConnectionError(
+                    _http_error_text(status, text), http_status=status, agent_state=code)
             raise C300XAgentApiAuthError(
                 maintenance=code == "maintenance_unauthorized"
                 or path.startswith("/api/v1/maintenance/")
             )
+        if status == 404 and _agent_error_field(text, "error") == "unknown_unit":
+            raise C300XUnknownUnitError(_http_error_text(status, text), http_status=404,
+                                        agent_state="unknown_unit")
         if status in (404, 501):
             # 501 is the agent's answer for an /api/v1 route it does not have.
             if (
@@ -243,8 +262,32 @@ class _C300XApiCore:
                 )
             if _agent_error_field(text, "detail") == "device_domain_missing":
                 raise C300XDeviceNotRegisteredError(_http_error_text(status, text))
+            if (detail := _agent_error_field(text, "detail")) in ACTIVE_ROUTE_REFUSALS:
+                raise C300XUnsupportedActiveRouteError(
+                    _http_error_text(status, text), http_status=status,
+                    agent_state=detail)
             if status == 409 and _agent_error_field(text, "error") == "station_busy":
                 raise C300XStationBusyError(_http_error_text(status, text))
+            if (
+                status == 503
+                and _agent_error_field(text, "error") == "video_activate_failed"
+                and _agent_error_field(text, "last_error") == VIEW_UNIT_RETRY_WAIT
+            ):
+                raise C300XViewUnitRetryWaitError(
+                    _http_error_text(status, text), http_status=503, agent_state=VIEW_UNIT_RETRY_WAIT)
+            if status == 409 and _agent_error_field(text, "error") == "call_not_current":
+                raise C300XCallNotCurrentError(
+                    _http_error_text(status, text), _agent_error_field(text, "current_call_id"))
+            if status == 409 and _agent_error_field(text, "error") == "ring_call_not_active":
+                raise C300XRingCallNotActiveError(_http_error_text(status, text))
+            if status == 409 and _agent_error_field(text, "error") == "call_unit_pending":
+                wait = json.loads(text).get("retry_after_ms")
+                raise C300XCallUnitPendingError(
+                    _http_error_text(status, text),
+                    wait if isinstance(wait, int) and not isinstance(wait, bool) else 1000)
+            if status == 409 and _agent_error_field(text, "error") == "unit_video_unsupported":
+                raise C300XUnitVideoUnsupportedError(
+                    _http_error_text(status, text), http_status=409, agent_state="unit_video_unsupported")
             raise C300XAgentApiConnectionError(
                 _http_error_text(status, text), http_status=status,
                 agent_state=_agent_error_field(text, "state") or _agent_error_field(text, "error"))

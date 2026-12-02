@@ -225,6 +225,22 @@ for (const cancellation of ["pause", "generation", "quick-timeout"]) {
     r.advance(60000);
     assert.equal(r.sent.length, 3, "no idle status polling");
 }
+// The native watcher keeps only the newest topic, including after a restart.
+{
+    const r = runtime(), p = alarm(r);
+    p.startStatusWatch();
+    const notify = (revision, topic) =>
+        r.request("/ui/events/next").finish(200, {revision, changed: true, topic});
+    notify(1, "media.closed");
+    assert.equal(r.sent.filter(req => req.url.includes("/ui/state")).length, 0);
+    notify(3, "media.closed");
+    r.request("/ui/state").finish(200, payload(p, "triggered"));
+    assert.equal(p.alarmRawState, "triggered");
+    notify(0, null);
+    r.request("/ui/state").finish(200, payload(p, "disarmed"));
+    assert.equal(p.alarmRawState, "disarmed");
+    p.pausePage();
+}
 console.log("Queue deadlines, cancellation and fresh alarm reads passed");
 
 // Exercise the vendor lifecycle, not a direct call to our cleanup helper.

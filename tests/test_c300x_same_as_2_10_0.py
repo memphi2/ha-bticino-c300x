@@ -74,8 +74,77 @@ PATCH_OUTPUT_2_10_0 = {
 
 SIDE_BY_SIDE_2_10_0 = "5dc87a9ad493adcc11e4515f139a4545f1f103cbdd9f0526ceecb3c3b4a9cdb3"
 # Output files whose content was changed on purpose after 2.10.0: the display
-# texts in Spanish (3.0.0b2). Without them each file is the one of 2.10.0.
-PATCH_OUTPUT_CHANGED: frozenset[str] = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
+# texts in Spanish (3.0.0b2) and the French stair light label (3.1.0).
+PATCH_TEXT_CHANGED = frozenset({"Settings.qml", "HomePage.qml", "js/c300x_i18n.js"})
+# These files also synchronize the stored OEM ringtone volume in 3.1.
+RINGER_CHANGED = frozenset({"C300XRingerControl.qml", "js/c300x_ringer.js"})
+# The alarm now refreshes when the native watcher skips or resets its revision.
+# Remove exactly these additions to compare the remaining bytes to 2.10.0.
+ALARM_REVISION_ADDITIONS = {
+    "Alarm.qml": (b"event.missedRevisions === true || ", b'event.topic === "alarm" || '),
+    "js/c300x_ha.js": (
+        b"                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1\n",
+        b"                    eventRevision = Number(data.revision)\n",
+    ),
+}
+# The house symbol of the home page is the talk key of Assist (3.1.0). Each
+# pair is the text as it is written now and the text 2.10.0 wrote in its
+# place; an addition has nothing in its place. Every one occurs exactly once.
+TALK_KEY_EDITS: dict[str, tuple[tuple[str, str], ...]] = {
+    "HomePage.qml": (
+        ('(event && (event.topic === "notifications" || event.topic === "assist"))',
+         '(event && event.topic === "notifications")'),
+        ('    property string assistState: ""\n    property bool assistSending: false\n', ""),
+        ("function(alarmConfigured, dashboardAvailable, valid, reason, pages, assist) {",
+         "function(alarmConfigured, dashboardAvailable, valid, reason, pages) {"),
+        ('            page.assistState = valid && assist ? assist : ""\n', ""),
+        ("    function assistKey() {\n"
+         '        if (page.assistSending || (page.assistState !== "idle" && page.assistState !== "listening")) return\n'
+         "        page.assistSending = true\n"
+         "        HAConfig.assistKey(function(state) {\n"
+         "            page.assistSending = false\n"
+         '            if (state !== "") page.assistState = state\n'
+         "            else page.refreshDisplayBridgeButtons()\n"
+         "        }, page)\n"
+         "    }\n"
+         "\n", ""),
+        ("        Rectangle {\n"
+         '            objectName: "assistMark"\n'
+         '            visible: c300xDisplayPreferences.bridgeProblem === "" && page.assistState !== "" && page.assistState !== "idle"\n'
+         "            anchors.horizontalCenter: parent.right\n"
+         "            anchors.verticalCenter: parent.bottom\n"
+         "            width: 16\n"
+         "            height: 16\n"
+         "            radius: 8\n"
+         '            color: page.assistState === "listening" ? "#58d68d" : "#c7d0d9"\n'
+         "        }\n", ""),
+        ("            onPressed: {\n"
+         '                if (c300xDisplayPreferences.bridgeProblem === "" && page.assistState !== "") {\n'
+         "                    page.assistKey()\n"
+         "                } else {\n"
+         "                    c300xDisplayPreferences.openIntegration = true\n"
+         "                    tabView.activateTab(settingsPage)\n"
+         "                }\n"
+         "            }\n",
+         "            onPressed: {\n"
+         "                c300xDisplayPreferences.openIntegration = true\n"
+         "                tabView.activateTab(settingsPage)\n"
+         "            }\n"),
+    ),
+    "js/c300x_ha.js": (
+        ("                !data || data.device_ui_enabled !== false,\n"
+         '                data && typeof data.assist === "string" ? data.assist : ""\n',
+         "                !data || data.device_ui_enabled !== false\n"),
+        ("function assistKey(callback, owner) {\n"
+         "    if (owner) useBaseUrl(owner.uiBaseUrl)\n"
+         '    forwardRequest("/homeassistant?domain=c300x&service=toggle&entities=assist_key", function(data) {\n'
+         '        callback(data && typeof data.assist === "string" ? data.assist : "")\n'
+         "    }, function() { callback(\"\") }, null, null, owner)\n"
+         "}\n"
+         "\n", ""),
+    ),
+}
+PATCH_OUTPUT_CHANGED = PATCH_TEXT_CHANGED | RINGER_CHANGED | ALARM_REVISION_ADDITIONS.keys()
 PATCH_OUTPUT_ADDED: frozenset[str] = frozenset()
 SPANISH = (
     (re.compile(r'\(trsl\.language === "es" \? "[^"]*" : ("[^"]*")\)'), r"\1"),
@@ -94,6 +163,54 @@ def without_spanish(data: bytes) -> bytes:
     return text.encode("utf-8")
 
 
+def _without_reviewed_french_label(relative: str, data: bytes) -> bytes:
+    if relative != "js/c300x_i18n.js":
+        return data
+    before, start, rest = data.partition(b"\nvar FR = {\n")
+    french, end, after = rest.partition(b"\n}\n")
+    reviewed = '\n    "stair_light": "Lumière d\'escalier",\n'.encode()
+    historical = '\n    "stair_light": "Lumière escalier",\n'.encode()
+    assert start and end and french.count(reviewed) == 1
+    return before + start + french.replace(reviewed, historical, 1) + end + after
+
+
+def _without_alarm_revision_addition(relative: str, data: bytes) -> bytes:
+    if relative not in ALARM_REVISION_ADDITIONS:
+        return data
+    addition, following = ALARM_REVISION_ADDITIONS[relative]
+    assert data.count(addition + following) == 1, relative
+    return data.replace(addition + following, following, 1)
+
+
+def _without_talk_key(relative: str, data: bytes) -> bytes:
+    for current, historical in TALK_KEY_EDITS.get(relative, ()):
+        assert data.count(current.encode()) == 1, (relative, current)
+        data = data.replace(current.encode(), historical.encode(), 1)
+    return data
+
+
+def test_only_the_declared_talk_key_texts_are_taken_out() -> None:
+    page = "".join(current for current, _historical in TALK_KEY_EDITS["HomePage.qml"])
+    assert _without_talk_key("HomePage.qml", page.encode()).decode() == "".join(
+        historical for _current, historical in TALK_KEY_EDITS["HomePage.qml"])
+    assert _without_talk_key("Other.qml", page.encode()) == page.encode()
+    # A page in which one of the texts is missing, changed or doubled is not reduced.
+    for broken in (page.replace("width: 16", "width: 18"), page + page):
+        with pytest.raises(AssertionError):
+            _without_talk_key("HomePage.qml", broken.encode())
+
+
+def test_only_the_reviewed_french_label_is_normalized() -> None:
+    row = '    "stair_light": "Lumière d\'escalier",\n'
+    other = '    "other": "Lumière d\'escalier",\n'
+    french_other = '    "unrelated": "Autre libellé",\n'
+    source = f"\nvar EN = {{\n{other}{row}}}\n\nvar FR = {{\n{other}{row}{french_other}}}\n".encode()
+    old_row = row.replace("d'escalier", "escalier")
+    expected = f"\nvar EN = {{\n{other}{row}}}\n\nvar FR = {{\n{other}{old_row}{french_other}}}\n".encode()
+    assert _without_reviewed_french_label("js/c300x_i18n.js", source) == expected
+    assert _without_reviewed_french_label("js/other.js", source) == source
+
+
 def test_the_patch_writes_the_display_files_of_2_10_0() -> None:
     current = patch.PATCH_OUTPUT_SHA256
     assert set(current) - PATCH_OUTPUT_ADDED == set(PATCH_OUTPUT_2_10_0)
@@ -103,18 +220,22 @@ def test_the_patch_writes_the_display_files_of_2_10_0() -> None:
 
 
 @pytest.mark.parametrize("dynamic", ["1", "0"])
-def test_the_changed_display_files_differ_from_2_10_0_only_by_spanish(tmp_path: Path, dynamic: str) -> None:
+def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp_path: Path, dynamic: str) -> None:
     gui = tmp_path / "gui"
     gui.mkdir()
     patch._write_original_gui(gui)
     status = patch._run_qml_patch(tmp_path, gui, tmp_path / "backups", "apply",
                                   env_overrides={"C300X_QML_DYNAMIC_HOME_PAGE": dynamic})
     assert status["state"] == "patched"
-    for name in sorted(PATCH_OUTPUT_CHANGED):
+    for name in sorted(PATCH_TEXT_CHANGED):
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        assert hashlib.sha256(without_spanish(data)).hexdigest() == expected, name
+        historical = _without_talk_key(name, _without_reviewed_french_label(name, without_spanish(data)))
+        assert hashlib.sha256(historical).hexdigest() == expected, name
+    for name in ALARM_REVISION_ADDITIONS:
+        historical = _without_talk_key(name, _without_alarm_revision_addition(name, (gui / name).read_bytes()))
+        assert hashlib.sha256(historical).hexdigest() == PATCH_OUTPUT_2_10_0[name], name
 
 
 # The forwarding label of the media user (media-user-label-apply), on the
@@ -183,7 +304,13 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
         shutil.copytree(skin, gui)
     for action in ("core-apply", "apply", "status"):
         answers.append(patch._run_qml_patch(top, gui, backups, action))
-    applied = _files(gui, _without_spanish)
+
+    def historical_bytes(path: Path) -> bytes:
+        name = path.relative_to(gui).as_posix()
+        data = _without_reviewed_french_label(name, _without_spanish(path))
+        return _without_talk_key(name, _without_alarm_revision_addition(name, data))
+
+    applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")
                      if path.is_file() and _without_spanish(path) != path.read_bytes())
     for action in ("restore", "core-restore", "restore-all", "status"):
@@ -193,13 +320,16 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
 
 
 @pytest.mark.parametrize("firmware", sorted(FIRMWARE_PATCH_2_10_0))
-def test_the_patch_on_the_real_skin_is_byte_identical_to_2_10_0(firmware: str, tmp_path: Path) -> None:
+def test_the_patch_on_the_real_skin_matches_2_10_0_except_reviewed_changes(firmware: str, tmp_path: Path) -> None:
     skin = _skin(firmware)
     if skin is None or not skin.is_dir():
         pytest.skip(f"firmware {firmware} skin not available (C300X_FIRMWARE_WORK, C300X_QT5_SKIN)")
     record, spanish = firmware_patch_record(skin, tmp_path, qt5=firmware == "3.0.6")
     assert [answer.get("state") for answer in record["answers"]][-6:-4] == ["patched", "patched"]
     assert spanish == FIRMWARE_SPANISH, "the files that differ from 2.10.0 by their Spanish texts"
+    for name in RINGER_CHANGED:
+        assert record["applied"][name] == patch.PATCH_OUTPUT_SHA256[name]
+        record["applied"][name] = PATCH_OUTPUT_2_10_0[name]
     assert _digest(record) == FIRMWARE_PATCH_2_10_0[firmware]
 
 
@@ -308,14 +438,39 @@ ROUTES_2_10_0 = (
     "/ui/touch-tone/state",
 )
 # Paths the joint agent knows in addition. On a Classe 300X the first is the
-# prefix of answering-machine paths 2.10.0 already served; the others answer
-# only on a Classe 100X.
+# prefix of answering-machine paths 2.10.0 already served; the c100x paths
+# answer only on a Classe 100X.
 ROUTES_ADDED = frozenset({
     "/api/v1/answering-machine/",
     "/api/v1/maintenance/c100x-display",
     "/ui/c100x/presence/next",
     "/ui/c100x/presence/probe",
     "/ui/c100x/presence/status",
+    # 3.1.0: outdoor units and calls, see docs/dev/multi-outdoor-units.md.
+    "/api/v1/calls",
+    "/api/v1/calls/",
+    "/api/v1/outdoor-units",
+    "/api/v1/outdoor-units/",
+    # Named video source catalog and the prefix for /{id}/actions/activate.
+    "/api/v1/cameras",
+    "/api/v1/cameras/",
+    # Separate Low settings on dual-stream firmware and read-only equipment inventory.
+    "/api/v1/maintenance/camera-quality/low",
+    "/api/v1/station/inventory",
+    # High or Low for live views and doorbell calls, and passive ring stills.
+    "/api/v1/maintenance/video-resolution",
+    "/api/v1/video/doorbell/snapshot/high",
+    # The station's Wi-Fi link and its power save setting.
+    "/api/v1/wifi",
+    # The station's microphone as a stream, see "Microphone" in native_agent/API.md.
+    "/api/v1/mic",
+})
+# 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
+ROUTES_REMOVED = frozenset({
+    "/api/v1/calls/doorbell/actions/answer",
+    "/api/v1/calls/doorbell/actions/hangup",
+    # 3.1.0: the camera resolution is the Live view of the video resolution.
+    "/api/v1/maintenance/camera-resolution",
 })
 _ROUTE = re.compile(r'"(/(?:api/v1|ui)/[A-Za-z0-9_/.{}-]*)"')
 
@@ -324,7 +479,7 @@ def test_the_agent_serves_every_route_of_2_10_0() -> None:
     current = set()
     for source in (NATIVE / "src").glob("*.c"):
         current.update(_ROUTE.findall(source.read_text(encoding="utf-8")))
-    assert set(ROUTES_2_10_0) - current == set()
+    assert set(ROUTES_2_10_0) - current == ROUTES_REMOVED
     assert current - set(ROUTES_2_10_0) == ROUTES_ADDED
 
 
@@ -365,6 +520,28 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
             del device[name]
         assert document["agent"].pop("self_update_file_set_version") == 7
         assert "c100x_display" not in document["capabilities"]
+        # 3.1.0: API version 2 with outdoor units and calls; nothing else differs.
+        assert document["api_version"] == document["agent"]["api_version"] == "2"
+        document["api_version"] = document["agent"]["api_version"] = "1"
+        capabilities = document["capabilities"]
+        # The fixture has no physical GPIO input. All baseline flags still match exactly.
+        assert capabilities.pop("floor_bell") is False
+        assert capabilities.pop("unit_stream") is capabilities["doorbell_video"]["supported"]
+        assert capabilities.pop("unit_stream_talk") is capabilities["doorbell_video"]["supported"]
+        assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
+        assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
+        # 3.1.0: the Wi-Fi link and its power save setting, on every station.
+        assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
+        # 3.1.0: the microphone capture; the fixture has none of its sound tools.
+        assert capabilities.pop("mic_capture") == {"supported": False, "cue": False}
+        capabilities["call_events"] = False
+        # 3.1.0: the camera resolution became Live view under Video resolution,
+        # offered exactly where 2.10.0 offered its select; Doorbell calls is new
+        # and only offered with Live view.
+        maintenance = capabilities["maintenance"]
+        live = maintenance["camera_resolution"] = maintenance.pop("video_resolution_live")
+        assert live or not maintenance.pop("video_resolution_ring")
+        maintenance.pop("video_resolution_ring", None)
     assert hashlib.sha256(
         json.dumps(documents, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest() == CAPABILITIES_2_10_0
@@ -395,8 +572,10 @@ def _entry(document: dict) -> MagicMock:
     entry.entry_id = "entry"
     entry.unique_id = "station"
     entry.title = "Door"
+    # The station id spelled like the entry id, so the unique ids read as in
+    # 2.10.0 (the identity migration renames them, not this comparison).
     entry.data = {"host": "station.invalid", "port": 8091, "name": "Door", "video_enabled": True,
-                  "model": document["device"]["model"]}
+                  "model": document["device"]["model"], "station_id": "entry"}
     entry.options = {}
     entry.runtime_data = runtime
     return entry
@@ -425,6 +604,11 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
         hass = MagicMock()
         hass.data = {}
         await module.async_setup_entry(hass, _entry(document), _collector(found))
+        if platform == "camera":
+            for entity in found:
+                info = entity.device_info
+                identifiers = info["identifiers"] if type(info) is dict else info.identifiers
+                assert identifiers == {("bticino_c300x", "entry")}
         inventory[platform] = sorted(
             ([type(entity).__name__, *[_attribute(entity, name) for name in (
                 "unique_id", "translation_key", "entity_category",
@@ -434,10 +618,83 @@ async def entity_inventory(document: dict) -> dict[str, list[list[str | None]]]:
     return inventory
 
 
+# 3.1.0 (docs/dev/multi-outdoor-units.md): fixed cameras, doorbell events and
+# door buttons belong to discovered outdoor units (not in this inventory).
+# The call-following camera keeps its legacy station role. The station got
+# the ring and the stair light event and its call state sensor, and the
+# doorbell state sensor, the agent event entity and the audio codec select are
+# gone.
+ADDED_IN_3_1_0 = {"event": [
+    ["C300XStationRingEventEntity", "entry_ring", "ring", None, "True", "doorbell"],
+    ["C300XStairLightEventEntity", "entry_stair_light_event", "stair_light", None, "True", None],
+], "sensor": [
+    ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
+]}
+# 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
+# the agent samples system metrics (not the last document).
+WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
+WIFI_SENSORS = [
+    ["C300XWifiLinkRateSensor", "entry_wifi_link_rate", "wifi_link_rate", "diagnostic", "False", "data_rate"],
+    ["C300XWifiSignalSensor", "entry_wifi_signal", "wifi_signal", "diagnostic", "True", "signal_strength"],
+]
+REMOVED_IN_3_1_0 = {
+    "button": [["C300XDoorUnlockButton", "entry_door_unlock_front", "door_unlock", None, "True", None]],
+    "event": [["C300XDeviceAgentEventEntity", "entry_agent_event", "agent_event", "diagnostic", "True", None],
+              ["C300XDoorbellEventEntity", "entry_doorbell_event", "doorbell_event", None, "True", "doorbell"]],
+    # Only where the station offers doorbell video (not the last document).
+    "sensor": [["C300XDoorbellStateSensor", "entry_doorbell_state", "doorbell_state", None, "True", "enum"]],
+    # The station's audio codec and the video resolution are settings under
+    # Video and audio; each select was there where the agent offered it.
+    "select": [["C300XAudioCodecSelect", "entry_audio_codec", "audio_codec", "config", "True", None],
+               ["C300XCameraResolutionSelect", "entry_camera_resolution", "camera_resolution", "config", "True", None]],
+}
+STATION_CAMERA = ["C300XDoorbellCamera", "entry_doorbell_camera", "doorbell_camera", None, "True", None]
+# Save images is a configuration switch of every device with a camera (the
+# station's here); only where the station offers doorbell video.
+SAVE_IMAGES_3_1_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_snapshots", "config", "True", None]
+SAVE_IMAGES_2_10_0 = ["C300XSnapshotSwitch", "entry_stream_snapshots", "stream_snapshots", None, "True", None]
+
+
+def as_in_2_10_0(
+    inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
+    metrics: bool,
+) -> dict[str, list]:
+    """The inventory with the declared 3.1.0 changes taken back."""
+
+    for platform, rows in ADDED_IN_3_1_0.items():
+        for row in rows:
+            inventory[platform].remove(row)
+    inventory["switch"].remove(WIFI_SWITCH)
+    for row in WIFI_SENSORS:
+        if metrics:
+            inventory["sensor"].remove(row)
+        assert row not in inventory["sensor"]
+    for platform, rows in REMOVED_IN_3_1_0.items():
+        for row in rows:
+            assert row not in inventory[platform]
+            had = {"doorbell_state": had_doorbell_state, "audio_codec": had_codec_select,
+                   "camera_resolution": had_resolution}
+            if had.get(row[2], True):
+                inventory[platform].append(row)
+        inventory[platform].sort(key=json.dumps)
+    if had_doorbell_state:
+        inventory["switch"].remove(SAVE_IMAGES_3_1_0)
+        inventory["switch"].append(SAVE_IMAGES_2_10_0)
+        inventory["switch"].sort(key=json.dumps)
+    assert SAVE_IMAGES_3_1_0 not in inventory["switch"]
+    return inventory
+
+
 @pytest.mark.parametrize("display_kind", ["qt4_ondisk", "qt5_rcc"])
 def test_a_c300x_gets_the_entities_of_2_10_0(tmp_path: Path, display_kind: str) -> None:
     documents = c300x_capability_documents(tmp_path, display_kind)
     for document, pin, count in zip(documents, ENTITIES_2_10_0, ENTITY_COUNTS_2_10_0, strict=True):
-        inventory = asyncio.run(entity_inventory(document))
+        had_doorbell_state = count != 28
+        actual = asyncio.run(entity_inventory(document))
+        assert actual["camera"] == ([STATION_CAMERA] if had_doorbell_state else [])
+        had_codec_select = document["capabilities"].get("maintenance", {}).get("audio_codec_apply") is True
+        had_resolution = document["capabilities"]["maintenance"]["video_resolution_live"]
+        metrics = document["capabilities"]["system_metrics"]["supported"]
+        inventory = as_in_2_10_0(actual, had_doorbell_state, had_codec_select, had_resolution, metrics)
         assert sum(len(rows) for rows in inventory.values()) == count
         assert _digest(inventory) == pin

@@ -47,8 +47,9 @@ def binary(request, tmp_path_factory):
              '-DC300X_SSH_COMMAND_TIMEOUT_MS=2000 -DC300X_SSH_STATUS_TIMEOUT_MS=2000 '
              # Listening sockets and third-party init scripts come from the lab.
              '-DC300X_PROC_NET_DIR=\\\"./proc-net\\\" -DC300X_FOREIGN_ROOT=\\\"./foreign\\\"')
-    # The lab is a Qt 4 station unless a test creates "qt5-mark" in its root.
+    # The lab is a Qt4 station unless the test declares and corroborates Qt5.
     flags += ' -DC300X_QT5_DISPLAY_MARKER=\\"./qt5-mark\\"'
+    flags += ' -DC300X_DEVICE_INFO_XML=\\"./dbfiles_ws.xml\\"'
     flags += (f' -DC300X_GUI_HOME=\\"{build}\\" -DC300X_GUI_SHELL=\\"{shell}\\" -DC300X_GUI_INIT_PID={os.getpid()}'
               f' -DC300X_GUI_UID={os.getuid()} -DC300X_GUI_GID={os.getgid()}')
     if request.param:
@@ -73,8 +74,9 @@ def maintenance_options(request):
 
 
 def script(lab, name, body):
+    # Written aside and renamed: a test that sees the pid file reads the whole pid.
     path = lab.root / (name + "-test.sh")
-    path.write_text('#!/bin/sh\nprintf "%s" "$$" > ' + name + "-pid\n" + body)
+    path.write_text(f'#!/bin/sh\nprintf "%s" "$$" > {name}-pid.tmp && mv {name}-pid.tmp {name}-pid\n' + body)
     path.chmod(0o700)
 
 
@@ -177,13 +179,30 @@ def test_reload_requires_exact_immutable_wrapper(lab):
     assert display(lab, launcher=[shell, wrapper], status=403, **ui)["ok"] is False
 
 
+def test_a_contradiction_blocks_maintenance_even_after_config_was_loaded(lab):
+    lab.script("touch unexpected-write\n")
+    (lab.root / "qt5-mark").touch()
+    assert response(lab.request(GUI, {"confirm": "reload_gui"}), 409)["error"] == "device_model_incompatible"
+    assert response(lab.request(QML + "/actions/apply", {"confirm": "apply_qml_patch"}), 409)["error"] == (
+        "device_model_incompatible"
+    )
+    assert not (lab.root / "unexpected-write").exists()
+
+
+@pytest.fixture
+def qt5_identity(tmp_path, request):
+    if not getattr(getattr(request.node, "callspec", None), "params", {}).get("qt5", True):
+        return
+    (tmp_path / "qt5-mark").touch()
+    (tmp_path / "dbfiles_ws.xml").write_text("<root><webserver_type>C300X</webserver_type><ver_webserver>3.0.6</ver_webserver></root>")
+
+
+@pytest.mark.usefixtures("qt5_identity")
 @pytest.mark.parametrize("qt5", [False, True])
 def test_a_gui_restart_may_take_longer_than_a_status_read_on_qt5(lab, qt5):
     """The Qt 5 restart waits for the old display to end, then watches the start;
     1.7.x/2.0.2 keep the 10 s limit of the release."""
 
-    if qt5:
-        (lab.root / "qt5-mark").touch()
     lab.script('sleep 11\nprintf \'{"ok":true,"action":"reload_gui"}\'\n')
     pending = lab.request(GUI, {"confirm": "reload_gui"})
     if qt5:
@@ -221,11 +240,11 @@ def start_script(lab, text):
         wrapper.write_text(stock)
 
 
+@pytest.mark.usefixtures("qt5_identity")
 def test_qt5_start_script_runs_the_display_in_a_station_launch(lab):
     ui = {"X-C300X-UI": "settings-v1"}
     home = Path(lab.process.args[0]).parents[1]
     rc = lab.root / "display-qt5.log.rc"
-    (lab.root / "qt5-mark").touch()
     with start_script(lab, qt5_start_script(lab)):
         # At boot bt_daemon runs bin/BtClass_qws; reload_gui runs the absolute path under init.
         for launcher in (SUPERVISOR, [str(home / "sh"), str(home / "bin/BtClass_qws")]):
@@ -234,10 +253,10 @@ def test_qt5_start_script_runs_the_display_in_a_station_launch(lab):
             assert rc.read_text() == "0\n"
 
 
+@pytest.mark.usefixtures("qt5_identity")
 def test_qt5_start_script_with_more_forks_is_not_a_station_launch(lab):
     ui = {"X-C300X-UI": "settings-v1"}
     home = Path(lab.process.args[0]).parents[1]
-    (lab.root / "qt5-mark").touch()
     # The display runs one fork below the start script; three are more than allowed.
     text = qt5_start_script(lab).replace("    { LD_PRELOAD=", "    { ( ( LD_PRELOAD=")
     text = text.replace('2> "$c300x_err"; echo $?', '2> "$c300x_err"; true; ); true; ); echo $?')

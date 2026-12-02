@@ -17,10 +17,13 @@ def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     build = tmp_path_factory.mktemp("c100x-announce-build")
     marker = build / "BtClass100"
     marker.touch()
+    identity = build / "dbfiles_ws.xml"
+    identity.write_text("<root><webserver_type>C100X</webserver_type><ver_webserver>1.5.8</ver_webserver></root>")
     flags = (
         "-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE "
         "-D_POSIX_C_SOURCE=200809L "
-        f'-DC300X_C100X_DISPLAY_MARKER=\\"{marker}\\"'
+        f'-DC300X_C100X_DISPLAY_MARKER=\\"{marker}\\" '
+        f'-DC300X_DEVICE_INFO_XML=\\"{identity}\\"'
     )
     subprocess.run(
         ["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}",

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import posixpath
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -14,9 +16,13 @@ from custom_components.bticino_c300x.camera_media.webrtc_ice_filter import (
     ice_candidate_should_pass,
 )
 from custom_components.bticino_c300x.const import (
+    CONF_VIDEO_ENABLED,
     DEFAULT_WEBRTC_ICE_POLICY,
     WEBRTC_ICE_POLICIES,
 )
+from tests.test_config_flow_helpers import _options_flow
+from tests.test_native_http_video_resolution import OFFERS, Offer
+from tests.test_options_display_menu import _entry
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -58,6 +64,46 @@ def relative_link(document: str, link: str) -> str:
 
 def flat(text: str) -> str:
     return " ".join(text.split())
+
+
+@pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])
+def test_pinned_entrance_guide_distinguishes_watching_from_a_call(model):
+    guide = flat((DOCS / model / "2-use.md").read_text(encoding="utf-8"))
+    assert "**Stream**" in guide and "**Stop**" in guide
+    assert "**Answer**" in guide and "**Hang Up**" in guide
+    assert "pinned card itself has no **Stream**" not in guide
+
+
+@pytest.mark.parametrize("document", SETUP_PAGES)
+def test_manual_card_setup_selects_the_indoor_station_camera(document):
+    setup = flat(section(document, "Add the Card"))
+    assert "**Doorbell camera** on the indoor station" in setup
+
+
+@pytest.mark.parametrize("document", SETUP_PAGES)
+def test_setup_describes_the_current_repair_and_device_picker(document):
+    setup = flat(section(document, "Add the Card"))
+    strings = json.loads((ROOT / "custom_components/bticino_c300x/strings.json").read_text())
+    checkbox = strings["issues"]["frontend_card_setup_hint"]["fix_flow"]["step"]["confirm"]["data"]["include_unit_cards"]
+    assert checkbox in setup
+    assert all(label in setup for label in ("**Card type**", "**Device**", "**Outdoor entrance**"))
+
+
+def test_camera_roles_are_listed_on_their_own_device_pages():
+    entrances, station = section("reference.md", "Entities").split("Station entities:", 1)
+    assert "| Doorbell camera |" not in entrances
+    assert "| Doorbell camera |" in station
+    fixed = next(row for row in entrances.splitlines() if row.startswith("| Camera |"))
+    # On 1.7.19 and 2.0.2 its quality follows Live view; nothing promises Low only.
+    assert "only entrance" in fixed and "**Live view**" in fixed and "Low stream" not in fixed
+
+
+def test_visitor_guide_says_where_each_snapshot_is_saved():
+    guide = flat(section("classe-300x/2-use.md", "Visitor Images"))
+    assert "**Doorbell camera** on the indoor station" in guide
+    assert "**Camera** on an outdoor unit" in guide
+    assert "With **Doorbell calls** on High" in guide
+    assert "same feed as its live view" in guide
 
 
 def ice_rows():
@@ -151,6 +197,53 @@ def test_no_separate_rooting_page_and_no_link_to_a_rooting_tool():
         assert not any(f"github.com/{project}" in text for project in ROOTING_PROJECTS), document.name
         if document.parent.name.startswith("classe-") and document.name == "1-setup.md":
             assert not any(project.split("/")[0] in text for project in ROOTING_PROJECTS), document.name
+
+
+# The manufacturer's app is not named in user texts; CHANGELOG.md and the
+# release notes keep the published history and lie outside these folders.
+VENDOR_APP_NAME = re.compile(
+    r"bticino[\s-]*app(?:lication)?\b|bticino['’]s\s+app\b|\bapp\s+bticino"
+    r"|\bappli(?:cation|cazione)\s+bticino|\baplicaci[oó]n\s+bticino|door\s+entry\s+app",
+    re.IGNORECASE,
+)
+# Neither "a smartphone" nor a bare "the app" stands for the manufacturer's
+# app: in Home Assistant both read as Home Assistant on a phone (the Companion
+# app). The Forwarding choice is named "Smartphone" and stays allowed; the
+# developer pages under docs/dev/ are not user texts.
+VENDOR_APP_STAND_IN = re.compile(
+    r"\ba\s+smartphone\b|auf\s+dem\s+Smartphone|sur\s+le\s+smartphone"
+    r"|en\s+el\s+smartphone|sullo\s+smartphone|\bthe\s+app\b",
+    re.IGNORECASE,
+)
+
+
+def _vendor_app_texts() -> list[Path]:
+    component = ROOT / "custom_components" / "bticino_c300x"
+    return [
+        ROOT / "README.md",
+        *sorted(DOCS.rglob("*.md")),
+        component / "strings.json",
+        *sorted((component / "translations").glob("*.json")),
+        component / "frontend" / "c300x-translations.js",
+        component / "services.yaml",
+        *sorted((ROOT / "blueprints").rglob("*.yaml")),
+        *sorted((component / "blueprints").rglob("*.yaml")),
+    ]
+
+
+def test_user_texts_do_not_name_the_manufacturers_app():
+    named = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
+             for path in _vendor_app_texts()
+             for match in VENDOR_APP_NAME.finditer(path.read_text(encoding="utf-8"))]
+    assert named == []
+
+
+def test_user_texts_call_the_vendor_app_the_manufacturers_app():
+    ambiguous = [f"{path.relative_to(ROOT)}: {match.group(0)!r}"
+                 for path in _vendor_app_texts()
+                 if (DOCS / "dev") not in path.parents
+                 for match in VENDOR_APP_STAND_IN.finditer(path.read_text(encoding="utf-8"))]
+    assert ambiguous == []
 
 
 def test_removal_docs_distinguish_entry_package_device_and_retained_data():
@@ -668,6 +761,59 @@ def test_the_quarantine_texts_name_the_controls_that_retry_the_pages():
         assert "saving the display settings does not" in flat, name
 
 
+def test_the_outdoor_units_and_calls_texts_say_what_the_agent_does():
+    # GET /outdoor-units loads the units again on every request; the count of
+    # ignored caller frames is part of GET /calls, not of the diagnostics.
+    routes = (ROOT / "native_agent/src/http_calls.c").read_text()
+    get_units = routes.split('"/api/v1/outdoor-units") == 0 && get', 1)[1].split("return 1;", 1)[0]
+    assert "load_units(hub);" in get_units and "loaded" not in get_units
+    assert '\\"caller_frames_ignored\\"' in (ROOT / "native_agent/src/call_table.c").read_text()
+    api = " ".join((ROOT / "native_agent/API.md").read_text().split())
+    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
+    assert "when it changed" not in api
+    assert "| `GET` | `/api/v1/outdoor-units` | API | None (reads the station's archive on every request). |" in api
+    assert "`caller_frames_ignored` in diagnostics" not in contract
+    assert "`caller_frames_ignored` in `GET /api/v1/calls`" in contract
+    # Another unit's on-demand video names its full where (20#2), not the
+    # plain address of its lock; no station has shown that yet.
+    assert "index != hub->units.default_index ? where : scoped ? standard : NULL" in routes
+    assert "`a=DEVADDR:20`" not in contract and "address used for unlock and video" not in contract
+    assert "(`a=DEVADDR:20#2`, see Video); whether the station shows that unit for it is not verified" in contract
+
+
+def test_the_end_frame_of_an_unanswered_bus_ring_is_no_media_close_in_the_texts():
+    # A bus end frame becomes doorbell.media.closed only while a media close is
+    # owed; an unanswered ring without the agent's ring leg owes none (ring
+    # replay case unanswered_bus_ring_end_frame) and ends on the station's idle
+    # or the ringing timeout.
+    http = (ROOT / "native_agent/src/http.c").read_text()
+    assert "&& !c300x_video_consume_media_closed_event(runtime->video)" in http
+    table = (ROOT / "native_agent/src/call_table.h").read_text()
+    assert "#define C300X_CALL_SETTLE_MS 1500" in table and "#define C300X_CALL_RINGING_TIMEOUT_MS 90000" in table
+    replay = (ROOT / "native_agent/test/ring_replay_test.c").read_text()
+    assert "static void unanswered_bus_ring_end_frame(void)" in replay
+    api = " ".join((ROOT / "native_agent/API.md").read_text().split())
+    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
+    for text in (api, contract):
+        assert ("The end frame of a ring that nobody answered and that the agent has no ring leg of "
+                "(only the bus rang) ends nothing: that call ends on the station's idle (1.5 s after "
+                "`*#8**35*0`) or after 90 s without a change") in text
+
+
+def test_a_devaddr_without_a_unit_address_is_the_agents_refusal_in_the_texts():
+    # bt_answering_machine reads the number after the leading 2 with strtol: an
+    # empty one is 0 and passes its check below 96. The agent refuses it.
+    unit = (ROOT / "native_agent/src/media_unit.c").read_text()
+    assert "devaddr[1] < '0' || devaddr[1] > '9'" in unit
+    api = " ".join((ROOT / "native_agent/API.md").read_text().split())
+    contract = " ".join((ROOT / "docs/dev/multi-outdoor-units.md").read_text().split())
+    assert "not `2` or `296`" not in api
+    assert "the station does not view (not `2…`, no unit address after the `2`" not in contract
+    assert "it reads an empty number as 0. The agent refuses a DEVADDR without a unit address" in api
+    assert "The agent refuses a DEVADDR without a unit address after the `2` (`2`, `2#1`)" in contract
+    assert "or that the agent refuses (no unit address after the `2`)" in contract
+
+
 def _heading_anchors(path: Path) -> set[str]:
     """The GitHub anchors of the headings of the Markdown file ``path``."""
 
@@ -724,6 +870,14 @@ def test_the_readme_lists_the_five_steps_of_each_model():
             assert f"](docs/{model}/{name})" in start, (model, name)
 
 
+def test_readme_offers_the_same_install_button_as_both_setup_guides():
+    readme = (ROOT / "README.md").read_text()
+    for page in SETUP_PAGES:
+        setup = (DOCS / page).read_text()
+        button = next(line for line in setup.splitlines() if "marketplace_repository.svg" in line)
+        assert button in readme
+
+
 USER_PAGES = ("README.md", "docs/reference.md", *(f"docs/{model}/{name}"
               for model in ("classe-300x", "classe-100x") for name in GUIDE_STEPS))
 
@@ -744,3 +898,435 @@ def test_the_private_c100x_backup_is_tester_material_not_a_setup_step():
         assert "pretest.tar" not in text, page
     setup = (DOCS / "classe-100x/1-setup.md").read_text(encoding="utf-8")
     assert "](../dev/c100x-device-test.md#make-a-private-backup)" in setup
+
+
+def test_leaving_a_beta_for_an_older_line_points_to_the_way_back():
+    """3.0.x cannot load a 3.1 entry: leaving a 3.1 beta for it is not a plain reinstall."""
+
+    page = DOCS / "classe-300x/5-update-and-removal.md"
+    beta = page.read_text(encoding="utf-8").split("### Beta Versions\n", 1)[1].split("\n### ", 1)[0]
+    flat = " ".join(beta.split())
+    assert "To leave the beta, pick the stable release" not in flat
+    assert "same line" in flat
+    assert "(#going-back-from-31-to-30x)" in flat
+    assert "going-back-from-31-to-30x" in _heading_anchors(page)
+
+
+def test_the_blueprint_docs_name_the_devices_the_blueprints_take():
+    """The strict phrase decision opens a station's or one unit's door; Door events are the units'."""
+
+    blueprint = (ROOT / "blueprints/automation/bticino_c300x/strict_phrase_decision.yaml").read_text(encoding="utf-8")
+    door = blueprint.split("\n    door:\n", 1)[1].split("\n    expected_phrase:", 1)[0]
+    assert "outdoor unit" in door and "integration: bticino_c300x" in door
+    assert "class C300XUnitDoorEventEntity(" in (ROOT / "custom_components/bticino_c300x/event.py").read_text()
+    use = " ".join((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8").split())
+    decision = use.split("The strict phrase decision", 1)[1].split(".", 1)[0]
+    assert "outdoor unit" in decision
+    assert "**Door** event of the station" not in use
+    assert "**Door** event of one of the station's outdoor units" in use
+
+
+def test_the_events_example_uses_the_entity_id_home_assistant_generates():
+    # A unit device "Front gate" and its ring event, as Home Assistant names it.
+    from homeassistant.util import slugify
+
+    strings = json.loads((ROOT / "custom_components/bticino_c300x/strings.json").read_text(encoding="utf-8"))
+    entity_id = f"event.{slugify('Front gate ' + strings['entity']['event']['doorbell_event']['name'])}"
+    events = section("reference.md", "Events")
+    ids = re.findall(r"entity_id: (event\.\S+)", events)
+    assert ids and set(ids) == {entity_id}
+
+
+@pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
+def test_a_failed_video_start_is_read_from_a_fresh_diagnostics_download(page: str) -> None:
+    """No entity shows the step a start failed at; the diagnostics download
+    reads the agent's video status at that moment (diagnostics.py)."""
+
+    steps = " ".join(section(page, "Stream Shows No Picture").split())
+    assert "**Download diagnostics**" in steps
+    assert "right after the failed attempt" in steps
+    for key in ("`video_bridge`", "`last_error`", "`last_error_at`"):
+        assert key in steps, key
+    assert "last_media_error" not in steps
+    diagnostics = (ROOT / "custom_components/bticino_c300x/diagnostics.py").read_text(encoding="utf-8")
+    assert '"video_bridge": video_bridge' in diagnostics
+    assert 'result["last_error"], result["last_error_at"] = media_error(bridge)' in diagnostics
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_untrusted_certificate_issue(model, name):
+    """callback_certificate_untrusted is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} does not trust Home Assistant's certificate**" in text
+    assert "local `http://` address" in text
+    assert "public certificate authority" in text
+    # The agent forgets its last delivery when it restarts.
+    assert "After a restart of the agent on the station, this message and the" in text
+    assert "disappear until the next failed delivery shows them again" in text
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_missing_https_address_issue(model, name):
+    """callback_address_unavailable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} has no local https address for Home Assistant**" in text
+    assert "internal URL" in text
+    # An internal URL on the external host is never derived; a manual entry is.
+    assert "same host name as the external URL" in text
+    assert f"by hand as **Address of Home Assistant for the {name}**" in text
+    assert "used exactly as entered" in text
+
+
+def test_the_address_issue_names_the_manual_way_for_an_internal_url_on_the_external_host():
+    """callback_url treats an internal URL on the external host as no URL (DuckDNS, split DNS)."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert "DuckDNS" in text, path.name
+
+
+@pytest.mark.parametrize(("model", "name"), [("classe-300x", "C300X"), ("classe-100x", "C100X")])
+def test_each_troubleshooting_page_explains_the_unreachable_https_issue(model, name):
+    """callback_https_unreachable is raised for every model (repair_issues.py)."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    assert f"**{name} cannot reach Home Assistant over https**" in text
+    assert "may look names up in public DNS only" in text
+    assert "NAT loopback" in text
+
+
+@pytest.mark.parametrize(
+    ("model", "scope"),
+    [
+        ("classe-300x", "the other firmwares are not checked"),
+        ("classe-100x", "the C100X is not checked"),
+    ],
+)
+def test_the_public_dns_limit_names_where_it_was_proven(model, scope):
+    """Only the C300X 1.7.19 resolver was read; the pages must not claim more."""
+
+    text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+    # The fixed DNS servers belong to the 1.7.19 proof, not to the unchecked firmware.
+    assert "may look names up in public DNS only. This is proven on the C300X" in text
+    assert (
+        "proven on the C300X with firmware 1.7.19, whose DNS servers are fixed, "
+        f"with no local DNS and no `.local` names; {scope}." in text
+    )
+    assert "there its DNS servers" not in text
+    assert "looks names up in public DNS only" not in text
+
+
+def test_the_callback_issue_texts_name_where_the_public_dns_limit_was_proven():
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        issues = json.loads(path.read_text(encoding="utf-8"))["issues"]
+        for key in ("callback_address_unavailable", "callback_https_unreachable"):
+            text = issues[key]["description"]
+            assert "C300X" in text and "1.7.19" in text, (path.name, key)
+
+
+def test_the_agent_page_names_the_libcurl_versions_read_from_the_firmware_images():
+    """https_client.c maps 51 for libcurl before 7.62; the page names the shipped versions."""
+
+    text = " ".join((DOCS / "dev" / "native-agent.md").read_text(encoding="utf-8").split())
+    assert "libcurl 7.58.0 on C300X 1.7.19 and 2.0.2, 7.69.1 on C300X 3.0.6 and 7.61.0 on C100X 1.5.8" in text
+
+
+def test_the_callback_field_help_excludes_an_https_internal_url_with_an_ip_address():
+    """callback_url never derives an https internal URL with an IP host; the help must not promise it."""
+
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    for path in paths:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for step in (
+            data["config"]["step"]["user"],
+            data["config"]["step"]["reconfigure"],
+            data["options"]["step"]["connection"],
+        ):
+            assert "IP" in step["data_description"]["callback_base_url"], path.name
+    for page, phrase in (
+        ("4-troubleshooting.md", "`https://` and names a host, not an IP address"),
+        ("1-setup.md", "`https://` with a host name (an `https://` address with an IP address is not used)"),
+    ):
+        text = " ".join((DOCS / "classe-300x" / page).read_text(encoding="utf-8").split())
+        assert phrase in text, page
+
+
+def test_the_address_issue_says_when_it_disappears():
+    """The address is checked again at the 300 s renewal or when the entry reloads."""
+
+    phrases = {
+        "strings.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "en.json": "at the next check within a few minutes, or at once after reloading the integration",
+        "de.json": "bei der nächsten Prüfung innerhalb weniger Minuten oder sofort nach dem Neuladen der Integration",
+        "es.json": "en la siguiente comprobación, en pocos minutos, o de inmediato al recargar la integración",
+        "fr.json": "à la prochaine vérification, en quelques minutes, ou aussitôt après le rechargement de l'intégration",
+        "it.json": "al controllo successivo, entro pochi minuti, o subito dopo aver ricaricato l'integrazione",
+    }
+    paths = [ROOT / "custom_components/bticino_c300x/strings.json"] + sorted(
+        (ROOT / "custom_components/bticino_c300x/translations").glob("*.json")
+    )
+    assert {path.name for path in paths} == set(phrases)
+    for path in paths:
+        text = json.loads(path.read_text(encoding="utf-8"))["issues"][
+            "callback_address_unavailable"
+        ]["description"]
+        assert phrases[path.name] in text, path.name
+    for model in ("classe-300x", "classe-100x"):
+        text = " ".join((DOCS / model / "4-troubleshooting.md").read_text(encoding="utf-8").split())
+        assert (
+            "Once a usable address exists, the message disappears at the next check, "
+            "within about five minutes, or at once after reloading the integration."
+        ) in text, model
+
+
+def test_video_resolution_notes_say_which_old_values_remain():
+    """Live view reads the key the Camera resolution select wrote; the SIP switches are gone."""
+
+    text = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    config = (ROOT / "native_agent/src/config.c").read_text(encoding="utf-8")
+    assert '"video", "av", "highResolution"' in config
+    assert "sipHighModes" not in config
+    assert "**Live view** (`video.av.highResolution`)" in text
+    assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text
+    assert "(`video.av.sipHighModes`) are gone and their values are dropped." in text
+    assert "not carried over" not in text
+
+
+# The names a text gives a setting or capability, bold or as code.
+FIELDS = (
+    "**Live view**", "**Doorbell calls**", "**Video resolution**", "**Camera quality (High)**",
+    "**Camera quality (Low)**", "`maintenance.video_resolution_live`", "`maintenance.video_resolution_ring`",
+)
+
+
+def _firmwares(listed: str) -> set[str]:
+    """The identities of OFFERS that the firmware list in ``listed`` covers.
+
+    A clarifier such as "(not 1.7.17)", "not on 1.7.17 or 2.0.1" or "except
+    `1.7.17` and `2.0.1`" is read as a list of its own and taken away.
+    """
+
+    version = r"`?\d+\.\d+\.(?:x|\d+)`?"
+    clarifier = rf"\b(?:not|except|but not)\s+(?:on\s+)?{version}(?:\s*(?:,|and|or)\s*{version})*"
+    excluded = " ".join(re.findall(clarifier, listed))
+    return _covered(re.sub(clarifier, "", listed)) - _covered(excluded)
+
+
+def _covered(listed: str) -> set[str]:
+    patterns = re.findall(r"\d+\.\d+\.(?:x|\d+)", listed)
+    return {
+        name for name, offer in OFFERS.items() if any(
+            offer.firmware.startswith(pattern[:-1]) if pattern.endswith("x") else offer.firmware == pattern
+            for pattern in patterns
+        )
+    }
+
+
+def _scope(text: str, field: str) -> set[str]:
+    """Where ``text`` says ``field`` is offered: the firmware lists next to its name.
+
+    Per sentence or clause that names the field: the list after the name up to
+    the next field name, else the one before it, else the clause's own. The
+    wording around the list does not matter.
+    """
+
+    scope: set[str] = set()
+    names = "(" + "|".join(map(re.escape, FIELDS)) + ")"
+    for clause in re.split(r"(?<=[.;])\s", text):
+        parts = re.split(names, clause)
+        for index in range(1, len(parts), 2):
+            if parts[index] == field:
+                scope |= _firmwares(parts[index + 1]) or _firmwares(parts[index - 1]) or _firmwares(clause)
+    return scope
+
+
+def _offered(field: str) -> set[str]:
+    return {name for name, offer in OFFERS.items() if getattr(offer, field)}
+
+
+def _row(text: str, start: str) -> str:
+    rows = [line for line in text.splitlines() if line.startswith(start)]
+    assert len(rows) == 1, start
+    return rows[0]
+
+
+def _camera_quality_section() -> str:
+    """The prose of the use page's Camera Quality section, up to its first table."""
+
+    use = (DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8")
+    return flat(use.split("### Camera Quality\n", 1)[1].split("\n|", 1)[0])
+
+
+def test_the_device_camera_field_says_what_the_agent_decides_it_from():
+    """``high_res`` exactly where the camera resolution can be switched (Live view)."""
+
+    assert _offered("camera_switchable") == _offered("live_view")
+    api = " ".join((ROOT / "native_agent/API.md").read_text(encoding="utf-8").split())
+    assert "- `device.camera`: `high_res` when the camera resolution can be switched, `fixed` otherwise" in api
+
+
+def test_the_video_resolution_firmware_scope_is_the_agents():
+    """The firmware lists of the texts are those the agent's dispatcher offers each field on."""
+
+    # Every field is C300X only: the texts name only C300X firmwares.
+    assert all(offer.model == "C300X" for offer in OFFERS.values() if offer.live_view or offer.doorbell_calls)
+    live, ring = _offered("live_view"), _offered("doorbell_calls")
+    use = _camera_quality_section()
+    assert (_scope(use, "**Video resolution**"), _scope(use, "**Live view**")) == (live, live)
+    assert _scope(use, "**Doorbell calls**") == ring
+    # Without Doorbell calls a ring call keeps the dialog's Low video.
+    guide = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
+    assert (
+        "| The live picture of a ring call and its visitor image | **Doorbell calls**; Low where **Doorbell calls** "
+        "is not offered |"
+    ) in guide
+    # An outdoor unit's Camera follows Live view where doorbell calls can be High.
+    assert "| An outdoor unit's **Camera** | **Live view** on 1.7.19 and 2.0.2; Low on other versions |" in guide
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    feature = _row(reference, "| Video resolution, 960x576 |")
+    assert (_scope(feature, "**Live view**"), _scope(feature, "**Doorbell calls**")) == (live, ring)
+    options = _row(reference, "| Video and audio > Video resolution ")
+    assert _firmwares(_match(r"^\| Video and audio > Video resolution \(([^)]*)\) \|", options)[1]) == live
+    assert _scope(options, "**Doorbell calls**") == ring
+    api = flat((ROOT / "native_agent/API.md").read_text(encoding="utf-8"))
+    assert _scope(api, "`maintenance.video_resolution_ring`") == ring
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Doorbell calls**") == ring
+
+
+def _match(pattern: str, text: str) -> re.Match[str]:
+    match = re.search(pattern, text)
+    assert match, pattern
+    return match
+
+
+def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
+    """The rows name the firmwares whose options menu shows each form."""
+
+    def menu(offer: Offer) -> list[str]:
+        entry = _entry()
+        entry.data[CONF_VIDEO_ENABLED] = True
+        maintenance = {
+            "supported": True, "camera_quality": True, "camera_quality_low": offer.camera_quality_low,
+            "video_resolution_live": offer.live_view, "video_resolution_ring": offer.doorbell_calls,
+        }
+        entry.runtime_data = SimpleNamespace(api=None, capabilities={"maintenance": maintenance})
+        return asyncio.run(_options_flow(entry).async_step_video_audio())["menu_options"]
+
+    menus = {name: menu(offer) for name, offer in OFFERS.items()}
+    high = {name for name, options in menus.items() if "camera_quality_high" in options}
+    low = {name for name, options in menus.items() if "camera_quality_low" in options}
+    assert low == _offered("camera_quality_low")
+    assert all(OFFERS[name].model == "C300X" for name in high | low)
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    for form, offered in (("High", high), ("Low", low)):
+        row = _row(reference, f"| Video and audio > Camera quality ({form}) ")
+        assert _firmwares(_match(r"^\| [^|]*?\(C300X ([^)]*)\) \|", row)[1]) == offered, form
+    use = _camera_quality_section()
+    assert _scope(use, "**Camera quality (High)**") == high
+    assert _scope(use, "**Camera quality (Low)**") == low
+    notes = flat(section("dev/behaviour-details.md", "Stream Settings"))
+    assert _scope(notes, "**Camera quality (High)**") == high
+    assert _scope(notes, "**Camera quality (Low)**") == low
+    assert "dual-stream C300X" not in reference
+
+
+def test_the_texts_give_no_stream_count_as_the_reason_for_doorbell_calls():
+    """The agent offers Doorbell calls by firmware version and joins the one High stream during a ring."""
+
+    texts = {
+        name: " ".join((ROOT / name).read_text(encoding="utf-8").split())
+        for name in ("docs/classe-300x/2-use.md", "docs/reference.md", "docs/dev/behaviour-details.md",
+                     "native_agent/API.md", "native_agent/src/c300x_agent.h",
+                     "custom_components/bticino_c300x/config_flow_video_resolution.py")
+    }
+    for name, text in texts.items():
+        for claim in ("second High stream", "sends both streams on", "dual-stream"):
+            assert claim not in text, (name, claim)
+
+
+def test_every_failed_readiness_check_has_a_row_and_the_route_row_offers_no_fix():
+    """The failed_checks table names every check media readiness can report.
+
+    `active_route` has no fix in Repairs: its row reads the issue's text
+    instead of sending the user to run one.
+    """
+
+    from custom_components.bticino_c300x.media_readiness import (
+        MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS,
+    )
+    from custom_components.bticino_c300x.media_setup import ACTIVE_ROUTE_CHECK
+
+    readiness = section("classe-300x/4-troubleshooting.md", "Media Readiness")
+    table = readiness.split("The `failed_checks` attribute names what is missing:", 1)[1]
+    rows = {
+        name: line
+        for line in table.splitlines() if line.startswith("| `")
+        for name in re.findall(r"`([a-z_]+)`", line.split("|")[1])
+    }
+    for check in ("agent_reachable", *MEDIA_READINESS_REQUIRED_SELF_TEST_CHECKS, ACTIVE_ROUTE_CHECK, "callback_url"):
+        assert check in rows, check
+    route = rows[ACTIVE_ROUTE_CHECK]
+    assert "Run " not in route and "run the fix" not in route
+    assert "**C300X call routing was replaced by another tool**" in route
+    assert "**C300X call routing cannot be read**" in route
+
+
+@pytest.mark.parametrize("page", ["classe-300x/4-troubleshooting.md", "classe-100x/4-troubleshooting.md"])
+def test_a_refused_call_routing_is_described_by_what_is_proven(page):
+    """The agent does not read a route it does not own: no claim about where rings go."""
+
+    text = flat((DOCS / page).read_text(encoding="utf-8"))
+    assert "foreign_active_route" in text and "unsupported_active_route" in text
+    assert "not routed" not in text
+    assert text.count("can no longer manage the call routing or check that ring calls reach Home Assistant") == 2
+
+
+def test_the_developer_pages_name_the_refusal_the_agent_reports():
+    """A regular route.conf is foreign_active_route (device_user.c), not unsupported_active_route."""
+
+    test = flat((DOCS / "dev/c100x-device-test.md").read_text(encoding="utf-8"))
+    assert "regular file (another tool replaced the link, for example Companion) is refused with `foreign_active_route`" in test
+    assert "or a route that cannot be read, with `unsupported_active_route`" in test
+    details = flat((DOCS / "dev/behaviour-details.md").read_text(encoding="utf-8"))
+    assert "a regular file, for example one BTicino Companion wrote (`foreign_active_route`)" in details
+    # The field report's station has a regular route.conf.
+    report = flat((DOCS / "dev/c100x-field-report.md").read_text(encoding="utf-8"))
+    assert "The expected self-test result is `foreign_active_route`" in report
+
+
+@pytest.mark.parametrize("document", [
+    ".github/release-notes/v3.1.0.md", "CHANGELOG.md", "docs/classe-300x/2-use.md", "docs/reference.md",
+])
+def test_assist_is_documented_as_tested_on_1_7_19(document):
+    """Microphone, tones, talk key and spoken answer ran on a 1.7.19 station (2026-12-02)."""
+
+    text = flat((ROOT / document).read_text(encoding="utf-8")).replace("`", "")
+    assert "Assist is not yet confirmed" not in text
+    assert "not yet confirmed on a station, and on 3.0.6" not in text
+    assert "tested on 1.7.19" in text
+    assert "3.0.6 its microphone path has not run at all" in text or (
+        "on 3.0.6 the microphone path has not run at all" in text
+    )
+
+
+def test_the_release_texts_use_the_names_and_defaults_of_the_integration():
+    """A stair light of one's own is a manual function; only the Wi-Fi link rate starts disabled."""
+
+    migration = flat((DOCS / "migrate-to-3.1.md").read_text(encoding="utf-8"))
+    assert "**Stair light** activation" not in migration
+    assert "add a manual function of the type **Stair light**" in migration
+    notes = flat((ROOT / ".github/release-notes/v3.1.0.md").read_text(encoding="utf-8"))
+    assert "**Wi-Fi link rate** (the link rate is disabled by default)" in notes

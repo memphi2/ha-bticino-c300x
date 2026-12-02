@@ -15,10 +15,13 @@ int main(int argc, char **argv)
         .board = "BTicino SHARK board (Dig-D/Car-C) \"x\"",
         .device_firmware = "1.7.19\"test",
         .bundle_hash = "",
+        /* The address the agent resolved, not the configured "0" below. */
+        .stair_light_address = "11",
         .activations_count = 3,
         .ringer_min_volume = 0,
         .ringer_max_volume = 10,
         .ringer_volume_step = 1,
+        .video_resolution_ring = 1,
     };
     char body[32768];
     char short_body[16];
@@ -31,6 +34,7 @@ int main(int argc, char **argv)
     strcpy(config.lock_name, "Front \"door\"\\entry");
     strcpy(config.stair_light_default_address, "0");
     config.video_enabled = 1;
+    strcpy(config.api_token, "snapshot-test");
     config.activations_enabled = 1;
     config.answering_machine_messages_enabled = 1;
     config.answering_machine_messages_watch = 1;
@@ -70,12 +74,17 @@ int main(int argc, char **argv)
     config.memos_enabled = 0;
     config.system_metrics_enabled = 0;
     context.announcements_supported = 1;
+    context.mic_capture = 1;
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     context.display_features = 1;
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     context.c100x = ",\"c100x_display\":{\"supported\":true}";
+    assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
+    fputs(body, stdout);
+    config.video_enabled = 1;
+    config.api_token[0] = '\0';
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     return 0;

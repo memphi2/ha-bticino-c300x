@@ -8,7 +8,11 @@ from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .api_errors import C300XAgentApiError, C300XDeviceNotRegisteredError
+from .api_errors import (
+    C300XAgentApiError,
+    C300XDeviceNotRegisteredError,
+    C300XUnsupportedActiveRouteError,
+)
 from .const import DOMAIN
 from .device_user import (
     device_user_repair_reason,
@@ -61,6 +65,13 @@ class DeviceUserRepairFlow(RepairsFlow):
             return self.async_show_form(
                 step_id="confirm",
                 errors={"base": "device_not_registered"},
+            )
+        except C300XUnsupportedActiveRouteError as err:
+            # The agent refuses the route and writes nothing, so a retry or
+            # the maintenance access cannot change the outcome.
+            return self.async_show_form(
+                step_id="confirm",
+                errors={"base": err.refusal},
             )
         except C300XAgentApiError:
             return self.async_show_form(

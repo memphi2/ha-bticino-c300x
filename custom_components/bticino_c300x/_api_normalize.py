@@ -10,6 +10,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from ._api_calls import valid_unit_id
 from .agent_contracts import (
     AgentDiagnosticsStatus,
     AuthConfigStatus,
@@ -191,7 +192,7 @@ def normalize_home_call(data: Any) -> HomeCallStatus:
 
 
 def normalize_activations(data: Any) -> dict[str, Any]:
-    """Normalize configured C300X activation discovery responses."""
+    """Normalize ``GET /api/v1/activations``: configured items, then the station's."""
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("activations returned non-object JSON")
@@ -201,13 +202,52 @@ def normalize_activations(data: Any) -> dict[str, Any]:
         for activation in (_normalize_activation(item) for item in items)
         if activation is not None
     ]
+    station = data.get("station")
     return {
-        "available": bool(data.get("available", True)),
-        "supported": bool(data.get("supported", bool(normalized_items))),
-        "count": _optional_int(data.get("count"), len(normalized_items)),
+        "enabled": _optional_bool(data.get("enabled")) is True,
+        "supported": bool(normalized_items),
+        "auto_discover": _optional_bool(data.get("auto_discover")) is True,
+        # The state of the station's archive.xml; None while its items are off.
+        "station": station if station in _ACTIVATION_STATION_STATES else None,
+        "count": len(normalized_items),
         "items": normalized_items,
-        "raw": data,
     }
+
+
+def _number(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def wifi_facts(data: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+    """The Wi-Fi link facts; anything unexpected reads as unknown."""
+
+    def flag(key: str) -> bool | None:
+        value = data.get(prefix + key)
+        return value if isinstance(value, bool) else None
+
+    signal = _number(data.get(prefix + "signal_dbm"))
+    frequency = _number(data.get(prefix + "frequency_mhz"))
+    return {
+        prefix + "connected": flag("connected"),
+        prefix + "power_save": flag("power_save"),
+        prefix + "signal_dbm": int(signal) if signal is not None else None,
+        prefix + "tx_bitrate_mbps": _number(data.get(prefix + "tx_bitrate_mbps")),
+        prefix + "rx_bitrate_mbps": _number(data.get(prefix + "rx_bitrate_mbps")),
+        prefix + "frequency_mhz": int(frequency) if frequency is not None else None,
+    }
+
+
+def normalize_wifi(data: Any) -> dict[str, Any]:
+    """Normalize ``GET`` and ``POST /api/v1/wifi``."""
+
+    if not isinstance(data, dict) or data.get("ok") is not True:
+        raise C300XAgentApiResponseError("Invalid Wi-Fi response")
+    setting = data.get("power_save_setting")
+    if not isinstance(setting, bool):
+        raise C300XAgentApiResponseError("Missing Wi-Fi power save setting")
+    return {"power_save_setting": setting, **wifi_facts(data)}
 
 
 def normalize_system_metrics(data: Any) -> dict[str, Any]:
@@ -230,6 +270,7 @@ def normalize_system_metrics(data: Any) -> dict[str, Any]:
         "memory_usage_percent": _optional_float(data.get("memory_usage_percent")),
         "temperature_c": _optional_float(data.get("temperature_c")),
         "temperature_source": data.get("temperature_source"),
+        **wifi_facts(data, "wifi_"),
         "raw": data,
     }
     metadata_keys = (
@@ -459,6 +500,9 @@ def normalize_auth_config_status(data: Any) -> AuthConfigStatus:
         activations_enabled=_optional_bool(data.get("activations_enabled")),
         activations_auto_discover=_optional_bool(data.get("activations_auto_discover")),
         https_callbacks_configured=_optional_bool(data.get("https_callbacks_configured")),
+        stair_light_default_address=(
+            address if isinstance(address := data.get("stair_light_default_address"), str) else None
+        ),
     )
 
 
@@ -879,31 +923,28 @@ def _normalize_memo(data: Any) -> dict[str, Any] | None:
     }
 
 
+_ACTIVATION_TYPES = frozenset({"lock", "actuator", "stair_light", "generic", "scenario"})
+_ACTIVATION_SOURCES = frozenset({"config", "station"})
+_ACTIVATION_STATION_STATES = frozenset({"ok", "empty", "missing", "unreadable"})
+
+
 def _normalize_activation(data: Any) -> dict[str, Any] | None:
+    """One item: configured in Home Assistant ("config") or the station's own ("station")."""
+
     if not isinstance(data, dict):
         return None
     activation_id = str(data.get("id") or "").strip()
-    if not ACTIVATION_ID_RE.fullmatch(activation_id):
+    source = data.get("source")
+    if not ACTIVATION_ID_RE.fullmatch(activation_id) or source not in _ACTIVATION_SOURCES:
         return None
+    # Empty for a station item its archive names nowhere: Home Assistant
+    # names it by type and address in its own language (unnamed_activation_key).
     name = str(data.get("name") or "").strip()
-    if not name:
-        name = activation_id.replace("_", " ").replace("-", " ").title()
-    activation_type = str(data.get("type") or "unknown").strip().lower()
-    if activation_type not in {
-        "lock",
-        "light",
-        "stair_light",
-        "generic",
-        "scenario",
-        "unknown",
-    }:
+    activation_type = str(data.get("type") or "").strip().lower()
+    if activation_type not in _ACTIVATION_TYPES:
         activation_type = "unknown"
-    address_mode = str(
-        data.get("addressMode") or data.get("address_mode") or "manual"
-    ).strip().lower()
-    if address_mode not in {"manual", "auto"}:
-        address_mode = "manual"
-    source = str(data.get("source") or "agent").strip().lower() or "agent"
+    address_mode = "auto" if data.get("addressMode") == "auto" else "manual"
+    unit = data.get("unit")
     return {
         "id": activation_id,
         "name": name,
@@ -912,6 +953,8 @@ def _normalize_activation(data: Any) -> dict[str, Any] | None:
         "address": _optional_string(data.get("address")),
         "source": source,
         "executable": _optional_bool(data.get("executable")) is True,
+        # The outdoor unit whose door lock a lock item is.
+        "unit": valid_unit_id(unit),
     }
 
 

@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 static unsigned long long test_busy = 1000;
 static unsigned long long test_idle = 99000;
@@ -12,6 +13,15 @@ static unsigned test_proc_reads;
 static unsigned test_temperature_reads;
 static unsigned test_random_reads;
 static int test_random_unavailable;
+
+static long metrics_sysconf(int key)
+{
+    if (key == _SC_NPROCESSORS_ONLN) {
+        return 1;
+    }
+    assert(key == _SC_CLK_TCK);
+    return 100;
+}
 
 static int metrics_clock_gettime(clockid_t clock_id, struct timespec *now)
 {
@@ -27,9 +37,9 @@ static FILE *metrics_fopen(const char *path, const char *mode)
     static char cpu[256];
     static char load[] = "0.01 0.01 0.01 1/100 100\n";
     static char memory[] = "MemTotal: 100000 kB\nMemAvailable: 80000 kB\n";
-    if (strcmp(path, "/proc/stat") == 0) {
+    if (strcmp(path, "/proc/uptime") == 0) {
         test_proc_reads++;
-        snprintf(cpu, sizeof(cpu), "cpu %llu 0 0 %llu 0 0 0 0\n", test_busy, test_idle);
+        snprintf(cpu, sizeof(cpu), "100000.00 %llu.%02llu\n", test_idle / 100, test_idle % 100);
         return fmemopen(cpu, strlen(cpu), "r");
     }
     if (strcmp(path, "/proc/loadavg") == 0) {
@@ -54,7 +64,9 @@ static FILE *metrics_fopen(const char *path, const char *mode)
 
 #define fopen metrics_fopen
 #define clock_gettime metrics_clock_gettime
+#define sysconf metrics_sysconf
 #include "../src/system_metrics.c"
+#undef sysconf
 #undef clock_gettime
 #undef fopen
 #include "../src/http.c"
@@ -186,7 +198,7 @@ static void check_success_and_http_error(struct c300x_config *config, struct age
     system_metrics_dispatch_if_due(config, runtime, now + 60);
     assert(runtime->metrics.last_delivered.cpu_usage_percent == 15.0);
     finish_callback(child, runtime, now + 60);
-    assert(runtime->metrics.last_delivered.cpu_usage_percent == 2.0);
+    assert(fabs(runtime->metrics.last_delivered.cpu_usage_percent - 2.0) < 0.001);
     assert(runtime->metrics.last_delivered_at == now + 60);
     assert(runtime->metrics.delivery_pending == 0);
     assert(runtime->subscriptions[0].last_ok == 1);
@@ -207,7 +219,7 @@ static void check_success_and_http_error(struct c300x_config *config, struct age
     runtime->callback_generation++;
     finish_callback(child, runtime, now + 120);
     assert(runtime->metrics.last_delivered_at == now + 60);
-    assert(runtime->metrics.last_delivered.cpu_usage_percent == 2.0);
+    assert(fabs(runtime->metrics.last_delivered.cpu_usage_percent - 2.0) < 0.001);
     assert(runtime->metrics.delivery_pending);
     c300x_callback_queue_close(runtime->callbacks);
     runtime->callbacks = NULL;
@@ -233,7 +245,7 @@ static void check_sampling_and_clock(struct c300x_config *config, struct agent_r
     system_metrics_dispatch_if_due(config, runtime, now - 36000);
     assert(runtime->metrics.last.sample_sequence == sequence + 1);
     assert(runtime->metrics.last.sample_interval_ms == 30000);
-    assert(runtime->metrics.last.cpu_usage_percent == 1.0);
+    assert(fabs(runtime->metrics.last.cpu_usage_percent - 1.0) < 0.001);
     char json[2048];
     test_now_ms += 125;
     assert(c300x_system_metrics_json(&runtime->metrics.last, 1, json, sizeof(json)));

@@ -13,12 +13,19 @@
         "data_description": {
           "agent_host": "Indirizzo IP o nome host del tuo {model}.",
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant: il suo URL interno, mai quello esterno o cloud; un URL interno che inizia con https viene usato solo con un nome host, non con un indirizzo IP, e allora https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "agent_missing": {
         "title": "Agent nativo non trovato",
         "description": "Home Assistant non ha raggiunto il device agent {model} all'indirizzo configurato. Puoi installare ora l'agent nativo incluso oppure continuare manualmente se un agent è già installato.",
+        "data": {
+          "bootstrap_install_agent": "Installa agent nativo sul {model}"
+        }
+      },
+      "agent_missing_entry": {
+        "title": "Agent nativo non trovato",
+        "description": "Home Assistant non ha raggiunto il device agent {model} a questo indirizzo. L'indirizzo appartiene a {name}, quindi l'agent viene installato per quella voce. L'installazione richiede l'accesso root SSH alla stazione. Prima di scrivere qualsiasi cosa, Home Assistant verifica via SSH che sia la stazione di {name}; un'altra stazione non riceve nulla. La voce mantiene i suoi dispositivi ed entità e usa il nuovo agent. Senza l'installazione la configurazione termina e non viene modificato nulla.",
         "data": {
           "bootstrap_install_agent": "Installa agent nativo sul {model}"
         }
@@ -38,7 +45,7 @@
       },
       "c100x_experimental": {
         "title": "Classe 100X: supporto sperimentale",
-        "description": "Questa postazione è un Classe 100X. Il suo supporto è sperimentale: è realizzato per il firmware 1.5.8 e finora verificato solo senza dispositivo, non ancora confermato su un Classe 100X, e non tutte le funzioni del Classe 300X sono disponibili. Prima della tua conferma non viene modificato nulla sulla postazione; chiudi questa finestra per lasciarla com'è.",
+        "description": "Questa stazione è un Classe 100X. Il suo supporto è sperimentale: è realizzato per il firmware 1.5.8 e finora verificato solo senza dispositivo, non ancora confermato su un Classe 100X, e non tutte le funzioni del Classe 300X sono disponibili. Prima della tua conferma non viene modificato nulla sulla stazione; chiudi questa finestra per lasciarla com'è.",
         "data": {
           "c100x_experimental": "Configura il supporto sperimentale del Classe 100X"
         }
@@ -71,10 +78,18 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
+        }
+      },
+      "user_video_quality": {
+        "title": "Qualità video",
+        "description": "Salvato → consigliato per questa stazione.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nAnche l’app del produttore usa il flusso Low. Seleziona cosa salvare. Riavvia la stazione al termine della configurazione per applicare le modifiche (circa 1 minuto).",
+        "data": {
+          "use_recommended_high": "Salva i valori High consigliati",
+          "use_recommended_low": "Salva i valori Low consigliati"
         }
       },
       "user_visitor_snapshot": {
@@ -88,45 +103,21 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."
         }
       },
       "user_device_activations": {
-        "title": "Attivazioni dispositivo aggiuntive",
-        "description": "Serrature e luci aggiuntive dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per una seconda porta.\n\nAttivazioni aggiuntive configurate: {device_activation_count}\n\n{device_activation_items}\n\nAggiungere, modificare o rimuovere cambia solo la configurazione Home Assistant in sospeso. Il device agent viene sincronizzato dopo il salvataggio e solo se la sua configurazione attivazioni è diversa.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico usa le attivazioni come impostate qui o segnalate dal dispositivo. Manuale aggiunge una luce scale costruita dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Attivazione dispositivo",
-        "description": "Configura un pulsante di attivazione basato su indirizzo.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, una luce o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "user_dashboard": {
@@ -160,7 +151,7 @@
           "device_ui_enabled": "Attivo finché le pagine Home Assistant sono attive sul display del C100X; arrivano con Attiva pagine del display. Disattivo: ripristina il display originale con un riavvio del C100X ed elimina le impostazioni di meteo, pagine, riquadri e azioni. Le impostazioni Alarmo vengono mantenute.",
           "actions_json": "Azioni che il display e le sue notifiche possono eseguire, in JSON: una voce per azione con domain e service, facoltativamente target e data. Lascia vuoto se non ne usi.",
           "dashboard_prevent_return": "Attivo: le pagine Home Assistant e Alarmo restano aperte quando lo schermo va in standby. Disattivo: il display torna alla pagina iniziale.",
-          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri del posto interno. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
+          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri della stazione. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
         }
       },
       "user_dashboard_entity_display": {
@@ -183,7 +174,7 @@
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
           "agent_token": "Chiave con cui Home Assistant accede al {model}. È stata creata durante l'installazione. Lasciare vuoto per mantenere la chiave salvata.",
           "maintenance_token": "Chiave separata per la manutenzione: aggiornamenti, modifiche al display e riavvii. Lasciare vuoto per mantenere la chiave salvata.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant: il suo URL interno, mai quello esterno o cloud; un URL interno che inizia con https viene usato solo con un nome host, non con un indirizzo IP, e allora https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "reconfigure_features": {
@@ -200,7 +191,7 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
@@ -217,45 +208,21 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."
         }
       },
       "reconfigure_device_activations": {
-        "title": "Attivazioni dispositivo aggiuntive",
-        "description": "Serrature e luci aggiuntive dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per una seconda porta.\n\nAttivazioni aggiuntive configurate: {device_activation_count}\n\n{device_activation_items}\n\nAggiungere, modificare o rimuovere cambia solo la configurazione Home Assistant in sospeso. Il device agent viene sincronizzato dopo il salvataggio e solo se la sua configurazione attivazioni è diversa.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico usa le attivazioni come impostate qui o segnalate dal dispositivo. Manuale aggiunge una luce scale costruita dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Attivazione dispositivo",
-        "description": "Configura un pulsante di attivazione basato su indirizzo.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, una luce o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "reconfigure_dashboard": {
@@ -289,7 +256,7 @@
           "device_ui_enabled": "Attivo finché le pagine Home Assistant sono attive sul display del C100X; arrivano con Attiva pagine del display. Disattivo: ripristina il display originale con un riavvio del C100X ed elimina le impostazioni di meteo, pagine, riquadri e azioni. Le impostazioni Alarmo vengono mantenute.",
           "actions_json": "Azioni che il display e le sue notifiche possono eseguire, in JSON: una voce per azione con domain e service, facoltativamente target e data. Lascia vuoto se non ne usi.",
           "dashboard_prevent_return": "Attivo: le pagine Home Assistant e Alarmo restano aperte quando lo schermo va in standby. Disattivo: il display torna alla pagina iniziale.",
-          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri del posto interno. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
+          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri della stazione. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
         }
       },
       "reconfigure_dashboard_entity_display": {
@@ -746,10 +713,54 @@
         "data_description": {
           "bootstrap_ssh_key": "Incolla l'intera chiave privata (OpenSSH o PEM). Tipo di chiave: RSA o ECDSA su 1.7.x, 2.0.2 e C100X 1.5.8; ed25519 solo su 3.0.6. Con una chiave e senza utente viene usato root; una password inserita in aggiunta viene provata se la chiave è rifiutata."
         }
+      },
+      "manual_functions": {
+        "title": "Modifica funzioni manuali",
+        "description": "Aggiungi, modifica o rimuovi solo le tue funzioni manuali. Qui non si modificano le voci della stazione.",
+        "data": {
+          "device_activation_flow_action": "Azione",
+          "device_activation_flow_target": "Funzione"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Scegli un’azione per le tue funzioni manuali.",
+          "device_activation_flow_target": "Scegli la funzione manuale da modificare o rimuovere."
+        }
+      },
+      "manual_function": {
+        "title": "Modifica funzioni manuali",
+        "description": "Configura un pulsante di Home Assistant per una funzione nota del tuo impianto.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nome",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Indirizzo"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
+          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
+          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
+          "device_activation_item_address": "Indirizzo bus indicato nella documentazione dell’impianto. Solo cifre e #, fino a 31 caratteri."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Indirizzo luce scale",
+        "description": "Usa l’indirizzo della stazione o inserisci le due parti dell’indirizzo indicate nella documentazione dell’impianto.",
+        "data": {
+          "device_activation_mode": "Indirizzo luce scale",
+          "device_activation_stair_light_p": "Prima parte dell’indirizzo (P)",
+          "device_activation_stair_light_n": "Seconda parte dell’indirizzo (N)",
+          "stair_light_on_time": "Durata di accensione della luce scale"
+        },
+        "data_description": {
+          "device_activation_mode": "Seleziona Manuale e prosegui per inserire le due parti (da 0 a 99). L’impostazione riguarda solo la luce scale.",
+          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
+          "device_activation_stair_light_p": "Inserisci il valore P della configurazione dell’impianto (da 0 a 99).",
+          "device_activation_stair_light_n": "Inserisci il valore N della configurazione dell’impianto (da 0 a 99)."
+        }
       }
     },
     "abort": {
-      "model_mismatch": "Questo annuncio proviene da un modello di postazione diverso dalla voce configurata con la stessa identità. Non è stato modificato nulla.",
+      "model_mismatch": "Questo annuncio proviene da un modello di stazione diverso dalla voce configurata con la stessa identità. Non è stato modificato nulla.",
       "already_configured": "BTicino C300X/C100X è già configurato.",
       "reconfigure_successful": "BTicino {model} è stato riconfigurato. Aggiorna la configurazione locale del device agent o del display bridge se hai ruotato le credenziali.",
       "cannot_connect": "Impossibile raggiungere il device agent. Controlla l'indirizzo e che l'agent sia in esecuzione.",
@@ -758,10 +769,17 @@
       "reauth_another_station": "Questo indirizzo ora porta a un'altra stazione. Non è stato modificato nulla, né su di essa né nella voce salvata.",
       "reauth_successful": "Le credenziali sono state aggiornate.",
       "reinstall_entry_updated": "L'agente è stato reinstallato su una stazione già configurata come {name}. Questa voce ora usa le nuove chiavi e questo indirizzo; non è stata creata una seconda voce.",
+      "reinstall_entry_updated_c100x": "L'agente è stato reinstallato su una stazione già configurata come {name}. Questa voce ora usa le nuove chiavi e questo indirizzo; non è stata creata una seconda voce. Se il C100X mostra il display originale, premi **Attiva pagine del display** nella sua pagina del dispositivo; le pagine di Home Assistant tornano con un riavvio del C100X.",
+      "address_of_another_station": "Questo indirizzo ora porta a un'altra stazione rispetto a quella configurata come {name}. Non vi è stato scritto nulla e quella voce non è stata modificata. Se il {model} di {name} ora ha un altro indirizzo, inseriscilo con **Riconfigura** su quella voce. Rimuovi quella voce solo se la sua stazione è stata sostituita. Poi aggiungi la stazione a questo indirizzo.",
+      "reinstall_ssh_unreachable": "La stazione a questo indirizzo non risponde via SSH. L'installazione dell'agent per {name} richiede l'accesso root SSH alla stazione. Non è stato scritto nulla e la voce non è stata modificata. Verifica che la stazione sia accesa e raggiungibile via SSH, poi aggiungi di nuovo l'integrazione.",
+      "reinstall_station_unreadable": "La stazione a questo indirizzo non è stata identificata via SSH, quindi non si sa se è la stazione configurata come {name}. Non è stato scritto nulla e la voce non è stata modificata. Riprova; se resta, segnalalo.",
+      "reinstall_entry_removed": "La voce per cui questa configurazione installava l'agent è stata rimossa nel frattempo, quindi la configurazione è terminata senza creare una voce. Per configurare la stazione come nuova voce, aggiungi di nuovo l'integrazione.",
       "station_entry_updated": "Questa stazione è già configurata come {name}. Questa voce ora usa queste chiavi e questo indirizzo; non è stata creata una seconda voce.",
       "unsupported_display": "Questo dispositivo non supporta le pagine Home Assistant o le notifiche sul display. I layout salvati non sono stati modificati."
     },
     "error": {
+      "setup_video_quality_changed": "Le impostazioni disponibili sono cambiate. Controlla di nuovo i valori consigliati.",
+      "setup_video_quality_failed": "Impossibile salvare le impostazioni video. Riprova o continua senza le modifiche rimanenti.",
       "agent_bundle_missing": "Il bundle ARMHF dell'agent non e incluso. Compila/prepara il bundle di release prima di usare l'installer.",
       "device_install_failed": "Installazione SSH non riuscita. Controlla l'accesso SSH e riprova.",
       "device_display_timeout": "I file del display non sono stati scritti entro il tempo limite; al dispositivo è stato chiesto di ripristinare i file precedenti. Controlla che il display funzioni e riprova.",
@@ -779,6 +797,7 @@
       "invalid_audio_level": "Scegli un livello dall'elenco e una regolazione fine tra -10 dB e +10 dB.",
       "invalid_device_activations": "Controlla ID, nome, tipo e indirizzo dell'attivazione. Gli ID devono essere unici; la modalità luce scale manuale riserva già stair_light.",
       "invalid_stair_light_part": "Inserisci un valore P/N numerico da 0 a 99.",
+      "invalid_stair_light_on_time": "Inserisci un numero intero di secondi da 0 a 3600.",
       "required": "Questo campo è obbligatorio.",
       "invalid_dashboard_entities": "Un'entità non può essere mostrata sul display.",
       "invalid_device_activation_mode": "Scegli automatico o manuale per la modalità indirizzo delle attivazioni.",
@@ -797,13 +816,17 @@
       "ssh_login_refused": "Il {model} ha rifiutato l'accesso SSH. Inserisci utente e password SSH del dispositivo.",
       "invalid_ssh_key": "Impossibile leggere la chiave privata. Incolla l'intera chiave con le righe BEGIN ed END e la sua passphrase, se ne ha una.",
       "ssh_user_not_root": "Questo utente SSH non ha i diritti di root. Accedi come root o root2, non come bticino2.",
-      "ssh_unreachable": "Il {model} non risponde via SSH (porta 22). SSH è disattivato o bloccato sulla stazione; controlla l'indirizzo e che lo strumento di root abbia attivato SSH.",
-      "ssh_password_login_disabled": "Il {model} non accetta l'accesso con password, solo chiavi SSH. Incolla la chiave privata configurata dallo strumento di root, oppure crea l'immagine con l'accesso tramite password.",
+      "ssh_unreachable": "Il {model} non risponde via SSH (porta 22). L'integrazione richiede l'accesso root via SSH alla stazione: controlla l'indirizzo e che SSH sia attivo sulla stazione e raggiungibile da Home Assistant.",
+      "ssh_password_login_disabled": "Il {model} non accetta l'accesso con password, solo chiavi SSH. Incolla la chiave privata dell'accesso root della stazione, oppure attiva sulla stazione l'accesso con password per root.",
       "installer_firewall_hook_unsupported": "Impossibile verificare lo script firewall in sicurezza. Installazione interrotta prima di modificare il dispositivo. Controllare tipo e permessi del file senza creare uno script sostitutivo.",
       "firewall_hook_changed": "Lo script di avvio del firewall del {model} (/etc/network/if-pre-up.d/iptables) è stato modificato da altro dopo che l'agent ha aggiunto le sue porte; l'originale salvato non corrisponde più. Lo script è rimasto invariato. Ripristinalo, o rimuovi da esso il blocco dell'agent, poi riprova.",
-      "device_model_incompatible": "Questo pacchetto non supporta questa postazione, oppure non è stato possibile confermare il modello della postazione. Nessun file del dispositivo è stato sostituito.",
-      "c100x_confirmation_required": "Spunta la casella per configurare il Classe 100X, oppure chiudi questa finestra per lasciare la postazione invariata.",
-      "not_a_bticino_station": "Il dispositivo a questo indirizzo non è una postazione BTicino. Non è stato scritto nulla. Controlla l'indirizzo."
+      "device_model_incompatible": "Questo pacchetto non supporta questa stazione, oppure non è stato possibile confermare il modello della stazione. Nessun file del dispositivo è stato sostituito.",
+      "c100x_confirmation_required": "Spunta la casella per configurare il Classe 100X, oppure chiudi questa finestra per lasciare la stazione invariata.",
+      "not_a_bticino_station": "Il dispositivo a questo indirizzo non è una stazione BTicino. Non è stato scritto nulla. Controlla l'indirizzo.",
+      "c3x2_not_supported": "Questa stazione è una Classe 300X2. Viene riconosciuta, ma non è ancora supportata. Non è stato installato né scritto nulla."
+    },
+    "create_entry": {
+      "pcmu_restart": "Quando non ci sono chiamate né stream in corso, il {model} passa l'audio a PCMU e se necessario si riavvia una volta. Durante il riavvio le sue entità non sono disponibili; poi si riconnettono da sole."
     }
   },
   "options": {
@@ -827,7 +850,7 @@
           "agent_port": "Porta su cui il {model} risponde a Home Assistant. Lasciala a 8091 se non l'hai cambiata durante l'installazione.",
           "agent_token": "Chiave con cui Home Assistant accede al {model}. È stata creata durante l'installazione. Lasciare vuoto per mantenere la chiave salvata.",
           "maintenance_token": "Chiave separata per la manutenzione: aggiornamenti, modifiche al display e riavvii. Lasciare vuoto per mantenere la chiave salvata.",
-          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo che Home Assistant conosce per sé. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
+          "callback_base_url": "Il {model} segnala chiamate e altri eventi a questo indirizzo. Lascia vuoto per usare l'indirizzo locale di Home Assistant: il suo URL interno, mai quello esterno o cloud; un URL interno che inizia con https viene usato solo con un nome host, non con un indirizzo IP, e allora https viene usato automaticamente. Un indirizzo https cifra la connessione; richiede un certificato valido e carica di più il {model}. Passare tra http e https riavvia il servizio sul {model} quando non ci sono chiamate né stream in corso."
         }
       },
       "features": {
@@ -844,7 +867,7 @@
         "data_description": {
           "video_enabled": "Immagine e audio del posto esterno in Home Assistant: alla chiamata, su richiesta e per Home Call.",
           "create_homeassistant_user": "Video e audio richiedono un accesso proprio sul {model}. Se attivo, l'integrazione lo crea durante la configurazione o tramite la sua riparazione.",
-          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app BTicino; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
+          "door_audio_level_db": "Alza l'audio del posto esterno dal vivo, durante una chiamata e nelle registrazioni di chiamata. Sul Classe 300X nel chip audio della stazione, il che alza anche le chiamate risposte nell'app del produttore; sul Classe 100X tramite l'agent. Predefinito: impostazione di fabbrica.",
           "audio_fine_gain_db": "Aggiunge da -10 a +10 dB al livello del posto esterno, uguale su ogni stazione e con ogni codec audio. Predefinito: 0.",
           "webrtc_ice_policy": "Quali indirizzi di rete il browser può usare per l'immagine dal vivo. Da modificare solo se l'immagine dal vivo non si collega.",
           "native_two_way_audio": "Opzionale, disattivato per impostazione predefinita. Richiede Home Assistant 2026.11 o successivo, \"Two-way audio\" attivato in Impostazioni > Sistema > Labs, l'immagine dal vivo tramite WebRTC, accesso in HTTPS e il microfono consentito nel browser. Rispondi prima a una chiamata nella scheda {model}; questa opzione non risponde. Parlare nella scheda {model} resta invariato."
@@ -861,16 +884,92 @@
           "snapshot_timestamp": "Inserisci data e ora nell'immagine"
         },
         "data_description": {
-          "snapshot_width": "Predefinito 800: le istantanee provengono dal framebuffer del display 800×480, indipendentemente dalla dimensione del flusso video. L'agente ridimensiona l'intera immagine alle dimensioni scelte; Home Assistant non la ridimensiona nuovamente. Intervallo 64-800.",
-          "snapshot_height": "Predefinito 480. Usare 800×480 per i pixel nativi del display o, ad esempio, 400×240 per mantenere il rapporto 5:3. Altre proporzioni deformano l'immagine. Anche un flusso 960×576 viene acquisito dal display 800×480. Intervallo 64-480.",
+          "snapshot_width": "Predefinito 800, intervallo 64-800. L'agente ridimensiona un'immagine del display 800×480 a questa dimensione. Un'immagine dal video (una chiamata su High, la telecamera di un'unità esterna) viene ridotta per starci, mantenendo le proporzioni.",
+          "snapshot_height": "Predefinito 480, intervallo 64-480. 800×480 mantiene i pixel del display, 400×240 il rapporto 5:3; altre proporzioni deformano un'immagine del display.",
           "snapshot_delay_seconds": "Acquisizione dopo una chiamata o l'avvio di un flusso video; predefinito 3 secondi. Non serve una scheda aperta.",
           "snapshot_retention_days": "14 giorni predefiniti. Le immagini scadute vengono eliminate anche con il salvataggio disattivato. Limite: 1.000 immagini o 128 MiB per dispositivo; vengono eliminate prima le più vecchie.",
           "snapshot_timestamp": "Data e ora dell'acquisizione vengono scritte in basso a destra nell'immagine salvata. Attivo per impostazione predefinita."
         }
       },
+      "video_audio": {
+        "title": "Video e audio",
+        "menu_options": {
+          "features": "Video e audio in diretta",
+          "audio_codec": "Codec audio",
+          "video_resolution": "Risoluzione video",
+          "camera_quality_high": "Qualità della telecamera (High)",
+          "camera_quality_low": "Qualità della telecamera (Low)",
+          "camera_quality": "Qualità della telecamera",
+          "visitor_snapshot": "Istantanea visitatore",
+          "init": "Indietro"
+        },
+        "menu_option_descriptions": {
+          "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
+          "audio_codec": "Speex o PCMU per l'audio della stazione. Una modifica riavvia la stazione.",
+          "video_resolution": "High o Low per la telecamera della stazione e, dove supportato, le telecamere delle unità esterne e le chiamate del campanello.",
+          "camera_quality_high": "Per le viste impostate su High in Risoluzione video: la telecamera della stazione e, dove supportato, le telecamere delle unità esterne (Vista in diretta) e le chiamate del campanello.",
+          "camera_quality_low": "Per le viste impostate su Low in Risoluzione video.",
+          "camera_quality": "Regola il flusso principale di questo dispositivo.",
+          "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
+          "init": "Torna alle impostazioni."
+        },
+        "description": "Flussi, volume e istantanee."
+      },
+      "audio_codec": {
+        "title": "Codec audio",
+        "description": "Il codec che la stazione usa per l'audio. PCMU offre un suono più chiaro; di fabbrica la stazione usa Speex.\n\nAttivo: {running}. Il salvataggio di una modifica riavvia la stazione (circa 1 minuto).",
+        "data": {
+          "audio_codec": "Codec audio (riavvio della stazione)"
+        },
+        "data_description": {
+          "audio_codec": "Chiamate e flussi si interrompono durante il riavvio della stazione."
+        }
+      },
+      "video_resolution": {
+        "title": "Risoluzione video",
+        "description": "High è l’immagine grande della telecamera, Low quella piccola. Una modifica vale dal prossimo flusso, senza riavvio.",
+        "data": {
+          "live_view": "Vista in diretta",
+          "doorbell_calls": "Chiamate del campanello"
+        },
+        "data_description": {
+          "live_view": "La telecamera della stazione e, dove supportato, le telecamere delle unità esterne aperte in Home Assistant.",
+          "doorbell_calls": "L’immagine in diretta mentre un visitatore suona."
+        }
+      },
+      "camera_quality_high": {
+        "title": "Qualità della telecamera (High)",
+        "description": "Per le viste impostate su High in Risoluzione video: Vista in diretta e, dove supportato, le chiamate del campanello.\n\n**Consigliato:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "data": {
+          "size": "Dimensione dell'immagine",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frequenza dei fotogrammi",
+          "use_recommended_snapshot_size": "Usa la dimensione consigliata per le istantanee (800×480)"
+        },
+        "data_description": {
+          "size": "Le dimensioni dipendono dal firmware e dall'agente installato sul dispositivo. L'opzione 960x576 rispetta le proporzioni del display, se disponibile.",
+          "bitrate_kbps": "Valori più alti migliorano l'immagine ma aumentano il traffico di rete.",
+          "fps": "Valori più alti rendono i movimenti più fluidi; il selettore indica i limiti supportati.",
+          "use_recommended_snapshot_size": "Usa le proporzioni del display per le nuove istantanee. Altrimenti mantiene le dimensioni attuali."
+        }
+      },
+      "camera_quality_low": {
+        "title": "Qualità della telecamera (Low)",
+        "description": "Per le viste impostate su Low in Risoluzione video. Anche l’app del produttore usa Low.\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
+        "data": {
+          "size": "Dimensione dell'immagine",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frequenza dei fotogrammi"
+        },
+        "data_description": {
+          "size": "640×384 in formato 5:3, se disponibile.",
+          "bitrate_kbps": "Valori più alti migliorano l'immagine ma aumentano il traffico di rete.",
+          "fps": "Valori più alti rendono i movimenti più fluidi; il selettore indica i limiti supportati."
+        }
+      },
       "camera_quality": {
         "title": "Qualità della telecamera",
-        "description": "Queste impostazioni si applicano a **Risoluzione della telecamera**: Alta, o Bassa sul firmware 3.0.x. Salvare le modifiche riavvia automaticamente il dispositivo; attendere circa un minuto.\n\nValori attuali: {running}",
+        "description": "Regola il flusso principale di questo dispositivo.\n\n**Impostazione consigliata:** {recommended}\n\n_Impostazioni di fabbrica: {factory}_\n\nAttivo: {running}. Il salvataggio riavvia la stazione (circa 1 minuto).",
         "data": {
           "size": "Dimensione dell'immagine",
           "bitrate_kbps": "Bit rate",
@@ -897,37 +996,13 @@
         }
       },
       "device_activations": {
-        "title": "Attivazioni: serrature, luci, luce scale",
-        "description": "Serrature e luci aggiuntive dell'impianto si aggiungono qui, un'attivazione ciascuna, ad esempio per una seconda porta.\n\nAttivazioni aggiuntive: {device_activation_count}\n\n{device_activation_items}\n\nScegli cosa fare e invia. Le modifiche vengono prima raccolte qui; con **Termina e salva** vengono salvate e il dispositivo viene aggiornato, e solo se le sue attivazioni sono diverse.",
+        "title": "Dispositivi e funzioni",
+        "description": "Per ogni funzione sono indicati il nome e, se disponibile, l’indirizzo bus. L’elenco non aziona i dispositivi.\n\n**Configurazione della stazione**\n\n{station_records}\n\n**Posti esterni rilevati sul bus**\n\n{observed_records}\n\n**Funzioni manuali in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Indirizzo della luce scale",
-          "device_activation_stair_light_p": "Luce scale P",
-          "device_activation_stair_light_n": "Luce scale N",
-          "device_activation_flow_action": "Azione",
-          "device_activation_flow_target": "Attivazione"
+          "inventory_action": "Passaggio successivo"
         },
         "data_description": {
-          "device_activation_mode": "Automatico usa le attivazioni come impostate qui o segnalate dal dispositivo. Manuale aggiunge una luce scale costruita dai valori P e N qui sotto.",
-          "device_activation_stair_light_p": "Solo in modalità manuale: parte P dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_stair_light_n": "Solo in modalità manuale: parte N dell'indirizzo della luce scale, da 0 a 99.",
-          "device_activation_flow_action": "Aggiungere, modificare o rimuovere un'attivazione - oppure terminare e salvare.",
-          "device_activation_flow_target": "L'attivazione da modificare o rimuovere."
-        }
-      },
-      "device_activation_item": {
-        "title": "Attivazione",
-        "description": "Un'attivazione dell'impianto, mostrata in Home Assistant come pulsante.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nome",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Indirizzo"
-        },
-        "data_description": {
-          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
-          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
-          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, una luce o la luce scale.",
-          "device_activation_item_address": "Indirizzo nell'impianto a cui viene inviata l'attivazione (OpenWebNet \"where\"), al massimo 31 caratteri."
+          "inventory_action": "Continua con le impostazioni attuali o scegli cosa modificare."
         }
       },
       "dashboard": {
@@ -961,7 +1036,7 @@
           "device_ui_enabled": "Attivo finché le pagine Home Assistant sono attive sul display del C100X; arrivano con Attiva pagine del display. Disattivo: ripristina il display originale con un riavvio del C100X ed elimina le impostazioni di meteo, pagine, riquadri e azioni. Le impostazioni Alarmo vengono mantenute.",
           "actions_json": "Azioni che il display e le sue notifiche possono eseguire, in JSON: una voce per azione con domain e service, facoltativamente target e data. Lascia vuoto se non ne usi.",
           "dashboard_prevent_return": "Attivo: le pagine Home Assistant e Alarmo restano aperte quando lo schermo va in standby. Disattivo: il display torna alla pagina iniziale.",
-          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri del posto interno. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
+          "dashboard_navigation": "Non usato sul {model}: le pagine si susseguono come i menu propri della stazione. Su e Giù cambiano pagina, Invio la apre e l'ultima voce è EXIT. L'ordine segue le posizioni delle pagine."
         }
       },
       "dashboard_entity_display": {
@@ -970,13 +1045,11 @@
       },
       "init": {
         "title": "Impostazioni C300X",
-        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.",
+        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
         "menu_options": {
           "connection": "Connessione al C300X",
-          "features": "Video e audio",
-          "visitor_snapshot": "Istantanea visitatore",
-          "camera_quality": "Qualità della telecamera",
-          "device_activations": "Attivazioni: serrature, luci, luce scale",
+          "video_audio": "Video e audio",
+          "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
           "display": "Display",
           "done": "Fatto",
@@ -984,10 +1057,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Indirizzo, chiave di accesso e chiave di manutenzione del C300X, indirizzo di Home Assistant.",
-          "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
-          "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
-          "camera_quality": "Dimensione, bit rate e frequenza dei fotogrammi del flusso; una modifica riavvia il dispositivo.",
-          "device_activations": "Serrature e luci aggiuntive dell'impianto che Home Assistant può attivare, e l'indirizzo della luce scale.",
+          "video_audio": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C300X.",
+          "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
           "display": "Patch display, pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
@@ -996,13 +1067,11 @@
       },
       "init_c100x": {
         "title": "Impostazioni C100X",
-        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.",
+        "description": "Scegli cosa vuoi modificare. Ogni sezione si salva da sola all'invio e ti riporta al menu da cui è stata aperta; le altre sezioni mantengono le loro impostazioni. Per uscire da una sezione senza modifiche, inviala così com'è.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
         "menu_options": {
           "connection": "Connessione al C100X",
-          "features": "Video e audio",
-          "visitor_snapshot": "Istantanea visitatore",
-          "camera_quality": "Qualità della telecamera",
-          "device_activations": "Attivazioni: serrature, luci, luce scale",
+          "video_audio": "Video e audio",
+          "device_activations": "Dispositivi e funzioni",
           "speech": "Sintesi vocale",
           "display": "Display",
           "done": "Fatto",
@@ -1010,10 +1079,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Indirizzo, chiave di accesso e chiave di manutenzione del C100X, indirizzo di Home Assistant.",
-          "features": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C100X.",
-          "visitor_snapshot": "Dimensione dell'immagine del visitatore salvata, ritardo di acquisizione, conservazione e data scritta nell'immagine.",
-          "camera_quality": "Dimensione, bit rate e frequenza dei fotogrammi del flusso; una modifica riavvia il dispositivo.",
-          "device_activations": "Serrature e luci aggiuntive dell'impianto che Home Assistant può attivare, e l'indirizzo della luce scale.",
+          "video_audio": "Immagine dal vivo, conversazione, volumi e accesso video e audio sul C100X.",
+          "device_activations": "Consulta i dispositivi, le funzioni e gli indirizzi bus. Gestisci le funzioni manuali e l’indirizzo della luce scale.",
           "speech": "Motore di sintesi vocale e lingua delle notifiche parlate.",
           "display": "Pagine, riquadri e Alarmo.",
           "done": "Chiudi le impostazioni. Tutto ciò che è stato inviato è già salvato.",
@@ -1292,6 +1359,50 @@
             }
           }
         }
+      },
+      "manual_functions": {
+        "title": "Modifica funzioni manuali",
+        "description": "Aggiungi, modifica o rimuovi solo le tue funzioni manuali. Qui non si modificano le voci della stazione.",
+        "data": {
+          "device_activation_flow_action": "Azione",
+          "device_activation_flow_target": "Funzione"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Scegli un’azione per le tue funzioni manuali.",
+          "device_activation_flow_target": "Scegli la funzione manuale da modificare o rimuovere."
+        }
+      },
+      "manual_function": {
+        "title": "Modifica funzioni manuali",
+        "description": "Configura un pulsante di Home Assistant per una funzione nota del tuo impianto.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nome",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Indirizzo"
+        },
+        "data_description": {
+          "device_activation_item_id": "Lettere, cifre, _ e -, al massimo 32 caratteri. Ogni ID si usa una sola volta.",
+          "device_activation_item_name": "Nome del pulsante in Home Assistant, al massimo 63 caratteri.",
+          "device_activation_item_type": "Cosa attiva l'indirizzo: una serratura, un attuatore come un apricancello o la luce scale.",
+          "device_activation_item_address": "Indirizzo bus indicato nella documentazione dell’impianto. Solo cifre e #, fino a 31 caratteri."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Indirizzo luce scale",
+        "description": "Usa l’indirizzo della stazione o inserisci le due parti dell’indirizzo indicate nella documentazione dell’impianto.",
+        "data": {
+          "device_activation_mode": "Indirizzo luce scale",
+          "device_activation_stair_light_p": "Prima parte dell’indirizzo (P)",
+          "device_activation_stair_light_n": "Seconda parte dell’indirizzo (N)",
+          "stair_light_on_time": "Durata di accensione della luce scale"
+        },
+        "data_description": {
+          "device_activation_mode": "Seleziona Manuale e prosegui per inserire le due parti (da 0 a 99). L’impostazione riguarda solo la luce scale.",
+          "stair_light_on_time": "Durata di accensione stimata dopo ogni pressione. Imposta 0 per disattivare la visualizzazione. La durata effettiva non cambia.",
+          "device_activation_stair_light_p": "Inserisci il valore P della configurazione dell’impianto (da 0 a 99).",
+          "device_activation_stair_light_n": "Inserisci il valore N della configurazione dell’impianto (da 0 a 99)."
+        }
       }
     },
     "error": {
@@ -1305,6 +1416,7 @@
       "invalid_audio_level": "Scegli un livello dall'elenco e una regolazione fine tra -10 dB e +10 dB.",
       "invalid_device_activations": "Controlla ID, nome, tipo e indirizzo dell'attivazione. Gli ID devono essere unici; la modalità luce scale manuale riserva già stair_light.",
       "invalid_stair_light_part": "Inserisci un valore P/N numerico da 0 a 99.",
+      "invalid_stair_light_on_time": "Inserisci un numero intero di secondi da 0 a 3600.",
       "invalid_dashboard_entities": "Un'entità non può essere mostrata sul display.",
       "invalid_device_activation_mode": "Scegli automatico o manuale per la modalità indirizzo delle attivazioni.",
       "invalid_dashboard_entity_display_overrides": "Un'impostazione del display non è valida. Controlla i nomi personalizzati e i nomi delle pagine (al massimo 60 caratteri).",
@@ -1322,7 +1434,15 @@
       "camera_quality_failed": "Il {model} non ha salvato i valori. Controlla la connessione e riprova.",
       "camera_quality_unsupported": "Questo {model} non offre l'impostazione della qualità della telecamera.",
       "camera_quality_out_of_range": "Fuori da ciò che il dispositivo accetta per questo flusso; solo il valore salvato sul dispositivo può restare così.",
-      "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Usa i nuovi valori dopo il suo prossimo riavvio.",
+      "camera_quality_restart_pending": "Salvato, ma il dispositivo non si è riavviato. Riavvia la stazione per applicare i nuovi valori (circa 1 minuto).",
+      "audio_codec_failed": "Il {model} non ha cambiato il codec audio. Controlla la connessione e riprova.",
+      "audio_codec_busy": "Il {model} sta eseguendo un'altra operazione di manutenzione, ad esempio un aggiornamento o un riavvio. Non è stato modificato nulla; riprova al termine.",
+      "audio_codec_blocked": "Il {model} non consente questo cambio di codec audio per il modello di dispositivo rilevato. Non è stato modificato nulla.",
+      "audio_codec_write_failed": "Il {model} non è riuscito a scrivere i file del codec audio. Non si è riavviato e mantiene il codec in uso; riapri questa impostazione per vedere quale codec contengono i file.",
+      "maintenance_key_rejected": "Il {model} ha rifiutato la chiave di manutenzione salvata. Inserisci la chiave attuale in Connessione al {model} in queste opzioni, oppure nella nuova autenticazione che Home Assistant mostra in Impostazioni > Dispositivi e servizi.",
+      "access_key_rejected": "Il {model} ha rifiutato la chiave di accesso salvata. Inserisci la chiave attuale in Connessione al {model} in queste opzioni.",
+      "audio_codec_unsupported": "Questo {model} non offre l'impostazione del codec audio.",
+      "audio_codec_restart_pending": "Salvato, ma la stazione non si è riavviata. Riavvia la stazione per usare il nuovo codec audio (circa 1 minuto).",
       "tts_engine_missing": "Questa entità di sintesi vocale non esiste.",
       "tts_language_unsupported": "Il motore non sa parlare questa lingua."
     }
@@ -1331,6 +1451,9 @@
     "binary_sensor": {
       "home_call_active": {
         "name": "Chiamata casa attiva"
+      },
+      "door_contact": {
+        "name": "Contatto porta"
       }
     },
     "button": {
@@ -1339,9 +1462,6 @@
       },
       "delete_latest_text_memo": {
         "name": "Elimina ultimo memo testuale"
-      },
-      "door_unlock": {
-        "name": "Apri porta"
       },
       "activate_display_pages": {
         "name": "Attiva pagine del display"
@@ -1369,14 +1489,42 @@
       },
       "delete_latest_voice_memo": {
         "name": "Elimina ultimo memo vocale"
+      },
+      "door": {
+        "name": "Apri porta"
+      },
+      "activation_lock": {
+        "name": "Serratura {address}"
+      },
+      "activation_actuator": {
+        "name": "Attuatore {address}"
+      },
+      "activation_stair_light": {
+        "name": "Luce scale {address}"
+      },
+      "assist_listen": {
+        "name": "Parla con Assist"
       }
     },
     "camera": {
       "doorbell_camera": {
         "name": "Telecamera campanello"
+      },
+      "unit_camera": {
+        "name": "Telecamera"
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Campanello di piano",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Suono"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Evento campanello",
         "state_attributes": {
@@ -1387,34 +1535,33 @@
           }
         }
       },
-      "agent_event": {
-        "name": "Evento dispositivo",
+      "ring": {
+        "name": "Suono della stazione",
         "state_attributes": {
           "event_type": {
             "state": {
-              "agent_restarted": "Device-Agent riavviato",
-              "answering_machine_messages_changed": "Messaggi video aggiornati",
-              "call_ended": "Chiamata terminata",
-              "call_started": "Chiamata avviata",
-              "door_unlock_ended": "Apertura porta terminata",
-              "door_unlock_started": "Apertura porta avviata",
-              "doorbell_media_closed": "Stream videocitofono terminato",
-              "doorbell_pressed": "Campanello premuto",
-              "doorbell_view_requested": "Vista videocitofono avviata",
-              "home_call_answered": "Chiamata casa risposta",
-              "home_call_ended": "Chiamata casa terminata",
-              "home_call_started": "Chiamata casa avviata",
-              "memos_changed": "Memo aggiornati",
-              "display_touch_tone_changed": "Suono dei tasti modificato",
-              "ringer_muted": "Suoneria disattivata",
-              "ringer_unmuted": "Suoneria attivata",
-              "ringer_volume_changed": "Volume suoneria modificato",
-              "smartphone_forwarding_changed": "Inoltro smartphone modificato",
-              "stair_light_activated": "Luce scale attivata",
-              "stair_light_released": "Luce scale rilasciata",
-              "system_metrics_changed": "Metriche di sistema aggiornate",
-              "agent_diagnostics_changed": "Diagnostica scritture agent aggiornata",
-              "activation_executed": "Attivazione dispositivo eseguita"
+              "ring": "Suono"
+            }
+          }
+        }
+      },
+      "door": {
+        "name": "Porta",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Aperta"
+            }
+          }
+        }
+      },
+      "stair_light": {
+        "name": "Luce scale",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "activated": "Accesa",
+              "deactivated": "Spenta"
             }
           }
         }
@@ -1454,18 +1601,18 @@
           "blocked": "Bloccato"
         }
       },
-      "audio_codec": {
-        "name": "Codec audio",
+      "pipeline": {
+        "name": "Assistente",
         "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
+          "preferred": "Preferito"
         }
       },
-      "camera_resolution": {
-        "name": "Risoluzione della telecamera",
+      "vad_sensitivity": {
+        "name": "Rilevamento di fine parlato",
         "state": {
-          "high": "Alta",
-          "low": "Bassa"
+          "default": "Predefinito",
+          "aggressive": "Aggressivo",
+          "relaxed": "Rilassato"
         }
       }
     },
@@ -1475,6 +1622,9 @@
       }
     },
     "sensor": {
+      "bus_address": {
+        "name": "Indirizzo bus"
+      },
       "agent_status": {
         "name": "Stato agente dispositivo",
         "state": {
@@ -1528,6 +1678,12 @@
       "device_temperature": {
         "name": "Temperatura dispositivo"
       },
+      "wifi_signal": {
+        "name": "Segnale Wi-Fi"
+      },
+      "wifi_link_rate": {
+        "name": "Velocità del collegamento Wi-Fi"
+      },
       "voicemail_messages": {
         "name": "Messaggi video"
       },
@@ -1537,12 +1693,27 @@
       "voice_memos": {
         "name": "Memo vocali"
       },
-      "doorbell_state": {
-        "name": "Stato campanello",
+      "call": {
+        "name": "Chiamata",
         "state": {
-          "idle": "Pronto",
-          "ringing": "Suona",
-          "view_requested": "Vista videocitofono attiva"
+          "idle": "Inattivo",
+          "ringing": "Squilla",
+          "answered": "Risposta",
+          "viewing": "Visione"
+        }
+      },
+      "station_call_state": {
+        "name": "Stato di chiamata della stazione",
+        "state": {
+          "idle": "Inattivo",
+          "setup": "Instaurazione",
+          "ringing": "Squilla",
+          "viewing": "Visione",
+          "waiting": "In attesa",
+          "conversation": "Conversazione",
+          "answering_machine": "Segreteria",
+          "greeting": "Annuncio",
+          "recording": "Registrazione"
         }
       }
     },
@@ -1552,6 +1723,12 @@
       },
       "touch_tone": {
         "name": "Suono tasti"
+      },
+      "wifi_power_save": {
+        "name": "Risparmio energetico Wi-Fi"
+      },
+      "assist_listening_tone": {
+        "name": "Suono di ascolto"
       },
       "ringer_mute": {
         "name": "Silenzia suoneria"
@@ -1615,6 +1792,31 @@
             }
           }
         }
+      },
+      "save_images": {
+        "name": "Salva immagini"
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Satellite Assist",
+        "state_attributes": {
+          "last_result": {
+            "name": "Ultima acquisizione",
+            "state": {
+              "completed": "Ascolto per tutto il tempo",
+              "closed": "Terminata da Home Assistant",
+              "stopped": "Fermata",
+              "yielded": "Interrotta dalla stazione",
+              "device_busy": "Audio della stazione in uso",
+              "sound_path_failed": "Impossibile attivare il microfono",
+              "capture_failed": "Registrazione non riuscita",
+              "timeout": "Non terminata in tempo",
+              "failed": "Terminata in modo imprevisto",
+              "unknown": "Sconosciuto"
+            }
+          }
+        }
       }
     }
   },
@@ -1630,6 +1832,12 @@
     },
     "ssh_managed_externally": {
       "message": "L'SSH della stazione è gestito da un altro strumento ({manager}). Attivalo o disattivalo con quello strumento."
+    },
+    "foreign_active_route": {
+      "message": "Un altro strumento, ad esempio BTicino Companion, ha sostituito il file di routing delle chiamate della stazione. Non è stato scritto nulla. Solo un nuovo flash del firmware della stazione ripristina il routing delle chiamate originale; per installare l'agent serve di nuovo l'accesso root SSH alla stazione. Dopo aggiungi di nuovo l'integrazione con l'indirizzo della stazione e scegli Installa agent nativo sul {model}; la voce esistente adotta il nuovo agent e Home Assistant configura poi l'utente media."
+    },
+    "unsupported_active_route": {
+      "message": "Il device agent non riesce a leggere il routing delle chiamate della stazione o trova un routing delle chiamate che non conosce. Non è stato scritto nulla. Se resta, segnalalo con la diagnostica dell'agente."
     },
     "gui_function_patch_required": {
       "message": "Questa azione richiede la patch display {model}. Abilita e applica prima il patch display nelle opzioni dell'integrazione."
@@ -1668,7 +1876,16 @@
       "message": "La registrazione a richiesta richiede risorse multimediali libere. Chiudi gli altri flussi video o chiamate e riprova."
     },
     "entry_id_required": {
-      "message": "L'ID della voce è richiesto quando esistono più voci BTicino C300X/C100X."
+      "message": "Esistono più stazioni BTicino C300X/C100X: seleziona come obiettivo una stazione o un posto esterno."
+    },
+    "target_ambiguous": {
+      "message": "Seleziona un solo obiettivo: una stazione BTicino C300X/C100X o uno dei suoi posti esterni (dispositivo o entità)."
+    },
+    "invalid_call_door": {
+      "message": "Seleziona il pulsante apriporta del posto esterno chiamante."
+    },
+    "target_unsupported": {
+      "message": "Seleziona come obiettivo una stazione o un posto esterno BTicino C300X/C100X (dispositivo o entità); aree, piani, etichette e \"all\" non sono supportati."
     },
     "invalid_action_id": {
       "message": "ID azione non valido."
@@ -1689,13 +1906,13 @@
       "message": "La scrittura di un memo testuale non è supportata dal device agent {model} installato."
     },
     "text_memo_write_not_supported_c100x": {
-      "message": "Il {model} non ha memo testuali: il posto interno non può mostrarli."
+      "message": "Il {model} non ha memo testuali: la stazione non può mostrarli."
     },
     "unknown_action": {
       "message": "L'ID azione {action_id} non è configurato."
     },
     "unknown_entry": {
-      "message": "La voce BTicino C300X/C100X selezionata non esiste."
+      "message": "L'obiettivo non è una stazione o un posto esterno BTicino C300X/C100X, oppure non esiste più."
     },
     "entry_not_loaded": {
       "message": "La voce BTicino C300X/C100X non è caricata. Attivala o attendi che sia avviata."
@@ -1714,12 +1931,78 @@
     },
     "alarm_command_rejected": {
       "message": "Il comando dell'allarme è stato rifiutato. Verifica lo stato e la relativa integrazione per ulteriori informazioni."
+    },
+    "call_unit_pending": {
+      "message": "La stazione non ha ancora indicato il posto esterno che sta suonando. Alla stazione non è stato inviato nulla; riprova tra un attimo."
+    },
+    "call_not_current": {
+      "message": "Questa chiamata è terminata o non è la chiamata attuale. Alla stazione non è stato inviato nulla."
+    },
+    "ring_capture_unit_unproven": {
+      "message": "Home Assistant non può dimostrare quale posto esterno mostrava il display della stazione durante la registrazione di questa chiamata (il display è cambiato, oppure la traccia di ciò che mostrava è incompleta), quindi la registrazione non può aprire alcuna porta. Alla stazione non è stato inviato nulla."
+    },
+    "ring_capture_other_unit": {
+      "message": "Questa registrazione è una chiamata da un altro posto esterno, quindi non può aprire la porta di questo posto esterno. Alla stazione non è stato inviato nulla."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "Home Assistant non può stabilire da quale posto esterno è partita la chiamata di questa registrazione (non è una chiamata, la stazione non ha indicato alcun posto esterno, oppure il primo evento di questa chiamata ricevuto da Home Assistant non era la sua prima pressione), quindi non può aprire alcuna porta. Alla stazione non è stato inviato nulla."
+    },
+    "ring_call_not_active": {
+      "message": "Home Assistant non è collegato a questa chiamata in arrivo, quindi non può rispondere né riagganciare; la stazione continua a squillare. Alla stazione non è stato inviato nulla."
+    },
+    "unknown_unit": {
+      "message": "La stazione non ha questo posto esterno."
+    },
+    "unit_video_unsupported": {
+      "message": "La stazione non può mostrare video su richiesta di questo posto esterno."
+    },
+    "view_unit_retry_wait": {
+      "message": "Il posto esterno non ha risposto alla richiesta di immagine della stazione. La stazione non viene interrogata di nuovo per circa un minuto; riprova dopo."
+    },
+    "wifi_power_save_failed": {
+      "message": "Il {model} non ha confermato la modifica dell'impostazione di risparmio energetico Wi-Fi. Controlla la connessione e riprova."
+    },
+    "wifi_power_save_pending": {
+      "message": "Il {model} ha salvato l'impostazione di risparmio energetico Wi-Fi ma non ha ancora potuto applicarla, perché il suo processo Wi-Fi non è partito. La applica non appena il processo è attivo."
+    },
+    "assist_busy": {
+      "message": "La stazione sta ancora ascoltando o rispondendo. Riprova quando ha finito."
+    },
+    "assist_mic_busy": {
+      "message": "Il microfono della stazione è ancora in uso o si sta spegnendo. Riprova tra qualche secondo."
+    },
+    "assist_mic_failed": {
+      "message": "La stazione non è riuscita ad attivare il microfono."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "Il satellite Assist della stazione è disattivato o non è caricato."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "La stazione non ha parole di attivazione: ascolta dopo aver premuto «Parla con Assist» o su richiesta di Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "La stazione sta riproducendo un suono. Riprova quando è terminato."
+    },
+    "assist_mic_ring_busy": {
+      "message": "La stazione ha suonato meno di un minuto fa. Riprova tra un momento."
+    },
+    "assist_mic_media_busy": {
+      "message": "Sulla stazione è in corso una vista telecamera o una chiamata. Riprova quando è terminata."
+    },
+    "assist_mic_device_busy": {
+      "message": "La stazione sta usando il microfono o l'altoparlante. Riprova quando ha finito."
+    },
+    "assist_mic_yielded": {
+      "message": "La stazione ha ripreso il microfono prima di poter ascoltare. Riprova."
+    },
+    "assist_mic_unsupported": {
+      "message": "L'agente di questa stazione non può acquisire il microfono."
     }
   },
   "issues": {
     "c100x_display_boot_check_failed": {
-      "title": "Controllo del display C100X non riuscito all'avvio della postazione",
-      "description": "{entry_title}: all'avvio della postazione l'agente del dispositivo non ha potuto controllare l'attivazione del display in sospeso (il pacchetto del display mancava o il controllo non è riuscito, per esempio dopo un aggiornamento del firmware). L'agente è stato avviato comunque. L'attivazione del display resta disattivata e le copie delle pagine originali vengono conservate. Premi Ripristina display originale per tornarci; se non riesce, aggiorna prima l'agente del dispositivo con la sua riparazione. Se succede di nuovo, segnalalo con la diagnostica dell'agente."
+      "title": "Controllo del display C100X non riuscito all'avvio della stazione",
+      "description": "{entry_title}: all'avvio della stazione l'agente del dispositivo non ha potuto controllare l'attivazione del display in sospeso (il pacchetto del display mancava o il controllo non è riuscito, per esempio dopo un aggiornamento del firmware). L'agente è stato avviato comunque. L'attivazione del display resta disattivata e le copie delle pagine originali vengono conservate. Premi Ripristina display originale per tornarci; se non riesce, aggiorna prima l'agente del dispositivo con la sua riparazione. Se succede di nuovo, segnalalo con la diagnostica dell'agente."
     },
     "c100x_display_rolled_back": {
       "title": "Le pagine del display C100X sono state annullate",
@@ -1759,10 +2042,11 @@
           "ssh_login_refused": "Il {model} ha rifiutato l'accesso SSH. Inserisci utente e password SSH del dispositivo.",
           "invalid_ssh_key": "Impossibile leggere la chiave privata. Incolla l'intera chiave con le righe BEGIN ed END e la sua passphrase, se ne ha una.",
           "ssh_user_not_root": "Questo utente SSH non ha i diritti di root. Accedi come root o root2, non come bticino2.",
-          "ssh_unreachable": "Il {model} non risponde via SSH (porta 22). SSH è disattivato o bloccato sulla stazione; controlla l'indirizzo e che lo strumento di root abbia attivato SSH.",
-          "ssh_password_login_disabled": "Il {model} non accetta l'accesso con password, solo chiavi SSH. Incolla la chiave privata configurata dallo strumento di root, oppure crea l'immagine con l'accesso tramite password.",
+          "ssh_unreachable": "Il {model} non risponde via SSH (porta 22). L'integrazione richiede l'accesso root via SSH alla stazione: controlla l'indirizzo e che SSH sia attivo sulla stazione e raggiungibile da Home Assistant.",
+          "ssh_password_login_disabled": "Il {model} non accetta l'accesso con password, solo chiavi SSH. Incolla la chiave privata dell'accesso root della stazione, oppure attiva sulla stazione l'accesso con password per root.",
           "firewall_hook_changed": "Lo script di avvio del firewall del {model} (/etc/network/if-pre-up.d/iptables) è stato modificato da altro dopo che l'agent ha aggiunto le sue porte; l'originale salvato non corrisponde più. Lo script è rimasto invariato. Ripristinalo, o rimuovi da esso il blocco dell'agent, poi riprova.",
-          "not_a_bticino_station": "Il dispositivo a questo indirizzo non è una postazione BTicino. Non è stato scritto nulla. Controlla l'indirizzo.",
+          "not_a_bticino_station": "Il dispositivo a questo indirizzo non è una stazione BTicino. Non è stato scritto nulla. Controlla l'indirizzo.",
+          "c3x2_not_supported": "Questa stazione è una Classe 300X2. Viene riconosciuta, ma non è ancora supportata. Non è stato installato né scritto nulla.",
           "wrong_device": "Questo indirizzo ora porta a un'altra stazione. Su di essa non è stato modificato nulla."
         },
         "abort": {
@@ -1777,6 +2061,10 @@
     "device_agent_self_test_failed": {
       "title": "Il self-test del device agent {model} segnala un problema",
       "description": "{entry_title} raggiunge il device agent {model}, ma il self-test in sola lettura segnala un controllo di configurazione non riuscito. Controlli non riusciti: {failed_checks}. Motivi: {reasons}. Cosa fare: {actions}. Non è stata eseguita alcuna riparazione automatica. Il firewall IPv6 è opzionale salvo che questa istanza HA raggiunga il dispositivo tramite IPv6."
+    },
+    "firewall_blocked_before_block": {
+      "title": "Una regola del firewall del {model} blocca le porte multimediali",
+      "description": "{entry_title}: lo script di avvio del firewall del {model} contiene, prima delle regole dell'integrazione, una regola propria che blocca il traffico in ingresso, quindi le porte di video, API e conversazione restano chiuse. Attivare o applicare l'interruttore \"Firewall API\" non cambia nulla: aggiunge solo le regole dell'integrazione dopo quella regola. Rimuovi la regola dallo script di avvio del firewall della stazione, oppure limitala in modo che non blocchi più queste porte, poi aggiorna il self-test."
     },
     "device_agent_ui_event_watchdog": {
       "title": "Watcher eventi display {model} protetto",
@@ -1807,12 +2095,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Le pagine del display C300X devono ancora essere applicate dopo l'aggiornamento",
+      "title": "Le pagine del display C300X devono ancora essere applicate",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Applica di nuovo le pagine del display C300X",
-            "description": "{entry_title}: l'aggiornamento o l'installazione del device agent è completato, ma i passaggi del display successivi non sono riusciti sul display del dispositivo. Le pagine del display del nuovo device agent non sono ancora confermate; il dispositivo potrebbe mostrare ancora le pagine del device agent precedente o il display originale.\n\nHome Assistant esegue i passaggi del display lasciati in sospeso dall'aggiornamento: l'hook media core, le pagine del display se la patch display è attiva e un riavvio del display del dispositivo. Durante la correzione il display si spegne e si riavvia; può richiedere alcuni minuti."
+            "description": "{entry_title}: il device agent è stato aggiornato o installato, e i passaggi del display successivi sono ancora da eseguire sul display del dispositivo. Le pagine del display di questo device agent non sono ancora applicate; il dispositivo potrebbe mostrare ancora le pagine del device agent precedente o il display originale.\n\nHome Assistant esegue ora questi passaggi del display: l'hook media core, le pagine del display se la patch display è attiva e un riavvio del display del dispositivo. Durante la correzione il display si spegne e si riavvia; può richiedere alcuni minuti."
           }
         },
         "error": {
@@ -1828,7 +2116,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "Scrittura del display {model} non completata",
-      "description": "Una scrittura della patch del display su {entry_title} è stata interrotta (mancanza di corrente, crash o arresto forzato) e l'agente del dispositivo non è riuscito a completarla da solo. I file del display sono rimasti come sono; non si perde nulla: i file precedenti a quella scrittura sono conservati sul dispositivo in una cartella nascosta `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nCosa fare: controlla il display del {model}. Se funziona, applica di nuovo la patch del display dall'integrazione (disattivala e riattivala): tutti i file del display vengono ricostruiti dai backup originali. Se l'avviso resta, riavvia il {model} perché l'agente riprovi all'avvio. Un residuo dell'agente 2.9.0 o precedente non viene mai ripristinato automaticamente: quando il display funziona, rimuovi quella cartella via SSH (vedi Troubleshooting, Display problems, nella documentazione)."
+      "description": "Una scrittura della patch del display su {entry_title} è stata interrotta (mancanza di corrente, crash o arresto forzato) e l'agente del dispositivo non è riuscito a completarla da solo. I file del display sono rimasti come sono; non si perde nulla: i file precedenti a quella scrittura sono conservati sul dispositivo in una cartella nascosta `.c300x-qml-transaction.*` in /home/bticino/bin/gui/skins/default.\n\nCosa fare: controlla il display del {model}. Se funziona, applica di nuovo la patch del display dall'integrazione (disattivala e riattivala): tutti i file del display vengono ricostruiti dai backup originali. Se l'avviso resta, riavvia il {model} perché l'agente riprovi all'avvio. Se resta ancora, l'agente non può ripristinare quella cartella in modo sicuro e la lascia com'è: quando il display funziona, rimuovi quella cartella via SSH (vedi Troubleshooting, Display problems, nella documentazione)."
     },
     "device_user_required": {
       "title": "Configurazione utente media {model} richiesta",
@@ -1841,12 +2129,26 @@
         },
         "error": {
           "device_user_setup_failed": "Configurazione utente dispositivo non riuscita. Controlla l'accesso manutenzione e riprova.",
-          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app BTicino Door Entry. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app, poi riprova. In seguito l'inoltro può restare su Smartphone."
+          "device_not_registered": "Il {model} non è ancora stato aggiunto nell'app del produttore. Flexisip sul dispositivo riceve utente SIP, dominio e certificati solo da questa registrazione. Aggiungi il dispositivo una volta nell'app del produttore, poi riprova. In seguito l'inoltro può restare su Smartphone.",
+          "foreign_active_route": "Un altro strumento, ad esempio BTicino Companion, ha sostituito il file di routing delle chiamate della stazione. Non è stato scritto nulla. Solo un nuovo flash del firmware della stazione ripristina il routing delle chiamate originale; per installare l'agent serve di nuovo l'accesso root SSH alla stazione. Dopo aggiungi di nuovo l'integrazione con l'indirizzo della stazione e scegli Installa agent nativo sul {model}; la voce esistente adotta il nuovo agent e Home Assistant configura poi l'utente media.",
+          "unsupported_active_route": "Il device agent non riesce a leggere il routing delle chiamate della stazione o trova un routing delle chiamate che non conosce. Non è stato scritto nulla. Se resta, segnalalo con la diagnostica dell'agente."
         },
         "abort": {
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "Il routing delle chiamate del {model} è stato sostituito da un altro strumento",
+      "description": "Un altro strumento, ad esempio BTicino Companion, ha sostituito il file di routing delle chiamate della stazione. Home Assistant non lo modifica, quindi l'utente media di Home Assistant non può essere configurato, e Home Assistant non può più gestire il routing delle chiamate né verificare che le chiamate del campanello gli arrivino. Solo un nuovo flash del firmware della stazione ripristina il routing delle chiamate originale. Il flash rimuove anche il device agent; per reinstallarlo serve di nuovo l'accesso root SSH alla stazione. Dopo aggiungi di nuovo l'integrazione con l'indirizzo della stazione e scegli **Installa agent nativo sul {model}**. La voce esistente adotta il nuovo agent e Home Assistant configura poi l'utente media."
+    },
+    "foreign_active_route_c100x": {
+      "title": "Il routing delle chiamate del {model} è stato sostituito da un altro strumento",
+      "description": "Un altro strumento, ad esempio BTicino Companion, ha sostituito il file di routing delle chiamate della stazione. Home Assistant non lo modifica, quindi l'utente media di Home Assistant non può essere configurato, e Home Assistant non può più gestire il routing delle chiamate né verificare che le chiamate del campanello gli arrivino. Solo un nuovo flash del firmware della stazione ripristina il routing delle chiamate originale. Il flash rimuove anche il device agent; per reinstallarlo serve di nuovo l'accesso root SSH alla stazione. Dopo aggiungi di nuovo l'integrazione con l'indirizzo della stazione e scegli **Installa agent nativo sul {model}**. La voce esistente adotta il nuovo agent e Home Assistant configura poi l'utente media. Se usavi le pagine del display di Home Assistant, dopo l'installazione premi **Attiva pagine del display** nella pagina del dispositivo; tornano con un riavvio del {model}."
+    },
+    "unsupported_active_route": {
+      "title": "Il routing delle chiamate del {model} non può essere letto",
+      "description": "Il device agent non riesce a leggere il routing delle chiamate della stazione o trova un routing delle chiamate che non conosce. Home Assistant non modifica nulla sulla stazione, quindi l'utente media di Home Assistant non può essere configurato, e Home Assistant non può più gestire il routing delle chiamate né verificare che le chiamate del campanello gli arrivino. Questo problema scompare da solo appena l'agent legge di nuovo un routing delle chiamate originale. Se resta, segnalalo con la diagnostica dell'agente."
     },
     "media_setup_repair_required": {
       "title": "Controlli configurazione media {model} falliti: {failed_checks}",
@@ -1858,7 +2160,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "Riparazione configurazione media non riuscita. Controlla l'accesso manutenzione e riprova."
+          "media_setup_repair_failed": "Riparazione configurazione media non riuscita. Controlla l'accesso manutenzione e riprova.",
+          "foreign_active_route": "Un altro strumento, ad esempio BTicino Companion, ha sostituito il file di routing delle chiamate della stazione. Non è stato scritto nulla. Solo un nuovo flash del firmware della stazione ripristina il routing delle chiamate originale; per installare l'agent serve di nuovo l'accesso root SSH alla stazione. Dopo aggiungi di nuovo l'integrazione con l'indirizzo della stazione e scegli Installa agent nativo sul {model}; la voce esistente adotta il nuovo agent e Home Assistant configura poi l'utente media.",
+          "unsupported_active_route": "Il device agent non riesce a leggere il routing delle chiamate della stazione o trova un routing delle chiamate che non conosce. Non è stato scritto nulla. Se resta, segnalalo con la diagnostica dell'agente."
         },
         "abort": {
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."
@@ -1877,13 +2181,17 @@
       "title": "Il watchdog media {model} ha fermato una sessione ad alto carico",
       "description": "{entry_title} ha segnalato carico CPU sostenuto del dispositivo per almeno {duration_seconds} secondi ({cpu_percent}%). Home Assistant ha chiuso le sessioni media {model} attive per non mantenere il dispositivo sotto carico. Motivo: {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "Il posto esterno all'indirizzo {address} non risponde alla telecamera della stazione",
+      "description": "La telecamera della stazione di {entry_title} non ha ricevuto immagini ({time}): il {model} ha chiesto l'immagine al posto esterno all'indirizzo bus {address} e il posto esterno non ha risposto. O nessun posto esterno ha questo indirizzo, oppure il posto esterno non era raggiungibile o era occupato da un'altra chiamata. Controlla l'indirizzo del posto esterno nella configurazione della stazione e che il posto esterno sia alimentato e collegato al bus. Questo messaggio scompare quando la telecamera della stazione mostra di nuovo un'immagine."
+    },
     "frontend_card_setup_hint": {
       "title": "Aggiungi la card Lovelace {model}",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Configura la card Lovelace {model}",
-            "description": "Questo aggiornamento richiede l'aggiornamento delle card Lovelace {model} generate. Esegui questa riparazione una sola volta per aggiornare la vista dashboard {model} in {dashboard_path} e sostituire i vecchi layout generati con card separate. Ignorala solo se hai già aggiornato manualmente tutte le card {model}.",
+            "description": "Suona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione. Se la stazione rileva un altro ingresso in seguito, Home Assistant propone di nuovo questa riparazione. Non viene aggiunta alcuna scheda automaticamente.\n\nScegli una dashboard e una vista per la scheda della stazione {model} (suggerimento: {dashboard_path}). Puoi aggiungere una scheda per ogni altro ingresso. Le modifiche saranno applicate solo dopo la conferma.",
             "menu_options": {
               "confirm": "Crea o aggiorna la card",
               "ignore": "Ignora questo suggerimento"
@@ -1891,10 +2199,11 @@
           },
           "confirm": {
             "title": "Crea o aggiorna la card Lovelace {model}",
-            "description": "Home Assistant aggiungerà o aggiornerà una vista {model} in un dashboard Lovelace in modalità storage. La vista contiene la card Doorstation/Home Call consolidata per {entry_title}. I vecchi layout generati con card separate nel dashboard selezionato vengono sostituiti.",
+            "description": "Ingressi aggiuntivi: {additional_units}. Telecamere con video in diretta: {named_cameras}. Altri dispositivi: {equipment_count}. {target_names}\n\nSeleziona una dashboard in modalità archiviazione per la scheda della stazione {model} di {entry_title}. Le schede aggiuntive sono incluse per impostazione predefinita. Le telecamere e i citofoni senza video in diretta mostrano i dettagli del dispositivo, non un lettore video.\n\nSuona una volta a ogni ingresso prima di creare le schede della dashboard. I posti esterni non elencati dalla stazione possono comparire in Home Assistant solo dopo la prima chiamata. Verifica che tutti gli ingressi siano presenti nell’elenco dei dispositivi dell’integrazione.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "Percorso vista"
+              "view_path": "Percorso vista",
+              "include_unit_cards": "Includi le schede di ingressi aggiuntivi, telecamere e dispositivi"
             }
           }
         },
@@ -1915,7 +2224,7 @@
         "step": {
           "configure": {
             "title": "Configura URL callback locale",
-            "description": "Inserire un URL di base di Home Assistant raggiungibile dal {model}. HTTP lascia TLS disabilitato. HTTPS abilita TLS esplicitamente e richiede un agente aggiornato e un certificato attendibile corrispondente al nome host. Il passaggio HTTP/HTTPS riavvia solo l'agente quando non ci sono sessioni multimediali attive. HTTPS aumenta il carico del dispositivo. In caso di errore, verificare DNS e ora del dispositivo.\n\nValore suggerito: {suggested_callback_base_url}",
+            "description": "Inserire un URL di base di Home Assistant raggiungibile dal {model}. HTTP lascia TLS disabilitato. HTTPS abilita TLS e richiede un agente aggiornato e un certificato attendibile corrispondente al nome host. Il passaggio HTTP/HTTPS riavvia solo l'agente quando non ci sono sessioni multimediali attive. HTTPS aumenta il carico del dispositivo. In caso di errore, verificare DNS e ora del dispositivo.\n\nValore suggerito: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL di base dei callback (HTTP o HTTPS)"
             }
@@ -1928,6 +2237,26 @@
           "entry_not_loaded": "La voce BTicino C300X/C100X non e caricata."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "Il {model} non si fida del certificato di Home Assistant",
+      "description": "Il {model} di {entry_title} ha rifiutato il certificato dell'indirizzo https che usa per Home Assistant, quindi chiamate e altri eventi non arrivano. Il {model} non accetta mai un certificato autofirmato o comunque non attendibile. Inserisci un indirizzo http locale di Home Assistant, per esempio {http_example}, come Indirizzo di Home Assistant per il {model} in Configura > Connessione al {model}, oppure dai a Home Assistant un certificato di un'autorità di certificazione pubblica valido per il nome host di quell'indirizzo. Un orario errato sul {model} ha lo stesso effetto. Questo messaggio scompare non appena il {model} consegna di nuovo gli eventi."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "Il {model} non si fida del certificato di Home Assistant",
+      "description": "Il {model} di {entry_title} ha rifiutato il certificato dell'indirizzo https che usa per Home Assistant, quindi chiamate e altri eventi non arrivano. Il {model} non accetta mai un certificato autofirmato o comunque non attendibile. Home Assistant risponde solo in https: dai a Home Assistant un certificato di un'autorità di certificazione pubblica valido per un nome host che il {model} può risolvere e usa quel nome host, non un indirizzo IP, come Indirizzo di Home Assistant per il {model} in Configura > Connessione al {model} o come URL interno di Home Assistant. Un orario errato sul {model} ha lo stesso effetto. Questo messaggio scompare non appena il {model} consegna di nuovo gli eventi."
+    },
+    "callback_address_unavailable": {
+      "title": "Il {model} non ha un indirizzo https locale per Home Assistant",
+      "description": "Home Assistant risponde solo in https e per il {model} di {entry_title} non è noto alcun indirizzo locale con un certificato valido, quindi chiamate e altri eventi non possono raggiungere Home Assistant. Un indirizzo https con un indirizzo IP non supera il controllo del certificato, e l'indirizzo esterno o quello di Home Assistant Cloud non viene mai usato. Inserisci l'indirizzo di Home Assistant con un nome host per cui il suo certificato è valido, per esempio {https_example}, come Indirizzo di Home Assistant per il {model} in Configura > Connessione al {model}, oppure imposta tale nome host come URL interno di Home Assistant (Impostazioni > Sistema > Rete). Il {model} potrebbe risolvere i nomi solo tramite DNS pubblico (verificato sul C300X con firmware 1.7.19), quindi un nome pubblico è la scelta sicura; porta allora all'indirizzo pubblico del router, che deve rinviarlo a Home Assistant (NAT loopback). Anche un URL interno con lo stesso nome host dell'URL esterno (per esempio un nome DuckDNS o DNS split) non viene usato automaticamente; per usarlo, inseriscilo a mano come Indirizzo di Home Assistant per il {model}: un indirizzo inserito lì viene usato così com'è. Quando esiste un indirizzo utilizzabile, questo messaggio scompare al controllo successivo, entro pochi minuti, o subito dopo aver ricaricato l'integrazione."
+    },
+    "callback_https_unreachable": {
+      "title": "Il {model} non raggiunge Home Assistant in https",
+      "description": "Il {model} di {entry_title} non è riuscito a consegnare all'indirizzo https che usa per Home Assistant (nome non trovato, nessuna connessione o nessuna risposta), quindi chiamate e altri eventi non arrivano. Il {model} potrebbe risolvere i nomi solo tramite DNS pubblico (verificato sul C300X con firmware 1.7.19): un nome noto solo nella tua rete potrebbe non funzionare, e un nome pubblico porta all'indirizzo pubblico del router, che deve rinviarlo a Home Assistant (NAT loopback). Se Home Assistant risponde anche in http nella tua rete, inserisci il suo indirizzo http locale, per esempio {http_example}, come Indirizzo di Home Assistant per il {model} in Configura > Connessione al {model}. Altrimenti usa un nome host pubblico con un certificato valido tramite cui il {model} raggiunge Home Assistant. Questo messaggio scompare non appena il {model} consegna di nuovo gli eventi."
+    },
+    "outdoor_units_breaking_change": {
+      "title": "Evento campanello e apertura porta sul posto esterno predefinito",
+      "description": "L’evento campanello e il pulsante di apertura di {entry_title} si trovano sul posto esterno predefinito. Trovi Telecamera campanello nella stazione. Queste tre entità mantengono i propri ID e la cronologia.\n\n1. Apri ogni automazione creata da un blueprint del campanello (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) e seleziona il nuovo input Doorbell. Finché non lo fai, non viene eseguita.\n2. Controlla le altre automazioni. La guida alla migrazione alla versione 3.1 spiega come sostituire vecchi filtri e azioni.\n3. Prova le automazioni modificate, poi ignora questo avviso."
     }
   },
   "selector": {
@@ -1982,23 +2311,23 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Termina e salva",
-        "add": "Aggiungi un'attivazione",
-        "edit": "Modifica un'attivazione",
-        "remove": "Rimuovi un'attivazione"
+        "done": "Torna alla panoramica",
+        "add": "Aggiungi una funzione",
+        "edit": "Modifica una funzione",
+        "remove": "Rimuovi una funzione"
       }
     },
     "device_activation_item_type": {
       "options": {
         "lock": "Serratura",
-        "light": "Luce",
+        "actuator": "Attuatore",
         "stair_light": "Luce scale"
       }
     },
     "device_activation_mode": {
       "options": {
         "automatic": "Automatico",
-        "manual": "Manuale (P e N)"
+        "manual": "Manuale"
       }
     },
     "webrtc_ice_policy": {
@@ -2030,16 +2359,142 @@
         "display_failed": "applicato, ma il display è partito nello stato originale",
         "display_unsupported": "non disponibile per il display di questo dispositivo"
       }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continua",
+        "manual": "Modifica funzioni manuali",
+        "stair_light": "Indirizzo luce scale",
+        "refresh": "Rileggi l’elenco"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Posto esterno",
+        "lock": "Serratura",
+        "actuator": "Attuatore",
+        "stair_light": "Luce scale",
+        "vde_camera": "Telecamera videocitofonica",
+        "tvcc": "Telecamera TVCC",
+        "internal_intercom": "Intercom interno",
+        "external_intercom": "Intercom esterno",
+        "ip_camera": "Telecamera IP",
+        "unnamed": "Nome non indicato",
+        "no_address": "Indirizzo bus non indicato",
+        "empty": "Nell’archivio della stazione non sono configurati dispositivi.",
+        "missing": "La stazione segnala che non esiste un archivio di configurazione. È normale per una nuova installazione.",
+        "default_reported": "Posto esterno predefinito segnalato dalla stazione",
+        "default_assumed": "Ipotesi iniziale: posto esterno predefinito con telecamera. Né il posto esterno né il supporto video sono confermati.",
+        "unit_id": "ID",
+        "bus_address": "Indirizzo bus",
+        "video_supported": "Telecamera: video su richiesta supportato",
+        "video_unsupported": "Video su richiesta non supportato",
+        "video_unconfirmed": "Supporto della telecamera non confermato",
+        "discovery_hint": "Usa normalmente gli altri dispositivi del tuo impianto. Suona ora a ogni altro posto esterno. Attendi un momento, poi seleziona «Rileggi l’elenco». Si può riconoscere un posto esterno se trasmette il proprio indirizzo durante la chiamata. Non tutti i dispositivi comunicano il proprio indirizzo.",
+        "not_seen": "Nessun posto esterno ancora rilevato sul bus.",
+        "no_manual": "Nessuna funzione manuale configurata.",
+        "unavailable": "L’elenco completo della stazione non è disponibile.",
+        "partial": "È mostrata solo una parte dell’elenco della stazione.",
+        "observed_unavailable": "Rilevamento sul bus non disponibile.",
+        "generic": "Funzione generica",
+        "scenario": "Scenario",
+        "pager": "Cercapersone",
+        "general_intercom": "Intercom generale",
+        "switchboard": "Centralino di portineria",
+        "connected_lock": "Serratura connessa",
+        "light": "Luce",
+        "light_group": "Gruppo luci",
+        "dimmer": "Dimmer",
+        "dimmer_100": "Dimmer a 100 livelli",
+        "automation": "Automazione",
+        "automation_group": "Gruppo automazioni",
+        "contact": "Contatto",
+        "scenario_module": "Modulo scenari",
+        "scheduled_scenario": "Scenario programmato",
+        "alarm_zone": "Zona allarme",
+        "alarm_scenario": "Scenario allarme",
+        "alarm_auxiliary": "Funzione ausiliaria di allarme",
+        "gateway": "Gateway",
+        "amplifier": "Amplificatore",
+        "amplifier_group": "Gruppo amplificatori",
+        "power_amplifier": "Amplificatore di potenza",
+        "radio_source": "Sorgente radio",
+        "auxiliary_source": "Sorgente audio ausiliaria",
+        "multimedia_source": "Sorgente multimediale",
+        "energy_meter": "Contatore di energia",
+        "load_control": "Controllo carichi",
+        "load_monitor": "Monitoraggio carichi",
+        "circuit_breaker": "Interruttore automatico",
+        "thermostat": "Termostato",
+        "temperature_probe": "Sonda di temperatura",
+        "hvac": "Riscaldamento e climatizzazione",
+        "hvac_command": "Comando di riscaldamento e climatizzazione",
+        "hvac_scenario": "Scenario di riscaldamento e climatizzazione",
+        "media_link": "Collegamento multimediale",
+        "no_individual_address": "Non serve un indirizzo bus individuale",
+        "truncated": "Limite di visualizzazione raggiunto. Altre voci della stazione non sono mostrate.",
+        "station_address": "indicato dalla stazione",
+        "air_conditioner": "Climatizzatore",
+        "air_handling_unit": "Unità di trattamento aria",
+        "underfloor_heating": "Climatizzazione a pavimento",
+        "variable_air_volume": "Unità a volume d’aria variabile",
+        "up_down_automation": "Automazione salita/discesa",
+        "open_close_automation": "Automazione apertura/chiusura",
+        "stop_and_go": "Interruttore Stop & Go",
+        "stop_and_go_plus": "Interruttore Stop & Go Plus",
+        "stop_and_go_btest": "Interruttore Stop & Go BTest",
+        "water_meter": "Contatore acqua",
+        "gas_meter": "Contatore gas",
+        "hot_water_meter": "Contatore acqua calda sanitaria",
+        "heating_cooling_meter": "Contatore riscaldamento/raffrescamento",
+        "custom_meter": "Contatore personalizzato",
+        "firmware_class": "Tipo",
+        "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (impostazione di fabbrica)",
+        "pcmu": "PCMU (suono più chiaro)"
+      }
     }
   },
   "services": {
+    "list_video_sources": {
+      "name": "Elenca le telecamere configurate",
+      "description": "Mostra le telecamere con nome della stazione senza avviare il video."
+    },
+    "unlock_call": {
+      "name": "Apri la porta chiamante",
+      "description": "Apre la porta selezionata solo mentre questa chiamata in arrivo è attiva e la stazione ne ha confermato la provenienza.",
+      "fields": {
+        "entity_id": {
+          "name": "Pulsante apriporta"
+        },
+        "unit": {
+          "name": "ID del posto esterno chiamante"
+        },
+        "call_id": {
+          "name": "ID chiamata"
+        }
+      }
+    },
     "camera_picture": {
       "name": "Regola immagine",
       "description": "Legge le tre impostazioni dell’immagine in diretta. Per modificarne una, indica il controllo e il valore (da 0 a 100% a passi di 10). Richiede l’agente aggiornato e una videochiamata in corso dal posto esterno oppure un video su richiesta attivo con valori e intervalli verificati alla sorgente. I contenuti salvati restano invariati.",
       "fields": {
-        "entry_id": {"name": "Voce"},
-        "control": {"name": "Controllo"},
-        "value": {"name": "Valore"}
+        "control": {
+          "name": "Controllo"
+        },
+        "value": {
+          "name": "Valore"
+        }
       }
     },
     "capture_doorbell_call": {
@@ -2051,6 +2506,11 @@
           "description": "Campanello registra una chiamata in arrivo. A richiesta registra senza suonare quando nessun’altra sessione multimediale è attiva."
         }
       }
+    }
+  },
+  "device": {
+    "outdoor_unit": {
+      "name": "Posto esterno {unit}"
     }
   }
 }

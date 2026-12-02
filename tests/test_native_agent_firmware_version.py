@@ -16,14 +16,14 @@ def test_native_agent_reads_firmware_from_stock_webserver_db() -> None:
     assert "read_bounded_text_file(C300X_FIRMWARE_INFO_XML" in source
 
 
-def test_native_agent_uses_configured_firmware_before_stock_fallback() -> None:
+def test_native_agent_only_uses_configured_firmware_as_a_fallback() -> None:
     source = FIRMWARE_C.read_text(encoding="utf-8")
     resolver = source.rsplit("void resolve_device_firmware(", 1)[1].split("\n}", 1)[0]
 
     configured_index = resolver.index("firmware_version_is_safe(config->device_firmware")
-    fallback_index = resolver.index("read_firmware_from_webserver_db(out, out_len)")
+    stock_index = resolver.index("read_firmware_from_webserver_db(out, out_len)")
 
-    assert configured_index < fallback_index
+    assert stock_index < configured_index
     assert "c300x_copy_string(out, out_len, config->device_firmware);" in resolver
 
 

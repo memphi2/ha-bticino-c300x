@@ -1,16 +1,17 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=edf8e259c990f730";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=c9745395ac2144b4";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=edf8e259c990f730";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=c9745395ac2144b4";
 
 export class C300XWebrtcClient {
   constructor({
-    getHass, getEntityId, isHomeCallMode, onClosed, onTrack, getPlayback, onPlaybackBlocked,
+    getHass, getEntityId, isHomeCallMode, onClosed, onTrack, getPlayback, onPlaybackBlocked, ringPreviewCallId,
   }) {
     this._getHass = getHass;
     this._getEntityId = getEntityId;
     this._isHomeCallMode = isHomeCallMode;
+    this._ringPreviewCallId = ringPreviewCallId;
     this._onClosed = onClosed;
     this._onTrack = onTrack;
     this._getPlayback = getPlayback || null;
@@ -279,13 +280,15 @@ export class C300XWebrtcClient {
               settled = true;
               this._pendingOfferReject = null;
               window.clearTimeout(timeout);
-              reject(new Error(message.message || message.code || "HA WebRTC error"));
+              // The code names a refusal the card has its own text for.
+              reject(Object.assign(new Error(message.message || message.code || "HA WebRTC error"), {code: message.code}));
             }
           },
           {
             type: this._webrtcOfferCommand(),
             entity_id: this._getEntityId(),
             offer,
+            ...(this._ringPreviewCallId ? {call_id: this._ringPreviewCallId} : {}),
           },
           { resubscribe: false },
         )
@@ -448,6 +451,7 @@ export class C300XWebrtcClient {
   }
 
   _webrtcOfferCommand() {
+    if (this._ringPreviewCallId) return "bticino_c300x/ring_preview/webrtc/offer";
     return this._isHomeCallMode()
       ? "bticino_c300x/home_call/webrtc/offer"
       : "camera/webrtc/offer";

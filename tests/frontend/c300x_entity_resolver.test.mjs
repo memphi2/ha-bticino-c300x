@@ -3,24 +3,153 @@ import test from "node:test";
 
 import {
   C100X_DOCUMENTATION_URL,
-  C300X_CAMERA_OBJECT_ID,
+  C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
   C300X_DOCUMENTATION_URL,
-  C300X_MEDIA_READINESS_OBJECT_ID,
+  C300X_MEDIA_READINESS_KEY,
   C300X_PLATFORM,
+  c300xActionChoices,
   c300xDeviceActionEntity,
+  c300xDeviceModel,
   c300xDocumentationUrl,
   c300xDocumentationUrlOfPage,
-  c300xEntityId,
   c300xEntryId,
   c300xFirstEntity,
-  c300xObjectSuffix,
   c300xRelatedEntity,
   c300xResolveEntity,
 } from "../../custom_components/bticino_c300x/frontend/c300x-entity-resolver.js";
 
 // A select of the same device, to cover a domain other than sensor and button.
-const AUDIO_CODEC_OBJECT_ID = "bticino_c300x_audio_codec";
+const FORWARDING_KEY = "smartphone_forwarding_mode";
+// The 2.x entity ids: a name, never a role.
+const OLD_CAMERA_OBJECT_ID = "bticino_c300x_doorbell_camera";
+const OLD_READINESS_OBJECT_ID = "bticino_c300x_media_readiness";
+
+test("two stations behind one router cannot select or press each other's controls", () => {
+  const h = displayHass({config_entry_id: "front-entry", via_device_id: "router"});
+  h.devices.other.via_device_id = "router";
+  h.devices.router = {config_entry_id: "network"};
+  const config = {entity: "camera.front_doorbell_camera"};
+  const button = (id, device_id, translation_key, attrs = {}) => {
+    h.entities[id] = {platform: C300X_PLATFORM, device_id, translation_key};
+    h.states[id] = {attributes: attrs};
+  };
+  for (const device of ["front", "other", "front-unit", "router"]) {
+    button("button.lock_" + device, device, undefined, {activation_id: "1", activation_type: "lock"});
+    button("button.stop_" + device, device, "stop_doorbell_video");
+  }
+  assert.deepEqual(c300xActionChoices(h, config, "stair_light"), ["button.front_stair_light"]);
+  assert.deepEqual(c300xActionChoices(h, config, "door_unlock"), ["button.front_door", "button.lock_front"]);
+  assert.equal(c300xDeviceActionEntity(h, config, "stair_light"), "button.front_stair_light");
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "button.front_door");
+  for (const device of ["other", "router", "front-unit", "front"]) {
+    const resolve = key => c300xDeviceActionEntity(h, {...config, door_unlock_entity: "button.lock_" + device}, key);
+    assert.equal(resolve("door_unlock"), device === "front" ? "button.lock_front" : "");
+    assert.equal(c300xRelatedEntity(h, {...config, stop_video_entity: "button.stop_" + device},
+      "button", "stop_doorbell_video", "stop_video_entity"), device === "front" ? "button.stop_front" : undefined);
+  }
+  assert.equal(c300xDeviceActionEntity(h, {...config, stair_light_entity: "button.other_stair_light"}, "stair_light"), "");
+  assert.equal(c300xDeviceActionEntity(h, {...config, door_unlock_entity: "button.other_door"}, "door_unlock"), "");
+  delete h.entities[config.entity].device_id;
+  h.entities[config.entity].config_entry_id = "front-entry";
+  assert.equal(c300xDeviceActionEntity(h, config, "stair_light"), "", "an entry ID alone cannot authorize a button");
+});
+
+test("an explicit entity owner takes precedence over a shared device owner", () => {
+  const h = displayHass({config_entry_id: "network", via_device_id: "router"});
+  const config = {entity: "camera.front_doorbell_camera", entry_id: "front-entry"};
+  for (const id of [config.entity, "button.front_stair_light", "button.front_door"]) h.entities[id].config_entry_id = "front-entry";
+  assert.equal(c300xEntryId(h, config, config.entity), "front-entry");
+  assert.equal(c300xDeviceActionEntity(h, config, "stair_light"), "button.front_stair_light");
+  h.entities["button.front_stair_light"].config_entry_id = "other-entry";
+  h.entities["button.front_door"].config_entry_id = "other-entry";
+  assert.equal(c300xDeviceActionEntity(h, {...config, stair_light_entity: "button.front_stair_light"}, "stair_light"), "");
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "");
+});
+
+test("configured stop button cannot operate a foreign station or a different actuator", () => {
+  const h = displayHass({config_entry_id: "front-entry"});
+  for (const device of ["front", "other"]) {
+    h.entities["button.stop_" + device] = {device_id: device, platform: C300X_PLATFORM, translation_key: "stop_doorbell_video"};
+    h.states["button.stop_" + device] = {state: "unknown"};
+  }
+  const resolve = target => c300xRelatedEntity(h, {entity: "camera.front_doorbell_camera", stop_video_entity: target},
+    "button", "stop_doorbell_video", "stop_video_entity");
+  assert.equal(resolve("button.stop_other"), undefined);
+  assert.equal(resolve("button.front_door"), undefined);
+  assert.equal(resolve("button.stop_front"), "button.stop_front");
+  delete h.states["button.stop_front"];
+  assert.equal(resolve("button.stop_front"), undefined);
+});
+
+test("explicit named actions validate station, domain and hardware role on each dispatch", () => {
+  const h = displayHass({ config_entry_id: "front-entry" });
+  const config = {entity: "camera.front_doorbell_camera", stair_light_entity: "button.yard", door_unlock_entity: "button.gate"};
+  for (const [id, type] of [["button.yard", "stair_light"], ["button.gate", "lock"]]) {
+    h.entities[id] = {device_id: "front", platform: C300X_PLATFORM};
+    h.states[id] = {attributes: {activation_id: id, activation_type: type}};
+  }
+  assert.equal(c300xDeviceActionEntity(h, config, "stair_light"), "button.yard");
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "button.gate");
+  for (const id of ["button.yard", "button.missing", "button.other_door", "camera.front_doorbell_camera"]) {
+    assert.equal(c300xDeviceActionEntity(h, {...config, door_unlock_entity: id}, "door_unlock"), "");
+  }
+  h.states[config.entity].attributes.door_entity_id = "button.front_stair_light";
+  assert.equal(c300xDeviceActionEntity(h, {entity: config.entity}, "door_unlock"), "");
+});
+
+test("only exact same-station accessory buttons remain explicit choices after reassignment", () => {
+  const h = displayHass({config_entry_id: "front-entry", identifiers: [[C300X_PLATFORM, "front-id"]]});
+  h.devices.other.identifiers = [[C300X_PLATFORM, "other-id"]];
+  const config = {entity: "camera.front_doorbell_camera"};
+  const add = (id, kind, station, owner, identifier, attrs = {}) => {
+    h.devices[id] = {via_device_id: station, config_entry_id: owner, identifiers: [[C300X_PLATFORM, identifier]]};
+    h.entities["button." + id] = {platform: C300X_PLATFORM, device_id: id};
+    h.states["button." + id] = {state: "unknown", attributes: {
+      activation_id: id, activation_type: kind, source: "station", address: "21#2", unit: null, ...attrs,
+    }};
+  };
+  for (const [key, kind] of [["door_unlock", "lock"], ["stair_light", "stair_light"]]) {
+    const id = "button." + kind;
+    const identity = "front-id:accessory:" + kind + ":21#2";
+    add(kind, kind, "front", "front-entry", identity);
+    add("foreign_" + kind, kind, "other", "other-entry", "other-id:accessory:" + kind + ":21#2");
+    add("cross_entry_" + kind, kind, "front", "other-entry", identity);
+    add("wrong_device_owner_" + kind, kind, "front", "other-entry", identity);
+    h.entities["button.wrong_device_owner_" + kind].config_entry_id = "front-entry";
+    add("other_station_id_" + kind, kind, "front", "front-entry", "other-id:accessory:" + kind + ":21#2");
+    add("other_kind_" + kind, kind, "front", "front-entry", "front-id:accessory:actuator:21#2");
+    add("wrong_role_" + kind, kind, "front", "front-entry", identity);
+    h.entities["button.wrong_role_" + kind].translation_key = "reboot";
+    add("other_address_" + kind, kind, "front", "front-entry", "front-id:accessory:" + kind + ":21");
+    add("unit_" + kind, kind, "front", "front-entry", "front-id:unit:21_2");
+    add("manual_" + kind, kind, "front", "front-entry", identity, {source: "config"});
+    add("unit_bound_" + kind, kind, "front", "front-entry", identity, {unit: "21_2"});
+    const standard = key === "door_unlock" ? "button.front_door" : "button.front_stair_light";
+    assert.deepEqual(c300xActionChoices(h, config, key), [standard, id].sort());
+    assert.equal(c300xDeviceActionEntity(h, config, key), standard);
+    for (const name of Object.keys(h.entities).filter(name => name.endsWith("_" + kind))) {
+      if (name === standard) continue;
+      assert.equal(c300xDeviceActionEntity(h, {...config, [key + "_entity"]: name}, key), "");
+    }
+    assert.equal(c300xDeviceActionEntity(h, {...config, [key + "_entity"]: id}, key), id);
+    h.entities[id].config_entry_id = "another-entry";
+    assert.equal(c300xDeviceActionEntity(h, {...config, [key + "_entity"]: id}, key), "");
+    delete h.entities[id].config_entry_id;
+    delete h.devices[kind].identifiers;
+    assert.equal(c300xDeviceActionEntity(h, {...config, [key + "_entity"]: id}, key), "");
+    h.devices[kind].identifiers = [[C300X_PLATFORM, identity]];
+  }
+  const attrs = h.states[config.entity].attributes;
+  attrs.call_id = "0badc0de-7";
+  assert.equal(c300xDeviceActionEntity(h, {...config, door_unlock_entity: "button.lock"}, "door_unlock"), "");
+  attrs.door_entity_id = "button.lock";
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "");
+  assert.equal(c300xDeviceActionEntity(h, {...config, door_unlock_entity: "button.lock"}, "door_unlock"), "");
+  h.entities["button.lock"].translation_key = "door";
+  delete h.states["button.lock"].attributes.activation_id;
+  assert.equal(c300xDeviceActionEntity(h, config, "door_unlock"), "");
+});
 
 function hass({
   states = {},
@@ -52,87 +181,120 @@ test("default config stays minimal and auto mode based", () => {
   });
 });
 
-test("physical actions stay on the selected device and default door", () => {
+test("physical actions stay on the selected station and open the door the camera names", () => {
   const state = hass({
     entities: {
-      "camera.front": registryEntry({ configEntryId: "entry-2" }),
+      "camera.front": {...registryEntry({ configEntryId: "entry-2" }), device_id: "station"},
       "button.bticino_c300x_stair_light": registryEntry({ configEntryId: "entry-2", translationKey: "reboot" }),
-      "button.wrong_door": registryEntry({ translationKey: "door_unlock" }),
-      "button.garage": registryEntry({ configEntryId: "entry-2", translationKey: "door_unlock" }),
-      "button.front_door": registryEntry({ configEntryId: "entry-2", translationKey: "door_unlock" }),
-      "button.front_light": registryEntry({ configEntryId: "entry-2", translationKey: "stair_light" }),
+      "button.wrong_door": registryEntry({ translationKey: "door" }),
+      "button.front_door": {...registryEntry({ configEntryId: "entry-2", translationKey: "door" }), device_id: "unit"},
+      "button.front_light": {...registryEntry({ configEntryId: "entry-2", translationKey: "stair_light" }), device_id: "station"},
     },
     states: {
-      "camera.front": {},
+      "camera.front": { attributes: { door_entity_id: "button.front_door" } },
       "button.bticino_c300x_stair_light": {},
-      "button.wrong_door": { attributes: { lock_id: "default" } },
-      "button.garage": { attributes: { lock_id: "garage" } },
-      "button.front_door": { attributes: { lock_id: "default" } },
+      "button.wrong_door": {},
+      "button.front_door": {},
       "button.front_light": {},
     },
   });
+  state.devices.unit = {via_device_id: "station", config_entry_id: "entry-2"};
   const config = { entity: "camera.front" };
   assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door");
   assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "button.front_light");
   assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "entry-1" }, "door_unlock"), "");
   assert.equal(c300xDeviceActionEntity(state, { entity: "camera.missing" }, "door_unlock"), "");
   assert.equal(c300xDeviceActionEntity(state, config, "reboot"), "");
+  // A door of another station is never opened, whatever the camera says.
+  state.states["camera.front"].attributes.door_entity_id = "button.wrong_door";
+  assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "");
+  state.states["camera.front"].attributes.door_entity_id = "button.front_door";
   delete state.states["button.front_door"];
   assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "");
   delete state.entities["camera.front"];
   assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "");
 });
 
-test("physical actions use HA display registry device IDs without full registry metadata", () => {
+test("physical actions find station buttons and other units' doors through the outdoor unit devices", () => {
   const state = hass({
     entities: {
-      "camera.front": { platform: C300X_PLATFORM, device_id: "front", translation_key: "doorbell_camera" },
-      "button.other": { platform: C300X_PLATFORM, device_id: "other", translation_key: "door_unlock" },
-      "button.door": { platform: C300X_PLATFORM, device_id: "front", translation_key: "door_unlock" },
-      "button.light": { platform: C300X_PLATFORM, device_id: "front", translation_key: "stair_light" },
+      "camera.front": { platform: C300X_PLATFORM, device_id: "station", translation_key: "doorbell_camera" },
+      "button.other": { platform: C300X_PLATFORM, device_id: "other", translation_key: "door" },
+      "button.gate": { platform: C300X_PLATFORM, device_id: "unit21", translation_key: "door" },
+      "button.light": { platform: C300X_PLATFORM, device_id: "station", translation_key: "stair_light" },
     },
     states: {
-      "camera.front": {},
-      "button.other": { attributes: { lock_id: "default" } },
-      "button.door": { attributes: { lock_id: "default" } },
+      "camera.front": { attributes: { door_entity_id: "button.gate" } },
+      "button.other": {},
+      "button.gate": {},
       "button.light": {},
+    },
+    devices: {
+      station: { config_entries: ["entry-1"] },
+      unit21: { config_entries: ["entry-1"], via_device_id: "station" },
+      other: { config_entries: ["entry-2"] },
     },
   });
   const config = { entity: "camera.front" };
-  assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.door");
+  assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.gate");
   assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "button.light");
-  state.devices = { front: { config_entries: ["entry-1"] } };
-  assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "entry-1" }, "door_unlock"), "button.door");
+  assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "entry-1" }, "door_unlock"), "button.gate");
   assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "entry-2" }, "door_unlock"), "");
-  delete state.entities["button.door"].device_id;
+  state.entities["button.gate"].device_id = "station";
+  assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "", "the indoor device is not an outdoor door");
+  state.states["camera.front"].attributes.door_entity_id = "button.other";
   assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "");
+  delete state.entities["button.light"].device_id;
+  assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "");
 });
 
-test("object suffix and entity id helpers keep multi-device suffixes stable", () => {
-  assert.equal(c300xObjectSuffix(C300X_CAMERA_OBJECT_ID, C300X_CAMERA_OBJECT_ID), "");
-  assert.equal(c300xObjectSuffix(`${C300X_CAMERA_OBJECT_ID}_entry2`, C300X_CAMERA_OBJECT_ID), "_entry2");
-  assert.equal(c300xObjectSuffix("other_camera", C300X_CAMERA_OBJECT_ID), null);
-  assert.equal(
-    c300xEntityId("camera", C300X_CAMERA_OBJECT_ID, "_entry2"),
-    `camera.${C300X_CAMERA_OBJECT_ID}_entry2`,
-  );
+test("the camera comes from the registry role only, never from an entity id", () => {
+  const state = hass({
+    states: {
+      [`camera.${OLD_CAMERA_OBJECT_ID}`]: {},
+      [`camera.${OLD_CAMERA_OBJECT_ID}_entry2`]: {},
+      "camera.unit": {},
+    },
+    entities: {
+      // A registry entry without the camera role, under the 2.x name.
+      [`camera.${OLD_CAMERA_OBJECT_ID}_entry2`]: { platform: C300X_PLATFORM, device_id: "station" },
+    },
+  });
+  assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_KEY), undefined);
+  assert.equal(c300xResolveEntity(state, {}, "camera", C300X_CAMERA_KEY), "");
+  state.entities["camera.unit"] = { platform: C300X_PLATFORM, device_id: "station", translation_key: "doorbell_camera" };
+  assert.equal(c300xResolveEntity(state, {}, "camera", C300X_CAMERA_KEY), "camera.unit");
+});
+
+test("a bare card never chooses between registered station cameras", () => {
+  const front = ["camera.front", registryEntry({configEntryId: "front"})];
+  const rear = ["camera.rear", registryEntry({configEntryId: "rear"})];
+  for (const entities of [Object.fromEntries([front, rear]), Object.fromEntries([rear, front])]) {
+    const state = hass({ entities, states: {"camera.front": {state: "idle"}} });
+    for (const rearState of [{state: "idle"}, {state: "unavailable"}, undefined]) {
+      state.states["camera.rear"] = rearState;
+      assert.equal(c300xResolveEntity(state, {}, "camera", C300X_CAMERA_KEY), "");
+      assert.equal(c300xResolveEntity(state, {entry_id: "front"}, "camera", C300X_CAMERA_KEY), "camera.front");
+      assert.equal(c300xResolveEntity(state, {entity: "camera.rear"}, "camera", C300X_CAMERA_KEY), "camera.rear");
+    }
+  }
 });
 
 test("first entity prefers registry matches for the requested config entry", () => {
   const state = hass({
     states: {
-      [`camera.${C300X_CAMERA_OBJECT_ID}`]: {},
+      [`camera.${OLD_CAMERA_OBJECT_ID}`]: {},
       "camera.custom_door": {},
-      [`sensor.${C300X_MEDIA_READINESS_OBJECT_ID}`]: {},
+      [`sensor.${OLD_READINESS_OBJECT_ID}`]: {},
     },
     entities: {
-      [`camera.${C300X_CAMERA_OBJECT_ID}`]: registryEntry({ configEntryId: "entry-1" }),
+      [`camera.${OLD_CAMERA_OBJECT_ID}`]: registryEntry({ configEntryId: "entry-1" }),
       "camera.custom_door": registryEntry({
         configEntryId: "entry-2",
         translationKey: "doorbell_camera",
         uniqueId: "custom_doorbell_camera",
       }),
-      [`sensor.${C300X_MEDIA_READINESS_OBJECT_ID}`]: registryEntry({
+      [`sensor.${OLD_READINESS_OBJECT_ID}`]: registryEntry({
         configEntryId: "entry-1",
         translationKey: "media_readiness",
         uniqueId: "device_media_readiness",
@@ -141,35 +303,37 @@ test("first entity prefers registry matches for the requested config entry", () 
   });
 
   assert.equal(
-    c300xFirstEntity(state, "camera", C300X_CAMERA_OBJECT_ID, "entry-2"),
+    c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "entry-2"),
     "camera.custom_door",
   );
   assert.equal(
-    c300xFirstEntity(state, "camera", C300X_CAMERA_OBJECT_ID, "missing-entry"),
+    c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "missing-entry"),
     undefined,
   );
 });
 
-test("registry entries without states are ignored when HA states are available", () => {
+test("missing camera state does not resolve an ambiguous registry even within an entry", () => {
   const state = hass({
     states: {
-      [`camera.${C300X_CAMERA_OBJECT_ID}_visible`]: {},
+      [`camera.${OLD_CAMERA_OBJECT_ID}_visible`]: {},
     },
     entities: {
       "camera.hidden": registryEntry({
         configEntryId: "entry-1",
         translationKey: "doorbell_camera",
       }),
-      [`camera.${C300X_CAMERA_OBJECT_ID}_visible`]: registryEntry({
+      [`camera.${OLD_CAMERA_OBJECT_ID}_visible`]: registryEntry({
         configEntryId: "entry-1",
         translationKey: "doorbell_camera",
       }),
     },
   });
 
+  assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "entry-1"), undefined);
+  delete state.entities["camera.hidden"];
   assert.equal(
-    c300xFirstEntity(state, "camera", C300X_CAMERA_OBJECT_ID, "entry-1"),
-    `camera.${C300X_CAMERA_OBJECT_ID}_visible`,
+    c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "entry-1"),
+    `camera.${OLD_CAMERA_OBJECT_ID}_visible`,
   );
 });
 
@@ -189,30 +353,30 @@ test("configured camera never falls back to another camera when missing", () => 
       state,
       { entity: "camera.configured", entry_id: "entry-1" },
       "camera",
-      C300X_CAMERA_OBJECT_ID,
+      C300X_CAMERA_KEY,
     ),
-    "camera.configured",
+    "",
   );
   assert.equal(
     c300xResolveEntity(
       state,
       { entity: "camera.missing", entry_id: "entry-1" },
       "camera",
-      C300X_CAMERA_OBJECT_ID,
+      C300X_CAMERA_KEY,
     ),
-    "camera.missing",
+    "",
   );
 });
 
 test("related media readiness follows the selected camera config entry", () => {
   const state = hass({
     states: {
-      [`camera.${C300X_CAMERA_OBJECT_ID}`]: {},
+      [`camera.${OLD_CAMERA_OBJECT_ID}`]: {},
       "sensor.readiness_one": {},
       "sensor.readiness_two": {},
     },
     entities: {
-      [`camera.${C300X_CAMERA_OBJECT_ID}`]: registryEntry({ configEntryId: "entry-2" }),
+      [`camera.${OLD_CAMERA_OBJECT_ID}`]: registryEntry({ configEntryId: "entry-2" }),
       "sensor.readiness_one": registryEntry({
         configEntryId: "entry-1",
         translationKey: "media_readiness",
@@ -227,15 +391,15 @@ test("related media readiness follows the selected camera config entry", () => {
   });
 
   assert.equal(
-    c300xEntryId(state, {}, `camera.${C300X_CAMERA_OBJECT_ID}`),
+    c300xEntryId(state, {}, `camera.${OLD_CAMERA_OBJECT_ID}`),
     "entry-2",
   );
   assert.equal(
     c300xRelatedEntity(
       state,
-      { entity: `camera.${C300X_CAMERA_OBJECT_ID}` },
+      { entity: `camera.${OLD_CAMERA_OBJECT_ID}` },
       "sensor",
-      C300X_MEDIA_READINESS_OBJECT_ID,
+      C300X_MEDIA_READINESS_KEY,
       "media_readiness_entity",
     ),
     "sensor.readiness_two",
@@ -254,7 +418,7 @@ test("configured related entity wins when it exists", () => {
       state,
       { media_readiness_entity: "sensor.manual_readiness" },
       "sensor",
-      C300X_MEDIA_READINESS_OBJECT_ID,
+      C300X_MEDIA_READINESS_KEY,
       "media_readiness_entity",
     ),
     "sensor.manual_readiness",
@@ -264,17 +428,19 @@ test("configured related entity wins when it exists", () => {
 function displayHass(device) {
   const entities = {};
   const states = {};
+  const devices = { front: device, other: { config_entry_id: "other-entry" } };
   for (const id of ["other", "front"]) {
+    devices[`${id}-unit`] = {...devices[id], via_device_id: id};
     for (const [domain, key] of [
       ["camera", "doorbell_camera"], ["sensor", "media_readiness"],
-      ["select", "audio_codec"], ["button", "door_unlock"], ["button", "stair_light"],
+      ["select", "smartphone_forwarding_mode"], ["button", "door"], ["button", "stair_light"],
     ]) {
       const entityId = `${domain}.${id}_${key}`;
-      entities[entityId] = { platform: C300X_PLATFORM, device_id: id, translation_key: key };
-      states[entityId] = { attributes: { lock_id: "default" } };
+      entities[entityId] = { platform: C300X_PLATFORM, device_id: key === "door" ? `${id}-unit` : id, translation_key: key };
+      states[entityId] = { attributes: domain === "camera" ? { door_entity_id: `button.${id}_door` } : {} };
     }
   }
-  return hass({ entities, states, devices: { front: device, other: { config_entry_id: "other-entry" } } });
+  return hass({ entities, states, devices });
 }
 
 for (const [name, device] of [
@@ -285,16 +451,16 @@ for (const [name, device] of [
   test(`display registry resolves renamed camera, sensors, controls and service owner (${name})`, () => {
     const state = displayHass(device);
     const config = { entity: "camera.front_doorbell_camera", entry_id: "front-entry" };
-    assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_OBJECT_ID, "front-entry"), config.entity);
+    assert.equal(c300xFirstEntity(state, "camera", C300X_CAMERA_KEY, "front-entry"), config.entity);
     assert.equal(c300xEntryId(state, config, config.entity), "front-entry");
-    assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_OBJECT_ID), "sensor.front_media_readiness");
-    assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_OBJECT_ID), "select.front_audio_codec");
-    assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door_unlock");
+    assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY), "sensor.front_media_readiness");
+    assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), "select.front_smartphone_forwarding_mode");
+    assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door");
     assert.equal(c300xDeviceActionEntity(state, config, "stair_light"), "button.front_stair_light");
 
     const wrong = { ...config, entry_id: "other-entry" };
     assert.equal(c300xEntryId(state, wrong, config.entity), "");
-    assert.equal(c300xRelatedEntity(state, wrong, "sensor", C300X_MEDIA_READINESS_OBJECT_ID), undefined);
+    assert.equal(c300xRelatedEntity(state, wrong, "sensor", C300X_MEDIA_READINESS_KEY), undefined);
     assert.equal(c300xDeviceActionEntity(state, wrong, "door_unlock"), "");
   });
 }
@@ -304,8 +470,8 @@ test("same-device lookups do not need an owner but service routing requires an u
     const state = displayHass(device);
     const config = { entity: "camera.front_doorbell_camera" };
     assert.equal(c300xEntryId(state, config, config.entity), "");
-    assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_OBJECT_ID), "select.front_audio_codec");
-    assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door_unlock");
+    assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), "select.front_smartphone_forwarding_mode");
+    assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "button.front_door");
     assert.equal(c300xDeviceActionEntity(state, { ...config, entry_id: "front-entry" }, "door_unlock"), "");
   }
 });
@@ -315,27 +481,27 @@ test("missing related entities never resolve to another device, even with the sa
   state.devices.other.config_entry_id = "front-entry";
   const config = { entity: "camera.front_doorbell_camera" };
   delete state.states["sensor.front_media_readiness"];
-  delete state.states["select.front_audio_codec"];
-  delete state.states["button.front_door_unlock"];
-  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_OBJECT_ID), undefined);
-  assert.equal(c300xRelatedEntity(state, config, "select", AUDIO_CODEC_OBJECT_ID), undefined);
+  delete state.states["select.front_smartphone_forwarding_mode"];
+  delete state.states["button.front_door"];
+  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY), undefined);
+  assert.equal(c300xRelatedEntity(state, config, "select", FORWARDING_KEY), undefined);
   assert.equal(c300xDeviceActionEntity(state, config, "door_unlock"), "");
-  assert.equal(c300xResolveEntity(state, { entry_id: "missing" }, "camera", C300X_CAMERA_OBJECT_ID), "");
+  assert.equal(c300xResolveEntity(state, { entry_id: "missing" }, "camera", C300X_CAMERA_KEY), "");
   delete state.entities[config.entity];
-  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_OBJECT_ID), undefined);
+  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY), undefined);
   assert.equal(c300xEntryId(state, config, config.entity), "");
 });
 
 test("a missing manual related entity and conflicting registry roles never trigger name guessing", () => {
   const state = displayHass({ config_entry_id: "front-entry" });
   const config = { entity: "camera.front_doorbell_camera", media_readiness_entity: "sensor.removed" };
-  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_OBJECT_ID, "media_readiness_entity"), "sensor.removed");
-  const misleading = `sensor.${C300X_MEDIA_READINESS_OBJECT_ID}`;
+  assert.equal(c300xRelatedEntity(state, config, "sensor", C300X_MEDIA_READINESS_KEY, "media_readiness_entity"), "sensor.removed");
+  const misleading = `sensor.${OLD_READINESS_OBJECT_ID}`;
   state.entities[misleading] = { platform: C300X_PLATFORM, device_id: "front", translation_key: "other" };
   state.states[misleading] = {};
   delete state.states["sensor.front_media_readiness"];
   delete state.states["sensor.other_media_readiness"];
-  assert.equal(c300xFirstEntity(state, "sensor", C300X_MEDIA_READINESS_OBJECT_ID), undefined);
+  assert.equal(c300xFirstEntity(state, "sensor", C300X_MEDIA_READINESS_KEY), undefined);
 });
 
 function stations(...models) {
@@ -360,6 +526,37 @@ test("the documentation link opens the page of the model set up", () => {
   assert.equal(c300xDocumentationUrl(stations("Classe 300X", "Classe 100X")), C300X_DOCUMENTATION_URL);
   assert.equal(c300xDocumentationUrl(stations()), C300X_DOCUMENTATION_URL);
   assert.equal(c300xDocumentationUrl(undefined), C300X_DOCUMENTATION_URL);
+});
+
+test("outdoor unit devices count as their station for the documentation link", () => {
+  const state = stations("Classe 100X");
+  state.devices.unit = { model: "Outdoor unit", via_device_id: "device-0" };
+  state.entities["lock.door_unit"] = { platform: C300X_PLATFORM, device_id: "unit" };
+  assert.equal(c300xDocumentationUrl(state), C100X_DOCUMENTATION_URL);
+});
+
+test("inventory accessories do not change a C100X-only installation's documentation link", () => {
+  const h = stations("Classe 100X");
+  h.devices["device-0"].via_device_id = "router";
+  h.devices.router = {model: "Router"};
+  h.devices.cam = {model: "TVCC (Bus 21#2)", via_device_id: "device-0"};
+  h.entities["camera.yard"] = {platform: C300X_PLATFORM, device_id: "cam"};
+  assert.equal(c300xDocumentationUrl(h), C100X_DOCUMENTATION_URL);
+  assert.equal(c300xDeviceModel(h, "camera.yard"), "C100X");
+});
+
+test("an outdoor unit's entity has its station's model", () => {
+  const state = stations("Classe 100X");
+  state.devices["device-0"].via_device_id = "router";
+  state.devices.router = {model: "Router"};
+  state.devices.unit = { model: "Outdoor unit", via_device_id: "device-0" };
+  state.entities["camera.unit"] = { platform: C300X_PLATFORM, device_id: "unit" };
+  assert.equal(c300xDeviceModel(state, "camera.unit"), "C100X");
+  assert.equal(c300xDeviceModel(state, "camera.door_0"), "C100X");
+  assert.equal(c300xDocumentationUrl(state), C100X_DOCUMENTATION_URL);
+  state.devices["device-0"].model = "Classe 300X";
+  assert.equal(c300xDeviceModel(state, "camera.unit"), "C300X");
+  assert.equal(c300xDeviceModel(state, "camera.unknown"), "C300X");
 });
 
 test("the card registration reads the stations of the Home Assistant page", (t) => {

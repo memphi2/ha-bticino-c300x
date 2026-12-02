@@ -8,6 +8,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
 
+import homeassistant.components
 import pytest
 
 from custom_components.bticino_c300x.const import (
@@ -31,6 +32,9 @@ def use_tts_stand_in(monkeypatch: pytest.MonkeyPatch, generate: Callable[..., st
     stand_in = tts_stand_in(generate)
     monkeypatch.setitem(sys.modules, "homeassistant.components.tts", stand_in)
     monkeypatch.setitem(sys.modules, "homeassistant.components.tts.helper", stand_in)
+    # Once a test has imported the real component (the Assist satellite's do),
+    # "from homeassistant.components import tts" finds it on the package first.
+    monkeypatch.setattr(homeassistant.components, "tts", stand_in, raising=False)
 
 
 def tts_stand_in(generate: Callable[..., str] | None = None) -> SimpleNamespace:

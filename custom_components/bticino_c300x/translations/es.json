@@ -13,12 +13,19 @@
         "data_description": {
           "agent_host": "Dirección IP o nombre de host de tu {model}.",
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección que Home Assistant conoce de sí mismo. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "agent_missing": {
         "title": "No se ha encontrado el agente nativo",
         "description": "Home Assistant no ha podido acceder al agente nativo del {model} en la dirección configurada. Puedes instalar ahora el agente nativo incluido o continuar si quieres configurar manualmente un agente ya instalado.",
+        "data": {
+          "bootstrap_install_agent": "Instalar el agente nativo en el {model}"
+        }
+      },
+      "agent_missing_entry": {
+        "title": "No se ha encontrado el agente nativo",
+        "description": "Home Assistant no ha podido acceder al agente nativo del {model} en esta dirección. La dirección pertenece a {name}, así que el agente se instala para esa entrada. La instalación necesita acceso root por SSH a la estación. Antes de escribir nada, Home Assistant comprueba por SSH que es la estación de {name}; otra estación no recibe nada. La entrada conserva sus dispositivos y entidades y usa el nuevo agente. Sin la instalación, la configuración termina y no se cambia nada.",
         "data": {
           "bootstrap_install_agent": "Instalar el agente nativo en el {model}"
         }
@@ -71,10 +78,18 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
+        }
+      },
+      "user_video_quality": {
+        "title": "Calidad de vídeo",
+        "description": "Guardado → recomendado para esta estación.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nLa app del fabricante también usa Low. Selecciona qué guardar. Reinicia la estación tras la configuración para aplicar los cambios (aproximadamente 1 minuto).",
+        "data": {
+          "use_recommended_high": "Guardar los valores High recomendados",
+          "use_recommended_low": "Guardar los valores Low recomendados"
         }
       },
       "user_visitor_snapshot": {
@@ -88,45 +103,21 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
         }
       },
       "user_device_activations": {
-        "title": "Activaciones adicionales del dispositivo",
-        "description": "Aquí se añaden más cerraduras y luces de la instalación de videoportero, una activación por cada una, por ejemplo para una segunda puerta.\n\nActivaciones adicionales configuradas: {device_activation_count}\n\n{device_activation_items}\n\nAñadir, editar o eliminar solo cambia la configuración pendiente de Home Assistant. El agente del dispositivo se sincroniza después de guardar y solo cuando su configuración de activaciones difiere.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático usa las activaciones tal como están configuradas aquí o como las comunica el dispositivo. Manual añade una activación de luz de escalera formada con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Activación del dispositivo",
-        "description": "Configura un botón de activación basado en una dirección.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, una luz o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "user_dashboard": {
@@ -183,7 +174,7 @@
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
           "agent_token": "Clave con la que Home Assistant inicia sesión en el {model}. Se creó durante la instalación. Déjala vacía para conservar la clave guardada.",
           "maintenance_token": "Clave independiente para el mantenimiento: actualizaciones, cambios en la pantalla y reinicios. Déjala vacía para conservar la clave guardada.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección que Home Assistant conoce de sí mismo. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "reconfigure_features": {
@@ -200,7 +191,7 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
@@ -217,45 +208,21 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
         }
       },
       "reconfigure_device_activations": {
-        "title": "Activaciones adicionales del dispositivo",
-        "description": "Aquí se añaden más cerraduras y luces de la instalación de videoportero, una activación por cada una, por ejemplo para una segunda puerta.\n\nActivaciones adicionales configuradas: {device_activation_count}\n\n{device_activation_items}\n\nAñadir, editar o eliminar solo cambia la configuración pendiente de Home Assistant. El agente del dispositivo se sincroniza después de guardar y solo cuando su configuración de activaciones difiere.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático usa las activaciones tal como están configuradas aquí o como las comunica el dispositivo. Manual añade una activación de luz de escalera formada con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Activación del dispositivo",
-        "description": "Configura un botón de activación basado en una dirección.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, una luz o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "reconfigure_dashboard": {
@@ -746,6 +713,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Pega la clave privada completa (OpenSSH o PEM). Tipo de clave: RSA o ECDSA en 1.7.x, 2.0.2 y C100X 1.5.8; ed25519 solo en 3.0.6. Con una clave y sin usuario se usa root; una contraseña introducida además se prueba si la clave es rechazada."
         }
+      },
+      "manual_functions": {
+        "title": "Editar funciones manuales",
+        "description": "Añade, edita o elimina solo tus funciones manuales. Aquí no se modifican los registros de la estación.",
+        "data": {
+          "device_activation_flow_action": "Acción",
+          "device_activation_flow_target": "Función"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Selecciona una acción para tus funciones manuales.",
+          "device_activation_flow_target": "Selecciona la función manual que quieras editar o eliminar."
+        }
+      },
+      "manual_function": {
+        "title": "Editar funciones manuales",
+        "description": "Configura un botón de Home Assistant para una función conocida de tu instalación.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nombre",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Dirección"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
+          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
+          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
+          "device_activation_item_address": "Dirección de bus que figura en la documentación de la instalación. Solo dígitos y #, hasta 31 caracteres."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Dirección de la luz de escalera",
+        "description": "Usa la dirección de la estación o introduce las dos partes de la dirección que figuran en la documentación de la instalación.",
+        "data": {
+          "device_activation_mode": "Dirección de la luz de escalera",
+          "device_activation_stair_light_p": "Primera parte de la dirección (P)",
+          "device_activation_stair_light_n": "Segunda parte de la dirección (N)",
+          "stair_light_on_time": "Tiempo de encendido de la luz de escalera"
+        },
+        "data_description": {
+          "device_activation_mode": "Selecciona Manual y continúa para introducir las dos partes (de 0 a 99). Este ajuste solo afecta a la luz de escalera.",
+          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
+          "device_activation_stair_light_p": "Introduce el valor P de la configuración de la instalación (de 0 a 99).",
+          "device_activation_stair_light_n": "Introduce el valor N de la configuración de la instalación (de 0 a 99)."
+        }
       }
     },
     "abort": {
@@ -758,10 +769,17 @@
       "reauth_another_station": "Esta dirección lleva ahora a otra estación. No se ha cambiado nada, ni en ella ni en la entrada guardada.",
       "reauth_successful": "Las credenciales se han actualizado.",
       "reinstall_entry_updated": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada.",
+      "reinstall_entry_updated_c100x": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada. Si el C100X muestra su pantalla original, pulsa **Activar páginas de pantalla** en su página del dispositivo; las páginas de Home Assistant vuelven con un reinicio del C100X.",
+      "address_of_another_station": "Esta dirección lleva ahora a otra estación distinta de la configurada como {name}. No se ha escrito nada en ella y esa entrada no se ha cambiado. Si el {model} de {name} tiene ahora otra dirección, introdúcela con **Reconfigurar** en esa entrada. Elimina esa entrada solo si su estación se ha sustituido. Después añade la estación de esta dirección.",
+      "reinstall_ssh_unreachable": "La estación de esta dirección no responde por SSH. La instalación del agente para {name} necesita acceso root por SSH a la estación. No se ha escrito nada y la entrada no se ha cambiado. Comprueba que la estación está encendida y accesible por SSH, y después añade de nuevo la integración.",
+      "reinstall_station_unreadable": "La estación de esta dirección no se ha podido identificar por SSH, así que no se sabe si es la estación configurada como {name}. No se ha escrito nada y la entrada no se ha cambiado. Inténtalo de nuevo; si persiste, notifícalo.",
+      "reinstall_entry_removed": "La entrada para la que esta configuración instalaba el agente se ha eliminado entretanto, así que la configuración ha terminado sin crear ninguna entrada. Para configurar la estación como una entrada nueva, añade de nuevo la integración.",
       "station_entry_updated": "Esta estación ya está configurada como {name}. Esa entrada usa ahora estas claves y esta dirección; no se ha creado una segunda entrada.",
       "unsupported_display": "Este dispositivo no admite páginas de pantalla de Home Assistant ni notificaciones en pantalla. Los diseños guardados no se han cambiado."
     },
     "error": {
+      "setup_video_quality_changed": "Los ajustes disponibles han cambiado. Revisa de nuevo la recomendación.",
+      "setup_video_quality_failed": "No se pudieron guardar los ajustes de vídeo. Vuelve a intentarlo o continúa sin los cambios restantes.",
       "agent_bundle_missing": "Falta el paquete del agente ARMHF incluido. Compila o empaqueta el paquete de la versión antes de usar el instalador.",
       "device_install_failed": "La instalación por SSH ha fallado. Comprueba el acceso SSH e inténtalo de nuevo.",
       "device_display_timeout": "Los archivos de pantalla no se han escrito dentro del tiempo límite; se ha indicado al dispositivo que reponga los archivos anteriores. Comprueba que la pantalla funciona y vuelve a intentarlo.",
@@ -779,6 +797,7 @@
       "invalid_audio_level": "Elige un nivel de la lista y un ajuste fino entre -10 dB y +10 dB.",
       "invalid_device_activations": "Comprueba el ID, el nombre, el tipo y la dirección de la activación. Los ID deben ser únicos; el modo manual de luz de escalera ya reserva stair_light.",
       "invalid_stair_light_part": "Introduce un valor P/N numérico de 0 a 99.",
+      "invalid_stair_light_on_time": "Introduce un número entero de segundos de 0 a 3600.",
       "required": "Este campo es obligatorio.",
       "invalid_dashboard_entities": "Una entidad no se puede mostrar en la pantalla.",
       "invalid_device_activation_mode": "Elige automático o manual para el modo de dirección de las activaciones.",
@@ -797,13 +816,17 @@
       "ssh_login_refused": "El {model} ha rechazado el inicio de sesión SSH. Introduce el usuario y la contraseña SSH del dispositivo.",
       "invalid_ssh_key": "No se ha podido leer la clave privada. Pega la clave completa con sus líneas BEGIN y END, y su frase de contraseña si tiene una.",
       "ssh_user_not_root": "Este usuario SSH no tiene derechos de root. Inicia sesión como root o root2, no como bticino2.",
-      "ssh_unreachable": "El {model} no responde por SSH (puerto 22). SSH está desactivado o bloqueado en la estación; comprueba la dirección y que la herramienta de root haya activado SSH.",
-      "ssh_password_login_disabled": "El {model} no acepta inicio de sesión con contraseña, solo claves SSH. Pega la clave privada que configuró la herramienta de root, o crea la imagen con inicio de sesión por contraseña.",
+      "ssh_unreachable": "El {model} no responde por SSH (puerto 22). La integración necesita acceso root por SSH a la estación: comprueba la dirección y que SSH esté activado en la estación y sea accesible desde Home Assistant.",
+      "ssh_password_login_disabled": "El {model} no acepta inicio de sesión con contraseña, solo claves SSH. Pega la clave privada del inicio de sesión root de la estación, o activa en la estación el inicio de sesión con contraseña para root.",
       "installer_firewall_hook_unsupported": "El hook de cortafuegos del dispositivo no se puede inspeccionar de forma segura. La instalación se ha detenido antes de cambiar el videoportero. Comprueba el tipo de hook y los permisos; no crees un marcador de posición.",
       "firewall_hook_changed": "El script de arranque del cortafuegos del {model} (/etc/network/if-pre-up.d/iptables) fue modificado por otra cosa después de que el agente añadiera sus puertos; el original guardado ya no coincide. El script se dejó como estaba. Restáuralo, o quita de él el bloque del agente, y vuelve a intentarlo.",
       "device_model_incompatible": "Este paquete no es compatible con este videoportero, o no se ha podido confirmar el modelo del videoportero. No se ha sustituido ningún archivo del dispositivo.",
       "c100x_confirmation_required": "Marca la casilla para configurar el Classe 100X o cierra este diálogo para dejar el videoportero sin cambios.",
-      "not_a_bticino_station": "El dispositivo de esta dirección no es un videoportero BTicino. No se ha escrito nada en él. Comprueba la dirección."
+      "not_a_bticino_station": "El dispositivo de esta dirección no es un videoportero BTicino. No se ha escrito nada en él. Comprueba la dirección.",
+      "c3x2_not_supported": "Este videoportero es un Classe 300X2. Se reconoce, pero todavía no es compatible. No se ha instalado ni escrito nada en él."
+    },
+    "create_entry": {
+      "pcmu_restart": "En cuanto no haya ninguna llamada ni transmisión en curso, el {model} pasa su audio a PCMU y se reinicia una vez si hace falta. Durante el reinicio sus entidades no están disponibles; después se vuelven a conectar solas."
     }
   },
   "options": {
@@ -827,7 +850,7 @@
           "agent_port": "Puerto en el que el {model} responde a Home Assistant. Déjalo en 8091 salvo que lo hayas cambiado durante la instalación.",
           "agent_token": "Clave con la que Home Assistant inicia sesión en el {model}. Se creó durante la instalación. Déjala vacía para conservar la clave guardada.",
           "maintenance_token": "Clave independiente para el mantenimiento: actualizaciones, cambios en la pantalla y reinicios. Déjala vacía para conservar la clave guardada.",
-          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección que Home Assistant conoce de sí mismo. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
+          "callback_base_url": "El {model} comunica las llamadas y otros eventos a esta dirección. Déjala vacía para usar la dirección local de Home Assistant: su URL interna, nunca la externa ni la de la nube; una URL interna que empieza por https solo se usa con un nombre de host, no con una dirección IP, y entonces se usa https automáticamente. Una dirección https cifra la conexión; necesita un certificado válido y carga más el {model}. Cambiar entre http y https reinicia el servicio en el {model} en cuanto no haya ninguna llamada ni transmisión en curso."
         }
       },
       "features": {
@@ -844,7 +867,7 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
@@ -861,16 +884,92 @@
           "snapshot_timestamp": "Escribir fecha y hora en la imagen"
         },
         "data_description": {
-          "snapshot_width": "Valor predeterminado 800: las instantáneas leen el framebuffer de la pantalla de 800×480, con independencia del tamaño de la transmisión de vídeo. El agente redimensiona el fotograma completo a las dimensiones elegidas; Home Assistant no lo vuelve a redimensionar. Rango 64-800.",
-          "snapshot_height": "Valor predeterminado 480. Usa 800×480 para los píxeles nativos de la pantalla o, por ejemplo, 400×240 para conservar su proporción 5:3. Otras proporciones deforman la imagen. Incluso una transmisión de 960×576 se captura de la pantalla de 800×480. Rango 64-480.",
+          "snapshot_width": "Valor predeterminado 800, rango 64-800. El agente escala una imagen de la pantalla de 800×480 a este tamaño. Una imagen del vídeo (un timbre en High, la cámara de una unidad exterior) se reduce para caber, con sus proporciones.",
+          "snapshot_height": "Valor predeterminado 480, rango 64-480. 800×480 conserva los píxeles de la pantalla y 400×240 su proporción 5:3; otras proporciones deforman una imagen de la pantalla.",
           "snapshot_delay_seconds": "Captura tras la llamada o el inicio de una transmisión de vídeo; valor predeterminado 3 segundos. No hace falta tener una tarjeta abierta.",
           "snapshot_retention_days": "Valor predeterminado 14 días. Las imágenes caducadas se eliminan aunque el guardado esté desactivado. Límite: 1000 imágenes o 128 MiB por dispositivo; se eliminan primero las más antiguas.",
           "snapshot_timestamp": "La fecha y la hora de la captura se dibujan en la esquina inferior derecha de la imagen guardada. Activado de forma predeterminada."
         }
       },
+      "video_audio": {
+        "title": "Vídeo y audio",
+        "menu_options": {
+          "features": "Vídeo y sonido en directo",
+          "audio_codec": "Códec de audio",
+          "video_resolution": "Resolución de vídeo",
+          "camera_quality_high": "Calidad de la cámara (High)",
+          "camera_quality_low": "Calidad de la cámara (Low)",
+          "camera_quality": "Calidad de la cámara",
+          "visitor_snapshot": "Instantánea del visitante",
+          "init": "Volver"
+        },
+        "menu_option_descriptions": {
+          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "audio_codec": "Speex o PCMU para el sonido de la estación. Un cambio reinicia la estación.",
+          "video_resolution": "High o Low para la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores y las llamadas del timbre.",
+          "camera_quality_high": "Para las vistas en High en Resolución de vídeo: la cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores (Vista en directo) y las llamadas del timbre.",
+          "camera_quality_low": "Para las vistas en Low en Resolución de vídeo.",
+          "camera_quality": "Ajusta el flujo principal de este dispositivo.",
+          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
+          "init": "Volver a los ajustes."
+        },
+        "description": "Flujos, volumen e instantáneas."
+      },
+      "audio_codec": {
+        "title": "Códec de audio",
+        "description": "El códec que usa la estación para su sonido. PCMU da un sonido más claro; de fábrica la estación usa Speex.\n\nActivo: {running}. Guardar un cambio reinicia la estación (aproximadamente 1 minuto).",
+        "data": {
+          "audio_codec": "Códec de audio (reinicio de la estación)"
+        },
+        "data_description": {
+          "audio_codec": "Las llamadas y los flujos se detienen mientras la estación se reinicia."
+        }
+      },
+      "video_resolution": {
+        "title": "Resolución de vídeo",
+        "description": "High es la imagen grande de la cámara, Low la pequeña. Un cambio se aplica al siguiente flujo, sin reinicio.",
+        "data": {
+          "live_view": "Vista en directo",
+          "doorbell_calls": "Llamadas del timbre"
+        },
+        "data_description": {
+          "live_view": "La cámara de la estación y, si la estación lo admite, las cámaras de las unidades exteriores que abres en Home Assistant.",
+          "doorbell_calls": "La imagen en directo mientras un visitante llama."
+        }
+      },
+      "camera_quality_high": {
+        "title": "Calidad de la cámara (High)",
+        "description": "Para las vistas en High en Resolución de vídeo: Vista en directo y, si la estación lo admite, las llamadas del timbre.\n\n**Recomendado:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
+        "data": {
+          "size": "Tamaño de la imagen",
+          "bitrate_kbps": "Tasa de bits",
+          "fps": "Fotogramas por segundo",
+          "use_recommended_snapshot_size": "Usar el tamaño de instantánea recomendado (800×480)"
+        },
+        "data_description": {
+          "size": "Los tamaños dependen del firmware y del agente del dispositivo instalado. El tamaño opcional 960x576 coincide con las proporciones de la pantalla cuando se ofrece.",
+          "bitrate_kbps": "Los valores más altos mejoran la calidad de la imagen, pero aumentan el tráfico de red.",
+          "fps": "Los valores más altos dan un movimiento más fluido; el selector muestra los límites admitidos.",
+          "use_recommended_snapshot_size": "Usa las proporciones de la pantalla para las instantáneas futuras. Déjalo sin marcar para conservar tu tamaño."
+        }
+      },
+      "camera_quality_low": {
+        "title": "Calidad de la cámara (Low)",
+        "description": "Para las vistas en Low en Resolución de vídeo. La app del fabricante también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
+        "data": {
+          "size": "Tamaño de la imagen",
+          "bitrate_kbps": "Tasa de bits",
+          "fps": "Fotogramas por segundo"
+        },
+        "data_description": {
+          "size": "640×384 para 5:3 si está disponible.",
+          "bitrate_kbps": "Los valores más altos mejoran la calidad de la imagen, pero aumentan el tráfico de red.",
+          "fps": "Los valores más altos dan un movimiento más fluido; el selector muestra los límites admitidos."
+        }
+      },
       "camera_quality": {
         "title": "Calidad de la cámara",
-        "description": "Estos ajustes afectan a la transmisión Alta de **Resolución de la cámara**, o a la Baja en el firmware 3.0.x. Guardar los cambios reinicia automáticamente el dispositivo; cuenta con un minuto aproximadamente.\n\nEn ejecución actualmente: {running}",
+        "description": "Ajusta el flujo principal de este dispositivo.\n\n**Punto de partida:** {recommended}\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -897,37 +996,13 @@
         }
       },
       "device_activations": {
-        "title": "Activaciones: cerraduras, luces, luz de escalera",
-        "description": "Aquí se añaden más cerraduras y luces de la instalación de videoportero, una activación por cada una, por ejemplo para una segunda puerta.\n\nActivaciones adicionales: {device_activation_count}\n\n{device_activation_items}\n\nElige qué hacer y envía. Los cambios se recogen primero aquí; con **Terminar y guardar** se guardan y se actualiza el dispositivo, y solo si sus activaciones difieren.",
+        "title": "Dispositivos y funciones",
+        "description": "Cada función se muestra con su nombre y, si se conoce, su dirección de bus. Esta lista no acciona ningún dispositivo.\n\n**Configuración de la estación**\n\n{station_records}\n\n**Placas de calle detectadas en el bus**\n\n{observed_records}\n\n**Funciones manuales en Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Dirección de la luz de escalera",
-          "device_activation_stair_light_p": "Luz de escalera P",
-          "device_activation_stair_light_n": "Luz de escalera N",
-          "device_activation_flow_action": "Acción",
-          "device_activation_flow_target": "Activación"
+          "inventory_action": "Siguiente paso"
         },
         "data_description": {
-          "device_activation_mode": "Automático usa las activaciones tal como están configuradas aquí o como las comunica el dispositivo. Manual añade una activación de luz de escalera formada con los valores P y N de abajo.",
-          "device_activation_stair_light_p": "Solo en modo manual: parte P de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_stair_light_n": "Solo en modo manual: parte N de la dirección de la luz de escalera, de 0 a 99.",
-          "device_activation_flow_action": "Añade, edita o elimina una activación, o termina y guarda.",
-          "device_activation_flow_target": "La activación que se va a editar o eliminar."
-        }
-      },
-      "device_activation_item": {
-        "title": "Activación",
-        "description": "Una activación de la instalación de videoportero, que se muestra en Home Assistant como un botón.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Nombre",
-          "device_activation_item_type": "Tipo",
-          "device_activation_item_address": "Dirección"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
-          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
-          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, una luz o la luz de escalera.",
-          "device_activation_item_address": "Dirección de la instalación de videoportero a la que se envía la activación (\"where\" de OpenWebNet), hasta 31 caracteres."
+          "inventory_action": "Continúa con los ajustes actuales o elige lo que quieras editar."
         }
       },
       "dashboard": {
@@ -970,13 +1045,11 @@
       },
       "init": {
         "title": "Ajustes del C300X",
-        "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.",
+        "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
         "menu_options": {
           "connection": "Conexión con el C300X",
-          "features": "Vídeo y audio",
-          "visitor_snapshot": "Instantánea del visitante",
-          "camera_quality": "Calidad de la cámara",
-          "device_activations": "Activaciones: cerraduras, luces, luz de escalera",
+          "video_audio": "Vídeo y audio",
+          "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
           "done": "Listo",
@@ -984,10 +1057,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Dirección, clave de acceso y clave de mantenimiento del C300X, dirección de Home Assistant.",
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
-          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
-          "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "device_activations": "Cerraduras y luces adicionales de la instalación de videoportero que Home Assistant puede accionar, y la dirección de la luz de escalera.",
+          "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C300X.",
+          "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Parche de pantalla, páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
@@ -996,13 +1067,11 @@
       },
       "init_c100x": {
         "title": "Ajustes del C100X",
-        "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.",
+        "description": "Elige qué quieres cambiar. Cada área se guarda por separado al enviarla y te devuelve al menú desde el que se abrió; las demás áreas conservan sus ajustes. Para salir de un área sin cambios, envíala tal como está.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
         "menu_options": {
           "connection": "Conexión con el C100X",
-          "features": "Vídeo y audio",
-          "visitor_snapshot": "Instantánea del visitante",
-          "camera_quality": "Calidad de la cámara",
-          "device_activations": "Activaciones: cerraduras, luces, luz de escalera",
+          "video_audio": "Vídeo y audio",
+          "device_activations": "Dispositivos y funciones",
           "speech": "Voz",
           "display": "Pantalla",
           "done": "Listo",
@@ -1010,10 +1079,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Dirección, clave de acceso y clave de mantenimiento del C100X, dirección de Home Assistant.",
-          "features": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
-          "visitor_snapshot": "Tamaño de la imagen del visitante guardada, retardo de captura, conservación y la fecha escrita en la imagen.",
-          "camera_quality": "Tamaño, tasa de bits y fotogramas por segundo de la transmisión de la cámara; un cambio reinicia el dispositivo.",
-          "device_activations": "Cerraduras y luces adicionales de la instalación de videoportero que Home Assistant puede accionar, y la dirección de la luz de escalera.",
+          "video_audio": "Imagen en directo, conversación, volúmenes y el acceso de vídeo y audio en el C100X.",
+          "device_activations": "Consulta los dispositivos, sus funciones y sus direcciones de bus. Gestiona las funciones manuales y la dirección de la luz de escalera.",
           "speech": "Motor de texto a voz e idioma para las notificaciones habladas.",
           "display": "Páginas, mosaicos y Alarmo.",
           "done": "Cierra los ajustes. Todo lo enviado ya está guardado.",
@@ -1292,6 +1359,50 @@
             }
           }
         }
+      },
+      "manual_functions": {
+        "title": "Editar funciones manuales",
+        "description": "Añade, edita o elimina solo tus funciones manuales. Aquí no se modifican los registros de la estación.",
+        "data": {
+          "device_activation_flow_action": "Acción",
+          "device_activation_flow_target": "Función"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Selecciona una acción para tus funciones manuales.",
+          "device_activation_flow_target": "Selecciona la función manual que quieras editar o eliminar."
+        }
+      },
+      "manual_function": {
+        "title": "Editar funciones manuales",
+        "description": "Configura un botón de Home Assistant para una función conocida de tu instalación.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Nombre",
+          "device_activation_item_type": "Tipo",
+          "device_activation_item_address": "Dirección"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letras, números, _ y -, hasta 32 caracteres. Cada ID solo se puede usar una vez.",
+          "device_activation_item_name": "Nombre del botón en Home Assistant, hasta 63 caracteres.",
+          "device_activation_item_type": "Lo que acciona la dirección: una cerradura, un actuador como un abrepuertas de cancela o la luz de escalera.",
+          "device_activation_item_address": "Dirección de bus que figura en la documentación de la instalación. Solo dígitos y #, hasta 31 caracteres."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Dirección de la luz de escalera",
+        "description": "Usa la dirección de la estación o introduce las dos partes de la dirección que figuran en la documentación de la instalación.",
+        "data": {
+          "device_activation_mode": "Dirección de la luz de escalera",
+          "device_activation_stair_light_p": "Primera parte de la dirección (P)",
+          "device_activation_stair_light_n": "Segunda parte de la dirección (N)",
+          "stair_light_on_time": "Tiempo de encendido de la luz de escalera"
+        },
+        "data_description": {
+          "device_activation_mode": "Selecciona Manual y continúa para introducir las dos partes (de 0 a 99). Este ajuste solo afecta a la luz de escalera.",
+          "stair_light_on_time": "Tiempo de encendido estimado tras cada pulsación. Usa 0 para desactivar la indicación. El tiempo real no cambia.",
+          "device_activation_stair_light_p": "Introduce el valor P de la configuración de la instalación (de 0 a 99).",
+          "device_activation_stair_light_n": "Introduce el valor N de la configuración de la instalación (de 0 a 99)."
+        }
       }
     },
     "error": {
@@ -1305,6 +1416,7 @@
       "invalid_audio_level": "Elige un nivel de la lista y un ajuste fino entre -10 dB y +10 dB.",
       "invalid_device_activations": "Comprueba el ID, el nombre, el tipo y la dirección de la activación. Los ID deben ser únicos; el modo manual de luz de escalera ya reserva stair_light.",
       "invalid_stair_light_part": "Introduce un valor P/N numérico de 0 a 99.",
+      "invalid_stair_light_on_time": "Introduce un número entero de segundos de 0 a 3600.",
       "invalid_dashboard_entities": "Una entidad no se puede mostrar en la pantalla.",
       "invalid_device_activation_mode": "Elige automático o manual para el modo de dirección de las activaciones.",
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
@@ -1322,7 +1434,15 @@
       "camera_quality_failed": "El {model} no ha guardado los valores. Comprueba la conexión e inténtalo de nuevo.",
       "camera_quality_unsupported": "Este {model} no ofrece el ajuste de calidad de la cámara.",
       "camera_quality_out_of_range": "Fuera de lo que el dispositivo admite para esta transmisión; solo el valor guardado en el dispositivo puede quedarse como está.",
-      "camera_quality_restart_pending": "Guardado, pero el dispositivo no se ha reiniciado. Usará los valores nuevos tras su próximo reinicio.",
+      "camera_quality_restart_pending": "Guardado, pero el dispositivo no se ha reiniciado. Reinicia la estación para aplicar los valores nuevos (aproximadamente 1 minuto).",
+      "audio_codec_failed": "El {model} no ha cambiado su códec de audio. Comprueba la conexión e inténtalo de nuevo.",
+      "audio_codec_busy": "El {model} está realizando otra tarea de mantenimiento, por ejemplo una actualización o un reinicio. No se ha cambiado nada; inténtalo de nuevo cuando haya terminado.",
+      "audio_codec_blocked": "El {model} no permite este cambio de códec de audio para el modelo de dispositivo que ha detectado. No se ha cambiado nada.",
+      "audio_codec_write_failed": "El {model} no ha podido escribir sus archivos de códec de audio. No se ha reiniciado y mantiene el códec en uso; abre de nuevo este ajuste para ver qué códec contienen los archivos.",
+      "maintenance_key_rejected": "El {model} ha rechazado la clave de mantenimiento guardada. Introduce la clave actual en Conexión con el {model} de estas opciones, o en la nueva autenticación que Home Assistant muestra en Ajustes > Dispositivos y servicios.",
+      "access_key_rejected": "El {model} ha rechazado la clave de acceso guardada. Introduce la clave actual en Conexión con el {model} de estas opciones.",
+      "audio_codec_unsupported": "Este {model} no ofrece el ajuste del códec de audio.",
+      "audio_codec_restart_pending": "Guardado, pero la estación no se ha reiniciado. Reinicia la estación para usar el nuevo códec de audio (aproximadamente 1 minuto).",
       "tts_engine_missing": "Esta entidad de texto a voz no existe.",
       "tts_language_unsupported": "El motor no puede hablar este idioma."
     }
@@ -1331,6 +1451,9 @@
     "binary_sensor": {
       "home_call_active": {
         "name": "Home Call activo"
+      },
+      "door_contact": {
+        "name": "Contacto de puerta"
       }
     },
     "button": {
@@ -1339,9 +1462,6 @@
       },
       "delete_latest_text_memo": {
         "name": "Eliminar la última nota de texto"
-      },
-      "door_unlock": {
-        "name": "Abrir puerta"
       },
       "activate_display_pages": {
         "name": "Activar páginas de pantalla"
@@ -1369,14 +1489,42 @@
       },
       "delete_latest_voice_memo": {
         "name": "Eliminar la última nota de voz"
+      },
+      "door": {
+        "name": "Abrir puerta"
+      },
+      "activation_lock": {
+        "name": "Cerradura {address}"
+      },
+      "activation_actuator": {
+        "name": "Actuador {address}"
+      },
+      "activation_stair_light": {
+        "name": "Luz de escalera {address}"
+      },
+      "assist_listen": {
+        "name": "Hablar con Assist"
       }
     },
     "camera": {
       "doorbell_camera": {
         "name": "Cámara del timbre"
+      },
+      "unit_camera": {
+        "name": "Cámara"
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Timbre de planta",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Llamada"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Evento de llamada del timbre",
         "state_attributes": {
@@ -1387,34 +1535,33 @@
           }
         }
       },
-      "agent_event": {
-        "name": "Evento del dispositivo",
+      "ring": {
+        "name": "Timbre de la estación",
         "state_attributes": {
           "event_type": {
             "state": {
-              "agent_restarted": "Agente reiniciado",
-              "answering_machine_messages_changed": "Mensajes de vídeo cambiados",
-              "call_ended": "Llamada finalizada",
-              "call_started": "Llamada iniciada",
-              "door_unlock_ended": "Apertura de puerta finalizada",
-              "door_unlock_started": "Apertura de puerta iniciada",
-              "doorbell_media_closed": "Transmisión de la cámara del timbre finalizada",
-              "doorbell_pressed": "Timbre pulsado",
-              "doorbell_view_requested": "Vista del timbre solicitada",
-              "home_call_answered": "Home Call respondida",
-              "home_call_ended": "Home Call finalizada",
-              "home_call_started": "Home Call iniciada",
-              "memos_changed": "Notas cambiadas",
-              "display_touch_tone_changed": "Tono de teclas cambiado",
-              "ringer_muted": "Timbre silenciado",
-              "ringer_unmuted": "Sonido del timbre activado",
-              "ringer_volume_changed": "Volumen del timbre cambiado",
-              "smartphone_forwarding_changed": "Desvío al smartphone cambiado",
-              "stair_light_activated": "Luz de escalera activada",
-              "stair_light_released": "Luz de escalera liberada",
-              "system_metrics_changed": "Métricas del sistema actualizadas",
-              "agent_diagnostics_changed": "Diagnóstico de escrituras del agente actualizado",
-              "activation_executed": "Activación del dispositivo ejecutada"
+              "ring": "Llamada"
+            }
+          }
+        }
+      },
+      "door": {
+        "name": "Puerta",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Abierta"
+            }
+          }
+        }
+      },
+      "stair_light": {
+        "name": "Luz de escalera",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "activated": "Encendida",
+              "deactivated": "Apagada"
             }
           }
         }
@@ -1454,18 +1601,18 @@
           "blocked": "Bloqueado"
         }
       },
-      "audio_codec": {
-        "name": "Códec de audio",
+      "pipeline": {
+        "name": "Asistente",
         "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
+          "preferred": "Preferido"
         }
       },
-      "camera_resolution": {
-        "name": "Resolución de la cámara",
+      "vad_sensitivity": {
+        "name": "Detección de fin de habla",
         "state": {
-          "high": "Alta",
-          "low": "Baja"
+          "default": "Predeterminada",
+          "aggressive": "Agresiva",
+          "relaxed": "Relajada"
         }
       }
     },
@@ -1475,6 +1622,9 @@
       }
     },
     "sensor": {
+      "bus_address": {
+        "name": "Dirección de bus"
+      },
       "agent_status": {
         "name": "Estado del agente del dispositivo",
         "state": {
@@ -1528,6 +1678,12 @@
       "device_temperature": {
         "name": "Temperatura del dispositivo"
       },
+      "wifi_signal": {
+        "name": "Señal Wi-Fi"
+      },
+      "wifi_link_rate": {
+        "name": "Velocidad del enlace Wi-Fi"
+      },
       "voicemail_messages": {
         "name": "Mensajes de vídeo"
       },
@@ -1537,12 +1693,27 @@
       "voice_memos": {
         "name": "Notas de voz"
       },
-      "doorbell_state": {
-        "name": "Estado del timbre",
+      "call": {
+        "name": "Llamada",
         "state": {
-          "idle": "Inactivo",
-          "ringing": "Llamando",
-          "view_requested": "Vista de cámara activa"
+          "idle": "Inactiva",
+          "ringing": "Sonando",
+          "answered": "Respondida",
+          "viewing": "Visualizando"
+        }
+      },
+      "station_call_state": {
+        "name": "Estado de llamada de la estación",
+        "state": {
+          "idle": "Inactiva",
+          "setup": "Estableciendo",
+          "ringing": "Sonando",
+          "viewing": "Visualizando",
+          "waiting": "En espera",
+          "conversation": "Conversación",
+          "answering_machine": "Contestador",
+          "greeting": "Saludo",
+          "recording": "Grabando"
         }
       }
     },
@@ -1552,6 +1723,12 @@
       },
       "touch_tone": {
         "name": "Tono de teclas"
+      },
+      "wifi_power_save": {
+        "name": "Ahorro de energía Wi-Fi"
+      },
+      "assist_listening_tone": {
+        "name": "Tono de escucha"
       },
       "ringer_mute": {
         "name": "Silenciar timbre"
@@ -1615,6 +1792,31 @@
             }
           }
         }
+      },
+      "save_images": {
+        "name": "Guardar imágenes"
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Satélite de Assist",
+        "state_attributes": {
+          "last_result": {
+            "name": "Última captura",
+            "state": {
+              "completed": "Escuchó todo el tiempo",
+              "closed": "Terminada por Home Assistant",
+              "stopped": "Detenida",
+              "yielded": "Interrumpida por el videoportero",
+              "device_busy": "Sonido del videoportero en uso",
+              "sound_path_failed": "No se pudo activar el micrófono",
+              "capture_failed": "La grabación falló",
+              "timeout": "No terminó a tiempo",
+              "failed": "Terminó inesperadamente",
+              "unknown": "Desconocido"
+            }
+          }
+        }
       }
     }
   },
@@ -1630,6 +1832,12 @@
     },
     "ssh_managed_externally": {
       "message": "El SSH del videoportero lo gestiona otra herramienta ({manager}). Actívalo o desactívalo con esa herramienta."
+    },
+    "foreign_active_route": {
+      "message": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
+    },
+    "unsupported_active_route": {
+      "message": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
     },
     "gui_function_patch_required": {
       "message": "Esta acción requiere el parche de pantalla del {model}. Activa y aplica primero el parche de pantalla en las opciones de la integración."
@@ -1668,7 +1876,16 @@
       "message": "La captura a petición requiere que no haya multimedia en uso. Cierra otras transmisiones de cámara o llamadas e inténtalo de nuevo."
     },
     "entry_id_required": {
-      "message": "El ID de la entrada es obligatorio cuando existe más de una entrada BTicino C300X/C100X."
+      "message": "Existe más de una estación BTicino C300X/C100X: selecciona como destino una estación o una placa exterior."
+    },
+    "target_ambiguous": {
+      "message": "Selecciona un solo destino: una estación BTicino C300X/C100X o una de sus placas exteriores (dispositivo o entidad)."
+    },
+    "invalid_call_door": {
+      "message": "Selecciona el botón de apertura de puerta de la unidad exterior que llama."
+    },
+    "target_unsupported": {
+      "message": "Selecciona como destino una estación o una placa exterior BTicino C300X/C100X (dispositivo o entidad); las áreas, plantas, etiquetas y \"all\" no son compatibles."
     },
     "invalid_action_id": {
       "message": "El ID de la acción no es válido."
@@ -1695,7 +1912,7 @@
       "message": "El ID de acción {action_id} no está configurado."
     },
     "unknown_entry": {
-      "message": "La entrada BTicino C300X/C100X seleccionada no existe."
+      "message": "El destino no es una estación o una placa exterior BTicino C300X/C100X, o ya no existe."
     },
     "entry_not_loaded": {
       "message": "La entrada BTicino C300X/C100X no está cargada. Actívala o espera a que se haya iniciado."
@@ -1714,6 +1931,72 @@
     },
     "alarm_command_rejected": {
       "message": "El comando de alarma ha sido rechazado. Consulta el estado de la alarma y su integración para más detalles."
+    },
+    "call_unit_pending": {
+      "message": "La estación aún no ha indicado la placa exterior que está llamando. No se ha enviado nada a la estación; inténtalo de nuevo en un momento."
+    },
+    "call_not_current": {
+      "message": "Esa llamada ha terminado o no es la llamada actual. No se ha enviado nada a la estación."
+    },
+    "ring_capture_unit_unproven": {
+      "message": "Home Assistant no puede demostrar qué placa exterior mostraba la pantalla de la estación mientras se grababa este timbrazo (la pantalla cambió o el registro de lo que mostraba está incompleto), por lo que la grabación no puede abrir ninguna puerta. No se ha enviado nada a la estación."
+    },
+    "ring_capture_other_unit": {
+      "message": "Esta grabación es un timbrazo de otra placa exterior, por lo que no puede abrir la puerta de esta placa. No se ha enviado nada a la estación."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "Home Assistant no puede saber en qué placa exterior se llamó para esta grabación (no es un timbrazo, la estación no indicó ninguna placa o el primer evento de ese timbrazo que recibió Home Assistant no fue su primera pulsación), por lo que no puede abrir ninguna puerta. No se ha enviado nada a la estación."
+    },
+    "ring_call_not_active": {
+      "message": "Home Assistant no está conectado a esta llamada entrante, así que no puede contestarla ni colgarla; la estación sigue sonando. No se ha enviado nada a la estación."
+    },
+    "unknown_unit": {
+      "message": "La estación no tiene esa placa exterior."
+    },
+    "unit_video_unsupported": {
+      "message": "La estación no puede mostrar vídeo a petición de esta placa exterior."
+    },
+    "view_unit_retry_wait": {
+      "message": "La placa exterior no respondió a la petición de imagen de la estación. No se vuelve a preguntar a la estación durante aproximadamente un minuto; inténtalo de nuevo después."
+    },
+    "wifi_power_save_failed": {
+      "message": "El {model} no ha confirmado el cambio del ajuste de ahorro de energía Wi-Fi. Comprueba la conexión e inténtalo de nuevo."
+    },
+    "wifi_power_save_pending": {
+      "message": "El {model} ha guardado el ajuste de ahorro de energía Wi-Fi, pero aún no ha podido aplicarlo porque su proceso Wi-Fi no se ha iniciado. Lo aplica en cuanto el proceso esté en marcha."
+    },
+    "assist_busy": {
+      "message": "El videoportero todavía está escuchando o respondiendo. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_busy": {
+      "message": "El micrófono del videoportero sigue en uso o se está apagando. Inténtalo de nuevo en unos segundos."
+    },
+    "assist_mic_failed": {
+      "message": "El videoportero no pudo activar su micrófono."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "El satélite de Assist del videoportero está desactivado o no está cargado."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "El videoportero no tiene palabras de activación: escucha tras pulsar «Hablar con Assist» o a petición de Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "El videoportero está reproduciendo un sonido. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_ring_busy": {
+      "message": "El videoportero sonó hace menos de un minuto. Inténtalo de nuevo en un momento."
+    },
+    "assist_mic_media_busy": {
+      "message": "Hay una vista de cámara o una llamada en curso en el videoportero. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_device_busy": {
+      "message": "El videoportero está usando su micrófono o altavoz. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_yielded": {
+      "message": "El videoportero recuperó su micrófono antes de poder escuchar. Inténtalo de nuevo."
+    },
+    "assist_mic_unsupported": {
+      "message": "El agente de este videoportero no puede capturar el micrófono."
     }
   },
   "issues": {
@@ -1759,10 +2042,11 @@
           "ssh_login_refused": "El {model} ha rechazado el inicio de sesión SSH. Introduce el usuario y la contraseña SSH del dispositivo.",
           "invalid_ssh_key": "No se ha podido leer la clave privada. Pega la clave completa con sus líneas BEGIN y END, y su frase de contraseña si tiene una.",
           "ssh_user_not_root": "Este usuario SSH no tiene derechos de root. Inicia sesión como root o root2, no como bticino2.",
-          "ssh_unreachable": "El {model} no responde por SSH (puerto 22). SSH está desactivado o bloqueado en la estación; comprueba la dirección y que la herramienta de root haya activado SSH.",
-          "ssh_password_login_disabled": "El {model} no acepta inicio de sesión con contraseña, solo claves SSH. Pega la clave privada que configuró la herramienta de root, o crea la imagen con inicio de sesión por contraseña.",
+          "ssh_unreachable": "El {model} no responde por SSH (puerto 22). La integración necesita acceso root por SSH a la estación: comprueba la dirección y que SSH esté activado en la estación y sea accesible desde Home Assistant.",
+          "ssh_password_login_disabled": "El {model} no acepta inicio de sesión con contraseña, solo claves SSH. Pega la clave privada del inicio de sesión root de la estación, o activa en la estación el inicio de sesión con contraseña para root.",
           "firewall_hook_changed": "El script de arranque del cortafuegos del {model} (/etc/network/if-pre-up.d/iptables) fue modificado por otra cosa después de que el agente añadiera sus puertos; el original guardado ya no coincide. El script se dejó como estaba. Restáuralo, o quita de él el bloque del agente, y vuelve a intentarlo.",
           "not_a_bticino_station": "El dispositivo de esta dirección no es un videoportero BTicino. No se ha escrito nada en él. Comprueba la dirección.",
+          "c3x2_not_supported": "Este videoportero es un Classe 300X2. Se reconoce, pero todavía no es compatible. No se ha instalado ni escrito nada en él.",
           "wrong_device": "Esta dirección lleva ahora a otra estación. No se ha cambiado nada en ella."
         },
         "abort": {
@@ -1777,6 +2061,10 @@
     "device_agent_self_test_failed": {
       "title": "La autocomprobación del agente del dispositivo del {model} ha encontrado un problema",
       "description": "{entry_title} ha accedido al agente del dispositivo del {model}, pero la autocomprobación de solo lectura ha informado de una comprobación de configuración fallida. Comprobaciones fallidas: {failed_checks}. Motivos: {reasons}. Qué hacer: {actions}. No se ha ejecutado ninguna reparación automática. El cortafuegos IPv6 es opcional salvo que esta instancia de HA acceda al dispositivo por IPv6."
+    },
+    "firewall_blocked_before_block": {
+      "title": "Una regla del cortafuegos del {model} bloquea los puertos multimedia",
+      "description": "{entry_title}: el script de arranque del cortafuegos del {model} tiene una regla propia antes de las reglas de la integración que bloquea el tráfico entrante, así que los puertos de vídeo, API y conversación siguen cerrados. Activar o aplicar el interruptor «Parche de cortafuegos de la API» no lo cambia: solo añade las reglas de la integración después de esa regla. Elimina la regla del script de arranque del cortafuegos de la estación o limítala para que deje de bloquear estos puertos y luego actualiza la autocomprobación."
     },
     "device_agent_ui_event_watchdog": {
       "title": "Se ha protegido el observador de eventos de pantalla del {model}",
@@ -1807,12 +2095,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "Las páginas de pantalla del C300X aún deben aplicarse tras la actualización",
+      "title": "Las páginas de pantalla del C300X aún deben aplicarse",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Aplicar de nuevo las páginas de pantalla del C300X",
-            "description": "{entry_title}: la actualización o la instalación del agente se ha completado, pero los pasos de pantalla posteriores no han tenido éxito en la pantalla del videoportero. Las páginas de pantalla del agente nuevo aún no están confirmadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta los pasos de pantalla que la actualización dejó sin hacer: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
+            "description": "{entry_title}: el agente se ha actualizado o instalado, y los pasos de pantalla posteriores aún están pendientes en la pantalla del videoportero. Las páginas de pantalla de este agente aún no están aplicadas; el videoportero puede seguir mostrando las páginas del agente anterior o la pantalla original.\n\nHome Assistant ejecuta ahora estos pasos de pantalla: el hook multimedia básico, las páginas de pantalla cuando el parche de pantalla está activado y un reinicio de la pantalla del videoportero. La pantalla se apaga y se reinicia durante la corrección; puede tardar unos minutos."
           }
         },
         "error": {
@@ -1828,7 +2116,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "Una escritura de pantalla del {model} ha quedado sin terminar",
-      "description": "Una escritura del parche de pantalla en {entry_title} se ha interrumpido (corte de corriente, fallo o una parada forzada) y el agente del dispositivo no ha podido terminarla automáticamente. Los archivos de pantalla se han dejado como están; no se pierde nada: los archivos anteriores a esa escritura se conservan en el dispositivo en una carpeta oculta `.c300x-qml-transaction.*` dentro de /home/bticino/bin/gui/skins/default.\n\nQué hacer: comprueba la pantalla del {model}. Si funciona, aplica de nuevo el parche de pantalla desde la integración (desactívalo y actívalo), lo que reconstruye todos los archivos de pantalla a partir de las copias de seguridad de fábrica. Si la advertencia persiste, reinicia el {model} para que el agente lo intente de nuevo al arrancar. Un resto del agente 2.9.0 o anterior nunca se restaura automáticamente: cuando la pantalla funcione, elimina esa carpeta por SSH (consulta Troubleshooting, Display problems, en la documentación)."
+      "description": "Una escritura del parche de pantalla en {entry_title} se ha interrumpido (corte de corriente, fallo o una parada forzada) y el agente del dispositivo no ha podido terminarla automáticamente. Los archivos de pantalla se han dejado como están; no se pierde nada: los archivos anteriores a esa escritura se conservan en el dispositivo en una carpeta oculta `.c300x-qml-transaction.*` dentro de /home/bticino/bin/gui/skins/default.\n\nQué hacer: comprueba la pantalla del {model}. Si funciona, aplica de nuevo el parche de pantalla desde la integración (desactívalo y actívalo), lo que reconstruye todos los archivos de pantalla a partir de las copias de seguridad de fábrica. Si la advertencia persiste, reinicia el {model} para que el agente lo intente de nuevo al arrancar. Si aún persiste, el agente no puede restaurar esa carpeta de forma segura y la deja como está: cuando la pantalla funcione, elimina esa carpeta por SSH (consulta Troubleshooting, Display problems, en la documentación)."
     },
     "device_user_required": {
       "title": "Es necesario configurar el usuario multimedia del {model}",
@@ -1841,12 +2129,26 @@
         },
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
-          "device_not_registered": "El {model} aún no se ha añadido en la app BTicino Door Entry. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone."
+          "device_not_registered": "El {model} aún no se ha añadido en la app del fabricante. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app del fabricante y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
+    },
+    "foreign_active_route_c100x": {
+      "title": "Otra herramienta ha sustituido el enrutamiento de llamadas del {model}",
+      "description": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. Home Assistant no lo modifica, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original. Reinstalar el firmware también elimina el agente del dispositivo; para instalarlo de nuevo se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige **Instalar el agente nativo en el {model}**. La entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia. Si usabas las páginas de pantalla de Home Assistant, pulsa **Activar páginas de pantalla** en la página del dispositivo después de la instalación; vuelven con un reinicio del {model}."
+    },
+    "unsupported_active_route": {
+      "title": "No se puede leer el enrutamiento de llamadas del {model}",
+      "description": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. Home Assistant no cambia nada en el videoportero, así que no se puede configurar el usuario multimedia de Home Assistant, y Home Assistant ya no puede gestionar el enrutamiento de llamadas ni comprobar que las llamadas de timbre le llegan. Este problema desaparece solo en cuanto el agente vuelve a leer un enrutamiento de llamadas original. Si persiste, notifícalo con el diagnóstico del agente."
     },
     "media_setup_repair_required": {
       "title": "Comprobaciones de la configuración multimedia del {model} fallidas: {failed_checks}",
@@ -1858,7 +2160,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo."
+          "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."
@@ -1877,13 +2181,17 @@
       "title": "La vigilancia multimedia del {model} ha detenido una sesión de carga alta",
       "description": "{entry_title} ha informado de una carga de CPU sostenida en el dispositivo durante al menos {duration_seconds} segundos ({cpu_percent}%). Home Assistant ha cerrado sus sesiones multimedia activas del {model} para no mantener el dispositivo bajo carga. Motivo: {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "La placa exterior de la dirección {address} no responde a la cámara de la estación",
+      "description": "La cámara de la estación de {entry_title} no recibió imagen ({time}): el {model} pidió su imagen a la placa exterior de la dirección de bus {address} y la placa no respondió. O ninguna placa exterior tiene esta dirección, o la placa no estaba accesible o estaba ocupada con otra llamada. Comprueba la dirección de la placa exterior en la configuración de la estación y que la placa exterior tenga alimentación y esté conectada al bus. Este mensaje desaparece cuando la cámara de la estación vuelve a mostrar imagen."
+    },
     "frontend_card_setup_hint": {
       "title": "Añadir la tarjeta Lovelace del {model}",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Configurar la tarjeta Lovelace del {model}",
-            "description": "Esta actualización requiere renovar las tarjetas Lovelace generadas del {model}. Ejecuta esta reparación una vez para actualizar la vista del panel del {model} en {dashboard_path} y sustituir los antiguos diseños generados de tarjetas separadas. Ignórala solo si ya has actualizado manualmente todas las tarjetas del {model}.",
+            "description": "Llama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración. Si la estación detecta otra entrada más adelante, Home Assistant volverá a ofrecer esta reparación. No se añaden tarjetas automáticamente.\n\nElige un panel y una vista para la tarjeta de la estación {model} (sugerencia: {dashboard_path}). Puedes añadir una tarjeta por cada entrada adicional. No se aplican cambios hasta que confirmes.",
             "menu_options": {
               "confirm": "Crear o renovar la tarjeta",
               "ignore": "Ignorar este aviso"
@@ -1891,10 +2199,11 @@
           },
           "confirm": {
             "title": "Crear o renovar la tarjeta Lovelace del {model}",
-            "description": "Home Assistant añadirá o actualizará una vista del {model} en un panel Lovelace en modo de almacenamiento. La vista contiene la tarjeta unificada Doorstation/Home Call de {entry_title}. Los antiguos diseños generados de tarjetas separadas del panel seleccionado se sustituyen.",
+            "description": "Entradas adicionales: {additional_units}. Cámaras con vídeo en directo: {named_cameras}. Otros dispositivos: {equipment_count}. {target_names}\n\nSelecciona un panel en modo de almacenamiento para la tarjeta de la estación {model} de {entry_title}. Las tarjetas adicionales se incluyen por defecto. Las cámaras y los interfonos sin vídeo en directo muestran los detalles del dispositivo, no un reproductor.\n\nLlama una vez desde cada entrada antes de crear las tarjetas del panel. Las unidades exteriores que no figuran en la estación pueden aparecer en Home Assistant solo después de la primera llamada. Comprueba que todas las entradas figuren en la lista de dispositivos de la integración.",
             "data": {
               "dashboard_path": "Panel",
-              "view_path": "Ruta de la vista"
+              "view_path": "Ruta de la vista",
+              "include_unit_cards": "Incluir tarjetas de entradas adicionales, cámaras y dispositivos"
             }
           }
         },
@@ -1915,7 +2224,7 @@
         "step": {
           "configure": {
             "title": "Configurar la URL de retorno local",
-            "description": "Introduce una URL base de Home Assistant accesible desde el {model}. HTTP mantiene TLS desactivado. HTTPS activa TLS expresamente y requiere un agente actualizado y un certificado de confianza que coincida con el nombre de host. Cambiar entre los modos HTTP y HTTPS reinicia solo el agente cuando no hay multimedia en uso; HTTPS añade carga al dispositivo. Comprueba el DNS y la hora del dispositivo si la entrega falla.\n\nValor sugerido: {suggested_callback_base_url}",
+            "description": "Introduce una URL base de Home Assistant accesible desde el {model}. HTTP mantiene TLS desactivado. HTTPS activa TLS y requiere un agente actualizado y un certificado de confianza que coincida con el nombre de host. Cambiar entre los modos HTTP y HTTPS reinicia solo el agente cuando no hay multimedia en uso; HTTPS añade carga al dispositivo. Comprueba el DNS y la hora del dispositivo si la entrega falla.\n\nValor sugerido: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "URL base de retorno (HTTP o HTTPS)"
             }
@@ -1928,6 +2237,26 @@
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "El {model} no confía en el certificado de Home Assistant",
+      "description": "El {model} de {entry_title} ha rechazado el certificado de la dirección https que usa para Home Assistant, por lo que las llamadas y otros eventos no llegan. El {model} nunca acepta un certificado autofirmado ni ningún otro certificado no fiable. Introduce una dirección http local de Home Assistant, por ejemplo {http_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}, o da a Home Assistant un certificado de una autoridad de certificación pública que sea válido para el nombre de host de esa dirección. Una hora incorrecta en el {model} tiene el mismo efecto. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "El {model} no confía en el certificado de Home Assistant",
+      "description": "El {model} de {entry_title} ha rechazado el certificado de la dirección https que usa para Home Assistant, por lo que las llamadas y otros eventos no llegan. El {model} nunca acepta un certificado autofirmado ni ningún otro certificado no fiable. Home Assistant solo responde por https: da a Home Assistant un certificado de una autoridad de certificación pública válido para un nombre de host que el {model} pueda resolver y usa ese nombre de host, no una dirección IP, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model} o como URL interna de Home Assistant. Una hora incorrecta en el {model} tiene el mismo efecto. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
+    },
+    "callback_address_unavailable": {
+      "title": "El {model} no tiene una dirección https local para Home Assistant",
+      "description": "Home Assistant solo responde por https y no se conoce ninguna dirección local con un certificado válido para el {model} de {entry_title}, por lo que las llamadas y otros eventos no pueden llegar a Home Assistant. Una dirección https con una dirección IP no supera la comprobación del certificado, y la dirección externa o la de Home Assistant Cloud nunca se usan. Introduce la dirección de Home Assistant con un nombre de host para el que su certificado sea válido, por ejemplo {https_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}, o pon ese nombre de host como URL interna de Home Assistant (Ajustes > Sistema > Red). Es posible que el {model} solo consulte nombres en el DNS público (comprobado en el C300X con el firmware 1.7.19), así que un nombre público es la opción segura; entonces llega a la dirección pública del router, que debe reenviarlo a Home Assistant (NAT loopback). Tampoco se usa automáticamente una URL interna con el mismo nombre de host que la URL externa (por ejemplo, un nombre de DuckDNS o DNS dividido); para usarla, introdúcela a mano como Dirección de Home Assistant para el {model}: una dirección introducida ahí se usa tal cual. Cuando exista una dirección utilizable, este mensaje desaparece en la siguiente comprobación, en pocos minutos, o de inmediato al recargar la integración."
+    },
+    "callback_https_unreachable": {
+      "title": "El {model} no puede llegar a Home Assistant por https",
+      "description": "El {model} de {entry_title} no ha podido entregar a la dirección https que usa para Home Assistant (nombre no encontrado, sin conexión o sin respuesta), por lo que las llamadas y otros eventos no llegan. Es posible que el {model} solo consulte nombres en el DNS público (comprobado en el C300X con el firmware 1.7.19): un nombre que solo conoce tu red puede no funcionar, y un nombre público lleva a la dirección pública del router, que debe reenviarlo a Home Assistant (NAT loopback). Si Home Assistant también responde por http en tu red, introduce su dirección http local, por ejemplo {http_example}, como Dirección de Home Assistant para el {model} en Configurar > Conexión con el {model}. Si no, usa un nombre de host público con un certificado válido por el que el {model} llegue a Home Assistant. Este mensaje desaparece en cuanto el {model} vuelve a entregar eventos."
+    },
+    "outdoor_units_breaking_change": {
+      "title": "Evento de llamada y abrepuertas en la placa exterior predeterminada",
+      "description": "El evento de llamada y el botón de apertura de {entry_title} están en la placa exterior predeterminada. La cámara del timbre está en la estación. Estas tres entidades conservan sus ID y su historial.\n\n1. Abre cada automatización creada con un blueprint de timbre (Doorbell notification, Ring Call Android o iOS phone alert, Ring capture, Ring capture and Wyoming transcription) y selecciona su nueva entrada Doorbell. Hasta entonces no se ejecuta.\n2. Revisa tus otras automatizaciones. La guía de migración a 3.1 explica cómo sustituir filtros y acciones antiguos.\n3. Prueba las automatizaciones modificadas y después ignora este aviso."
     }
   },
   "selector": {
@@ -1982,23 +2311,23 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Terminar y guardar",
-        "add": "Añadir una activación",
-        "edit": "Editar una activación",
-        "remove": "Eliminar una activación"
+        "done": "Volver a la lista",
+        "add": "Añadir una función",
+        "edit": "Editar una función",
+        "remove": "Eliminar una función"
       }
     },
     "device_activation_item_type": {
       "options": {
         "lock": "Cerradura",
-        "light": "Luz",
+        "actuator": "Actuador",
         "stair_light": "Luz de escalera"
       }
     },
     "device_activation_mode": {
       "options": {
         "automatic": "Automático",
-        "manual": "Manual (P y N)"
+        "manual": "Manual"
       }
     },
     "webrtc_ice_policy": {
@@ -2030,16 +2359,136 @@
         "display_failed": "aplicado, pero la pantalla se ha iniciado como viene de fábrica",
         "display_unsupported": "no disponible para la pantalla de este videoportero"
       }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continuar",
+        "manual": "Editar funciones manuales",
+        "stair_light": "Dirección de la luz de escalera",
+        "refresh": "Volver a leer la lista"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Placa de calle",
+        "lock": "Cerradura",
+        "actuator": "Actuador",
+        "stair_light": "Luz de escalera",
+        "vde_camera": "Cámara de videoportero",
+        "tvcc": "Cámara TVCC",
+        "internal_intercom": "Intercomunicador interno",
+        "external_intercom": "Intercomunicador externo",
+        "ip_camera": "Cámara IP",
+        "unnamed": "Nombre no indicado",
+        "no_address": "Dirección de bus no indicada",
+        "empty": "El archivo de la estación no contiene dispositivos configurados.",
+        "missing": "La estación indica que no hay archivo de configuración. Es normal en una instalación nueva.",
+        "default_reported": "Placa de calle predeterminada indicada por la estación",
+        "default_assumed": "Punto de partida supuesto: placa de calle predeterminada con cámara. No se han confirmado ni la placa ni la compatibilidad con vídeo.",
+        "unit_id": "ID",
+        "bus_address": "Dirección de bus",
+        "video_supported": "Cámara: vídeo bajo demanda compatible",
+        "video_unsupported": "Vídeo bajo demanda no compatible",
+        "video_unconfirmed": "Compatibilidad con la cámara sin confirmar",
+        "discovery_hint": "Utiliza los demás dispositivos de tu instalación como de costumbre. Llama ahora desde cada placa de calle adicional. Espera un momento y selecciona «Volver a leer la lista». Se puede detectar una placa si transmite su dirección durante la llamada. No todos los dispositivos comunican su dirección.",
+        "not_seen": "Todavía no se ha detectado ninguna placa de calle en el bus.",
+        "no_manual": "No hay funciones manuales configuradas.",
+        "unavailable": "La lista completa de la estación no está disponible.",
+        "partial": "Solo se muestra una parte de la lista de la estación.",
+        "observed_unavailable": "Detección en el bus no disponible.",
+        "generic": "Función genérica",
+        "scenario": "Escena",
+        "pager": "Aviso por megafonía",
+        "general_intercom": "Intercomunicador general",
+        "switchboard": "Centralita de conserjería",
+        "connected_lock": "Cerradura conectada",
+        "light": "Luz",
+        "light_group": "Grupo de luces",
+        "dimmer": "Regulador de luz",
+        "dimmer_100": "Regulador de luz de 100 niveles",
+        "automation": "Automatización",
+        "automation_group": "Grupo de automatizaciones",
+        "contact": "Contacto",
+        "scenario_module": "Módulo de escenas",
+        "scheduled_scenario": "Escena programada",
+        "alarm_zone": "Zona de alarma",
+        "alarm_scenario": "Escena de alarma",
+        "alarm_auxiliary": "Función auxiliar de alarma",
+        "gateway": "Pasarela",
+        "amplifier": "Amplificador",
+        "amplifier_group": "Grupo de amplificadores",
+        "power_amplifier": "Amplificador de potencia",
+        "radio_source": "Fuente de radio",
+        "auxiliary_source": "Fuente de audio auxiliar",
+        "multimedia_source": "Fuente multimedia",
+        "energy_meter": "Contador de energía",
+        "load_control": "Control de cargas",
+        "load_monitor": "Supervisión de cargas",
+        "circuit_breaker": "Interruptor automático",
+        "thermostat": "Termostato",
+        "temperature_probe": "Sonda de temperatura",
+        "hvac": "Calefacción y climatización",
+        "hvac_command": "Orden de calefacción y climatización",
+        "hvac_scenario": "Escena de calefacción y climatización",
+        "media_link": "Enlace multimedia",
+        "no_individual_address": "No necesita una dirección de bus individual",
+        "truncated": "Se ha alcanzado el límite de visualización. Hay registros de la estación que no se muestran.",
+        "station_address": "indicada por la estación",
+        "air_conditioner": "Acondicionador de aire",
+        "air_handling_unit": "Unidad de tratamiento de aire",
+        "underfloor_heating": "Climatización por suelo radiante",
+        "variable_air_volume": "Unidad de volumen de aire variable",
+        "up_down_automation": "Automatización de subida y bajada",
+        "open_close_automation": "Automatización de apertura y cierre",
+        "stop_and_go": "Interruptor automático Stop & Go",
+        "stop_and_go_plus": "Interruptor automático Stop & Go Plus",
+        "stop_and_go_btest": "Interruptor automático Stop & Go BTest",
+        "water_meter": "Contador de agua",
+        "gas_meter": "Contador de gas",
+        "hot_water_meter": "Contador de agua caliente sanitaria",
+        "heating_cooling_meter": "Contador de calefacción y refrigeración",
+        "custom_meter": "Contador personalizado",
+        "firmware_class": "Tipo",
+        "firmware_variant": "Variante"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (ajuste de fábrica)",
+        "pcmu": "PCMU (sonido más claro)"
+      }
     }
   },
   "services": {
+    "list_video_sources": {
+      "name": "Listar cámaras configuradas",
+      "description": "Muestra las cámaras con nombre de la estación sin iniciar el vídeo."
+    },
+    "unlock_call": {
+      "name": "Abrir la puerta que llama",
+      "description": "Abre la puerta seleccionada solo mientras esta llamada entrante esté activa y la estación haya confirmado su origen.",
+      "fields": {
+        "entity_id": {
+          "name": "Botón de apertura de puerta"
+        },
+        "unit": {
+          "name": "ID de la unidad que llama"
+        },
+        "call_id": {
+          "name": "ID de llamada"
+        }
+      }
+    },
     "camera_picture": {
       "name": "Ajustar la imagen de la cámara",
       "description": "Lee los tres ajustes de la imagen en directo, o indica un control y un valor (de 0 a 100 % en pasos de 10) para cambiar uno. Requiere el agente del dispositivo actualizado y un vídeo de llamada de timbre activo o un vídeo a petición con valores de origen y rangos verificados. Los archivos multimedia guardados no cambian.",
       "fields": {
-        "entry_id": {
-          "name": "Entrada de la integración"
-        },
         "control": {
           "name": "Control"
         },
@@ -2057,6 +2506,11 @@
           "description": "Llamada de timbre graba una llamada entrante. A petición graba sin llamada cuando no hay ninguna otra sesión multimedia activa."
         }
       }
+    }
+  },
+  "device": {
+    "outdoor_unit": {
+      "name": "Placa exterior {unit}"
     }
   }
 }

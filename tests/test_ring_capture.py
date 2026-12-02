@@ -16,6 +16,11 @@ from typing import Any
 import pytest
 
 from custom_components.bticino_c300x import ring_capture as ring_capture_module
+from custom_components.bticino_c300x.audio_codec_cache import cached_audio_codec
+from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+from custom_components.bticino_c300x.camera_media.capture_binding import (
+    RingCaptureBinding,
+)
 from custom_components.bticino_c300x.camera_media.rtsp_probe import (
     HomeAssistantError as RtspProbeHomeAssistantError,
 )
@@ -33,7 +38,6 @@ from custom_components.bticino_c300x.ring_capture import (
     _async_run_ffmpeg_command,
     _async_talkback_codec_is_pcmu,
     _async_wait_rtsp_ready,
-    _cached_talkback_codec,
     _capture_frame_offsets,
     _capture_media_dirs,
     _capture_metadata_path,
@@ -1317,10 +1321,10 @@ def _entry_with_codec(codec: str | None) -> Any:
 
 
 def test_cached_talkback_codec_survives_missing_runtime_state() -> None:
-    assert _cached_talkback_codec(types.SimpleNamespace(runtime_data=object())) is None
-    assert _cached_talkback_codec(object()) is None
-    assert _cached_talkback_codec(_entry_with_codec("pcmu")) == "pcmu"
-    assert _cached_talkback_codec(_entry_with_codec(None)) is None
+    assert cached_audio_codec(types.SimpleNamespace(runtime_data=object())) is None
+    assert cached_audio_codec(object()) is None
+    assert cached_audio_codec(_entry_with_codec("pcmu")) == "pcmu"
+    assert cached_audio_codec(_entry_with_codec(None)) is None
 
 
 def test_talkback_codec_is_pcmu_reads_native_status_before_cache() -> None:
@@ -1640,6 +1644,47 @@ def test_an_announcement_failure_still_fails_the_capture(
                 announcement_path=str(announcement),
             )
         )
+
+
+@pytest.mark.parametrize("replaced", [False, True])
+def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_path, replaced):
+    target = tmp_path / "config" / "www" / "c300x" / "clip.mp4"
+    hass = _FakeHass(tmp_path / "config")
+    api = _FakeApi({"audio_stream_path": "/doorbell"})
+    runtime = _FakeRuntimeData(api)
+    # The ring as Home Assistant saw it start; nothing switched the display.
+    runtime.calls = C300XCallRegistry()  # type: ignore[attr-defined]
+    runtime.calls.apply_event("doorbell_pressed", {
+        "call_id": "00000001-1", "press_seq": 2, "unit": "20", "attribution": "caller_frame",
+    })
+    runtime.calls.open_evidence("00000001-1")
+    entry = _FakeEntry(runtime, {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
+    press = 2
+
+    async def calls():
+        current = types.SimpleNamespace(
+            call_id="00000001-1", unit="20", kind="ring", state="answered",
+            attribution="caller_frame", press_seq=press, display_other=False,
+        )
+        return types.SimpleNamespace(current_call_id=current.call_id, calls=(current,))
+
+    async def ffmpeg(*_args, **_kwargs):
+        nonlocal press
+        target.write_bytes(b"clip")
+        if replaced:
+            press += 1
+
+    monkeypatch.setattr(api, "async_calls", calls, raising=False)
+    _capture_fakes(monkeypatch, ffmpeg)
+    args = {"output_path": str(target), "binding": RingCaptureBinding("00000001-1", "20", 2)}
+    if replaced:
+        with pytest.raises(HomeAssistantError):
+            asyncio.run(async_capture_doorbell_ring_call(hass, entry, **args))
+        assert not target.exists()
+        assert _capture_workspaces(tmp_path) == []
+    else:
+        metadata = asyncio.run(async_capture_doorbell_ring_call(hass, entry, **args))
+        assert (metadata["call_id"], metadata["unit_id"], metadata["press_seq"]) == ("00000001-1", "20", 2)
 
 
 def test_a_finished_capture_keeps_its_workspace(

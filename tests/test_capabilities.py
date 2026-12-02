@@ -57,6 +57,7 @@ def test_events_for_capabilities_keeps_only_supported_event_groups() -> None:
         "doorbell.pressed",
         "doorbell.view_requested",
         "doorbell.media.closed",
+        "video.view_changed",
         "agent.restarted",
     ]
 
@@ -66,7 +67,8 @@ def test_events_for_capabilities_includes_future_real_capabilities() -> None:
         {
             "locks": {"supported": True},
             "stair_light": {"supported": True},
-            "call_events": True,
+            "calls": True,
+            "outdoor_units": True,
             "ringer": True,
             "smartphone_forwarding": {"supported": True},
         }
@@ -75,8 +77,14 @@ def test_events_for_capabilities_includes_future_real_capabilities() -> None:
         "door_unlock.ended",
         "stair_light.activated",
         "stair_light.released",
-        "call.started",
+        "call.caller_identified",
+        "call.answered",
+        "call.view_started",
         "call.ended",
+        "station.call_state",
+        "outdoor_units.changed",
+        "door.opened",
+        "door.closed",
         "ringer.muted",
         "ringer.unmuted",
         "ringer.volume_changed",
@@ -194,7 +202,7 @@ def test_migrate_entry_repairs_update_shape_without_overwriting_optional_blanks(
 
     update = hass.config_entries.update_kwargs
     assert update is not None
-    assert update["minor_version"] == 3
+    assert update["minor_version"] == 4
     assert update["data"][CONF_AGENT_HOST] == "c300x.local"
     assert update["data"][CONF_AGENT_TOKEN] == "stored-token"
     assert update["data"][CONF_WEBHOOK_ID]
@@ -212,7 +220,7 @@ def test_ha_event_types_for_capabilities_uses_supported_agent_events() -> None:
             "doorbell_events": True,
             "doorbell_video": True,
             "locks": True,
-            "call_events": True,
+            "calls": True,
             "answering_machine": {
                 "supported": True,
                 "messages": {"supported": True},
@@ -234,8 +242,11 @@ def test_ha_event_types_for_capabilities_uses_supported_agent_events() -> None:
         "stair_light_activated",
         "stair_light_released",
         "activation_executed",
-        "call_started",
+        "call_caller_identified",
+        "call_answered",
+        "call_view_started",
         "call_ended",
+        "station_call_state",
         "ringer_muted",
         "ringer_unmuted",
         "ringer_volume_changed",
@@ -266,11 +277,25 @@ def test_event_label_returns_localized_event_names() -> None:
     )
     assert event_label("door_unlock_started", "de-DE") == "Türöffner gestartet"
     assert event_label("door_unlock_started", "it-IT") == "Apertura porta avviata"
-    assert event_label("door_unlock_started", "fr") == "Ouverture porte demarree"
+    assert event_label("door_unlock_started", "fr") == "Ouverture de la porte démarrée"
     assert event_label("door_unlock_started", "es") == "Apertura de puerta iniciada"
     assert event_label("door_unlock_started", "es-ES") == "Apertura de puerta iniciada"
     assert event_label("door_unlock_started", "pt") == "Door unlock started"
     assert event_label("unknown_vendor_event", "de") is None
+
+
+def test_french_event_labels_are_written_with_their_accents() -> None:
+    import re
+
+    from custom_components.bticino_c300x.capabilities import EVENT_LABELS
+
+    # Words the labels used without accents: demarree, terminee, Lumiere, ...
+    unaccented = re.compile(
+        r"\b(\w*(?<![ée])ee|demarr\w*|termine|activee|appuyee|camera|video|memos?|lumiere|relachee"
+        r"|executee|decroche|repondu|coupee|modifiee?s?|metriques|systeme|ecritures|mis a|mises a|redemarre)\b",
+        re.IGNORECASE,
+    )
+    assert [label for label in EVENT_LABELS["fr"].values() if unaccented.search(label)] == []
 
 
 def test_gate_capabilities_disables_doorbell_video_when_ha_option_is_off() -> None:
@@ -421,6 +446,7 @@ def test_configure_device_activations_writes_only_on_mismatch() -> None:
         {
             "activations_enabled": True,
             "activations_auto_discover": True,
+            "stair_light_default_address": "12",
         }
     )
     entry = SimpleNamespace(
@@ -443,12 +469,15 @@ def test_configure_device_activations_writes_only_on_mismatch() -> None:
     asyncio.run(_async_configure_device_activations(entry, api))  # type: ignore[arg-type]
     asyncio.run(_async_configure_device_activations(entry, api))  # type: ignore[arg-type]
 
+    # Manual sets the stair light's address; the station's items stay on, so
+    # only the configured items differ the first time.
     assert api.calls == [
         ("status",),
+        ("activations",),
         (
             "configure",
             True,
-            False,
+            True,
             (
                 (
                     (
@@ -516,7 +545,9 @@ class _FakeActivationConfigApi:
         enabled: bool,
         auto_discover: bool,
         items: list[dict[str, object]],
+        stair_light_address: str,
     ) -> dict[str, object]:
+        self.status["stair_light_default_address"] = stair_light_address
         self.calls.append(
             (
                 "configure",

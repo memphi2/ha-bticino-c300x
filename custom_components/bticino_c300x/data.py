@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from .call_registry import C300XCallRegistry
 from .callback_target import (
     callback_url_host_type,
     callback_url_scheme,
@@ -20,7 +21,10 @@ from .system_metrics import SystemMetricsCache
 if TYPE_CHECKING:
     from .agent_update import AgentUpdateState
     from .api import C300XAgentApi
+    from .assist_satellite import C300XAssistSatellite
     from .display_notifications import DisplayNotifications
+    from .speaker_queue import SpeakerQueue
+    from .stair_light import StairLightTimer
 
 
 @dataclass(slots=True)
@@ -87,6 +91,10 @@ class C300XConnectionState:
     event_subscription_last_success_at: datetime | None = None
     event_subscription_last_failure_at: datetime | None = None
     event_subscription_last_error: str | None = None
+    # HA answers only on https and no local host name for it is known.
+    event_subscription_no_local_address: bool = False
+    # The failed last delivery the agent reports for the subscription in use.
+    event_subscription_delivery_error: str | None = None
 
     def mark_connected(self) -> None:
         """Mark the agent as connected and count recovered reconnects."""
@@ -182,15 +190,11 @@ class C300XEventState:
     video_window_available: bool = False
     video_stream_path: str | None = None
     smartphone_forwarding_mode: str | None = None
-    # Last codec the audio_codec select resolved as running on the device
-    # (speex|pcmu). Durable across entity unavailability so consumers -- e.g.
-    # ring-capture talkback -- can pick the matching RTP payload even during an
-    # agent-connection blip. None until the select first resolves it.
+    # The codec the station runs (speex|pcmu), owned by audio_codec_cache.
     audio_codec: str | None = None
     ringer_muted: bool | None = None
     ringer_volume: int | None = None
     door_unlock_state: str | None = None
-    call_active: bool = False
     voicemail_available: bool | None = None
     voicemail_total: int | None = None
     voicemail_unread: int | None = None
@@ -207,6 +211,7 @@ class C300XEventState:
     last_event_time: str | None = None
     last_event_data: dict[str, Any] = field(default_factory=dict)
     event_sequence: int = 0
+    stair_light_timer: StairLightTimer | None = None
 
 
 @dataclass(slots=True)
@@ -221,9 +226,11 @@ class C300XRuntimeResources:
     display_bridge_registration_pending: bool = False
     unregister_display_bridge_updates: Callable[[], None] | None = None
     close_display_notifications: Callable[[], None] | None = None
-    prepare_doorbell_video_stop: Callable[[], Awaitable[None]] | None = None
+    prepare_doorbell_video_stop: Callable[..., Awaitable[None]] | None = None
     prepare_home_call_stop: Callable[[], Awaitable[None]] | None = None
     media_session_count: Callable[[], int] | None = None
+    # Each open fixed camera's close, with the reason its viewers are told.
+    fixed_view_closers: dict[object, Callable[[str], None]] = field(default_factory=dict)
     on_demand_capture_active: bool = False
     on_demand_capture_task: Task[Any] | None = None
     ring_capture_task: Task[Any] | None = None
@@ -270,6 +277,8 @@ class C300XRuntimeResources:
         self.ring_capture_task = None
         # Active stop contexts keep their old counter map until their finally.
         self.media_stop_counts = {}
+        # Forgotten, not called: a closer would tell the viewers of a view nobody took over.
+        self.fixed_view_closers.clear()
         self.memos_refresh_task = None
         self.pending_message_refreshes.clear()
         self.answering_machine_messages_refresh_task = None
@@ -307,6 +316,11 @@ class C300XRuntimeDiagnostics:
     agent_diagnostics_updated_at: datetime | None = None
     agent_diagnostics_updated_by: str | None = None
     agent_diagnostics_change_reason: str | None = None
+    # When Home Assistant saw the station leave idle; a snapshot read since
+    # then speaks for the call the station still reports.
+    station_call_since: datetime | None = None
+    agent_diagnostics_refresh_revision: int = 0
+    agent_diagnostics_refresh_scheduled: bool = False
     # Agent process restarts are not proof of a device reboot.
     agent_restart_count: int = 0
     agent_uptime_seconds: int | None = None
@@ -331,6 +345,13 @@ class BticinoC300XRuntimeData:
     memos: dict[str, Any] = field(default_factory=dict)
     memos_updated_at: datetime | None = None
     activations: dict[str, Any] = field(default_factory=dict)
+    inventory_devices: set[tuple[str, str]] = field(default_factory=set)
+    card_offer_sync_pending: bool = False
+    saved_inventory_bindings: set[tuple[str, str, str]] = field(default_factory=set)
+    absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
+    # (kind, address) of the accessory devices a named camera was placed on.
+    accessory_cameras: set[tuple[str, str]] = field(default_factory=set)
+    outdoor_firmware_classes: dict[str, str] = field(default_factory=dict)
     qml_patch_status: dict[str, Any] = field(default_factory=dict)
     qml_patch_status_updated_at: datetime | None = None
     qml_status_watch: QmlStatusWatch = field(default_factory=QmlStatusWatch)
@@ -346,7 +367,12 @@ class BticinoC300XRuntimeData:
     display_bridge_notify_messages: bool = False
     display_unread_claim_possible: bool = False
     display_notifications: DisplayNotifications | None = None
+    # The station's speaker, where the agent can play sound.
+    speaker_queue: SpeakerQueue | None = None
+    # The loaded Assist satellite entity, which its button starts.
+    assist_satellite: C300XAssistSatellite | None = None
     media_timeline: C300XMediaTimeline = field(default_factory=C300XMediaTimeline)
+    calls: C300XCallRegistry = field(default_factory=C300XCallRegistry)
     agent_update_state: AgentUpdateState | None = None
     # A failed door-level write was logged as a warning; repeats log at debug.
     doorstation_audio_level_failed: bool = False

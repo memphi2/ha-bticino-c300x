@@ -99,6 +99,7 @@ def test_c100x_restore_with_real_detector_and_rejecting_stock_script(tmp_path):
     assert result.returncode == 0, result.stderr
     env = {**os.environ,
            "C300X_QML_C100X_MARKER": str(rootfs / "home/bticino/bin/gui/BtClass100"),
+           "C300X_QML_DEVICE_INFO_XML": str(rootfs / "home/bticino/sp/dbfiles_ws.xml"),
            "C300X_QML_QT5_MARKER": str(rootfs / "usr/lib/libQt5Core.so.5"),
            "C300X_QML_GUI_DIR": str(tmp_path / "no-gui")}
     script = NATIVE / "scripts/qml_patch.sh"

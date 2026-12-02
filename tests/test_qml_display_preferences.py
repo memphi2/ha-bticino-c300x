@@ -331,9 +331,124 @@ for (const [status, reason] of [[404, 'bridge_not_registered'], [502, 'bridge_un
     requests.pop().finish(200, {});
     api.homeButtons(function() { seen.push(Array.prototype.slice.call(arguments)); }, page);
     requests.pop().finish(status);
-    assert.deepEqual(seen, [[false, false, true, '', true], [false, false, false, reason, true]],
-        'three-argument callers keep their contract; reason and page switch are appended');
+    assert.deepEqual(seen, [[false, false, true, '', true, ''], [false, false, false, reason, true]],
+        'three-argument callers keep their contract; reason, page switch and Assist state are appended');
 }
+"""
+
+
+TALK_KEY_HARNESS = r"""
+// The house symbol as the talk key of Assist: what a tap does in each state, and the mark it shows.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const homeSource = fs.readFileSync(path.join(process.argv[1], 'HomePage.qml'), 'utf8');
+const apiSource = fs.readFileSync(path.join(process.argv[1], 'js/c300x_ha.js'), 'utf8')
+    .replace(/^\.pragma library\s*/, '');
+const requests = [];
+function Request() { this.readyState = 1; }
+Request.prototype.open = function(method, url) { this.url = url; };
+Request.prototype.send = function() { requests.push(this); };
+Request.prototype.finish = function(code, body) {
+    this.readyState = 4; this.status = code; this.responseText = JSON.stringify(body || {});
+    this.onreadystatechange();
+};
+const api = vm.createContext({XMLHttpRequest: Request});
+vm.runInContext(apiSource, api);
+const page = {visible: true, buttonReadGeneration: 0, buttonRetries: 0, assistState: '', assistSending: false,
+              alarmButtonVisible: false, haButtonVisible: false, uiBaseUrl: 'http://127.0.0.1:18123'};
+const preferences = {bridgeProblem: '', bridgeShown: true, openIntegration: false};
+const timer = {interval: 0, stop() {}, restart() {}};
+const opened = [];
+const home = vm.createContext({page, buttonRetryTimer: timer, HAConfig: api, c300xDisplayPreferences: preferences,
+    Math, settingsPage: 'settings', tabView: {activateTab(tab) { opened.push(tab); }},
+    refreshMessageNotifications() { throw new Error('the Assist topic is no message event'); }});
+function member(name) {
+    const body = homeSource.match(new RegExp('^    function ' + name + '\\([^)]*\\) \\{[\\s\\S]*?^    \\}', 'm'));
+    assert.ok(body, name);
+    vm.runInContext(body[0], home);
+    page[name] = home[name];
+}
+['refreshDisplayBridgeButtons', 'assistKey', 'handleMessageNotificationEvent'].forEach(member);
+const hint = homeSource.slice(homeSource.indexOf('id: c300xBridgeHint'));
+const mark = hint.slice(hint.indexOf('objectName: "assistMark"'), hint.indexOf('BeepingMouseArea'));
+const shown = new vm.Script(mark.match(/^ +visible: (.*)$/m)[1]);
+const colour = new vm.Script(mark.match(/^ +color: (.*)$/m)[1]);
+const pressed = hint.match(/^            onPressed: \{\n([\s\S]*?)^            \}/m);
+vm.runInContext('function tap() {' + pressed[1] + '}', home);
+function read(body, code) {
+    page.refreshDisplayBridgeButtons();
+    assert.match(requests.at(-1).url, /\/ui\/state$/);
+    requests.pop().finish(code || 200, body);
+}
+function integration() {
+    const seen = [preferences.openIntegration, opened.splice(0)];
+    preferences.openIntegration = false;
+    return seen;
+}
+const key = /\/homeassistant\?domain=c300x&service=toggle&entities=assist_key$/;
+
+// A station without Assist: the tap opens the Integration tab, nothing is sent, no mark.
+read({alarm_configured: true, dashboard_available: true});
+assert.equal(page.assistState, '');
+home.tap();
+assert.deepEqual([integration(), requests.length, shown.runInContext(home)], [[true, ['settings']], 0, false]);
+
+// With Assist and idle: the symbol looks as before, the tap starts one request.
+read({dashboard_available: true, assist: 'idle'});
+assert.deepEqual([page.assistState, shown.runInContext(home)], ['idle', false]);
+home.tap();
+assert.equal(requests.length, 1);
+assert.match(requests[0].url, key);
+home.tap();
+assert.equal(requests.length, 1, 'a second tap before the answer sends nothing');
+requests.pop().finish(200, {ok: true, action_id: 'assist_key', assist: 'listening'});
+assert.deepEqual([page.assistState, page.assistSending, integration()], ['listening', false, [false, []]]);
+assert.deepEqual([shown.runInContext(home), colour.runInContext(home)], [true, '#58d68d']);
+
+// A tap while it listens goes to Home Assistant as well, which ends the listening.
+home.tap();
+assert.match(requests[0].url, key);
+requests.pop().finish(200, {ok: true, assist: 'listening'});
+
+// Home Assistant wakes the page at each change; it reads the state again.
+for (const state of ['processing', 'responding']) {
+    home.handleMessageNotificationEvent({topic: 'assist'});
+    assert.match(requests.at(-1).url, /\/ui\/state$/);
+    requests.pop().finish(200, {dashboard_available: true, assist: state});
+    assert.deepEqual([page.assistState, shown.runInContext(home), colour.runInContext(home)], [state, true, '#c7d0d9']);
+    home.tap();
+    assert.deepEqual([requests.length, integration()], [0, [false, []]], 'a tap while it is busy is ignored');
+}
+home.handleMessageNotificationEvent({topic: 'assist'});
+requests.pop().finish(200, {dashboard_available: true, assist: 'idle'});
+assert.deepEqual([page.assistState, shown.runInContext(home)], ['idle', false]);
+
+// A tap that Home Assistant does not answer: the page reads the state again.
+home.tap();
+requests.pop().finish(502);
+assert.equal(page.assistSending, false);
+assert.match(requests.at(-1).url, /\/ui\/state$/);
+requests.pop().finish(200, {dashboard_available: true, assist: 'idle'});
+
+// A refused start answers with the state it left.
+home.tap();
+requests.pop().finish(200, {ok: false, action_id: 'assist_key', assist: 'idle'});
+assert.deepEqual([page.assistState, requests.length], ['idle', 0]);
+
+// With the amber mark the tap opens the Integration tab as before, and the Assist mark stays away.
+page.assistState = 'listening';
+preferences.bridgeProblem = 'bridge_unreachable';
+home.tap();
+assert.deepEqual([integration(), requests.length, shown.runInContext(home)], [[true, ['settings']], 0, false]);
+preferences.bridgeProblem = '';
+
+// A failed read takes the key away until Home Assistant answers again.
+read({}, 502);
+assert.equal(page.assistState, '');
+home.tap();
+assert.deepEqual([integration(), requests.length], [[true, ['settings']], 0]);
 """
 
 
@@ -373,9 +488,9 @@ def test_home_page_shows_the_home_assistant_connection(tmp_path, layout):
     # The tap area stays clear of the power button (16 px away at 800 px).
     assert "            anchors.fill: parent\n            anchors.margins: -6\n" in hint
     assert (
-        "            onPressed: {\n"
-        "                c300xDisplayPreferences.openIntegration = true\n"
-        "                tabView.activateTab(settingsPage)\n"
+        "                } else {\n"
+        "                    c300xDisplayPreferences.openIntegration = true\n"
+        "                    tabView.activateTab(settingsPage)\n"
     ) in hint
     assert "repeat: true" not in home[home.index("id: buttonRetryTimer"):home.index("function refreshDisplayBridgeButtons")]
     main_app = (gui / "MainApp.qml").read_text()
@@ -391,6 +506,8 @@ def test_home_page_shows_the_home_assistant_connection(tmp_path, layout):
     ) in settings
     assert "        id: c300xIntegrationButton\n        property Item tab: c300xSettings\n" in settings
     result = subprocess.run([node, "-e", HINT_HARNESS, str(gui)], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    result = subprocess.run([node, "-e", TALK_KEY_HARNESS, str(gui)], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     broken = home.replace("id: c300xBridgeHint", "id: otherHint")
     (gui / "HomePage.qml").write_text(broken)

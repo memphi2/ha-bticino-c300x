@@ -46,12 +46,14 @@ MANIFEST_SOURCE = Path("custom_components/bticino_c300x/manifest.json")
 FRONTEND_MODULE_SOURCES = (
     CARD_SOURCE,
     CARD_METADATA_SOURCE,
+    FRONTEND_DIR / "c300x-camera-observations.js",
     CARD_ACTIONS_SOURCE,
     CARD_EDITOR_SOURCE,
     CARD_LIFECYCLE_SOURCE,
     FRONTEND_DIR / "c300x-card-media.js",
     CARD_TEMPLATE_SOURCE,
     CARD_RESOLVER_SOURCE,
+    FRONTEND_DIR / "c300x-equipment.js",
     CARD_MEDIA_ATTACH_SOURCE,
     FRONTEND_DIR / "c300x-media-controls.js",
     FRONTEND_DIR / "c300x-picture-controls.js",
@@ -61,9 +63,12 @@ FRONTEND_MODULE_SOURCES = (
     FRONTEND_DIR / "c300x-picture-frame.js",
     CARD_RINGBACK_SOURCE,
     CARD_RING_PREVIEW_STATE_SOURCE,
+    FRONTEND_DIR / "c300x-source-view.js",
     CARD_STATE_SOURCE,
     CARD_SNAPSHOTS_SOURCE,
     CARD_TRANSLATIONS_SOURCE,
+    FRONTEND_DIR / "c300x-unit-player.js",
+    FRONTEND_DIR / "c300x-unit-route.js",
     CARD_WEBRTC_SOURCE,
     CARD_WEBRTC_DEBUG_SOURCE,
 )
@@ -454,7 +459,7 @@ def test_bundled_card_supports_editor_languages_and_multi_device_config() -> Non
     assert "optional_hangup_script" not in translations_source
     assert "c300xResolveEntity" in source
     assert "c300xRelatedEntity" in source
-    assert "C300X_MEDIA_READINESS_OBJECT_ID" in source
+    assert "C300X_MEDIA_READINESS_KEY" in source
     assert 'getGridOptions()' in source
     assert "_cardHeightRows" not in source
     assert "rows," not in source
@@ -482,7 +487,7 @@ def test_bundled_card_supports_editor_languages_and_multi_device_config() -> Non
     assert ".filter((entityId)" not in source
     assert ".sort((left, right)" not in source
     assert '{ value: "auto", label: this._label("auto_mode") }' in editor_source
-    assert 'required: false' in editor_source
+    assert "required: c300xNeedsStationChoice(" in editor_source
     assert 'name: "state_entity"' not in editor_source
     assert 'name: "state_label"' not in editor_source
     assert 'name: "doorbell_state_entity"' not in editor_source
@@ -501,8 +506,11 @@ def test_bundled_card_supports_editor_languages_and_multi_device_config() -> Non
     assert "state_label" not in source
     assert "config.doorbell_state_entity" not in resolver_source
     assert "config.home_call_entity" not in resolver_source
-    assert "bticino_c300x_doorbell_camera" in resolver_source
-    assert "bticino_c300x_media_readiness" in resolver_source
+    # The card finds its entities by registry role, never by a 2.x entity id.
+    for source_text in (source, resolver_source, editor_source):
+        assert "bticino_c300x_doorbell_camera" not in source_text
+        assert "bticino_c300x_media_readiness" not in source_text
+    assert 'C300X_CAMERA_KEY = "doorbell_camera"' in resolver_source
     assert "script.c300x_stop_doorbell_call_simulation" not in source
     assert "<ha-button" not in source
     assert "Answer / Talkback" not in source
@@ -553,18 +561,20 @@ def test_picker_metadata_is_split_from_card_custom_element_module() -> None:
     source = CARD_SOURCE.read_text(encoding="utf-8")
     metadata_source = CARD_METADATA_SOURCE.read_text(encoding="utf-8")
 
-    assert "window.customCards.push" in metadata_source
+    assert "c300xCustomCards.push({" in metadata_source
     assert "preview: false" in metadata_source
     assert "doorbell_state_entity: entityId" not in metadata_source
     assert "home_call_entity: entityId" not in metadata_source
     assert "c300xMetadataRegistryEntity" not in metadata_source
     assert "c300xMetadataRelatedCamera" not in metadata_source
     assert "translation_key" in metadata_source
-    assert "unique_id" in metadata_source
+    # The registry role alone marks the camera: no unique id or entity id guess.
+    assert "unique_id" not in metadata_source
+    assert "bticino_c300x_doorbell_camera" not in metadata_source
     assert "getEntitySuggestion: c300xMetadataEntitySuggestion" in metadata_source
     assert "customElements.define" not in metadata_source
     assert "extends HTMLElement" not in metadata_source
-    assert "window.customCards.push" in source
+    assert "c300xCustomCards.push({" in source
     assert "preview: false" in source
     assert 'customElements.define(C300X_CARD_TAG, C300XDoorbellCallCard)' in source
 
@@ -573,7 +583,7 @@ def test_bundled_card_handles_missing_microphone_without_breaking_stream() -> No
     source = CARD_SOURCE.read_text(encoding="utf-8")
     webrtc_source = CARD_WEBRTC_SOURCE.read_text(encoding="utf-8")
 
-    assert "async _prepareMicrophone()" in source
+    assert "async _prepareMicrophone(isCurrent)" in source
     assert 'this._label("microphone_required")' in source
     assert 'this._label("microphone_stream_only")' in source
     assert "this._notice" in source
@@ -600,7 +610,7 @@ def test_bundled_card_marks_external_doorstation_calls_not_controllable() -> Non
     assert 'action === "external_call"' in state_source
     assert 'action === "busy"' in state_source
     assert 'action === "unavailable"' in state_source
-    assert "this._actionButtonEl.disabled = view.actionDisabled;" in source
+    assert 'this._actionButtonEl.disabled = view.actionDisabled || this._renderedRingControl === "";' in source
     assert 'if (view.actionDisabled || action === "external_call") {' in actions_source
     assert 'stateMachineAction === "unavailable"' in state_source
     assert 'mediaState === "idle" || primaryAction === "start_stream"' in state_source
@@ -647,7 +657,7 @@ def test_bundled_card_does_not_drop_first_doorstation_click_on_stale_home_call_s
     actions_source = CARD_ACTIONS_SOURCE.read_text(encoding="utf-8")
     source = CARD_SOURCE.read_text(encoding="utf-8")
     handler = actions_source[
-        actions_source.index("async handlePrimaryAction()") : actions_source.index(
+        actions_source.index("async handlePrimaryAction(") : actions_source.index(
             "if (card._isConfiguredCallActive() || card._lifecycle.startingCall)"
         )
     ]
@@ -715,7 +725,7 @@ def test_bundled_card_transitions_passive_preview_after_ring_answer() -> None:
     ]
     replace_block = source[
         source.index("async _replaceDoorbellWebrtcStream(") : source.index(
-            "  async _prepareMicrophone()",
+            "  async _prepareMicrophone(isCurrent)",
             source.index("async _replaceDoorbellWebrtcStream("),
         )
     ]
@@ -1044,16 +1054,10 @@ def test_doorstation_hangup_stops_backend_before_closing_local_webrtc() -> None:
     assert "this._withHangupGuard(" in hangup_body
     assert "if (hadDoorbellRingCallSession)" in hangup_body
     assert "card._closePeer(false);" not in hangup_body
-    assert "ok = await this.hangupDoorbellCall({ closePeer: false, target }) && ok;" in hangup_body
-    assert 'console.error("C300X ring-call hangup failed", err);' in hangup_body
     assert hangup_body.index(
-        "ok = await this.hangupDoorbellCall({ closePeer: false, target }) && ok;"
-    ) < hangup_body.index("await this.stopDoorbellVideo(target);")
-    assert hangup_body.index('console.error("C300X ring-call hangup failed", err);') < hangup_body.index(
-        "await this.stopDoorbellVideo(target);"
-    )
-    assert "await this.stopDoorbellVideo(target);" in hangup_body
-    assert hangup_body.index("await this.stopDoorbellVideo(target);") < hangup_body.rindex("return ok;")
+        "if (hadDoorbellRingCallSession) return this.hangupDoorbellCall({ closePeer: false });"
+    ) < hangup_body.index("if (!handoff) await this.stopDoorbellVideo();")
+    assert 'hass.callService("bticino_c300x", "hangup_call", this._ringData("hang_up"))' in actions_source
     assert "return card._lifecycle.doorbellAnswered || !!card._answeredRingHere?.();" in ring_session_body
     assert "this._lifecycle.ringPreviewActive" not in ring_session_body
     assert 'mediaState === "ring_active"' in state_source

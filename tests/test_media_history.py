@@ -10,15 +10,15 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from aiohttp import web
+from homeassistant.helpers import entity_registry as er
 from test_stream_snapshot_http import Request, setup
 from test_stream_snapshot_store import jpeg
 from test_visitor_journal import event
 
 from custom_components.bticino_c300x import media_history as history
 from custom_components.bticino_c300x import media_history_http as http
-from custom_components.bticino_c300x import snapshot_http
 from custom_components.bticino_c300x.capture_history import CaptureHistory
-from custom_components.bticino_c300x.const import DOMAIN
+from custom_components.bticino_c300x.const import CONF_STATION_ID, DOMAIN
 from custom_components.bticino_c300x.snapshots import StreamSnapshots
 from custom_components.bticino_c300x.visitor_journal import (
     EVENT_JOURNAL_CHANGED,
@@ -28,6 +28,22 @@ from custom_components.bticino_c300x.visitor_journal import (
 
 def fixture(tmp_path, monkeypatch):
     manager, registered, _ = setup(tmp_path, monkeypatch)
+    manager.entry.domain, manager.entry.runtime_data = DOMAIN, object()
+    manager.entry.data[CONF_STATION_ID] = "station-one"
+    registered.config_entry_id, registered.id = "one", "camera-one"
+    entries = manager.hass.data[DOMAIN]["stream_snapshots"]
+    manager.hass.config_entries = SimpleNamespace(
+        async_get_entry=lambda key: entries[key].entry if key in entries else None
+    )
+    owners = {"camera.one": registered, "camera.two": SimpleNamespace(
+        config_entry_id="two", id="camera-two", disabled_by=None
+    )}
+    monkeypatch.setattr(er, "async_get", lambda _: SimpleNamespace(
+        async_get_entity_id=lambda domain, platform, uid: next((
+            name for name, owner in owners.items()
+            if uid == f"station-{owner.config_entry_id}_doorbell_camera"
+        ), None), async_get=owners.get,
+    ))
     manager.hass.bus = SimpleNamespace(async_fire=Mock())
     manager.journal = VisitorJournal(manager.hass, manager.entry)
     manager.journal.store = SimpleNamespace(
@@ -112,11 +128,11 @@ def test_two_live_entries_cannot_read_each_others_media(tmp_path, monkeypatch):
         manager, _, request, view = fixture(tmp_path, monkeypatch)
         await manager.save(jpeg(), "image")
         await clip(manager)
-        other = StreamSnapshots(manager.hass, SimpleNamespace(entry_id="two", options={}, data={}))
+        other = StreamSnapshots(manager.hass, SimpleNamespace(entry_id="two", domain=DOMAIN, runtime_data=object(),
+            options={}, data={CONF_STATION_ID: "station-two"}, state=manager.entry.state))
         other.journal = VisitorJournal(manager.hass, other.entry)
         other.journal.store = SimpleNamespace(async_delay_save=Mock())
         manager.hass.data[DOMAIN]["stream_snapshots"]["two"] = other
-        monkeypatch.setattr(snapshot_http, "runtime_entry", lambda hass, key: {"one": manager.entry, "two": other.entry}.get(key))
         await other.save(jpeg(), "image")
         await clip(other, number=2)
         one, two = await listed(view, request), await listed(view, request, "two")
@@ -140,12 +156,12 @@ def test_image_switch_does_not_hide_videos_and_invalidates_subscription(tmp_path
         await clip(manager)
         image = next(item for item in await listed(view, request) if item["kind"] == "image")
         manager.hass.bus.async_fire.reset_mock()
-        await manager.async_set_enabled(False)
+        await manager.async_set_saving("station", False)
         manager.hass.bus.async_fire.assert_called_with(EVENT_JOURNAL_CHANGED, {"entry_id": "one"})
         assert [item["kind"] for item in await listed(view, request)] == ["video"]
         with pytest.raises(web.HTTPNotFound):
             await view.get(request, "one", image["id"])
-        await manager.async_set_enabled(True)
+        await manager.async_set_saving("station", True)
         assert image in await listed(view, request)
 
     asyncio.run(run())
@@ -225,7 +241,7 @@ def test_authorization_and_lifecycle_are_rechecked_after_io(tmp_path, monkeypatc
                 elif change == "replace_runtime":
                     manager.entry.runtime_data = object()
                 elif change == "disable_images":
-                    manager.enabled = False
+                    manager.default_on = False
                 else:
                     monkeypatch.setattr(time, "time", lambda: item["expires_at"])
             return result

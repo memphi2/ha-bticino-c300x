@@ -8,7 +8,6 @@
 #include <string.h>
 
 #define C300X_MAX_PATH_JSON_LEN ((C300X_MAX_PATH_LEN * 6) + 1)
-#define C300X_JSON_QUOTED_LEN(value_len) (((value_len) * 6) + 3)
 #define C300X_AGENT_BUNDLE_HASH_LEN 96
 
 int c300x_capabilities_json(
@@ -34,6 +33,11 @@ int c300x_capabilities_json(
     char bundle_hash_json[C300X_JSON_QUOTED_LEN(C300X_AGENT_BUNDLE_HASH_LEN)];
     int maintenance_supported = context->maintenance_supported;
     const char *maintenance = maintenance_supported ? "true" : "false";
+    const char *qml_patch = maintenance_supported && config->maintenance_qml_patch_enabled ? "true" : "false";
+    const char *ssh = maintenance_supported && config->maintenance_ssh_start_enabled ? "true" : "false";
+    const char *firewall = maintenance_supported && config->maintenance_firewall_enabled ? "true" : "false";
+    const char *firewall6 = maintenance_supported && config->maintenance_ipv6_firewall_enabled ? "true" : "false";
+    const char *video = config->video_enabled ? "true" : "false";
     int codec_apply_allowed = context->device_model == NULL || strcmp(context->device_model, "C100X") != 0;
     char answering[640];
     int activations_count = context->activations_count;
@@ -49,7 +53,7 @@ int c300x_capabilities_json(
     c300x_json_string(context->board ? context->board : "", board, sizeof(board));
     c300x_json_string(context->article ? context->article : "", article, sizeof(article));
     c300x_json_escape_string(context->device_firmware, device_firmware, sizeof(device_firmware));
-    c300x_json_escape_string(config->stair_light_default_address, stair_address, sizeof(stair_address));
+    c300x_json_escape_string(context->stair_light_address, stair_address, sizeof(stair_address));
     c300x_json_escape_string(config->lock_id, lock_id, sizeof(lock_id));
     c300x_json_escape_string(config->lock_name, lock_name, sizeof(lock_name));
     c300x_json_string(context->bundle_hash, bundle_hash_json, sizeof(bundle_hash_json));
@@ -58,8 +62,8 @@ int c300x_capabilities_json(
         body,
         body_len,
         "{"
-        "\"api_version\":\"1\","
-        "\"agent\":{\"implementation\":\"native-c\",\"version\":\"%s\",\"api_version\":\"1\",\"bundle_hash\":%s,\"self_update_supported\":%s,\"self_update_file_set_version\":7},"
+        "\"api_version\":\"2\","
+        "\"agent\":{\"implementation\":\"native-c\",\"version\":\"%s\",\"api_version\":\"2\",\"bundle_hash\":%s,\"self_update_supported\":%s,\"self_update_file_set_version\":7},"
         "\"device\":{\"id\":\"%s\",\"model\":\"%s\",\"display_kind\":\"%s\",\"camera\":\"%s\",\"model_check\":\"%s\",\"board\":%s,\"article\":%s,\"firmware\":\"%s\"},"
         "\"capabilities\":{"
         "\"doorbell_events\":true,"
@@ -74,9 +78,9 @@ int c300x_capabilities_json(
         "\"stair_light\":{\"supported\":true,\"default_address\":\"%s\"},"
         "\"locks\":{\"supported\":true,\"default_id\":\"%s\",\"locks\":[{\"id\":\"%s\",\"name\":\"%s\"}]},"
         "\"activations\":{\"supported\":%s,\"count\":%d},"
-        "\"call_events\":false,"
-        "\"announcements\":{\"supported\":%s},"
-        "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":true,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
+        "\"outdoor_units\":true,\"calls\":true,\"unit_stream\":%s,\"unit_stream_talk\":%s,\"ring_preview_scoped\":%s,%s"
+        "\"announcements\":{\"supported\":%s},\"mic_capture\":{\"supported\":%s,\"cue\":%s},"
+        "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"
         "%s"
         "\"system_metrics\":{\"supported\":%s,\"cpu\":true,\"load\":true,\"memory\":true,\"temperature\":true,\"watch\":%s,\"sample_interval_seconds\":%d,\"heartbeat_seconds\":%d,\"change_percent\":%d},"
@@ -84,10 +88,11 @@ int c300x_capabilities_json(
         "\"diagnostics\":{\"supported\":true,\"writes\":true,\"runtime\":true},"
         "\"device_user\":{\"supported\":true},"
         "\"auth\":{\"supported\":true,\"configurable\":true,\"no_auth\":%s,\"api_token_configured\":%s,\"maintenance_token_configured\":%s},"
-        "\"maintenance\":{\"supported\":%s,\"ssh_start\":%s,\"ssh_stop\":%s,\"ssh_status\":%s,\"reboot\":%s,\"agent_remove\":%s,\"agent_restart\":%s,\"agent_update\":%s,\"config_normalize\":%s,\"device_user_status\":%s,\"device_user_ensure\":%s,\"mqtt_status\":%s,\"mqtt_config\":%s,\"legacy_mqtt_status\":%s,\"legacy_mqtt_config\":%s,\"legacy_mqtt_migrate\":%s,\"gui_reload\":%s,\"firewall_status\":%s,\"firewall_apply\":%s,\"firewall_restore\":%s,\"ipv6_firewall_status\":%s,\"ipv6_firewall_apply\":%s,\"ipv6_firewall_restore\":%s,\"qml_status\":%s,\"qml_patch\":%s,\"qml_core_patch\":%s,\"qml_core_restore\":%s,\"qml_restore\":%s,\"audio_codec_status\":%s,\"audio_codec_apply\":%s,\"audio_codec_restore\":%s,\"camera_resolution\":%s,\"camera_quality\":%s},"
+        "\"maintenance\":{\"supported\":%s,\"ssh_start\":%s,\"ssh_stop\":%s,\"ssh_status\":%s,\"reboot\":%s,\"agent_remove\":%s,\"agent_restart\":%s,\"agent_update\":%s,\"config_normalize\":%s,\"device_user_status\":%s,\"device_user_ensure\":%s,\"mqtt_status\":%s,\"mqtt_config\":%s,\"legacy_mqtt_status\":%s,\"legacy_mqtt_config\":%s,\"legacy_mqtt_migrate\":%s,\"gui_reload\":%s,\"firewall_status\":%s,\"firewall_apply\":%s,\"firewall_restore\":%s,\"ipv6_firewall_status\":%s,\"ipv6_firewall_apply\":%s,\"ipv6_firewall_restore\":%s,\"qml_status\":%s,\"qml_patch\":%s,\"qml_core_patch\":%s,\"qml_core_restore\":%s,\"qml_restore\":%s,\"audio_codec_status\":%s,\"audio_codec_apply\":%s,\"audio_codec_restore\":%s,\"video_resolution_live\":%s,\"video_resolution_ring\":%s,\"camera_quality\":%s%s},"
         "\"touch_tone\":{\"supported\":%s,\"requires_display_patch\":true},"
         "\"display_alerts\":%s,"
-        "\"memo_led\":%s,"
+        "\"memo_led\":%s,\"wifi\":{\"supported\":true,\"power_save\":true},"
+        "\"floor_bell\":%s,"
         "\"ipv6_firewall_hook\":%s,"
         "\"display_bridge\":{\"supported\":%s,\"configurable\":%s,\"configured\":%s}%s"
         "}"
@@ -107,15 +112,15 @@ int c300x_capabilities_json(
         context->https_callbacks ? "true" : "false",
         context->https_callbacks_enabled ? "true" : "false",
         config->https_callbacks_enabled ? "true" : "false",
-        config->video_enabled ? "true" : "false",
+        video,
         video_path,
         audio_path,
         recorder_path,
         C300X_RTSP_AUDIO_CODEC,
         context->device_codec_pcmu ? "PCMU/8000" : C300X_TALKBACK_CODEC,
         context->device_codec_pcmu ? 0 : C300X_TALKBACK_RTP_PAYLOAD_TYPE,
-        config->video_enabled ? "true" : "false",
-        config->video_enabled ? "true" : "false",
+        video,
+        video,
         C300X_RTSP_AUDIO_CODEC,
         C300X_HOME_CALL_MAX_DURATION_SECONDS,
         stair_address,
@@ -124,7 +129,12 @@ int c300x_capabilities_json(
         lock_name,
         (config->activations_enabled && activations_count > 0) ? "true" : "false",
         activations_count,
-        context->announcements_supported ? "true" : "false",
+        video,
+        video,
+        video,
+        config->video_enabled && config->api_token[0] ? "\"scoped_video_snapshot\":true," : "",
+        context->announcements_supported ? "true" : "false", context->mic_capture ? "true" : "false", context->mic_capture > 1 ? "true" : "false",
+        context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",
         context->ringer_min_volume,
         context->ringer_max_volume,
@@ -141,9 +151,7 @@ int c300x_capabilities_json(
         config->api_token[0] != '\0' ? "true" : "false",
         config->maintenance_admin_token[0] != '\0' ? "true" : "false",
         maintenance,
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ssh_start_enabled) ? "true" : "false",
+        ssh, ssh, ssh,
         (maintenance_supported && config->maintenance_reboot_enabled) ? "true" : "false",
         (maintenance_supported && config->maintenance_agent_remove_enabled) ? "true" : "false",
         maintenance,
@@ -157,27 +165,27 @@ int c300x_capabilities_json(
         maintenance,
         maintenance,
         (maintenance_supported && config->maintenance_gui_reload_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_ipv6_firewall_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
-        (maintenance_supported && config->maintenance_qml_patch_enabled) ? "true" : "false",
+        firewall, firewall, firewall,
+        firewall6, firewall6, firewall6,
+        qml_patch,
+        qml_patch,
+        qml_patch,
+        qml_patch,
+        qml_patch,
         maintenance,
         (maintenance_supported && codec_apply_allowed) ? "true" : "false",
         /* Explicit recovery is checked against the managed backups by the core. */
         maintenance,
         (maintenance_supported && config->video_enabled && !context->camera_resolution_fixed) ? "true" : "false",
+        (maintenance_supported && config->video_enabled && context->video_resolution_ring) ? "true" : "false",
         /* Firmware 3.0.x too: there it sets the low stream. */
         (maintenance_supported && config->video_enabled) ? "true" : "false",
+        (maintenance_supported && config->video_enabled && context->camera_quality_dual)
+            ? ",\"camera_quality_low\":true" : "",
         context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",
         context->memo_led_present ? "true" : "false",
+        context->floor_bell ? "true" : "false",
         context->ipv6_firewall_hook ? "true" : "false",
         context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",

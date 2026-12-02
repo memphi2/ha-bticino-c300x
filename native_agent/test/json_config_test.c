@@ -176,12 +176,35 @@ int main(int argc, char **argv)
         assert(c300x_config_set_activation_items_json(config,
             "[{\"id\":\"a\",\"name\":\"A\",\"type\":\"lock\",\"pressCommand\":\"*1*1*11##\"}]",
             set_error_text, sizeof(set_error_text)));
+        /* A request's "light" is an invalid type; the agent's own file
+         * leaves its "light" items out. */
+        assert(!c300x_config_set_activation_items_json(config,
+            "[{\"id\":\"gate\",\"name\":\"Gate\",\"type\":\"light\",\"address\":\"25\"}]",
+            set_error_text, sizeof(set_error_text)));
+        assert(strcmp(set_error_text, "activations item type is invalid") == 0);
+        assert(c300x_config_set_activation_items_json(config,
+            "[{\"id\":\"gate\",\"name\":\"Gate\",\"type\":\"actuator\",\"address\":\"25\"}]",
+            set_error_text, sizeof(set_error_text)));
+        assert(strcmp(config->activations[0].type, "actuator") == 0 && !config->config_migrated);
+        const char *stored =
+            "[{\"id\":\"lamp\",\"name\":\"Lamp\",\"type\":\"light\",\"address\":\"20\"},"
+            "{\"id\":\"front\",\"name\":\"Front\",\"type\":\"lock\",\"address\":\"21\"},"
+            "{\"id\":\"lamp2\",\"name\":\"Lamp 2\",\"type\":\"light\",\"address\":\"22\"}]";
+        assert(parse_activation_items_value(stored, stored + strlen(stored), config, 1,
+                                            set_error_text, sizeof(set_error_text)));
+        assert(config->activations_count == 1 && config->config_migrated);
+        assert(strcmp(config->activations[0].id, "front") == 0);
+        assert(strcmp(config->activations[0].type, "lock") == 0);
+        assert(config->activations[1].id[0] == '\0');
+        assert(!c300x_config_set_activation_items_json(config,
+            "[{\"id\":\"gate\",\"name\":\"Gate\",\"type\":\"actuator\"}]",
+            set_error_text, sizeof(set_error_text)));
         c300x_default_config(config);
     }
     const char *activation = "{\"id\":\"command-only\",\"name\":\"Custom\",\"pressCommand\":\"*1*1*11##\"}";
     char activation_error[256];
     assert(parse_activation_item(activation, activation + strlen(activation),
-                                &config->activations[0], activation_error, sizeof(activation_error)));
+                                &config->activations[0], NULL, activation_error, sizeof(activation_error)));
     config->activations_count = 1;
     snprintf(config->config_path, sizeof(config->config_path), "%s/config.json", argv[1]);
     snprintf(config->api_token, sizeof(config->api_token), "synthetic-api");

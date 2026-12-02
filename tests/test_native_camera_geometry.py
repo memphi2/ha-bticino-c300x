@@ -36,6 +36,7 @@ def digest(path: Path) -> str:
 
 
 def test_unknown_firmware_never_offers_or_applies_geometry(lab: Lab) -> None:
+    assert "800x480" not in lab.call()["sizes"]
     assert "960x576" not in lab.call()["sizes"]
     assert lab.call({**CONFIRM, "size": "960x576"}, status=400)["error"] == "camera_quality_invalid_size"
     assert lab.stack.read_text() == STACK
@@ -78,6 +79,23 @@ def test_geometry_selection_is_coupled_and_survives_agent_restart(lab: Lab) -> N
     assert (body["size"], body["running_size"], body["restart_required"]) == ("704x576", "960x576", True)
     assert digest(target) == STOCK
     assert digest(backup) == STOCK
+
+
+@pytest.mark.parametrize("media_image", ["stock"], indirect=True)
+def test_lcd_size_preserves_factory_crop_and_can_be_removed(lab: Lab) -> None:
+    target = Path(lab.env["C300X_MEDIA_GEOMETRY_TARGET"])
+    running = Path(lab.env["C300X_MEDIA_GEOMETRY_RUNNING_TARGET"])
+    assert "800x480" in lab.call()["sizes"]
+    body = lab.call({**CONFIRM, "size": "800x480"})
+    assert (body["size"], body["running_size"], body["restart_required"]) == ("800x480", "688x480", True)
+    assert lab.stack.read_text() == STACK
+    running.write_bytes(target.read_bytes())
+    (target.parent / "boot_id").write_text("boot-2\n")
+    lab.restart_agent()
+    assert (lab.call()["running_size"], lab.call()["restart_required"]) == ("800x480", False)
+    subprocess.run([str(lab.binary), "--restore-media-patches"], env=lab.env, timeout=10, check=True)
+    assert digest(target) == STOCK
+    assert lab.stack.read_text() == STACK
 
 
 @pytest.mark.parametrize("media_image", ["stock"], indirect=True)

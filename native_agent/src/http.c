@@ -1,6 +1,6 @@
 #include "activations.h"
 #include "audio_level.h"
-#include "activation_discovery.h"
+#include "http_activations.h"
 #include "agent_update.h"
 #include "c300x_agent.h"
 #include "device_detect.h"
@@ -16,7 +16,9 @@
 #include "http_setup_page.h"
 #include "http_audio_codec.h"
 #include "http_camera_quality.h"
+#include "media_local_high.h"
 #include "http_announce.h"
+#include "http_mic_capture.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
 #include "display_callback.h"
@@ -25,11 +27,13 @@
 #include "firmware_version.h"
 #include "http_util.h"
 #include "http_auth.h"
+#include "station_inventory.h"
 #include "http_request.h"
 #include "http_response.h"
 #include "http_clients.h"
 #include "http_media_actions.h"
 #include "http_ring_status.h"
+#include "http_calls.h"
 #include "picture_worker.h"
 #include "openwebnet_async.h"
 #include "http_file_transfers.h"
@@ -42,6 +46,7 @@
 #include "answering_scope.h"
 #include "memo_store.h"
 #include "memo_led.h"
+#include "floor_bell.h"
 #include "media_bridge.h"
 #include "mdns.h"
 #include "mqtt_bridge.h"
@@ -62,6 +67,8 @@
 #include "ui_status.h"
 #include "ui_events.h"
 #include "touch_tone.h"
+#include "http_wifi.h"
+#include "wifi_worker.h"
 #include "setting_state.h"
 #include "display_alerts.h"
 #include "video_audio_settings.h"
@@ -72,6 +79,8 @@
 #include "firewall_file.h"
 #include "detached_command.h"
 #include "http_origin.h"
+#include "media_view_source.h"
+#include "view_start_failure.h"
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
@@ -99,7 +108,8 @@
 #define C300X_MAX_SUBSCRIPTION_EVENTS 32
 #define C300X_MAX_URL_LEN 512
 #define C300X_MAX_VOICEMAIL_WATCHES (C300X_MAX_VOICEMAIL_MESSAGES + 1)
-#define C300X_MESSAGE_WATCH_MASK (IN_CREATE | IN_DELETE | IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_ATTRIB | IN_DELETE_SELF | IN_MOVE_SELF)
+#define C300X_MESSAGE_STRUCTURE_MASK (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF)
+#define C300X_MESSAGE_WATCH_MASK (C300X_MESSAGE_STRUCTURE_MASK | IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB)
 #define C300X_MAX_VOICEMAIL_DATE_LEN 64
 #define C300X_MAX_VOICEMAIL_REASON_LEN 48
 #define C300X_MAX_MEMO_TEXT_JSON_LEN ((C300X_MAX_MEMO_TEXT_LEN * 6) + 1)
@@ -204,6 +214,7 @@ struct voicemail_runtime {
 };
 struct agent_runtime {
     const struct c300x_config *config;
+    struct c300x_call_hub calls;
     struct subscription subscriptions[C300X_MAX_SUBSCRIPTIONS];
     int subscription_count;
     unsigned long callback_generation;
@@ -216,6 +227,7 @@ struct agent_runtime {
     long long home_assistant_request_ms;
     int display_bridge_registered;
     struct c300x_memo_led memo_led;
+    struct c300x_floor_bell floor_bell;
     int display_bridge_disabled;
     char display_bridge_webhook_url[C300X_MAX_URL_LEN];
     char display_bridge_shared_secret[C300X_MAX_TOKEN_LEN];
@@ -248,6 +260,7 @@ struct agent_runtime {
     struct c300x_ringer_control ringer_control;
     struct c300x_http_maintenance maintenance;
     struct c300x_announce announce;
+    struct c300x_mic_capture mic;
     struct c300x_openwebnet_async openwebnet;
     struct c300x_video_control video_control;
     struct c300x_request_queue request_queue;
@@ -260,7 +273,6 @@ struct agent_runtime {
     int network_online;
     time_t network_checked_at;
     struct c300x_mqtt mqtt;
-    int activation_discovery_loaded;
     struct c300x_activation_discovery activation_discovery;
 };
 struct firewall_workspace {
@@ -434,17 +446,6 @@ static void handle_memo_audio_get(
     int client_fd,
     struct agent_runtime *runtime,
     const char *memo_entry_name
-);
-static void handle_activations_get(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime
-);
-static void handle_activation_run(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const char *activation_id
 );
 static int find_memo_audio(
     const struct voicemail_runtime *memos,
@@ -1603,32 +1604,36 @@ static void drain_inotify_events(int fd)
     }
 }
 
-static int read_inotify_change_events(int fd, int *structure_changed)
+static int read_inotify_change_events(const struct voicemail_runtime *store, int *structure_changed)
 {
     char buffer[4096];
     int changed = 0;
-
-    if (structure_changed != NULL) {
-        *structure_changed = 0;
+    const char *child = NULL;
+    size_t child_len = 0;
+    /* While the store is absent the only watch is its nearest existing
+     * ancestor. Only the next path component can bring the store back. */
+    if (store->watch_count == 1 && store->watches[0].is_root
+        && strcmp(store->watches[0].path, store->root) != 0) {
+        child = store->root + strlen(store->watches[0].path);
+        child += strspn(child, "/");
+        child_len = strcspn(child, "/");
     }
-    if (fd < 0) {
-        return 0;
-    }
+    *structure_changed = 0;
     for (;;) {
-        ssize_t read_size = read(fd, buffer, sizeof(buffer));
+        ssize_t read_size = read(store->inotify_fd, buffer, sizeof(buffer));
         size_t offset = 0;
 
         if (read_size > 0) {
-            changed = 1;
             while (offset + sizeof(struct inotify_event) <= (size_t)read_size) {
                 const struct inotify_event *event = (const struct inotify_event *)(const void *)(buffer + offset);
-                if (
-                    structure_changed != NULL
-                    && (event->mask & (IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF)) != 0
-                ) {
+                offset += sizeof(struct inotify_event) + event->len;
+                if (event->mask & IN_IGNORED) continue; /* Our own watch removal. */
+                if (child && event->len && (strlen(event->name) != child_len
+                    || memcmp(child, event->name, child_len) != 0)) continue;
+                changed = 1;
+                if (child || (event->mask & (C300X_MESSAGE_STRUCTURE_MASK | IN_Q_OVERFLOW))) {
                     *structure_changed = 1;
                 }
-                offset += sizeof(struct inotify_event) + event->len;
             }
             continue;
         }
@@ -1661,7 +1666,8 @@ static void voicemail_add_watch(struct voicemail_runtime *voicemail, const char 
     if (voicemail->inotify_fd < 0 || voicemail->watch_count >= C300X_MAX_VOICEMAIL_WATCHES) {
         return;
     }
-    mask = C300X_MESSAGE_WATCH_MASK;
+    mask = is_root && strcmp(path, voicemail->root) != 0
+        ? C300X_MESSAGE_STRUCTURE_MASK | IN_ATTRIB : C300X_MESSAGE_WATCH_MASK;
     wd = inotify_add_watch(voicemail->inotify_fd, path, mask);
     if (wd < 0) {
         return;
@@ -2047,7 +2053,7 @@ static void handle_memos_inotify(
     if (memos->inotify_fd < 0) {
         return;
     }
-    if (!read_inotify_change_events(memos->inotify_fd, &structure_changed)) {
+    if (!read_inotify_change_events(memos, &structure_changed)) {
         return;
     }
     if (structure_changed) {
@@ -2067,7 +2073,7 @@ static void handle_voicemail_inotify(
     if (runtime->voicemail.inotify_fd < 0) {
         return;
     }
-    if (!read_inotify_change_events(runtime->voicemail.inotify_fd, &structure_changed)) {
+    if (!read_inotify_change_events(&runtime->voicemail, &structure_changed)) {
         return;
     }
     if (structure_changed) {
@@ -2639,43 +2645,68 @@ static void init_audio_codec_running_state(struct agent_runtime *runtime)
     );
 }
 
-static void handle_camera_resolution(
-    int client_fd,
-    struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct request *request
-)
+/* 1 with a boolean, 0 without the field, -1 with any other value. */
+static int video_resolution_field(const char *body, const char *field, int *value)
 {
-    int enabled = 0, changed = 0;
-    char error[C300X_MAX_ERROR_LEN] = "";
+    const char *at;
+    if (!c300x_json_find_member(body, body + strlen(body), field, &at)) return 0;
+    return c300x_json_bool_field(body, field, value) ? 1 : -1;
+}
 
+static void handle_video_resolution(int fd, struct c300x_config *config, struct agent_runtime *runtime,
+                                    const struct request *request)
+{
     if (!maintenance_authorized(config, request)) {
-        send_maintenance_unauthorized(client_fd);
+        send_maintenance_unauthorized(fd);
+        return;
+    }
+    /* Live view wherever the camera's resolution is not fixed, as the former
+     * Camera resolution select; Doorbell calls where the station's High
+     * stream reaches the agent. */
+    int live_ok = config->video_enabled && !c300x_device_camera_resolution_fixed();
+    int ring_ok = c300x_local_high_supported(config);
+    if (!live_ok && !ring_ok) {
+        send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"video_resolution_unsupported\"}\n");
         return;
     }
     if (strcmp(request->method, "POST") == 0) {
-        if (!c300x_json_bool_field(request->body, "high_resolution", &enabled)) {
-            send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_high_resolution\"}\n");
+        int live = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED);
+        int ring = __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED);
+        int changed;
+        char error[C300X_MAX_ERROR_LEN];
+        int has_live = video_resolution_field(request->body, "live_high", &live);
+        int has_ring = video_resolution_field(request->body, "ring_high", &ring);
+        if (has_live < 0 || has_ring < 0 || (!has_live && !has_ring)) {
+            send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_video_resolution\"}\n");
             return;
         }
-        if (enabled && c300x_device_camera_resolution_fixed()) {
-            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"high_resolution_unsupported\"}\n");
+        if (has_live && !live_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"live_high\"}\n");
             return;
         }
-        if (!c300x_save_camera_high_resolution(config, enabled, error, sizeof(error), &changed)) {
-            send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
+        if (has_ring && !ring_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"ring_high\"}\n");
             return;
         }
-        if (changed) {
-            record_agent_write(config, runtime, "config", "camera_resolution");
+        if (!c300x_save_video_resolution(config, live, ring, error, sizeof(error), &changed)) {
+            send_json(fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"config_save_failed\"}\n");
+            return;
         }
+        if (changed) record_agent_write(config, runtime, "config", "video_resolution");
     } else if (strcmp(request->method, "GET") != 0) {
-        send_json(client_fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
+        send_json(fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
         return;
     }
-    send_json(client_fd, 200, "OK", config->video_av_high_resolution
-        ? "{\"ok\":true,\"high_resolution\":true}\n"
-        : "{\"ok\":true,\"high_resolution\":false}\n");
+    /* Only the views this station offers. */
+    char body[80];
+    snprintf(body, sizeof(body), "{\"ok\":true%s%s%s%s}\n",
+             live_ok ? ",\"live_high\":" : "",
+             !live_ok ? "" : __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? "true" : "false",
+             ring_ok ? ",\"ring_high\":" : "",
+             !ring_ok ? "" : __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED) ? "true" : "false");
+    send_json(fd, 200, "OK", body);
 }
 
 static void handle_diagnostics_get(int client_fd, const struct agent_runtime *runtime)
@@ -3031,6 +3062,7 @@ static void handle_auth_config_post(
     int value = 0;
     int port_result = 0;
     int setup_complete = 0;
+    int stair_given = 0;
 
 #define AUTH_CONFIG_POST_RETURN() \
     do { \
@@ -3067,8 +3099,8 @@ static void handle_auth_config_post(
         || maybe_json_string_field(request->body, "maintenanceToken", "maintenance_token",
             maintenance_token, sizeof(maintenance_token)) < 0
         || maybe_json_string_field(request->body, "listenHost", "listen_host", listen_host, sizeof(listen_host)) < 0
-        || maybe_json_string_field(request->body, "stairLightDefaultAddress", "stair_light_default_address",
-            stair_address, sizeof(stair_address)) < 0
+        || (stair_given = c300x_json_string_field_checked(request->body, "stairLightDefaultAddress",
+            stair_address, sizeof(stair_address))) < 0
         || maybe_json_string_field(request->body, "activationItemsJson", "activation_items_json",
             activation_items_json, sizeof(activation_items_json)) < 0) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_config_string\"}\n");
@@ -3085,8 +3117,9 @@ static void handle_auth_config_post(
     if (listen_host[0] != '\0') {
         snprintf(updated->listen_host, sizeof(updated->listen_host), "%s", listen_host);
     }
-    if (stair_address[0] != '\0') {
-        if (!address_is_valid(stair_address)) {
+    /* Given, it replaces the address; "" leaves the light at the station's own. */
+    if (stair_given) {
+        if (stair_address[0] != '\0' && !address_is_valid(stair_address)) {
             send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_stair_light_address\"}\n");
             AUTH_CONFIG_POST_RETURN();
         }
@@ -3246,7 +3279,7 @@ static void handle_auth_config_post(
             *config = *updated;
         }
         if (!restart_required && activations_changed && runtime != NULL) {
-            runtime->activation_discovery_loaded = 0;
+            runtime->activation_discovery.loaded = 0;
         }
         if (changed) {
             record_agent_write(config, runtime, "config", "auth_config");
@@ -4129,8 +4162,11 @@ static int dispatch_event_internal(
     char merged_json[4096];
     char event_json[8192];
     char event_type_json[C300X_JSON_QUOTED_LEN(64)];
+    char call_json[1024];
     int written;
     int delivered = 1;
+    int call_result;
+    const char *event_data = data_json; /* as it came: it names the media that closed */
 
     if (
         runtime->video != NULL
@@ -4138,6 +4174,8 @@ static int dispatch_event_internal(
     ) {
         return 0;
     }
+    call_result = c300x_call_hub_event(&runtime->calls, event_type, data_json, call_json, sizeof(call_json));
+    data_json = call_result == 2 ? call_json : data_json;
     if (update_video_state && runtime->video != NULL) {
         c300x_video_note_event(runtime->video, event_type, ttl_seconds);
     }
@@ -4149,6 +4187,10 @@ static int dispatch_event_internal(
         merged_json,
         sizeof(merged_json)
     );
+    if (strcmp(event_type, "doorbell.media.closed") == 0) {
+        c300x_call_hub_media_closed(&runtime->calls, event_data,
+                                    strstr(merged_json, "\"external_media_active\":true") != NULL);
+    }
     utc_now(occurred_at, sizeof(occurred_at));
     c300x_json_string(event_type, event_type_json, sizeof(event_type_json));
     written = snprintf(
@@ -4220,6 +4262,12 @@ static void dispatch_event_snapshot(
 )
 {
     dispatch_event_internal(config, runtime, event_type, data_json, ttl_seconds, 1, 1);
+}
+
+static void dispatch_call_event(void *user_data, const char *type, const char *data_json)
+{
+    struct agent_runtime *runtime = user_data;
+    dispatch_event(runtime->config, runtime, type, data_json, 30);
 }
 
 static void dispatch_video_event(
@@ -4511,52 +4559,6 @@ static int parse_openwebnet_doorbell_press_event(const char *msg)
     return strcmp(ptr, "##") == 0;
 }
 
-static void dispatch_lock_activation_event(
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const struct c300x_activation *activation,
-    const char *event_type,
-    const char *raw
-)
-{
-    char raw_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
-    char address_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ADDRESS_LEN)];
-    char id_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_ID_LEN)];
-    char event_data[1024];
-
-    if (
-        runtime == NULL
-        || activation == NULL
-        || activation->address[0] == '\0'
-        || raw == NULL
-        || raw[0] == '\0'
-    ) {
-        return;
-    }
-    c300x_json_string(raw, raw_json, sizeof(raw_json));
-    c300x_json_string(activation->address, address_json, sizeof(address_json));
-    c300x_json_string(activation->id, id_json, sizeof(id_json));
-    if (
-        snprintf(
-            event_data,
-            sizeof(event_data),
-            "{\"raw\":%s,\"address\":%s,\"source\":\"activation\",\"activation_id\":%s}",
-            raw_json,
-            address_json,
-            id_json
-        ) >= (int)sizeof(event_data)
-    ) {
-        return;
-    }
-    c300x_local_action_event_remember(
-        &runtime->local_action_events,
-        event_type,
-        activation->address,
-        c300x_monotonic_ms()
-    );
-    dispatch_event(config, runtime, event_type, event_data, 0);
-}
-
 static void dispatch_setting_state(struct agent_runtime *runtime, const char *type,
                                    const char *data, enum c300x_setting_transition transition)
 {
@@ -4737,16 +4739,20 @@ static int map_openwebnet_event(
     }
     if (parse_openwebnet_address_event(msg, "*8*21*", address, sizeof(address))) {
         size_t used = 0;
+        const char *event_type = "stair_light.activated";
         if (c300x_local_action_event_is_duplicate(
             runtime != NULL ? &runtime->local_action_events : NULL,
             "stair_light.activated",
             address,
             c300x_monotonic_ms()
         )) {
-            return 0;
+            event_type = "stair_light.retriggered";
+            if (!has_matching_subscription(runtime, event_type)) {
+                return 0;
+            }
         }
         c300x_json_string(address, address_json, sizeof(address_json));
-        c300x_copy_string(type, type_len, "stair_light.activated");
+        c300x_copy_string(type, type_len, event_type);
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s,\"address\":%s}", raw_json, address_json);
     }
     if (parse_openwebnet_address_event(msg, "*8*22*", address, sizeof(address))) {
@@ -4901,6 +4907,8 @@ static void handle_udp_event(
     memcpy(msg, buffer + msg_start, (size_t)(msg_end - msg_start));
     msg[msg_end - msg_start] = '\0';
     c300x_announce_door_frame(&runtime->announce, msg);
+    c300x_mic_capture_door_frame(&runtime->mic, msg);
+    c300x_call_hub_frame(&runtime->calls, msg);
     c100x_activation_door_frame(&runtime->c100x_activation, msg, c300x_monotonic_ms());
     int confirmed_muted;
     if (c300x_ringer_muted_from_reply(msg, &confirmed_muted)) {
@@ -5064,33 +5072,18 @@ static void send_auth_required(int client_fd)
     );
 }
 
-static const struct c300x_activation_discovery *runtime_activation_discovery(
-    const struct c300x_config *config,
-    struct agent_runtime *runtime
-)
+static void emit_activation_event(void *context, const char *type, const char *data)
 {
-    if (runtime == NULL) {
-        return NULL;
-    }
-    if (!runtime->activation_discovery_loaded) {
-        c300x_activation_discover(config, &runtime->activation_discovery);
-        runtime->activation_discovery_loaded = 1;
-    }
-    return &runtime->activation_discovery;
+    struct agent_runtime *runtime = context;
+    dispatch_event(runtime->config, runtime, type, data, 0);
 }
 
-static int activation_total_count(
-    const struct c300x_config *config,
-    struct agent_runtime *runtime
-)
+static struct c300x_activation_routes activation_routes(const struct c300x_config *config,
+                                                        struct agent_runtime *runtime)
 {
-    const struct c300x_activation_discovery *discovery;
-
-    if (!config->activations_enabled) {
-        return 0;
-    }
-    discovery = runtime_activation_discovery(config, runtime);
-    return config->activations_count + (discovery != NULL ? discovery->count : 0);
+    struct c300x_activation_routes routes = {config, &runtime->activation_discovery, &runtime->calls,
+                                             &runtime->local_action_events, emit_activation_event, runtime};
+    return routes;
 }
 
 static void api_capabilities(
@@ -5100,7 +5093,6 @@ static void api_capabilities(
 )
 {
     char *body = allocate_response_buffer(client_fd, C300X_LARGE_RESPONSE_SIZE);
-    char device_id[64];
     char firmware_value[C300X_MAX_VERSION_LEN];
     char bundle_hash[C300X_AGENT_BUNDLE_HASH_LEN];
     char bundle_agent_version[C300X_MAX_VERSION_LEN];
@@ -5111,7 +5103,6 @@ static void api_capabilities(
     if (body == NULL) {
         return;
     }
-    c300x_mdns_device_id(device_id, sizeof(device_id));
     (void)read_agent_bundle_metadata(
         config, bundle_hash, sizeof(bundle_hash),
         bundle_agent_version, sizeof(bundle_agent_version),
@@ -5125,29 +5116,39 @@ static void api_capabilities(
         runtime->video, &video_status, config, NULL, NULL) : PICTURE_UNAVAILABLE;
     if (picture == PICTURE_DEFERRED) { free(body); return; }
     if (runtime != NULL) c100x_display_capability(&runtime->c100x_activation, c100x, sizeof(c100x));
+    struct c300x_activation_routes activations = runtime != NULL ? activation_routes(config, runtime)
+                                                                 : (struct c300x_activation_routes){0};
+    int activations_count = runtime != NULL ? c300x_activations_count(&activations) : 0;
     const struct c300x_device_profile profile = c300x_device_profile();
     char board[C300X_DEVICE_BOARD_LEN], article[C300X_DEVICE_ARTICLE_LEN];
+    char stair_light[C300X_MAX_ADDRESS_LEN];
+    (void)c300x_stair_light_address(config, stair_light, sizeof(stair_light));
     c300x_device_board(board, sizeof(board));
     c300x_device_article(article, sizeof(article));
     const struct c300x_capabilities_context context = {
-        .device_id = device_id,
+        .device_id = config->station_id,
         .device_model = c300x_device_model_name(profile.model),
         .display_kind = c300x_display_kind_name(profile.display),
         .model_check = c300x_device_model_check_name(profile.model_check),
         .board = board,
         .article = article,
         .memo_led_present = runtime != NULL && runtime->memo_led.claim_dir >= 0,
+        .floor_bell = runtime != NULL && runtime->floor_bell.fd >= 0,
         /* Firmware 3.0.x has no IPv6 firewall start script to patch. */
         .ipv6_firewall_hook = access(config->maintenance_ipv6_firewall_path, F_OK) == 0,
         .picture_supported = picture == PICTURE_DIRECT || (runtime && c300x_gui_supports_picture(&runtime->ringer_control)),
         .device_firmware = firmware_value,
         .bundle_hash = bundle_hash,
+        .stair_light_address = stair_light,
         .maintenance_supported = maintenance_auth_available(config),
-        .activations_count = activation_total_count(config, runtime),
+        .activations_count = activations_count,
         .device_codec_pcmu = video_status.device_codec_pcmu,
         .camera_resolution_fixed = c300x_device_camera_resolution_fixed(),
+        .camera_quality_dual = c300x_device_camera_has_dual_quality(),
+        .video_resolution_ring = c300x_local_high_supported(config),
         .display_features = c300x_device_display_features(),
         .announcements_supported = runtime != NULL && c300x_announce_supported(&runtime->announce),
+        .mic_capture = runtime != NULL ? c300x_mic_capture_offer(&runtime->mic) : 0,
         .https_callbacks = c300x_https_available(),
         .https_callbacks_enabled = c300x_https_enabled(),
         .ringer_min_volume = C300X_RINGER_VOLUME_ACTIVE_MIN,
@@ -5310,7 +5311,7 @@ static void handle_doorbell_video_get(
     struct agent_runtime *runtime
 )
 {
-    enum { VIDEO_STATUS_BODY_LEN = 12544 };
+    enum { VIDEO_STATUS_BODY_LEN = 12800 + C300X_VIEW_START_JSON_SIZE }; /* Room for bridge.view and the start failures as well. */
     char *body = malloc(VIDEO_STATUS_BODY_LEN);
     struct c300x_video_status video_status = {0};
     int running = 0;
@@ -5356,18 +5357,21 @@ static void handle_doorbell_video_get(
     unsigned long long rtsp_rejected_clients = 0;
     unsigned long long rtsp_rejected_describes = 0;
     unsigned long long rtsp_play_failures = 0;
-    char audio_level_json[C300X_AUDIO_LEVEL_JSON_MAX];
+    char audio_level_json[C300X_AUDIO_LEVEL_JSON_MAX], view_json[256], view_start_json[C300X_VIEW_START_JSON_SIZE];
     unsigned long long bt_media_start_attempts = 0;
     unsigned long long bt_media_stop_attempts = 0;
     const char *last_rtp_at_json = "null";
     const char *last_media_started_at_json = "null";
+    char source_json[C300X_JSON_QUOTED_LEN(C300X_MEDIA_TARGET_LEN)] = "null";
     const char *last_error_json = "null";
+    const char *last_error_at_json = "null";
     char stream_path[C300X_MAX_PATH_JSON_LEN];
     char audio_stream_path[C300X_MAX_PATH_JSON_LEN];
     char recorder_stream_path[C300X_MAX_PATH_JSON_LEN];
     char last_rtp_at_quoted[96];
     char last_media_started_at_quoted[96];
     char last_error_quoted[(C300X_MAX_ERROR_LEN * 6) + 3];
+    char last_error_at_quoted[96];
     int window_available = 0;
 
     if (body == NULL) {
@@ -5382,6 +5386,8 @@ static void handle_doorbell_video_get(
     if (runtime != NULL && runtime->video != NULL) {
         c300x_video_status(runtime->video, &video_status);
         running = video_status.running;
+        c300x_json_string_or_null(video_status.source_id[0] ? video_status.source_id : NULL,
+                                  source_json, sizeof(source_json));
         call_active = video_status.call_active;
         clients = video_status.clients;
         max_clients = video_status.max_clients > 0 ? video_status.max_clients : 1;
@@ -5449,6 +5455,11 @@ static void handle_doorbell_video_get(
             last_error_quoted,
             sizeof(last_error_quoted)
         );
+        last_error_at_json = c300x_json_string_or_null(
+            video_status.last_error_at,
+            last_error_at_quoted,
+            sizeof(last_error_at_quoted)
+        );
     }
     enum picture_route picture = runtime ? picture_worker_request(&runtime->video_control,
         runtime->video, &video_status, config, NULL, NULL) : PICTURE_UNAVAILABLE;
@@ -5462,6 +5473,8 @@ static void handle_doorbell_video_get(
             && (bridge_media_active || call_active)
         )
     );
+    c300x_view_source_json(config, &video_status, view_json, sizeof(view_json));
+    c300x_view_start_json(config, view_start_json, sizeof(view_start_json));
     if (c300x_audio_level_json(audio_level_json, sizeof(audio_level_json)) == 0) {
         snprintf(audio_level_json, sizeof(audio_level_json), "null");
     }
@@ -5486,6 +5499,7 @@ static void handle_doorbell_video_get(
         "\"bridge_running\":%s,"
         "\"media_active\":%s,"
         "\"media_owner\":%s,"
+        "\"source_id\":%s,"
         "\"external_media_active\":%s,"
         "\"ring_receiver_running\":%s,"
         "\"ring_registered\":%s,"
@@ -5509,6 +5523,7 @@ static void handle_doorbell_video_get(
         "\"call_active\":%s,"
         "\"clients\":%d,"
         "\"max_clients\":%d,"
+        "\"unit_view_clients\":%d,\"view\":%s,"
         "\"ring_preview_sharing\":%s,"
         "\"media_starting\":%s,"
         "\"audio_enabled\":%s,"
@@ -5529,6 +5544,8 @@ static void handle_doorbell_video_get(
         "\"last_rtp_at\":%s,"
         "\"last_media_started_at\":%s,"
         "\"last_error\":%s,"
+        "\"last_error_at\":%s,"
+        "%s,"
         "\"stream_path\":\"%s\","
         "\"audio_stream_path\":\"%s\","
         "\"recorder_stream_path\":\"%s\","
@@ -5556,6 +5573,7 @@ static void handle_doorbell_video_get(
         bridge_running ? "true" : "false",
         bridge_media_active ? "true" : "false",
         media_owner_json,
+        source_json,
         external_media_active ? "true" : "false",
         ring_receiver_running ? "true" : "false",
         ring_registered ? "true" : "false",
@@ -5579,6 +5597,7 @@ static void handle_doorbell_video_get(
         call_active ? "true" : "false",
         clients,
         max_clients,
+        video_status.unit_view_clients, view_json,
         max_clients > 1 ? "true" : "false",
         media_starting ? "true" : "false",
         stream_audio ? "true" : "false",
@@ -5599,6 +5618,8 @@ static void handle_doorbell_video_get(
         last_rtp_at_json,
         last_media_started_at_json,
         last_error_json,
+        last_error_at_json,
+        view_start_json,
         stream_path,
         audio_stream_path,
         recorder_stream_path,
@@ -5728,298 +5749,6 @@ static void send_device_error(int client_fd, const char *error)
     c300x_json_string(error, error_json, sizeof(error_json));
     snprintf(body, sizeof(body), "{\"ok\":false,\"error\":%s}\n", error_json);
     send_json(client_fd, 502, "Bad Gateway", body);
-}
-
-static int activate_stair_light(
-    const struct c300x_config *config,
-    char *address,
-    size_t address_len,
-    char *reply,
-    size_t reply_len,
-    char *error,
-    size_t error_len
-)
-{
-    char command[64];
-
-    if (address[0] == '\0') {
-        snprintf(address, address_len, "%s", config->stair_light_default_address);
-    }
-    if (!address_is_valid(address)) {
-        snprintf(error, error_len, "invalid_stair_light_address");
-        return 0;
-    }
-    snprintf(command, sizeof(command), "*8*21*%s##", address);
-    if (!c300x_openwebnet_send(config, command, reply, reply_len, error, error_len)) {
-        return 0;
-    }
-    return 1;
-}
-
-static void handle_stair_light(
-    int client_fd,
-    const struct c300x_config *config,
-    const struct request *request
-)
-{
-    char address[C300X_MAX_ADDRESS_LEN];
-    char reply[C300X_MAX_FRAME_LEN];
-    char error[C300X_MAX_ERROR_LEN];
-    char body[2048];
-    char address_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ADDRESS_LEN)];
-    char reply_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
-
-    c300x_json_string_field(request->body, "address", address, sizeof(address));
-    if (!activate_stair_light(
-        config,
-        address,
-        sizeof(address),
-        reply,
-        sizeof(reply),
-        error,
-        sizeof(error)
-    )) {
-        if (strcmp(error, "invalid_stair_light_address") == 0) {
-            send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_stair_light_address\"}\n");
-            return;
-        }
-        send_device_error(client_fd, error);
-        return;
-    }
-    c300x_json_string(address, address_json, sizeof(address_json));
-    c300x_json_string(reply, reply_json, sizeof(reply_json));
-    snprintf(body, sizeof(body), "{\"ok\":true,\"address\":%s,\"raw\":%s}\n", address_json, reply_json);
-    send_json(client_fd, 200, "OK", body);
-}
-
-static const struct c300x_activation *find_activation(
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const char *activation_id
-)
-{
-    const struct c300x_activation_discovery *discovery;
-
-    for (int index = 0; index < config->activations_count; index++) {
-        if (strcmp(config->activations[index].id, activation_id) == 0) {
-            return &config->activations[index];
-        }
-    }
-    discovery = runtime_activation_discovery(config, runtime);
-    if (discovery != NULL) {
-        for (int index = 0; index < discovery->count; index++) {
-            if (strcmp(discovery->items[index].id, activation_id) == 0) {
-                return &discovery->items[index];
-            }
-        }
-    }
-    return NULL;
-}
-
-static void append_activation_json(
-    char *body,
-    size_t body_len,
-    size_t *used,
-    const struct c300x_activation *activation,
-    const char *source,
-    const char *suffix
-)
-{
-    char id[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_ID_LEN)];
-    char name[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_NAME_LEN)];
-    char type[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_TYPE_LEN)];
-    char address_mode[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_ADDRESS_MODE_LEN)];
-    char address[C300X_JSON_QUOTED_LEN(C300X_MAX_ADDRESS_LEN)];
-    int executable = c300x_activation_is_executable(activation);
-
-    c300x_json_string(activation->id, id, sizeof(id));
-    c300x_json_string(activation->name, name, sizeof(name));
-    c300x_json_string(activation->type, type, sizeof(type));
-    c300x_json_string(activation->address_mode, address_mode, sizeof(address_mode));
-    c300x_json_string(activation->address, address, sizeof(address));
-    if (*used < body_len) {
-        if (!c300x_appendf(
-            body,
-            body_len,
-            used,
-            "{\"id\":%s,\"name\":%s,\"type\":%s,\"addressMode\":%s,\"address\":%s,\"source\":\"%s\",\"executable\":%s}%s",
-            id,
-            name,
-            type,
-            address_mode,
-            address,
-            source,
-            executable ? "true" : "false",
-            suffix
-        )) {
-            return;
-        }
-    }
-}
-
-static void handle_activations_get(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime
-)
-{
-    char *body = allocate_response_buffer(client_fd, C300X_LARGE_RESPONSE_SIZE);
-    size_t used = 0;
-    const struct c300x_activation_discovery *discovery = runtime_activation_discovery(config, runtime);
-    int count = activation_total_count(config, runtime);
-    int emitted = 0;
-
-    if (body == NULL) {
-        return;
-    }
-    used += (size_t)snprintf(
-        body + used,
-        C300X_LARGE_RESPONSE_SIZE - used,
-        "{\"ok\":true,\"supported\":%s,\"count\":%d,\"auto_discover\":%s,\"items\":[",
-        (config->activations_enabled && count > 0) ? "true" : "false",
-        count,
-        (config->activations_enabled && config->activations_auto_discover) ? "true" : "false"
-    );
-    if (config->activations_enabled) {
-        for (int index = 0; index < config->activations_count; index++) {
-            emitted++;
-            append_activation_json(
-                body,
-                C300X_LARGE_RESPONSE_SIZE,
-                &used,
-                &config->activations[index],
-                "config",
-                emitted < count ? "," : ""
-            );
-        }
-        if (discovery != NULL) {
-            for (int index = 0; index < discovery->count; index++) {
-                emitted++;
-                append_activation_json(
-                    body,
-                    C300X_LARGE_RESPONSE_SIZE,
-                    &used,
-                    &discovery->items[index],
-                    "device",
-                    emitted < count ? "," : ""
-                );
-            }
-        }
-    }
-    if (used >= C300X_LARGE_RESPONSE_SIZE) {
-        send_response_too_large(client_fd);
-        free(body);
-        return;
-    }
-    if (!c300x_appendf(body, C300X_LARGE_RESPONSE_SIZE, &used, "]}\n")) {
-        send_response_too_large(client_fd);
-        free(body);
-        return;
-    }
-    send_json(client_fd, 200, "OK", body);
-    free(body);
-}
-
-static void handle_activation_run(
-    int client_fd,
-    const struct c300x_config *config,
-    struct agent_runtime *runtime,
-    const char *activation_id
-)
-{
-    const struct c300x_activation *activation = find_activation(config, runtime, activation_id);
-    char press[C300X_MAX_FRAME_LEN];
-    char release[C300X_MAX_FRAME_LEN];
-    char reply[C300X_MAX_FRAME_LEN];
-    char error[C300X_MAX_ERROR_LEN];
-    char body[1024];
-    char id_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_ID_LEN)];
-    char name_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_NAME_LEN)];
-    char type_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ACTIVATION_TYPE_LEN)];
-    char event_data[1024];
-
-    if (!config->activations_enabled) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"activations_disabled\"}\n");
-        return;
-    }
-    if (activation == NULL) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"unknown_activation\"}\n");
-        return;
-    }
-    if (!c300x_activation_is_executable(activation)) {
-        send_json(client_fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"activation_not_executable\"}\n");
-        return;
-    }
-    c300x_activation_press_release_commands(
-        activation,
-        press,
-        sizeof(press),
-        release,
-        sizeof(release)
-    );
-    if (press[0] == '\0') {
-        send_json(client_fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"activation_not_executable\"}\n");
-        return;
-    }
-    if (release[0] != '\0') {
-        int delay_ms = activation->hold_ms > 0 ? activation->hold_ms : config->lock_release_delay_ms;
-        if (!c300x_openwebnet_sequence(
-            config,
-            press,
-            delay_ms,
-            release,
-            error,
-            sizeof(error)
-        )) {
-            send_device_error(client_fd, error);
-            return;
-        }
-    } else if (!c300x_openwebnet_send(config, press, reply, sizeof(reply), error, sizeof(error))) {
-        send_device_error(client_fd, error);
-        return;
-    }
-    if (strcmp(activation->type, "lock") == 0 && activation->address[0] != '\0') {
-        dispatch_lock_activation_event(
-            config,
-            runtime,
-            activation,
-            "door_unlock.started",
-            press
-        );
-        if (release[0] != '\0') {
-            dispatch_lock_activation_event(
-                config,
-                runtime,
-                activation,
-                "door_unlock.ended",
-                release
-            );
-        }
-    }
-    c300x_json_string(activation->id, id_json, sizeof(id_json));
-    c300x_json_string(activation->name, name_json, sizeof(name_json));
-    c300x_json_string(activation->type, type_json, sizeof(type_json));
-    snprintf(
-        body,
-        sizeof(body),
-        "{\"ok\":true,\"id\":%s,\"name\":%s,\"type\":%s}\n",
-        id_json,
-        name_json,
-        type_json
-    );
-    if (runtime != NULL) {
-        if (snprintf(
-            event_data,
-            sizeof(event_data),
-            "{\"id\":%s,\"name\":%s,\"type\":%s}",
-            id_json,
-            name_json,
-            type_json
-        ) < (int)sizeof(event_data)) {
-            dispatch_event(config, runtime, "activation.executed", event_data, 0);
-        }
-    }
-    send_json(client_fd, 200, "OK", body);
 }
 
 static void handle_unlock(
@@ -6285,7 +6014,7 @@ static int handle_ringer_post(
     char volume_reply_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
     char volume_readback_reply_json[C300X_JSON_QUOTED_LEN(C300X_MAX_FRAME_LEN)];
     char command[64];
-    int muted;
+    int muted = -1;
     int enabled;
     int has_muted;
     int volume = 0;
@@ -6319,15 +6048,21 @@ static int handle_ringer_post(
         return 1;
     }
     /* Not asked again once this request has a command out: it is answered for that one. */
-    if (!gui_confirmed && runtime->ringer_control.client_fd >= 0
-        && !c300x_openwebnet_async_owns(&runtime->openwebnet)) {
+    if (!gui_confirmed && (runtime->ringer_control.client_fd >= 0 || runtime->ringer_control.volume_writer_fd >= 0)
+        && runtime->ringer_control.volume_writer_fd != client_fd) {
         send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"ringer_gui_busy\"}\n");
         return 1;
     }
 
-    /* A first explicit write needs a confirmed before-value, not a guessed change. */
-    if ((has_muted && !runtime->ringer_muted_state.known)
-        || (has_volume && !runtime->ringer_volume_state.known)) {
+    if (has_volume && !gui_confirmed && runtime->ringer_control.volume_writer_fd != client_fd
+        && (!c300x_device_display_features() || runtime->ringer_control.gui_fd < 0
+            || !runtime->ringer_control.volume_supported)) {
+        send_json(client_fd, 503, "Unavailable", "{\"ok\":false,\"error\":\"ringer_gui_unavailable\"}\n");
+        return 1;
+    }
+    /* Read the before-value once, never in response to a volume-only GUI ack. */
+    if (!gui_confirmed && ((has_muted && !runtime->ringer_muted_state.known)
+        || (has_volume && !runtime->ringer_volume_state.known))) {
         int baseline_muted, baseline_volume;
         if (!c300x_ringer_read_json(config, body, sizeof(body), &baseline_muted, &baseline_volume, error, sizeof(error))) {
             send_device_error(client_fd, error);
@@ -6365,7 +6100,7 @@ static int handle_ringer_post(
         c300x_json_string(muted_reply, muted_reply_json, sizeof(muted_reply_json));
     }
 
-    if (has_volume) {
+    if (has_volume && (has_muted || !gui_confirmed)) {
         snprintf(command, sizeof(command), "*#8**#41*%d##", c300x_ringer_volume_to_openwebnet_code(volume));
         if (!c300x_openwebnet_write_readback(
             config,
@@ -6379,8 +6114,12 @@ static int handle_ringer_post(
             error,
             sizeof(error)
         )) {
-            /* A volume write without a mute change runs for the API request itself. */
-            if (c300x_openwebnet_deferred()) return 1;
+            /* A volume-only exchange belongs to the original API worker. */
+            if (c300x_openwebnet_deferred()) {
+                if (!gui_confirmed && c300x_openwebnet_async_owns(&runtime->openwebnet))
+                    runtime->ringer_control.volume_writer_fd = client_fd;
+                return 1;
+            }
             remember_ringer_volume(runtime, -1, NULL);
             send_device_error(client_fd, error);
             return 1;
@@ -6417,7 +6156,20 @@ static int handle_ringer_post(
         }
     }
 
-    if (has_muted && !has_volume) {
+    if (!gui_confirmed) {
+        struct c300x_ringer_command pending = {-1, 1, volume};
+        c300x_ringer_control_request(&runtime->ringer_control, client_fd, &pending);
+        if (runtime->ringer_control.client_fd == client_fd) {
+            snprintf(runtime->ringer_control.volume_reply, sizeof(runtime->ringer_control.volume_reply), "%s", volume_reply);
+            snprintf(runtime->ringer_control.volume_readback, sizeof(runtime->ringer_control.volume_readback), "%s", volume_readback_reply);
+        }
+        return 0;
+    }
+    if (has_volume && !has_muted) {
+        c300x_json_string(runtime->ringer_control.volume_reply, volume_reply_json, sizeof(volume_reply_json));
+        c300x_json_string(runtime->ringer_control.volume_readback, volume_readback_reply_json, sizeof(volume_readback_reply_json));
+    }
+    if (!has_volume) {
         written = snprintf(
             body,
             sizeof(body),
@@ -6425,22 +6177,16 @@ static int handle_ringer_post(
             muted_readback ? "true" : "false",
             muted_reply_json
         );
-    } else if (has_volume && !has_muted) {
-        written = snprintf(
-            body,
-            sizeof(body),
-            "{\"ok\":true,\"volume\":%d,\"raw\":%s,\"volume_raw\":%s}\n",
-            volume_readback,
-            volume_reply_json,
-            volume_readback_reply_json
-        );
+    } else if (!has_muted) {
+        written = snprintf(body, sizeof(body), "{\"ok\":true,\"volume\":%d,\"raw\":%s,\"volume_raw\":%s}\n",
+                           volume, volume_reply_json, volume_readback_reply_json);
     } else {
         written = snprintf(
             body,
             sizeof(body),
             "{\"ok\":true,\"muted\":%s,\"volume\":%d,\"raw\":%s,\"muted_raw\":%s,\"volume_raw\":%s}\n",
             muted_readback ? "true" : "false",
-            volume_readback,
+            volume,
             volume_reply_json,
             muted_reply_json,
             volume_readback_reply_json
@@ -6459,7 +6205,9 @@ static int apply_gui_ringer_command(int client_fd, const struct c300x_ringer_com
 {
     struct agent_runtime *runtime = ctx;
     char body[96];
-    if (command->has_volume) {
+    if (command->muted < 0) {
+        snprintf(body, sizeof(body), "{\"volume\":%d}", command->volume);
+    } else if (command->has_volume) {
         snprintf(body, sizeof(body), "{\"muted\":%s,\"volume\":%d}",
                  command->muted ? "true" : "false", command->volume);
     } else {
@@ -8621,6 +8369,23 @@ static void handle_api_request(
     }
     runtime->home_assistant_request_ms = c300x_monotonic_ms();
 
+    if (!strcmp(request->method, "GET") && !strcmp(request->path, "/api/v1/station/inventory")) {
+        if (!api_bearer_authorized(config, request)) send_auth_required(client_fd);
+        else c300x_station_inventory_get(client_fd);
+        return;
+    }
+
+    if (strcmp(request->method, "POST") == 0
+        && strncmp(request->path, "/api/v1/maintenance/", sizeof("/api/v1/maintenance/") - 1) == 0
+        && !c300x_device_identity_allows_writes()) {
+        if (!maintenance_authorized(config, request)) {
+            send_maintenance_unauthorized(client_fd);
+        } else {
+            send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"device_model_incompatible\"}\n");
+        }
+        return;
+    }
+
     if (c300x_http_maintenance_route(&runtime->maintenance, client_fd, config, request)
         || c300x_http_device_user_route(&runtime->maintenance, client_fd, config, request)
         || c300x_http_audio_codec_route(&runtime->maintenance, client_fd, config,
@@ -8629,7 +8394,9 @@ static void handle_api_request(
             c300x_run_detached_command)
         || c300x_http_service_commands_route(&runtime->maintenance, client_fd, config, request,
             c300x_run_detached_command)
+        || c300x_http_mic_capture_route(&runtime->mic, &runtime->announce, runtime->video, client_fd, request)
         || c300x_http_announce_route(&runtime->announce, client_fd, request)
+        || c300x_http_wifi_route(config, client_fd, request)
         || c100x_display_route(&runtime->c100x_activation, client_fd, config, request)) {
         return;
     }
@@ -8688,33 +8455,9 @@ static void handle_api_request(
         handle_diagnostics_get(client_fd, runtime);
         return;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/stair-light/actions/activate") == 0) {
-        handle_stair_light(client_fd, config, request);
+    struct c300x_activation_routes activations = activation_routes(config, runtime);
+    if (c300x_http_activations_route(client_fd, &activations, request)) {
         return;
-    }
-    if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/api/v1/activations") == 0) {
-        handle_activations_get(client_fd, config, runtime);
-        return;
-    }
-    if (strncmp(request->path, "/api/v1/activations/", strlen("/api/v1/activations/")) == 0) {
-        const char *activation_id = request->path + strlen("/api/v1/activations/");
-        const char *suffix = strstr(activation_id, "/actions/run");
-        if (strcmp(request->method, "POST") == 0 && suffix != NULL && suffix[12] == '\0') {
-            char decoded_activation_id[C300X_MAX_ACTIVATION_ID_LEN];
-            size_t id_len = (size_t)(suffix - activation_id);
-            if (id_len >= sizeof(decoded_activation_id)) {
-                send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_activation_id\"}\n");
-                return;
-            }
-            percent_decode_query_value(
-                activation_id,
-                activation_id + id_len,
-                decoded_activation_id,
-                sizeof(decoded_activation_id)
-            );
-            handle_activation_run(client_fd, config, runtime, decoded_activation_id);
-            return;
-        }
     }
     if (strcmp(request->method, "GET") == 0 && strcmp(request->path, "/api/v1/smartphone-forwarding") == 0) {
         handle_smartphone_get(client_fd, config, runtime);
@@ -8752,8 +8495,9 @@ static void handle_api_request(
         handle_doorbell_snapshot(client_fd, request);
         return;
     }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/video/doorbell/actions/activate") == 0) {
-        c300x_http_doorbell_video_activate(client_fd, &runtime->video_control, runtime->video, request);
+    struct c300x_call_routes call_routes = {&runtime->calls, &runtime->video_control, runtime->video,
+                                            &runtime->openwebnet};
+    if (c300x_http_calls_route(client_fd, &call_routes, request)) {
         return;
     }
     if (c300x_try_handle_doorbell_video_audio_settings_route(
@@ -8775,14 +8519,6 @@ static void handle_api_request(
             || strcmp(request->path, "/api/v1/calls/doorbell/status") == 0)
     ) {
         c300x_http_doorbell_call_get(client_fd, config->video_enabled, runtime != NULL ? runtime->video : NULL);
-        return;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/calls/doorbell/actions/answer") == 0) {
-        c300x_http_doorbell_call_answer(client_fd, &runtime->video_control, runtime->video, request);
-        return;
-    }
-    if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/calls/doorbell/actions/hangup") == 0) {
-        c300x_http_doorbell_call_hangup(client_fd, &runtime->video_control, runtime->video);
         return;
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/calls/doorbell/actions/capture") == 0) {
@@ -8976,8 +8712,8 @@ static void handle_api_request(
         );
         return;
     }
-    if (strcmp(request->path, "/api/v1/maintenance/camera-resolution") == 0) {
-        handle_camera_resolution(client_fd, config, runtime, request);
+    if (strcmp(request->path, "/api/v1/maintenance/video-resolution") == 0) {
+        handle_video_resolution(client_fd, config, runtime, request);
         return;
     }
     if (strcmp(request->path, "/api/v1/maintenance/ipv6-firewall") == 0) {
@@ -9255,6 +8991,7 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     if (request == NULL) {
         send_json(client_fd, 500, "Internal Server Error", "{\"ok\":false,\"error\":\"out_of_memory\"}\n");
         c300x_openwebnet_async_abandon(&runtime->openwebnet, client_fd);
+        c300x_ringer_release_writer(&runtime->ringer_control, client_fd);
         c300x_video_control_abandon(&runtime->video_control, client_fd);
         close_agent_socket(client_fd);
         return 1;
@@ -9306,6 +9043,7 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     }
 
 cleanup:
+    c300x_ringer_release_writer(&runtime->ringer_control, client_fd);
     c300x_openwebnet_async_abandon(&runtime->openwebnet, client_fd);
     c300x_video_control_abandon(&runtime->video_control, client_fd);
     free(request);
@@ -9336,7 +9074,7 @@ static int agent_has_home_assistant_connection(
 int c300x_run(struct c300x_config *config)
 {
     struct listener listeners[2];
-    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS];
+    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + 1 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS];
     nfds_t listener_count = 0;
     int udp_fd = -1;
     int memo_led_fd = -1;
@@ -9368,6 +9106,9 @@ int c300x_run(struct c300x_config *config)
         return 2;
     }
     runtime->config = config;
+    runtime->floor_bell.fd = -1;
+    c300x_call_hub_init(&runtime->calls, config, dispatch_call_event, runtime);
+    c300x_call_hub_bind(&runtime->calls, &runtime->video, &runtime->video_control);
     struct http_context http = {.config = config, .runtime = runtime};
     c300x_http_clients_init(&runtime->http_clients);
     c300x_http_file_transfers_init(&runtime->file_transfers);
@@ -9381,8 +9122,8 @@ int c300x_run(struct c300x_config *config)
     c100x_display_init(&runtime->c100x_activation, config);
     c300x_display_alerts_init(&runtime->display_alerts);
     c300x_http_maintenance_init(&runtime->maintenance, maintenance_record_write, runtime);
-    c300x_qml_recovery_start(&runtime->maintenance, config);
     c300x_announce_init(&runtime->announce);
+    c300x_mic_capture_init(&runtime->mic);
     (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
     (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
     runtime->video_control.shutdown = &shutdown_requested;
@@ -9419,6 +9160,7 @@ int c300x_run(struct c300x_config *config)
     listener_count++;
     /* Only the agent that has the API port: a second start must not end the first one's sound. */
     c300x_announce_take_over(&runtime->announce);
+    c300x_mic_capture_take_over(&runtime->mic);
 
     if (ui_listener_enabled) {
         listeners[listener_count].fd = make_listener(C300X_UI_LISTEN_HOST, config->ui_port);
@@ -9439,6 +9181,7 @@ int c300x_run(struct c300x_config *config)
     udp_fd = create_udp_event_socket(config, &udp_joined);
     /* Without the door entry events a sound could not give way to a call. */
     runtime->announce.door_events = udp_fd >= 0 && udp_joined;
+    runtime->mic.door_events = runtime->announce.door_events;
     if (config->video_enabled) {
         video = c300x_video_create(config, video_error, sizeof(video_error));
         if (video == NULL) {
@@ -9460,7 +9203,10 @@ int c300x_run(struct c300x_config *config)
     /* A failed second start must not adopt or release the running agent's marker. */
     c300x_memo_led_init(&runtime->memo_led, config->memos_text_root, config->memos_voice_root);
     memo_led_owner = 1;
+    c300x_floor_bell_open(&runtime->floor_bell);
     if (runtime->memo_led.claim_dir >= 0) memo_led_fd = c300x_memo_led_watch();
+    /* Only the serving agent may settle a previous GUI file transaction. */
+    c300x_qml_recovery_start(&runtime->maintenance, config);
     fprintf(stderr, "c300x native agent %s listening api=%s:%u ui=%s\n",
         C300X_NATIVE_AGENT_VERSION,
         config->listen_host,
@@ -9505,6 +9251,8 @@ int c300x_run(struct c300x_config *config)
         poll_fds[poll_count++] = (struct pollfd){.fd = shutdown_fd, .events = POLLIN};
         int memo_led_index = (int)poll_count;
         poll_fds[poll_count++] = (struct pollfd){.fd = memo_led_fd, .events = POLLIN};
+        int floor_index = (int)poll_count;
+        poll_fds[poll_count++] = (struct pollfd){.fd = runtime->floor_bell.fd, .events = POLLIN};
         int memo_scan_index = (int)poll_count;
         poll_fds[poll_count++] = (struct pollfd){.fd = c300x_memo_led_pollfd(&runtime->memo_led), .events = POLLIN};
         http_poll_index = (int)poll_count;
@@ -9524,6 +9272,8 @@ int c300x_run(struct c300x_config *config)
             c300x_http_maintenance_prepare(&runtime->maintenance, &poll_fds[poll_count++]));
         poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
             c300x_announce_prepare(&runtime->announce, &poll_fds[poll_count++]));
+        poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
+            c300x_mic_capture_prepare(&runtime->mic, &poll_fds[poll_count++]));
         openwebnet_poll_index = (int)poll_count;
         poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
             c300x_openwebnet_async_prepare(&runtime->openwebnet, &poll_fds[poll_count++]));
@@ -9643,6 +9393,8 @@ int c300x_run(struct c300x_config *config)
             poll_timeout_ms,
             c300x_ui_events_timeout_ms(&runtime->ui_events, now)
         );
+        poll_timeout_ms = min_timeout_ms(poll_timeout_ms, c300x_call_hub_timeout_ms(&runtime->calls));
+        poll_timeout_ms = min_timeout_ms(poll_timeout_ms, c300x_wifi_power_save_tick(config, c300x_monotonic_ms()));
         runtime->loop_iterations++;
         runtime->last_poll_timeout_ms = poll_timeout_ms;
         runtime->last_poll_count = (int)poll_count;
@@ -9673,14 +9425,21 @@ int c300x_run(struct c300x_config *config)
             runtime_set_wake_reason(runtime, "event");
         }
         /* Drain old descriptors before accept can reuse one of their numbers. */
+        if (poll_fds[floor_index].revents) {
+            unsigned presses = c300x_floor_bell_ready(&runtime->floor_bell, poll_fds[floor_index].revents);
+            for (unsigned i = 0; i < presses; i++)
+                dispatch_event_internal(config, runtime, "floor_bell.pressed", "{}", 30, 0, 0);
+        }
         if (poll_fds[memo_scan_index].revents) c300x_memo_led_ready(&runtime->memo_led);
         if (poll_fds[memo_led_index].revents & POLLIN) {
             drain_inotify_events(memo_led_fd);
             c300x_memo_led_update(&runtime->memo_led, runtime->memo_led.claimed);
         }
         c300x_http_outputs_handle(&poll_fds[output_poll_index]);
+        c300x_call_hub_tick(&runtime->calls);
         c300x_http_maintenance_tick(&runtime->maintenance);
         c300x_announce_tick(&runtime->announce);
+        c300x_mic_capture_tick(&runtime->mic, runtime->video);
         c300x_openwebnet_async_tick(&runtime->openwebnet, &poll_fds[openwebnet_poll_index]);
         c300x_video_control_tick(&runtime->video_control, &poll_fds[video_control_poll_index]);
         c300x_ringer_control_handle_pollfds(&runtime->ringer_control, &poll_fds[ringer_poll_index], ringer_poll_count);
@@ -9800,6 +9559,7 @@ int c300x_run(struct c300x_config *config)
     }
 
 cleanup:
+    c300x_floor_bell_close(&runtime->floor_bell);
     if (memo_led_fd >= 0) close(memo_led_fd);
     if (memo_led_owner) c300x_memo_led_close(&runtime->memo_led);
     if (shutdown_requested && result == 1) {
@@ -9809,9 +9569,7 @@ cleanup:
         c300x_command_job_terminate(&runtime->maintenance.job);
         /* Before the API port is free: the next agent finds what this one leaves. */
         c300x_announce_close(&runtime->announce);
-    }
-    for (nfds_t index = 0; index < listener_count; index++) {
-        close(listeners[index].fd);
+        c300x_mic_capture_close(&runtime->mic);
     }
     if (udp_fd >= 0) {
         close(udp_fd);
@@ -9842,6 +9600,10 @@ cleanup:
         c300x_http_outputs_close();
     }
     c300x_video_destroy(video);
+    /* Retain ownership until pending device jobs, including rollback, are closed. */
+    for (nfds_t index = 0; index < listener_count; index++) {
+        close(listeners[index].fd);
+    }
     free(runtime);
     return result;
 }

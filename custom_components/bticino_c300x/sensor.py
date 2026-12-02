@@ -23,13 +23,13 @@ from homeassistant.helpers.dispatcher import (
 )
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .agent_diagnostics import async_refresh_agent_diagnostics
-from .api import C300XAgentApiError
-from .camera_media.state_machine import (
-    MediaState,
-    derive_media_state,
-    media_state_input_from_video_status,
+from .agent_contracts import OutdoorUnit
+from .agent_diagnostics import (
+    AGENT_VIDEO_DIAGNOSTIC_KEYS,
+    async_refresh_agent_diagnostics,
+    diagnostics_with_live_media,
 )
+from .api import C300XAgentApiError
 from .capabilities import (
     answering_machine_messages_supported,
     capability_is_supported,
@@ -45,23 +45,17 @@ from .const import (
     SIGNAL_FORWARDING_CHANGED,
     SIGNAL_SYSTEM_METRICS_CHANGED,
 )
-from .device_user import media_user_attributes
-from .doorbell_state import (
-    DOORBELL_STATE_IDLE,
-    DOORBELL_STATE_RINGING,
-    DOORBELL_STATE_VIEW_REQUESTED,
-    DOORBELL_STATES,
-    raw_doorbell_state_value,
-)
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
+from .inventory_sensors import inventory_address_sensors
 from .media_readiness import MEDIA_READINESS_STATUS_OPTIONS, media_readiness
 from .memos import latest_memo_attributes
 from .message_refresh import (
     async_answering_machine_messages,
     async_memos,
 )
+from .station_call_state import C300XStationCallStateSensor
 from .stored_items import MEMO_ITEMS, VIDEO_MESSAGE_ITEMS, StoredItemsSpec
 from .system_metrics import async_system_metrics as _async_system_metrics
 from .system_metrics import (
@@ -69,6 +63,8 @@ from .system_metrics import (
     metrics_are_fresh,
     metrics_cache,
 )
+from .unit_entity import async_track_outdoor_units
+from .unit_platforms import C300XUnitCallSensor
 from .value_parsing import (
     freeze_state_value as _freeze_state_value,
 )
@@ -77,13 +73,7 @@ from .video_messages import (
 )
 
 PARALLEL_UPDATES = 1
-_DOORBELL_CLOSED_STATES = frozenset({DOORBELL_STATE_IDLE})
 _PERCENT = "%"
-_DOORBELL_EVENT_STATES = {
-    "doorbell_pressed": DOORBELL_STATE_RINGING,
-    "doorbell_view_requested": DOORBELL_STATE_VIEW_REQUESTED,
-    "doorbell_media_closed": DOORBELL_STATE_IDLE,
-}
 _EntityStateSnapshot = tuple[Any, Any, Any]
 _AGENT_RUNTIME_DIAGNOSTIC_KEYS = (
     "last_wake_reason",
@@ -106,24 +96,6 @@ _AGENT_RUNTIME_DIAGNOSTIC_KEYS = (
     "ui_event_waiters",
     "ui_event_waiter_capacity",
     "ui_event_waiter_overflows",
-)
-_AGENT_VIDEO_DIAGNOSTIC_KEYS = (
-    "video_running",
-    "video_rtsp_server_running",
-    "video_media_starting",
-    "video_call_active",
-    "video_clients",
-    "video_bridge_running",
-    "video_bridge_media_active",
-    "video_bridge_stop_in_progress",
-    "video_bridge_open_fds",
-    "video_bridge_active_threads",
-    "ring_receiver_running",
-    "ring_registered",
-    "ring_call_active",
-    "ring_media_active",
-    "home_call_running",
-    "home_call_active",
 )
 _AGENT_FLEXISIP_DIAGNOSTIC_KEYS = (
     "flexisip_backup_available",
@@ -223,11 +195,9 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         C300XAgentStatusSensor(entry),
         C300XMediaReadinessSensor(entry),
+        *inventory_address_sensors(entry),
     ]
     metrics = _system_metrics_capability(entry)
-    if capability_is_supported(entry.runtime_data.capabilities, "doorbell_video"):
-        doorbell_state_sensor = C300XDoorbellStateSensor(entry)
-        entities.append(doorbell_state_sensor)
     if metrics.get("cpu"):
         cpu_sensor = C300XDeviceCpuSensor(entry)
         entities.append(cpu_sensor)
@@ -240,12 +210,18 @@ async def async_setup_entry(
     if metrics.get("memory"):
         memory_sensor = C300XDeviceMemorySensor(entry)
         entities.append(memory_sensor)
+    if metrics and capability_is_supported(entry.runtime_data.capabilities, "wifi"):
+        from .sensor_wifi import wifi_sensors
+
+        entities.extend(wifi_sensors(entry))
     if diagnostics_supported(entry.runtime_data.capabilities):
         entities.append(C300XAgentDiagnosticsSensor(entry))
     if answering_machine_messages_supported(entry.runtime_data.capabilities):
         await _async_refresh_initial_answering_machine_messages(entry)
         message_sensor = C300XVoicemailMessagesSensor(entry)
         entities.append(message_sensor)
+    if capability_is_supported(entry.runtime_data.capabilities, "calls"):
+        entities.append(C300XStationCallStateSensor(entry))
     if memos_supported(entry.runtime_data.capabilities):
         await _async_refresh_initial_memos(entry)
         entities.append(C300XTextMemosSensor(entry))
@@ -253,6 +229,12 @@ async def async_setup_entry(
         if voice_memos_supported(entry.runtime_data.capabilities):
             entities.append(C300XVoiceMemosSensor(entry))
     async_add_entities(entities)
+    if capability_is_supported(entry.runtime_data.capabilities, "doorbell_events"):
+
+        def build(unit: OutdoorUnit) -> list[SensorEntity]:
+            return [C300XUnitCallSensor(entry, unit)]
+
+        async_track_outdoor_units(hass, entry, async_add_entities, build)
 
 
 class C300XConnectionDiagnosticSensor(C300XEntity, SensorEntity):
@@ -446,30 +428,7 @@ class C300XAgentDiagnosticsSensor(C300XConnectionDiagnosticSensor):
         )
 
     def _diagnostics_with_live_media(self) -> Mapping[str, Any]:
-        """Return the diagnostics snapshot with newer live media facts on top.
-
-        The snapshot is only refetched on setup, subscription renewal and agent
-        writes, so on its own it reports the media state of some unrelated
-        earlier moment -- a finished call stays "active", a running one stays
-        "idle". The camera's live view fixes that, but it must not win
-        unconditionally: the camera does not poll and ignores agent restarts, so
-        its view can itself go stale, and an authoritative refresh has to be
-        able to correct the media half. Newest source wins.
-        """
-
-        runtime_data = self._entry.runtime_data
-        diagnostics = runtime_data.diagnostics.agent_diagnostics
-        media_facts = getattr(runtime_data.diagnostics, "agent_media_facts", None)
-        if not diagnostics or not media_facts:
-            # Without a snapshot the entity still reports "diagnostics not
-            # loaded"; media facts refine a snapshot, they do not replace one.
-            return diagnostics
-        if _snapshot_answers_media(diagnostics) and _is_outdated(
-            getattr(runtime_data.diagnostics, "agent_media_facts_updated_at", None),
-            runtime_data.diagnostics.agent_diagnostics_updated_at,
-        ):
-            return diagnostics
-        return {**dict(diagnostics), **dict(media_facts)}
+        return diagnostics_with_live_media(self._entry)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -512,7 +471,7 @@ class C300XAgentDiagnosticsSensor(C300XConnectionDiagnosticSensor):
             ),
             **_agent_diagnostic_attributes(
                 diagnostics,
-                _AGENT_VIDEO_DIAGNOSTIC_KEYS,
+                AGENT_VIDEO_DIAGNOSTIC_KEYS,
             ),
             **_agent_diagnostic_attributes(
                 diagnostics,
@@ -615,27 +574,6 @@ class C300XMediaReadinessSensor(C300XConnectionDiagnosticSensor):
             return
         self._last_state_snapshot = snapshot
         self.async_write_ha_state()
-
-
-def _snapshot_answers_media(diagnostics: Mapping[str, Any]) -> bool:
-    """Return true when a diagnostics snapshot actually reports a media state.
-
-    The agent pushes agent.diagnostics_changed from writes only, with write
-    counters and nothing else, and that payload replaces the whole stored
-    snapshot -- every media field normalizes to None while the timestamp is
-    refreshed. Such a snapshot is newer without knowing anything about media,
-    so letting it win the tiebreak would report an active call as idle.
-    """
-
-    return any(diagnostics.get(key) is not None for key in _AGENT_VIDEO_DIAGNOSTIC_KEYS)
-
-
-def _is_outdated(value: datetime | None, other: datetime | None) -> bool:
-    """Return true when a timestamped source is older than the one to compare."""
-
-    if value is None:
-        return other is not None
-    return other is not None and other > value
 
 
 def _agent_diagnostics_status(
@@ -749,97 +687,6 @@ def _agent_diagnostics_recommended_action(status: str) -> str:
         "media_resources_open": "stop_media_and_refresh_diagnostics",
         "idle": "no_action_needed",
     }.get(status, "check_device_agent_diagnostics")
-
-
-class C300XDoorbellStateSensor(C300XEntity, SensorEntity):
-    """Doorbell runtime state from the device agent."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = list(DOORBELL_STATES)
-    _attr_should_poll = False
-    _attr_translation_key = "doorbell_state"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "doorbell_state")
-        self._state: str | None = None
-        self._last_event_at: str | None = None
-
-    @property
-    def native_value(self) -> str | None:
-        """Return the latest known doorbell state."""
-
-        return self._state
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return doorbell-state metadata."""
-
-        return {
-            "last_event_at": self._last_event_at,
-            **media_user_attributes(self._entry),
-        }
-
-    async def async_update(self) -> None:
-        """Initialize the doorbell state from authoritative agent media status."""
-
-        await self._async_refresh_from_agent_status(write_state=False)
-
-    async def async_added_to_hass(self) -> None:
-        """Subscribe to doorbell push events."""
-
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            self.hass.bus.async_listen(
-                EVENT_AGENT_EVENT_RECEIVED,
-                self._handle_agent_event,
-            )
-        )
-        await self._async_refresh_from_agent_status(write_state=True)
-
-    async def _async_refresh_from_agent_status(self, *, write_state: bool) -> None:
-        """Apply the safe idle state from the native media state machine."""
-
-        try:
-            status = await self._entry.runtime_data.api.async_doorbell_video_status()
-        except C300XAgentApiError:
-            self._attr_available = False
-            return
-        decision = derive_media_state(media_state_input_from_video_status(status))
-        if decision.state is not MediaState.IDLE:
-            return
-        if self._state == DOORBELL_STATE_IDLE:
-            self._attr_available = True
-            return
-        self._state = DOORBELL_STATE_IDLE
-        self._last_event_at = None
-        self._attr_available = True
-        if write_state:
-            self.async_write_ha_state()
-
-    @callback
-    def _handle_agent_event(self, event: Any) -> None:
-        if event.data.get("entry_id") != self._entry.entry_id:
-            return
-        state = self._doorbell_state_from_event(event.data)
-        if state is None:
-            return
-        if state in _DOORBELL_CLOSED_STATES:
-            self._state = DOORBELL_STATE_IDLE
-            self._last_event_at = event.data.get("event_at")
-            self._attr_available = True
-            self.async_write_ha_state()
-            return
-        self._state = state
-        self._last_event_at = event.data.get("event_at")
-        self._attr_available = True
-        self.async_write_ha_state()
-
-    def _doorbell_state_from_event(self, data: dict[str, Any]) -> str | None:
-        state = raw_doorbell_state_value(data.get("doorbell"))
-        if state is not None:
-            return state
-        event_key = agent_event_key(data)
-        return _DOORBELL_EVENT_STATES.get(event_key or "")
 
 
 class C300XSystemMetricSensor(C300XEntity, SensorEntity):

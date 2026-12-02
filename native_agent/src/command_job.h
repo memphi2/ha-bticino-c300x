@@ -38,6 +38,11 @@ int c300x_command_job_start_capture(struct c300x_command_job *job, const char *p
  * as the command runs; otherwise the job fails and is killed at the deadline. */
 int c300x_command_job_start_wait(struct c300x_command_job *job, const char *program,
     char *const argv[], int timeout_ms);
+/* Like start_wait with a deadline, and the command writes its output to
+ * stdout_fd (a descriptor above stderr, a client's socket). The caller still
+ * owns its own copy of the descriptor and closes it. */
+int c300x_command_job_start_stdout(struct c300x_command_job *job, const char *program,
+    char *const argv[], int stdout_fd, int timeout_ms);
 /* Like start_wait, with the (short) output kept in job->output. */
 int c300x_command_job_start_output(struct c300x_command_job *job, const char *program,
     char *const argv[], int timeout_ms);

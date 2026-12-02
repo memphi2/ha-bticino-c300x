@@ -36,6 +36,7 @@ from custom_components.bticino_c300x.data import (
     C300XRuntimeResources,
 )
 from custom_components.bticino_c300x.media_timeline import C300XMediaTimeline
+from custom_components.bticino_c300x.sensor import _agent_diagnostics_status
 from custom_components.bticino_c300x.video import resolve_doorbell_camera_entity_id
 
 dispatcher_signals: list[tuple[str, str]] = []
@@ -254,6 +255,13 @@ class _FakeEntry:
     options: dict[str, Any] = field(default_factory=dict)
     runtime_data: _FakeRuntimeData = field(default_factory=_FakeRuntimeData)
 
+    def __post_init__(self) -> None:
+        # A set-up 3.1 entry: the config flow stored the station id.
+        self.data.setdefault("station_id", "c300x-0123456789ab")
+
+    def async_on_unload(self, _cancel: Any) -> None:
+        return None
+
 
 def test_doorbell_camera_sets_visible_entity_icon() -> None:
     assert C300XDoorbellCamera(_FakeEntry()).icon == "mdi:cctv"
@@ -270,29 +278,53 @@ def test_failed_probe_does_not_block_next_call_or_manual_retry() -> None:
     assert ring.state is MediaState.RING_PENDING
 
 
-def test_camera_setup_entry_adds_entity_only_when_capability_is_supported() -> None:
+def test_camera_setup_entry_adds_entity_only_when_capability_is_supported(monkeypatch) -> None:
+    from custom_components.bticino_c300x import camera_units
+    from custom_components.bticino_c300x._api_calls import normalize_outdoor_units
+    from custom_components.bticino_c300x.call_registry import C300XCallRegistry
+    from custom_components.bticino_c300x.const import (
+        CONF_OUTDOOR_UNITS,
+        CONF_STATION_ID,
+    )
+    from custom_components.bticino_c300x.entity import station_device_fields
+    from custom_components.bticino_c300x.unit_entity import DeviceInfo
+
+    units = {"default_unit": "20", "units": [
+        {"id": "20", "where": "20", "default": True}, {"id": "21", "where": "21"},
+    ]}
+
+    def track(_hass, entry, add_entities, build):
+        registry = entry.runtime_data.calls
+        add_entities([entity for unit in registry.units.values() for entity in build(unit)])
+
+    monkeypatch.setattr(camera_units, "async_track_outdoor_units", track)
+
     async def _run() -> None:
-        unsupported = _FakeEntry()
-        unsupported.runtime_data.capabilities = {"doorbell_video": {"supported": False}}
-        supported = _FakeEntry()
-        supported.runtime_data.capabilities = {"doorbell_video": {"supported": True}}
-        unsupported_entities: list[Any] = []
-        supported_entities: list[Any] = []
+        entries = {}
+        for supported in (False, True):
+            entry = _FakeEntry(data={CONF_STATION_ID: "c300x-0123456789ab", CONF_OUTDOOR_UNITS: units})
+            entry.runtime_data.capabilities = {"doorbell_video": {"supported": supported}}
+            entry.runtime_data.calls = C300XCallRegistry()
+            entry.runtime_data.calls.set_units(normalize_outdoor_units(units))
+            added: list[Any] = []
+            await async_setup_entry(SimpleNamespace(data={}), entry, added.extend)  # type: ignore[arg-type]
+            entries[supported] = added
 
-        await async_setup_entry(
-            SimpleNamespace(),  # type: ignore[arg-type]
-            unsupported,  # type: ignore[arg-type]
-            unsupported_entities.extend,
-        )
-        await async_setup_entry(
-            SimpleNamespace(),  # type: ignore[arg-type]
-            supported,  # type: ignore[arg-type]
-            supported_entities.extend,
-        )
+        assert entries[False] == []
+        media, front, other = entries[True]
+        assert isinstance(media, C300XDoorbellCamera)
+        assert [front.unit_id, other.unit_id] == ["20", "21"]
+        assert media.device_info == DeviceInfo(**station_device_fields(entry))
+        assert front.device_info == DeviceInfo(identifiers={("bticino_c300x", "c300x-0123456789ab:unit:20")})
+        assert media.unique_id == "c300x-0123456789ab_doorbell_camera"
 
-        assert unsupported_entities == []
-        assert len(supported_entities) == 1
-        assert isinstance(supported_entities[0], C300XDoorbellCamera)
+        # The indoor station does not need an outdoor inventory to exist.
+        empty = _FakeEntry(data={CONF_STATION_ID: "c300x-0123456789ab"})
+        empty.runtime_data.capabilities = {"doorbell_video": {"supported": True}}
+        empty.runtime_data.calls = C300XCallRegistry()
+        added = []
+        await async_setup_entry(SimpleNamespace(data={}), empty, added.extend)  # type: ignore[arg-type]
+        assert [entity.unique_id for entity in added] == [media.unique_id]
 
     asyncio.run(_run())
 
@@ -376,7 +408,7 @@ def snapshot_camera(monkeypatch):
     camera.hass = SimpleNamespace(data={})
     calls = []
     manager = SimpleNamespace(
-        enabled=True,
+        saves=lambda owner: True,
         latest=None,
         preview=None,
         capture_requested=lambda key: calls.append(("start", key)),
@@ -393,7 +425,7 @@ def test_snapshot_capture_follows_video_window_edges(snapshot_camera, start, end
     status = {"available": True, "window_available": True, "media_owner": "home_call"}
     event = SimpleNamespace(data={
         "entry_id": camera._entry.entry_id,
-        "event_key": "doorbell_view_requested",
+        "event_type": "doorbell_view_requested",
         "video_window_available": True,
         "video_available": True,
         "media_owner": "home_call",
@@ -422,7 +454,7 @@ def test_snapshot_capture_follows_video_window_edges(snapshot_camera, start, end
         }))
     elif end == "closed":
         camera._handle_agent_event(SimpleNamespace(data={
-            "entry_id": camera._entry.entry_id, "event_key": "doorbell_media_closed",
+            "entry_id": camera._entry.entry_id, "event_type": "doorbell_media_closed",
         }))
     elif end == "clear":
         camera._clear_video_window()
@@ -450,11 +482,11 @@ def test_snapshot_capture_ignores_nonvideo_events_and_still_requests(snapshot_ca
     camera._apply_status({"available": True, "window_available": False})
     for event_key in ["doorbell_pressed", "doorbell_view_requested", "home_call_answered"]:
         camera._handle_agent_event(SimpleNamespace(data={
-            "entry_id": camera._entry.entry_id, "event_key": event_key,
+            "entry_id": camera._entry.entry_id, "event_type": event_key,
             "video_available": True,
         }))
     camera._handle_agent_event(SimpleNamespace(data={
-        "entry_id": "other-entry", "event_key": "doorbell_view_requested",
+        "entry_id": "other-entry", "event_type": "doorbell_view_requested",
         "video_window_available": True,
     }))
     camera._apply_home_call_status({"active": True, "running": True, "answered": True})
@@ -490,7 +522,7 @@ def test_snapshot_capture_removal_ends_before_cleanup_and_rejects_late_status(sn
             await close()
             camera._apply_status({"window_available": True})
             camera._handle_agent_event(SimpleNamespace(data={
-                "entry_id": camera._entry.entry_id, "event_key": "doorbell_view_requested",
+                "entry_id": camera._entry.entry_id, "event_type": "doorbell_view_requested",
                 "video_window_available": True,
             }))
 
@@ -584,6 +616,19 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
                 "account": "homeassistant",
                 "label": "Home Assistant Test",
             },
+        # No call (and no outdoor units known): the card follows nothing.
+        "call_id": None,
+        "call_state": None,
+        "call_unit": None,
+        "call_unit_name": None,
+        "default_unit": None,
+        "call_kind": None,
+        "call_attribution": None,
+        "door_entity_id": None,
+        # No running view: no card joins one.
+        "view_unit": None,
+        "view_station_joins": False,
+        "view_joined": False,
     }
 
 
@@ -1583,7 +1628,7 @@ def test_remove_cancels_reconcile_without_touching_replacement_runtime() -> None
         assert replacement.diagnostics.agent_media_facts == {}
         task_count = len(tasks)
         camera._handle_system_metrics_changed(entry.entry_id)
-        camera._handle_agent_event(SimpleNamespace(data={"entry_id": entry.entry_id, "event": "doorbell.media.closed"}))
+        camera._handle_agent_event(SimpleNamespace(data={"entry_id": entry.entry_id, "event_type": "doorbell_media_closed"}))
         camera.close_webrtc_session("late")
         await camera.async_on_webrtc_candidate("late", {})
         assert len(tasks) == task_count
@@ -2194,7 +2239,7 @@ def test_doorbell_camera_provider_offer_uses_backchannel_for_talkback(
     assert camera._webrtc_sessions.active["session-talkback"].wants_audio is True
     assert camera._webrtc_sessions.active["session-talkback"].wants_backchannel is True
     assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+        "rtsp://127.0.0.1:6554/doorbell"
     ]
     assert provider.support_sources == ["rtsp://127.0.0.1:6554/doorbell"]
 
@@ -2283,10 +2328,13 @@ def test_native_camera_microphone_reconnect_and_repeated_close(
         await camera._background_tasks.close()
 
     asyncio.run(run())
-    assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell",
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1",
-    ] * 2
+    # Listen and talk offers open one source, and the running go2rtc producer
+    # still reports it: go2rtc 1.9.14/1.9.15 cut `#...` off a running RTSP
+    # producer's URL, and HA re-adds the stream (a second agent connection)
+    # when no producer reports stream_source exactly. go2rtc asks for the
+    # backchannel without a fragment (Backchannel defaults to true).
+    assert provider.offer_sources == ["rtsp://127.0.0.1:6554/doorbell"] * 4
+    assert all(source == source.partition("#")[0] for source in provider.offer_sources)
     assert provider.closed == [
         "native-listen-0", "native-microphone-0",
         "native-listen-1", "native-microphone-1",
@@ -2330,6 +2378,7 @@ def test_doorbell_camera_initial_refresh_sets_idle_stream_action() -> None:
 
     class _FakeHass:
         bus = _FakeBus()
+        data: dict[str, Any] = {}
 
     entry = _FakeEntry()
     entry.runtime_data.api = _IdleApi()
@@ -2410,6 +2459,40 @@ def test_doorbell_camera_publishes_ring_media_facts_from_event_bridge() -> None:
     assert facts["home_call_active"] is False
 
 
+def test_on_demand_view_event_does_not_keep_the_closed_window_flags() -> None:
+    """The view event's bridge has no call_active/media_active. Merged over the
+    previous closed window's False values, they turned HA's own live view into
+    "rtsp_busy" (close other viewers) until the next status read."""
+
+    entry = _FakeEntry()
+    camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
+    camera.hass = SimpleNamespace()  # type: ignore[assignment]
+    camera._bridge_status = {"talkback_supported": True}
+    camera._clear_video_window()
+    # The doorbell_view_requested payload's media part, as event_payload.c sends it.
+    camera._apply_event_media_facts({
+        "media_owner": "agent",
+        "external_media_active": False,
+        "bridge": {
+            "media_owner": "agent",
+            "external_media_active": False,
+            "external_owner": None,
+            "ring_call_active": False,
+            "ring_media_active": False,
+            "unanswered_ring_call": False,
+            "clients": 1,
+            "max_clients": 1,
+        },
+    })
+    camera._refresh_derived_media_state()
+
+    facts = entry.runtime_data.diagnostics.agent_media_facts
+    assert facts["video_bridge_media_active"] is True
+    assert _agent_diagnostics_status(facts) == "doorbell_media_active"
+    assert "call_active" not in camera._bridge_status
+    assert camera._bridge_status["talkback_supported"] is True
+
+
 def test_doorbell_camera_closed_event_clears_stale_ring_facts() -> None:
     camera = C300XDoorbellCamera(_FakeEntry())  # type: ignore[arg-type]
     camera._video_owner = "ring"
@@ -2446,7 +2529,7 @@ def test_doorbell_camera_registers_explicit_stop_hook() -> None:
 
     entry = _FakeEntry()
     camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
-    camera.hass = SimpleNamespace(bus=_Bus())
+    camera.hass = SimpleNamespace(bus=_Bus(), data={})
     camera.async_on_remove = lambda _remove: None  # type: ignore[method-assign]
     camera.async_write_ha_state = lambda: None  # type: ignore[method-assign]
 
@@ -2883,7 +2966,7 @@ def test_doorbell_camera_ring_webrtc_offers_share_one_rtsp_source(
     assert answer_session.ready is True
     assert camera._active_local_media_sessions() == 1
     assert provider.closed == []
-    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert provider.support_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert len(provider.offers) == 5
     assert [session_id for session_id, _offer in provider.offers[:4]] == preview_session_ids
@@ -2998,7 +3081,7 @@ def test_ring_answer_audio_keeps_passive_preview_registered(
         "ring-answer-browser",
     ]
     assert provider.closed == []
-    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert api.hangup_calls == 0
     assert api.stop_calls == 0
     closed_messages = [
@@ -3415,7 +3498,7 @@ def test_doorbell_camera_home_call_webrtc_offer_starts_audio_only_session(
         "rtsp://127.0.0.1:6554/doorbell",
     ]
     assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1",
+        "rtsp://127.0.0.1:6554/doorbell",
         "rtsp://127.0.0.1:6554/doorbell",
     ]
     assert provider.closed == ["session-home", "session-home-listen"]
@@ -3563,7 +3646,7 @@ def test_doorbell_camera_wakes_rtsp_waiters_on_media_event() -> None:
             SimpleNamespace(
                 data={
                     "entry_id": entry.entry_id,
-                    "event_key": "doorbell_view_requested",
+                    "event_type": "doorbell_view_requested",
                     "video_window_available": True,
                     "video_available": True,
                     "stream_path": "/doorbell-video",
@@ -3613,7 +3696,7 @@ def test_doorbell_camera_updates_state_on_doorbell_view_event() -> None:
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "doorbell_view_requested",
+            "event_type": "doorbell_view_requested",
             "video_window_available": True,
             "video_available": True,
             "stream_path": "/doorbell-video",
@@ -3634,7 +3717,7 @@ def test_doorbell_camera_does_not_mark_external_view_as_ha_available() -> None:
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "doorbell_view_requested",
+            "event_type": "doorbell_view_requested",
         }
     )
 
@@ -4091,7 +4174,7 @@ def test_doorbell_camera_updates_derived_media_state_from_ring_event() -> None:
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "doorbell_view_requested",
+            "event_type": "doorbell_view_requested",
             "video_window_available": True,
             "video_available": True,
             "stream_path": "/doorbell-video",
@@ -4118,7 +4201,7 @@ def test_doorbell_camera_ring_event_sequence_reaches_preview_then_idle() -> None
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "doorbell_pressed",
+                "event_type": "doorbell_pressed",
                 "media_owner": "ring",
                 "bridge": {
                     "media_owner": "ring",
@@ -4137,7 +4220,7 @@ def test_doorbell_camera_ring_event_sequence_reaches_preview_then_idle() -> None
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "doorbell_view_requested",
+                "event_type": "doorbell_view_requested",
                 "media_owner": "ring",
                 "video_window_available": True,
                 "video_available": True,
@@ -4160,7 +4243,7 @@ def test_doorbell_camera_ring_event_sequence_reaches_preview_then_idle() -> None
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "doorbell_media_closed",
+                "event_type": "doorbell_media_closed",
             }
         )
     )
@@ -4201,7 +4284,7 @@ def test_doorbell_camera_clears_state_on_video_closed_event() -> None:
     }
 
     event = SimpleNamespace(
-        data={"entry_id": entry.entry_id, "event_key": "doorbell_media_closed"}
+        data={"entry_id": entry.entry_id, "event_type": "doorbell_media_closed"}
     )
     camera._handle_agent_event(event)
 
@@ -4258,7 +4341,7 @@ def test_doorbell_media_closed_closes_local_doorbell_webrtc_without_agent_stop()
             SimpleNamespace(
                 data={
                     "entry_id": entry.entry_id,
-                    "event_key": "doorbell_media_closed",
+                    "event_type": "doorbell_media_closed",
                 }
             )
         )
@@ -4316,7 +4399,7 @@ def test_ring_answer_event_keeps_passive_preview_webrtc_sessions() -> None:
             SimpleNamespace(
                 data={
                     "entry_id": entry.entry_id,
-                    "event_key": "doorbell_view_requested",
+                    "event_type": "doorbell_view_requested",
                     "media_owner": "ring",
                     "video_window_available": True,
                     "video_available": True,
@@ -4378,7 +4461,7 @@ def test_ring_answer_event_keeps_preview_until_answer_session_exists() -> None:
             SimpleNamespace(
                 data={
                     "entry_id": entry.entry_id,
-                    "event_key": "doorbell_view_requested",
+                    "event_type": "doorbell_view_requested",
                     "media_owner": "ring",
                     "video_window_available": True,
                     "video_available": True,
@@ -4411,7 +4494,7 @@ def test_doorbell_camera_applies_home_call_answered_event_without_polling() -> N
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "home_call_answered",
+            "event_type": "home_call_answered",
             "home_call": {
                 "running": True,
                 "active": True,
@@ -4455,7 +4538,7 @@ def test_doorbell_camera_applies_home_call_ended_event_without_polling() -> None
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "home_call_ended",
+            "event_type": "home_call_ended",
             "home_call": {
                 "rtp_packets": 69,
                 "rtcp_packets": 2,
@@ -4488,7 +4571,7 @@ def test_doorbell_camera_home_call_answered_then_ended_event_sequence() -> None:
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "home_call_answered",
+                "event_type": "home_call_answered",
                 "home_call": {
                     "running": True,
                     "active": True,
@@ -4507,7 +4590,7 @@ def test_doorbell_camera_home_call_answered_then_ended_event_sequence() -> None:
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "home_call_ended",
+                "event_type": "home_call_ended",
                 "home_call": {"rtp_packets": 12, "rtcp_packets": 3},
             }
         )
@@ -4555,7 +4638,7 @@ def test_doorbell_camera_home_call_ended_clears_stale_busy_state() -> None:
         SimpleNamespace(
             data={
                 "entry_id": entry.entry_id,
-                "event_key": "home_call_ended",
+                "event_type": "home_call_ended",
                 "home_call": {"rtp_packets": 377, "rtcp_packets": 1},
             }
         )
@@ -4587,7 +4670,7 @@ def test_doorbell_camera_home_call_ended_keeps_other_video_owner() -> None:
     event = SimpleNamespace(
         data={
             "entry_id": entry.entry_id,
-            "event_key": "home_call_ended",
+            "event_type": "home_call_ended",
             "home_call": {
                 "rtp_packets": 1,
                 "rtcp_packets": 0,
@@ -4615,7 +4698,7 @@ def test_doorbell_camera_deduplicates_unchanged_agent_event_state_writes() -> No
     camera.async_write_ha_state = lambda: writes.append("write")  # type: ignore[method-assign]
     event_data = {
         "entry_id": entry.entry_id,
-        "event_key": "doorbell_view_requested",
+        "event_type": "doorbell_view_requested",
         "video_window_available": True,
         "video_available": True,
         "stream_path": "/doorbell-video",
@@ -4646,7 +4729,7 @@ def test_doorbell_camera_records_safe_media_timeline_from_agent_events() -> None
     camera.async_write_ha_state = lambda: None  # type: ignore[method-assign]
     event_data = {
         "entry_id": entry.entry_id,
-        "event_key": "doorbell_view_requested",
+        "event_type": "doorbell_view_requested",
         "video_window_available": True,
         "video_available": True,
         "media_owner": "doorbell",

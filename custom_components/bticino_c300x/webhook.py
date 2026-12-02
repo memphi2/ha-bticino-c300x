@@ -27,7 +27,8 @@ from .api import (
     normalize_memos,
     normalize_system_metrics,
 )
-from .capabilities import event_label
+from .call_sync import async_apply_call_event
+from .capabilities import capability_is_supported
 from .const import (
     CONF_EVENT_WEBHOOK_ID,
     CONF_EVENT_WEBHOOK_TOKEN,
@@ -44,6 +45,7 @@ from .const import (
     SIGNAL_SETTING_STATE,
     SIGNAL_SYSTEM_METRICS_CHANGED,
     SIGNAL_VIDEO_MESSAGES_CHANGED,
+    SIGNAL_VIEW_CHANGED,
 )
 from .dashboard import (
     async_dashboard_payload,
@@ -55,8 +57,7 @@ from .display_settings import async_set_display_setting
 from .doorbell_state import raw_doorbell_state_value
 from .entity import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
-from .event_payload import agent_event_display_data
-from .event_types import normalize_event_type, payload_event_key
+from .event_types import payload_event_key
 from .executor import (
     async_execute_action,
     async_execute_alarm_command,
@@ -70,7 +71,14 @@ from .message_refresh import (
     schedule_answering_machine_messages_refresh,
     schedule_memos_refresh,
 )
+from .stair_light import (
+    STAIR_LIGHT_RETRIGGER_EVENT,
+    StairLightTimer,
+    bus_stair_light_address,
+    configured_stair_light_seconds,
+)
 from .system_metrics import apply_system_metrics, metrics_are_fresh
+from .unit_entity import event_device_id
 from .value_parsing import (
     DEFAULT_FALSE_VALUES,
     DEFAULT_TRUE_VALUES,
@@ -166,6 +174,8 @@ def async_register_agent_event_webhook(
     """Register the device-agent-to-HA push-event webhook."""
 
     webhook_id = entry.data[CONF_EVENT_WEBHOOK_ID]
+    if seconds := configured_stair_light_seconds(entry):
+        event_state.stair_light_timer = StairLightTimer(hass, entry.entry_id, seconds)
 
     async def _handler(
         hass: HomeAssistant,
@@ -186,6 +196,9 @@ def async_register_agent_event_webhook(
 
     def _unregister() -> None:
         webhook.async_unregister(hass, webhook_id)
+        if (timer := event_state.stair_light_timer) is not None:
+            timer.close()
+            event_state.stair_light_timer = None
 
     return _unregister
 
@@ -350,11 +363,21 @@ async def _async_handle_agent_event(
         or getattr(getattr(runtime_data, "resources", None), "closed", False)
     ):
         return _json_error("entry_unloaded", status=503)
-    event_type = _normalize_event_type(_event_type_value(payload))
+    event_type = payload_event_key(payload)
+    if payload.get("type") == STAIR_LIGHT_RETRIGGER_EVENT:
+        if event_state.stair_light_timer is None:
+            # The agent may still have the prior subscription during a reload.
+            return web.json_response({"ok": True})
+        event_type = "stair_light_activated"
     if not event_type:
         return _json_error("unsupported_event", status=400)
+    if event_type == "floor_bell_pressed" and not capability_is_supported(
+        getattr(runtime_data, "capabilities", {}), "floor_bell",
+    ):
+        return web.json_response({"ok": True})
 
-    data = optional_mapping(payload.get("data"))
+    # A wired button press carries no call, unit or media payload.
+    data = {} if event_type == "floor_bell_pressed" else optional_mapping(payload.get("data"))
     snapshot = _is_snapshot_payload(payload)
     if event_type == "system_metrics_changed":
         if not _apply_system_metrics_event(hass, entry, data):
@@ -363,6 +386,10 @@ async def _async_handle_agent_event(
     if event_type == "agent_diagnostics_changed":
         if apply_agent_diagnostics_event(hass, entry, data) is None:
             await async_refresh_agent_diagnostics(hass, entry)
+        return web.json_response({"ok": True})
+    if event_type == "video_view_changed":
+        # The cameras read the status; no logbook or recorder entry.
+        async_dispatcher_send(hass, SIGNAL_VIEW_CHANGED, entry.entry_id)
         return web.json_response({"ok": True})
 
     event_at = dt_util.utcnow().isoformat()
@@ -392,6 +419,17 @@ async def _async_handle_agent_event(
     if snapshot:
         _apply_snapshot_entity_refresh(hass, entry, event_type, data)
     else:
+        if (
+            event_type == "stair_light_activated"
+            and (timer := event_state.stair_light_timer) is not None
+            and (address := bus_stair_light_address(data.get("address"))) is not None
+        ):
+            timer.pulse(address)
+        # The call fields come from the registry: a caller frame may already
+        # have named the unit of a call whose event arrives now.
+        if event_type != "floor_bell_pressed":
+            event_data.update(async_apply_call_event(hass, entry, event_type, data))
+        event_data["device_id"] = event_device_id(hass, entry, event_data["unit"])
         event_state.last_event = event_type
         event_state.last_event_time = event_at
         event_state.event_sequence += 1
@@ -444,10 +482,6 @@ def _apply_door_unlock_event(context: _AgentEventContext) -> None:
     context.event_state.door_unlock_state = context.event_type
 
 
-def _apply_call_event(context: _AgentEventContext) -> None:
-    context.event_state.call_active = context.event_type == "call_started"
-
-
 def _apply_ringer_event(context: _AgentEventContext) -> None:
     if context.data.get("available") is False:
         return
@@ -490,8 +524,6 @@ _AGENT_EVENT_STATE_HANDLERS: dict[str, _AgentEventStateHandler] = {
     "doorbell_media_closed": _apply_doorbell_media_closed,
     "door_unlock_started": _apply_door_unlock_event,
     "door_unlock_ended": _apply_door_unlock_event,
-    "call_started": _apply_call_event,
-    "call_ended": _apply_call_event,
     "ringer_muted": _apply_ringer_event,
     "ringer_unmuted": _apply_ringer_event,
     "ringer_volume_changed": _apply_ringer_volume_event,
@@ -530,26 +562,14 @@ def _clear_video_state(event_state: C300XEventState) -> None:
 
 
 def _event_data(context: _AgentEventContext, event_at: str) -> dict[str, Any]:
-    label = event_label(context.event_type, getattr(context.hass.config, "language", None))
-    label_en = event_label(context.event_type, "en")
-    label_de = event_label(context.event_type, "de")
-    label_it = event_label(context.event_type, "it")
-    label_fr = event_label(context.event_type, "fr")
-    label_es = event_label(context.event_type, "es")
-    event_name = label or label_en or context.event_type
+    # The stable key, never a label: automations compare it, the logbook
+    # translates it. unit, call_id and device_id are set before it is fired.
     event_data: dict[str, Any] = {
-        "entry_id": context.entry.entry_id,
-        "event": event_name,
-        "event_key": context.event_type,
-        "event_name": event_name,
         "event_type": context.event_type,
-        "event_value": event_name,
-        "event_label": label,
-        "event_label_en": label_en,
-        "event_label_de": label_de,
-        "event_label_it": label_it,
-        "event_label_fr": label_fr,
-        "event_label_es": label_es,
+        "entry_id": context.entry.entry_id,
+        "device_id": None,
+        "unit": None,
+        "call_id": None,
         "event_at": event_at,
         "data": context.data,
     }
@@ -573,13 +593,6 @@ def _event_data(context: _AgentEventContext, event_at: str) -> dict[str, Any]:
                 doorbell_state,
             )
         )
-    elif context.event_type in {
-        "door_unlock_started",
-        "door_unlock_ended",
-        "stair_light_activated",
-        "stair_light_released",
-    }:
-        event_data["address"] = context.data.get("address")
     elif context.event_type in {"ringer_muted", "ringer_unmuted"}:
         event_data["muted"] = context.event_state.ringer_muted
     elif context.event_type == "ringer_volume_changed":
@@ -594,10 +607,7 @@ def _event_data(context: _AgentEventContext, event_at: str) -> dict[str, Any]:
         event_data["voicemail"] = _voicemail_event_data(context.event_state)
     elif context.event_type == "memos_changed":
         event_data["memos"] = _memos_event_data(context.event_state)
-    return agent_event_display_data(
-        event_data,
-        getattr(context.hass.config, "language", None),
-    )
+    return event_data
 
 
 def _apply_voicemail_event(event_state: C300XEventState, data: dict[str, Any]) -> None:
@@ -763,16 +773,6 @@ def _video_event_data(
     if camera_entity_id is not None:
         event_data["camera_entity_id"] = camera_entity_id
     return event_data
-
-
-def _normalize_event_type(value: Any) -> str:
-    return normalize_event_type(value) or ""
-
-
-def _event_type_value(payload: dict[str, Any]) -> Any:
-    if not isinstance(payload, dict):
-        return ""
-    return payload_event_key(payload) or ""
 
 
 def _optional_bool(value: Any) -> bool | None:

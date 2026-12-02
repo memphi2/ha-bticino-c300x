@@ -60,7 +60,7 @@ def test_answer_reports_a_failed_status_read_as_agent_command_failed(monkeypatch
     api.async_doorbell_video_status.side_effect = (
         C300XAgentApiAuthError() if failure == "auth" else C300XAgentApiConnectionError("offline")
     )
-    handler = services._C300XServiceHandlers(hass).async_answer_doorbell_call
+    handler = services._C300XServiceHandlers(hass).async_answer_call
     with pytest.raises(HomeAssistantError) as err:
         asyncio.run(handler(SimpleNamespace(data={})))
     assert err.value.translation_key == "agent_command_failed"
@@ -72,11 +72,13 @@ def test_answer_reports_a_failed_status_read_as_agent_command_failed(monkeypatch
         entry.async_start_reauth.assert_not_called()
 
 
-@pytest.mark.parametrize("operation", ["answer_doorbell_call", "activate_doorbell_video"])
-def test_failed_level_write_is_logged_and_the_command_still_runs(monkeypatch, caplog, operation):
+@pytest.mark.parametrize("service,operation", [
+    ("answer_call", "answer_doorbell_call"), ("activate_doorbell_video", "activate_doorbell_video"),
+])
+def test_failed_level_write_is_logged_and_the_command_still_runs(monkeypatch, caplog, service, operation):
     hass, _entry, api = _setup(monkeypatch)
     api.async_set_doorstation_audio_level.side_effect = C300XAgentApiConnectionError("offline")
-    handler = getattr(services._C300XServiceHandlers(hass), f"async_{operation}")
+    handler = getattr(services._C300XServiceHandlers(hass), f"async_{service}")
     with caplog.at_level(logging.WARNING):
         asyncio.run(handler(SimpleNamespace(data={"audio": True})))
     api.async_set_doorstation_audio_level.assert_awaited_once_with(6, 0)
@@ -94,3 +96,19 @@ def test_failed_level_write_and_failed_command_report_the_command_error(monkeypa
         asyncio.run(handler(SimpleNamespace(data={"audio": True})))
     assert err.value.translation_key == "agent_command_failed"
     entry.async_start_reauth.assert_called_once_with(hass)
+
+
+def test_a_unit_target_answers_and_hangs_up_only_that_units_call(monkeypatch):
+    from custom_components.bticino_c300x.service_target import ServiceTarget
+
+    hass, entry, api = _setup(monkeypatch)
+    api.async_call_action_target = AsyncMock(return_value="0badc0de-2")
+    api.async_hangup_doorbell_call = AsyncMock(return_value={"ok": True})
+    entry.runtime_data.resources.prepare_doorbell_video_stop = None
+    monkeypatch.setattr(services, "_target_for_call", lambda _hass, _call: ServiceTarget(entry, "21"))
+    handlers = services._C300XServiceHandlers(hass)
+    asyncio.run(handlers.async_answer_call(SimpleNamespace(data={})))
+    asyncio.run(handlers.async_hangup_call(SimpleNamespace(data={})))
+    api.async_answer_doorbell_call.assert_awaited_once_with(None, unit="21")
+    api.async_call_action_target.assert_awaited_once_with(None, "hangup", unit="21")
+    api.async_hangup_doorbell_call.assert_awaited_once_with("0badc0de-2")

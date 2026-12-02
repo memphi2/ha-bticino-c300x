@@ -40,6 +40,17 @@
 #define C300X_DEVICE_PATCH_STOCK_SHA256_2_0_2 "18a555afcfb3c1d163cdb649cdd7a61e9526e08aec8275f88dd78df4bc5f2ec7"
 #endif
 
+/* The whole 1.7.19 and 2.0.2 files with this agent's patch. Agents before
+ * 3.0.0 removed themselves without restoring the file and deleted its backup;
+ * such a file is recognised as patched by itself. 3.0.6 and C100X routing
+ * came later, so no file of theirs can be patched without a backup. */
+#ifndef C300X_DEVICE_PATCH_OWN_PATCHED_SHA256
+#define C300X_DEVICE_PATCH_OWN_PATCHED_SHA256 "8f6e45d4c5f94bab74fa1dc8bd9ce06ca76a3a499dc664a9c6dbd934943e1c13"
+#endif
+#ifndef C300X_DEVICE_PATCH_OWN_PATCHED_SHA256_2_0_2
+#define C300X_DEVICE_PATCH_OWN_PATCHED_SHA256_2_0_2 "93d7071fe2e4759bd03039ce282a918cc20be0f0ea33f88dc9e0a8d6a71eec0a"
+#endif
+
 /* Firmware 3.0.6 ships a Qt5-era rebuild of bt_answering_machine as a PIE.
  * The routing logic is the same but recompiled: the patch sites were re-located
  * by disassembly (string xrefs + the bics/symlink structure). The rec_json_f
@@ -307,6 +318,11 @@ static const struct routing_variant VARIANTS[] = {
     {C300X_DEVICE_PATCH_STOCK_SHA256_C100X_1_5_8, PATCHES_C100X_1_5_8, ARRAY_LEN(PATCHES_C100X_1_5_8)},
 };
 
+static const char *const OWN_PATCHED_SHA256[] = {
+    C300X_DEVICE_PATCH_OWN_PATCHED_SHA256,
+    C300X_DEVICE_PATCH_OWN_PATCHED_SHA256_2_0_2,
+};
+
 static void set_error(char *error, size_t error_len, const char *message)
 {
     if (error != NULL && error_len > 0) {
@@ -364,6 +380,16 @@ static const struct routing_variant *variant_for_stock_sha(const char *sha256)
         }
     }
     return NULL;
+}
+
+static int own_patched_sha(const char *sha256)
+{
+    for (size_t index = 0; index < ARRAY_LEN(OWN_PATCHED_SHA256); index++) {
+        if (strcmp(sha256, OWN_PATCHED_SHA256[index]) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /* readlink avoids the newer ARM libc stat ABI. The size check also requires
@@ -444,6 +470,11 @@ int c300x_device_routing_read_status(
     }
     if (variant_for_stock_sha(status->file_sha256) != NULL) {
         c300x_copy_string(status->state, sizeof(status->state), "stock");
+        return 1;
+    }
+    if (own_patched_sha(status->file_sha256)) {
+        status->patched = 1;
+        c300x_copy_string(status->state, sizeof(status->state), "patched");
         return 1;
     }
     if (!c300x_patch_read_file(target_path, &data, &len)) {

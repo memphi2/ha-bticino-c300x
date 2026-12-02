@@ -2,6 +2,7 @@
 #define C300X_MEDIA_RTSP_IO_H
 
 #include <stddef.h>
+#include <stdbool.h>
 #include <sys/types.h>
 
 #define RTSP_CONNECTION_LIMIT 8
@@ -15,6 +16,8 @@ void c300x_rtsp_writer_release(struct c300x_rtsp_writer *writer);
 /* Aggregate TEARDOWN is final for this connection. Stop retained media targets
  * before replying; control responses remain serialized with in-flight writes. */
 void c300x_rtsp_writer_end_media(struct c300x_rtsp_writer *writer);
+void c300x_rtsp_writer_retire(struct c300x_rtsp_writer *writer, long long deadline_ms);
+bool c300x_rtsp_writer_retired(const struct c300x_rtsp_writer *writer);
 
 /* Absolute monotonic deadline, also bounds interrupted/short writes. */
 int c300x_rtsp_wait_writable(int fd, long long deadline_ms);

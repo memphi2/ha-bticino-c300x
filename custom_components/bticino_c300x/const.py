@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 DOMAIN = "bticino_c300x"
+# Minor version of a config entry: 4 since activations have no type "light".
+ENTRY_MINOR_VERSION = 4
 DEFAULT_NAME = "BTicino C300X"
 DATA_RUNTIME_ENTRIES = "runtime_entries"
 
@@ -16,6 +18,8 @@ CONF_DISPLAY_SETTING_PENDING = "display_setting_pending"
 # Display steps the agent update or install owes on the Qt 5 display: True
 # with the full Display patch, False with the core hook only.
 CONF_DISPLAY_FOLLOWUP_PENDING = "display_followup_pending"
+# A new installation on firmware 1.7.x/2.0.2 switches to PCMU at its first start.
+CONF_INSTALL_PCMU_PENDING = "install_pcmu_pending"
 CONF_REINSTALL_AGENT = "reinstall_agent"
 CONF_ALARM_ENTITY_ID = "alarm_entity_id"
 CONF_ALARM_PAGE_ENTITY_ID = "alarm_page_entity_id"
@@ -53,10 +57,15 @@ CONF_DEVICE_ACTIVATION_ITEM_TYPE = "device_activation_item_type"
 CONF_DEVICE_ACTIVATIONS = "device_activations"
 CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P = "device_activation_stair_light_p"
 CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N = "device_activation_stair_light_n"
+CONF_STAIR_LIGHT_ON_TIME = "stair_light_on_time"
 CONF_DEVICE_UI_ENABLED = "device_ui_enabled"
 CONF_EVENT_WEBHOOK_ID = "event_webhook_id"
 CONF_EVENT_WEBHOOK_TOKEN = "event_webhook_token"
 CONF_FRONTEND_CARD_SETUP_DISMISSED = "frontend_card_setup_dismissed"
+# The station's identity (agent device id) and its last known outdoor units,
+# written by the integration itself (docs/dev/multi-outdoor-units.md).
+CONF_STATION_ID = "station_id"
+CONF_OUTDOOR_UNITS = "outdoor_units"
 CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION = "frontend_card_setup_repair_version"
 CONF_MAINTENANCE_TOKEN = "maintenance_token"
 CONF_ROTATE_SHARED_SECRET = "rotate_shared_secret"
@@ -139,7 +148,7 @@ DASHBOARD_ENTITY_SECONDARY_INFO_OPTIONS = (
     DASHBOARD_ENTITY_SECONDARY_INFO_LAST_UPDATED,
     DASHBOARD_ENTITY_SECONDARY_INFO_NONE,
 )
-FRONTEND_CARD_SETUP_REPAIR_VERSION = "card-consolidated-v3"
+FRONTEND_CARD_SETUP_REPAIR_VERSION = "entrance-camera-cards-v1"
 STAIR_LIGHT_ADDRESS_PATTERN = r"^[0-9#]{1,16}$"
 DEVICE_ACTIVATION_ADDRESS_PATTERN = r"^[0-9#]{1,31}$"
 LOCK_ID_PATTERN = r"^[A-Za-z0-9_-]{1,32}$"
@@ -171,7 +180,6 @@ SMARTPHONE_FORWARDING_STATES = (
 HEADER_SHARED_SECRET = "X-Bticino-C300X-Secret"
 HEADER_EVENT_TOKEN = "X-Bticino-C300X-Event-Token"
 HEADER_MAINTENANCE_TOKEN = "X-Bticino-C300X-Maintenance-Token"
-EVENT_ACTION_RECEIVED = f"{DOMAIN}_action_received"
 EVENT_AGENT_EVENT_RECEIVED = f"{DOMAIN}_agent_event_received"
 
 DASHBOARD_ACTION_DOMAIN = "c300x"
@@ -181,6 +189,8 @@ MEDIA_USER_SETUP_ENTITY_KEY = "homeassistant_media_user_setup"
 DASHBOARD_ENTITY_STAIR_LIGHT = "stair_light"
 SIGNAL_CONNECTION_STATE_CHANGED = f"{DOMAIN}_connection_state_changed"
 SIGNAL_SYSTEM_METRICS_CHANGED = f"{DOMAIN}_system_metrics_changed"
+# The agent's video.view_changed: a state push for the cameras, no bus event.
+SIGNAL_VIEW_CHANGED = f"{DOMAIN}_video_view_changed"
 SIGNAL_VIDEO_MESSAGES_CHANGED = f"{DOMAIN}_video_messages_changed"
 SIGNAL_MEMOS_CHANGED = f"{DOMAIN}_memos_changed"
 SIGNAL_SETTING_STATE = f"{DOMAIN}_setting_state"
@@ -190,29 +200,21 @@ SIGNAL_AGENT_INFO_CHANGED = f"{DOMAIN}_agent_info_changed"
 SIGNAL_FORWARDING_CHANGED = f"{DOMAIN}_forwarding_changed"
 SIGNAL_AUTH_CONFIG_CHANGED = f"{DOMAIN}_auth_config_changed"
 SIGNAL_MQTT_CHANGED = f"{DOMAIN}_mqtt_changed"
+SIGNAL_ACCESSORY_CAMERAS = f"{DOMAIN}_accessory_cameras"
 
 SERVICE_RUN_ACTION = "run_action"
-SERVICE_RUN_DEVICE_ACTIVATION = "run_device_activation"
 SERVICE_ALARM_COMMAND = "alarm_command"
-SERVICE_UNLOCK_DOOR = "unlock_door"
-SERVICE_STAIR_LIGHT = "stair_light"
 SERVICE_ACTIVATE_DOORBELL_VIDEO = "activate_doorbell_video"
-SERVICE_STOP_DOORBELL_VIDEO = "stop_doorbell_video"
-SERVICE_ANSWER_DOORBELL_CALL = "answer_doorbell_call"
-SERVICE_HANGUP_DOORBELL_CALL = "hangup_doorbell_call"
+SERVICE_ANSWER_CALL = "answer_call"
+SERVICE_HANGUP_CALL = "hangup_call"
 SERVICE_CAPTURE_DOORBELL_CALL = "capture_doorbell_call"
 SERVICE_RUN_RING_WYOMING_ANALYSIS = "run_ring_wyoming_analysis"
 SERVICE_EVALUATE_RING_ANALYSIS = "evaluate_ring_analysis"
 SERVICE_START_HOME_CALL = "start_home_call"
 SERVICE_STOP_HOME_CALL = "stop_home_call"
-SERVICE_REBOOT = "reboot"
-SERVICE_RELOAD_GUI = "reload_gui"
 SERVICE_PLAY_LATEST_VIDEO_MESSAGE = "play_latest_video_message"
 SERVICE_PLAY_LATEST_VOICE_MEMO = "play_latest_voice_memo"
 SERVICE_WRITE_TEXT_MEMO = "write_text_memo"
-SERVICE_DELETE_LATEST_VIDEO_MESSAGE = "delete_latest_video_message"
-SERVICE_DELETE_LATEST_TEXT_MEMO = "delete_latest_text_memo"
-SERVICE_DELETE_LATEST_VOICE_MEMO = "delete_latest_voice_memo"
 
 ALARM_DOMAIN = "alarm_control_panel"
 WEATHER_DOMAIN = "weather"

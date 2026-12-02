@@ -13,12 +13,19 @@
         "data_description": {
           "agent_host": "IP address or host name of your {model}.",
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "agent_missing": {
         "title": "Native agent not found",
         "description": "Home Assistant could not reach the {model} native agent at the configured address. You can install the bundled native agent now, or continue if you want to configure an already installed agent manually.",
+        "data": {
+          "bootstrap_install_agent": "Install native agent on the {model}"
+        }
+      },
+      "agent_missing_entry": {
+        "title": "Native agent not found",
+        "description": "Home Assistant could not reach the {model} native agent at this address. The address belongs to {name}, so the agent is installed for that entry. The install needs SSH root access on the station. Before anything is written, Home Assistant checks over SSH that this is the station of {name}; another station gets nothing. The entry keeps its devices and entities and uses the new agent. Without the install the setup ends and nothing is changed.",
         "data": {
           "bootstrap_install_agent": "Install native agent on the {model}"
         }
@@ -71,10 +78,18 @@
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
           "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
-          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the BTicino app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
           "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
+        }
+      },
+      "user_video_quality": {
+        "title": "Video quality",
+        "description": "Saved → recommended for this station.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nThe manufacturer's app also uses Low. Select what to save. Restart the station after setup to apply changes (about 1 minute).",
+        "data": {
+          "use_recommended_high": "Save recommended High settings",
+          "use_recommended_low": "Save recommended Low settings"
         }
       },
       "user_visitor_snapshot": {
@@ -88,45 +103,21 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
         }
       },
       "user_device_activations": {
-        "title": "Additional device activations",
-        "description": "Further door locks and lights of the door system are added here, one activation each, for example for a second door.\n\nConfigured additional activations: {device_activation_count}\n\n{device_activation_items}\n\nAdd, edit, or remove changes only the pending Home Assistant configuration. The device agent is synchronized after saving and only when its activation config differs.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic uses the activations as set up here or reported by the device. Manual adds a stair-light activation built from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "user_device_activation_item": {
-        "title": "Device activation",
-        "description": "Configure one address-based activation button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, a light or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "user_dashboard": {
@@ -183,7 +174,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "reconfigure_features": {
@@ -200,7 +191,7 @@
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
           "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
-          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the BTicino app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
           "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
@@ -217,45 +208,21 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
         }
       },
       "reconfigure_device_activations": {
-        "title": "Additional device activations",
-        "description": "Further door locks and lights of the door system are added here, one activation each, for example for a second door.\n\nConfigured additional activations: {device_activation_count}\n\n{device_activation_items}\n\nAdd, edit, or remove changes only the pending Home Assistant configuration. The device agent is synchronized after saving and only when its activation config differs.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic uses the activations as set up here or reported by the device. Manual adds a stair-light activation built from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "reconfigure_device_activation_item": {
-        "title": "Device activation",
-        "description": "Configure one address-based activation button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, a light or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "reconfigure_dashboard": {
@@ -746,6 +713,50 @@
         "data_description": {
           "bootstrap_ssh_key": "Paste the whole private key (OpenSSH or PEM). Key type: RSA or ECDSA on 1.7.x, 2.0.2 and C100X 1.5.8; ed25519 only on 3.0.6. With a key and no user, root is used; a password entered as well is tried when the key is refused."
         }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
+        }
       }
     },
     "abort": {
@@ -758,10 +769,17 @@
       "reauth_another_station": "This address now leads to a different station. Nothing was changed on it or in the saved entry.",
       "reauth_successful": "The credentials were updated.",
       "reinstall_entry_updated": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created.",
+      "reinstall_entry_updated_c100x": "The agent was installed again on a station that is already set up as {name}. That entry now uses the new keys and this address; no second entry was created. If the C100X shows its original display, press **Activate display pages** on its device page; the Home Assistant pages come back with one reboot of the C100X.",
+      "address_of_another_station": "This address now leads to a different station than the one set up as {name}. Nothing was written to it and that entry was not changed. If the {model} of {name} now has another address, enter it with **Reconfigure** on that entry. Remove that entry only if its station was replaced. Then add the station at this address.",
+      "reinstall_ssh_unreachable": "The station at this address does not answer over SSH. The agent install for {name} needs SSH root access on the station. Nothing was written and the entry was not changed. Check that the station is on and reachable over SSH, then add the integration again.",
+      "reinstall_station_unreadable": "The station at this address could not be identified over SSH, so it is not known whether it is the station set up as {name}. Nothing was written and the entry was not changed. Try again; if it stays, report it.",
+      "reinstall_entry_removed": "The entry this setup was installing the agent for was removed in the meantime, so the setup ended without creating an entry. To set up the station as a new entry, add the integration again.",
       "station_entry_updated": "This station is already set up as {name}. That entry now uses these keys and this address; no second entry was created.",
       "unsupported_display": "This device does not support Home Assistant display pages or display notifications. Saved layouts have not been changed."
     },
     "error": {
+      "setup_video_quality_changed": "The available settings changed. Review the recommendation again.",
+      "setup_video_quality_failed": "Could not save the video settings. Retry or continue without saving the remaining changes.",
       "agent_bundle_missing": "The packaged ARMHF agent bundle is missing. Build/package the release bundle before using the installer.",
       "device_install_failed": "The SSH install failed. Check SSH access and try again.",
       "device_display_timeout": "The display files were not written within the time limit; the device was told to put the previous files back. Check that the display works and retry.",
@@ -779,6 +797,7 @@
       "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
       "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
       "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
       "required": "This field is required.",
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
@@ -797,13 +816,17 @@
       "ssh_login_refused": "The {model} refused the SSH login. Enter the SSH user and password of the device.",
       "invalid_ssh_key": "The private key could not be read. Paste the whole key including its BEGIN and END lines, and its passphrase if it has one.",
       "ssh_user_not_root": "This SSH user has no root rights. Log in as root or root2, not as bticino2.",
-      "ssh_unreachable": "The {model} does not answer on SSH (port 22). SSH on the station is off or blocked; check the address and that the root tool turned SSH on.",
-      "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key the root tool set up, or build the image with a password login.",
+      "ssh_unreachable": "The {model} does not answer on SSH (port 22). The integration needs SSH root access to the station: check the address and that SSH is enabled on the station and reachable from Home Assistant.",
+      "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key of the station's root login, or enable the password login for root on the station.",
       "installer_firewall_hook_unsupported": "The device firewall hook cannot be inspected safely. Installation stopped before changing the station. Check the hook type and permissions; do not create a placeholder.",
       "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
       "device_model_incompatible": "This package does not support this station, or the station's model could not be confirmed. No device files were replaced.",
       "c100x_confirmation_required": "Tick the box to set up the Classe 100X, or close this dialog to leave the station unchanged.",
-      "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address."
+      "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
+      "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it."
+    },
+    "create_entry": {
+      "pcmu_restart": "As soon as no call or stream is running, the {model} switches its sound to PCMU and restarts once if needed. During the restart its entities are unavailable; then they connect again by themselves."
     }
   },
   "options": {
@@ -827,7 +850,7 @@
           "agent_port": "Port the {model} answers Home Assistant on. Leave it at 8091 unless you changed it during installation.",
           "agent_token": "Key Home Assistant signs in to the {model} with. It was created during installation. Leave empty to keep the saved key.",
           "maintenance_token": "Separate key for maintenance: updates, display changes and restarts. Leave empty to keep the saved key.",
-          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use the address Home Assistant knows for itself. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
+          "callback_base_url": "The {model} reports rings and other events to this address. Leave it empty to use Home Assistant's local address: its internal URL, never the external or cloud address; an internal URL that starts with https is used only with a host name, not an IP address, and then https is used automatically. An https address encrypts the connection; it needs a valid certificate and puts more load on the {model}. Switching between http and https restarts the service on the {model} once no call or stream is running."
         }
       },
       "features": {
@@ -844,7 +867,7 @@
         "data_description": {
           "video_enabled": "Picture and sound of the door station in Home Assistant: on a ring, on demand and for Home Call.",
           "create_homeassistant_user": "Video and audio need an access of their own on the {model}. With this on, the integration sets it up during setup or through its repair.",
-          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the BTicino app louder; on the Classe 100X the agent adds it. Default: Stock.",
+          "door_audio_level_db": "Raises the door station's sound in the live view, in calls and in ring recordings. On a Classe 300X in the station's audio chip, which also makes calls answered in the manufacturer's app louder; on the Classe 100X the agent adds it. Default: Stock.",
           "audio_fine_gain_db": "Adds -10 to +10 dB on top of the door level, the same on every station and audio codec. Default: 0.",
           "webrtc_ice_policy": "Which network addresses the browser may use for the live picture. Change this only when the live picture does not connect.",
           "native_two_way_audio": "Optional, off by default. Requires Home Assistant 2026.11 or later, \"Two-way audio\" switched on under Settings > System > Labs, the live picture over WebRTC, access over HTTPS and the browser allowed to use the microphone. Answer a call in the {model} card first; this option does not answer it. Talking in the {model} card stays as it is."
@@ -861,16 +884,92 @@
           "snapshot_timestamp": "Write date and time into the image"
         },
         "data_description": {
-          "snapshot_width": "Default 800: snapshots read the 800×480 display framebuffer, independently of the video stream size. The agent resizes the full frame to the chosen dimensions; Home Assistant does not resize it again. Range 64-800.",
-          "snapshot_height": "Default 480. Use 800×480 for native display pixels or, for example, 400×240 to preserve its 5:3 shape. Other proportions stretch the image. Even a 960×576 stream is captured from the 800×480 display. Range 64-480.",
+          "snapshot_width": "Default 800, range 64-800. The agent resizes a still of the 800×480 display to this size. A still from the video (a ring on High, an outdoor unit's camera) is reduced to fit, keeping its proportions.",
+          "snapshot_height": "Default 480, range 64-480. 800×480 keeps the display's pixels, 400×240 its 5:3 shape; other proportions stretch a still of the display.",
           "snapshot_delay_seconds": "Capture after ringing or the start of a video stream; default 3 seconds. No open card is required.",
           "snapshot_retention_days": "Default 14 days. Expired images are deleted even when saving is disabled. Limit: 1,000 images or 128 MiB per device; oldest images are removed first.",
           "snapshot_timestamp": "The capture date and time are drawn into the lower right corner of the saved image. Switched on by default."
         }
       },
+      "video_audio": {
+        "title": "Video and audio",
+        "menu_options": {
+          "features": "Live video and sound",
+          "audio_codec": "Audio codec",
+          "video_resolution": "Video resolution",
+          "camera_quality_high": "Camera quality (High)",
+          "camera_quality_low": "Camera quality (Low)",
+          "camera_quality": "Camera quality",
+          "visitor_snapshot": "Visitor Snapshot",
+          "init": "Back"
+        },
+        "menu_option_descriptions": {
+          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "audio_codec": "Speex or PCMU for the station's sound. A change restarts the station.",
+          "video_resolution": "High or Low for the station camera and, where supported, the outdoor-unit cameras and doorbell calls.",
+          "camera_quality_high": "For the views set to High under Video resolution: the station camera and, where supported, the outdoor-unit cameras (Live view) and doorbell calls.",
+          "camera_quality_low": "For the views set to Low under Video resolution.",
+          "camera_quality": "Sets the main stream on this device.",
+          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
+          "init": "Back to settings."
+        },
+        "description": "Streams, volume and snapshots."
+      },
+      "audio_codec": {
+        "title": "Audio codec",
+        "description": "The codec the station uses for its sound. PCMU gives clearer sound; the station runs Speex from the factory.\n\nActive: {running}. Saving a change restarts the station (about 1 minute).",
+        "data": {
+          "audio_codec": "Audio codec (station restart)"
+        },
+        "data_description": {
+          "audio_codec": "Calls and streams stop while the station restarts."
+        }
+      },
+      "video_resolution": {
+        "title": "Video resolution",
+        "description": "High is the camera's large picture, Low its small one. A change applies to the next stream, without a restart.",
+        "data": {
+          "live_view": "Live view",
+          "doorbell_calls": "Doorbell calls"
+        },
+        "data_description": {
+          "live_view": "The station camera and, where supported, the outdoor-unit cameras you open in Home Assistant.",
+          "doorbell_calls": "The live picture while a visitor rings."
+        }
+      },
+      "camera_quality_high": {
+        "title": "Camera quality (High)",
+        "description": "For the views set to High under Video resolution: Live view and, where supported, doorbell calls.\n\n**Recommended:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate",
+          "use_recommended_snapshot_size": "Use recommended snapshot size (800×480)"
+        },
+        "data_description": {
+          "size": "Sizes depend on firmware and the installed device agent. Optional 960x576 matches the display's proportions when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits.",
+          "use_recommended_snapshot_size": "Use the display proportions for future snapshots. Leave unchecked to keep your size."
+        }
+      },
+      "camera_quality_low": {
+        "title": "Camera quality (Low)",
+        "description": "For the views set to Low under Video resolution. The manufacturer's app also uses Low.\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
+        "data": {
+          "size": "Picture size",
+          "bitrate_kbps": "Bit rate",
+          "fps": "Frame rate"
+        },
+        "data_description": {
+          "size": "Use 640×384 for 5:3 when offered.",
+          "bitrate_kbps": "Higher values improve picture quality but increase network traffic.",
+          "fps": "Higher values give smoother motion; the selector shows the supported limits."
+        }
+      },
       "camera_quality": {
         "title": "Camera quality",
-        "description": "These settings affect the High stream under **Camera resolution**, or Low on firmware 3.0.x. Saving changes automatically reboots the device; allow about a minute.\n\nCurrently running: {running}",
+        "description": "Sets the main stream on this device.\n\n**Starting point:** {recommended}\n\n_Factory settings: {factory}_\n\nActive: {running}. Saving changes restarts the station (about 1 minute).",
         "data": {
           "size": "Picture size",
           "bitrate_kbps": "Bit rate",
@@ -897,37 +996,13 @@
         }
       },
       "device_activations": {
-        "title": "Activations: locks, lights, stair light",
-        "description": "Further door locks and lights of the door system are added here, one activation each, for example for a second door.\n\nAdditional activations: {device_activation_count}\n\n{device_activation_items}\n\nPick what to do and submit. Changes are collected here first; with **Finish and save** they are saved and the device is updated, and only if its activations differ.",
+        "title": "Devices and functions",
+        "description": "Name and function are shown with the bus address, when reported. This list does not operate any devices.\n\n**Station configuration**\n\n{station_records}\n\n**Outdoor units observed on the bus**\n\n{observed_records}\n\n**Manual functions in Home Assistant**\n\n{manual_records}",
         "data": {
-          "device_activation_mode": "Stair light address",
-          "device_activation_stair_light_p": "Stair light P",
-          "device_activation_stair_light_n": "Stair light N",
-          "device_activation_flow_action": "Action",
-          "device_activation_flow_target": "Activation"
+          "inventory_action": "Next step"
         },
         "data_description": {
-          "device_activation_mode": "Automatic uses the activations as set up here or reported by the device. Manual adds a stair-light activation built from the P and N values below.",
-          "device_activation_stair_light_p": "Manual mode only: P part of the stair-light address, 0 to 99.",
-          "device_activation_stair_light_n": "Manual mode only: N part of the stair-light address, 0 to 99.",
-          "device_activation_flow_action": "Add, edit or remove an activation - or finish and save.",
-          "device_activation_flow_target": "The activation to edit or remove."
-        }
-      },
-      "device_activation_item": {
-        "title": "Activation",
-        "description": "One activation of the door system, shown in Home Assistant as a button.",
-        "data": {
-          "device_activation_item_id": "ID",
-          "device_activation_item_name": "Name",
-          "device_activation_item_type": "Type",
-          "device_activation_item_address": "Address"
-        },
-        "data_description": {
-          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
-          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
-          "device_activation_item_type": "What the address triggers: a door lock, a light or the stair light.",
-          "device_activation_item_address": "Address in the door system the activation is sent to (OpenWebNet \"where\"), up to 31 characters."
+          "inventory_action": "Continue with the current settings, or choose an item to edit."
         }
       },
       "dashboard": {
@@ -970,13 +1045,11 @@
       },
       "init": {
         "title": "C300X settings",
-        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C300X",
-          "features": "Video and audio",
-          "visitor_snapshot": "Visitor Snapshot",
-          "camera_quality": "Camera quality",
-          "device_activations": "Activations: locks, lights, stair light",
+          "video_audio": "Video and audio",
+          "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
           "done": "Done",
@@ -984,10 +1057,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Address, access key and maintenance key of the C300X, address of Home Assistant.",
-          "features": "Live picture, talking, volumes and the video and audio access on the C300X.",
-          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
-          "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "device_activations": "Additional locks and lights of the door system that Home Assistant can trigger, and the stair-light address.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C300X.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Display patch, pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
@@ -996,13 +1067,11 @@
       },
       "init_c100x": {
         "title": "C100X settings",
-        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.",
+        "description": "Choose what to change. Each area saves on its own when you submit it and brings you back to the menu it was opened from; the other areas keep their settings. To leave an area without a change, submit it as it is.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
         "menu_options": {
           "connection": "Connection to the C100X",
-          "features": "Video and audio",
-          "visitor_snapshot": "Visitor Snapshot",
-          "camera_quality": "Camera quality",
-          "device_activations": "Activations: locks, lights, stair light",
+          "video_audio": "Video and audio",
+          "device_activations": "Devices and functions",
           "speech": "Speech",
           "display": "Display",
           "done": "Done",
@@ -1010,10 +1079,8 @@
         },
         "menu_option_descriptions": {
           "connection": "Address, access key and maintenance key of the C100X, address of Home Assistant.",
-          "features": "Live picture, talking, volumes and the video and audio access on the C100X.",
-          "visitor_snapshot": "Size of the saved visitor image, capture delay, retention and the date written into the image.",
-          "camera_quality": "Size, bit rate and frame rate of the camera stream; a change restarts the device.",
-          "device_activations": "Additional locks and lights of the door system that Home Assistant can trigger, and the stair-light address.",
+          "video_audio": "Live picture, talking, volumes and the video and audio access on the C100X.",
+          "device_activations": "View devices, their functions and bus addresses; manage manual functions and the stair light address.",
           "speech": "Text-to-speech engine and language for spoken notifications.",
           "display": "Pages, tiles and Alarmo.",
           "done": "Close the settings. Everything submitted is already saved.",
@@ -1292,6 +1359,50 @@
             }
           }
         }
+      },
+      "manual_functions": {
+        "title": "Edit manual functions",
+        "description": "Add, edit or remove only your own functions. Station records cannot be changed here.",
+        "data": {
+          "device_activation_flow_action": "Action",
+          "device_activation_flow_target": "Function"
+        },
+        "data_description": {
+          "device_activation_flow_action": "Choose an action for your manual functions.",
+          "device_activation_flow_target": "Choose the manual function to edit or remove."
+        }
+      },
+      "manual_function": {
+        "title": "Edit manual functions",
+        "description": "Set up a Home Assistant button for a known function of your installation.",
+        "data": {
+          "device_activation_item_id": "ID",
+          "device_activation_item_name": "Name",
+          "device_activation_item_type": "Type",
+          "device_activation_item_address": "Address"
+        },
+        "data_description": {
+          "device_activation_item_id": "Letters, numbers, _ and -, up to 32 characters. Each ID can be used once.",
+          "device_activation_item_name": "Name of the button in Home Assistant, up to 63 characters.",
+          "device_activation_item_type": "What the address triggers: a door lock, an actuator such as a gate opener or the stair light.",
+          "device_activation_item_address": "Bus address from your installation documents. Use digits and # only, up to 31 characters."
+        }
+      },
+      "stair_light_settings": {
+        "title": "Stair light address",
+        "description": "Use the address from the station, or enter the two address parts from your installer’s configuration.",
+        "data": {
+          "device_activation_mode": "Stair light address",
+          "device_activation_stair_light_p": "First address part (P)",
+          "device_activation_stair_light_n": "Second address part (N)",
+          "stair_light_on_time": "Stair light on time"
+        },
+        "data_description": {
+          "device_activation_mode": "Select Manual and continue to enter the two address parts (0–99). This only changes the stair light.",
+          "stair_light_on_time": "Estimated on time after each stair light press. Set to 0 to disable. This does not change the light's actual timer.",
+          "device_activation_stair_light_p": "Enter the P value from the installation settings (0–99).",
+          "device_activation_stair_light_n": "Enter the N value from the installation settings (0–99)."
+        }
       }
     },
     "error": {
@@ -1305,6 +1416,7 @@
       "invalid_audio_level": "Choose a door level from the list and a fine adjustment between -10 dB and +10 dB.",
       "invalid_device_activations": "Check the activation ID, name, type, and address. IDs must be unique; manual stair light mode already reserves stair_light.",
       "invalid_stair_light_part": "Enter a numeric P/N value from 0 to 99.",
+      "invalid_stair_light_on_time": "Enter whole seconds from 0 to 3600.",
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
@@ -1322,7 +1434,15 @@
       "camera_quality_failed": "The {model} did not save the values. Check the connection and try again.",
       "camera_quality_unsupported": "This {model} does not offer the camera quality setting.",
       "camera_quality_out_of_range": "Outside what the device takes for this stream; only the value saved on the device may stay as it is.",
-      "camera_quality_restart_pending": "Saved, but the device did not restart. It uses the new values after its next restart.",
+      "camera_quality_restart_pending": "Saved, but the device did not restart. Restart the station to apply the new values (about 1 minute).",
+      "audio_codec_failed": "The {model} did not switch its audio codec. Check the connection and try again.",
+      "audio_codec_busy": "The {model} is busy with another maintenance task, for example an update or a restart. Nothing was changed; try again when it has finished.",
+      "audio_codec_blocked": "The {model} does not allow this audio codec change for the device model it detected. Nothing was changed.",
+      "audio_codec_write_failed": "The {model} could not write its audio codec files. It did not restart and keeps the codec in use; open this setting again to see which codec the files hold.",
+      "maintenance_key_rejected": "The {model} rejected the saved maintenance key. Enter the current key under Connection to the {model} in these options, or in the re-authentication Home Assistant shows under Settings > Devices & services.",
+      "access_key_rejected": "The {model} rejected the saved access key. Enter the current key under Connection to the {model} in these options.",
+      "audio_codec_unsupported": "This {model} does not offer the audio codec setting.",
+      "audio_codec_restart_pending": "Saved, but the station did not restart. Restart the station to use the new audio codec (about 1 minute).",
       "tts_engine_missing": "This text-to-speech entity does not exist.",
       "tts_language_unsupported": "The engine cannot speak this language."
     }
@@ -1331,6 +1451,9 @@
     "binary_sensor": {
       "home_call_active": {
         "name": "Home call active"
+      },
+      "door_contact": {
+        "name": "Door contact"
       }
     },
     "button": {
@@ -1339,9 +1462,6 @@
       },
       "delete_latest_text_memo": {
         "name": "Delete latest text memo"
-      },
-      "door_unlock": {
-        "name": "Door unlock"
       },
       "activate_display_pages": {
         "name": "Activate display pages"
@@ -1369,14 +1489,42 @@
       },
       "delete_latest_voice_memo": {
         "name": "Delete latest voice memo"
+      },
+      "door": {
+        "name": "Door unlock"
+      },
+      "activation_lock": {
+        "name": "Door lock {address}"
+      },
+      "activation_actuator": {
+        "name": "Actuator {address}"
+      },
+      "activation_stair_light": {
+        "name": "Stair light {address}"
+      },
+      "assist_listen": {
+        "name": "Talk to Assist"
       }
     },
     "camera": {
       "doorbell_camera": {
         "name": "Doorbell camera"
+      },
+      "unit_camera": {
+        "name": "Camera"
       }
     },
     "event": {
+      "floor_bell": {
+        "name": "Floor bell",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring"
+            }
+          }
+        }
+      },
       "doorbell_event": {
         "name": "Doorbell ring event",
         "state_attributes": {
@@ -1387,34 +1535,33 @@
           }
         }
       },
-      "agent_event": {
-        "name": "Device event",
+      "ring": {
+        "name": "Station ring",
         "state_attributes": {
           "event_type": {
             "state": {
-              "agent_restarted": "Agent restarted",
-              "answering_machine_messages_changed": "Video messages changed",
-              "call_ended": "Call ended",
-              "call_started": "Call started",
-              "door_unlock_ended": "Door unlock ended",
-              "door_unlock_started": "Door unlock started",
-              "doorbell_media_closed": "Doorbell camera stream ended",
-              "doorbell_pressed": "Doorbell pressed",
-              "doorbell_view_requested": "Doorbell view requested",
-              "home_call_answered": "Home call answered",
-              "home_call_ended": "Home call ended",
-              "home_call_started": "Home call started",
-              "memos_changed": "Memos changed",
-              "display_touch_tone_changed": "Touch tone changed",
-              "ringer_muted": "Ringer muted",
-              "ringer_unmuted": "Ringer unmuted",
-              "ringer_volume_changed": "Ringer volume changed",
-              "smartphone_forwarding_changed": "Smartphone forwarding changed",
-              "stair_light_activated": "Stair light activated",
-              "stair_light_released": "Stair light released",
-              "system_metrics_changed": "System metrics updated",
-              "agent_diagnostics_changed": "Agent write diagnostics updated",
-              "activation_executed": "Device activation executed"
+              "ring": "Ring"
+            }
+          }
+        }
+      },
+      "door": {
+        "name": "Door",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "opened": "Opened"
+            }
+          }
+        }
+      },
+      "stair_light": {
+        "name": "Stair light",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "activated": "Activated",
+              "deactivated": "Deactivated"
             }
           }
         }
@@ -1454,18 +1601,18 @@
           "blocked": "Blocked"
         }
       },
-      "audio_codec": {
-        "name": "Audio codec",
+      "pipeline": {
+        "name": "Assistant",
         "state": {
-          "speex": "Speex",
-          "pcmu": "PCMU"
+          "preferred": "Preferred"
         }
       },
-      "camera_resolution": {
-        "name": "Camera resolution",
+      "vad_sensitivity": {
+        "name": "Finished speaking detection",
         "state": {
-          "high": "High",
-          "low": "Low"
+          "default": "Default",
+          "aggressive": "Aggressive",
+          "relaxed": "Relaxed"
         }
       }
     },
@@ -1475,6 +1622,9 @@
       }
     },
     "sensor": {
+      "bus_address": {
+        "name": "Bus address"
+      },
       "agent_status": {
         "name": "Device agent status",
         "state": {
@@ -1528,6 +1678,12 @@
       "device_temperature": {
         "name": "Device temperature"
       },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "wifi_link_rate": {
+        "name": "Wi-Fi link rate"
+      },
       "voicemail_messages": {
         "name": "Video messages"
       },
@@ -1537,12 +1693,27 @@
       "voice_memos": {
         "name": "Voice memos"
       },
-      "doorbell_state": {
-        "name": "Doorbell state",
+      "call": {
+        "name": "Call",
         "state": {
           "idle": "Idle",
           "ringing": "Ringing",
-          "view_requested": "Camera view active"
+          "answered": "Answered",
+          "viewing": "Viewing"
+        }
+      },
+      "station_call_state": {
+        "name": "Station call state",
+        "state": {
+          "idle": "Idle",
+          "setup": "Setting up",
+          "ringing": "Ringing",
+          "viewing": "Viewing",
+          "waiting": "Waiting",
+          "conversation": "Conversation",
+          "answering_machine": "Answering machine",
+          "greeting": "Greeting",
+          "recording": "Recording"
         }
       }
     },
@@ -1552,6 +1723,12 @@
       },
       "touch_tone": {
         "name": "Touch tone"
+      },
+      "wifi_power_save": {
+        "name": "Wi-Fi power save"
+      },
+      "assist_listening_tone": {
+        "name": "Listening tone"
       },
       "ringer_mute": {
         "name": "Ringer mute"
@@ -1615,6 +1792,31 @@
             }
           }
         }
+      },
+      "save_images": {
+        "name": "Save images"
+      }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist satellite",
+        "state_attributes": {
+          "last_result": {
+            "name": "Last capture",
+            "state": {
+              "completed": "Listened for the full time",
+              "closed": "Ended by Home Assistant",
+              "stopped": "Stopped",
+              "yielded": "Interrupted by the station",
+              "device_busy": "Station sound in use",
+              "sound_path_failed": "Microphone could not be switched on",
+              "capture_failed": "Recording failed",
+              "timeout": "Did not end in time",
+              "failed": "Ended unexpectedly",
+              "unknown": "Unknown"
+            }
+          }
+        }
       }
     }
   },
@@ -1630,6 +1832,12 @@
     },
     "ssh_managed_externally": {
       "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
+    },
+    "foreign_active_route": {
+      "message": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "unsupported_active_route": {
+      "message": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
     },
     "gui_function_patch_required": {
       "message": "This action requires the {model} Display patch. Enable and apply the Display patch in the integration options first."
@@ -1668,7 +1876,16 @@
       "message": "On-demand capture requires idle media. Close other camera streams or calls and try again."
     },
     "entry_id_required": {
-      "message": "Entry ID is required when more than one BTicino C300X/C100X entry exists."
+      "message": "More than one BTicino C300X/C100X station exists: select one station or outdoor unit as the target."
+    },
+    "target_ambiguous": {
+      "message": "Select one target only: one BTicino C300X/C100X station or one of its outdoor units (device or entity)."
+    },
+    "invalid_call_door": {
+      "message": "Select the door unlock button belonging to the calling outdoor unit."
+    },
+    "target_unsupported": {
+      "message": "Select a BTicino C300X/C100X station or outdoor unit (device or entity) as the target; areas, floors, labels and \"all\" are not supported."
     },
     "invalid_action_id": {
       "message": "The action ID is invalid."
@@ -1695,7 +1912,7 @@
       "message": "The action ID {action_id} is not configured."
     },
     "unknown_entry": {
-      "message": "The selected BTicino C300X/C100X entry does not exist."
+      "message": "The target is not a BTicino C300X/C100X station or outdoor unit, or it no longer exists."
     },
     "entry_not_loaded": {
       "message": "The BTicino C300X/C100X entry is not loaded. Enable it or wait until it has started."
@@ -1714,6 +1931,72 @@
     },
     "alarm_command_rejected": {
       "message": "The alarm command was rejected. Check the alarm state and its integration for details."
+    },
+    "call_unit_pending": {
+      "message": "The station has not named the ringing outdoor unit yet. Nothing was sent to the station; try again in a moment."
+    },
+    "call_not_current": {
+      "message": "That call is over or is not the current call. Nothing was sent to the station."
+    },
+    "ring_capture_unit_unproven": {
+      "message": "Home Assistant cannot prove which outdoor unit the station's display showed while this ring was recorded (the display switched, or the record of what it showed is incomplete), so the recording cannot open a door. Nothing was sent to the station."
+    },
+    "ring_capture_other_unit": {
+      "message": "This recording is of a ring at another outdoor unit, so it cannot open this unit's door. Nothing was sent to the station."
+    },
+    "ring_capture_unit_unknown": {
+      "message": "Home Assistant cannot tell which outdoor unit rang for this recording (it is not of a doorbell ring, the station named no unit, or the first event Home Assistant received of that ring was not its first press), so it cannot open a door. Nothing was sent to the station."
+    },
+    "ring_call_not_active": {
+      "message": "Home Assistant is not connected to this ringing call, so it cannot answer or hang it up; the station keeps ringing. Nothing was sent to the station."
+    },
+    "unknown_unit": {
+      "message": "The station has no such outdoor unit."
+    },
+    "unit_video_unsupported": {
+      "message": "The station cannot show on-demand video of this outdoor unit."
+    },
+    "view_unit_retry_wait": {
+      "message": "The outdoor unit did not answer the station's request for its picture. The station is not asked again for about a minute; try again then."
+    },
+    "wifi_power_save_failed": {
+      "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
+    },
+    "wifi_power_save_pending": {
+      "message": "The {model} saved the Wi-Fi power save setting but could not apply it yet, because its Wi-Fi worker did not start. It applies the setting as soon as the worker runs."
+    },
+    "assist_busy": {
+      "message": "The station is still listening or answering. Try again when it is done."
+    },
+    "assist_mic_busy": {
+      "message": "The station's microphone is still in use or is being switched off. Try again in a few seconds."
+    },
+    "assist_mic_failed": {
+      "message": "The station could not switch its microphone on."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "The Assist satellite of the station is disabled or not loaded."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "The station has no wake words: it listens after a press of Talk to Assist or a request from Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "The station is playing a sound. Try again when it is over."
+    },
+    "assist_mic_ring_busy": {
+      "message": "The station rang less than a minute ago. Try again in a moment."
+    },
+    "assist_mic_media_busy": {
+      "message": "A camera view or a call is running on the station. Try again when it has ended."
+    },
+    "assist_mic_device_busy": {
+      "message": "The station is using its microphone or speaker itself. Try again when it is done."
+    },
+    "assist_mic_yielded": {
+      "message": "The station took its microphone back before it could listen. Try again."
+    },
+    "assist_mic_unsupported": {
+      "message": "This station's agent cannot capture the microphone."
     }
   },
   "issues": {
@@ -1759,10 +2042,11 @@
           "ssh_login_refused": "The {model} refused the SSH login. Enter the SSH user and password of the device.",
           "invalid_ssh_key": "The private key could not be read. Paste the whole key including its BEGIN and END lines, and its passphrase if it has one.",
           "ssh_user_not_root": "This SSH user has no root rights. Log in as root or root2, not as bticino2.",
-          "ssh_unreachable": "The {model} does not answer on SSH (port 22). SSH on the station is off or blocked; check the address and that the root tool turned SSH on.",
-          "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key the root tool set up, or build the image with a password login.",
+          "ssh_unreachable": "The {model} does not answer on SSH (port 22). The integration needs SSH root access to the station: check the address and that SSH is enabled on the station and reachable from Home Assistant.",
+          "ssh_password_login_disabled": "The {model} accepts no password login, only SSH keys. Paste the private key of the station's root login, or enable the password login for root on the station.",
           "firewall_hook_changed": "The firewall start script of the {model} (/etc/network/if-pre-up.d/iptables) was changed by something else after the agent added its ports, so the saved original no longer matches it. The script was left as it is. Restore it, or remove the agent's block from it, then retry.",
           "not_a_bticino_station": "The device at this address is not a BTicino station. Nothing was written to it. Check the address.",
+          "c3x2_not_supported": "This station is a Classe 300X2. It is recognised, but not supported yet. Nothing was installed or written to it.",
           "wrong_device": "This address now leads to a different station. Nothing was changed on it."
         },
         "abort": {
@@ -1777,6 +2061,10 @@
     "device_agent_self_test_failed": {
       "title": "{model} device agent self-test found a problem",
       "description": "{entry_title} reached the {model} device agent, but the read-only self-test reported a failed setup check. Failed checks: {failed_checks}. Reasons: {reasons}. What to do: {actions}. No automatic repair was run. IPv6 firewall is optional unless this HA instance reaches the device over IPv6."
+    },
+    "firewall_blocked_before_block": {
+      "title": "{model} firewall rule blocks the media ports",
+      "description": "{entry_title}: the {model} firewall boot script has a rule of its own before the integration's rules that blocks incoming traffic, so the video, API and talkback ports stay closed. Turning on or applying the \"API firewall patch\" switch cannot change this: it only adds the integration's rules after that rule. Remove the rule from the station's firewall boot script, or limit it so it no longer blocks these ports, then refresh the self-test."
     },
     "device_agent_ui_event_watchdog": {
       "title": "{model} display event watcher was protected",
@@ -1807,12 +2095,12 @@
       }
     },
     "device_display_followup_pending": {
-      "title": "C300X display pages still have to be applied after the update",
+      "title": "C300X display pages still have to be applied",
       "fix_flow": {
         "step": {
           "confirm": {
             "title": "Apply the C300X display pages again",
-            "description": "{entry_title}: the agent update or installation is complete, but the display steps that follow it did not succeed on the station's display. The display pages of the new agent are not confirmed yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs the display steps the update left undone: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
+            "description": "{entry_title}: the agent was updated or installed, and the display steps that follow are not done on the station's display yet. The display pages of this agent are not applied yet; the station may still show the pages of the earlier agent or the original display.\n\nHome Assistant runs these display steps now: the core media hook, the display pages when the Display patch is on, and a restart of the station's display. The display goes dark and restarts during the fix; this can take a few minutes."
           }
         },
         "error": {
@@ -1828,7 +2116,7 @@
     },
     "device_qml_transaction_stuck": {
       "title": "{model} display write left unfinished",
-      "description": "A Display patch write on {entry_title} was interrupted (power loss, crash or a forced stop) and the device agent could not finish it automatically. The display files were left as they are; nothing is lost: the files from before that write are kept on the device in a hidden folder `.c300x-qml-transaction.*` inside /home/bticino/bin/gui/skins/default.\n\nWhat to do: check the {model} display. If it works, apply the Display patch again from the integration (switch it off and on), which rebuilds every display file from the stock backups. If the warning stays, reboot the {model} so the agent tries again at start. A leftover from agent 2.9.0 or older is never restored automatically: once the display works, remove that folder over SSH (see Troubleshooting, Display problems, in the documentation)."
+      "description": "A Display patch write on {entry_title} was interrupted (power loss, crash or a forced stop) and the device agent could not finish it automatically. The display files were left as they are; nothing is lost: the files from before that write are kept on the device in a hidden folder `.c300x-qml-transaction.*` inside /home/bticino/bin/gui/skins/default.\n\nWhat to do: check the {model} display. If it works, apply the Display patch again from the integration (switch it off and on), which rebuilds every display file from the stock backups. If the warning stays, reboot the {model} so the agent tries again at start. If it still stays, the agent cannot restore that folder safely and leaves it alone: once the display works, remove that folder over SSH (see Troubleshooting, Display problems, in the documentation)."
     },
     "device_user_required": {
       "title": "{model} media user setup required",
@@ -1841,12 +2129,26 @@
         },
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
-          "device_not_registered": "The {model} has not been added in the BTicino Door Entry app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards."
+          "device_not_registered": "The {model} has not been added in the manufacturer's app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the manufacturer's app, then retry. Forwarding can stay on Smartphone afterwards.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
         }
       }
+    },
+    "foreign_active_route": {
+      "title": "{model} call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user."
+    },
+    "foreign_active_route_c100x": {
+      "title": "{model} call routing was replaced by another tool",
+      "description": "Another tool, for example BTicino Companion, replaced the station's call routing file. Home Assistant does not change it, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the device agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and choose **Install native agent on the {model}**. The existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the {model}."
+    },
+    "unsupported_active_route": {
+      "title": "{model} call routing cannot be read",
+      "description": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Home Assistant changes nothing on the station, so the Home Assistant media user cannot be set up, and Home Assistant can no longer manage the call routing or check that ring calls reach it. This issue clears by itself once the agent reads a stock call routing again. If it stays, report it with the agent diagnostics."
     },
     "media_setup_repair_required": {
       "title": "{model} media setup checks failed: {failed_checks}",
@@ -1858,7 +2160,9 @@
           }
         },
         "error": {
-          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry."
+          "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
@@ -1877,13 +2181,17 @@
       "title": "{model} media watchdog stopped a high-load session",
       "description": "{entry_title} reported sustained device CPU load for at least {duration_seconds} seconds ({cpu_percent}%). Home Assistant closed its active {model} media sessions to avoid keeping the device under load. Reason: {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "Outdoor unit at address {address} does not answer the station camera",
+      "description": "The station camera of {entry_title} got no picture ({time}): the {model} asked the outdoor unit at bus address {address} for its picture and the unit did not answer. Either no outdoor unit has this address, or the unit was not reachable or was busy with another call. Check the outdoor unit's address in the station's configuration and that the outdoor unit has power and is connected to the bus. This message disappears once the station camera shows a picture again."
+    },
     "frontend_card_setup_hint": {
       "title": "Add the {model} Lovelace card",
       "fix_flow": {
         "step": {
           "init": {
             "title": "Set up the {model} Lovelace card",
-            "description": "This update requires the generated {model} Lovelace cards to be refreshed. Run this repair once to update the {model} dashboard view at {dashboard_path} and replace old generated split-card layouts. Ignore it only if you already updated every {model} card manually.",
+            "description": "Ring once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices. If the station later detects another entrance, Home Assistant offers this Repair again. It does not add cards automatically.\n\nChoose a dashboard and view for the {model} station card (suggested: {dashboard_path}). You can include a card for each additional entrance. Nothing changes until you confirm.",
             "menu_options": {
               "confirm": "Create or refresh card",
               "ignore": "Ignore this hint"
@@ -1891,10 +2199,11 @@
           },
           "confirm": {
             "title": "Create or refresh the {model} Lovelace card",
-            "description": "Home Assistant will add or update a {model} view in a storage-mode Lovelace dashboard. The view contains the consolidated Doorstation/Home Call card for {entry_title}. Older generated split-card layouts in the selected dashboard are replaced.",
+            "description": "Additional entrances: {additional_units}. Cameras with live video: {named_cameras}. Other devices: {equipment_count}. {target_names}\n\nSelect a storage-mode dashboard for the {model} station card for {entry_title}. Additional cards are included by default. Cameras and intercoms without a live source show device details, not a video player.\n\nRing once at each entrance before creating the dashboard cards. Outdoor units that the station does not list can appear in Home Assistant only after their first ring. Check that all entrances are listed under the integration's devices.",
             "data": {
               "dashboard_path": "Dashboard",
-              "view_path": "View path"
+              "view_path": "View path",
+              "include_unit_cards": "Include additional entrances, cameras and devices"
             }
           }
         },
@@ -1915,7 +2224,7 @@
         "step": {
           "configure": {
             "title": "Configure local callback URL",
-            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS explicitly enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
+            "description": "Enter a Home Assistant base URL reachable from the {model}. HTTP keeps TLS disabled. HTTPS enables TLS and requires an updated agent and a trusted certificate matching the hostname. Changing HTTP/HTTPS modes restarts only the agent when media is idle; HTTPS adds device load. Check DNS and device time if delivery fails.\n\nSuggested value: {suggested_callback_base_url}",
             "data": {
               "callback_base_url": "Callback base URL (HTTP or HTTPS)"
             }
@@ -1928,6 +2237,26 @@
           "entry_not_loaded": "The BTicino C300X/C100X entry is not loaded."
         }
       }
+    },
+    "callback_certificate_untrusted": {
+      "title": "{model} does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Either enter a local http address of Home Assistant, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or give Home Assistant a certificate from a public certificate authority that is valid for the host name in that address. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_certificate_untrusted_https_only": {
+      "title": "{model} does not trust Home Assistant's certificate",
+      "description": "The {model} of {entry_title} rejected the certificate of the https address it uses for Home Assistant, so rings and other events do not arrive. The {model} never accepts a self-signed or otherwise untrusted certificate. Home Assistant only answers on https, so give it a certificate from a public certificate authority that is valid for a host name the {model} can resolve, and use that host name, not an IP address, as Address of Home Assistant for the {model} under Configure > Connection to the {model} or as Home Assistant's internal URL. A wrong clock on the {model} has the same effect. This message disappears once the {model} delivers events again."
+    },
+    "callback_address_unavailable": {
+      "title": "{model} has no local https address for Home Assistant",
+      "description": "Home Assistant only answers on https, and no local address with a valid certificate is known for the {model} of {entry_title}, so rings and other events cannot reach Home Assistant. An https address with an IP address fails the certificate check, and the external or Home Assistant Cloud address is never used. Either enter Home Assistant's address with a host name its certificate is valid for, for example {https_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}, or set Home Assistant's internal URL (Settings > System > Network) to such a host name. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19), so a public name is the safe choice; it then reaches your router's public address, which must forward it back to Home Assistant (NAT loopback). An internal URL with the same host name as the external URL (for example a DuckDNS name or split DNS) is not used automatically either; to use it, enter it by hand as Address of Home Assistant for the {model}: an address entered there is used exactly as entered. Once a usable address exists, this message disappears at the next check within a few minutes, or at once after reloading the integration."
+    },
+    "callback_https_unreachable": {
+      "title": "{model} cannot reach Home Assistant over https",
+      "description": "The {model} of {entry_title} could not deliver to the https address it uses for Home Assistant (name not found, no connection or no answer), so rings and other events do not arrive. The {model} may look names up in public DNS only (proven on the C300X with firmware 1.7.19): a name known only in your network may then not work, and a public name leads to your router's public address, which must forward it back to Home Assistant (NAT loopback). If Home Assistant also answers on http in your network, enter its local http address, for example {http_example}, as Address of Home Assistant for the {model} under Configure > Connection to the {model}. Otherwise use a public host name with a valid certificate that reaches Home Assistant from the {model}. This message disappears once the {model} delivers events again."
+    },
+    "outdoor_units_breaking_change": {
+      "title": "Ring event and door button on the default outdoor unit",
+      "description": "The ring event and door button for {entry_title} are on the default outdoor unit. Find Doorbell camera on the indoor station. These three entities keep their IDs and history.\n\n1. Open each automation made from a ring blueprint (Doorbell notification, Ring Call Android or iOS phone alert, Ring capture, Ring capture and Wyoming transcription) and select its new Doorbell input. These automations do not run until you do.\n2. Check your other automations. Use the 3.1 migration guide to replace old event filters and actions.\n3. Test the automations you changed, then ignore this notice."
     }
   },
   "selector": {
@@ -1982,23 +2311,23 @@
     },
     "device_activation_flow_action": {
       "options": {
-        "done": "Finish and save",
-        "add": "Add an activation",
-        "edit": "Edit an activation",
-        "remove": "Remove an activation"
+        "done": "Back to overview",
+        "add": "Add a function",
+        "edit": "Edit a function",
+        "remove": "Remove a function"
       }
     },
     "device_activation_item_type": {
       "options": {
         "lock": "Door lock",
-        "light": "Light",
+        "actuator": "Actuator",
         "stair_light": "Stair light"
       }
     },
     "device_activation_mode": {
       "options": {
         "automatic": "Automatic",
-        "manual": "Manual (P and N)"
+        "manual": "Manual"
       }
     },
     "webrtc_ice_policy": {
@@ -2030,16 +2359,142 @@
         "display_failed": "applied, but the display started as shipped",
         "display_unsupported": "not available for the display of this station"
       }
+    },
+    "inventory_action": {
+      "options": {
+        "done": "Continue",
+        "manual": "Edit manual functions",
+        "stair_light": "Stair light address",
+        "refresh": "Read inventory again"
+      }
+    },
+    "inventory_text": {
+      "options": {
+        "outdoor_unit": "Outdoor unit",
+        "lock": "Door lock",
+        "actuator": "Actuator",
+        "stair_light": "Stair light",
+        "vde_camera": "Entrance camera",
+        "tvcc": "TVCC camera",
+        "internal_intercom": "Internal intercom",
+        "external_intercom": "External intercom",
+        "ip_camera": "IP camera",
+        "unnamed": "No name reported",
+        "no_address": "No bus address reported",
+        "empty": "The station archive lists no configured devices.",
+        "missing": "The station reports no configuration archive. This is normal on a fresh installation.",
+        "default_reported": "Default outdoor unit reported by the station",
+        "default_assumed": "Assumed starting point: default outdoor unit with camera. No unit or video support has been confirmed.",
+        "unit_id": "ID",
+        "bus_address": "Bus address",
+        "video_supported": "Camera: on-demand video supported",
+        "video_unsupported": "On-demand video not supported",
+        "video_unconfirmed": "Camera support not confirmed",
+        "discovery_hint": "Use your other devices as you normally would. Ring each additional outdoor unit now. Wait a moment, then select “Read inventory again”. A call that reports its address can identify an outdoor unit. Not every device reports an address.",
+        "not_seen": "No outdoor unit discovered on the bus yet.",
+        "no_manual": "No manual functions configured.",
+        "unavailable": "Full station inventory unavailable.",
+        "partial": "Only part of the station inventory is shown.",
+        "observed_unavailable": "Bus discovery unavailable.",
+        "generic": "Generic function",
+        "scenario": "Scene",
+        "pager": "Paging announcement",
+        "general_intercom": "General intercom",
+        "switchboard": "Concierge switchboard",
+        "connected_lock": "Connected lock",
+        "light": "Light",
+        "light_group": "Light group",
+        "dimmer": "Dimmer",
+        "dimmer_100": "100-level dimmer",
+        "automation": "Automation",
+        "automation_group": "Automation group",
+        "contact": "Contact",
+        "scenario_module": "Scene module",
+        "scheduled_scenario": "Scheduled scene",
+        "alarm_zone": "Alarm zone",
+        "alarm_scenario": "Alarm scene",
+        "alarm_auxiliary": "Auxiliary alarm function",
+        "gateway": "Gateway",
+        "amplifier": "Amplifier",
+        "amplifier_group": "Amplifier group",
+        "power_amplifier": "Power amplifier",
+        "radio_source": "Radio source",
+        "auxiliary_source": "Auxiliary audio source",
+        "multimedia_source": "Multimedia source",
+        "energy_meter": "Energy meter",
+        "load_control": "Load control",
+        "load_monitor": "Load monitor",
+        "circuit_breaker": "Circuit breaker",
+        "thermostat": "Thermostat",
+        "temperature_probe": "Temperature probe",
+        "hvac": "Heating and air conditioning",
+        "hvac_command": "Heating and air conditioning command",
+        "hvac_scenario": "Heating and air conditioning scene",
+        "media_link": "Media link",
+        "no_individual_address": "No individual bus address needed",
+        "truncated": "Display limit reached. Additional station records are not shown.",
+        "station_address": "reported by the station",
+        "air_conditioner": "Air conditioner",
+        "air_handling_unit": "Air handling unit",
+        "underfloor_heating": "Underfloor climate control",
+        "variable_air_volume": "Variable air volume unit",
+        "up_down_automation": "Up/down automation",
+        "open_close_automation": "Open/close automation",
+        "stop_and_go": "Stop & Go circuit breaker",
+        "stop_and_go_plus": "Stop & Go Plus circuit breaker",
+        "stop_and_go_btest": "Stop & Go BTest circuit breaker",
+        "water_meter": "Water meter",
+        "gas_meter": "Gas meter",
+        "hot_water_meter": "Domestic hot water meter",
+        "heating_cooling_meter": "Heating/cooling meter",
+        "custom_meter": "Custom meter",
+        "firmware_class": "Type",
+        "firmware_variant": "Variant"
+      }
+    },
+    "video_resolution": {
+      "options": {
+        "high": "High",
+        "low": "Low"
+      }
+    },
+    "audio_codec": {
+      "options": {
+        "speex": "Speex (factory setting)",
+        "pcmu": "PCMU (clearer sound)"
+      }
     }
   },
   "services": {
+    "list_video_sources": {
+      "name": "List configured cameras",
+      "description": "List the station's named cameras without starting video."
+    },
+    "unlock_call": {
+      "name": "Unlock calling door",
+      "description": "Unlock the selected door only while this incoming call is active and the station has confirmed its caller.",
+      "fields": {
+        "entity_id": {
+          "name": "Door unlock button"
+        },
+        "unit": {
+          "name": "Calling unit ID"
+        },
+        "call_id": {
+          "name": "Call ID"
+        }
+      }
+    },
     "camera_picture": {
       "name": "Adjust camera picture",
       "description": "Read all three live picture settings, or supply a control and a value (0 to 100% in steps of 10) to change one. Requires the updated device agent and an active Ring Call video or on-demand video with verified source values and ranges. Saved media is unchanged.",
       "fields": {
-        "entry_id": {"name": "Integration entry"},
-        "control": {"name": "Control"},
-        "value": {"name": "Value"}
+        "control": {
+          "name": "Control"
+        },
+        "value": {
+          "name": "Value"
+        }
       }
     },
     "capture_doorbell_call": {
@@ -2051,6 +2506,11 @@
           "description": "Ring records an incoming call. On-demand records without ringing when no other media session is active."
         }
       }
+    }
+  },
+  "device": {
+    "outdoor_unit": {
+      "name": "Outdoor unit {unit}"
     }
   }
 }

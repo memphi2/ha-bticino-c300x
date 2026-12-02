@@ -53,7 +53,7 @@ The station used WLAN and root2 SSH; HA was Container 2026.11.2 with Python
   low selector, not proof of an agent RTSP stream, capture, or talkback.
 - The active SIP route is a regular file on this installation. Do not convert
   it to a symlink or replace it to pass the media-user check.
-  The expected self-test result is `unsupported_active_route`; the text-only
+  The expected self-test result is `foreign_active_route`; the text-only
   fixture below does not grant permission to edit the live file.
 - The reporter restored the recorded baseline **manually**. Neither reboot
   survival nor the packaged removal script was tested on hardware.
@@ -101,7 +101,7 @@ under that policy. Conversely, restoring the vendor hook would not preserve
 the system the contributor is using. The source comparisons do not identify
 which tool changed that particular station.
 
-- The reported device is C100X Door Entry 1.5.8, ARMv7, with Companion already
+- The reported device is C100X 1.5.8, ARMv7, with Companion already
   running. Manufacturer app/cloud deployment provisions vendor SIP accounts, as
   clarified by the maintainer and supported by the original firmware below.
   The comment explicitly attributes both `c100x` and `companion` to Companion,

@@ -28,7 +28,6 @@
 #define C300X_MDNS_ANNOUNCE_SECONDS 60
 #define C300X_MDNS_CLASS_IN 0x0001
 #define C300X_MDNS_CLASS_FLUSH_IN 0x8001
-#define C300X_MDNS_FALLBACK_ID "c300x-agent"
 
 static const char *mdns_default_name(void)
 {
@@ -134,18 +133,7 @@ void c300x_mdns_init(struct c300x_mdns *mdns)
     mdns->announced = 0;
     mdns->wanted = 0;
     mdns->instance_id[0] = '\0';
-    mdns->device_id[0] = '\0';
     mdns->last_response_ms = 0;
-}
-
-/* Looked up once per socket instead of a /sys scan per datagram; a socket
- * reopens when the interface address changes. */
-static const char *mdns_device_id(struct c300x_mdns *mdns)
-{
-    if (mdns->device_id[0] == '\0') {
-        c300x_mdns_device_id(mdns->device_id, sizeof(mdns->device_id));
-    }
-    return mdns->device_id;
 }
 
 void c300x_mdns_close(struct c300x_mdns *mdns)
@@ -155,7 +143,6 @@ void c300x_mdns_close(struct c300x_mdns *mdns)
         mdns->fd = -1;
     }
     mdns->announced = 0;
-    mdns->device_id[0] = '\0';
 }
 
 void c300x_mdns_open_if_needed(
@@ -278,7 +265,7 @@ void c300x_mdns_handle_query(
             break;
         }
         if ((size_t)read_size <= sizeof(buffer) &&
-            mdns_relevant_query(buffer, (size_t)read_size, config, mdns_device_id(mdns))) respond = 1;
+            mdns_relevant_query(buffer, (size_t)read_size, config, config->station_id)) respond = 1;
     }
     /* One answer carries every record; RFC 6762 allows one per second. A
      * flood of queries must not turn into a flood of multicast answers. */
@@ -371,7 +358,7 @@ static void mdns_send_response(
 {
     unsigned char buffer[1024];
     struct sockaddr_in target;
-    int length = mdns_build_response(config, mdns->instance_id, mdns_device_id(mdns), buffer, sizeof(buffer), ttl);
+    int length = mdns_build_response(config, mdns->instance_id, config->station_id, buffer, sizeof(buffer), ttl);
 
     if (mdns->fd < 0 || length <= 0) {
         return;
@@ -771,28 +758,12 @@ static void mdns_instance_name(
     c300x_copy_string(out, out_len, base);
 }
 
-void c300x_mdns_device_id(char *out, size_t out_len)
+int c300x_mdns_device_id(char *out, size_t out_len)
 {
-    char suffix[32];
-    char host[64];
-    char clean_host[48];
-
-    if (out_len == 0) {
-        return;
-    }
-    if (mdns_read_mac_suffix(suffix, sizeof(suffix))) {
-        c300x_join_suffix(out, out_len, "c300x-", suffix);
-        return;
-    }
-    if (gethostname(host, sizeof(host)) == 0) {
-        host[sizeof(host) - 1] = '\0';
-        mdns_sanitize_label(host, clean_host, sizeof(clean_host));
-        if (clean_host[0] != '\0') {
-            c300x_join_suffix(out, out_len, "c300x-", clean_host);
-            return;
-        }
-    }
-    c300x_copy_string(out, out_len, C300X_MDNS_FALLBACK_ID);
+    char suffix[13];
+    if (out_len < C300X_STATION_ID_LEN || !mdns_read_mac_suffix(suffix, sizeof(suffix))) return 0;
+    c300x_join_suffix(out, out_len, "c300x-", suffix);
+    return 1;
 }
 
 static int mdns_read_mac_suffix(char *out, size_t out_len)

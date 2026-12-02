@@ -10,7 +10,8 @@ const deferred = () => {
 };
 const item = (id = "a", kind = "image", at = 10) => ({ id: id.repeat(64), kind, at,
   expires_at: Date.now() / 1000 + 3600, revision: "first" });
-const metadata = (items) => new Response(JSON.stringify({ items }), { headers: { "Content-Type": "application/json" } });
+const scope = {unit_id: "21"};
+const metadata = (items) => Response.json({items, scope});
 const bytes = (kind = "image") => new Response("saved media", { headers: { "Content-Type": kind === "image" ? "image/jpeg" : "video/mp4" } });
 
 function harness(t, initial = [item()], customFetch) {
@@ -19,11 +20,12 @@ function harness(t, initial = [item()], customFetch) {
     subscribeMessage(callback, message) { state.subscriptions.push({ callback, message }); return Promise.resolve(() => state.released++); },
   }, fetchWithAuth(path, options) {
     state.requests.push({ path, options });
+    path = new URL(path, "http://ha.invalid").pathname;
     return customFetch ? customFetch(path, options) : Promise.resolve(path.endsWith("/entry") ? metadata(state.items)
       : bytes(state.items.find((entry) => path.endsWith(entry.id))?.kind));
   } };
   state.history = new C300XMediaHistory(() => state.changes++);
-  state.configure = (overrides = {}) => state.history.configure({ hass: state.hass, entryId: "entry", connected: true, ...overrides });
+  state.configure = (overrides = {}) => state.history.configure({ hass: state.hass, entryId: "entry", scope, connected: true, ...overrides });
   state.configure();
   t.after(() => state.history.deactivate());
   return state;
@@ -90,7 +92,7 @@ test("subscription is scoped and lazy; all images and videos navigate older/newe
   assert.equal(s.history.selected, null);
   assert.equal(s.history.url, "");
   assert.equal(s.requests.length, count);
-  assert.ok(s.requests.every(({ path }) => /^\/api\/bticino_c300x\/media-history\/entry(?:\/[a-f0-9]{64})?$/.test(path)));
+  assert.ok(s.requests.every(({ path }) => /^\/api\/bticino_c300x\/media-history\/entry(?:\/[a-f0-9]{64})?\?unit_id=21$/.test(path)));
 });
 
 test("the image the card shows as its still is not shown again as the first saved file", async (t) => {
@@ -191,7 +193,7 @@ test("metadata insertion preserves playing file identity and removal/revision ch
 test("failed files keep their cursor so older media remains reachable", async (t) => {
   const newest = item("a", "video", 40), older = item("b", "image", 30);
   const s = harness(t, [newest, older], async (path) => path.endsWith("/entry")
-    ? metadata([newest, older]) : path.endsWith(newest.id) ? new Response("missing", { status: 404 }) : bytes());
+    ? metadata([newest, older]) : path.endsWith(newest.id) ? new Response("unreadable", { status: 500 }) : bytes());
   await s.history.step(1);
   assert.equal(s.history.selected.id, newest.id);
   assert.equal(s.history.url, "");
@@ -230,7 +232,7 @@ test("invalidations during list loading coalesce and never publish superseded me
   await pending;
   assert.equal(lists, 2);
   assert.equal(s.history.selected.id, item("b").id);
-  assert.equal(s.requests.some(({ path }) => path.endsWith(item("a").id)), false);
+  assert.equal(s.requests.some(({ path }) => path.includes(item("a").id)), false);
 });
 
 test("clear while list is pending aborts and cannot reopen archive on late response", async (t) => {
@@ -323,7 +325,7 @@ test("late subscription acknowledgements and closed membership release subscript
   assert.equal(s.released, 2);
 });
 
-test("subscription rejection, disable and detach fail closed; reconnect remains lazy", async (t) => {
+test("disable and detach clear playback; lack of station notifications still allows scoped navigation", async (t) => {
   const s = harness(t);
   await s.history.step(1);
   s.configure({ enabled: false });
@@ -338,8 +340,13 @@ test("subscription rejection, disable and detach fail closed; reconnect remains 
   s.hass.connection = { subscribeMessage: () => Promise.reject(new Error("denied")) };
   s.configure();
   await tick();
-  assert.equal(s.history.active, false);
+  assert.equal(s.history.active, true);
   assert.deepEqual(s.history.items, []);
+  await s.history.step(1);
+  assert.ok(s.history.url);
+  const requests = s.requests.length;
+  await s.history.step(-1);
+  assert.equal(s.requests.length, requests + 1, "revalidate on navigation, not a timer");
 });
 
 test("expiry removes selected file without polling", async (t) => {

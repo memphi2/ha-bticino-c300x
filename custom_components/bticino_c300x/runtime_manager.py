@@ -10,7 +10,10 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
-from .activation_address import stair_light_where_from_entry_values
+from .activation_address import (
+    stair_light_where_from_entry_values,
+    user_stair_light_where,
+)
 from .api import (
     C300XAgentApi,
     C300XAgentApiAuthError,
@@ -20,10 +23,10 @@ from .api import (
     display_bridge_callback_fingerprint,
 )
 from .api_errors import C300XDisplayBridgeNotRegisteredError
+from .assist_support import ASSIST_PLATFORM, assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display_if_open
 from .capabilities import (
     capability_is_supported,
-    entry_device_ui_configured,
     entry_device_ui_effective,
     entry_device_ui_enabled_or_patch_active,
     maintenance_action_is_advertised,
@@ -48,8 +51,11 @@ from .const import (
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
     CONF_HOMEASSISTANT_MEDIA_USER_BOOTSTRAPPED,
+    CONF_INSTALL_PCMU_PENDING,
     CONF_MAINTENANCE_TOKEN,
+    CONF_OUTDOOR_UNITS,
     CONF_SHARED_SECRET,
+    CONF_STATION_ID,
     CONF_VIDEO_ENABLED,
     CONF_WEBHOOK_ID,
     DATA_RUNTIME_ENTRIES,
@@ -57,7 +63,6 @@ from .const import (
     DEFAULT_DASHBOARD_DYNAMIC_HOMEPAGE,
     DEFAULT_RECONNECT_GRACE_SECONDS,
     DEVICE_ACTIVATION_MODE_AUTO,
-    DEVICE_ACTIVATION_MODE_MANUAL,
     DOMAIN,
     SIGNAL_CONNECTION_STATE_CHANGED,
     SPEECH_OPTION_KEYS,
@@ -92,7 +97,11 @@ from .entry_config import entry_config_value as _entry_config_value
 from .entry_locks import clear_entry_locks
 from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
+from .identity import station_id_known
+from .install_pcmu import async_start_install_pcmu
 from .runtime_auth import async_request_reauth
+from .speaker_queue import SpeakerQueue
+from .stair_light import async_refresh_stair_light_capability
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Coroutine
@@ -216,9 +225,30 @@ class C300XRuntimeManager:
         # very buttons the platform re-creates two lines further down.
         _async_remove_stale_gui_dependent_entities(self.hass, self.entry)
         await self.async_sync_activation_state()
-        await self.async_forward_platforms()
+        await self.async_sync_calls()
+        if station_id_known(self.entry):
+            await self.async_forward_platforms()
+        else:
+            self._wait_for_identity()
         self.async_schedule_startup_sync()
         return True
+
+    def _wait_for_identity(self) -> None:
+        """An entry from before 3.1.0 whose identity migration could not run yet.
+
+        Its entities need the station id, which the migration stores together
+        with the station's units: the station is offline (the entry reloads
+        when it answers) or its agent is outdated (the agent update Repair is
+        open and reloads the entry). Until then no entity is built.
+        """
+
+        self.entry.runtime_data.loaded_platforms = ()
+        _LOGGER.warning(
+            "C300X entry %s waits for the station's outdoor units (%s) before it builds entities",
+            self.entry.entry_id,
+            "agent update required" if getattr(self.agent_update_state, "update_required", False)
+            else "station not reachable or no units reported",
+        )
 
     async def async_validate_agent(self) -> None:
         """Validate the device-agent setup state and derive capabilities."""
@@ -324,6 +354,8 @@ class C300XRuntimeManager:
         if display_setting_pending(self.entry):
             await async_settle_display_setting(self.hass, self.entry)
         async_follow_c100x_display_if_open(self.hass, self.entry)
+        # Last: its one station restart also starts what the steps above replaced.
+        async_start_install_pcmu(self.hass, self.entry)
 
     async def _async_refresh_display_registration(
         self, api: C300XAgentApi, *, startup: bool = False,
@@ -358,6 +390,43 @@ class C300XRuntimeManager:
                     runtime.resources.display_bridge_registration_pending = True
                 return
             await _async_configure_display_bridge(self.hass, self.entry, api)
+
+    async def async_sync_calls(self) -> None:
+        """Know the station's outdoor units and calls before the platforms load."""
+
+        from .call_sync import (
+            async_refresh_calls,
+            async_refresh_units,
+            load_stored_units,
+        )
+        from .identity import station_id_known
+        from .identity_migration import (
+            async_migrate_entry_identity,
+            async_rehome_call_camera,
+            async_remove_merged_unit_devices,
+            identity_migration_needed,
+        )
+
+        registry = self.entry.runtime_data.calls
+        load_stored_units(self.entry, registry)
+        online = self.connection_state.available
+        fresh_units = online and await async_refresh_units(self.hass, self.entry, during_setup=True)
+        if fresh_units:
+            agent_station_id = self.setup_data.get("device_id")
+            if registry.default_unit is not None and identity_migration_needed(
+                self.entry, agent_station_id if isinstance(agent_station_id, str) else None,
+            ):
+                # Before the platforms build any entity: they take the new ids.
+                default_unit = registry.unit(registry.default_unit)
+                if default_unit is not None:
+                    async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
+        if station_id_known(self.entry):
+            async_rehome_call_camera(self.hass, self.entry)
+            if fresh_units:
+                # Cached units keep platforms available offline, but never authorize deletion.
+                async_remove_merged_unit_devices(self.hass, self.entry, registry.units.values())
+        if online:
+            await async_refresh_calls(self.hass, self.entry)
 
     async def async_sync_activation_state(self) -> None:
         """Synchronize device activations before platform entity creation."""
@@ -420,8 +489,10 @@ class C300XRuntimeManager:
     async def async_forward_platforms(self) -> None:
         """Set up media routes and forward entity platforms."""
 
+        from .inventory_devices import async_register_inventory_devices
         from .media import async_setup_media_view
 
+        await async_register_inventory_devices(self.hass, self.entry)
         async_setup_media_view(self.hass)
         await self.hass.config_entries.async_forward_entry_setups(
             self.entry,
@@ -497,6 +568,11 @@ class C300XRuntimeManager:
             agent_info=self.setup_data,
             loaded_platforms=self.platforms,
             agent_update_state=self.agent_update_state,
+            speaker_queue=(
+                SpeakerQueue(
+                    self.hass, self._api(), mic=assist_satellite_supported(self.capabilities),
+                ) if SPEAKER_PLATFORM in self.platforms else None
+            ),
             resources=C300XRuntimeResources(
                 unregister_webhook=self._unregister_webhook(),
                 unregister_event_webhook=self._unregister_event_webhook(),
@@ -549,11 +625,15 @@ def _entry_update_listener(
         data.pop(CONF_AGENT_UPDATE_QML_PENDING, None)
         data.pop(CONF_DISPLAY_FOLLOWUP_PENDING, None)
         data.pop(CONF_DISPLAY_SETTING_PENDING, None)
+        data.pop(CONF_INSTALL_PCMU_PENDING, None)
         # A loaded entry reads the model from its agent; the kept one changes nothing.
         data.pop(STATION_MODEL, None)
         data.pop(CONF_HOMEASSISTANT_MEDIA_USER_BOOTSTRAPPED, None)
         data.pop(CONF_FRONTEND_CARD_SETUP_DISMISSED, None)
         data.pop(CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION, None)
+        # Written by the integration from the station's own answers.
+        data.pop(CONF_OUTDOOR_UNITS, None)
+        data.pop(CONF_STATION_ID, None)
         # The speech settings are read when a notification is spoken, and the
         # two settings the station may change itself with every page it loads.
         # A reload for those would drop the display registration the station
@@ -678,22 +758,18 @@ def _async_remove_stale_gui_dependent_entities(
 ) -> None:
     """Remove stale HA entities for C300X GUI functions that are currently gated."""
 
+    if not station_id_known(entry):
+        # Without the station id no entity is built; the reload after the
+        # identity migration runs this again.
+        return
     if entry_is_c100x(entry):
         # Created while the agent of a C100X entry had not named its model yet.
         _async_remove_registered_entities(hass, entry, (("button", "reload_gui"),))
-    # The same predicate the button platform creates them with. With the strict
-    # one, an entry that predates the device-UI option but has an active patch
-    # had its buttons removed here and re-added a moment later on every setup,
-    # discarding whatever the user had renamed, hidden or moved.
-    if entry_device_ui_enabled_or_patch_active(entry):
+    # Only when the Display integration is known to be off, by the same
+    # predicate the button platform creates them with: an unknown state
+    # removes nothing, so the user's names, areas and hidden flags stay.
+    if entry_device_ui_effective(entry) is not False:
         return
-
-    if entry_device_ui_configured(entry) is None:
-        # Legacy entries depend on device state. Offline or unavailable status
-        # is not evidence that their existing registry entries are obsolete.
-        status = getattr(getattr(entry, "runtime_data", None), "qml_patch_status", None)
-        if not isinstance(status, dict) or status.get("patched") is not False:
-            return
 
     _async_remove_registered_entities(hass, entry, _GUI_DEPENDENT_ENTITY_KEYS)
 
@@ -740,6 +816,8 @@ def _entry_platforms(
     # The speaker needs sound tools on the device that an older agent does not use.
     if capability_is_supported(capabilities or {}, "announcements"):
         platforms = (*platforms, SPEAKER_PLATFORM)
+    if assist_satellite_supported(capabilities):
+        platforms = (*platforms, ASSIST_PLATFORM)
     return platforms
 
 
@@ -774,8 +852,11 @@ def cleanup_entry_runtime_resources(
     try:
         if runtime_data is not None:
             cache = getattr(runtime_data, "system_metrics_cache", None)
+            speaker = getattr(runtime_data, "speaker_queue", None)
             cleanup = (
                 cache.cancel if cache is not None else None,
+                # The speaker belongs to the entry, not to one of the entities that play on it.
+                speaker.close if speaker is not None else None,
                 runtime_data.connection_state.expire_unavailable,
                 runtime_data.resources.close,
             )
@@ -996,15 +1077,18 @@ async def _async_configure_device_activations(
     """Synchronize configured C300X activation discovery with the native agent."""
 
     enabled, auto_discover, items = _entry_activation_config(entry)
+    stair_light_address = _entry_stair_light_address(entry)
     try:
         status = await api.async_auth_config_status()
         current_enabled = status.get("activations_enabled")
         current_auto_discover = status.get("activations_auto_discover")
         if current_enabled is None or current_auto_discover is None:
             return
+        stair_light_matches = status.get("stair_light_default_address") == stair_light_address
         if (
             current_enabled is enabled
             and current_auto_discover is auto_discover
+            and stair_light_matches
             and await _async_device_activation_items_match(api, items)
         ):
             return
@@ -1012,7 +1096,11 @@ async def _async_configure_device_activations(
             enabled=enabled,
             auto_discover=auto_discover,
             items=items,
+            stair_light_address=stair_light_address,
         )
+        if not stair_light_matches:
+            # The capabilities were read before this sync: read where the agent switches it now.
+            await async_refresh_stair_light_capability(api, entry.runtime_data.capabilities)
     except C300XAgentApiUnsupportedError:
         _LOGGER.debug("C300X device agent does not support activation configuration")
     except C300XAgentApiError as err:
@@ -1043,10 +1131,24 @@ async def _async_device_activation_items_match(
     return activation_items_match(desired_items, configured_items)
 
 
+def _entry_stair_light_address(entry: BticinoC300XConfigEntry) -> str:
+    """The agent's stair light address: Manual's, else "" for the station's own."""
+
+    return user_stair_light_where(
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_MODE, ""),
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, ""),
+        _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, ""),
+    ) or ""
+
+
 def _entry_activation_config(
     entry: BticinoC300XConfigEntry,
 ) -> tuple[bool, bool, list[dict[str, Any]]]:
-    """Return the desired native-agent activation configuration."""
+    """Return the desired native-agent activation configuration.
+
+    The station's own items are always read: Manual only sets the stair
+    light's address.
+    """
 
     mode = str(
         _entry_config_value(
@@ -1055,7 +1157,6 @@ def _entry_activation_config(
             DEVICE_ACTIVATION_MODE_AUTO,
         )
     ).strip()
-    auto_discover = mode != DEVICE_ACTIVATION_MODE_MANUAL
     p_value = _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P, "")
     n_value = _entry_config_value(entry, CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N, "")
     address = stair_light_where_from_entry_values(p_value, n_value)
@@ -1064,7 +1165,7 @@ def _entry_activation_config(
         stair_light_address=address,
         device_activations=_entry_config_value(entry, CONF_DEVICE_ACTIVATIONS, []),
     )
-    return True, auto_discover, items
+    return True, True, items
 
 
 async def _async_configure_display_bridge(
@@ -1074,7 +1175,10 @@ async def _async_configure_display_bridge(
 ) -> None:
     """Register the HA display-bridge webhook with the running device agent."""
 
-    from .callback_url import async_generate_agent_callback_url
+    from .callback_url import (
+        NoLocalCallbackAddressError,
+        async_generate_agent_callback_url,
+    )
 
     runtime_data = entry.runtime_data
     resources = getattr(runtime_data, "resources", None)
@@ -1098,15 +1202,24 @@ async def _async_configure_display_bridge(
         return
     if resources is not None:
         resources.display_bridge_registration_pending = True
-    webhook_url = (
-        await async_generate_agent_callback_url(
-            hass,
-            entry,
-            entry.data[CONF_WEBHOOK_ID],
+    try:
+        webhook_url = (
+            await async_generate_agent_callback_url(
+                hass,
+                entry,
+                entry.data[CONF_WEBHOOK_ID],
+            )
+            if enabled
+            else ""
         )
-        if enabled
-        else ""
-    )
+    except NoLocalCallbackAddressError as err:
+        # The event registration raises the Repairs issue and registers the
+        # bridge once an address exists; the startup steps after this go on.
+        check_active()
+        runtime_data.diagnostics.display_bridge_diagnostics.mark_failure(
+            compact_error_text(err), datetime.now(UTC)
+        )
+        return
     shared_secret = entry.data.get(CONF_SHARED_SECRET, "") if enabled else ""
     check_active()
     runtime_data.display_image_base_url = image_tile_base_url(webhook_url)

@@ -21,6 +21,7 @@ def test_slow_callbacks_are_bounded_and_do_not_block_submit(tmp_path):
             str(root / "src/callback_queue.c"),
             str(root / "src/http_util.c"),
             str(root / "src/system_metrics.c"),
+            str(root / "src/wifi_nl80211.c"),
             str(root / "src/string_util.c"),
         ],
         capture_output=True,

@@ -76,7 +76,7 @@ def test_native_agent_blocks_ha_video_when_external_media_is_active() -> None:
     ]
     http = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
 
-    assert "refuse_ondemand_start_locked(video)" in activate_body
+    assert "refuse_ondemand_start_locked(video, " in activate_body
     block_body = video[
         video.index("static const char *ondemand_start_block_locked") :
         video.index("static int refuse_ondemand_start_locked")
@@ -94,7 +94,7 @@ def test_native_agent_blocks_ha_video_when_external_media_is_active() -> None:
         "c300x_media_bridge_start(video->config, video)"
     )
     assert "c300x_video_ensure_running(video)" in activate_body
-    assert activate_body.index("refuse_ondemand_start_locked(video)") < activate_body.index(
+    assert activate_body.index("refuse_ondemand_start_locked(video, ") < activate_body.index(
         "c300x_video_ensure_running(video)"
     )
     assert "c300x_media_external_session_active" not in video
@@ -128,7 +128,8 @@ def test_native_agent_blocks_ha_video_when_external_media_is_active() -> None:
     )
     # The media actions of API requests run beside the HTTP loop.
     media_actions = (ROOT / "native_agent" / "src" / "http_media_actions.c").read_text(encoding="utf-8")
-    assert 'http_status = strcmp(error, "external_session_active") == 0 ? 409 : 503' in media_actions
+    assert 'int conflict = strcmp(error, "external_session_active") == 0;' in media_actions
+    assert 'conflict ? 409 : 503' in media_actions
     assert 'strcmp(request->path, "/ui/media-closed") == 0' in http
     # The GUI call-end hook only wakes display pages; HA media ends come from
     # the bus, SIP and stream stops (it also fires when HA answers a ring).
@@ -278,7 +279,14 @@ def test_native_agent_rtsp_rejects_incompatible_parallel_paths_before_state_upda
     assert "active_clients > 0 && !rtsp_client_sharing_allowed_locked(bridge)" not in register_body
     assert "active_clients >= C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS" in register_body
     assert "evict_parked_rtsp_client_locked(bridge)" in register_body
-    assert "bool accepted = g_bridge.running && register_rtsp_client_locked(" in client_body
+    admission = " ".join(client_body.split())
+    assert "bool ring_view = !bound && g_bridge.relay_stop && ring_call_active_locked(&g_bridge);" in admission
+    # A connection that joins the running view needs no free station.
+    assert "int join = keyed ? view_join_locked(&g_bridge, bound, &view) : 0;" in admission
+    assert (
+        "bool accepted = g_bridge.running && (join > 0 || ((!g_bridge.scoped_owner || ring_view) "
+        "&& (!bound || view_fixed_room_locked(&g_bridge, &evicted_clients)))) && register_rtsp_client_locked("
+    ) in admission
     assert client_body.index("c300x_media_rtsp_authorized(") < client_body.index(
         "register_rtsp_client_locked("
     )
@@ -364,6 +372,7 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert '"a=rtpmap:0 PCMU/8000\\r\\n"' in setup_body
     assert '"m=audio %d RTP/SAVP %s\\r\\n"' in setup_body
     assert '"m=video %d RTP/SAVP 96 97 98 99\\r\\n"' in setup_body
+    assert 'scoped ? "m=video %d RTP/SAVP 98\\r\\n"' in setup_body
     assert '"a=nortpproxy:yes\\r\\n"' in setup_body
     assert '"User-Agent: " C300X_MEDIA_SIP_USER_AGENT "\\r\\n"' in setup_body
     assert '"Contact: <sip:%s;transport=%s>' in setup_body
@@ -373,15 +382,13 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert "MEDIA_VIDEO_RTCP_PORT 28773" in media_bridge
     assert "generate_sdes_key(audio_key_raw" in setup_body
     assert "memcpy(bridge->ondemand_audio_srtp_key, audio_key_raw" in setup_body
-    assert "c300x_device_media_takeover(bridge->config)" in media_bridge
-    assert "c300x_device_media_start(bridge->config)" in media_bridge
+    assert "c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)" in media_bridge
+    assert "c300x_device_media_start(bridge->config, quality)" in media_bridge
     assert '"*7*300#127#0#0#1#%d#%d*##"' in device_media
-    assert "DEVICE_MEDIA_TAKEOVER_SETTLE_MS" in device_media
     takeover_body = device_media[
         device_media.index("bool c300x_device_media_takeover") :
     ]
-    assert "c300x_device_media_stop();" not in takeover_body
-    assert "return c300x_device_media_start(config) || started;" in takeover_body
+    assert "c300x_device_media_stop" not in takeover_body
     assert "MEDIA_RENEW_SECONDS" in media_bridge
     assert '"sip:webrtc@' not in media_bridge
     assert "dummykey" not in media_bridge
@@ -403,6 +410,13 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     media_bridge = (ROOT / "native_agent" / "src" / "media_bridge.c").read_text(
         encoding="utf-8"
     )
+    delivery = (ROOT / "native_agent" / "src" / "media_scoped_delivery.c").read_text(encoding="utf-8")
+    delivery = delivery[delivery.index("void scoped_audio_packet(") : delivery.index("void scoped_video_packet(")]
+    rtsp_clients = (ROOT / "native_agent" / "src" / "media_rtsp_clients.h").read_text(encoding="utf-8")
+    drain_body = media_bridge[
+        media_bridge.index("static void drain_ondemand_media_socket") :
+        media_bridge.index("static void *ondemand_media_thread")
+    ]
     ondemand_media_body = media_bridge[
         media_bridge.index("static void *ondemand_media_thread") :
         media_bridge.index("static bool send_sip_setup")
@@ -429,7 +443,9 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     assert "bridge->ondemand_audio_srtp_in_key" in send_sip_setup_body
     assert "bridge->ondemand_video_srtp_in_key" in send_sip_setup_body
     assert "media_srtp_init_inbound(&srtp, audio_in_key, video_in_key)" in ondemand_media_body
-    assert "bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    # Only the station path's view or an outdoor unit's current fixed view takes the talk queue.
+    assert "if (scoped_talk_locked(bridge, owner, generation)) bridge->ondemand_srtp_state = &srtp;" in ondemand_media_body
+    assert "bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)" in ondemand_media_body
     assert 'c300x_video_bridge_set_error(bridge->video, "ondemand_media_no_fds")' in ondemand_media_body
     assert ondemand_media_body.index("if (max_fd < 0)") < ondemand_media_body.index(
         "select(max_fd + 1"
@@ -438,9 +454,29 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
     # payload-type variant.
     assert "send_media_audio_silence_payload_type(" in ondemand_media_body
     assert "talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL)" in ondemand_media_body
-    assert "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc)" in ondemand_media_body
+    assert "unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;" in ondemand_media_body
+    assert (
+        "drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation, NULL)"
+    ) in " ".join(ondemand_media_body.split())
+    # Scoped audio reaches only its own view's slot; shared clients get owner 0.
+    assert "(void)forward_rtsp_audio_pcmu_packet(bridge, packet, packet_len, true, owner, generation);" in drain_body
+    payload_body = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
+    ]
+    # Scoped audio reaches its own view's slot, then the station clients that joined it.
+    assert (
+        "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
+    ) in payload_body
+    assert "send_shared_audio, bridge);" in payload_body
+    assert "!s->source_bound || s->video_id != owner" in delivery
+    assert "s->played && s->scoped_audio" in delivery
+    assert "slot->source_bound" in rtsp_clients[rtsp_clients.index("c300x_rtsp_client_slots_send_targets("):]
+    assert "drain_ondemand_media_socket(bridge, audio_rtcp_fd, srtp.audio_in, true, true, NULL, 0, 0, NULL)" in ondemand_media_body
+    assert (
+        "drain_ondemand_media_socket(bridge, video_rtp_fd, srtp.video_in, false, false, &video_ssrc,"
+        " owner, generation, local_high ? &high : NULL)"
+    ) in " ".join(ondemand_media_body.split())
     assert "ondemand_talkback_recent_locked(bridge, now)" in ondemand_media_body
     assert "forward_ondemand_talkback_packet" in media_bridge
     assert "bridge->ondemand_target_audio_port" in media_bridge[
@@ -474,9 +510,26 @@ def test_native_agent_device_media_stop_removes_only_owned_udp_clients() -> None
         device_media.index("bool c300x_device_media_takeover")
     ]
 
-    assert "void c300x_device_media_stop(const struct c300x_config *config);" in header
+    assert "void c300x_device_media_stop(const struct c300x_config *config, int quality);" in header
     assert '"*7*0*##"' not in stop_body
     assert stop_body.count('"*7*301#127#0#0#1#%d#') == 2
     assert "audio_rtp_port(config)" in stop_body
     assert "video_rtp_port(config)" in stop_body
-    assert "c300x_device_media_stop(g_bridge.config);" in media_bridge
+    assert "c300x_device_media_stop(g_bridge.config, media_quality);" in media_bridge
+
+
+def test_a_fixed_views_audio_reaches_joined_clients_only_while_admitted() -> None:
+    """A fixed view's audio goes to its joined clients through the shared
+    output. Like its video and its own client's audio, that output carries it
+    only while the view is admitted (current owner and generation, no stop,
+    ring or home call). scoped_audio_payload's answer is tested by running it
+    in tests/test_native_scoped_audio_gate.py; here its caller obeys it."""
+
+    src = ROOT / "native_agent" / "src"
+    media_bridge = (src / "media_bridge.c").read_text(encoding="utf-8")
+    forward = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload(") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet(")
+    ]
+    gate = "if (owner && !scoped_audio_payload(bridge, owner, generation, source_packet, payload, payload_len, marker))"
+    assert forward.index(gate) < forward.index("send_shared_audio")

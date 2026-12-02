@@ -201,7 +201,8 @@ def test_native_agent_self_test_keeps_device_routing_independent_from_qml_label(
         encoding="utf-8"
     )
     block = text.split(
-        "if (user_status.status_available && user_status.homeassistant_user_present)",
+        "if (user_status.status_available && user_status.supported\n"
+        "            && user_status.homeassistant_user_present)",
         maxsplit=1,
     )[1].split("if (!agent_init_script_present)", maxsplit=1)[0]
 
@@ -357,9 +358,18 @@ def test_native_agent_device_user_bootstraps_local_only_flexisip_files(
     route_conf = users_dir / "route.conf"
     test_source = tmp_path / "device_user_bootstrap_test.c"
     test_binary = tmp_path / "device_user_bootstrap_test"
+    station_xml = tmp_path / "dbfiles_ws.xml"
     c100x_display = tmp_path / "BtClass100"
+    qt5_lib = tmp_path / "libQt5Core.so.5"
+    firmware = "1.5.8" if device_user == "c100x" else "1.7.19"
+    station_xml.write_text(
+        f"<root><webserver_type>{device_user.upper()}</webserver_type>"
+        f"<ver_webserver>{firmware}</ver_webserver></root>",
+        encoding="utf-8",
+    )
     if device_user == "c100x":
-        c100x_display.write_bytes(b"")
+        c100x_display.touch()
+        qt5_lib.touch()
 
     flexisip_dir.mkdir(parents=True)
     flexisip_config.parent.mkdir(parents=True)
@@ -386,7 +396,9 @@ def test_native_agent_device_user_bootstraps_local_only_flexisip_files(
             #define FLEXISIP_ROUTE_INT_FILE {json.dumps(str(route_int))}
             #define FLEXISIP_ROUTE_EXT_FILE {json.dumps(str(route_ext))}
             #define FLEXISIP_ROUTE_ACTIVE_FILE {json.dumps(str(route_conf))}
+            #define C300X_DEVICE_INFO_XML {json.dumps(str(station_xml))}
             #define C300X_C100X_DISPLAY_MARKER {json.dumps(str(c100x_display))}
+            #define C300X_QT5_DISPLAY_MARKER {json.dumps(str(qt5_lib))}
             #define DEVICE_USER "{device_user}"
 
             #include "src/string_util.c"

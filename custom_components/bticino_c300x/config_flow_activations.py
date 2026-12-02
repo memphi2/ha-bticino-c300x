@@ -9,7 +9,6 @@ from typing import TYPE_CHECKING, Any
 from .activation_address import normalize_stair_light_part
 from .config_schemas import (
     device_activation_item_schema,
-    device_activation_manage_schema,
 )
 from .const import (
     CONF_DEVICE_ACTIVATION_FLOW_ACTION,
@@ -21,7 +20,7 @@ from .const import (
     CONF_DEVICE_ACTIVATION_MODE,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
-    CONF_DEVICE_ACTIVATIONS,
+    CONF_STAIR_LIGHT_ON_TIME,
     DEFAULT_STAIR_LIGHT_N,
     DEFAULT_STAIR_LIGHT_P,
     DEVICE_ACTIVATION_FLOW_ACTION_ADD,
@@ -38,6 +37,7 @@ from .device_activations import (
     normalize_device_activations,
 )
 from .schema_compat import vol
+from .stair_light import stair_light_seconds
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigFlowResult as FlowResult
@@ -57,14 +57,6 @@ class ActivationStepResult:
     items: list[dict[str, Any]]
     edit_id: str | None
     errors: dict[str, str]
-
-
-def activation_items_from_feature_data(
-    feature_data: dict[str, Any],
-) -> list[dict[str, Any]]:
-    """Return copied activation items from collected feature data."""
-
-    return list(feature_data.get(CONF_DEVICE_ACTIVATIONS, []) or [])
 
 
 def activation_settings_step(
@@ -123,6 +115,12 @@ def activation_settings_step(
     data[CONF_DEVICE_ACTIVATION_MODE] = mode
     data[CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P] = stair_light_p
     data[CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N] = stair_light_n
+    if CONF_STAIR_LIGHT_ON_TIME in user_input:
+        seconds = stair_light_seconds(user_input[CONF_STAIR_LIGHT_ON_TIME])
+        if seconds is None:
+            errors[CONF_STAIR_LIGHT_ON_TIME] = "invalid_stair_light_on_time"
+        else:
+            data[CONF_STAIR_LIGHT_ON_TIME] = seconds
     return data, errors
 
 
@@ -237,24 +235,6 @@ def activation_item_limit(feature_data: dict[str, Any]) -> int:
     return MAX_DEVICE_ACTIVATIONS
 
 
-def activation_manage_form(
-    show_form: Callable[..., FlowResult],
-    *,
-    step_id: str,
-    items: list[dict[str, Any]],
-    feature_data: dict[str, Any],
-    errors: dict[str, str],
-) -> FlowResult:
-    """Return the Home Assistant manage form result."""
-
-    return show_form(
-        step_id=step_id,
-        data_schema=device_activation_manage_schema(items, feature_data),
-        errors=errors,
-        description_placeholders=activation_placeholders(items),
-    )
-
-
 def activation_item_form(
     show_form: Callable[..., FlowResult],
     *,
@@ -270,15 +250,6 @@ def activation_item_form(
         data_schema=device_activation_item_schema(activation_by_id(items, edit_id)),
         errors=errors,
     )
-
-
-def activation_placeholders(items: list[dict[str, Any]]) -> dict[str, str]:
-    """Return display placeholders for the activation management step."""
-
-    return {
-        "device_activation_count": str(len(items)),
-        "device_activation_items": _activation_summary(items),
-    }
 
 
 def activation_by_id(
@@ -315,20 +286,6 @@ def activation_remove(
     """Return items without one activation id."""
 
     return [item for item in items if item.get("id") != activation_id]
-
-
-def _activation_summary(items: list[dict[str, Any]]) -> str:
-    if not items:
-        return "None"
-    return "\n".join(
-        "- {id}: {name} ({type}, address {address})".format(
-            id=item.get("id", ""),
-            name=item.get("name", ""),
-            type=item.get("type", ""),
-            address=item.get("address", ""),
-        )
-        for item in items
-    )
 
 
 def _activation_reserved_ids(

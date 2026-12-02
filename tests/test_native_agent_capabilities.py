@@ -27,7 +27,19 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
     c300_documents = [json.loads(line) for line in c300.stdout.splitlines()]
     for index, document in enumerate(c300_documents[:4]):
         assert set(document["capabilities"]["maintenance"].values()) == {bool(index // 2)}
-    assert len(documents) == 7
+    assert len(documents) == 8
+    for document in documents + c300_documents:
+        caps = document["capabilities"]
+        # The resolved stair light address of the context, on the C100X as on the C300X.
+        assert caps["stair_light"] == {"supported": True, "default_address": "11"}
+        assert caps["unit_stream"] is caps["doorbell_video"]["supported"]
+        assert isinstance(caps["unit_stream"], bool)
+        # An outdoor unit's view takes the client's voice whenever it runs (C300X and C100X alike).
+        assert caps["unit_stream_talk"] is caps["unit_stream"]
+        if caps["unit_stream"] and caps["auth"]["api_token_configured"]:
+            assert caps["scoped_video_snapshot"] is True
+        else:
+            assert "scoped_video_snapshot" not in caps
     # Only the C100X activation adds its member; the documents before it are unchanged.
     assert documents[6]["capabilities"].pop("c100x_display") == {"supported": True}
     assert documents[6] == documents[5]
@@ -36,7 +48,8 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         caps = document["capabilities"]
         pcmu = bool(index % 2)
         maintenance = bool(index // 2)
-        assert document["api_version"] == "1"
+        assert document["api_version"] == "2"
+        assert caps["outdoor_units"] is caps["calls"] is True
         assert document["device"] == {
             # The model is the detected one, not the configured C300X.
             "id": "synthetic-id", "model": "C100X", "display_kind": "qt5_ondisk", "camera": "high_res",
@@ -65,8 +78,9 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         assert caps["locks"]["locks"] == [{"id": "front", "name": 'Front "door"\\entry'}]
         assert caps["activations"] == {"supported": True, "count": 3}
         assert caps["announcements"] == {"supported": False}
+        assert caps["mic_capture"] == {"supported": False, "cue": False}
         assert caps["ringer"] == {
-            "supported": True, "mute": False, "volume": True,
+            "supported": True, "mute": False, "volume": False,
             "min_volume": 0, "max_volume": 10, "step": 1,
         }
         assert caps["system_metrics"] == {
@@ -106,6 +120,7 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         assert speex == pcmu  # No unrelated capability changes with the codec.
     disabled = documents[4]["capabilities"]
     assert disabled["announcements"] == {"supported": True}
+    assert disabled["mic_capture"] == {"supported": True, "cue": False}
     for feature in ("doorbell_video", "doorbell_call", "home_call", "activations", "memos", "system_metrics"):
         assert disabled[feature]["supported"] is False
     assert disabled["memos"]["watch"] is False

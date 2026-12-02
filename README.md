@@ -2,21 +2,23 @@
 
 [![Validate](https://img.shields.io/badge/checks-local%20%2B%20CI-2ea44f?style=flat-square)](.github/workflows/validate.yml)
 [![Quality](https://img.shields.io/badge/HA%20Quality%20Scale-Self%20assessment-0366d6?style=flat-square)](docs/dev/quality-scale.md)
-[![Release](https://img.shields.io/badge/release-v3.0.0-0366d6?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.1.0-0366d6?style=flat-square)](CHANGELOG.md)
 [![Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5?style=flat-square)](https://contributors.home-assistant.io/marketplace/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
-Connects a BTicino Classe 300X or Classe 100X video door station to Home
-Assistant over your local network. A small agent on the station talks to Home
-Assistant; nothing goes through a cloud. The integration is called
-**BTicino C300X/C100X** for both models.
-
-Stable: **3.0.0**, one package for the Classe 300X and the Classe 100X
-(Classe 100X experimental).
+Answer your door from Home Assistant, open the caller's door and use Home
+Assistant controls on the station display. The integration talks to a small
+agent on the station over your local network; it does not need a cloud
+service. Optional services you choose, such as cloud text-to-speech, have
+their own [data flows](PRIVACY.md#video-and-audio).
 
 <p align="center">
   <img src="docs/images/readme/ha-doorbell-card-en.webp" alt="BTicino Doorbell Call Card in Home Assistant with a saved visitor image, play, call, door and light buttons" width="420">
+  <img src="docs/images/readme/ha-garden-gate-card-en.webp" alt="Idle Garden gate card with a saved image, play button and gate release" width="318">
 </p>
+
+**Illustrative views:** Station card with a saved visitor image; pinned **Garden gate**
+card with a generated sample still while idle.
 
 ## Which Device Do I Have?
 
@@ -35,8 +37,13 @@ You need:
 
 ## Start Here
 
-The guide has five steps per model. Read them in order; every page ends with
-a link to the next step.
+For Home Assistant 2026.11 or newer, open the Marketplace listing below.
+On 2026.10, install **BTicino C300X/C100X** from HACS. Then follow **Setup**
+for your model to connect the station and add the card.
+
+[![Open your Home Assistant instance and open this repository in the Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=memphi2&repository=ha-bticino-c300x&category=integration)
+
+The guide has five steps per model:
 
 | Step | Classe 300X | Classe 100X |
 | --- | --- | --- |
@@ -46,15 +53,35 @@ a link to the next step.
 | 4 | [Troubleshooting](docs/classe-300x/4-troubleshooting.md) | [Troubleshooting](docs/classe-100x/4-troubleshooting.md) |
 | 5 | [Update and removal](docs/classe-300x/5-update-and-removal.md) | [Update and removal](docs/classe-100x/5-update-and-removal.md) |
 
+Updating from 3.0.x? Make a Home Assistant backup first and follow the
+[3.1 migration guide](docs/migrate-to-3.1.md): automations made from the
+ring blueprints need their **Doorbell** input selected again.
+
 ## Features
 
-- Live video, ring calls and talking to the door in one card.
-- Door unlock, stair light and extra locks or lights as buttons.
-- One saved image of every visitor.
+- **Door calls:** the station card follows the current call. See who rang,
+  talk to them and open the identified caller's door.
+- **Multiple entrances:** keep one station card for calls. Add a
+  [card for an individual entrance](docs/classe-300x/2-use.md#pinned-entrances)
+  when you want to watch or talk to it directly. Video starts on request,
+  not when you open the dashboard.
+- **Outdoor units and station devices:** every outdoor unit is its own
+  device with its ring event, door button, call sensor and camera;
+  configured cameras and intercoms appear below the station. Events for the
+  station ring, the floor bell, the doors and the stair light.
+- **Assist at the station (Classe 300X):** press **Talk to Assist** or tap
+  the house symbol on the display, speak, and Home Assistant's assistant
+  answers over the station's speaker
+  ([Assist](docs/classe-300x/2-use.md#assist)). No wake word.
+- **Locks and lights:** use the station's stair light and the named locks or
+  actuators configured for the installation.
+- **Visitor history:** when **Save images** is on and a picture is available,
+  Home Assistant saves it in its media directory. Recording video clips is
+  [a separate action](docs/reference.md#recording-clips).
 - Home Assistant pages on the station's own display: lights, covers, climate,
   energy, calendars, Alarmo and more.
 - Notices on the station display; on the Classe 300X also spoken by the
-  station.
+  station, which is a speaker for `tts.speak` too.
 - Blueprints for phone alerts, ring recordings and calendar reminders.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).
@@ -74,7 +101,7 @@ All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[Changelog](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.1.0](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from PIL import Image
+from test_scoped_snapshot_capture import _h264
 from test_stream_snapshot_store import jpeg
 from test_stream_snapshots import manager_for
 
@@ -16,7 +17,9 @@ from custom_components.bticino_c300x import snapshot_capture as capture
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiConnectionError,
     C300XAgentApiResponseError,
+    C300XAgentApiUnsupportedError,
 )
+from custom_components.bticino_c300x.camera_media import ring_snapshot
 from custom_components.bticino_c300x.const import EVENT_AGENT_EVENT_RECEIVED
 
 
@@ -43,7 +46,7 @@ def setup(tmp_path, monkeypatch, delay=0):
 
 
 def event(manager, key, stamp="one", entry="one"):
-    manager.capture._event(SimpleNamespace(data={"entry_id": entry, "type": key, "event_at": stamp}))
+    manager.capture._event(SimpleNamespace(data={"entry_id": entry, "event_type": key, "event_at": stamp}))
 
 
 async def drain(manager):
@@ -63,6 +66,138 @@ def test_bmp_conversion_bounds_and_metadata():
         # The agent delivered the configured size; it is not rescaled here.
         assert image.size == (688, 480)
         assert not image.getexif()
+
+
+def test_station_snapshot_delays_after_decodable_frame(tmp_path, monkeypatch):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=3)
+        order = []
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        frames = iter((b"broken", bmp((64, 64)), bmp()))
+        api.side_effect = lambda *size: order.append(size) or (next(frames), "image/bmp")
+        sleep = asyncio.sleep
+
+        async def wait(delay):
+            if delay == 3:
+                order.append(delay)
+            else:
+                await sleep(delay)
+
+        monkeypatch.setattr(capture.asyncio, "sleep", wait)
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        assert order == [(64, 64), (64, 64), 3, (688, 480)]
+        assert manager.latest is not None
+        manager.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("case", ["high", "high_after_preview", "disabled", "different_generation", "lost_generation"])
+def test_ring_high_snapshot_follows_the_same_live_generation(tmp_path, monkeypatch, case):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=1)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
+        content = _h264(960, 576)
+        second = {
+            "high": (content, 7),
+            "high_after_preview": (content, 7),
+            "different_generation": (content, 8),
+            "lost_generation": C300XAgentApiConnectionError(
+                "unavailable", http_status=409, agent_state="ring_high_snapshot_unavailable",
+            ),
+        }
+        api.async_ring_high_snapshot = AsyncMock(side_effect=(
+            C300XAgentApiUnsupportedError("disabled") if case == "disabled" else [(content, 7), second[case]]
+        ))
+        monkeypatch.setattr(capture, "snapshot_options", lambda _: SimpleNamespace(
+            delay_seconds=1, size=(960, 576), timestamp=False,
+        ))
+        if case == "disabled":
+            api.async_doorbell_snapshot.return_value = bmp(), "image/bmp"
+        elif case == "high_after_preview":
+            manager.capture.capture_requested("preview")
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        if case == "disabled":
+            api.async_ring_high_snapshot.assert_awaited_once()
+            assert manager.latest is not None
+            assert api.async_doorbell_snapshot.await_count == 2
+        else:
+            assert api.async_ring_high_snapshot.await_count == 2
+            api.async_doorbell_snapshot.assert_not_called()
+            if case.startswith("high"):
+                assert manager.latest is not None
+                with Image.open(next(tmp_path.rglob("*.jpg"))) as image:
+                    assert image.size == (960, 576)
+            else:
+                assert manager.latest is None
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_unattributed_high_ring_never_falls_back_to_the_shared_framebuffer(tmp_path, monkeypatch):
+    async def run():
+        manager = setup(tmp_path, monkeypatch)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
+        api.async_ring_high_snapshot = AsyncMock(side_effect=C300XAgentApiConnectionError(
+            "unattributed", http_status=409, agent_state="ring_high_snapshot_unattributed",
+        ))
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        assert manager.latest is None
+        assert manager.capture.last_failure is None
+        api.async_ring_high_snapshot.assert_awaited_once()
+        api.async_doorbell_snapshot.assert_not_awaited()
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_a_ring_high_still_that_is_ready_late_is_awaited_instead_of_the_framebuffer(tmp_path, monkeypatch):
+    # Station 1.7.19: the agent answers 409 unavailable for about 2 s after the
+    # ring, then the High frame; three reads 1 s apart all came too early.
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=1)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
+        monkeypatch.setattr(capture, "snapshot_options", lambda _: SimpleNamespace(
+            delay_seconds=1, size=(960, 576), timestamp=False,
+        ))
+        # The station's read interval, whatever an earlier test left behind.
+        monkeypatch.setattr(ring_snapshot, "RETRY_DELAY", 1)
+        content = _h264(960, 576)
+        rang = time.monotonic()
+
+        async def high():
+            if time.monotonic() - rang < 2.5:
+                raise C300XAgentApiConnectionError(
+                    "unavailable", http_status=409, agent_state="ring_high_snapshot_unavailable",
+                )
+            return content, 8
+
+        api.async_ring_high_snapshot = AsyncMock(side_effect=high)
+        settled = []
+
+        async def settle(delay):
+            settled.append((delay, time.monotonic() - rang))
+
+        monkeypatch.setattr(manager.capture, "_settle", settle)
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        api.async_doorbell_snapshot.assert_not_awaited()
+        # The delay began after the first decodable High frame.
+        assert len(settled) == 1 and settled[0][0] == 1 and settled[0][1] >= 2.5
+        assert api.async_ring_high_snapshot.await_count >= 5
+        assert manager.latest is not None
+        with Image.open(next(tmp_path.rglob("*.jpg"))) as image:
+            assert image.size == (960, 576)
+        manager.close()
+
+    asyncio.run(run())
 
 
 def test_capture_time_is_written_into_the_image_only_when_asked():
@@ -95,7 +230,7 @@ def test_the_agent_is_asked_for_the_configured_size_and_the_stamp_follows_the_op
             capture, "framebuffer_jpeg",
             lambda content, kind, stamp=None: seen.append(stamp) or real(content, kind, stamp),
         )
-        event(manager, "doorbell.pressed")
+        event(manager, "doorbell_pressed")
         await drain(manager)
         manager.entry.runtime_data.api.async_doorbell_snapshot.assert_awaited_once_with(400, 288)
         return seen
@@ -157,12 +292,12 @@ def test_ring_then_stream_deduplicates_without_frontend(tmp_path, monkeypatch):
     async def run():
         manager = setup(tmp_path, monkeypatch)
         api = manager.entry.runtime_data.api.async_doorbell_snapshot
-        event(manager, "doorbell.pressed", entry="other")
+        event(manager, "doorbell_pressed", entry="other")
         assert manager.capture.task is None
-        event(manager, "doorbell.pressed")
+        event(manager, "doorbell_pressed")
         event(manager, "doorbell_pressed")
         manager.capture_requested("physical-session")
-        event(manager, "doorbell.view_requested")
+        event(manager, "doorbell_view_requested")
         await drain(manager)
         assert manager.preview
         manager.capture_requested("physical-session")
@@ -190,13 +325,13 @@ def test_quick_close_and_disable_reenable_never_restart_old_capture(tmp_path, mo
         if close == "stream":
             manager.capture_ended("stream")
         elif close == "ring":
-            event(manager, "doorbell.media.closed")
+            event(manager, "doorbell_media_closed")
         elif close == "unload":
             manager.close()
             manager.hass.bus.async_listen.return_value.assert_called_once()
         else:
-            await manager.async_set_enabled(False)
-            await manager.async_set_enabled(True)
+            await manager.async_set_saving("station", False)
+            await manager.async_set_saving("station", True)
         await drain(manager)
         manager.entry.runtime_data.api.async_doorbell_snapshot.assert_not_called()
         assert manager.capture.pending is None
@@ -628,6 +763,127 @@ def test_a_conversion_that_runs_out_of_time_is_not_blamed_on_the_agent(tmp_path,
         event(manager, "doorbell_pressed", "one")
         await drain(manager)
         assert manager.capture.last_failure == "save_failed"
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_a_view_that_closes_during_a_ring_keeps_the_rings_image(tmp_path, monkeypatch):
+    # doorbell.media.closed says whose media closed (kind, call_id): a live
+    # view that ends while the visitor rings, or another ring's media, leaves
+    # the ring's image; the ring's own close and an agent restart end it.
+    def send(manager, key, stamp, call_id=None, media=None):
+        manager.capture._event(SimpleNamespace(data={
+            "entry_id": "one", "event_type": key, "event_at": stamp, "call_id": call_id,
+            "data": {"kind": media} if media else {},
+        }))
+
+    async def run():
+        manager = setup(tmp_path, monkeypatch)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        send(manager, "doorbell_pressed", "ring", "0badc0de-2")
+        send(manager, "doorbell_media_closed", "view", "0badc0de-3", "view")
+        send(manager, "doorbell_media_closed", "view-unnamed", None, "view")
+        send(manager, "doorbell_media_closed", "other-ring", "0badc0de-1", "ring")
+        await drain(manager)
+        api.assert_awaited_once()
+        assert len(manager.store.items(14)) == 1
+        assert manager.capture.identity is not None
+        send(manager, "doorbell_media_closed", "ring-close", "0badc0de-2", "ring")
+        assert manager.capture.identity is None
+        # A ring whose call the agent did not name ends with its close, as before.
+        send(manager, "doorbell_pressed", "ring-2")
+        assert manager.capture.identity is not None
+        send(manager, "doorbell_media_closed", "ring-2-close", "0badc0de-4", "ring")
+        assert manager.capture.identity is None
+        # An agent restart ends the ring; a view's own close ends the view's image.
+        send(manager, "doorbell_pressed", "ring-3", "0badc0de-5")
+        send(manager, "agent_restarted", "restart")
+        assert manager.capture.identity is None
+        send(manager, "doorbell_view_requested", "view-2", "0badc0de-6")
+        assert manager.capture.identity is not None
+        send(manager, "doorbell_media_closed", "view-2-close", "0badc0de-6", "view")
+        assert manager.capture.identity is None
+        await drain(manager)
+        manager.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("when", ["during_delay", "after_image", "no_cycle"])
+def test_a_door_unlock_takes_the_pending_image_at_once(tmp_path, monkeypatch, when):
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "READ_INTERVAL", 0.05, raising=False)
+        api = manager.entry.runtime_data.api.async_doorbell_snapshot
+        loop = asyncio.get_running_loop()
+        reads = []
+        api.side_effect = lambda *size: reads.append((size, loop.time())) or (bmp(size), "image/bmp")
+        if when != "no_cycle":
+            event(manager, "doorbell_pressed")
+            for _ in range(50):
+                if reads:
+                    break
+                await asyncio.sleep(0.01)
+            # The usable frame is there; the 30 s delay runs.
+            await asyncio.sleep(0.02)
+            assert [size for size, _ in reads] == [(64, 64)]
+        if when == "after_image":
+            event(manager, "door_unlock_started", stamp="first unlock")
+            await asyncio.wait_for(drain(manager), 2)
+            reads.clear()
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        if when == "during_delay":
+            # The one image of this ring, read at the unlock, not 30 s later.
+            await asyncio.wait_for(drain(manager), 2)
+            assert [size for size, _ in reads] == [(64, 64), (688, 480)]
+            assert reads[1][1] - unlocked < 1
+            assert reads[1][1] - reads[0][1] >= 0.05
+            assert manager.latest is not None
+            assert len(list(manager.store.root.glob("*.jpg"))) == 1
+        else:
+            await asyncio.sleep(0.1)
+            # No image of its own: nothing pending, nothing taken.
+            assert reads == [] and manager.capture.task is None
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_an_unlock_read_keeps_the_agents_real_read_interval(tmp_path, monkeypatch):
+    """The agent counts 2 s from a read's arrival; a slow first request arrives late."""
+
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=30)
+        monkeypatch.setattr(capture, "RETRY_DELAY", 1)
+        loop = asyncio.get_running_loop()
+        arrivals, throttled = [], []
+
+        async def agent(*size):
+            # The readiness read takes 0.5 s to reach the agent, the next none.
+            await asyncio.sleep(0.5 if not arrivals else 0)
+            now = loop.time()
+            if arrivals and now - arrivals[-1] < 2:
+                throttled.append(now)
+                raise C300XAgentApiConnectionError("throttled", http_status=429, agent_state="snapshot_throttled")
+            arrivals.append(now)
+            return bmp(size), "image/bmp"
+
+        manager.entry.runtime_data.api.async_doorbell_snapshot.side_effect = agent
+        event(manager, "doorbell_pressed")
+        for _ in range(100):
+            if arrivals:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        unlocked = loop.time()
+        event(manager, "door_unlock_started", stamp="unlock")
+        await asyncio.wait_for(drain(manager), 5)
+        assert throttled == []
+        assert len(arrivals) == 2 and arrivals[1] - arrivals[0] >= 2
+        assert arrivals[1] - unlocked < 2.5
+        assert manager.latest is not None
         manager.close()
 
     asyncio.run(run())

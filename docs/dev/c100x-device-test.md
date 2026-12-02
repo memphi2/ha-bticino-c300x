@@ -73,9 +73,9 @@ Home Assistant and outside the station.
 
 | Area | On the C100X |
 | --- | --- |
-| Model detection | The agent reads the model from the station's own `<webserver_type>` (`/home/bticino/sp/dbfiles_ws.xml`); the display program (`BtClass100` on a C100X) is the cross-check and decides where that name is missing or disagrees. A disagreement is reported and blocks the display activation. The agent announces `_bticino-c100x-agent._tcp`; an announcement of one model never matches or moves an entry of the other. |
-| Camera | Only the low stream; no **Camera resolution** select and no 960x576. Picture controls use the station's day ranges (brightness 30-220, contrast 80-255, saturation 80-255); at night and on off-grid menu steps the sliders show the nearest 10 % step. |
-| Audio | The firmware codec stays Speex/8000: the station's audio runs at 16 kHz, the firmware's PCMU path accepts only 8 kHz, and the audio chip clocks every profile at 16 kHz. The agent therefore refuses a firmware PCMU switch, and Home Assistant offers no **Audio codec** select. HA and the browser still get PCMU through the agent ([audio analysis](c100x-audio-analysis.md)). |
+| Model detection | The agent derives the profile from `<webserver_type>` and `<ver_webserver>` in `/home/bticino/sp/dbfiles_ws.xml`. The display program (`BtClass100` on a C100X) only corroborates the declaration. Unknown identity falls back to C300X Qt4; a contradiction blocks maintenance writes. The agent announces `_bticino-c100x-agent._tcp` for a declared C100X. |
+| Camera | Only the low stream; no **Video resolution** setting and no 960x576. Picture controls use the station's day ranges (brightness 30-220, contrast 80-255, saturation 80-255); at night and on off-grid menu steps the sliders show the nearest 10 % step. |
+| Audio | The firmware codec stays Speex/8000: the station's audio runs at 16 kHz, the firmware's PCMU path accepts only 8 kHz, and the audio chip clocks every profile at 16 kHz. The agent therefore refuses a firmware PCMU switch, and Home Assistant offers no **Audio codec** setting. HA and the browser still get PCMU through the agent ([audio analysis](c100x-audio-analysis.md)). |
 | Speaker and TTS | Not offered. The station's own sound paths have no safe owner or cancellation for a door call, so the agent blocks the C300X playback path on a C100X. |
 | Answering machine | Not offered: the vendor library switches it off for this board, so nothing is recorded. The agent refuses the answering-machine, voice-memo and memo-delete requests; HA creates no such entities. |
 | Text memos | Not offered: HA creates no memo entities, `write_text_memo` is refused with a translated message, and the display has no memo page. |
@@ -110,10 +110,11 @@ media user, as on a C300X:
   route in `route_int.conf` gains that user as one more target. Every existing
   account and target stays.
 
-A `route.conf` that is a regular file, or a link to anything but
-`route_int.conf` or `route_ext.conf` (for example Companion's), is refused with
-`unsupported_active_route`; nothing is written and video and calls cannot be
-tested on that station.
+A `route.conf` that is a regular file (another tool replaced the link, for
+example Companion) is refused with `foreign_active_route`; a link to anything
+but `route_int.conf` or `route_ext.conf`, or a route that cannot be read, with
+`unsupported_active_route`. Nothing is written either way, and video and calls
+cannot be tested on that station.
 
 ## Test Plan
 
@@ -131,9 +132,9 @@ Run the steps in order, after the backup. Stop at the first failure.
 | 8 | Press **Restore original display** | One reboot, stock display back |
 | 9 | Optional: repeat step 7 and pull the power within 60 s after the reboot | Stock display back, repair message in HA, no further reboot |
 
-After step 1, before the others: the physical keys and the BTicino app work as
-before, and the display programs (`BtClass100`, `BtClass100_qws`, the QML
-files) have their hashes from the backup. An accepted Home Assistant service
+After step 1, before the others: the physical keys and calls in the manufacturer's app
+work as before, and the display programs (`BtClass100`, `BtClass100_qws`, the
+QML files) have their hashes from the backup. An accepted Home Assistant service
 call is no proof that a light or a door operated; report what happened at the
 door. After any reboot the diagnostics show `agent_init_link_ok: true` and a
 small `agent_started_after_boot_seconds`.
@@ -207,8 +208,8 @@ been idle for two minutes; do not ring or call meanwhile unless a step says so.
 ## Stop Conditions and Recovery
 
 Stop on an unexpected reboot (the display activation's own reboots are
-expected), if a vendor call, the BTicino app or a physical key stops working,
-if a display file changed outside the display activation, if
+expected), if a vendor call, a call in the manufacturer's app or a physical key stops
+working, if a display file changed outside the display activation, if
 `bt_answering_machine` has neither of the two hashes above, if an account or
 route target from your backup is missing, or if setup fails. Do not repeat a
 failing installation, force a capability, delete backups, restart the vendor
@@ -227,7 +228,7 @@ To go back, in this order:
 If that fails, the files setup wrote can be put back by hand from
 `pretest.tar`, one path at a time and only after the agent has stopped
 (`pidof c300x-agent-native` returns nothing). Never extract the whole archive
-over `/`: it holds the configuration of the BTicino app and of Companion.
+over `/`: it holds the configuration of the manufacturer's app and of Companion.
 Remount `/` writable only for the three paths outside `/home/bticino/cfg` and
 return it read-only afterwards.
 

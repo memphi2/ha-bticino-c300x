@@ -11,6 +11,7 @@ from ..camera_media.state_machine import (
     derive_media_state,
     media_state_input_from_video_status,
 )
+from ..camera_media.view_takeover import note_activation
 from ..doorstation_audio import async_ensure_doorstation_audio_level
 from .common import (
     ensure_current_runtime,
@@ -27,9 +28,9 @@ class DoorbellVideoUseCase:
 
     async def activate(
         self, *, audio: bool = True, status: Mapping[str, Any] | None = None,
-        before_activate: Callable[[], None] | None = None,
+        before_activate: Callable[[], None] | None = None, unit: str | None = None,
     ) -> None:
-        """Activate or renew the C300X doorbell video session."""
+        """Activate or renew the doorbell video (``unit``: that outdoor unit's)."""
 
         ensure_doorbell_video_supported(self._entry)
         runtime = self._entry.runtime_data
@@ -39,9 +40,9 @@ class DoorbellVideoUseCase:
             ensure_current_runtime(self._entry, runtime)
         if before_activate is not None:
             before_activate()
-        await raise_agent_command_failed(
-            runtime.api.async_activate_doorbell_video(audio=audio), entry=self._entry,
-        )
+        note_activation(runtime, await raise_agent_command_failed(
+            runtime.api.async_activate_doorbell_video(audio=audio, unit=unit), entry=self._entry,
+        ))
 
     async def stop(self) -> None:
         """Stop the active C300X doorbell video session."""

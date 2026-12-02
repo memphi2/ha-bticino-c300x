@@ -40,7 +40,7 @@ test("picture sliders preserve ring eligibility and require explicit scope plus 
   const entity = {state: "streaming", attributes};
   const tracks = [];
   const card = {shadowRoot: new Node(), _config: {}, _lifecycle: {}, _cameraEntity: () => entity,
-    _isHomeCallMode: () => false, _entryId: () => "entry",
+    _isHomeCallMode: () => false, _entryId: () => "entry", _resolvedCameraEntityId: () => "camera.door",
     _webrtc: {remoteStream: {getVideoTracks: () => tracks}}};
   const media = new C300XCardMedia(card);
   let enabled;
@@ -85,14 +85,17 @@ function harness(t, initial = [item()], options = {}) {
     async subscribeMessage(callback) { state.callback = callback; state.subscriptions++; return () => state.released++; },
   }, async fetchWithAuth(path) {
     state.fetches++;
-    if (path.endsWith("/entry")) return new Response(JSON.stringify({ items: state.items }), { headers: { "Content-Type": "application/json" } });
+    const url = new URL(path, "http://ha.invalid");
+    assert.equal(url.search, "?unit_id=21");
+    path = url.pathname;
+    if (path.endsWith("/entry")) return Response.json({items: state.items, scope: {unit_id: "21"}});
     const video = state.items.find((entry) => path.endsWith(entry.id))?.kind === "video";
     return new Response("media", { headers: { "Content-Type": video ? "video/mp4" : "image/jpeg" } });
   } };
   controls.addEventListener("archive-changed", (event) => state.events.push({ browsing: controls.browsing, bubbles: event.bubbles, composed: event.composed }));
   controls.addEventListener("media-volume", (event) => state.volumes.push(event));
   controls.addEventListener("media-fullscreen", (event) => { state.fullscreens++; state.fullscreenEvent = event; });
-  state.configure = (extra = {}) => controls.configure({ hass, entryId: "entry", ...options, ...extra });
+  state.configure = (extra = {}) => controls.configure({ hass, entryId: "entry", scope: {unit_id: "21"}, ...options, ...extra });
   state.configure();
   controls.isConnected = true;
   controls.connectedCallback();

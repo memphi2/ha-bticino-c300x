@@ -11,13 +11,16 @@ from collections.abc import Mapping
 from typing import Any
 
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.storage import Store
 
+from ._api_calls import valid_call_id, valid_unit_id
 from .capture_history import CLOCK_TOLERANCE, CaptureHistory
 from .config_snapshots import snapshot_options
 from .const import DOMAIN, EVENT_AGENT_EVENT_RECEIVED
-from .event_payload import agent_event_key
+from .event_payload import agent_event_key, ring_media_closed
 from .snapshot_identity import describe_snapshot, valid_snapshot
+from .visitor_press import PressCallers, press_sequence
 
 MAX_VISITS = 1000
 MAX_JOURNAL_BYTES = 1024 * 1024
@@ -63,6 +66,7 @@ class VisitorJournal:
             private=True, atomic_writes=True,
         )
         self.records: dict[str, dict[str, Any]] = {}
+        self._press_callers = PressCallers()
         self.captures = CaptureHistory()
         self._active: str | None = None
         self._active_until = 0.0
@@ -122,13 +126,32 @@ class VisitorJournal:
             self.latest_source = source
             self.prune()
             self.active = key
+            raw = data.get("data")
             self.records[key] = {
                 "id": key, "at": time.time(), "source": source, "outcome": "unknown",
                 "snapshot": None, "clip": None,
+                "call_id": valid_call_id(data.get("call_id")), "unit": None, "caller_source": None,
+                "press_seq": press_sequence(raw.get("press_seq")) if isinstance(raw, Mapping) else None,
             }
+            self._press_callers.observe(self.records, data, visit=key)
             self.prune()
             self.changed()
+        elif kind == "call_caller_identified":
+            if self._press_callers.observe(self.records, data, visit=None):
+                self.changed()
+        elif kind == "call_ended" and active is not None and active in self.records and (
+            self.records[active].get("call_id") not in {None, data.get("call_id")}
+        ):
+            # Another call ended (a superseded ring, a second unit): this visit goes on.
+            return
+        elif kind == "doorbell_media_closed" and not ring_media_closed(
+            data, self.records.get(active or "", {}).get("call_id")
+        ):
+            # A view's media closed, or another ring's: the ring's visit goes on.
+            return
         elif kind in {"doorbell_media_closed", "agent_restarted", "home_call_started", "call_ended"}:
+            if kind == "agent_restarted":
+                self._press_callers.clear()
             order = _source_order(data.get("source_event_id"), self.latest_source)
             if order is not None and order <= 0:
                 return
@@ -180,6 +203,8 @@ class VisitorJournal:
                     if self.closed or manager.closed or manager.journal is not self:
                         return
                     clip = await manager.disk_job(describe_clip, self.hass, metadata)
+                    if clip and not self.closed and not manager.closed:
+                        await _attribute_clip(manager, clip, metadata)
             else:
                 clip = await self.hass.async_add_executor_job(describe_clip, self.hass, metadata)
         except (KeyError, OSError, TypeError, ValueError):
@@ -263,6 +288,26 @@ class VisitorJournal:
             _LOGGER.warning("Could not persist C300X visitor journal", exc_info=True)
 
 
+async def _attribute_clip(manager: Any, clip: dict[str, Any], metadata: Mapping[str, Any]) -> None:
+    """List a ring recording also under the unit the capture bound it to.
+
+    The ring capture names a unit only for the press it recorded and only
+    when the station named that unit by its caller frame. Under the lock.
+    """
+    unit, at = valid_unit_id(metadata.get("unit_id")), metadata.get("captured_at")
+    if metadata.get("capture_mode") != "ring" or unit is None or type(at) not in (int, float):
+        return
+    from .scoped_media_index import MediaOrigin
+
+    try:
+        await manager.scoped_index.add(
+            "video", at, MediaOrigin(unit_id=unit), clip,
+            retention_days=snapshot_options(manager.entry).retention_days,
+        )
+    except (HomeAssistantError, OSError, ValueError):
+        _LOGGER.debug("C300X recording not listed for its outdoor unit", exc_info=True)
+
+
 def _validated_record(raw: Any) -> dict[str, Any] | None:
     if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not _ID.fullmatch(raw["id"]):
         return None
@@ -276,11 +321,17 @@ def _validated_record(raw: Any) -> dict[str, Any] | None:
         return None
     from .visitor_journal_media import valid_clip
 
+    seq, call_id = press_sequence(raw.get("press_seq")), valid_call_id(raw.get("call_id"))
+    caller = raw.get("caller_source")
+    if seq is None or call_id is None or not visit_id({"source_event_id": caller}):
+        caller = None
     return {
         "id": raw["id"], "at": at, "source": source,
         "outcome": "answered" if raw.get("outcome") == "answered" else "unknown",
         "snapshot": valid_snapshot(raw.get("snapshot")),
         "clip": valid_clip(raw.get("clip")),
+        "call_id": call_id, "press_seq": seq, "caller_source": caller,
+        "unit": valid_unit_id(raw.get("unit")) if caller is not None else None,
     }
 
 

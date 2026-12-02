@@ -489,18 +489,21 @@ Check scope:
   | Boot script | Kernel filter table | Media ports |
   | --- | --- | --- |
   | carries the managed block | any | open |
-  | filters input, without the block | any | missing |
-  | none, or filters nothing | `off` | open |
-  | none, or filters nothing | `on` | missing |
-  | none, or filters nothing | `unknown` | unknown |
-  | unreadable, or not decidable from its text | any | unknown |
+  | runs any command, without the block | any | missing |
+  | none, or runs no command | `off` | open |
+  | none, or runs no command | `on` | missing |
+  | none, or runs no command | `unknown` | unknown |
+  | unreadable, or larger than 48 KiB | any | unknown |
 
-  A script filters input when its text sets a `DROP` or `REJECT` policy for
-  `INPUT` or appends or inserts a `DROP` or `REJECT` rule in any chain but
-  `FORWARD` and `OUTPUT`; it runs again at the next boot, so the kernel's
-  current table does not count then. Its text cannot decide when it loads
-  rules with `iptables-restore` or takes a policy or target from a shell
-  variable. The kernel's table is `off` when it has no filter table, or an
+  A shell script cannot be judged reliably from its text (sourced files,
+  variables, functions, quoting), so a script counts as filtering (`on`)
+  unless it provably runs no command: no NUL byte, at most a `#!/bin/sh` or
+  `#!/bin/bash` first line, and otherwise only blank and comment lines. It
+  runs again at the next boot, so the kernel's current table does not count
+  then. A script that lets everything in still reads `missing`; applying the
+  Firewall switch then only appends `ACCEPT` rules. Without a script, a kernel
+  table that still filters reads `missing` although nothing restores it at
+  the next boot. The kernel's table is `off` when it has no filter table, or an
   `INPUT` chain with policy `ACCEPT` and only `ACCEPT`, `RETURN` and target-less
   (counting) rules; `on` for a `DROP` policy or a rule that drops, rejects,
   logs or jumps to another chain.

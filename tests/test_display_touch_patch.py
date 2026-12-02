@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
@@ -27,11 +28,11 @@ def _sha(data: bytes) -> str:
 
 def _build(folder: Path, defines: dict[str, str], extra: tuple[str, ...] = ()) -> Path:
     binary = folder / "probe"
-    sources = [NATIVE / "src" / name for name in ("display_touch.c", "device_patch_io.c", "root_mount.c", "sha256.c", "string_util.c")]
     subprocess.run(
         ["gcc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
          *[f"-D{key}={json.dumps(value)}" for key, value in defines.items()],
-         str(NATIVE / "test/display_touch_test.c"), *map(str, sources), *extra, "-o", str(binary)],
+         str(NATIVE / "test/display_touch_test.c"), *sources_naming(*defines), str(agent_archive()), *extra,
+         "-pthread", "-ldl", "-o", str(binary)],
         check=True, capture_output=True, text=True,
     )
     return binary

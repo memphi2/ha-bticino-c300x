@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "native_agent/src"
@@ -193,8 +194,11 @@ def probe(tmp_path_factory, request):
             "-I",
             str(SRC),
             str(harness),
+            # Built here: it reads the pins above, and the wrapped libc calls are its own.
             str(SRC / "media_geometry_patch.c"),
-            str(SRC / "sha256.c"),
+            str(agent_archive()),
+            "-pthread",
+            "-ldl",
             *[
                 f"-Wl,--wrap={name}"
                 for name in ("fsync", "renameat", "linkat", "write", "fchown", "open")

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 from test_native_routing_firmware_restore import FIRMWARE_ROOT, original
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
@@ -18,9 +19,7 @@ def route_binary(request, tmp_path_factory):
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
          str(NATIVE / "test/http_device_user_test.c"),
-         *[str(NATIVE / "src" / name) for name in (
-             "http_device_user.c", "device_user_label.c", "http_maintenance.c", "http_auth.c",
-             "command_job.c", "string_util.c", "json_util.c", "json_parse.c")],
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl",
          "-o", str(binary)], capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
@@ -90,10 +89,7 @@ def test_c100x_restore_with_real_detector_and_rejecting_stock_script(tmp_path):
         "cc", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
         "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
         str(NATIVE / "test/http_device_user_stock_test.c"),
-        *[str(NATIVE / "src" / name) for name in (
-            "http_device_user.c", "http_maintenance.c", "http_auth.c", "command_job.c",
-            "string_util.c", "json_util.c", "json_parse.c", "file_io.c",
-            "sha256.c", "device_user_label.c")],
+        str(agent_archive()), "-pthread", "-ldl",
         "-o", str(binary),
     ], capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
@@ -126,8 +122,7 @@ def test_remove_route_target_keeps_an_unparsable_last_line(tmp_path, sanitize):
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
          str(NATIVE / "test/device_user_route_target_test.c"),
-         *[str(NATIVE / "src" / name) for name in ("string_util.c", "json_util.c", "json_parse.c", "time_util.c",
-                                                   "device_detect.c")],
+         str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
          "-o", str(binary)], capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

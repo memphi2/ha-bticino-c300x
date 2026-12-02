@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -16,8 +17,8 @@ def wait_binary(request, tmp_path_factory):
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
-         str(NATIVE / "test/command_job_wait_test.c"), str(NATIVE / "src/command_job.c"),
-         "-o", str(binary)], capture_output=True, text=True, timeout=30,
+         str(NATIVE / "test/command_job_wait_test.c"), str(agent_archive(sanitize=request.param)),
+         "-pthread", "-ldl", "-o", str(binary)], capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
     return binary

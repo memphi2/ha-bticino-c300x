@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
 from zeroconf import DNSIncoming, DNSText
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,7 @@ def test_mdns_restart_changes_only_service_txt(tmp_path: Path) -> None:
     binary = tmp_path / "mdns-packet"
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-I", str(src), "-x", "c", "-",
-         str(src / "string_util.c"), str(src / "device_detect.c"), str(src / "time_util.c"),
+         "-x", "none", str(agent_archive(exclude=("mdns",))), "-pthread", "-ldl",
          "-o", str(binary)],
         input="""
 #include "mdns.c"

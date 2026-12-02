@@ -1,0 +1,55 @@
+"""The C tests take the agent's modules from one archive, not from lists.
+
+A test that named its agent sources stopped linking when one of them began to
+call a module the list did not have; three test files were patched by hand for
+eight new modules. tests/native_build.py builds every module once per run.
+"""
+
+import subprocess
+
+import pytest
+from native_build import NATIVE, agent_archive, sources_naming
+
+
+def members(archive) -> set[str]:
+    listing = subprocess.run(["ar", "t", str(archive)], check=True, capture_output=True, text=True)
+    return {name.removesuffix(".o") for name in listing.stdout.split()}
+
+
+@pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
+def test_the_archive_holds_every_module_but_main(sanitize):
+    modules = {path.stem for path in (NATIVE / "src").glob("*.c")}
+    assert members(agent_archive(sanitize=sanitize)) == (modules - {"main"}) | {"qrc_overlay_blob"}
+
+
+def test_a_test_can_replace_a_module():
+    whole, without = agent_archive(), agent_archive(exclude=("media_bridge", "http_util"))
+    assert members(whole) - members(without) == {"media_bridge", "http_util"}
+    assert agent_archive(exclude=("http_util", "media_bridge")) == without
+    with pytest.raises(AssertionError, match="no agent module"):
+        agent_archive(exclude=("no_such_module",))
+
+
+@pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
+def test_a_program_links_what_it_reaches(tmp_path, sanitize):
+    """No source list: the linker follows the calls, here into string_util.c."""
+    source = tmp_path / "probe.c"
+    source.write_text(
+        '#include "string_util.h"\n#include <string.h>\n'
+        "int main(void) { char out[8]; c300x_copy_string(out, sizeof(out), \"agent\"); return strcmp(out, \"agent\"); }\n"
+    )
+    flags = ["-fsanitize=address,undefined"] if sanitize else []
+    subprocess.run(
+        ["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(NATIVE / "src"), str(source),
+         str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(tmp_path / "probe")],
+        check=True, capture_output=True, text=True,
+    )
+    subprocess.run([str(tmp_path / "probe")], check=True, timeout=10)
+
+
+def test_the_readers_of_an_overridden_macro_are_found():
+    readers = sources_naming("C300X_DETACHED_COMMAND_WAIT_MS")
+    assert readers == [str(NATIVE / "src/detached_command.c")]
+    assert str(NATIVE / "src/main.c") not in sources_naming("C300X_NATIVE_AGENT_VERSION")
+    with pytest.raises(AssertionError, match="no agent source reads"):
+        sources_naming("C300X_NO_SUCH_MACRO")

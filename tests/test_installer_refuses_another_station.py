@@ -18,6 +18,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from native_build import agent_archive
 from test_agent_reinstall import _entry, _reauth_flow, _reinstall
 from test_agent_update_repairs import (
     DeviceAgentUpdateRepairFlow,
@@ -201,7 +202,7 @@ def test_the_ssh_read_finds_the_name_the_agent_gives_this_host(tmp_path, shell):
     binary = tmp_path / "device-id"
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-I", str(src), "-x", "c", "-",
-         str(src / "string_util.c"), str(src / "device_detect.c"), str(src / "time_util.c"),
+         "-x", "none", str(agent_archive(exclude=("mdns",))), "-pthread", "-ldl",
          "-o", str(binary)],
         input='#include "mdns.c"\nint main(void)\n{\n    char id[64];\n'
               '    c300x_mdns_device_id(id, sizeof(id));\n    return puts(id) < 0;\n}\n',

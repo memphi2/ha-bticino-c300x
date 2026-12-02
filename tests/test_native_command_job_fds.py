@@ -8,6 +8,8 @@ next agent start can then not bind the port.
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -24,7 +26,7 @@ def test_started_scripts_do_not_inherit_the_agents_sockets(tmp_path):
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             str(ROOT / "native_agent/test/command_job_fds_test.c"),
-            str(ROOT / "native_agent/src/command_job.c"),
+            str(agent_archive()), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=30,

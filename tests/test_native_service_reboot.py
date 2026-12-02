@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -18,10 +19,8 @@ def reboot_binary(request, tmp_path_factory):
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          '-DC300X_SSH_INIT_SCRIPT="./ssh.sh"', *flags,
          str(NATIVE / "test/http_service_reboot_test.c"),
-         *[str(NATIVE / "src" / name) for name in (
-             "http_service_commands.c", "ssh_status.c", "foreign_services.c", "gui_peer.c",
-             "http_maintenance.c", "http_auth.c",
-             "command_job.c", "string_util.c", "json_util.c", "json_parse.c")],
+         *sources_naming("C300X_SSH_INIT_SCRIPT"),
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl",
          "-o", str(binary)], capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr

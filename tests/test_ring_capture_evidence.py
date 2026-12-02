@@ -334,8 +334,8 @@ def test_a_ring_an_earlier_event_named_gets_no_record(tmp_path, monkeypatch, ear
     asyncio.run(run())
 
 
-def test_each_press_of_a_ring_names_only_its_own_caller(tmp_path, monkeypatch):
-    """Press 1 is unit 20, press 2 unit 21: only press 2, the call's current press, names a unit."""
+def test_a_ring_whose_caller_changes_names_no_unit(tmp_path, monkeypatch):
+    """Press 1 is unit 20, press 2 unit 21: press 1 is no longer current, press 2 is not one unit's."""
 
     async def run() -> None:
         _hass, entry, agent = _ring_station(tmp_path, monkeypatch)
@@ -349,7 +349,8 @@ def test_each_press_of_a_ring_names_only_its_own_caller(tmp_path, monkeypatch):
             return proven_unit(call, registry.call_evidence(CALL), press_seq=press_seq, read_at=None,
                                decided_at=time.monotonic())
 
-        assert (proof(1), proof(2)) == (Proof(None), Proof("21"))
+        assert (proof(1), proof(2)) == (Proof(None), Proof(None, switched=True))
+        assert fake_agent(entry).payload()["calls"][0]["display_other"] is True
 
     asyncio.run(run())
 
@@ -363,7 +364,7 @@ def test_a_frame_the_agent_never_delivered_still_withholds_the_unit(tmp_path, mo
         registry = entry.runtime_data.calls
         await agent_event(agent, entry, "doorbell.pressed", RING)
         agent_only(entry, "doorbell.view_requested", FRAMES[frame])
-        assert registry.call_evidence(CALL).frames == []
+        assert {frame.unit for frame in registry.call_evidence(CALL).frames} == {"20"}
         assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
                            decided_at=time.monotonic()) == Proof("20")
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
@@ -413,5 +414,33 @@ def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeyp
         else:
             assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
             assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+
+    asyncio.run(run())
+
+
+def test_a_caller_frame_of_another_unit_in_the_same_press_withholds_the_unit(tmp_path, monkeypatch):
+    """20 rings, then 21's caller frame in the same press (its own press fell in the duplicate window)."""
+
+    async def run() -> None:
+        hass, entry, events = _ring_station(tmp_path, monkeypatch)
+        registry = entry.runtime_data.calls
+        await _identified_press(events, entry, 1, "20")
+        await agent_event(events, entry, "call.caller_identified", {
+            "call_id": CALL, "press_seq": 1, "unit": "21", "where": "21", "attribution": "caller_frame",
+        })
+        call = registry.call(CALL)
+        assert (call.unit, call.press_seq) == ("21", 1)
+        assert proven_unit(call, registry.call_evidence(CALL), press_seq=1, read_at=None,
+                           decided_at=time.monotonic()) == Proof(None, switched=True)
+        _capture_fakes(monkeypatch, AsyncMock(side_effect=lambda *_a, **_k: Path(
+            hass.config.path("www", "c300x", "clip.mp4")).write_bytes(b"clip")))
+        monkeypatch.setattr(ring_capture_module, "_async_wait_rtsp_ready", AsyncMock())
+        metadata = await async_capture_doorbell_ring_call(
+            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"),
+        )
+        assert (metadata["call_id"], metadata["unit_id"]) == (CALL, None)
+        assert metadata.get("unit_withheld") == "display_switched"
+        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
 
     asyncio.run(run())

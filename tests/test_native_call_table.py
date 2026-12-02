@@ -29,6 +29,7 @@ CASES = (
     "close_ends_its_own_call",
     "view_frame_shows",
     "display_since_the_call_started",
+    "caller_changes_mark_the_call",
     "timeouts_and_json",
     "hangup_refusals",
     "recorded_ring_after_hangup",

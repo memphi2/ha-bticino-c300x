@@ -314,6 +314,12 @@ class C300XCallRegistry:
             while len(self.lost) > _MAX_LOST:
                 del self.lost[next(iter(self.lost))]
 
+    def note_caller(self, call_id: str, frame: ViewFrame) -> None:
+        """A caller frame names the unit of this call only (see call_sync._note_evidence)."""
+
+        if (record := self.evidence.get(call_id)) is not None:
+            record.add(frame)
+
     def note_view_frame(self, frame: ViewFrame) -> None:
         """A view frame: whatever call it came with, the display shows it for every call."""
 

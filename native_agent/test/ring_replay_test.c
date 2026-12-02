@@ -1402,6 +1402,23 @@ static void display_other_mid_ring(void) {
     assert_current(id);
 }
 
+/* The ringing unit's caller frame, then another unit's in the same press
+ * (its own press fell in the duplicate window): the call moves to 21 and
+ * no longer proves one unit. */
+static void caller_changes_mid_press(void) {
+    char data[4096], id[32];
+    atomic_store(&station_busy, 0);
+    bus("*8*1#1#4#21*11##");
+    bus("*8*9#1#4*20##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    call_id_of(data, id);
+    assert(!display_other_in_calls(id));
+    bus("*8*9#1#4*21##");
+    wait_event("call.caller_identified", 2, data, sizeof(data));
+    assert(strstr(data, id) && strstr(data, "\"unit\":\"21\"") && strstr(data, "\"press_seq\":1"));
+    assert(display_other_in_calls(id));
+}
+
 /* Only the bus rings, HA opens the live view of the ringing unit: the
  * station reports that view as every on-demand view in the captures
  * (c300x-app-ondemand-20260613-124656, c300x-ha-card-2click-ondemand-
@@ -2883,6 +2900,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "display_answer_end_lost") == 0) display_answer(true);
     else if (strcmp(argv[1], "unanswered") == 0) unanswered();
     else if (strcmp(argv[1], "display_other_mid_ring") == 0) display_other_mid_ring();
+    else if (strcmp(argv[1], "caller_changes_mid_press") == 0) caller_changes_mid_press();
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();

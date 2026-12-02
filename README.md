@@ -63,12 +63,16 @@ ring blueprints need their **Doorbell** input selected again.
   talk to them and open the identified caller's door.
 - **Multiple entrances:** keep one station card for calls. Add a
   [card for an individual entrance](docs/classe-300x/2-use.md#pinned-entrances)
-  when you want to open its camera directly. Video starts on request,
+  when you want to watch or talk to it directly. Video starts on request,
   not when you open the dashboard.
 - **Outdoor units and station devices:** every outdoor unit is its own
   device with its ring event, door button, call sensor and camera;
   configured cameras and intercoms appear below the station. Events for the
   station ring, the floor bell, the doors and the stair light.
+- **Assist at the station (Classe 300X):** press **Talk to Assist** or tap
+  the house symbol on the display, speak, and Home Assistant's assistant
+  answers over the station's speaker
+  ([Assist](docs/classe-300x/2-use.md#assist)). No wake word.
 - **Locks and lights:** use the station's stair light and the named locks or
   actuators configured for the installation.
 - **Visitor history:** when **Save images** is on and a picture is available,
@@ -77,7 +81,7 @@ ring blueprints need their **Doorbell** input selected again.
 - Home Assistant pages on the station's own display: lights, covers, climate,
   energy, calendars, Alarmo and more.
 - Notices on the station display; on the Classe 300X also spoken by the
-  station.
+  station, which is a speaker for `tts.speak` too.
 - Blueprints for phone alerts, ring recordings and calendar reminders.
 
 What each model can do: [Models and features](docs/reference.md#models-and-features).

@@ -24,8 +24,10 @@ ASSIST_LISTENING_TONE_KEY = "assist_listening_tone"
 def assist_satellite_supported(capabilities: Mapping[str, Any] | None) -> bool:
     """True where the agent can capture the microphone and play the answer.
 
-    The only place that decides it: a Classe 100X and a station on firmware
-    3.0.6 advertise no ``mic_capture`` and get no Assist entity at all.
+    The only place that decides it, from what the agent advertises. The
+    agent offers ``mic_capture`` on a Classe 300X with the sound tools, on
+    firmware 1.7.19, 2.0.2 and 3.0.x; a Classe 100X advertises none and gets
+    no Assist entity at all.
     """
 
     capabilities = capabilities or {}

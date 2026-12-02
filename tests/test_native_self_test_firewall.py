@@ -197,6 +197,28 @@ def test_self_test_optional_ipv6_holds_after_the_next_boot(
     assert payload["self_test"]["ok"] is True
 
 
+@pytest.mark.parametrize("ipv6_enabled", ["0", "1"])
+def test_self_test_reads_the_boot_scripts_with_video_off(
+    self_test_binary: Path, tmp_path: Path, ipv6_enabled: str
+) -> None:
+    ipv4 = _script(tmp_path, "iptables", SCRIPTS["vendor"])
+    ipv6 = _script(tmp_path, "iptables6", COMMENTS_ONLY)
+
+    result = subprocess.run(
+        [str(self_test_binary), str(ipv4), str(ipv6), ipv6_enabled],
+        check=True, capture_output=True, text=True,
+        env={**os.environ, "C300X_TEST_VIDEO": "0", "C300X_TEST_FILTER4": "on", "C300X_TEST_FILTER6": "on"},
+    )
+
+    payload = json.loads(result.stdout)
+    firewall = payload["self_test"]["checks"]["firewall"]
+    # The scripts are read either way; the kernel only with video on.
+    assert firewall["ipv4_script_filter"] == "on"
+    assert firewall["ipv6_script_filter"] == ("off" if ipv6_enabled == "1" else "not_checked")
+    assert (firewall["ipv4_filter"], firewall["ipv6_filter"]) == ("not_checked", "not_checked")
+    assert payload["live_reads"] == 0
+
+
 # A script is "off" only when it provably runs no command. Every way to
 # hide a firewall command from a text search must read "on".
 SCRIPT_TEXT = {

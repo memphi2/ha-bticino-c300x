@@ -60,19 +60,22 @@ int main(int argc, char **argv)
     struct c300x_config config;
     struct c300x_video_status video;
     char json[8192];
+    const char *video_env = getenv("C300X_TEST_VIDEO");
+    int video_on = video_env == NULL || strcmp(video_env, "0") != 0;
 
     if (argc != 4) {
         return 2;
     }
     memset(&config, 0, sizeof(config));
     memset(&video, 0, sizeof(video));
-    config.video_enabled = 1;
+    config.video_enabled = video_on;
+    config.api_port = 8091;
     config.video_rtsp_port = 6554;
     config.maintenance_ipv6_firewall_enabled = atoi(argv[3]);
     c300x_copy_string(config.video_rtsp_path, sizeof(config.video_rtsp_path), "/doorbell");
     c300x_copy_string(config.maintenance_firewall_path, sizeof(config.maintenance_firewall_path), argv[1]);
     c300x_copy_string(config.maintenance_ipv6_firewall_path, sizeof(config.maintenance_ipv6_firewall_path), argv[2]);
-    video.enabled = 1;
+    video.enabled = video_on;
     video.running = 1;
     video.bridge_running = 1;
     if (!c300x_self_test_json(&config, &video, 1, 1, json, sizeof(json))) {

@@ -528,8 +528,12 @@ Check scope:
   (counting) rules; `on` for a `DROP` policy or a rule that drops, rejects,
   logs or jumps to another chain.
   `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
-  `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`
-  (video off, or IPv6 off in the config). Reasons:
+  `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`.
+  The boot scripts are read with video on or off: `ipv4_script_filter` is
+  always reported, `ipv6_script_filter` is `not_checked` only with IPv6 off
+  in the config. The kernel is read only with video on: `ipv4_filter` is
+  `not_checked` with video off, `ipv6_filter` with video off or IPv6 off.
+  Reasons:
   - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
     the IPv6 firewall is enabled in the config.
   - `ipv4_media_ports_missing` (`ok: false`): the IPv4 ports are missing.

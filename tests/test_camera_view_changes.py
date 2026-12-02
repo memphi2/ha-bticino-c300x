@@ -156,6 +156,46 @@ def test_an_older_status_read_does_not_overwrite_a_newer_one(tmp_path) -> None:
     asyncio.run(run())
 
 
+def test_a_read_that_started_before_newer_facts_does_not_overwrite_them(tmp_path) -> None:
+    """Every writer shares the read order: an event's facts and a later read
+    win over a read (async_update's included) that started before them."""
+
+    async def run() -> None:
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
+        try:
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            await push("video.view_changed", {"view": api.status["bridge"]["view"]})
+            assert _facts(camera) == ("21", False, "on_demand_active")
+            # A heartbeat read is in flight with the running view; the view's end event comes first.
+            api.hold = asyncio.Event()
+            release = api.hold
+            older = asyncio.ensure_future(camera._async_refresh_video_status())
+            await asyncio.sleep(0)
+            api.status = IDLE
+            await push("doorbell.media.closed", {"raw": "*8*3#5#4*21##", "kind": "view"})
+            assert _facts(camera) == (None, False, "idle")
+            release.set()
+            await older
+            assert _facts(camera) == (None, False, "idle")
+            # HA's own update request reads in the same order.
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            api.hold = asyncio.Event()
+            release = api.hold
+            update = asyncio.ensure_future(camera.async_update())
+            await asyncio.sleep(0)
+            api.status = IDLE
+            await camera._async_refresh_video_status()
+            release.set()
+            await update
+            assert _facts(camera) == (None, False, "idle")
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
+
+
 def test_the_view_event_stays_out_of_the_logbook_and_recorder(tmp_path) -> None:
     """A state push for the cameras: it reaches them, but fires no bus event
     the logbook describes or the recorder stores."""

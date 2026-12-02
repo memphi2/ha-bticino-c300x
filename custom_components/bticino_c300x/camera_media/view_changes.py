@@ -39,6 +39,13 @@ async def async_read_video_status(camera: Any, *, apply_status: bool = True) -> 
     return status
 
 
+def note_status_written(camera: Any) -> None:
+    """Facts written from an event or another read: a status read that
+    started before them is older and is not applied."""
+
+    camera._status_read_applied = getattr(camera, "_status_reads_started", 0)
+
+
 def view_reconcile_due(camera: Any) -> bool:
     """A view change whose read failed, or a view the camera shows: read on the heartbeat."""
 

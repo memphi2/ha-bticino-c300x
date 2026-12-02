@@ -107,6 +107,35 @@ document.documentElement.dataset.testResult="passed";
 </script>""")
 
 
+def test_picture_controls_write_the_dom_only_for_a_change(tmp_path: Path):
+    # The card configures the controls on every Home Assistant update.
+    _run_page(tmp_path, """<!doctype html><c300x-picture-controls></c300x-picture-controls>
+<script type="module">
+import "./c300x-picture-controls.js";
+import { C300X_MEDIA_TRANSLATIONS as T } from "./c300x-media-translations.js";
+const el = document.querySelector("c300x-picture-controls");
+const check = (test, name) => { if (!test) throw Error("picture write check failed: " + name); };
+const observed = {attributes:true, childList:true, characterData:true, subtree:true};
+const observer = new MutationObserver(() => {});
+observer.observe(el, observed);
+observer.observe(el.shadowRoot, observed);
+const writes = run => { observer.takeRecords(); run(); return observer.takeRecords().length; };
+const labels = () => [el.button.title, el.button.getAttribute("aria-label"),
+  ...el.inputs.map(input => input.parentElement.firstElementChild.textContent)].join("|");
+const expected = lang => [T[lang].picture, T[lang].picture, T[lang].brightness, T[lang].contrast, T[lang].saturation].join("|");
+const hass = {language:"de", callWS: async () => ({response:{brightness:50,contrast:50,saturation:50}})};
+check(writes(() => el.configure(hass, "entry", "ring")) > 0 && labels() === expected("de") && !el.hidden, "first");
+check(writes(() => el.configure(hass, "entry", "ring")) === 0, "same object");
+check(writes(() => el.configure({...hass}, "entry", "ring")) === 0, "same values");
+check(writes(() => el.configure({...hass, language:"en"}, "entry", "ring")) === 5 && labels() === expected("en"), "language");
+// A session change also closes the panel, which writes its own state.
+check(writes(() => el.configure({...hass, language:"en"}, "entry", null)) > 0 && el.hidden, "session ends");
+check(writes(() => el.configure({...hass, language:"en"}, "entry", null)) === 0 && el.hidden, "still ended");
+check(writes(() => el.configure({...hass, language:"en"}, "entry", "ring")) > 0 && !el.hidden, "session back");
+document.documentElement.dataset.testResult="passed";
+</script>""")
+
+
 def _check_panel_surface(tmp_path: Path, live: bool) -> None:
     attribute = " live" if live else ""
     expected = ("Number(alpha) > 0 && Number(alpha) <= 0.6 && style.textShadow !== 'none'" if live

@@ -38,9 +38,18 @@ class _ViewApi(_FakeApi):
     def __init__(self) -> None:
         super().__init__()
         self.status: dict[str, Any] = IDLE
+        self.failures = 0
+        # The next read answers only when released, with the status it started with.
+        self.hold: asyncio.Event | None = None
 
     async def async_doorbell_video_status(self) -> dict[str, Any]:
-        return self.status
+        if self.failures:
+            self.failures -= 1
+            raise ConnectionError("agent unreachable")
+        status, hold, self.hold = self.status, self.hold, None
+        if hold is not None:
+            await hold.wait()
+        return status
 
 
 def test_the_agent_names_the_view_event_home_assistant_subscribes() -> None:
@@ -52,34 +61,105 @@ def test_the_agent_names_the_view_event_home_assistant_subscribes() -> None:
     assert HA_EVENT_TYPES[agent.group(1)] not in ha_event_types_for_capabilities({"doorbell_video": True})
 
 
+async def _station_camera(tmp_path: Path) -> tuple[Any, Any, _ViewApi, Any, list[Any]]:
+    hass = await _hass(tmp_path)
+    api = _ViewApi()
+    event_state = C300XEventState()
+    entry = _FakeEntry(data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
+                       runtime_data=_FakeRuntimeData(api=api, event_state=event_state))
+    camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
+    camera.hass = hass
+    removers: list[Any] = []
+    camera.async_on_remove = removers.append  # type: ignore[method-assign]
+    camera.async_write_ha_state = lambda: None  # type: ignore[method-assign]
+    await camera.async_added_to_hass()
+
+    async def push(kind: str, data: dict[str, Any]) -> None:
+        request = _FakeRequest("event-token", {"type": kind, "data": data})
+        response = await _async_handle_agent_event(hass, entry, event_state, request)  # type: ignore[arg-type]
+        assert response.status == 200
+        await hass.async_block_till_done()
+
+    return hass, camera, api, push, removers
+
+
+def _facts(camera: Any) -> tuple[Any, ...]:
+    attributes = camera.extra_state_attributes
+    return attributes["view_unit"], attributes["view_station_joins"], attributes["media_state"]
+
+
+async def _heartbeat(hass: Any, camera: Any) -> None:
+    """The agent's metrics heartbeat, the cadence the camera reconciles on."""
+
+    camera._handle_system_metrics_changed(camera._entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def test_a_lost_view_event_heals_on_the_heartbeat(tmp_path) -> None:
+    """The end event never arrives, or the read after an event fails: the
+    next heartbeat reads the status, while a view shows or a read failed."""
+
+    async def run() -> None:
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
+        try:
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            await push("video.view_changed", {"view": api.status["bridge"]["view"]})
+            assert _facts(camera) == ("21", False, "on_demand_active")
+            api.status = IDLE  # Its end event is lost.
+            await _heartbeat(hass, camera)
+            assert _facts(camera) == (None, False, "idle")
+            # Nothing to settle: the heartbeat reads nothing.
+            api.failures = 1
+            await _heartbeat(hass, camera)
+            assert api.failures == 1
+            # The read after a start fails; the heartbeat after it reads again.
+            api.status = _fixed_view("/outdoor-units/20/video", True)
+            await push("video.view_changed", {"view": api.status["bridge"]["view"]})
+            assert api.failures == 0 and _facts(camera) == (None, False, "idle")
+            await _heartbeat(hass, camera)
+            assert _facts(camera) == ("20", True, "on_demand_active")
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
+
+
+def test_an_older_status_read_does_not_overwrite_a_newer_one(tmp_path) -> None:
+    async def run() -> None:
+        hass, camera, api, _push, removers = await _station_camera(tmp_path)
+        try:
+            api.status = _fixed_view("/outdoor-units/21/video", False)
+            api.hold = asyncio.Event()
+            release = api.hold
+            older = asyncio.ensure_future(camera._async_refresh_video_status())
+            await asyncio.sleep(0)
+            api.status = IDLE
+            await camera._async_refresh_video_status()
+            assert _facts(camera) == (None, False, "idle")
+            release.set()
+            assert (await older)["bridge"]["view"] is not None
+            assert _facts(camera) == (None, False, "idle")
+            for remove in removers:
+                remove()
+        finally:
+            await hass.async_stop()
+
+    asyncio.run(run())
+
+
 def test_the_station_camera_follows_a_fixed_view_through_the_agent_event(tmp_path) -> None:
     """The view's start and both of its ends (its owner leaves; the station
     ends it after 30 s, its bus end frame following) reach view_unit,
     view_station_joins and the media state the cards decide by."""
 
     async def run() -> None:
-        hass = await _hass(tmp_path)
+        hass, camera, api, push, removers = await _station_camera(tmp_path)
         try:
-            api = _ViewApi()
-            event_state = C300XEventState()
-            entry = _FakeEntry(data={CONF_EVENT_WEBHOOK_TOKEN: "event-token"},
-                               runtime_data=_FakeRuntimeData(api=api, event_state=event_state))
-            camera = C300XDoorbellCamera(entry)  # type: ignore[arg-type]
-            camera.hass = hass
-            removers: list[Any] = []
-            camera.async_on_remove = removers.append  # type: ignore[method-assign]
-            camera.async_write_ha_state = lambda: None  # type: ignore[method-assign]
-            await camera.async_added_to_hass()
-
-            async def push(kind: str, data: dict[str, Any]) -> None:
-                request = _FakeRequest("event-token", {"type": kind, "data": data})
-                response = await _async_handle_agent_event(hass, entry, event_state, request)  # type: ignore[arg-type]
-                assert response.status == 200
-                await hass.async_block_till_done()
 
             def facts() -> tuple[Any, ...]:
-                attributes = camera.extra_state_attributes
-                return attributes["view_unit"], attributes["view_station_joins"], attributes["media_state"]
+                return _facts(camera)
 
             assert facts() == (None, False, "idle")
             for source, unit, joins, end in (

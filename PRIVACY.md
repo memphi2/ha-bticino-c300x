@@ -109,7 +109,8 @@ temporary file that is removed when the sound has ended. See
 [Speaker Announcements and TTS](docs/classe-300x/2-use.md#speaker-and-announcements).
 
 Where the station is an Assist satellite, its microphone is open only after
-a press of **Talk to Assist**, after Home Assistant itself starts a
+a press of **Talk to Assist** or a tap on the talk key of its display (the
+house symbol of the home page), after Home Assistant itself starts a
 conversation or asks a question (`assist_satellite.start_conversation`,
 `assist_satellite.ask_question`), or after an answer with which the
 assistant asked something back, each time for at most 20 seconds and never

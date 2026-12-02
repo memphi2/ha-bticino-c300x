@@ -20,7 +20,8 @@ SOURCES = [
     "station_archive", "archive_xml",
     "media_default_route", "station_inventory", "station_inventory_schema",
     "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
-    "outdoor_units", "camera_catalog", "firmware_version", "media_local_high",
+    "outdoor_units", "camera_catalog", "firmware_version", "media_local_high", "view_start_failure", "station_view_unit", "station_view_rule",
+    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status", "station_file_mark",
 ]
 SCENARIOS = {"stream-after-first-add": 0, "first-add-cleared": 1, "first-add-refused": 2, "no-stream": 3}
 

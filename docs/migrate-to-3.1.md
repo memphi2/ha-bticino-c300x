@@ -19,7 +19,7 @@ it ([going back](classe-300x/5-update-and-removal.md#going-back-from-31-to-30x))
    other automations that use a BTicino device, ring trigger or action. If
    an action should target one entrance, select that outdoor unit, not the
    station's **Doorbell camera**. Use the mappings below if you used a
-   removed action, event or attribute.
+   removed action, event, attribute or select.
 3. Test the automations you changed, including which entrance the door action
    opens. Then ignore the migration notice in **Repairs**.
 4. Before setting up dashboard cards, ring once at each outdoor entrance.
@@ -100,6 +100,17 @@ button, use `button.press` and select the button itself.
 
 See the [current actions](reference.md#actions) and
 [notification fields](reference.md#notify-fields).
+
+## Camera resolution and audio codec
+
+The **Camera resolution** and **Audio codec** selects of 3.0.x are removed;
+both settings are now in the integration's options. Automations or scripts
+that set them with `select.select_option` need a change.
+
+| Before | In 3.1 |
+| --- | --- |
+| **Camera resolution** select | **Configure > Video and audio > Video resolution > Live view** (Classe 300X `1.7.x` and `2.0.x`). It keeps the value you had. **Doorbell calls** next to it sets the live picture of a ring (`1.7.19` and `2.0.2`); it starts on High, where 3.0.x used Low. An outdoor unit's **Camera** always uses Low. |
+| **Audio codec** select | **Configure > Video and audio > Audio codec** (Classe 300X `1.7.x` and `2.0.2`). Saving a changed codec restarts the station once. `3.0.6` runs PCMU from the factory and has no such setting. |
 
 ## Locks, actuators and stair lights
 

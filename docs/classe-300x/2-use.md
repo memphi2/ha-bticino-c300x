@@ -130,7 +130,7 @@ picture you request:
 | Device in Home Assistant | Camera to open | Picture |
 |---|---|---|
 | **BTicino C300X** (the monitor) | **Doorbell camera** | The entrance that rings, or the default entrance when you start video without a call. |
-| **Front door** (your outdoor unit's name) | **Camera** | Requests the front door. Leave outdoor video on Low for a view that must stay on that camera. |
+| **Front door** (your outdoor unit's name) | **Camera** | Requests the front door. It always uses the Low stream. |
 
 If the front door is the only physical entrance and supports entrance-specific
 video, both entities can show the same front-door picture. They do not
@@ -140,8 +140,9 @@ another entrance ends the running view; its card then says so.
 
 A fixed camera requests video from its own address, on demand over
 WebRTC, both in Home Assistant's camera view and on its BTicino card.
-It also plays that entrance's sound. You can only listen: there is no
-microphone, and nothing you say reaches the door.
+It also plays that entrance's sound and, like the station camera, sends
+your microphone to the door ([Talking to the Door](#talking-to-the-door)).
+A view that joins one already running for the same entrance only listens.
 Stopping the view closes its WebRTC session; it does not start a replacement
 stream.
 It does not answer a call or open a lock. Without an open view, the camera
@@ -392,9 +393,9 @@ camera's still, the card's history and visitor list, and
 The configured delay starts when the first decodable frame is ready. A door
 unlock during the delay takes the station's image at once instead of after
 the delay; it is still the one image of that ring or view. A short call or an
-audio-only entrance may leave no image. Outdoor stills keep
-the aspect ratio of the selected feed. If you need the picture tied to a
-specific entrance, keep outdoor video on Low.
+audio-only entrance may leave no image. An outdoor unit's **Camera**
+always uses the Low stream, so its stills keep that stream's aspect ratio
+and stay tied to that entrance.
 
 The card's photo and clip history is limited to the camera it can identify.
 A ring recording is also listed for the outdoor unit the station named for

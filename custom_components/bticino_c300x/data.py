@@ -345,6 +345,8 @@ class BticinoC300XRuntimeData:
     activations: dict[str, Any] = field(default_factory=dict)
     inventory_devices: set[tuple[str, str]] = field(default_factory=set)
     card_offer_sync_pending: bool = False
+    # The agent was told every live camera address since this entry loaded.
+    live_cameras_named: bool = False
     saved_inventory_bindings: set[tuple[str, str, str]] = field(default_factory=set)
     absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
     # (kind, address) of the accessory devices a named camera was placed on.

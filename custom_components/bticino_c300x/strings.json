@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_action_map": "The action allowlist JSON is invalid.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Display tiles",
-        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
+        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n- **Live stream address** (camera tiles, only where the station can show live video): the address of the camera's H.264 stream over RTSP, with a numeric IPv4 address instead of a host name, ideally 800x480, usually the camera's sub stream. Left empty, the tile shows the picture only.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
       },
       "init": {
         "title": "C300X settings",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -2199,6 +2203,7 @@
         "height": "Height",
         "name": "Name",
         "secondary": "Secondary line",
+        "live": "Live stream address",
         "status_page": "Status page",
         "untitled_page": "Page without title",
         "alarm_page": "Alarm page"

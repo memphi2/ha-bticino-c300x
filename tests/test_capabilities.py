@@ -15,7 +15,6 @@ from custom_components.bticino_c300x.capabilities import (
     gate_capabilities,
     locks_for_capabilities,
     maintenance_action_is_advertised,
-    maintenance_action_is_supported,
     memo_delete_supported,
     memo_text_write_supported,
 )
@@ -351,8 +350,6 @@ def test_capability_helpers_normalize_lock_and_maintenance_shapes() -> None:
 
     capabilities = {"maintenance": {"supported": True, "agent_update": True}}
     assert maintenance_action_is_advertised(capabilities, "agent_update")
-    assert maintenance_action_is_supported(capabilities, "agent_update", "token")
-    assert not maintenance_action_is_supported(capabilities, "agent_update", "")
     assert not maintenance_action_is_advertised({"maintenance": {"supported": False}}, "x")
 
 

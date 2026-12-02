@@ -1893,9 +1893,6 @@
     "invalid_alarm_command": {
       "message": "El comando de alarma no es válido."
     },
-    "maintenance_action_not_supported": {
-      "message": "La acción de mantenimiento del agente del dispositivo del {model} no se admite, no está activada o no hay ninguna clave de mantenimiento configurada."
-    },
     "video_message_not_available": {
       "message": "No hay ningún mensaje de vídeo del {model} disponible."
     },

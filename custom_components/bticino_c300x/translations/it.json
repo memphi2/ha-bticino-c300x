@@ -1893,9 +1893,6 @@
     "invalid_alarm_command": {
       "message": "Comando allarme non valido."
     },
-    "maintenance_action_not_supported": {
-      "message": "L'azione di manutenzione del device agent {model} non è supportata, non è abilitata o non è configurato alcun token di manutenzione."
-    },
     "video_message_not_available": {
       "message": "Nessun messaggio video {model} disponibile."
     },

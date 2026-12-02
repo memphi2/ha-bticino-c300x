@@ -797,16 +797,18 @@ REMOVED_SINCE_2_10_0 = frozenset({
     "entity/select/camera_resolution/name",
     "entity/select/camera_resolution/state/high",
     "entity/select/camera_resolution/state/low",
+    # 3.2.0: no code raised it any more.
+    "exceptions/maintenance_action_not_supported/message",
 })
 # sha256 over every text of 2.10.0 (f4f75ea3) but the changed and the removed
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "7dc6ddd70871792abee3486d1234f187eb106ddfa1fd17ab442c8ae595c81d46",
-    "en": "7dc6ddd70871792abee3486d1234f187eb106ddfa1fd17ab442c8ae595c81d46",
-    "de": "6046f65cc56d4176a2da4a8fb06ea889ba75dbc18889a1f3da44e6e4ec0ac1f1",
-    "it": "52d4aebf235bb65cd4730e295e078f2b20e73aefba3dc94ef0a27e488a054b4e",
-    "fr": "9b9be8d5a58bfdc0afb3e9fb7846288d97847391780a27f6c931274e96c15ed9",
+    "base": "1ae535fd972444f0631faed5e5ab851e36ef3ec9e411197de5925a4190e8afa4",
+    "en": "1ae535fd972444f0631faed5e5ab851e36ef3ec9e411197de5925a4190e8afa4",
+    "de": "282d7fa92d4402e224f410b159970d3bbed6a8fe7ae251c04064ae76ec8af6b0",
+    "it": "e5ea4c117786b3c5f99b981d6ab5079c56a7ec8fc248b0780f8b9aac6a0b2b1e",
+    "fr": "0e4b943a5aef9961c62af6a1bf574d00fee4a90296e944577d6974a2890d6206",
 }
 
 

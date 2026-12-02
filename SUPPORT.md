@@ -11,12 +11,12 @@
 
 ## Supported Release Line
 
-- `3.1.x`: next stable (3.1.0): every outdoor unit as its own device, a camera per entrance, the station's own devices and functions and Assist on a Classe 300X; includes 3.0.0 ([version history](CHANGELOG.md))
-- `3.0.x`: current stable (3.0.0): one package for the Classe 300X and the Classe 100X (Classe 100X experimental, checked offline only); includes 2.10.0
-- `2.10.x`: previous stable; upgrade to 3.0.x for maintenance fixes
-- `2.9.x`: no longer maintained; upgrade to 3.0.x
-- `2.8.x`: no longer maintained; upgrade to 3.0.x
-- `2.7.x`: no longer maintained; upgrade to 3.0.x
+- `3.1.x`: current stable (3.1.0): every outdoor unit as its own device, a camera per entrance, the station's own devices and functions and Assist on a Classe 300X (Classe 100X experimental, checked offline only); includes 3.0.0 ([version history](CHANGELOG.md))
+- `3.0.x`: previous stable; upgrade to 3.1.x for maintenance fixes
+- `2.10.x`: no longer maintained; upgrade to 3.1.x
+- `2.9.x`: no longer maintained; upgrade to 3.1.x
+- `2.8.x`: no longer maintained; upgrade to 3.1.x
+- `2.7.x`: no longer maintained; upgrade to 3.1.x
 - `2.6.0`: withdrawn because the energy page did not load on the display
 - `2.2.0`: withdrawn because its display update can cause repeated device restarts
 

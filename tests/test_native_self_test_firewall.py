@@ -356,6 +356,23 @@ BLOCK_TEXT = {
     b"\tiptables -A INPUT -p tcp --dport $i -j DROP\ndone\n" + BLOCK.encode(): 1,
     b"iptables -N SSH\niptables -A SSH -j DROP\n" + BLOCK.encode(): 1,
     b"if_name=wlan0\niptables -A INPUT -i $if_name -p icmp -j DROP\n" + BLOCK.encode(): 1,
+    # The xtables lock options and trailing comments change no rule.
+    b"iptables -w -A INPUT -p icmp -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables -W 100000 -A INPUT -w 5 -p icmp -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables --wait --wait-interval 50 -A INPUT -p icmp -j DROP\n" + BLOCK.encode(): 1,
+    b"iptables -A INPUT -p icmp -j DROP # ICMP only\n" + BLOCK.encode(): 1,
+    b"for i in 21 22; do # telnet, ftp\n\tiptables -A INPUT -p tcp --dport $i -j DROP\t# no\ndone # end\n"
+    + BLOCK.encode(): 1,
+    b"iptables -w 5 -A INPUT -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT --wait -j DROP\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -j DROP # \"\n" + BLOCK.encode(): 0,
+    # A match inside the comment does not narrow the rule.
+    b"iptables -A INPUT -j DROP #-p icmp\n" + BLOCK.encode(): 0,
+    b"iptables -A INPUT -j DROP # --dport 21\n" + BLOCK.encode(): 0,
+    # "-i -w" names an interface: -w is no lock option there.
+    b"iptables -A INPUT -i -w -j DROP\n" + BLOCK.encode(): 0,
+    # Same for the second value of --tcp-flags (not judged: unknown).
+    b"iptables -A INPUT -p tcp --tcp-flags SYN -w -j DROP\n" + BLOCK.encode(): -1,
     # Something stops the ports ahead of the block's rules.
     b"iptables -A INPUT -j DROP\n" + BLOCK.encode(): 0,
     b"iptables -I INPUT -j REJECT\n" + BLOCK.encode(): 0,
@@ -398,7 +415,12 @@ BLOCK_TEXT = {
     b"iptables -A INPUT --g SSH\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -vj DROP\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -p tcp -nj REJECT\n" + BLOCK.encode(): -1,
-    b"iptables -A INPUT -w -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -w x -A INPUT -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -W -A INPUT -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -j DROP -W\n" + BLOCK.encode(): -1,
+    b"iptables --wait=5 -A INPUT -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -w5 -A INPUT -j DROP\n" + BLOCK.encode(): -1,
+    b"iptables -w $n -A INPUT -j DROP\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -j $T\n" + BLOCK.encode(): -1,
     b"iptables -A $CHAIN -j DROP\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -p $P -j DROP\n" + BLOCK.encode(): -1,
@@ -423,7 +445,7 @@ BLOCK_TEXT = {
     b"echo hello\n" + BLOCK.encode(): -1,
     b"exit 0\n" + BLOCK.encode(): -1,
     b". /etc/firewall.d/rules\n" + BLOCK.encode(): -1,
-    b"iptables -A INPUT -j DROP # \"\n" + BLOCK.encode(): -1,
+    b"iptables -A INPUT -p tcp --dport 21 -j DROP#x\n" + BLOCK.encode(): -1,
     b"iptables -A INPUT -p tcp --dport 21 -j DROP; iptables -P INPUT DROP\n" + BLOCK.encode(): -1,
     b"iptables-restore < /etc/rules\n" + BLOCK.encode(): -1,
     b"#!/bin/sh -e\n" + BLOCK.encode(): -1,

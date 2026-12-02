@@ -437,11 +437,72 @@ static int target_is(const struct script_word *target, const char *name)
     return target != NULL && word_is(target, name);
 }
 
+static int word_digits(const struct script_word *word)
+{
+    if (word->len == 0) {
+        return 0;
+    }
+    for (size_t i = 0; i < word->len; i++) {
+        if (word->text[i] < '0' || word->text[i] > '9') {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/* Removes the xtables lock options from a command line: -w/--wait with an
+ * optional number (iptables takes the next word unless it starts with - or
+ * !, and fails on one that is no number) and -W/--wait-interval with a
+ * number. A word that is the value of an option or command (getopt hands
+ * it over whatever it reads, "-i -w" names an interface) stays. 1 done,
+ * -1 a value that is no number. */
+static int drop_wait_options(struct script_word *words, size_t *count)
+{
+    static const char *const value_commands[] = {
+        "-A", "-I", "-N", "-P", "--append", "--insert", "--new-chain", "--policy",
+    };
+    size_t kept = 0;
+
+    for (size_t i = 0; i < *count; i++) {
+        const struct script_word *word = &words[i];
+        size_t values = word_is(word, "--tcp-flags") ? 2
+            : WORD_IN(word, value_options) || WORD_IN(word, value_commands) ? 1 : 0;
+
+        if (values > 0) {
+            for (size_t v = 0; v <= values && i < *count; v++, i++) {
+                words[kept++] = words[i];
+            }
+            i--;
+            continue;
+        }
+
+        if (i > 0 && (word_is(word, "-w") || word_is(word, "--wait"))) {
+            if (i + 1 < *count && words[i + 1].text[0] != '-' && words[i + 1].text[0] != '!') {
+                if (!word_digits(&words[i + 1])) {
+                    return -1;
+                }
+                i++;
+            }
+            continue;
+        }
+        if (i > 0 && (word_is(word, "-W") || word_is(word, "--wait-interval"))) {
+            if (i + 1 >= *count || !word_digits(&words[i + 1])) {
+                return -1;
+            }
+            i++;
+            continue;
+        }
+        words[kept++] = *word;
+    }
+    *count = kept;
+    return 1;
+}
+
 /* One line outside the block: 1 harmless, 0 stops the ports, -1
  * unclassified. The block appends (IPv4) or inserts (IPv6) its rules only
  * if `-C` finds none like them, so every INPUT rule before it counts; after
  * it only an insert lands ahead, and a flush of INPUT removes them. */
-static int line_reached(struct block_check *check, const struct script_word *words, size_t count)
+static int line_reached(struct block_check *check, struct script_word *words, size_t count)
 {
     const struct script_word *command;
     const struct script_word *chain;
@@ -472,7 +533,8 @@ static int line_reached(struct block_check *check, const struct script_word *wor
     if ((result = open_loop(check, words, count)) != 0 || (result = assignment(check, words, count)) != 0) {
         return result;
     }
-    if (count < 2 || !word_is(&words[0], check->tool) || !WORD_IN(&words[1], commands)) {
+    if (count < 2 || !word_is(&words[0], check->tool) || drop_wait_options(words, &count) < 0
+        || count < 2 || !WORD_IN(&words[1], commands)) {
         return -1;
     }
     command = &words[1];
@@ -681,12 +743,13 @@ int c300x_firewall_block_reached(
                 return -1;
             }
         } else {
-            /* Only blanks and tabs split words; a \r is part of one. */
+            /* Only blanks and tabs split words; a \r is part of one. A word
+             * that starts with # starts a comment (no quotes get here). */
             while (i < line_len) {
                 while (i < line_len && (line[i] == ' ' || line[i] == '\t')) {
                     i++;
                 }
-                if (i == line_len || (count == 0 && line[i] == '#')) {
+                if (i == line_len || line[i] == '#') {
                     break;
                 }
                 if (count == C300X_BLOCK_MAX_WORDS) {

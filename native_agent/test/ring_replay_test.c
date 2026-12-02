@@ -5,6 +5,7 @@
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdatomic.h>
+#include "../src/view_start_failure.h"
 #include "../src/http.c"
 #include "../src/device_media.h"
 #include "../src/device_user.h"
@@ -3166,6 +3167,62 @@ static void scoped_station_wait(void) {
     wait_disconnects(++closed);
 }
 
+/* The cause of a failed start stays readable: a unit's view that starts
+ * afterwards clears the video's error code, not the station path's record;
+ * each path's record ends with a start of its own that succeeds. */
+static void scoped_start_failure_kept(void) {
+    int closed = 0;
+    struct c300x_video_status current;
+    char json[C300X_VIEW_START_JSON_SIZE];
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    bus("*8*66*22##");
+    wait_event("door.opened", 2, NULL, 0);
+    atomic_store(&station_busy, 0);
+    atomic_store(&only_unit, 21);
+    assert(c300x_view_start_json(runtime->config, json, sizeof(json)));
+    assert(!strcmp(json, "\"station_dial\":\"20\",\"last_start_failure\":{\"station\":null,\"fixed\":null}"));
+
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    wait_disconnects(++closed);
+    const char *unit = "/outdoor-units/21/video";
+    fd = scoped_open(unit);
+    assert(rtsp_request(fd, "PLAY", unit, "") == 200);
+    status(&current);
+    assert(current.last_error[0] == '\0');
+    assert(c300x_view_start_json(runtime->config, json, sizeof(json)));
+    assert(strstr(json, "\"station\":{\"code\":\"view_unit_no_answer:20\",\"at\":\"20"));
+    assert(strstr(json, "Z\",\"address\":\"20\"},\"fixed\":null}"));
+    close(fd);
+    wait_disconnects(++closed);
+
+    /* A fixed path's failure is its own record. */
+    unit = "/outdoor-units/22/video";
+    fd = scoped_open(unit);
+    assert(rtsp_request(fd, "PLAY", unit, "") == 503);
+    close(fd);
+    wait_disconnects(++closed);
+    assert(c300x_view_start_json(runtime->config, json, sizeof(json)));
+    assert(strstr(json, "\"station\":{\"code\":\"view_unit_no_answer:20\""));
+    assert(strstr(json, "\"fixed\":{\"code\":\"scoped_sip_answer_481\",\"at\":\"20"));
+    assert(strstr(json, "Z\",\"address\":\"22\"}}"));
+
+    /* The station path shows the unit that is there: its record ends, the
+     * status names what it dials. */
+    assert(c300x_video_activate(runtime->video, 1, "21"));
+    assert(c300x_view_start_json(runtime->config, json, sizeof(json)));
+    assert(!strncmp(json, "\"station_dial\":\"21\",", 20));
+    fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 200);
+    assert(c300x_view_start_json(runtime->config, json, sizeof(json)));
+    assert(strstr(json, "\"station\":null,\"fixed\":{\"code\":\"scoped_sip_answer_481\""));
+    c300x_video_stop(runtime->video);
+    close(fd);
+    wait_disconnects(++closed);
+}
+
 /* Home Assistant's station start names no unit. Beside a fixed view of the
  * station's own unit it joins it and only listens; beside another unit's or
  * a camera's it takes the view over, which ends it (BYE, its client closed),
@@ -3703,6 +3760,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "view_unit_no_answer") == 0) view_unit_no_answer();
     else if (strcmp(argv[1], "view_unit_retry_wait") == 0) view_unit_retry_wait();
     else if (strcmp(argv[1], "scoped_station_wait") == 0) scoped_station_wait();
+    else if (strcmp(argv[1], "scoped_start_failure_kept") == 0) scoped_start_failure_kept();
     else if (strcmp(argv[1], "station_busy_bus_end") == 0) station_busy_case(true);
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);

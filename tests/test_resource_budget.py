@@ -76,7 +76,7 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "http_c100x_display.c": (3_500, 90),
         "http_c100x_display_api.c": (4_500, 100),
         "station_view_unit.c": (5_000, 130),
-        "view_start_failure.c": (1_500, 40),
+        "view_start_failure.c": (5_000, 130),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

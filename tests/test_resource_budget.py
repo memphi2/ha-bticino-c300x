@@ -193,10 +193,11 @@ def test_large_python_modules_stay_within_interim_budget() -> None:
 
     assert oversized == []
 
-    # api.py was refactored down from ~76.5k; keep it small so the client class
-    # does not grow back into a god-object.
+    # api.py only assembles the client from its _api_*.py parts and re-exports
+    # their names; keep it that small so the client class does not grow back
+    # into a god-object.
     api_py = ROOT / "custom_components" / "bticino_c300x" / "api.py"
-    assert api_py.stat().st_size <= 45_000
+    assert api_py.stat().st_size <= 5_000
 
 
 def test_tracked_runtime_payload_budget_excludes_generated_archives() -> None:

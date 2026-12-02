@@ -39,7 +39,6 @@ def test_unit_states_follow_ring_view_answer_and_end() -> None:
     registry.set_units(normalize_outdoor_units(UNITS))
 
     assert registry.unit_state("20_2") == ("idle", None)
-    assert registry.current_unit() == "20_2"
     registry.apply_event("call_view_started", {"call_id": "0badc0de-1", "unit": "21"})
     assert registry.unit_state("21") == ("viewing", "0badc0de-1")
     # Without a ring the view is the current call: the card hangs it up.
@@ -47,12 +46,10 @@ def test_unit_states_follow_ring_view_answer_and_end() -> None:
 
     registry.apply_event("doorbell_pressed", {"call_id": "0badc0de-2", "unit": None})
     assert registry.current_call_id == "0badc0de-2"
-    assert registry.current_unit() == "20_2"
     registry.apply_event("call_caller_identified", {"call_id": "0badc0de-2", "unit": "21"})
     # The same identification again changes nothing.
     assert registry.apply_event("call_caller_identified", {"call_id": "0badc0de-2", "unit": "21"}) is None
     assert registry.unit_state("21") == ("ringing", "0badc0de-2")
-    assert registry.current_unit() == "21"
 
     registry.apply_event("call_answered", {"call_id": "0badc0de-2", "answered_by": "ha"})
     assert registry.unit_state("21") == ("answered", "0badc0de-2")
@@ -80,7 +77,6 @@ def test_a_later_caller_frame_moves_the_call_to_its_unit() -> None:
     assert moved is not None and (moved.unit, moved.attribution, moved.state) == ("21", "caller_frame", "answered")
     assert registry.unit_state("20_2") == ("idle", None)
     assert registry.unit_state("21") == ("answered", "0badc0de-1")
-    assert registry.current_unit() == "21"
     # An identification without a unit moves nothing.
     assert registry.apply_event("call_caller_identified", {"call_id": "0badc0de-1", "unit": None}) is None
     assert registry.call("0badc0de-1").unit == "21"  # type: ignore[union-attr]

@@ -54,8 +54,7 @@ def test_the_profile_is_read_from_the_agents_answer(device, profile):
     assert setup_profile(device) == profile
     assert entry_profile(_entry(device)) == profile
     assert setup_is_c100x(device) is entry_is_c100x(_entry(device)) is profile.is_c100x
-    assert profile.has_display_patch is (profile.display != "qt5_ondisk")
-    assert profile.camera_fixed is (profile.display != "qt4_ondisk")
+    assert (profile.camera == "fixed") is (profile.display != "qt4_ondisk")
 
 
 @pytest.mark.parametrize("info", [None, {}, {"model": None, "display_kind": None}, {"model": "C300X"}])
@@ -75,10 +74,8 @@ def test_a_mismatch_the_agent_reports_is_kept():
     # The agent reports the XML model, while runtime behavior follows the display.
     mismatch = setup_profile({"model": "C100X", "display_kind": "qt4_ondisk", "model_check": "mismatch"})
     assert mismatch == DeviceProfile("C300X", "qt4_ondisk", "high_res", False)
-    assert not mismatch.has_display_patch
     mismatch = setup_profile({"model": "C300X", "display_kind": "qt5_ondisk", "model_check": "mismatch"})
     assert mismatch == DeviceProfile("C100X", "qt5_ondisk", "fixed", False)
-    assert not mismatch.has_display_patch and C300X_QT4.has_display_patch
     for check in ("ok", "unread", None):
         assert setup_profile({"model": "C300X", "display_kind": "qt4_ondisk", "model_check": check}) == C300X_QT4
 
@@ -115,7 +112,6 @@ def test_the_installer_probe_reads_the_same_profile_on_the_station(answer, profi
         return answer
 
     assert station_profile(run, lambda text: f"'{text}'") == profile
-    assert not profile.has_display_patch or profile in (C300X_QT4, C300X_QT5)
     assert len(commands) == 1
     for path in ("/usr/lib/libQt5Core.so.5", "/home/bticino/bin/gui/BtClass100", "/home/bticino/sp/dbfiles_ws.xml"):
         assert f"'{path}'" in commands[0]

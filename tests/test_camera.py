@@ -29,6 +29,7 @@ from custom_components.bticino_c300x.camera import (
     _ProviderWebRTCStreamContext,
     async_setup_entry,
 )
+from custom_components.bticino_c300x.camera_media import webrtc_debug
 from custom_components.bticino_c300x.camera_media.ha_compat import CameraEntityFeature
 from custom_components.bticino_c300x.camera_media.state_machine import MediaState
 from custom_components.bticino_c300x.data import (
@@ -787,7 +788,7 @@ def test_doorbell_camera_provider_offer_error_debug_logging_is_debug_only(
 
 
 def test_doorbell_camera_webrtc_debug_details_are_sanitized() -> None:
-    assert camera_module._debug_safe_details(
+    assert webrtc_debug.debug_safe_details(
         {
             "candidate": "candidate-secret",
             "error_message": "boom",
@@ -802,7 +803,7 @@ def test_doorbell_camera_webrtc_debug_details_are_sanitized() -> None:
         "rtsp_path": "/doorbell#backchannel=1",
         "clients": 2,
     }
-    assert camera_module._debug_status_details(
+    assert webrtc_debug.debug_status_details(
         {
             "media_owner": "ring",
             "external_media_active": False,

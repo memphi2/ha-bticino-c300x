@@ -19,7 +19,6 @@ from .event_types import (
     DOORBELL_EVENTS,
     DOORBELL_VIDEO_EVENTS,
     FLOOR_BELL_EVENTS,
-    HA_EVENT_TYPES,
     HOME_CALL_EVENTS,
     MEMO_EVENTS,
     OUTDOOR_UNIT_EVENTS,
@@ -31,10 +30,6 @@ from .event_types import (
     TOUCH_TONE_EVENTS,
 )
 
-LOCAL_ACTION_EVENT_TYPES = {
-    "stair_light": "stair_light_activated",
-}
-EVENT_ENTITY_EXCLUDED_TYPES = {"agent_diagnostics_changed", "system_metrics_changed", "video_view_changed"}
 EVENT_LABELS: dict[str, dict[str, str]] = {
     "en": {
         "doorbell_pressed": "Doorbell pressed",
@@ -358,24 +353,6 @@ def events_for_capabilities(capabilities: dict[str, Any]) -> list[str]:
         events.extend(MEMO_EVENTS)
     events.extend(ALWAYS_REGISTERED_EVENTS)
     return events
-
-
-def ha_event_types_for_capabilities(capabilities: dict[str, Any]) -> list[str]:
-    """Return HA event entity event types for supported agent event groups."""
-
-    event_types = [
-        event_type
-        for event_type in (
-            HA_EVENT_TYPES[event] for event in events_for_capabilities(capabilities)
-        )
-        if event_type not in EVENT_ENTITY_EXCLUDED_TYPES
-    ]
-    if (
-        capability_is_supported(capabilities, "stair_light")
-        and LOCAL_ACTION_EVENT_TYPES["stair_light"] not in event_types
-    ):
-        event_types.append(LOCAL_ACTION_EVENT_TYPES["stair_light"])
-    return event_types
 
 
 def locks_for_capabilities(capabilities: dict[str, Any]) -> list[dict[str, str]]:

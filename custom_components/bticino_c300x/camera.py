@@ -176,8 +176,6 @@ _LOGGER = logging.getLogger(__name__)
 _PROVIDER_WEBRTC_STREAM_CONTEXT: ContextVar[_ProviderWebRTCStreamContext | None] = (
     ContextVar("bticino_c300x_provider_webrtc_stream_context", default=None)
 )
-_debug_safe_details = _webrtc_debug.debug_safe_details
-_debug_status_details = _webrtc_debug.debug_status_details
 
 
 def _media_decision_is_ring_call(decision: MediaStateOutput) -> bool:

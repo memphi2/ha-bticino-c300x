@@ -8,16 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from custom_components.bticino_c300x.camera import C300XDoorbellCamera
-from custom_components.bticino_c300x.capabilities import (
-    events_for_capabilities,
-    ha_event_types_for_capabilities,
-)
+from custom_components.bticino_c300x.capabilities import events_for_capabilities
 from custom_components.bticino_c300x.const import (
     CONF_EVENT_WEBHOOK_TOKEN,
     EVENT_AGENT_EVENT_RECEIVED,
 )
 from custom_components.bticino_c300x.data import C300XEventState
-from custom_components.bticino_c300x.event_types import HA_EVENT_TYPES
 from custom_components.bticino_c300x.webhook import _async_handle_agent_event
 from tests.test_camera import _FakeApi, _FakeEntry, _FakeRuntimeData
 from tests.test_identity_migration_registries import _hass
@@ -64,8 +60,6 @@ def test_the_agent_names_the_view_event_home_assistant_subscribes() -> None:
     agent = re.search(r'#define C300X_VIEW_CHANGED_EVENT "([a-z_.]+)"', header)
     assert agent is not None
     assert agent.group(1) in events_for_capabilities({"doorbell_video": True})
-    # A state push for the cameras, not a doorbell event a user automates.
-    assert HA_EVENT_TYPES[agent.group(1)] not in ha_event_types_for_capabilities({"doorbell_video": True})
 
 
 async def _station_camera(tmp_path: Path) -> tuple[Any, Any, _ViewApi, Any, list[Any]]:

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from base64 import b64decode
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -13,19 +12,6 @@ from .entry_types import BticinoC300XConfigEntry
 from .identity import media_camera_unique_id
 
 CAMERA_DOMAIN = "camera"
-_CAMERA_PROXY_IMAGE_B64 = (
-    "iVBORw0KGgoAAAANSUhEUgAAAKAAAABaCAIAAACwpMoFAAACCUlEQVR4nO3dMU4CQRSA4cFwAmsTW6m9hCewpKS0"
-    "8CAWlpSUnMBLWFNzE4uJZAKKMbBv3/7zfxUmIOv8voVdyTq7vXso4roZewM0LAPDGRjOwHAGhjMwnIHh5u0XT2+f"
-    "v93v4/Xx/DfysTkf6wTDGRjOwHAGhjMwnIHhDAxnYLiZf/Bnc4LhDAxnYDgDwxkYzsBwBoYzMJyB4QwMN//7Lte2"
-    "2uzinzSP9XIR+XSh56I7T9sKyxy3i7ZuK2w1ggJb91TMmkTsoo9+kuAXoWyCVyP6XXTndUv4CgweuP2FtW7VrsPQ"
-    "O2qPg+EMDGdgOAPDGRhuhHPR/5X8JEnyQ4PsE5y8bkm/haknuK7d+/P92Btyzst2v9rs0s5x3gmeRN3yvYVp5zhp"
-    "4KnUrTI3ThpY12JgOAPDGRjOwHCpj4Ov7mW7rzem8v78ch1N8KHu0W22jgL3ycBwHQVuX3f7eQ3u601WP10POprg"
-    "PhkYzsBwBoYzMJyB4QwMlzRw/QzbVM4Y1+3M+bm7pIHLdBpnrluSn8laLxerzS5/47R1S+YJrjKvXZV8C1NPcJV8"
-    "BZPLPsG6kIHhDAxnYDgDww0eOPKSQVMReWmp6Am2cfAKBF1t1q4/CjjED5pgT1acilmTuF20jVthqzHCP6fsfHdN"
-    "vuK74nkcDGdgOAPDGRjOwHAGhjMwnIHhDAxnYLgvPyaFOUQD0gUAAAAASUVORK5CYII="
-)
-
-TRANSPARENT_CAMERA_PROXY_IMAGE = b64decode(_CAMERA_PROXY_IMAGE_B64)
 
 
 def doorbell_camera_unique_id(entry: BticinoC300XConfigEntry) -> str | None:

@@ -16,7 +16,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .config_snapshots import snapshot_options
-from .const import DOMAIN
+from .const import DATA_STREAM_SNAPSHOTS, DOMAIN
 from .media_owner import (
     STATION,
     indexed_image_owners,
@@ -392,14 +392,14 @@ class StreamSnapshots:
 def get_snapshots(hass: Any, entry_id: str) -> StreamSnapshots | None:
     return cast(
         StreamSnapshots | None,
-        getattr(hass, "data", {}).get(DOMAIN, {}).get("stream_snapshots", {}).get(entry_id),
+        getattr(hass, "data", {}).get(DOMAIN, {}).get(DATA_STREAM_SNAPSHOTS, {}).get(entry_id),
     )
 
 
 async def async_setup_snapshots(hass: Any, entry: BticinoC300XConfigEntry) -> None:
     """Own the retention timer at entry scope, independent of card connections."""
 
-    managers = hass.data.setdefault(DOMAIN, {}).setdefault("stream_snapshots", {})
+    managers = hass.data.setdefault(DOMAIN, {}).setdefault(DATA_STREAM_SNAPSHOTS, {})
     await async_shutdown_snapshots(hass, entry.entry_id)
     manager = StreamSnapshots(hass, entry)
     await manager.async_load_settings()
@@ -435,6 +435,6 @@ async def async_shutdown_snapshots(hass: Any, entry_id: str) -> None:
     try:
         await manager.async_shutdown()
     finally:
-        managers = hass.data.get(DOMAIN, {}).get("stream_snapshots", {})
+        managers = hass.data.get(DOMAIN, {}).get(DATA_STREAM_SNAPSHOTS, {})
         if managers.get(entry_id) is manager:
             managers.pop(entry_id, None)

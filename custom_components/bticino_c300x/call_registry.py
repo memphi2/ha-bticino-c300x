@@ -164,14 +164,6 @@ class C300XCallRegistry:
         call = self.unit_call(unit_id)
         return ("idle", None) if call is None else (call.state, call.call_id)
 
-    def current_unit(self) -> str | None:
-        """The unit of the current call, else the default unit."""
-
-        call = self.current_call
-        if call is not None and call.unit is not None:
-            return call.unit
-        return self.default_unit
-
     def apply_event(self, event_type: str, data: dict[str, Any]) -> Call | None:
         """Mirror one agent event; returns the call it changed."""
 

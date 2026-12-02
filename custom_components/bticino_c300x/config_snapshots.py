@@ -6,7 +6,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
-CONF_STREAM_SNAPSHOTS = "stream_snapshots"
 CONF_SNAPSHOT_DELAY = "snapshot_delay_seconds"
 CONF_SNAPSHOT_RETENTION = "snapshot_retention_days"
 CONF_SNAPSHOT_WIDTH = "snapshot_width"

@@ -23,6 +23,7 @@ from .api import (
     display_bridge_callback_fingerprint,
 )
 from .api_errors import C300XDisplayBridgeNotRegisteredError
+from .assist_support import ASSIST_PLATFORM, assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display_if_open
 from .capabilities import (
     capability_is_supported,
@@ -99,6 +100,7 @@ from .error_text import compact_error_text
 from .identity import station_id_known
 from .install_pcmu import async_start_install_pcmu
 from .runtime_auth import async_request_reauth
+from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
 
 if TYPE_CHECKING:
@@ -566,6 +568,9 @@ class C300XRuntimeManager:
             agent_info=self.setup_data,
             loaded_platforms=self.platforms,
             agent_update_state=self.agent_update_state,
+            speaker_queue=(
+                SpeakerQueue(self.hass, self._api()) if SPEAKER_PLATFORM in self.platforms else None
+            ),
             resources=C300XRuntimeResources(
                 unregister_webhook=self._unregister_webhook(),
                 unregister_event_webhook=self._unregister_event_webhook(),
@@ -809,6 +814,8 @@ def _entry_platforms(
     # The speaker needs sound tools on the device that an older agent does not use.
     if capability_is_supported(capabilities or {}, "announcements"):
         platforms = (*platforms, SPEAKER_PLATFORM)
+    if assist_satellite_supported(capabilities):
+        platforms = (*platforms, ASSIST_PLATFORM)
     return platforms
 
 
@@ -843,8 +850,11 @@ def cleanup_entry_runtime_resources(
     try:
         if runtime_data is not None:
             cache = getattr(runtime_data, "system_metrics_cache", None)
+            speaker = getattr(runtime_data, "speaker_queue", None)
             cleanup = (
                 cache.cancel if cache is not None else None,
+                # The speaker belongs to the entry, not to one of the entities that play on it.
+                speaker.close if speaker is not None else None,
                 runtime_data.connection_state.expire_unavailable,
                 runtime_data.resources.close,
             )

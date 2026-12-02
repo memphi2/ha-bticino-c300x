@@ -1501,6 +1501,9 @@
       },
       "activation_stair_light": {
         "name": "Luz de escalera {address}"
+      },
+      "assist_listen": {
+        "name": "Hablar con Assist"
       }
     },
     "camera": {
@@ -1596,6 +1599,20 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Bloqueado"
+        }
+      },
+      "pipeline": {
+        "name": "Asistente",
+        "state": {
+          "preferred": "Preferido"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Detección de fin de habla",
+        "state": {
+          "default": "Predeterminada",
+          "aggressive": "Agresiva",
+          "relaxed": "Relajada"
         }
       }
     },
@@ -1776,6 +1793,28 @@
       "save_images": {
         "name": "Guardar imágenes"
       }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Satélite de Assist",
+        "state_attributes": {
+          "last_result": {
+            "name": "Última captura",
+            "state": {
+              "completed": "Escuchó todo el tiempo",
+              "closed": "Terminada por Home Assistant",
+              "stopped": "Detenida",
+              "yielded": "Interrumpida por el videoportero",
+              "device_busy": "Sonido del videoportero en uso",
+              "sound_path_failed": "No se pudo activar el micrófono",
+              "capture_failed": "La grabación falló",
+              "timeout": "No terminó a tiempo",
+              "failed": "Terminó inesperadamente",
+              "unknown": "Desconocido"
+            }
+          }
+        }
+      }
     }
   },
   "exceptions": {
@@ -1919,6 +1958,39 @@
     },
     "wifi_power_save_pending": {
       "message": "El {model} ha guardado el ajuste de ahorro de energía Wi-Fi, pero aún no ha podido aplicarlo porque su proceso Wi-Fi no se ha iniciado. Lo aplica en cuanto el proceso esté en marcha."
+    },
+    "assist_busy": {
+      "message": "El videoportero todavía está escuchando o respondiendo. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_busy": {
+      "message": "El micrófono del videoportero sigue en uso o se está apagando. Inténtalo de nuevo en unos segundos."
+    },
+    "assist_mic_failed": {
+      "message": "El videoportero no pudo activar su micrófono."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "El satélite de Assist del videoportero está desactivado o no está cargado."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "El videoportero no tiene palabras de activación: escucha tras pulsar «Hablar con Assist» o a petición de Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "El videoportero está reproduciendo un sonido. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_ring_busy": {
+      "message": "El videoportero sonó hace menos de un minuto. Inténtalo de nuevo en un momento."
+    },
+    "assist_mic_media_busy": {
+      "message": "Hay una vista de cámara o una llamada en curso en el videoportero. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_device_busy": {
+      "message": "El videoportero está usando su micrófono o altavoz. Inténtalo de nuevo cuando termine."
+    },
+    "assist_mic_yielded": {
+      "message": "El videoportero recuperó su micrófono antes de poder escuchar. Inténtalo de nuevo."
+    },
+    "assist_mic_unsupported": {
+      "message": "El agente de este videoportero no puede capturar el micrófono."
     }
   },
   "issues": {

@@ -1501,6 +1501,9 @@
       },
       "activation_stair_light": {
         "name": "Stair light {address}"
+      },
+      "assist_listen": {
+        "name": "Talk to Assist"
       }
     },
     "camera": {
@@ -1596,6 +1599,20 @@
           "enabled": "Smartphone",
           "homeassistant": "Home Assistant",
           "blocked": "Blocked"
+        }
+      },
+      "pipeline": {
+        "name": "Assistant",
+        "state": {
+          "preferred": "Preferred"
+        }
+      },
+      "vad_sensitivity": {
+        "name": "Finished speaking detection",
+        "state": {
+          "default": "Default",
+          "aggressive": "Aggressive",
+          "relaxed": "Relaxed"
         }
       }
     },
@@ -1776,6 +1793,28 @@
       "save_images": {
         "name": "Save images"
       }
+    },
+    "assist_satellite": {
+      "assist": {
+        "name": "Assist satellite",
+        "state_attributes": {
+          "last_result": {
+            "name": "Last capture",
+            "state": {
+              "completed": "Listened for the full time",
+              "closed": "Ended by Home Assistant",
+              "stopped": "Stopped",
+              "yielded": "Interrupted by the station",
+              "device_busy": "Station sound in use",
+              "sound_path_failed": "Microphone could not be switched on",
+              "capture_failed": "Recording failed",
+              "timeout": "Did not end in time",
+              "failed": "Ended unexpectedly",
+              "unknown": "Unknown"
+            }
+          }
+        }
+      }
     }
   },
   "exceptions": {
@@ -1919,6 +1958,39 @@
     },
     "wifi_power_save_pending": {
       "message": "The {model} saved the Wi-Fi power save setting but could not apply it yet, because its Wi-Fi worker did not start. It applies the setting as soon as the worker runs."
+    },
+    "assist_busy": {
+      "message": "The station is still listening or answering. Try again when it is done."
+    },
+    "assist_mic_busy": {
+      "message": "The station's microphone is still in use or is being switched off. Try again in a few seconds."
+    },
+    "assist_mic_failed": {
+      "message": "The station could not switch its microphone on."
+    },
+    "assist_satellite_not_loaded": {
+      "message": "The Assist satellite of the station is disabled or not loaded."
+    },
+    "assist_wake_words_unsupported": {
+      "message": "The station has no wake words: it listens after a press of Talk to Assist or a request from Home Assistant."
+    },
+    "assist_mic_announcement_busy": {
+      "message": "The station is playing a sound. Try again when it is over."
+    },
+    "assist_mic_ring_busy": {
+      "message": "The station rang less than a minute ago. Try again in a moment."
+    },
+    "assist_mic_media_busy": {
+      "message": "A camera view or a call is running on the station. Try again when it has ended."
+    },
+    "assist_mic_device_busy": {
+      "message": "The station is using its microphone or speaker itself. Try again when it is done."
+    },
+    "assist_mic_yielded": {
+      "message": "The station took its microphone back before it could listen. Try again."
+    },
+    "assist_mic_unsupported": {
+      "message": "This station's agent cannot capture the microphone."
     }
   },
   "issues": {

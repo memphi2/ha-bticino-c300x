@@ -7,6 +7,7 @@ from ._api_device import _ApiDeviceMixin
 from ._api_display import _ApiDisplayMixin
 from ._api_maintenance import _ApiMaintenanceMixin
 from ._api_media import _ApiMediaMixin
+from ._api_mic import _ApiMicMixin
 from ._api_normalize import (
     build_agent_base_url as build_agent_base_url,
 )
@@ -110,6 +111,7 @@ from .api_validation import (
 
 class C300XAgentApi(
     _ApiMediaMixin,
+    _ApiMicMixin,
     _ApiMaintenanceMixin,
     _ApiDeviceMixin,
     _ApiDisplayMixin,

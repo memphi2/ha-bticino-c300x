@@ -15,6 +15,7 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .api import C300XAgentApiError
+from .assist_support import entry_assist_satellite_supported
 from .const import (
     DOMAIN,
     EVENT_AGENT_EVENT_RECEIVED,
@@ -59,6 +60,12 @@ async def async_setup_entry(
     if entities:
         await _async_refresh_initial_states(entities)
         async_add_entities(entities)
+    if entry_assist_satellite_supported(entry):
+        # Loaded only where the station is an Assist satellite: the selects are
+        # those of Home Assistant's pipeline component.
+        from .assist_selects import assist_selects  # noqa: PLC0415
+
+        async_add_entities(assist_selects(hass, entry))
 
 
 class C300XSmartphoneForwardingModeSelect(C300XEntity, SelectEntity):

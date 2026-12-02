@@ -1646,6 +1646,17 @@ gets `503` (reason `ondemand_start_refused`). The guard is set when the
 station answers the on-demand call with `486 Busy`, lasts up to 65 s and is
 freed at once by the next call-end bus frame.
 
+When the outdoor unit at the dialed address does not answer the station's
+view request, a station-path start fails with `last_error`
+`view_unit_no_answer:<address>` (`PLAY` gets `500`, reason
+`media_start_failed`). `<address>` is the dialed `a=DEVADDR` with `_` for
+`#` (`20`, `21_2`). The station sends `*8*4#1<own>*<DEVADDR>##` for the
+INVITE, waits 1.9 s for the unit and then declines the INVITE with SIP 481:
+no outdoor unit is at that address, or it is not reachable or busy. Any
+other SIP failure of the start reads `ondemand_sip_setup_failed:<reason>`
+(`register_<status>`, `answer_<status>`, `answer_timeout`, `register_io`,
+`invite_io`, `setup`).
+
 ### Named surveillance cameras
 
 The camera catalog is read on request. Each item has `id`, `name`, `where`,
@@ -2067,8 +2078,8 @@ are true with configured video.
 - The station path's default address (an activation without `unit`, a
   `PLAY` of `/doorbell` or `/doorbell-video` without one) is an address at
   which the station's own files list an outdoor unit, because a view
-  request to an address without a unit is never answered and the station
-  declines the call with SIP 481. In this order: the station's default entrance
+  request to an address without a unit is never answered (see
+  `view_unit_no_answer`). In this order: the station's default entrance
   (`conf.xml` `p_default`; without one, `video.sip.devaddr`) when
   `archive.xml` lists a unit there, dialed by the default address itself
   (`20` for a listed `20#2`); else the only listed unit's `where`; else,

@@ -17,6 +17,7 @@ from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .forwarding import forwarding_state_from_value
 from .media_setup import (
+    BLOCKED_BEFORE_BLOCK_REASONS,
     media_readiness_action,
     self_test_failure_is_optional_ipv6_only,
 )
@@ -71,6 +72,8 @@ def media_readiness(entry: BticinoC300XConfigEntry) -> dict[str, Any]:
             reason = self_test_check_reason(checks, name)
             if self_test_failure_is_optional_ipv6_only(name, reason, checks):
                 warnings.append(f"{name}:optional_ipv6")
+            elif reason in BLOCKED_BEFORE_BLOCK_REASONS:
+                warnings.append(f"{name}:blocked_before_block")
             else:
                 failed.append(name)
         elif (

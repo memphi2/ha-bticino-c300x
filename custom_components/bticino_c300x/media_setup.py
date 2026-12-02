@@ -23,6 +23,14 @@ OPTIONAL_IPV6_REASONS = frozenset(
         "media_ports_open_ipv6_optional_missing",
     }
 )
+# The agent's rules are in the boot script, but a rule of the station's own
+# before them stops the media ports: the Firewall switch cannot fix that.
+BLOCKED_BEFORE_BLOCK_REASONS = frozenset(
+    {
+        "ipv4_media_ports_blocked_before_block",
+        "talkback_rtp_blocked_before_block",
+    }
+)
 SELF_TEST_REASON_TEXT = {
     "config_missing": "the device-agent configuration is missing",
     "ipv4_media_ports_missing": (
@@ -146,7 +154,10 @@ def summarize_self_test_failures(checks: Mapping[str, Any]) -> SelfTestRepairSum
         check_name = str(name)
         reason = check.get("reason")
         reason_text = reason if isinstance(reason, str) else ""
-        if self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks):
+        if (
+            self_test_failure_is_optional_ipv6_only(check_name, reason_text, checks)
+            or reason_text in BLOCKED_BEFORE_BLOCK_REASONS
+        ):
             continue
         failed.append(check_name)
         if reason_text:
@@ -221,6 +232,8 @@ def media_readiness_action(
         return "configure_reachable_callback_url"
     if "self_test_not_loaded" in warnings:
         return "refresh_or_reload_integration"
+    if "firewall:blocked_before_block" in warnings:
+        return "remove_custom_firewall_rule_before_integration_rules"
     if "forwarding_unprovisioned" in warnings:
         return "ring_call_requires_forwarding_provisioning"
     if "forwarding_homeassistant" in warnings:

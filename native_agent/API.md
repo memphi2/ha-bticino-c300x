@@ -557,6 +557,13 @@ Check scope:
   - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
     the IPv6 firewall is enabled in the config.
   - `ipv4_media_ports_missing` (`ok: false`): the IPv4 ports are missing.
+    Applying the Firewall switch writes or rewrites the managed block,
+    also one that lacks a port's rule.
+  - `ipv4_media_ports_blocked_before_block` (`ok: false`): the managed block
+    is in the boot script, but a rule of the station's own before its rules
+    stops the IPv4 ports. Applying the Firewall switch does not change that;
+    the rule has to be removed or narrowed. For IPv6 this reads
+    `media_ports_open_ipv6_optional_missing`.
   - `ipv4_media_ports_unknown` (`ok: null`): the IPv4 ports are unknown. Not
     a finding; the top-level `ok` is `false` until the check passes.
   - `media_ports_open_ipv6_optional_missing` /
@@ -566,8 +573,10 @@ Check scope:
   does not open a client connection.
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
   readiness. It does not send RTP packets. It follows the IPv4 `firewall`
-  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`)
-  or `talkback_rtp_firewall_unknown` (`ok: null`).
+  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
+  `talkback_rtp_blocked_before_block` (`ok: false`, with
+  `ipv4_media_ports_blocked_before_block`) or `talkback_rtp_firewall_unknown`
+  (`ok: null`).
 - `homeassistant_user`: reads Flexisip user and route files and reports whether
   a usable media identity is available.
 - `device_routing`: reads local media routing setup and display setup status. It

@@ -199,7 +199,7 @@ static int media_ports_state(
 )
 {
     if (strcmp(script_state, "patched") == 0) {
-        return block_reached;
+        return block_reached == C300X_BLOCK_REACHED ? 1 : block_reached == C300X_BLOCK_UNKNOWN ? -1 : 0;
     }
     if (strcmp(script_state, "original") != 0
         && strcmp(script_state, "partial") != 0
@@ -388,7 +388,12 @@ int c300x_self_test_json(
         }
         /* IPv6 stays optional: it only changes the reason. */
         firewall_ok = ipv4_firewall_ok;
-        if (ipv4_firewall_ok == 0) {
+        if (ipv4_firewall_ok == 0 && ipv4_block_reached == C300X_BLOCK_STOPPED) {
+            /* Our rules are in place; a rule of the station's own before
+             * them stops the ports. Applying the Firewall switch again
+             * would not change that. */
+            firewall_reason = "ipv4_media_ports_blocked_before_block";
+        } else if (ipv4_firewall_ok == 0) {
             firewall_reason = "ipv4_media_ports_missing";
         } else if (ipv4_firewall_ok < 0) {
             firewall_reason = "ipv4_media_ports_unknown";
@@ -416,6 +421,8 @@ int c300x_self_test_json(
         talkback_ok = C300X_TALKBACK_RTP_PORT > 0 ? firewall_ok : 0;
         if (talkback_ok > 0) {
             talkback_reason = "talkback_rtp_ready";
+        } else if (talkback_ok == 0 && ipv4_block_reached == C300X_BLOCK_STOPPED) {
+            talkback_reason = "talkback_rtp_blocked_before_block";
         } else if (talkback_ok < 0) {
             talkback_reason = "talkback_rtp_firewall_unknown";
         } else {

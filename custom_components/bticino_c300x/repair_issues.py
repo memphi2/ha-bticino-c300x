@@ -36,6 +36,7 @@ from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
 from .media_readiness import media_readiness
 from .media_setup import (
+    BLOCKED_BEFORE_BLOCK_REASONS,
     media_setup_fixable_checks,
     media_setup_has_non_device_user_failure,
     media_setup_has_only_device_user_failures,
@@ -56,6 +57,7 @@ AGENT_CAPABILITY_MISMATCH_ISSUE = "agent_capability_mismatch"
 DEVICE_AGENT_UPDATE_REQUIRED_ISSUE = "device_agent_update_required"
 DEVICE_AGENT_STARTUP_DISABLED_ISSUE = "device_agent_startup_disabled"
 DEVICE_AGENT_SELF_TEST_FAILED_ISSUE = "device_agent_self_test_failed"
+FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE = "firewall_blocked_before_block"
 DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE = "device_agent_ui_event_watchdog"
 UNSUPPORTED_CALLBACK_URL_ISSUE = "unsupported_callback_url"
 DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE = "device_core_qml_hook_required"
@@ -79,6 +81,7 @@ ALL_REPAIR_ISSUES = frozenset(
         DEVICE_AGENT_UPDATE_REQUIRED_ISSUE,
         DEVICE_AGENT_STARTUP_DISABLED_ISSUE,
         DEVICE_AGENT_SELF_TEST_FAILED_ISSUE,
+        FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE,
         DEVICE_AGENT_UI_EVENT_WATCHDOG_ISSUE,
         UNSUPPORTED_CALLBACK_URL_ISSUE,
         DEVICE_CORE_QML_HOOK_REQUIRED_ISSUE,
@@ -114,6 +117,7 @@ def async_sync_entry_repair_issues(
     _sync_device_agent_update_issue(hass, entry)
     _sync_device_agent_startup_issue(hass, entry)
     _sync_device_agent_self_test_issue(hass, entry)
+    _sync_firewall_blocked_before_block_issue(hass, entry)
     _sync_device_agent_ui_event_watchdog_issue(hass, entry)
     _sync_unsupported_callback_url_issue(hass, entry)
     _sync_device_core_qml_hook_issue(hass, entry)
@@ -315,6 +319,34 @@ def _sync_device_agent_startup_issue(hass: HomeAssistant, entry: BticinoC300XCon
         hass,
         entry,
         DEVICE_AGENT_STARTUP_DISABLED_ISSUE,
+        severity=ir.IssueSeverity.WARNING,
+    )
+
+
+def _sync_firewall_blocked_before_block_issue(
+    hass: HomeAssistant,
+    entry: BticinoC300XConfigEntry,
+) -> None:
+    """Explain a custom rule that stops the media ports before ours.
+
+    Applying the Firewall switch cannot fix this, so the issue only tells
+    the user what to change on the station; it offers no fix.
+    """
+
+    status = getattr(getattr(entry, "runtime_data", None), "self_test_status", None)
+    checks = status.get("checks") if isinstance(status, Mapping) else None
+    firewall = checks.get("firewall") if isinstance(checks, Mapping) else None
+    if (
+        not _entry_media_enabled(entry)
+        or not isinstance(firewall, Mapping)
+        or firewall.get("reason") not in BLOCKED_BEFORE_BLOCK_REASONS
+    ):
+        async_delete_repair_issue(hass, entry.entry_id, FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE)
+        return
+    _create_issue(
+        hass,
+        entry,
+        FIREWALL_BLOCKED_BEFORE_BLOCK_ISSUE,
         severity=ir.IssueSeverity.WARNING,
     )
 

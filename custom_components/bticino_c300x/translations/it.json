@@ -1933,6 +1933,10 @@
       "title": "Il self-test del device agent {model} segnala un problema",
       "description": "{entry_title} raggiunge il device agent {model}, ma il self-test in sola lettura segnala un controllo di configurazione non riuscito. Controlli non riusciti: {failed_checks}. Motivi: {reasons}. Cosa fare: {actions}. Non è stata eseguita alcuna riparazione automatica. Il firewall IPv6 è opzionale salvo che questa istanza HA raggiunga il dispositivo tramite IPv6."
     },
+    "firewall_blocked_before_block": {
+      "title": "Una regola del firewall del {model} blocca le porte multimediali",
+      "description": "{entry_title}: lo script di avvio del firewall del {model} contiene, prima delle regole dell'integrazione, una regola propria che blocca il traffico in ingresso, quindi le porte di video, API e conversazione restano chiuse. Attivare o applicare l'interruttore \"Firewall API\" non cambia nulla: aggiunge solo le regole dell'integrazione dopo quella regola. Rimuovi la regola dallo script di avvio del firewall della stazione, oppure limitala in modo che non blocchi più queste porte, poi aggiorna il self-test."
+    },
     "device_agent_ui_event_watchdog": {
       "title": "Watcher eventi display {model} protetto",
       "description": "{entry_title} ha rilevato troppi watcher eventi display {model} simultanei. Il device agent ha rifiutato il watcher aggiuntivo per evitare un ciclo di polling locale che può sovraccaricare il {model}. Watcher attivi: {waiters}/{capacity}. Watcher rifiutati: {overflows}. Ricarica la GUI display {model} dall'integrazione se dashboard o memo sul display non si aggiornano più, poi aggiorna la diagnostica."

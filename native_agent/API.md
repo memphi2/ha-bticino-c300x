@@ -1537,7 +1537,13 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   `caller_frames_ignored`, `station_state` and live calls plus calls ended in
   the last 60 s. Each call carries `can_hangup`: `true` while a hang-up of it
   would be taken (see below), `false` for an ended call and for one the agent
-  holds no leg of. `station_state` is the station's own call state from its
+  holds no leg of. Each call also carries `display_other`: `true` once any view
+  frame (`*8*1#5#…`) since the call started showed something other than the
+  call's `unit` (another unit, a camera, an address no unit has, or a view
+  frame the agent cannot read), and while the call names no unit; else
+  `false`. It covers every press of a ring: a frame of the first press's unit
+  marks a later press of another unit. The agent sees every bus frame, also
+  those whose events Home Assistant never received. `station_state` is the station's own call state from its
   frame `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
   (`*#8**35##`) once. A request that finds every OpenWebNet waiting place

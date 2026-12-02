@@ -476,6 +476,71 @@ static void view_frame_shows(void)
     sink.camera_view = NULL;
 }
 
+/* Whether a view frame since the call started showed anything but its unit:
+ * the ring's own unit keeps it clean; another unit, a camera, an address no
+ * unit has, a view frame this table cannot read, a later press of another
+ * unit and a ring with no caller yet do not. */
+static const char *display_other_of(const char *call_id)
+{
+    static char json[4096];
+    char key[48];
+    assert(c300x_calls_json(&calls, &media, 5000, json, sizeof(json)));
+    snprintf(key, sizeof(key), "{\"call_id\":\"%s\"", call_id);
+    const char *at = strstr(json, key);
+    assert(at != NULL);
+    at = strstr(at, "\"display_other\":");
+    assert(at != NULL);
+    return strncmp(at + 16, "true", 4) == 0 ? "true" : "false";
+}
+
+static void display_since_the_call_started(void)
+{
+    static const char *const other[] = {"*8*1#5#4#21*11##", "*8*1#5#4#21#2*11##", "*8*1#5#4#29*11##",
+                                        "*8*1#5#4#bad*11", "*8*1#5#4*20##"};
+    reset(ARCHIVE_THREE);
+    frame("*8*1#5#4#21*11##", 0);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    /* Before the ring: not the ring's. */
+    assert(strcmp(display_other_of("8f3a1c2e-2"), "false") == 0);
+    frame("*8*1#5#4#20*11##", 2000);
+    frame("*8*1#5#4#20*11##", 2100);
+    assert(strcmp(display_other_of("8f3a1c2e-2"), "false") == 0);
+
+    for (size_t index = 0; index < sizeof(other) / sizeof(other[0]); index++) {
+        reset(ARCHIVE_THREE);
+        sink.camera_view = camera_21_2;
+        ring_with_caller(1000, "*8*9#1#4*20##");
+        frame("*8*1#5#4#20*11##", 2000);
+        frame(other[index], 2100);
+        frame("*8*1#5#4#20*11##", 2200);
+        if (strcmp(display_other_of("8f3a1c2e-1"), "true") != 0) {
+            fprintf(stderr, "%s left the ring clean\n", other[index]);
+            assert(0);
+        }
+        sink.camera_view = NULL;
+    }
+
+    /* A view of 21 during the ring: the view shows its own unit. */
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    frame("*8*1#5#4#21*11##", 2000);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+    assert(strcmp(display_other_of("8f3a1c2e-2"), "false") == 0);
+
+    /* The second press is 21: the display showed 20 for this ring. */
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    frame("*8*1#5#4#20*11##", 1500);
+    ring_with_caller(3000, "*8*9#1#4*21##");
+    assert(calls.items[0].press_seq == 2 && strcmp(calls.items[0].unit, "21") == 0);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+
+    /* No caller yet: nothing is proven. */
+    reset(ARCHIVE_THREE);
+    ring(1000);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+}
+
 /* A close ends only the call whose media closed. HA's view during a bus
  * ring (no ring leg) and the display's view of another unit during a ring:
  * their ends end the view, the ring call rings on until its own end. */
@@ -1125,6 +1190,7 @@ int main(int argc, char **argv)
         {"view_and_media_closed", view_and_media_closed},
         {"close_ends_its_own_call", close_ends_its_own_call},
         {"view_frame_shows", view_frame_shows},
+        {"display_since_the_call_started", display_since_the_call_started},
         {"timeouts_and_json", timeouts_and_json},
         {"hangup_refusals", hangup_refusals},
         {"recorded_ring_after_hangup", recorded_ring_after_hangup},

@@ -15,7 +15,7 @@ from aiohttp import (
     ServerDisconnectedError,
 )
 
-from custom_components.bticino_c300x import _api_mic
+from custom_components.bticino_c300x import _api_mic, assist_audio
 from custom_components.bticino_c300x._api_mic import (
     C300XMicNoAnswerError,
     MicCapture,
@@ -44,6 +44,14 @@ def _stereo(*mic: int, other: int = 999) -> bytes:
 
 def _mono(data: bytes) -> list[int]:
     return list(struct.unpack(f"<{len(data) // 2}h", data))
+
+
+@pytest.fixture
+def plain_start(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The stream from its first sample on: what the routes carry, without the silent start."""
+
+    monkeypatch.setattr(assist_audio, "MIC_START_SILENT_SECONDS", 0)
+    monkeypatch.setattr(assist_audio, "_MIC_START_RISE_SECONDS", 0)
 
 
 def test_the_format_comes_from_the_content_type() -> None:
@@ -117,6 +125,52 @@ def test_sound_at_the_pipeline_rate_only_loses_its_other_channels() -> None:
     assert _mono(converter.feed(_stereo(7, 8, 9))) == [7, 8, 9]
 
 
+def test_the_start_of_a_capture_is_silence_then_the_sound_rises() -> None:
+    start = assist_audio.MicStart()
+    loud = struct.pack("<2h", 20000, -20000) * 4000  # half a second at 16 kHz
+
+    heard = _mono(start.feed(loud))
+
+    assert len(heard) == 8000
+    # 200 ms: where the microphone clicks when the station switches it on.
+    assert heard[:3200] == [0] * 3200
+    rise = [abs(sample) for sample in heard[3200:3520]]
+    assert rise == sorted(rise) and 0 < rise[0] < 200 and 19000 < rise[-1] < 20000
+    assert heard[3520:] == [20000, -20000] * 2240
+    # Later pieces pass as they are.
+    assert start.feed(loud) == loud
+
+
+@pytest.mark.parametrize("size", [2, 318, 640, 6400, 7000])
+def test_the_silent_start_does_not_depend_on_how_the_pieces_are_cut(size: int) -> None:
+    loud = struct.pack("<h", -12345) * 8000
+    start = assist_audio.MicStart()
+
+    pieces = [start.feed(loud[at:at + size]) for at in range(0, len(loud), size)]
+
+    assert b"".join(pieces) == assist_audio.MicStart().feed(loud)
+    assert [len(piece) for piece in pieces] == [len(loud[at:at + size]) for at in range(0, len(loud), size)]
+    assert start.feed(b"") == b""
+
+
+def test_a_click_when_the_microphone_is_switched_on_does_not_reach_the_pipeline() -> None:
+    # 150 ms of click at full level, then a quiet room, as the station sends it.
+    click, room = _stereo(*([30000, -30000] * 600)), _stereo(*([3] * 4000))
+    response = _Response(200, STEREO_8K, [click[:1000], click[1000:] + room[:5], room[5:]])
+    api, _session = _api(response)
+
+    async def run() -> list[bytes]:
+        return await _all(await api.async_open_mic())
+
+    heard = _mono(b"".join(asyncio.run(run())))
+
+    # As long as it came, so the pipeline's time stays the capture's.
+    assert len(heard) == (1200 + 4000) * 2
+    assert heard[:3200] == [0] * 3200
+    assert max(abs(sample) for sample in heard) == 3
+    assert heard[3520:] == [3] * (len(heard) - 3520)
+
+
 class _Content:
     """The body of an answer: pieces, then its end or a failure."""
 
@@ -175,6 +229,7 @@ async def _all(capture: MicCapture) -> list[bytes]:
     return [sound async for sound in capture.audio()]
 
 
+@pytest.mark.usefixtures("plain_start")
 def test_the_capture_is_read_as_long_as_it_lasts_with_a_short_read_timeout() -> None:
     response = _Response(200, STEREO_8K, [_stereo(100), _stereo(300)[:3], _stereo(300)[3:]])
     api, session = _api(response)
@@ -253,6 +308,7 @@ def test_a_connection_the_agent_closes_without_an_answer_is_told_apart(failure: 
         asyncio.run(api.async_open_mic())
 
 
+@pytest.mark.usefixtures("plain_start")
 @pytest.mark.parametrize("failure", [TimeoutError(), ClientConnectionError("reset")])
 def test_a_stream_that_breaks_is_a_connection_error_after_what_came(failure: Exception) -> None:
     response = _Response(200, STEREO_8K, [_stereo(5), failure])
@@ -271,6 +327,7 @@ def test_a_stream_that_breaks_is_a_connection_error_after_what_came(failure: Exc
     assert response.closed
 
 
+@pytest.mark.usefixtures("plain_start")
 def test_closing_the_capture_ends_the_stream_without_an_error() -> None:
     response = _Response(200, STEREO_8K, [_stereo(1), _stereo(2), _stereo(3)])
     api, _session = _api(response)
@@ -355,6 +412,7 @@ def test_a_status_without_usable_fields_reads_as_off(answer: Any) -> None:
     }
 
 
+@pytest.mark.usefixtures("plain_start")
 def test_a_real_connection_streams_refuses_and_closes_like_the_stand_ins() -> None:
     """The same client against a real HTTP server: aiohttp's own stream and close."""
 

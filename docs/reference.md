@@ -367,7 +367,8 @@ and the **Speaker** exists. It has no wake word: it listens after a press.
 
 - **Talk to Assist** opens the microphone. Speak; when you stop, the
   microphone closes, at the latest after 20 seconds. The answer comes over
-  the station's speaker, in turn with other sounds.
+  the station's speaker, in turn with other sounds. The first 0.2 seconds
+  are not heard: the microphone clicks when the station switches it on.
 - **Assistant** selects the Assist pipeline, **Finished speaking detection**
   how long a pause ends what was said. Without the selects the preferred
   pipeline and the default are used.

@@ -69,6 +69,20 @@ def read_station_names(run: Callable[[str], str]) -> StationNames:
     return StationNames(frozenset(macs), host)
 
 
+def names_a_station(entry_unique_id: str | None) -> bool:
+    """Whether an entry's unique id is a station name the station's facts can prove.
+
+    Not an entry without one, one set up by address (the name is the
+    address), nor one under the agent's fallback name, which every station
+    without a MAC address or host name gets.
+    """
+
+    expected = str(entry_unique_id or "")
+    return bool(expected) and not (
+        expected == DOMAIN or expected.startswith(f"{DOMAIN}:") or discovery_matches_entry(_FALLBACK, expected)
+    )
+
+
 def station_matches(entry_unique_id: str | None, names: StationNames) -> bool | None:
     """True when the station is proven to be the entry's, False when proven another.
 
@@ -78,9 +92,7 @@ def station_matches(entry_unique_id: str | None, names: StationNames) -> bool | 
 
     expected = str(entry_unique_id or "")
     candidates = set(names.macs) | ({names.host} if names.host else set())
-    if expected and any(discovery_matches_entry(name, expected) for name in candidates) and not (
-        expected == DOMAIN or expected.startswith(f"{DOMAIN}:") or discovery_matches_entry(_FALLBACK, expected)
-    ):
+    if names_a_station(expected) and any(discovery_matches_entry(name, expected) for name in candidates):
         return True
     return False if station_is_another(expected, names) else None
 
@@ -94,12 +106,7 @@ def station_is_another(entry_unique_id: str | None, names: StationNames) -> bool
     """
 
     expected = str(entry_unique_id or "")
-    if (
-        not expected
-        # Set up by address: the name is the address, not the station.
-        or expected == DOMAIN or expected.startswith(f"{DOMAIN}:")
-        or discovery_matches_entry(_FALLBACK, expected)
-    ):
+    if not names_a_station(expected):
         return False
     candidates = set(names.macs) | ({names.host} if names.host else set())
     if any(discovery_matches_entry(name, expected) for name in candidates):

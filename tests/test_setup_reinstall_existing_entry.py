@@ -20,6 +20,7 @@ from custom_components.bticino_c300x import (
     config_flow_agent,
     discovery_move,
     repair_issues,
+    station_identity,
 )
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiAuthError,
@@ -50,6 +51,8 @@ from custom_components.bticino_c300x.station_identity import (
 )
 
 DEVICE = "c300x-0003504a1b2c"
+# The unique id an entry gets from an agent that names its station by its fallback.
+_AGENT_FALLBACK_NAME = stable_unique_id_from_setup_data({"device_id": station_identity._FALLBACK})
 STATION = stable_unique_id_from_setup_data({"device_id": DEVICE})
 _INSTALLED = SimpleNamespace(display_pending=False, display_kind="qt4_ondisk")
 
@@ -450,9 +453,14 @@ def test_keys_a_failed_install_for_the_entry_wrote_go_to_that_entry(monkeypatch)
     assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
 
 
-@pytest.mark.parametrize("unique_id", ["bticino_c300x:station.example:8080", None, ""])
+@pytest.mark.parametrize("unique_id", [
+    "bticino_c300x:station.example:8080", None, "",
+    # The agent's fallback name, for a station without a MAC address or host
+    # name: no station fact can prove it, so an install could never pass.
+    _AGENT_FALLBACK_NAME,
+])
 def test_an_entry_under_its_address_is_not_reinstalled_by_a_new_setup(monkeypatch, unique_id):
-    """Its station has no name to prove (an address, or none): the setup stays already configured."""
+    """Its station has no name to prove: the setup stays already configured, before any SSH login."""
     existing = _entry(unique_id, "station.example")
     existing.source = "user"
     flow, installer, probes = _setup_at_the_entry_address(monkeypatch, [existing], ["missing"])

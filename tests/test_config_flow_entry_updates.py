@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from homeassistant.config_entries import UNDEFINED
+from homeassistant.helpers.typing import UNDEFINED
 
 from custom_components.bticino_c300x import config_flow, config_flow_auth
 from custom_components.bticino_c300x.camera_media.ha_compat import (

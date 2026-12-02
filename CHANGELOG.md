@@ -8,6 +8,12 @@
   station's speaker. The station has no wake word: its microphone opens
   only for a press or when Home Assistant asks, each time for at most 20
   seconds, and a ring, a call or a camera view always wins.
+- **Talk key on the display:** with the display pages on, a tap on the
+  house symbol of the station's home page does the same as **Talk to
+  Assist**, and a tap while the station listens ends the listening. A
+  green dot at the symbol means "speak now", a grey one that the assistant
+  is thinking or answering. With the yellow mark, and on a station without
+  Assist, the tap opens the **Integration** tab as before.
 - **Assistant** selects the Assist pipeline, **Finished speaking
   detection** how long a pause ends what was said.
 - When the assistant answers with a question, the station listens again

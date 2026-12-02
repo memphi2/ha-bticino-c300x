@@ -1773,7 +1773,7 @@
       "message": "Le SSH de la station est géré par un autre outil ({manager}). Activez-le ou désactivez-le avec cet outil."
     },
     "foreign_active_route": {
-      "message": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média."
+      "message": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média."
     },
     "unsupported_active_route": {
       "message": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
@@ -2014,7 +2014,7 @@
         "error": {
           "device_user_setup_failed": "La configuration utilisateur appareil a échoué. Vérifiez l'accès maintenance et réessayez.",
           "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application, puis réessayez. Le renvoi peut ensuite rester sur Smartphone.",
-          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
+          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
           "unsupported_active_route": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
         },
         "abort": {
@@ -2041,7 +2041,7 @@
         },
         "error": {
           "media_setup_repair_failed": "La réparation de la configuration média a échoué. Vérifiez l'accès maintenance et réessayez.",
-          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
+          "foreign_active_route": "Un autre outil, par exemple BTicino Companion, a remplacé le fichier de routage des appels de la station. Rien n'a été écrit. Seul un reflashage du firmware de la station rétablit le routage des appels d'origine ; pour installer l'agent, un accès root SSH à la station est de nouveau nécessaire. Ajoutez ensuite de nouveau l'intégration avec l'adresse de la station et choisissez Installer l'agent natif sur le {model} ; l'entrée existante reprend le nouvel agent, puis Home Assistant configure l'utilisateur média.",
           "unsupported_active_route": "L'agent de l'appareil ne peut pas lire le routage des appels de la station, ou trouve un routage des appels qu'il ne connaît pas. Rien n'a été écrit. Si cela persiste, signalez-le avec les diagnostics de l’agent."
         },
         "abort": {

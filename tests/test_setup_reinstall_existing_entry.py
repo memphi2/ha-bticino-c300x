@@ -553,10 +553,23 @@ def test_the_reinstall_names_the_model_of_the_entry_and_logs_in_as_it(monkeypatc
 
     if stored is None:
         return
+    # Every text that sends the user to the reinstall names the checkbox as the form renders it.
+    for name in _ANOTHER_STATION_WAY_OUT:
+        texts = json.loads((_TEXTS / name).read_text(encoding="utf-8"))
+        label = texts["config"]["step"]["agent_missing_entry"]["data"]["bootstrap_install_agent"].replace(
+            "{model}", model,
+        )
+        issues = texts["issues"]
+        assert f"**{label}**" in issues["foreign_active_route"]["description"].replace("{model}", model), name
+        for path, text in (
+            ("exceptions/foreign_active_route", texts["exceptions"]["foreign_active_route"]["message"]),
+            ("device_user_required", issues["device_user_required"]["fix_flow"]["error"]["foreign_active_route"]),
+            ("media_setup_repair_required",
+             issues["media_setup_repair_required"]["fix_flow"]["error"]["foreign_active_route"]),
+        ):
+            assert label in text.replace("{model}", model), (name, path)
     texts = json.loads((_TEXTS / "strings.json").read_text(encoding="utf-8"))
     label = texts["config"]["step"]["agent_missing_entry"]["data"]["bootstrap_install_agent"].replace("{model}", model)
-    repair = texts["issues"]["foreign_active_route"]["description"].replace("{model}", model)
-    assert f"**{label}**" in repair
     page = _DOCS / f"classe-{model[1:4]}x" / "4-troubleshooting.md"
     assert f"**{label}**" in " ".join(page.read_text(encoding="utf-8").split())
 

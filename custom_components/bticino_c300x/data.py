@@ -21,6 +21,7 @@ from .system_metrics import SystemMetricsCache
 if TYPE_CHECKING:
     from .agent_update import AgentUpdateState
     from .api import C300XAgentApi
+    from .assist_satellite import C300XAssistSatellite
     from .display_notifications import DisplayNotifications
     from .speaker_queue import SpeakerQueue
     from .stair_light import StairLightTimer
@@ -368,6 +369,8 @@ class BticinoC300XRuntimeData:
     display_notifications: DisplayNotifications | None = None
     # The station's speaker, where the agent can play sound.
     speaker_queue: SpeakerQueue | None = None
+    # The loaded Assist satellite entity, which its button starts.
+    assist_satellite: C300XAssistSatellite | None = None
     media_timeline: C300XMediaTimeline = field(default_factory=C300XMediaTimeline)
     calls: C300XCallRegistry = field(default_factory=C300XCallRegistry)
     agent_update_state: AgentUpdateState | None = None

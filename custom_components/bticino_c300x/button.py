@@ -19,6 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .agent_contracts import OutdoorUnit
 from .agent_diagnostics import async_refresh_agent_diagnostics
 from .api import C300XAgentApiError, C300XAgentApiUnsupportedError
+from .assist_support import ASSIST_LISTEN_KEY, entry_assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display, c100x_display_status
 from .capabilities import (
     answering_machine_message_delete_supported,
@@ -39,6 +40,7 @@ from .display_support import entry_is_c100x
 from .entity import C300XEntity, entry_video_enabled, supports_capability
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
+from .exceptions import home_assistant_error
 from .executor import async_trigger_stair_light, user_stair_light_address
 from .inventory_devices import registered_device_info
 from .memos import latest_memo_id
@@ -79,6 +81,8 @@ async def async_setup_entry(
         for activation in await _async_activation_items(entry):
             if activation.get("executable") is True and _station_button(entry, activation):
                 entities.append(C300XDeviceActivationButton(entry, activation))
+    if entry_assist_satellite_supported(entry):
+        entities.append(C300XAssistListenButton(entry))
     entities.append(C300XRebootButton(entry))
     entities.append(C300XRemoveAgentButton(entry))
     entities.append(C300XRestartAgentButton(entry))
@@ -103,6 +107,23 @@ async def async_setup_entry(
             return [C300XUnitDoorButton(entry, unit)]
 
         async_track_outdoor_units(hass, entry, async_add_entities, build)
+
+
+class C300XAssistListenButton(C300XEntity, ButtonEntity):
+    """Push to talk: the station listens and its Assist satellite takes what is said."""
+
+    _attr_translation_key = "assist_listen"
+
+    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
+        super().__init__(entry, ASSIST_LISTEN_KEY)
+
+    async def async_press(self) -> None:
+        """Open the microphone and start the assistant."""
+
+        satellite = self._entry.runtime_data.assist_satellite
+        if satellite is None:
+            raise home_assistant_error("assist_satellite_not_loaded", entry=self._entry)
+        await satellite.async_listen()
 
 
 class _StairLightStateButton(C300XEntity, ButtonEntity):

@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from homeassistant.core import HomeAssistant
 
+from .assist_support import assist_diagnostics
 from .callback_target import (
     callback_address_type,
     callback_host_type,
@@ -295,6 +296,7 @@ async def async_get_config_entry_diagnostics(
                 entry,
             ),
             "activations": _safe_activation_diagnostics(runtime),
+            "assist": assist_diagnostics(runtime),
         },
         "agent_write_diagnostics": _agent_write_diagnostics(entry),
     }

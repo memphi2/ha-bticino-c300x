@@ -1,0 +1,1231 @@
+"""The station as an Assist satellite: push to talk, the answer over its speaker."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import struct
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+
+pytestmark = pytest.mark.usefixtures("entity_ha_boundary")
+
+from aiohttp import ClientConnectionError  # noqa: E402
+from homeassistant.components.assist_pipeline import (  # noqa: E402
+    PipelineEvent,
+    PipelineEventType,
+)
+from homeassistant.components.assist_pipeline import (  # noqa: E402
+    select as pipeline_select,
+)
+from homeassistant.components.assist_satellite import (  # noqa: E402
+    AssistSatelliteConfiguration,
+    AssistSatelliteEntityFeature,
+)
+from homeassistant.components.assist_satellite import (  # noqa: E402
+    entity as satellite_base,
+)
+from homeassistant.const import EntityCategory  # noqa: E402
+from homeassistant.exceptions import HomeAssistantError  # noqa: E402
+
+from custom_components.bticino_c300x import (  # noqa: E402
+    assist_satellite,
+    assist_selects,
+    button,
+    select,
+)
+from custom_components.bticino_c300x._api_mic import (  # noqa: E402
+    MIC_REFUSALS,
+    MIC_RESULTS,
+    C300XMicNoAnswerError,
+    MicCapture,
+    MicStatus,
+)
+from custom_components.bticino_c300x.api import (  # noqa: E402
+    C300XAgentApiConnectionError,
+    C300XAgentApiResponseError,
+)
+from custom_components.bticino_c300x.assist_audio import MicFormat  # noqa: E402
+from custom_components.bticino_c300x.assist_satellite import (  # noqa: E402
+    C300XAssistSatellite,
+    async_setup_entry,
+)
+from custom_components.bticino_c300x.assist_support import (  # noqa: E402
+    assist_diagnostics,
+    assist_satellite_supported,
+)
+from custom_components.bticino_c300x.runtime_manager import (  # noqa: E402
+    _entry_platforms,
+)
+
+INTEGRATION = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
+BOTH = {"mic_capture": {"supported": True}, "announcements": {"supported": True}}
+ANSWER_URL = "/api/tts_proxy/answer.mp3"
+SATELLITE_ID = "c300x-0123456789ab_assist_satellite"
+_CLOSED = object()
+_END = object()
+
+
+def _sound(*mic: int) -> bytes:
+    """Stereo frames of the agent with the microphone on channel 0."""
+
+    return b"".join(struct.pack("<hh", sample, 0) for sample in mic)
+
+
+class _Mic:
+    """The agent's open answer of a capture: pieces come when the test sends them."""
+
+    def __init__(self, *pieces: Any) -> None:
+        self.pieces: asyncio.Queue[Any] = asyncio.Queue()
+        for piece in pieces:
+            self.pieces.put_nowait(piece)
+        self.closed = False
+        self.content = self
+
+    def send(self, piece: Any) -> None:
+        self.pieces.put_nowait(piece)
+
+    def close(self) -> None:
+        if not self.closed:
+            self.closed = True
+            self.pieces.put_nowait(_CLOSED)
+
+    async def iter_any(self) -> Any:
+        while True:
+            piece = await self.pieces.get()
+            if piece is _CLOSED:
+                raise ClientConnectionError("Connection closed")
+            if piece is _END:
+                return
+            if isinstance(piece, BaseException):
+                raise piece
+            yield piece
+
+
+def _status(result: str = "stopped", *, busy: bool = False) -> MicStatus:
+    return MicStatus(supported=True, capturing=False, busy=busy, last_result=result)
+
+
+class _FakeApi:
+    """An agent with a microphone; what it did is in `events`, shared with the speaker."""
+
+    def __init__(self) -> None:
+        self.events: list[str] = []
+        # What the next starts answer: a capture, or the refusal to raise.
+        self.starts: list[_Mic | Exception] = []
+        self.mics: list[_Mic] = []
+        self.statuses: list[MicStatus | Exception] = []
+        self.stops: list[MicStatus | Exception] = []
+
+    async def async_open_mic(self) -> MicCapture:
+        self.events.append("open")
+        answer = self.starts.pop(0) if self.starts else _Mic()
+        if isinstance(answer, Exception):
+            raise answer
+        self.mics.append(answer)
+        return MicCapture(answer, MicFormat(8000, 2))
+
+    async def async_stop_mic(self) -> MicStatus:
+        # The stop answers like the status.
+        self.events.append("stop")
+        answer = self.stops.pop(0) if self.stops else _status()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    async def async_mic_status(self) -> MicStatus:
+        self.events.append("status")
+        answer = self.statuses.pop(0) if self.statuses else _status()
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class _FakeQueue:
+    """The station's sound queue: plays at once and says how it ended."""
+
+    def __init__(self, events: list[str]) -> None:
+        self.events = events
+        self.error: HomeAssistantError | None = None
+
+    async def async_play_and_wait(self, media_id: str, *, entity_id: str) -> str:
+        assert entity_id == "assist_satellite.c300x_assist_satellite"
+        if self.error is not None:
+            raise self.error
+        self.events.append(f"play {media_id}")
+        await asyncio.sleep(0)
+        self.events.append(f"played {media_id}")
+        return "played"
+
+
+class _FakeHass:
+    def __init__(self) -> None:
+        self.state_values: dict[str, str] = {}
+        self.states = SimpleNamespace(
+            get=lambda entity_id: (
+                SimpleNamespace(state=self.state_values[entity_id])
+                if entity_id in self.state_values else None
+            ),
+        )
+        self.data: dict[Any, Any] = {}
+
+    @property
+    def loop(self) -> asyncio.AbstractEventLoop:
+        return asyncio.get_running_loop()
+
+
+@dataclass
+class _FakeEntry:
+    api: _FakeApi = field(default_factory=_FakeApi)
+    capabilities: dict[str, Any] = field(default_factory=lambda: dict(BOTH))
+    entry_id: str = "entry-1"
+    title: str = "C300X"
+    data: dict[str, Any] = field(default_factory=dict)
+    options: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.data.setdefault("station_id", "c300x-0123456789ab")
+        self.tasks: list[asyncio.Task[Any]] = []
+        self.runtime_data = SimpleNamespace(
+            api=self.api, capabilities=self.capabilities, event_state=SimpleNamespace(),
+            connection_state=SimpleNamespace(available=True),
+            speaker_queue=_FakeQueue(self.api.events), assist_satellite=None,
+        )
+
+    def async_create_background_task(self, _hass: Any, coro: Any, name: str) -> asyncio.Task[Any]:
+        task = asyncio.get_running_loop().create_task(coro, name=name)
+        self.tasks.append(task)
+        return task
+
+
+Script = Callable[[Callable[[PipelineEvent], None], Any], Awaitable[None]]
+
+
+def _event(kind: PipelineEventType, data: dict[str, Any] | None = None) -> PipelineEvent:
+    return PipelineEvent(kind, data)
+
+
+async def _whole_run(emit: Callable[[PipelineEvent], None], audio: Any) -> None:
+    """A pipeline that hears one piece, understands it and answers with speech."""
+
+    emit(_event(PipelineEventType.RUN_START))
+    emit(_event(PipelineEventType.STT_START))
+    await anext(audio)
+    emit(_event(PipelineEventType.STT_VAD_END))
+    emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "open the gate"}}))
+    emit(_event(PipelineEventType.INTENT_START))
+    emit(_event(PipelineEventType.INTENT_END))
+    emit(_event(PipelineEventType.TTS_START))
+    emit(_event(PipelineEventType.TTS_END, {"tts_output": {"url": ANSWER_URL, "token": "t"}}))
+    emit(_event(PipelineEventType.RUN_END))
+
+
+@dataclass
+class _Lab:
+    """A satellite on a fake station, with a pipeline the test writes."""
+
+    entity: C300XAssistSatellite
+    entry: _FakeEntry
+    hass: _FakeHass
+    registry: dict[str, str]
+    states: list[str] = field(default_factory=list)
+    runs: list[dict[str, Any]] = field(default_factory=list)
+    script: Script = _whole_run
+    heard: list[bytes] = field(default_factory=list)
+
+    @property
+    def api(self) -> _FakeApi:
+        return self.entry.api
+
+    @property
+    def events(self) -> list[str]:
+        return self.entry.api.events
+
+    async def listening(self) -> None:
+        """Wait until the pipeline has started to listen."""
+
+        for _round in range(50):
+            if self.entity.state == "listening":
+                return
+            await asyncio.sleep(0)
+        raise AssertionError("the satellite did not start to listen")
+
+    async def quiet(self) -> None:
+        """Wait until everything the satellite started in the background is over."""
+
+        for _round in range(20):
+            pending = [task for task in self.entry.tasks if not task.done()]
+            if not pending:
+                await asyncio.sleep(0)
+                if all(task.done() for task in self.entry.tasks):
+                    return
+                continue
+            await asyncio.wait(pending, timeout=2)
+        raise AssertionError("the satellite did not come to rest")
+
+
+@pytest.fixture
+def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
+    entry = _FakeEntry()
+    hass = _FakeHass()
+    entity = C300XAssistSatellite(entry)  # type: ignore[arg-type]
+    entity.hass = hass  # type: ignore[assignment]
+    entity.entity_id = "assist_satellite.c300x_assist_satellite"
+    entity.platform = SimpleNamespace(config_entry=entry)  # type: ignore[assignment]
+    registry: dict[str, str] = {}
+    made = _Lab(entity, entry, hass, registry)
+
+    def wrote() -> None:
+        # Only the changes of the state: an attribute alone writes it again.
+        if made.states[-1:] != [str(entity.state)]:
+            made.states.append(str(entity.state))
+
+    entity.async_write_ha_state = wrote  # type: ignore[method-assign]
+    monkeypatch.setattr(
+        assist_satellite.er, "async_get",
+        lambda _hass: SimpleNamespace(
+            async_get_entity_id=lambda domain, platform, unique_id: registry.get(
+                f"{domain}.{platform}.{unique_id}"
+            ),
+        ),
+    )
+
+    async def pipeline(_hass: Any, **kwargs: Any) -> None:
+        made.runs.append(kwargs)
+
+        async def audio() -> Any:
+            async for sound in kwargs["stt_stream"]:
+                made.heard.append(sound)
+                yield sound
+
+        await made.script(kwargs["event_callback"], audio())
+
+    @contextlib.contextmanager
+    def chat_session(*_args: Any, **_kwargs: Any) -> Any:
+        yield SimpleNamespace(conversation_id="conversation-1")
+
+    monkeypatch.setattr(satellite_base, "async_pipeline_from_audio_stream", pipeline)
+    monkeypatch.setattr(satellite_base.chat_session, "async_get_chat_session", chat_session)
+    monkeypatch.setattr(satellite_base.conversation, "async_get_chat_log", chat_session)
+    monkeypatch.setattr(
+        satellite_base, "async_get_pipeline",
+        lambda _hass, _pipeline_id: SimpleNamespace(conversation_engine="conversation.llm"),
+    )
+    # The address of a sound as it is; resolving it needs a whole Home Assistant.
+    monkeypatch.setattr(satellite_base, "async_process_play_media_url", lambda _hass, url: url)
+    monkeypatch.setattr(assist_satellite, "_RETRY_AFTER_SECONDS", 0)
+    monkeypatch.setattr(assist_satellite, "_MIC_FREE_POLL_SECONDS", 0)
+    return made
+
+
+def _key(error: pytest.ExceptionInfo[HomeAssistantError]) -> str | None:
+    return error.value.translation_key
+
+
+# --- Where the satellite exists ---------------------------------------------
+
+
+@pytest.mark.parametrize(("capabilities", "expected"), [
+    (BOTH, True),
+    ({"mic_capture": {"supported": True}}, False),
+    ({"announcements": {"supported": True}}, False),
+    ({"mic_capture": {"supported": False}, "announcements": {"supported": True}}, False),
+    # A Classe 100X and firmware 3.0.6: the agent has no microphone path.
+    ({"announcements": {"supported": False}, "doorbell_video": {"supported": True}}, False),
+    ({}, False),
+    (None, False),
+])
+def test_the_satellite_needs_the_microphone_and_the_speaker(
+    capabilities: dict[str, Any] | None, expected: bool,
+) -> None:
+    assert assist_satellite_supported(capabilities) is expected
+    entry = _FakeEntry(capabilities=capabilities or {})
+    added: list[Any] = []
+
+    asyncio.run(async_setup_entry(None, entry, added.extend))  # type: ignore[arg-type]
+
+    assert [type(entity) for entity in added] == ([C300XAssistSatellite] if expected else [])
+    assert ("assist_satellite" in _entry_platforms(entry, capabilities)) is expected  # type: ignore[arg-type]
+
+
+def test_it_announces_and_starts_conversations(lab: _Lab) -> None:
+    entity = lab.entity
+
+    assert entity.supported_features == (
+        AssistSatelliteEntityFeature.ANNOUNCE | AssistSatelliteEntityFeature.START_CONVERSATION
+    )
+    assert entity.unique_id == SATELLITE_ID
+    assert entity.has_entity_name and entity.translation_key == "assist"
+    assert entity.entity_category is None
+    assert entity.should_poll is False
+    assert entity.state == "idle"
+
+
+# --- Listening ---------------------------------------------------------------
+
+
+def test_a_press_listens_understands_answers_over_the_speaker_and_is_idle_again(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(100, 300)))
+        await lab.entity.async_listen()
+        assert lab.entity.mic_open
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["listening", "processing", "responding", "idle"]
+    # The pipeline got 16 kHz mono from the stereo 8 kHz of the agent.
+    assert lab.heard == [struct.pack("<4h", 100, 100, 200, 300)]
+    [run_arguments] = lab.runs
+    assert run_arguments["start_stage"] == "stt" and run_arguments["end_stage"] == "tts"
+    assert run_arguments["satellite_id"] == lab.entity.entity_id
+    assert run_arguments["stt_metadata"].sample_rate == 16000
+    assert run_arguments["stt_metadata"].channel == 1
+    # The microphone is given back and free before the answer plays.
+    assert lab.events == ["open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert lab.api.mics[0].closed
+    assert not lab.entity.mic_open
+    assert lab.entity.mic_status == _status()
+
+
+def test_the_microphone_is_closed_when_speech_is_over_not_when_the_run_ends(lab: _Lab) -> None:
+    seen: list[tuple[str, bool, list[str]]] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        seen.append(("before", lab.api.mics[0].closed, list(lab.events)))
+        emit(_event(PipelineEventType.STT_VAD_END))
+        await asyncio.sleep(0)
+        seen.append(("after", lab.api.mics[0].closed, lab.events[:2]))
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert seen == [("before", False, ["open"]), ("after", True, ["open", "stop"])]
+    # One stop for the whole run, whichever events follow.
+    assert lab.events.count("stop") == 1
+    assert lab.states == ["listening", "idle"]
+
+
+@pytest.mark.parametrize("kind", [PipelineEventType.ERROR, PipelineEventType.STT_END])
+def test_an_error_or_the_end_of_speech_to_text_closes_the_microphone(
+    lab: _Lab, kind: PipelineEventType,
+) -> None:
+    closed: list[bool] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(kind, {"code": "stt-no-text-recognized", "message": "nothing"}))
+        closed.append(lab.api.mics[0].closed)
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert closed == [True]
+    assert lab.events == ["open", "stop"]
+    assert lab.states == ["listening", "idle"]
+
+
+def test_a_run_that_only_ends_closes_the_microphone(lab: _Lab) -> None:
+    async def script(emit: Any, _audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.mics[0].closed
+    assert lab.events == ["open", "stop"]
+
+
+def test_a_pipeline_that_fails_to_start_gives_the_microphone_back(
+    lab: _Lab, caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def script(_emit: Any, _audio: Any) -> None:
+        raise HomeAssistantError("pipeline not found")
+
+    async def run() -> None:
+        lab.script = script
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.mics[0].closed
+    assert lab.events == ["open", "stop"]
+    assert "pipeline not found" in caplog.text
+    assert lab.entity.state == "idle"
+
+
+def test_the_answer_waits_until_the_station_has_its_sound_path_back(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(1)))
+        # Still setting the audio chip back when the stop is answered.
+        lab.api.stops.append(_status("stopped", busy=True))
+        lab.api.statuses += [
+            _status("stopped", busy=True), C300XAgentApiConnectionError("timeout"), _status("stopped"),
+        ]
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # No announcement is taken while the agent says busy: the answer waits for it.
+    assert lab.events == [
+        "open", "stop", "status", "status", "status", f"play {ANSWER_URL}", f"played {ANSWER_URL}",
+    ]
+
+
+def test_a_station_that_does_not_free_its_microphone_is_not_waited_for_forever(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_MIC_FREE_SECONDS", 0)
+
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(1)))
+        lab.api.stops.append(_status("stopped", busy=True))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert lab.states[-1] == "idle"
+    assert lab.entity.mic_status == _status("stopped", busy=True)
+
+
+def test_an_answer_the_speaker_does_not_play_still_ends_idle(
+    lab: _Lab, caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def run() -> None:
+        lab.entry.runtime_data.speaker_queue.error = HomeAssistantError("The C300X is using its speaker")
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["listening", "processing", "responding", "idle"]
+    assert "did not play the answer of Assist" in caplog.text
+
+
+def test_speech_that_could_not_be_made_leaves_no_answer_pending(lab: _Lab) -> None:
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+        emit(_event(PipelineEventType.TTS_START))
+        emit(_event(PipelineEventType.ERROR, {"code": "tts-failed"}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["listening", "responding", "idle"]
+    assert not any(event.startswith("play") for event in lab.events)
+
+
+def test_a_capture_that_ends_by_itself_ends_the_sound_without_a_stop(lab: _Lab) -> None:
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        async for _sound_piece in audio:
+            pass
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        # The agent ends the capture after its 20 seconds.
+        lab.api.starts.append(_Mic(_sound(1), _sound(2), _END))
+        lab.api.statuses.append(_status("completed"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # A press is asked once whether the station cut it off; no stop is needed.
+    assert lab.events == ["open", "status", "status"]
+    assert len(lab.heard) == 2
+    assert lab.entity.mic_status == _status()
+
+
+def test_a_stream_that_breaks_ends_the_sound_for_the_pipeline(
+    lab: _Lab, caplog: pytest.LogCaptureFixture,
+) -> None:
+    ended: list[str] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        async for _sound_piece in audio:
+            pass
+        ended.append("sound over")
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1), TimeoutError()))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert ended == ["sound over"]
+    assert "microphone stream broke off" in caplog.text
+    assert lab.states[-1] == "idle"
+
+
+# --- The touch tone of the press ----------------------------------------------
+
+
+async def _hears_everything(emit: Any, audio: Any) -> None:
+    emit(_event(PipelineEventType.RUN_START))
+    emit(_event(PipelineEventType.STT_START))
+    async for _sound_piece in audio:
+        pass
+    emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+    emit(_event(PipelineEventType.RUN_END))
+
+
+def test_a_press_the_stations_touch_tone_cut_off_is_started_once_more(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.script = _hears_everything
+        # The station takes its sound path for the tone of the tile, then again for a ring.
+        lab.api.starts += [_Mic(_sound(1), _END), _Mic(_sound(7), _END), _Mic(_sound(9), _END)]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # One retry, in the same pipeline run; the second early end is taken as it is.
+    assert lab.events == ["open", "status", "open", "status"]
+    assert len(lab.runs) == 1
+    assert lab.heard == [struct.pack("<2h", 1, 1), struct.pack("<2h", 7, 7)]
+    assert lab.states == ["listening", "idle"]
+
+
+def test_the_retry_waits_a_moment_for_the_tone(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    waits: list[float] = []
+    sleep = asyncio.sleep
+
+    async def record(seconds: float) -> None:
+        waits.append(seconds)
+        await sleep(0)
+
+    monkeypatch.setattr(assist_satellite, "_RETRY_AFTER_SECONDS", 0.6)
+    monkeypatch.setattr(assist_satellite.asyncio, "sleep", record)
+
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts += [_Mic(_END), _Mic(_END)]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert 0.6 in waits
+    assert lab.events.count("open") == 2
+    assert assist_satellite._EARLY_YIELD_SECONDS == 1.0
+
+
+@pytest.mark.parametrize("result", ["completed", "stopped", "closed", "device_busy", ""])
+def test_an_early_end_for_another_reason_is_not_started_again(lab: _Lab, result: str) -> None:
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts.append(_Mic(_END))
+        lab.api.statuses.append(_status(result))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events.count("open") == 1
+
+
+def test_a_capture_the_station_cuts_off_later_is_not_started_again(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Later than the first second: a ring or a call, not the tone of the press.
+    monkeypatch.setattr(assist_satellite, "_EARLY_YIELD_SECONDS", 0)
+
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts.append(_Mic(_sound(1), _END))
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "status"]
+
+
+def test_a_retry_the_agent_refuses_ends_the_sound(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts += [_Mic(_END), C300XAgentApiConnectionError("busy", http_status=409)]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "status", "open", "status"]
+    assert lab.states == ["listening", "idle"]
+
+
+# --- Refusals ----------------------------------------------------------------
+
+
+def _refusal(status: int, code: str) -> C300XAgentApiConnectionError:
+    return C300XAgentApiConnectionError(f"HTTP {status}", http_status=status, agent_state=code)
+
+
+REFUSAL_KEYS = {
+    "mic_unsupported": "assist_mic_unsupported",
+    "mic_busy": "assist_mic_busy",
+    "mic_announcement_busy": "assist_mic_announcement_busy",
+    "mic_ring_busy": "assist_mic_ring_busy",
+    "mic_media_busy": "assist_mic_media_busy",
+    "mic_device_busy": "assist_mic_device_busy",
+    "mic_start_failed": "assist_mic_failed",
+    "mic_sound_path_failed": "assist_mic_failed",
+}
+
+
+def test_every_refusal_of_the_agent_has_a_text_of_its_own() -> None:
+    assert set(REFUSAL_KEYS) == MIC_REFUSALS
+    assert assist_satellite._REFUSALS == REFUSAL_KEYS
+
+
+@pytest.mark.parametrize(("refusal", "key"), [
+    *((_refusal(500 if "failed" in code else 409, code), key) for code, key in REFUSAL_KEYS.items()),
+    (_refusal(409, "something_new"), "assist_mic_failed"),
+    (C300XAgentApiConnectionError("timed out"), "assist_mic_failed"),
+    (C300XAgentApiResponseError("unknown stream"), "assist_mic_failed"),
+])
+def test_a_refused_microphone_is_a_translated_error_and_nothing_runs(
+    lab: _Lab, refusal: Exception, key: str,
+) -> None:
+    async def run() -> None:
+        lab.api.starts.append(refusal)
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == key
+        assert error.value.translation_domain == "bticino_c300x"
+        await lab.quiet()
+        # The next press works again.
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events[:1] == ["open"]
+    assert len(lab.runs) == 1
+
+
+def test_a_press_whose_capture_gave_way_before_it_answered_is_started_once_more(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.script = _hears_everything
+        # No answer at all: the touch tone took the sound path first. The second
+        # capture is cut off early as well, and that is taken as it is.
+        lab.api.starts += [C300XMicNoAnswerError("no answer"), _Mic(_sound(3), _END), _Mic(_sound(9), _END)]
+        lab.api.statuses.append(_status("yielded", busy=True))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "status", "open", "status"]
+    assert lab.heard == [struct.pack("<2h", 3, 3)]
+    assert len(lab.runs) == 1
+
+
+def test_a_press_that_gets_no_answer_twice_says_the_station_took_its_microphone(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts += [C300XMicNoAnswerError("no answer"), C300XMicNoAnswerError("no answer")]
+        lab.api.statuses += [_status("yielded"), _status("yielded")]
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_mic_yielded"
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "status", "open", "status"]
+    assert lab.runs == [] and lab.entity.state == "idle"
+    assert lab.entity.extra_state_attributes == {"last_result": "yielded"}
+
+
+def test_no_answer_without_a_yield_is_a_failure_and_not_retried(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(C300XMicNoAnswerError("no answer"))
+        lab.api.statuses.append(_status("stopped"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_mic_failed"
+        lab.api.starts.append(C300XMicNoAnswerError("no answer"))
+        lab.api.statuses.append(C300XAgentApiConnectionError("gone"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_mic_failed"
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "status", "open", "status"]
+
+
+def test_a_conversation_whose_capture_gave_way_is_not_started_again(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(C300XMicNoAnswerError("no answer"))
+        lab.api.statuses.append(_status("yielded"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_internal_start_conversation(
+                start_media_id="http://ha.local/hello.mp3", preannounce=False,
+            )
+        assert _key(error) == "assist_mic_yielded"
+
+    asyncio.run(run())
+
+    assert lab.events.count("open") == 1
+
+
+def test_a_conversation_waits_until_the_speaker_is_off_after_its_announcement(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_SPEAKER_OFF_POLL_SECONDS", 0)
+
+    async def run() -> None:
+        lab.api.starts += [
+            _refusal(409, "mic_announcement_busy"), _refusal(409, "mic_announcement_busy"), _Mic(_sound(1)),
+        ]
+        await lab.entity.async_internal_start_conversation(
+            start_media_id="http://ha.local/hello.mp3", preannounce=False,
+        )
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events[2:5] == ["open", "open", "open"]
+    assert len(lab.runs) == 1
+
+
+def test_a_speaker_that_stays_on_refuses_the_conversation(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_SPEAKER_OFF_SECONDS", 0)
+
+    async def run() -> None:
+        lab.api.starts.append(_refusal(409, "mic_announcement_busy"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_internal_start_conversation(
+                start_media_id="http://ha.local/hello.mp3", preannounce=False,
+            )
+        assert _key(error) == "assist_mic_announcement_busy"
+
+    asyncio.run(run())
+
+
+def test_a_press_while_a_sound_plays_is_refused_at_once(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_refusal(409, "mic_announcement_busy"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_mic_announcement_busy"
+
+    asyncio.run(run())
+
+    assert lab.events == ["open"]
+
+
+@pytest.mark.parametrize("result", sorted(MIC_RESULTS))
+def test_how_the_last_capture_ended_is_an_attribute_with_a_text(
+    lab: _Lab, result: str, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Not the first second of a press: nothing is started again.
+    monkeypatch.setattr(assist_satellite, "_EARLY_YIELD_SECONDS", 0)
+    assert lab.entity.extra_state_attributes == {"last_result": ""}
+
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts.append(_Mic(_sound(1), _END))
+        lab.api.statuses.append(_status(result))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.entity.extra_state_attributes == {"last_result": result}
+    problem = result in {"device_busy", "sound_path_failed", "capture_failed", "timeout", "failed"}
+    assert ("capture ended early" in caplog.text) is problem
+    for name in ("strings.json", *(f"translations/{code}.json" for code in ("en", "de", "es", "fr", "it"))):
+        texts = json.loads((INTEGRATION / name).read_text(encoding="utf-8"))
+        states = texts["entity"]["assist_satellite"]["assist"]["state_attributes"]["last_result"]["state"]
+        assert states[result]
+        assert set(states) == MIC_RESULTS | {"unknown"}
+
+
+def test_a_result_the_integration_does_not_know_reads_unknown(lab: _Lab) -> None:
+    lab.entity.mic_status = _status("something_new")
+
+    assert lab.entity.extra_state_attributes == {"last_result": "unknown"}
+
+
+def test_a_second_press_while_it_listens_is_refused(lab: _Lab) -> None:
+    async def run() -> None:
+        await lab.entity.async_listen()
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_busy"
+        assert lab.events == ["open"]
+        lab.api.mics[0].send(_sound(1))
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states[-1] == "idle"
+
+
+def test_a_press_while_the_microphone_is_starting_is_refused(lab: _Lab) -> None:
+    async def run() -> None:
+        first = asyncio.create_task(lab.entity.async_listen())
+        await asyncio.sleep(0)
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_listen()
+        assert _key(error) == "assist_busy"
+        await first
+        lab.api.mics[0].send(_sound(1))
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events.count("open") == 1
+
+
+def test_there_are_no_wake_words_to_configure(lab: _Lab) -> None:
+    configuration = lab.entity.async_get_configuration()
+
+    assert configuration == AssistSatelliteConfiguration(
+        available_wake_words=[], active_wake_words=[], max_active_wake_words=0,
+    )
+    with pytest.raises(HomeAssistantError) as error:
+        asyncio.run(lab.entity.async_set_configuration(configuration))
+    assert _key(error) == "assist_wake_words_unsupported"
+
+
+# --- Home Assistant starts: announce, conversation, question -------------------
+
+
+def test_an_announcement_plays_its_chime_and_its_sound_through_the_queue(lab: _Lab) -> None:
+    async def run() -> None:
+        await lab.entity.async_internal_announce(
+            media_id="http://ha.local/a.mp3", preannounce_media_id="http://ha.local/chime.mp3",
+        )
+
+    asyncio.run(run())
+
+    assert lab.events == [
+        "play http://ha.local/chime.mp3", "played http://ha.local/chime.mp3",
+        "play http://ha.local/a.mp3", "played http://ha.local/a.mp3",
+    ]
+    assert lab.states == ["responding", "idle"]
+
+
+def test_an_announcement_ends_a_running_conversation_first(lab: _Lab) -> None:
+    async def run() -> None:
+        await lab.entity.async_listen()
+        await lab.listening()
+        await lab.entity.async_internal_announce(media_id="http://ha.local/a.mp3", preannounce=False)
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.mics[0].closed
+    # The microphone is stopped and free before the announcement plays.
+    assert lab.events == [
+        "open", "stop", "play http://ha.local/a.mp3", "played http://ha.local/a.mp3",
+    ]
+    assert lab.states[-1] == "idle"
+
+
+def test_home_assistant_starts_a_conversation_by_announcing_then_listening(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_internal_start_conversation(
+            start_media_id="http://ha.local/hello.mp3", preannounce=False,
+            extra_system_prompt="The visitor is at the gate",
+        )
+        # Back as soon as the station listens; the run goes on in the background.
+        assert lab.events == ["play http://ha.local/hello.mp3", "played http://ha.local/hello.mp3", "open"]
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["responding", "idle", "listening", "processing", "responding", "idle"]
+    [run_arguments] = lab.runs
+    assert run_arguments["conversation_extra_system_prompt"] == "The visitor is at the gate"
+    assert run_arguments["conversation_id"] == "conversation-1"
+    assert lab.events[-2:] == [f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+
+
+def test_a_conversation_home_assistant_starts_is_not_retried_after_an_early_yield(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.script = _hears_everything
+        lab.api.starts.append(_Mic(_END))
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_internal_start_conversation(
+            start_media_id="http://ha.local/hello.mp3", preannounce=False,
+        )
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # No press, so no touch tone: the station needed its sound path itself.
+    assert lab.events.count("open") == 1
+
+
+def test_a_conversation_the_microphone_refuses_is_a_translated_error(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_refusal(409, "mic_media_busy"))
+        with pytest.raises(HomeAssistantError) as error:
+            await lab.entity.async_internal_start_conversation(
+                start_media_id="http://ha.local/hello.mp3", preannounce=False,
+            )
+        assert _key(error) == "assist_mic_media_busy"
+
+    asyncio.run(run())
+
+    assert lab.states == ["responding", "idle"]
+    assert lab.runs == []
+
+
+def test_a_question_is_asked_and_what_was_said_comes_back(lab: _Lab) -> None:
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "yes please"}}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> Any:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        answer = await lab.entity.async_internal_ask_question(
+            question_media_id="http://ha.local/question.mp3", preannounce=False,
+        )
+        await lab.quiet()
+        return answer
+
+    answer = asyncio.run(run())
+
+    assert answer.sentence == "yes please" and answer.id is None
+    # A question ends with what was heard: no answer is spoken.
+    assert lab.runs[0]["end_stage"] == "stt"
+    assert lab.events == [
+        "play http://ha.local/question.mp3", "played http://ha.local/question.mp3",
+        "open", "stop",
+    ]
+    assert lab.states[-1] == "idle"
+
+
+# --- Its entities ------------------------------------------------------------
+
+
+def test_the_button_starts_listening_on_the_loaded_satellite(lab: _Lab) -> None:
+    listen = button.C300XAssistListenButton(lab.entry)  # type: ignore[arg-type]
+
+    async def run() -> None:
+        with pytest.raises(HomeAssistantError) as error:
+            await listen.async_press()
+        assert _key(error) == "assist_satellite_not_loaded"
+        await lab.entity.async_added_to_hass()
+        lab.api.starts.append(_Mic(_sound(1)))
+        await listen.async_press()
+        await lab.quiet()
+        await lab.entity.async_will_remove_from_hass()
+
+    asyncio.run(run())
+
+    assert lab.events[0] == "open"
+    assert listen.translation_key == "assist_listen" and listen.entity_category is None
+    assert listen.unique_id == "c300x-0123456789ab_assist_listen"
+    assert lab.entry.runtime_data.assist_satellite is None
+
+
+def test_removing_the_satellite_closes_an_open_microphone(lab: _Lab) -> None:
+    async def run() -> None:
+        await lab.entity.async_added_to_hass()
+        await lab.entity.async_listen()
+        await lab.listening()
+        await lab.entity.async_will_remove_from_hass()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.mics[0].closed
+    assert lab.events[:2] == ["open", "stop"]
+
+
+def test_the_two_selects_are_those_of_the_pipeline_component_on_the_station(lab: _Lab) -> None:
+    lab.hass.data[pipeline_select.KEY_ASSIST_PIPELINE] = SimpleNamespace(
+        pipeline_store=SimpleNamespace(
+            async_items=lambda: [SimpleNamespace(name="Local"), SimpleNamespace(name="Cloud")],
+        ),
+    )
+
+    pipeline, sensitivity = assist_selects.assist_selects(lab.hass, lab.entry)  # type: ignore[arg-type]
+
+    assert isinstance(pipeline, pipeline_select.AssistPipelineSelect)
+    assert isinstance(sensitivity, pipeline_select.VadSensitivitySelect)
+    assert pipeline.unique_id == f"{SATELLITE_ID}-pipeline"
+    assert sensitivity.unique_id == f"{SATELLITE_ID}-vad_sensitivity"
+    assert pipeline.options == ["preferred", "Cloud", "Local"]
+    assert set(sensitivity.options) == {"default", "aggressive", "relaxed"}
+    for entity in (pipeline, sensitivity):
+        assert entity.has_entity_name
+        assert entity.entity_category is EntityCategory.CONFIG
+        assert entity.device_info == lab.entity.device_info
+    assert (pipeline.translation_key, sensitivity.translation_key) == ("pipeline", "vad_sensitivity")
+    # A choice kept in Home Assistant: readable while the station is away.
+    lab.entry.runtime_data.connection_state.available = False
+    assert pipeline.available and sensitivity.available
+    assert not lab.entity.available
+
+
+@pytest.mark.parametrize("supported", [True, False])
+def test_the_selects_exist_only_with_the_satellite(lab: _Lab, supported: bool) -> None:
+    lab.hass.data[pipeline_select.KEY_ASSIST_PIPELINE] = SimpleNamespace(
+        pipeline_store=SimpleNamespace(async_items=lambda: []),
+    )
+    if not supported:
+        lab.entry.capabilities.pop("mic_capture")
+    added: list[Any] = []
+
+    asyncio.run(select.async_setup_entry(lab.hass, lab.entry, added.extend))  # type: ignore[arg-type]
+
+    assert len(added) == (2 if supported else 0)
+
+
+def test_the_satellite_reads_its_assistant_and_sensitivity_from_the_selects(lab: _Lab) -> None:
+    entity = lab.entity
+    # Not registered yet, for example disabled before the first start.
+    assert entity.pipeline_entity_id is None and entity.vad_sensitivity_entity_id is None
+
+    lab.registry[f"select.bticino_c300x.{SATELLITE_ID}-pipeline"] = "select.c300x_assistant"
+    lab.registry[f"select.bticino_c300x.{SATELLITE_ID}-vad_sensitivity"] = "select.c300x_finished"
+    # Registered but disabled: no state, so the preferred assistant is used.
+    assert entity.pipeline_entity_id is None and entity.vad_sensitivity_entity_id is None
+
+    lab.hass.state_values.update({"select.c300x_assistant": "preferred", "select.c300x_finished": "relaxed"})
+    assert entity.pipeline_entity_id == "select.c300x_assistant"
+    assert entity.vad_sensitivity_entity_id == "select.c300x_finished"
+    assert entity._resolve_pipeline() is None
+    assert entity._resolve_vad_sensitivity() == pipeline_select.VadSensitivity.to_seconds(
+        pipeline_select.VadSensitivity.RELAXED
+    )
+
+    lab.hass.state_values["select.c300x_finished"] = "unavailable"
+    assert entity.vad_sensitivity_entity_id is None
+
+
+# --- Diagnostics, texts, manifest ----------------------------------------------
+
+
+def test_diagnostics_show_the_microphone_state_and_never_sound_or_text(lab: _Lab) -> None:
+    async def run() -> None:
+        await lab.entity.async_added_to_hass()
+        lab.api.starts.append(_Mic(_sound(1)))
+        lab.api.statuses.append(_status("stopped"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+    report = assist_diagnostics(lab.entry.runtime_data)
+
+    assert report == {
+        "supported": True, "satellite_loaded": True, "satellite_state": "idle", "mic_open": False,
+        "last_status": {"capturing": False, "busy": False, "last_result": "stopped"},
+    }
+    text = json.dumps(report)
+    assert "open the gate" not in text and ANSWER_URL not in text
+
+
+def test_diagnostics_without_a_satellite() -> None:
+    assert assist_diagnostics(None) is None
+    runtime = SimpleNamespace(capabilities={"announcements": {"supported": True}})
+    assert assist_diagnostics(runtime) == {
+        "supported": False, "satellite_loaded": False, "satellite_state": None, "mic_open": False,
+        "last_status": None,
+    }
+
+
+ERROR_KEYS = (
+    "assist_busy", "assist_satellite_not_loaded", "assist_wake_words_unsupported",
+    "assist_mic_yielded", *sorted(set(REFUSAL_KEYS.values())),
+)
+
+
+@pytest.mark.parametrize("name", ["strings.json", *(f"translations/{code}.json" for code in ("en", "de", "es", "fr", "it"))])
+def test_every_text_of_the_satellite_is_translated(name: str) -> None:
+    texts = json.loads((INTEGRATION / name).read_text(encoding="utf-8"))
+
+    for key in ERROR_KEYS:
+        message = texts["exceptions"][key]["message"]
+        assert message and "http" not in message
+    assert texts["entity"]["assist_satellite"]["assist"]["name"]
+    assert texts["entity"]["button"]["assist_listen"]["name"]
+    assert texts["entity"]["select"]["pipeline"]["state"].keys() == {"preferred"}
+    assert texts["entity"]["select"]["vad_sensitivity"]["state"].keys() == {"default", "aggressive", "relaxed"}
+    # The button's name is quoted in the wake word text as it is shown.
+    assert texts["entity"]["button"]["assist_listen"]["name"] in texts["exceptions"]["assist_wake_words_unsupported"]["message"]
+
+
+def test_the_satellites_entities_have_icons_and_the_pipeline_is_a_dependency() -> None:
+    icons = json.loads((INTEGRATION / "icons.json").read_text(encoding="utf-8"))["entity"]
+    manifest = json.loads((INTEGRATION / "manifest.json").read_text(encoding="utf-8"))
+
+    assert icons["assist_satellite"]["assist"]["default"].startswith("mdi:")
+    assert icons["button"]["assist_listen"]["default"].startswith("mdi:")
+    assert icons["select"]["pipeline"]["default"].startswith("mdi:")
+    assert icons["select"]["vad_sensitivity"]["default"].startswith("mdi:")
+    # The selects and the pipeline events come from this component.
+    assert "assist_pipeline" in manifest["dependencies"]
+    assert manifest["requirements"] == []

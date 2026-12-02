@@ -1746,7 +1746,15 @@ static void *ring_receiver_thread(void *arg) {
             if (stop) {
                 break;
             }
-            int n = read_message_poll(fd, message, SIP_BUFFER_SIZE, 1);
+            /* Nothing to do until the station speaks or the next keepalive or
+             * REGISTER is due: a stop shuts the socket down, which ends the wait. */
+            long long wait_ms = (next_keepalive < next_register ? next_keepalive : next_register) - c300x_monotonic_ms();
+            if (wait_ms < 1) {
+                wait_ms = 1;
+            } else if (wait_ms > (long long)MEDIA_SIP_KEEPALIVE_SECONDS * 1000LL) {
+                wait_ms = (long long)MEDIA_SIP_KEEPALIVE_SECONDS * 1000LL;
+            }
+            int n = c300x_media_sip_poll_message(fd, message, SIP_BUFFER_SIZE, (int)wait_ms);
             if (n < 0) {
                 break;
             }

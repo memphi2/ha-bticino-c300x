@@ -22,6 +22,7 @@ WRAPPED = (
     "dlopen", "dlsym", "dlclose", "bind", "c300x_mqtt_publish_event",
     "c300x_video_bridge_station_busy", "c300x_media_gop_reset", "c300x_media_sip_send_bye",
     "send_rtsp_response", "c300x_video_bridge_client_disconnected", "c300x_video_bridge_media_starting",
+    "c300x_media_sip_poll_message", "c300x_media_sip_send_all",
 )
 CASES = {
     "scoped_unknown": 0,
@@ -203,6 +204,24 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         ).stdout
         assert len(frame) == 16 * 16 * 3
         assert all(r > 245 and g < 8 and b < 8 for r, g, b in zip(frame[::3], frame[1::3], frame[2::3], strict=True))
+
+
+def test_the_idle_ring_leg_sleeps_until_its_next_keepalive(replay_binary):
+    """The ring leg woke every second to look at two timers: 250 wake-ups in
+    250 idle seconds, on a station that idles nearly always. It waits until
+    the next keepalive (10 s) or REGISTER (240 s) is due; a stop shuts its
+    socket down and a ring makes it readable, so neither waits for a timer."""
+    result = subprocess.run([str(replay_binary), "ring_leg_idle"], cwd=replay_binary.parent,
+                            capture_output=True, text=True, timeout=90)
+    assert result.returncode == 0, result.stdout + result.stderr
+    seen = {key: int(value) for key, value in re.findall(r"(\w+)=(-?\d+)", result.stdout)}
+    assert seen["idle_seconds"] == 250
+    assert 24 <= seen["keepalives"] <= 25
+    assert seen["wakeups"] <= 27, seen
+    assert 9000 < seen["longest_wait_ms"] <= 10000
+    assert 240_000 <= seen["register_after_ms"] < 242_000
+    assert seen["ring_progress_ms"] < 1000 and seen["stop_ms"] < 1000, seen
+    assert seen["ondemand_invites"] == 0
 
 
 # One ring at a one-unit station (bus ring, a ring copy, the caller frame,

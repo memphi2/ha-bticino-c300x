@@ -19,8 +19,9 @@ PAGES = (
     "C300XEnergyReadout.qml", "C300XEnergySums.qml", "C300XLeaveHome.qml",
     "C300XOptionalPages.qml", "C300XPageNavigation.qml", "C300XSituations.qml",
 )
-# The C100X shows no memos and asks for none.
-C300X_ONLY_SCRIPTS = frozenset({"c300x_memos.js"})
+# The C100X shows no memos and asks for none; the settings tab and the ringer
+# control are hooks into C300X vendor files, and the C100X has its own ringer script.
+C300X_ONLY_SCRIPTS = frozenset({"c300x_memos.js", "c300x_maintenance.js", "c300x_ringer.js"})
 TYPES = {
     "Page": "C100XPage", "UbuntuLightText": "C100XText",
     "BeepingMouseArea": "C100XAction", "MouseArea": "C100XAction",

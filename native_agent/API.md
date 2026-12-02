@@ -2479,7 +2479,11 @@ At start the agent runs `qml_patch.sh recover` once when QML maintenance is
 enabled and the script exists: a job without a client, with the QML write
 deadline and grace period. It finishes a transaction that a power loss, a
 crash or a killed write left behind (see QML Patch) and returns at once when
-there is none. Meanwhile other maintenance requests get `409
+there is none. Nothing reads the job's answer: on firmware 1.7.19 and 2.0.2
+the script prints only `{"ok":true,"available":true}`, with `transaction`
+when it found a leftover, and computes no status; on 3.0.6 it prints the full
+status, because the status read there also takes up a waiting display
+restart. Meanwhile other maintenance requests get `409
 maintenance_busy`, like during any other job. The device-user label writes
 (ensure, restore) are QML write jobs with the same deadline and grace period.
 The deadline's `SIGTERM` does

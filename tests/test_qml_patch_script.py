@@ -2457,12 +2457,13 @@ def test_status_reports_a_leftover_and_recover_rolls_it_back(
     recovered = _run_qml_patch_raw(tmp_path, gui, backup, "recover")
     assert recovered.returncode == 0, recovered.stderr
     result = json.loads(recovered.stdout)
-    assert result["transaction"] == "recovered"
-    assert result["state"] == "original" and result["core_state"] == "original"
+    # On Qt 4 a recover answers with its outcome only; the state is a status read.
+    assert result == {"ok": True, "available": True, "transaction": "recovered"}
     assert _gui_files(gui) == before
     assert not list(gui.glob(".c300x-qml-transaction.*"))
     again = json.loads(_run_qml_patch_raw(tmp_path, gui, backup, "status").stdout)
     assert "transaction" not in again
+    assert again["state"] == "original" and again["core_state"] == "original"
 
 
 def test_a_write_rolls_a_leftover_transaction_back_before_it_writes(tmp_path: Path) -> None:

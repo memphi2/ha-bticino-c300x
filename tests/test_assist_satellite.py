@@ -453,6 +453,79 @@ def test_an_error_or_the_end_of_speech_to_text_closes_the_microphone(
     assert lab.states == ["listening", "idle"]
 
 
+def test_after_a_press_nobody_spoke_into_the_next_press_listens(lab: _Lab) -> None:
+    async def nothing_said(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_VAD_END))
+        emit(_event(PipelineEventType.ERROR, {"code": "stt-no-text-recognized", "message": "No text"}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = nothing_said
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        await lab.quiet()
+        assert lab.entity.state == "idle" and not lab.entity.mic_open
+        assert lab.events == ["open", "stop"]
+        lab.script = _whole_run
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["listening", "idle", "listening", "processing", "responding", "idle"]
+    assert lab.events == ["open", "stop", "open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert all(mic.closed for mic in lab.api.mics)
+
+
+def test_the_answer_does_not_wait_for_a_microphone_stream_that_is_still_being_read(lab: _Lab) -> None:
+    """The pipeline's speech arrives while the stream's next piece is awaited.
+
+    Nothing of the answer's way may depend on that read: not on its end, its
+    eight second timeout or the 20 seconds a capture lasts.
+    """
+
+    played_at: list[float] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        # The station sends nothing more: this read stays open.
+        reading = asyncio.ensure_future(anext(audio, None))
+        await asyncio.sleep(0.05)
+        assert not reading.done()
+        emit(_event(PipelineEventType.STT_VAD_END))
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "what time is it"}}))
+        emit(_event(PipelineEventType.INTENT_START))
+        emit(_event(PipelineEventType.INTENT_END))
+        emit(_event(PipelineEventType.TTS_START))
+        said = asyncio.get_running_loop().time()
+        emit(_event(PipelineEventType.TTS_END, {"tts_output": {"url": ANSWER_URL, "token": "t"}}))
+        emit(_event(PipelineEventType.RUN_END))
+        for _round in range(200):
+            if f"played {ANSWER_URL}" in lab.events:
+                played_at.append(asyncio.get_running_loop().time() - said)
+                break
+            await asyncio.sleep(0.01)
+        # The closed capture ended the read as well.
+        assert await asyncio.wait_for(reading, 1) is None
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert played_at and played_at[0] < 0.5
+    assert lab.states == ["listening", "processing", "responding", "idle"]
+
+
 def test_a_run_that_only_ends_closes_the_microphone(lab: _Lab) -> None:
     async def script(emit: Any, _audio: Any) -> None:
         emit(_event(PipelineEventType.RUN_START))

@@ -21,11 +21,11 @@ WRAPPED = (
     "c300x_audio_codec_device_is_pcmu", "c300x_monotonic_ms",
     "dlopen", "dlsym", "dlclose", "bind", "c300x_mqtt_publish_event",
     "c300x_video_bridge_station_busy", "c300x_media_gop_reset", "c300x_media_sip_send_bye",
-    "send_rtsp_response", "c300x_video_bridge_client_disconnected",
+    "send_rtsp_response", "c300x_video_bridge_client_disconnected", "c300x_video_bridge_media_starting",
 )
 CASES = {
     "scoped_unknown": 0,
-    "scoped_default_alias": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
+    "scoped_default_alias": 1, "scoped_default_station_joins": 1, "scoped_default_changed": 0, "scoped_other_qualified": 1,
     **{f"scoped_archive_{kind}": 0 for kind in (
         "comment", "cdata", "nested", "malformed", "nul", "changed", "learned", "conf_comment", "conf_real",
     )},
@@ -38,10 +38,13 @@ CASES = {
     "scoped_bad_video_key": 1,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
-    "scoped_ring_talkback": 1,
+    "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_audio": 2, "scoped_tvcc": 1, "scoped_vde": 1,
+    "scoped_join_fixed": 1, "scoped_view_bye": 1,
+    "scoped_station_takes_unit": 2, "scoped_station_takes_camera": 2, "scoped_station_joins_default": 1, "scoped_join_shared": 1,
+    "scoped_takeover_parked": 2, "scoped_join_video_only": 1, "scoped_join_starting": 1,
     "scoped_snapshot_gate": 2, "scoped_snapshot_tvcc": 1,
     "named_camera": 1,
     "camera_archive_reappears": 0,
@@ -123,7 +126,10 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     if case.startswith("scoped_") or case == "unit_view_low":
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
-    if case in {"scoped_gate", "scoped_audio", "scoped_snapshot_gate", "unit_view_low"}:
+    if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",
+                "scoped_station_takes_unit", "scoped_station_takes_camera", "scoped_station_joins_default", "scoped_snapshot_gate",
+                "scoped_takeover_parked", "scoped_join_video_only", "scoped_join_starting",
+                "unit_view_low"}:
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
@@ -206,9 +212,12 @@ def test_a_one_unit_station_gets_the_events_of_3_0_0(replay_binary):
     assert [bridge.get("ring_preview_sharing") for bridge in bridges] == [
         False, True, True, None, None, False,
     ]
-    # Keep the 3.0.0 fingerprint intact except for the verified client limit.
+    # A ring is no view a connection could join: bridge.view, new since 3.1.0, is null.
+    assert [bridge.get("view", "absent") for bridge in bridges] == [None, None, None, "absent", "absent", None]
+    # Keep the 3.0.0 fingerprint intact except for the verified client limit and the view.
     legacy_lines = [
-        line.replace('"max_clients":3', '"max_clients":2', 1) if bridge.get("ring_preview_sharing") else line
+        (line.replace('"max_clients":3', '"max_clients":2', 1) if bridge.get("ring_preview_sharing") else line)
+        .replace('"view":null,', "", 1)
         for line, bridge in zip(lines, bridges, strict=True)
     ]
     digest = hashlib.sha256("".join(line + "\n" for line in legacy_lines).encode()).hexdigest()

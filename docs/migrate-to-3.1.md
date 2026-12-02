@@ -34,8 +34,8 @@ camera** for calls: it follows the entrance that rings and shows the default
 entrance when you start video without a ring. For a view that stays at one
 entrance, choose **Camera** on that outdoor unit. When the station supports
 entrance-specific video, this includes the default unit even if it is the
-only one. The two entities can show the same physical camera; they do not
-provide two simultaneous streams.
+only one. The two entities can show the same physical camera at the same
+time, from the station's one view; starting another entrance ends that view.
 
 To see a saved still for an entrance, use that entrance's **Camera** entity
 or card. The preview stays blank until there is a still verified for that

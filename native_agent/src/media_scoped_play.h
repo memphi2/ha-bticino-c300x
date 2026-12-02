@@ -4,6 +4,7 @@ static void scoped_stop_locked(void) {
     /* An incoming ring can own the video object's status while we join the
      * old SIP threads. Only the old dialog's resources were ours. */
     pthread_mutex_lock(&g_bridge.mutex);
+    view_guests_end_locked(&g_bridge);
     if (!g_bridge.ring_call_active && !g_bridge.home_call_started)
         c300x_video_bridge_media_stopped(g_bridge.video);
     pthread_mutex_unlock(&g_bridge.mutex);
@@ -29,11 +30,14 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     ok = available && c300x_media_unit_claim(v->target);
     if (ok) {
         b->scoped_owner = v->owner;
+        c300x_audio_out_reset(&b->scoped_audio_out);
+        c300x_audio_out_reset(&b->rtsp_audio_out); /* The station clients that join it. */
         b->scoped_snapshot_generation = v->generation;
         strcpy(b->scoped_snapshot_path, v->path);
         snprintf(b->scoped_where, sizeof(b->scoped_where), "%s", where);
         snprintf(b->scoped_unit_dial, sizeof(b->scoped_unit_dial), "%s", v->unit_dial);
         b->media_starting = true;
+        view_dialed_locked(b, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         b->relay_stop = false;
         b->ondemand_video_seen = false;
         c300x_media_session_guard_clear(&b->ondemand_guard);
@@ -62,8 +66,12 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
             strcpy(reason, sip ? "scoped_video_timeout" : "scoped_sdp_unusable");
         }
         pthread_mutex_unlock(&b->mutex);
-        if (ok) c300x_video_bridge_media_started(b->video, false);
-        else scoped_stop_locked();
+        if (ok) {
+            c300x_video_bridge_media_started(b->video, false);
+            view_announce(b, true);
+        } else {
+            scoped_stop_locked();
+        }
     }
     pthread_mutex_unlock(&media_lifecycle_mutex);
     v->playing = ok;

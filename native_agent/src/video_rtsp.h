@@ -22,6 +22,11 @@ struct c300x_video_status {
     int call_active;
     int clients;
     int max_clients;
+    int unit_view_clients; /* Clients of a fixed unit or camera path among clients. */
+    int view_running; /* A view runs that a connection could join; view says what it dials. */
+    int view_fixed; /* A fixed path owns that view. */
+    int view_station_joins; /* A station-path start joins that fixed view rather than ending it. */
+    struct c300x_media_view view;
     int media_starting;
     int stream_audio;
     int talkback_running;
@@ -89,6 +94,7 @@ void c300x_video_destroy(struct c300x_video *video);
 void c300x_video_set_ring_receiver_enabled(struct c300x_video *video, int enabled);
 /* devaddr: the outdoor unit to show (a=DEVADDR), NULL or "" for the
  * configured default unit; a view of another unit ends first. */
+/* 0 refused, 1 started or kept, 2 after ending another unit's view. */
 int c300x_video_activate(struct c300x_video *video, int include_audio, const char *devaddr);
 void c300x_video_stop(struct c300x_video *video);
 int c300x_video_doorbell_call_answer(struct c300x_video *video);
@@ -116,6 +122,9 @@ void c300x_video_dispatch_event(
  * on-demand view. The call hub reads it and sends {} on. */
 #define C300X_VIDEO_EVENT_RING "{\"media\":\"ring\"}"
 #define C300X_VIDEO_EVENT_VIEW "{\"media\":\"view\"}"
+/* A view started or ended, of the station path or a fixed path. Its data
+ * is the view as status names it when the event goes out. */
+#define C300X_VIEW_CHANGED_EVENT "video.view_changed"
 void c300x_video_bridge_client_connected(struct c300x_video *video);
 void c300x_video_bridge_client_disconnected(struct c300x_video *video);
 void c300x_video_bridge_media_starting(struct c300x_video *video);

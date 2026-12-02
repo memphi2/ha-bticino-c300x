@@ -8,7 +8,7 @@ import time
 from collections.abc import Mapping
 from contextlib import suppress
 from contextvars import ContextVar
-from typing import Any, cast
+from typing import Any
 
 from homeassistant.components.camera import Camera
 from homeassistant.components.stream import (
@@ -85,6 +85,7 @@ from .camera_media.state_machine import (
     media_state_input_from_video_status,
     status_reports_agent_idle,
 )
+from .camera_media.view_changes import async_read_video_status, note_status_written
 from .camera_media.webrtc_debug import WebRTCDebugMixin
 from .camera_media.webrtc_ice_filter import filter_webrtc_message_for_entry
 from .camera_media.webrtc_session import (
@@ -291,12 +292,11 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         """Refresh doorbell video metadata on explicit HA update requests."""
 
         try:
-            status = await self._runtime_data.api.async_doorbell_video_status()
+            await self._async_refresh_video_status()
         except Exception:  # noqa: BLE001 - keep explicit refresh non-fatal
             self._bridge_available = False
             self._attr_available = False
             return
-        self._apply_status(status)
         self._attr_available = True
 
     def camera_image(
@@ -337,9 +337,8 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 stream_url = await self._async_prepare_provider_rtsp_stream(
                     provider_context
                 )
+            # One plain URL for talk and listen offers: see unit_platforms' camera.
             provider_context.media_started = True
-            if provider_context.wants_backchannel:
-                stream_url = f"{stream_url}#backchannel=1"
             self._log_webrtc_debug(
                 "provider_stream_source",
                 session_id=provider_context.session_id,
@@ -927,10 +926,10 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 await self._runtime_data.api.async_stop_doorbell_video()
         self._runtime_data.resources.media_session_count = None
 
-    async def async_prepare_doorbell_video_stop(self) -> None:
+    async def async_prepare_doorbell_video_stop(self, reason: str = "doorbell_video_stopped") -> None:
         """Close HA-owned doorbell media before an explicit agent stop."""
         await self._webrtc_sessions.stop_owner(
-            self._runtime_data.resources, "doorbell", "doorbell_video_stopped",
+            self._runtime_data.resources, "doorbell", reason,
             self._async_close_webrtc_session,
             drain=self._async_wait_for_provider_rtsp_clients_to_drain,
         )
@@ -1217,6 +1216,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
     def _apply_home_call_status(self, status: Mapping[str, Any]) -> None:
         """Mirror Home Call media into the audio bridge attributes."""
 
+        note_status_written(self)
         self._bridge_available = bool(status.get("available", True))
         self._video_owner = "home_call"
         self._bridge_status = {
@@ -1242,13 +1242,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         *,
         apply_status: bool = True,
     ) -> dict[str, Any]:
-        status = cast(
-            dict[str, Any],
-            await self._runtime_data.api.async_doorbell_video_status(),
-        )
-        if apply_status:
-            self._apply_status(status)
-        return status
+        return await async_read_video_status(self, apply_status=apply_status)
 
     async def _async_refresh_video_status_or_none(
         self,
@@ -1600,6 +1594,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         self._background_tasks.create(self.hass, _close_sessions())
 
     def _apply_home_call_ended(self, status: dict[str, Any]) -> None:
+        note_status_written(self)
         self._mark_home_call_sessions_inactive()
         was_home_call = (
             self._video_owner == "home_call"
@@ -1637,6 +1632,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 session.ready = False
 
     def _clear_video_window(self) -> None:
+        note_status_written(self)
         self._set_video_window_available(False)
         self._video_stream_path = None
         self._audio_stream_path = None
@@ -1736,6 +1732,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         )
 
     def _apply_event_media_facts(self, data: Mapping[str, Any]) -> None:
+        note_status_written(self)
         bridge = optional_mapping(data.get("bridge"))
         if bridge:
             self._bridge_status = event_bridge_status(self._bridge_status, bridge)

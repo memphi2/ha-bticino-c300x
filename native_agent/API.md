@@ -1337,7 +1337,46 @@ state. The endpoint must reflect agent/device state, not Home Assistant UI
 state. `bridge.audio_level` reports the door level and fine adjustment (see
 `POST /api/v1/video/doorbell/audio`) and where the door level is applied.
 `bridge.ring_hangup_requested` is true while the native ring-call hangup path is
-being driven.
+being driven. `bridge.unit_view_clients` counts the connected, unparked
+clients of a fixed outdoor-unit or camera path (see Source-specific RTSP
+video), in their own view or joined to another view; they are part of
+`bridge.clients`.
+
+`bridge.view` names the running on-demand view, as a connection would meet
+it, without opening one: `null` when no view runs that a connection could
+join (also during a ring, a home call or a stop), else
+`{"source": <path>, "fixed": <bool>, "station_joins": <bool>}`. `source` is the fixed path whose
+connection joins the view, `/outdoor-units/<unit_id>/video` or
+`/cameras/<camera_id>/video`, or `null` when no fixed path or more than
+one shows it (two units that dial the same address, a unit and a camera
+on one address): the agent never guesses which one the view shows. A
+client that finds `null` takes the view over instead of joining it; a
+connection to any fixed path but `source` may be refused with
+`view_other_unit`.
+`fixed` is true when a fixed path started the view: a station path
+(`/doorbell`, `/doorbell-video`) that shows the same source then joins it
+and only listens. `station_joins` tells what a station-path start (an activation without
+`unit`, then `/doorbell`) does beside that view, decided as the activation
+decides it. Its target is the station path's own: the unit or camera an
+activation last named explicitly, else the default unit
+(`video.sipDevaddr`). A fixed path's view never changes that target.
+`true`: the view dials what that target dials (the address and TVCC or
+not, as a connection compares them; a unit's archive address such as `20#2`
+that dials `20` is the same view as the target `20`), so the start keeps it
+and its connection joins it and only listens (no backchannel). `false`: the
+view dials another unit or a camera, and the start takes it over (`view_taken_over`, the
+fixed path's clients lose it) and the station path shows its own target
+with a backchannel. The doorbell events' `video.bridge` carries the same
+`view`.
+
+`video.view_changed` (subscribe with `doorbell_video`) goes out when a view
+starts and when one whose start went out ends, of the station path or a
+fixed path, however it ends: a stop, its last client leaving, the station's
+BYE (its 30 s limit), a ring or Home Call taking the station. A fixed path's
+view sends no `doorbell.view_requested`, and its end no
+`doorbell.media.closed` unless a stop through the API ends it. Its data is
+`{"view": <bridge.view>}` as status names it when the event goes out: a
+client reads the status anew for everything else.
 
 ### `POST /api/v1/video/doorbell/audio`
 
@@ -1430,6 +1469,14 @@ Request fields:
 {"audio": true}
 ```
 
+A success that had to end a running view of another target first (see the
+optional `unit` in Outdoor units and calls, and `bridge.view.station_joins`
+for a start without `unit`) adds `"view_taken_over": true`; the clients of
+that view lost it. A success after which a station-path connection joins a
+running fixed view and only listens (no backchannel) adds
+`"view_joined": true`, decided as `bridge.view.station_joins` is: the
+start's outcome, where `station_joins` read before the start may be stale.
+
 The endpoint may return `409 Conflict` with `external_session_active` when
 another media owner is active, for example a call answered on the station's
 display; that guard lasts for the whole display call (at least 65 s, renewed by
@@ -1493,17 +1540,70 @@ The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 
 DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
-(`streamid=1`), and no backchannel track. SETUP uses interleaved TCP, once
-per track; the two channel pairs must not overlap (`461`). The video track
-is required, audio is optional. Any other track or a refused SETUP ends the
-connection. PLAY rechecks the target and starts a listen-only view on an
-idle station: the door audio of that dialog goes to the client, nothing goes
-back to the station, and the view has no microphone. It does not join an
-unrelated view, answer a ring, or open a lock. The client receives only
-audio and video authenticated for its own SIP session, not packets from the
-shared relay, a previous viewer's keyframe cache, or the shared doorbell
-audio. A client that did not set up the audio track receives video only.
-The scoped client releases its own session on teardown or disconnect.
+(`streamid=1`). For `/outdoor-units/<id>/video`, and when
+`capabilities.unit_stream_talk` is true, it also lists the station path's
+backchannel track (`streamid=2`, `a=sendonly`, PCMA or PCMU 8000 Hz). A
+camera path (`/cameras/<id>/video`) has none: the station does not take
+audio into a TVCC view, and a camera has no speaker. SETUP uses
+interleaved TCP, once per track; the channel pairs must not overlap
+(`461`). The video track is required, the audio tracks are optional. Any
+other track or a refused SETUP ends the connection. PLAY rechecks the
+target and starts a view on an idle station: the door audio of that dialog
+goes to the client. It does not answer a ring or open a lock. The client
+receives only audio and video authenticated for its own SIP session, not a
+previous viewer's keyframe cache. A client that did not set up the audio
+track receives video only. The scoped client releases its own session on
+teardown or disconnect.
+
+The client that starts an outdoor unit's view talks to that unit the way
+the station path's client does: the RTP it sends on the backchannel
+channel after PLAY goes, in the station's configured codec (Speex or
+PCMU), into the view's own SIP dialog; while it sends nothing, the dialog
+carries silence, as the station path's view does. The view's dialog never
+takes the microphone of a ring call: a ring ends the view first, and a
+camera's view sends no audio.
+
+The station has one on-demand view at a time. A connection that needs the
+view already running joins it instead of starting another; the view's SIP
+dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection
+would. The view's source counts from the moment it starts, also while its
+dialog is still being set up:
+
+- A fixed path joins the station path's running view of its source with
+  the SDP above (no backchannel): the door audio and video of that view,
+  or video only (the H.264 track alone) when the station path's clients
+  are video-only (`/doorbell-video`). It keeps the view after the station
+  path's clients have left and is closed when the view ends or the agent
+  stops it.
+- A station path (`/doorbell`, `/doorbell-video`) joins a fixed path's
+  running view when the station path shows that source: the unit selected
+  by the last activation or by that fixed view, else the default unit.
+  `/doorbell` gets the SDP above (no backchannel) and the view's door audio
+  and video, `/doorbell-video` its video-only SDP and the video; each is
+  numbered on its own and starts at a keyframe. It is closed when that view
+  ends, also when its fixed client leaves.
+- Another connection to a fixed path whose view runs joins that view the
+  same way, for example a second consumer of the same outdoor unit, and is
+  closed when the view ends.
+- A joined client's SETUP of a backchannel track answers `461`; the
+  connection goes on. Only the client that started the view talks; a
+  client that joins listens.
+
+A fixed path that starts its own view on an idle station ends the station
+path clients that an explicit stop parked: they belonged to the ended view.
+
+A connection that needs another source while a view runs is refused at its
+first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
+`bridge.last_rtsp_reject_reason` reads `view_other_unit`. Every `453` names
+its reason in `X-C300X-Refusal`: also `view_busy` (a fixed path while
+station path clients are connected without a view it could join),
+`client_capacity`, and `incompatible_path` (a DESCRIBE whose audio mode
+differs from the clients already sharing the view). Only an activation
+for another view ends the running view (`view_taken_over` in its answer):
+one whose target dials another address than the running view, with a
+`unit` or without one (then `bridge.view.station_joins` is `false`). A
+target that dials the running view keeps it. An RTSP
+connection never does.
 
 #### Outdoor ring preview
 
@@ -1545,7 +1645,8 @@ is unavailable rather than substituted.
 
 For a refused authenticated PLAY, check `bridge.rtsp_play_failures` and
 `bridge.last_rtsp_reject_reason` in `GET /api/v1/video/doorbell`.
-`scoped_busy` means local admission failed; `scoped_sip_register_403` and
+`scoped_busy` means local admission failed; `view_other_unit` that a view
+of another source runs (also for a refused DESCRIBE); `scoped_sip_register_403` and
 `scoped_sip_answer_486` are examples of numeric SIP refusals.
 `scoped_sdp_unusable` means the accepted dialog had no usable negotiated media.
 `scoped_video_timeout` means no eligible authenticated source video arrived
@@ -1695,7 +1796,9 @@ reaching the row limit also marks the response truncated.
 Several outdoor units per station: units, calls, timing and identities are
 specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
-`capabilities.calls`.
+`capabilities.calls`; `capabilities.unit_stream` and
+`capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
+are true with configured video.
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),

@@ -34,13 +34,14 @@ from .event_types import (
 LOCAL_ACTION_EVENT_TYPES = {
     "stair_light": "stair_light_activated",
 }
-EVENT_ENTITY_EXCLUDED_TYPES = {"agent_diagnostics_changed", "system_metrics_changed"}
+EVENT_ENTITY_EXCLUDED_TYPES = {"agent_diagnostics_changed", "system_metrics_changed", "video_view_changed"}
 EVENT_LABELS: dict[str, dict[str, str]] = {
     "en": {
         "doorbell_pressed": "Doorbell pressed",
         "floor_bell_pressed": "Floor bell pressed",
         "doorbell_view_requested": "Doorbell view requested",
         "doorbell_media_closed": "Doorbell camera stream ended",
+        "video_view_changed": "Camera view changed",
         "door_unlock_started": "Door unlock started",
         "door_unlock_ended": "Door unlock ended",
         "stair_light_activated": "Stair light activated",
@@ -73,6 +74,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "floor_bell_pressed": "Etagenklingel gedrückt",
         "doorbell_view_requested": "Türkamera-Ansicht gestartet",
         "doorbell_media_closed": "Türkamera-Stream beendet",
+        "video_view_changed": "Kameraansicht geändert",
         "door_unlock_started": "Türöffner gestartet",
         "door_unlock_ended": "Türöffner beendet",
         "stair_light_activated": "Treppenlicht aktiviert",
@@ -105,6 +107,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "floor_bell_pressed": "Campanello di piano premuto",
         "doorbell_view_requested": "Vista videocitofono avviata",
         "doorbell_media_closed": "Stream videocitofono terminato",
+        "video_view_changed": "Vista della telecamera cambiata",
         "door_unlock_started": "Apertura porta avviata",
         "door_unlock_ended": "Apertura porta terminata",
         "stair_light_activated": "Luce scale attivata",
@@ -137,6 +140,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "floor_bell_pressed": "Sonnette de palier actionnée",
         "doorbell_view_requested": "Vue caméra de la sonnette demandée",
         "doorbell_media_closed": "Flux caméra de la sonnette terminé",
+        "video_view_changed": "Vue de la caméra modifiée",
         "door_unlock_started": "Ouverture de la porte démarrée",
         "door_unlock_ended": "Ouverture de la porte terminée",
         "stair_light_activated": "Lumière d'escalier activée",
@@ -169,6 +173,7 @@ EVENT_LABELS: dict[str, dict[str, str]] = {
         "floor_bell_pressed": "Timbre de planta pulsado",
         "doorbell_view_requested": "Vista del timbre solicitada",
         "doorbell_media_closed": "Transmisión de la cámara del timbre finalizada",
+        "video_view_changed": "Vista de la cámara cambiada",
         "door_unlock_started": "Apertura de puerta iniciada",
         "door_unlock_ended": "Apertura de puerta finalizada",
         "stair_light_activated": "Luz de escalera activada",

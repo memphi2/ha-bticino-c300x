@@ -1,5 +1,7 @@
 #include "media_bridge_state.h"
 #include "media_audio.h"
+#include "media_gop_cache.h"
+#include "media_scoped.h"
 #include "scoped_snapshot.h"
 #include "time_util.h"
 #include <errno.h>
@@ -59,6 +61,10 @@ static bool admitted(const media_bridge_t *b, unsigned long owner, unsigned long
         && !b->ring_call_active && !b->home_call_started;
 }
 
+bool scoped_talk_locked(const media_bridge_t *b, unsigned long owner, unsigned long generation) {
+    return !owner || (admitted(b, owner, generation) && c300x_scoped_talk_path(b->scoped_snapshot_path));
+}
+
 unsigned char *scoped_snapshot_copy(media_bridge_t *b, const char *path, const char *where, const char *dial,
                                      size_t *len, unsigned long *generation) {
     unsigned char *copy = NULL;
@@ -86,7 +92,8 @@ void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long g
                          const unsigned char *packet, size_t len) {
     rtsp_send_target_t target = {.fd = -1};
     pthread_mutex_lock(&b->mutex);
-    /* Never a shared client: those are not source-bound and get owner 0 audio. */
+    /* Only the view's own client: a joined one gets the shared output, which
+     * scoped_audio_payload holds back as well while the view is not admitted. */
     for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS && admitted(b, owner, generation); ++i) {
         const rtsp_client_slot_t *s = &b->rtsp_clients[i];
         if (!s->active || s->parked || !s->source_bound || s->video_id != owner) continue;
@@ -107,12 +114,44 @@ void scoped_audio_packet(media_bridge_t *b, unsigned long owner, unsigned long g
     }
 }
 
+struct scoped_audio_target {
+    media_bridge_t *bridge;
+    unsigned long owner, generation;
+};
+
+static void send_scoped_audio(void *context, const unsigned char *packet, size_t len) {
+    const struct scoped_audio_target *t = context;
+    scoped_audio_packet(t->bridge, t->owner, t->generation, packet, len);
+}
+
+static bool still_admitted(media_bridge_t *b, unsigned long owner, unsigned long generation) {
+    pthread_mutex_lock(&b->mutex);
+    bool live = admitted(b, owner, generation);
+    pthread_mutex_unlock(&b->mutex);
+    return live;
+}
+
+/* False while the view is not admitted: its caller then sends no shared
+ * output either, as the view's video goes to no joined client then. The
+ * view can end while the packet is encoded: asked again after it. */
+bool scoped_audio_payload(media_bridge_t *b, unsigned long owner, unsigned long generation,
+                          const unsigned char *source_packet, const unsigned char *payload, size_t len, bool marker) {
+    struct scoped_audio_target target = {b, owner, generation};
+    return still_admitted(b, owner, generation)
+        && c300x_audio_out_send(&b->scoped_audio_out, &b->mutex, source_packet, payload, len, marker,
+                                send_scoped_audio, &target)
+        && still_admitted(b, owner, generation);
+}
+
 void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long generation,
                          unsigned char *packet, int len) {
     size_t offset;
     if (!owner || len <= 12 || (packet[1] & 127) != 98 || !c300x_rtp_payload_offset(packet, len, &offset)
         || offset >= (size_t)len) return;
-    rtsp_send_target_t target = {.fd = -1};
+    /* [0]: the view's own client; then the station clients that joined it. */
+    rtsp_send_target_t targets[1 + C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS] = {{.fd = -1}};
+    size_t guests = 0;
+    bool accepted = false;
     pthread_mutex_lock(&b->mutex);
     if (admitted(b, owner, generation)) {
         for (size_t i = 0; i < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; ++i) {
@@ -122,21 +161,30 @@ void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long g
                 c300x_scoped_snapshot_feed(&b->scoped_snapshot, packet, (size_t)len, offset,
                                             packet[1] & 128 ? c300x_monotonic_ms() : 0);
             b->ondemand_video_seen = true;
-            if (s->played && (target.fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
+            accepted = true;
+            rtsp_send_target_t *target = &targets[0];
+            if (s->played && (target->fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
                 c300x_rtsp_writer_retain(s->writer);
-                target.writer = s->writer;
-                target.transport_tcp = true;
-                target.channel = s->video_interleaved_channel;
-                target.slot = (int)i;
-                target.video_id = s->video_id;
+                target->writer = s->writer;
+                target->transport_tcp = true;
+                target->channel = s->video_interleaved_channel;
+                target->slot = (int)i;
+                target->video_id = s->video_id;
             }
             break;
         }
+        /* Only they are played and not source-bound during a fixed view. */
+        if (accepted)
+            guests = c300x_rtsp_client_slots_send_targets(b->rtsp_clients, false, false, targets + 1,
+                                                          C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS);
     }
     pthread_mutex_unlock(&b->mutex);
-    if (target.fd >= 0) {
+    bool own = targets[0].fd >= 0;
+    if (own || guests) {
         packet[1] = (packet[1] & 128) | 96;
-        c300x_rtsp_send_targets(&target, 1, packet, (size_t)len);
+        if (own) c300x_rtsp_send_targets(targets, 1, packet, (size_t)len);
+        /* A joined client starts at a keyframe and has its own numbering. */
+        if (guests) c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + 1, guests, packet, (size_t)len);
         c300x_video_bridge_rtp_packet(b->video);
     }
 }

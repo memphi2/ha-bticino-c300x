@@ -15,6 +15,10 @@ static int test_setsockopt(int, int, int, const void *, socklen_t);
 #define setsockopt test_setsockopt
 #undef _POSIX_C_SOURCE
 #include "../src/media_bridge.c"
+
+static uint32_t load_be32(const unsigned char *in) {
+    return (uint32_t)in[0] << 24 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 8 | in[3];
+}
 #undef connect
 #undef bind
 #undef setsockopt

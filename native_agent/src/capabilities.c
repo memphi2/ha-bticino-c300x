@@ -78,7 +78,7 @@ int c300x_capabilities_json(
         "\"stair_light\":{\"supported\":true,\"default_address\":\"%s\"},"
         "\"locks\":{\"supported\":true,\"default_id\":\"%s\",\"locks\":[{\"id\":\"%s\",\"name\":\"%s\"}]},"
         "\"activations\":{\"supported\":%s,\"count\":%d},"
-        "\"outdoor_units\":true,\"calls\":true,\"unit_stream\":%s,\"ring_preview_scoped\":%s,%s"
+        "\"outdoor_units\":true,\"calls\":true,\"unit_stream\":%s,\"unit_stream_talk\":%s,\"ring_preview_scoped\":%s,%s"
         "\"announcements\":{\"supported\":%s},"
         "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"
@@ -129,6 +129,7 @@ int c300x_capabilities_json(
         lock_name,
         (config->activations_enabled && activations_count > 0) ? "true" : "false",
         activations_count,
+        video,
         video,
         video,
         config->video_enabled && config->api_token[0] ? "\"scoped_video_snapshot\":true," : "",

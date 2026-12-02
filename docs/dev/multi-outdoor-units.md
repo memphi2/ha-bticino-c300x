@@ -382,7 +382,7 @@ Every outdoor unit, also the only one:
 | Entity | Key | Notes |
 | --- | --- | --- |
 | `event` | `doorbell` | device class `doorbell`, event type `ring`; attributes `call_id`, `unit`, `unit_name`, `attribution`, `camera_entity_id` (the media camera). |
-| `camera` | `camera` | Fixed to this unit; previews only a still verified for this camera. When `capabilities.unit_stream` is true the default unit gets a fixed camera even in a one-unit inventory. Live video also requires `unit_stream_supported: true` for that unit. |
+| `camera` | `camera` | Fixed to this unit; previews only a still verified for this camera. When `capabilities.unit_stream` is true the default unit gets a fixed camera even in a one-unit inventory. Live video also requires `unit_stream_supported: true` for that unit. Every consumer of the live view opens the one plain source `…/video` whatever its offer: a running go2rtc producer reports its URL without `#` options, so a fragment would make HA re-add the stream and open a second agent connection on each offer. go2rtc asks the source for its backchannel anyway; with `capabilities.unit_stream_talk` the agent offers it; HA's two-way audio follows the same option as the station camera. A ring preview stays video-only. |
 | `button` | `door` | Unlocks this unit (`outdoor-units/{unit_id}/actions/unlock`); attributes `lock_address` (the unit's `lock_where`) and `lock_name` (the name of the lock activation whose `unit` is this unit, else the name the agent reports for that address, else the unit's name), the same for every unit. The entity takes that lock name unless it is missing or the unit's own name; such a lock activation gets no station button. |
 | `event` | `door_event` | Event type `opened` on this unit's `door_unlock.started` (the agent names the unit of the lock address); attribute `call_id` while the unit has a call. |
 | `sensor` | `call` | `idle`, `ringing`, `answered`, `viewing`; attribute `call_id`. |
@@ -423,6 +423,27 @@ The media camera's attributes tell the card about the current call:
 entrance even while another unit rings. With no call, `door_entity_id`
 names the main entrance's door. During a ring it is empty until a caller
 frame identifies the entrance, regardless of how many units HA knows about.
+
+`view_unit` and `view_station_joins` come from the agent's `bridge.view`:
+the outdoor unit whose fixed path joins the running on-demand view, and
+whether a station-path start joins the running fixed view rather than
+ending it. The agent decides it with the function its activation uses: the
+station path keeps its own target (the explicitly requested unit or camera,
+else the default unit), a fixed view never changes it. "The same view"
+means what the running view dials, as an RTSP connection compares it, not
+the unit's name: a start beside a fixed view that dials what its target
+dials joins it, one beside a view that dials elsewhere takes it over and
+talks. A
+card that starts beside such a view joins it and only listens, so it asks
+for no microphone: a unit card when `view_unit` is its unit, the station
+card when `view_station_joins` is true. Calls and the default unit are no
+proof of what a view shows; a start of another view takes it over and
+talks. Those facts are read before the start and can be stale. The
+activation answers what the start did (`view_joined`); the station camera
+shows it as `view_joined` while the joined fixed view runs, and a station
+card that started with the microphone drops it then (no mute button). A
+card that started without the microphone on a stale join keeps listening:
+taking the microphone up after the start would need a new offer.
 
 ### Camera selection is not call attribution
 

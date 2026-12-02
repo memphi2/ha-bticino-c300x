@@ -58,7 +58,7 @@ def test_native_agent_ring_receiver_matches_captured_sip_media_flow() -> None:
     assert "#define RING_TALKBACK_SILENCE_GRACE_MS (MEDIA_AUDIO_PACKET_MS * 2)" in media_bridge
     assert "#define RING_UNANSWERED_MEDIA_IDLE_TIMEOUT_MS 300000" in media_bridge
     assert "#define RING_ANSWERED_MEDIA_IDLE_TIMEOUT_MS 30000" in media_bridge
-    assert "#define RTSP_AUDIO_PAYLOAD_TYPE 0" in media_bridge
+    assert "#define PCMU_PAYLOAD_TYPE 0" in (ROOT / "native_agent/src/media_audio_out.c").read_text()
     assert '#define C300X_RTSP_AUDIO_CODEC "PCMU/8000"' in (
         ROOT / "native_agent" / "src" / "video_rtsp.h"
     ).read_text(encoding="utf-8")
@@ -326,7 +326,7 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     assert "request_home_call_media_if_active" in rtsp_body
     assert "wait_for_ring_session_active(&g_bridge, 1500)" in rtsp_body
     assert "send_rtsp_response(writer, fd, 503, cseq, NULL, NULL);" in rtsp_body
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
     assert "c300x_media_session_stop_in_progress(g_bridge.video)" in rtsp_body
     assert "c300x_media_session_guard_blocks_start(&g_bridge.ondemand_guard)" in rtsp_body
     assert rtsp_body.index("c300x_media_session_stop_in_progress") < rtsp_body.index(
@@ -360,9 +360,9 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
     )
     assert rtsp_body.index(
         "if (recorder && !ring_session && !home_call_session)"
-    ) < rtsp_body.index("if (!ring_session && !home_call_session) {")
-    assert "if (!ring_session && !home_call_session) {" in rtsp_body
-    assert "media_started = !ring_session && !home_call_session" in rtsp_body
+    ) < rtsp_body.index("if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {")
+    assert "if (!ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED) {" in rtsp_body
+    assert "media_started = !ring_session && !home_call_session && joined != C300X_VIEW_JOIN_FIXED" in rtsp_body
 
 
 def test_native_agent_ring_receiver_follows_smartphone_forwarding_state() -> None:
@@ -548,7 +548,6 @@ def test_native_agent_rtsp_audio_pcma_downstream_chunks_without_truncation() -> 
         media_bridge.index("static void drain_ring_srtp_socket")
     ]
 
-    assert "static uint32_t load_be32" in media_bridge
     assert "payload_type == RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE" in audio_body
     assert "payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE" in audio_body
     assert "payload_type == RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE && !door_level" in audio_body
@@ -569,22 +568,26 @@ def test_native_agent_rtsp_audio_downstream_uses_monotonic_output_clock() -> Non
         media_bridge.index("static void reset_backchannel_talkback_locked") :
         media_bridge.index("static bool queue_talkback_payload_locked")
     ]
-    audio_body = media_bridge[
-        media_bridge.index("static bool next_rtsp_audio_output_timestamp") :
-        media_bridge.index("static void drain_ring_srtp_socket")
+    payload_body = media_bridge[
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_payload") :
+        media_bridge.index("static bool forward_rtsp_audio_pcmu_packet")
     ]
+    audio_out = (ROOT / "native_agent/src/media_audio_out.c").read_text()
+    state = (ROOT / "native_agent/src/media_bridge_state.h").read_text()
+    play = (ROOT / "native_agent/src/media_scoped_play.h").read_text()
 
-    assert "bool rtsp_audio_out_initialized;" in (ROOT / "native_agent/src/media_bridge_state.h").read_text()
-    assert "bridge->rtsp_audio_out_initialized = false;" in reset_body
-    assert "bridge->rtsp_audio_out_seq = 0;" in reset_body
-    assert "bridge->rtsp_audio_out_timestamp = 0;" in reset_body
-    assert "bridge->rtsp_audio_out_seq = load_be16(source_packet + 2);" in audio_body
-    assert "bridge->rtsp_audio_out_timestamp = load_be32(source_packet + 4);" in audio_body
-    assert "*sequence = bridge->rtsp_audio_out_seq++;" in audio_body
-    assert "bridge->rtsp_audio_out_timestamp += (uint32_t)sample_count;" in audio_body
-    assert "store_be16(out + 2, sequence);" in audio_body
-    assert "store_be32(out + 4, timestamp);" in audio_body
-    assert "forward_rtsp_packet(bridge, packet, packet_len, true)" not in audio_body
+    # The shared clients and the fixed view each number their own output.
+    assert "struct c300x_audio_out rtsp_audio_out;" in state
+    assert "struct c300x_audio_out scoped_audio_out;" in state
+    assert "c300x_audio_out_reset(&bridge->rtsp_audio_out);" in reset_body
+    assert "c300x_audio_out_reset(&b->scoped_audio_out);" in play
+    assert "c300x_audio_out_send(&bridge->rtsp_audio_out, &bridge->mutex" in payload_body
+    assert "out->seq = (uint16_t)((source_packet[2] << 8) | source_packet[3]);" in audio_out
+    assert "uint16_t seq = out->seq++;" in audio_out
+    assert "out->timestamp += (uint32_t)take;" in audio_out
+    assert "store16(packet + 2, seq);" in audio_out
+    assert "store32(packet + 4, timestamp);" in audio_out
+    assert "forward_rtsp_packet(bridge, packet, packet_len, true)" not in payload_body
 
 
 def test_native_agent_ondemand_relay_prioritizes_video_over_audio_work() -> None:

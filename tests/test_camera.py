@@ -625,6 +625,10 @@ def test_doorbell_camera_exposes_only_user_facing_media_attributes() -> None:
         "call_kind": None,
         "call_attribution": None,
         "door_entity_id": None,
+        # No running view: no card joins one.
+        "view_unit": None,
+        "view_station_joins": False,
+        "view_joined": False,
     }
 
 
@@ -2235,7 +2239,7 @@ def test_doorbell_camera_provider_offer_uses_backchannel_for_talkback(
     assert camera._webrtc_sessions.active["session-talkback"].wants_audio is True
     assert camera._webrtc_sessions.active["session-talkback"].wants_backchannel is True
     assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+        "rtsp://127.0.0.1:6554/doorbell"
     ]
     assert provider.support_sources == ["rtsp://127.0.0.1:6554/doorbell"]
 
@@ -2324,10 +2328,13 @@ def test_native_camera_microphone_reconnect_and_repeated_close(
         await camera._background_tasks.close()
 
     asyncio.run(run())
-    assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell",
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1",
-    ] * 2
+    # Listen and talk offers open one source, and the running go2rtc producer
+    # still reports it: go2rtc 1.9.14/1.9.15 cut `#...` off a running RTSP
+    # producer's URL, and HA re-adds the stream (a second agent connection)
+    # when no producer reports stream_source exactly. go2rtc asks for the
+    # backchannel without a fragment (Backchannel defaults to true).
+    assert provider.offer_sources == ["rtsp://127.0.0.1:6554/doorbell"] * 4
+    assert all(source == source.partition("#")[0] for source in provider.offer_sources)
     assert provider.closed == [
         "native-listen-0", "native-microphone-0",
         "native-listen-1", "native-microphone-1",
@@ -2959,7 +2966,7 @@ def test_doorbell_camera_ring_webrtc_offers_share_one_rtsp_source(
     assert answer_session.ready is True
     assert camera._active_local_media_sessions() == 1
     assert provider.closed == []
-    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert provider.support_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert len(provider.offers) == 5
     assert [session_id for session_id, _offer in provider.offers[:4]] == preview_session_ids
@@ -3074,7 +3081,7 @@ def test_ring_answer_audio_keeps_passive_preview_registered(
         "ring-answer-browser",
     ]
     assert provider.closed == []
-    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell#backchannel=1"
+    assert provider.offer_sources[-1] == "rtsp://127.0.0.1:6554/doorbell"
     assert api.hangup_calls == 0
     assert api.stop_calls == 0
     closed_messages = [
@@ -3491,7 +3498,7 @@ def test_doorbell_camera_home_call_webrtc_offer_starts_audio_only_session(
         "rtsp://127.0.0.1:6554/doorbell",
     ]
     assert provider.offer_sources == [
-        "rtsp://127.0.0.1:6554/doorbell#backchannel=1",
+        "rtsp://127.0.0.1:6554/doorbell",
         "rtsp://127.0.0.1:6554/doorbell",
     ]
     assert provider.closed == ["session-home", "session-home-listen"]

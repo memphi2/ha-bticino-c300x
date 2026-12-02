@@ -909,13 +909,22 @@ def test_the_c100x_reads_how_its_pages_are_changed():
 
 
 def test_german_names_the_station_with_the_masculine_article():
-    # "der C300X" / "der C100X" (der Videosprechanlage-Monitor): no feminine
-    # article right before {model}. A compound such as "die {model}-Adresse"
-    # or "die {model} Display-GUI" takes the article of its last part (a noun
-    # follows) and stays.
+    # "der C300X" / "der C100X" (der Videosprechanlage-Monitor): no feminine or
+    # neuter article right before {model}, and "den" where it is the object.
+    # A compound such as "die {model}-Adresse" or "die {model} Display-GUI"
+    # takes the article of its last part (a noun follows) and stays. "dem",
+    # "ein", "eines" and "dieses" are masculine forms too and are not checked.
     texts = _leaves(_load("de"))
-    feminine = re.compile(r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner)\s+\{model\}(?!-|\s+[A-ZÄÖÜ])")
-    assert not {"/".join(path): value for path, value in texts.items() if feminine.search(value)}
+    model = r"\s+\{model\}(?!-|\s+[A-ZÄÖÜ])"
+    wrong = re.compile(
+        r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner|[Dd]as)" + model
+        # Accusative: after für, durch, gegen, ohne, um and the verbs used with
+        # the station as their object.
+        + r"|\b(?:für|durch|gegen|ohne|um|[Ss]tarte|startet|erreicht|belastet)\s+"
+        r"(?:der|dem|ein|einem|eine)" + model
+    )
+    assert not {"/".join(path): value for path, value in texts.items() if wrong.search(value)}
+    assert "starte den {model} neu," in texts[("issues", "device_qml_transaction_stuck", "description")]
     assert texts[("options", "error", "camera_quality_unsupported")].startswith("Dieser {model} ")
     assert texts[("exceptions", "text_memo_write_not_supported_c100x", "message")].startswith("Der {model} ")
     device_not_registered = ("issues", "device_user_required", "fix_flow", "error", "device_not_registered")

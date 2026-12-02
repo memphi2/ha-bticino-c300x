@@ -24,7 +24,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Forwarding select | Yes | In test |
 | Picture controls | Yes; tested on `1.7.19` | In test |
 | Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
-| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.2`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
+| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 on `1.7.19` and `2.0.2` only | No |
 | Visitor images, ring recordings | Yes | In test |
 | Audio codec select | Yes; `3.0.6` already runs PCMU | No; the browser still gets PCMU |
 | Door level | In the station's audio chip; in software where the chip cannot be used | In test; in software |
@@ -53,7 +53,7 @@ video to be on; the station determines which quality settings are available.
 | --- | --- | --- |
 | Connection to the C300X | Address; Port (`8091`); Access key; Maintenance key; Address of Home Assistant (optional). | Only when HTTP/HTTPS of the address changes: the agent restarts once no call runs. |
 | Video and audio > Live video and sound | Door station video and audio (on); Set up video and audio access (on); Door level (Stock); Fine adjustment (`0` dB, -10 to +10); Connection paths for the live picture (recommended); Talk through the Home Assistant camera view (off). | The media access during setup or its Repair. On a Classe 300X a door level above Stock writes the station's audio hook (`/home/root/demo/Audio_State.sh`); Stock or agent removal puts the original back. |
-| Video and audio > Video resolution (C300X `1.7.x` and `2.0.2`) | **Live view** (High): the station camera. **Doorbell calls** (High, `1.7.19` and `2.0.2` only): the live picture of a ring call. An outdoor unit's **Camera** always uses Low. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
+| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) | **Live view** (High): the station camera. **Doorbell calls** (High, `1.7.19` and `2.0.2` only, where the station sends a second High stream): the live picture of a ring call. An outdoor unit's **Camera** always uses Low. | Saves on the station; applies on the next stream. No restart or SIP audio change. |
 | Video and audio > Camera quality (High) (dual-stream C300X) | Picture size, bit rate and frame rate for the views set to High under **Video resolution**. | Yes; a changed setting restarts the station. |
 | Video and audio > Camera quality (Low) (dual-stream C300X) | Picture size, bit rate and frame rate for all other views: the app, outdoor-unit cameras and the views set to Low under **Video resolution**. | Yes; a changed setting restarts the station. |
 | Video and audio > Camera quality (C300X 3.0.6 and C100X) | Picture size, bit rate and frame rate for Low, the only available stream. | Yes; a changed setting restarts the station. |

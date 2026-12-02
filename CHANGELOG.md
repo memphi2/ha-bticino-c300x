@@ -7,6 +7,9 @@ Changes:
 - **Agent status** no longer stores a new set of attributes in the Home
   Assistant database every five minutes: the agent's uptime stays visible on
   the sensor and is no longer recorded.
+- **Actions** show their names, descriptions and fields in German, Spanish,
+  French and Italian. Until now only four of the eighteen actions were
+  translated; the others were shown in English.
 
 ## v3.1.0 - 2026-12-02
 

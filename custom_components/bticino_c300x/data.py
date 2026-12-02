@@ -22,6 +22,7 @@ if TYPE_CHECKING:
     from .agent_update import AgentUpdateState
     from .api import C300XAgentApi
     from .display_notifications import DisplayNotifications
+    from .speaker_queue import SpeakerQueue
     from .stair_light import StairLightTimer
 
 
@@ -365,6 +366,8 @@ class BticinoC300XRuntimeData:
     display_bridge_notify_messages: bool = False
     display_unread_claim_possible: bool = False
     display_notifications: DisplayNotifications | None = None
+    # The station's speaker, where the agent can play sound.
+    speaker_queue: SpeakerQueue | None = None
     media_timeline: C300XMediaTimeline = field(default_factory=C300XMediaTimeline)
     calls: C300XCallRegistry = field(default_factory=C300XCallRegistry)
     agent_update_state: AgentUpdateState | None = None

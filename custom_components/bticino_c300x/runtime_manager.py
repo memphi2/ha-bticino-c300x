@@ -99,6 +99,7 @@ from .error_text import compact_error_text
 from .identity import station_id_known
 from .install_pcmu import async_start_install_pcmu
 from .runtime_auth import async_request_reauth
+from .speaker_queue import SpeakerQueue
 from .stair_light import async_refresh_stair_light_capability
 
 if TYPE_CHECKING:
@@ -566,6 +567,9 @@ class C300XRuntimeManager:
             agent_info=self.setup_data,
             loaded_platforms=self.platforms,
             agent_update_state=self.agent_update_state,
+            speaker_queue=(
+                SpeakerQueue(self.hass, self._api()) if SPEAKER_PLATFORM in self.platforms else None
+            ),
             resources=C300XRuntimeResources(
                 unregister_webhook=self._unregister_webhook(),
                 unregister_event_webhook=self._unregister_event_webhook(),

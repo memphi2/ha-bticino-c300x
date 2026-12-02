@@ -22,11 +22,19 @@ from homeassistant.components.media_player import MediaPlayerState  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 from homeassistant.helpers.network import NoURLAvailableError  # noqa: E402
 
-from custom_components.bticino_c300x import announcements, media_player  # noqa: E402
+from custom_components.bticino_c300x import (  # noqa: E402
+    announcements,
+    media_player,
+    speaker_queue,
+)
 from custom_components.bticino_c300x.api import C300XAgentApiError  # noqa: E402
 from custom_components.bticino_c300x.media_player import (  # noqa: E402
     C300XSpeaker,
     async_setup_entry,
+)
+from custom_components.bticino_c300x.speaker_queue import (  # noqa: E402
+    SPEAKER_RESULT_PLAYED,
+    SpeakerQueue,
     media_url_for_ffmpeg,
 )
 
@@ -108,6 +116,7 @@ class _FakeEntry:
         self.runtime_data = SimpleNamespace(
             api=self.api, capabilities=self.capabilities, event_state=SimpleNamespace(),
             connection_state=SimpleNamespace(available=True),
+            speaker_queue=SpeakerQueue(_FakeHass(), self.api),  # type: ignore[arg-type]
         )
 
 
@@ -136,17 +145,17 @@ def speaker(monkeypatch: pytest.MonkeyPatch) -> Any:
     async def convert(url: str) -> bytes:
         return url.encode()
 
-    monkeypatch.setattr(media_player, "async_sound_for_device", convert)
-    monkeypatch.setattr(media_player, "media_url_for_ffmpeg", lambda _hass, url: url)
-    monkeypatch.setattr(media_player, "_START_POLL_SECONDS", 0)
-    monkeypatch.setattr(media_player, "_POLL_SECONDS", 0)
+    monkeypatch.setattr(speaker_queue, "async_sound_for_device", convert)
+    monkeypatch.setattr(speaker_queue, "media_url_for_ffmpeg", lambda _hass, url: url)
+    monkeypatch.setattr(speaker_queue, "_START_POLL_SECONDS", 0)
+    monkeypatch.setattr(speaker_queue, "_POLL_SECONDS", 0)
     return make
 
 
 async def _played_to_the_end(entity: C300XSpeaker, media: str) -> None:
     await entity.async_play_media("music", media)
-    if entity._sound is not None:
-        await entity._sound
+    if entity._queue._sound is not None:
+        await entity._queue._sound
 
 
 def test_speaker_exists_only_where_the_agent_can_play_sound() -> None:
@@ -165,8 +174,8 @@ def test_plays_speech_at_its_volume_and_is_idle_again_when_the_device_is_done(sp
     async def run() -> None:
         await entity.async_play_media("music", "hello")
         assert entity.state == MediaPlayerState.PLAYING
-        assert entity._sound is not None
-        await entity._sound
+        assert entity._queue._sound is not None
+        await entity._queue._sound
 
     asyncio.run(run())
 
@@ -219,7 +228,7 @@ def test_sounds_play_in_the_order_they_were_asked_for(
         await asyncio.sleep(0.05 if url == "long" else 0)
         return url.encode()
 
-    monkeypatch.setattr(media_player, "async_sound_for_device", convert)
+    monkeypatch.setattr(speaker_queue, "async_sound_for_device", convert)
 
     async def run() -> None:
         first = asyncio.ensure_future(_played_to_the_end(entity, "long"))
@@ -239,7 +248,7 @@ def test_a_request_that_gives_up_lets_the_next_one_play(speaker: Any) -> None:
 
     async def run() -> None:
         with pytest.MonkeyPatch.context() as patch, pytest.raises(HomeAssistantError, match="conversion failed"):
-            patch.setattr(media_player, "async_sound_for_device", fail)
+            patch.setattr(speaker_queue, "async_sound_for_device", fail)
             await entity.async_play_media("music", "broken")
         await asyncio.wait_for(_played_to_the_end(entity, "next"), 1)
 
@@ -259,7 +268,7 @@ def test_a_request_that_gives_up_in_the_middle_keeps_the_order(
         await asyncio.sleep(0.05 if url == "long" else 0)
         return url.encode()
 
-    monkeypatch.setattr(media_player, "async_sound_for_device", convert)
+    monkeypatch.setattr(speaker_queue, "async_sound_for_device", convert)
 
     async def run() -> None:
         first = asyncio.ensure_future(_played_to_the_end(entity, "long"))
@@ -282,7 +291,7 @@ def test_a_caller_that_leaves_in_the_middle_keeps_the_order(
         await asyncio.sleep(0.05 if url == "long" else 0.02 if url == "left" else 0)
         return url.encode()
 
-    monkeypatch.setattr(media_player, "async_sound_for_device", convert)
+    monkeypatch.setattr(speaker_queue, "async_sound_for_device", convert)
 
     async def run() -> None:
         first = asyncio.ensure_future(_played_to_the_end(entity, "long"))
@@ -342,14 +351,14 @@ def test_a_sound_counts_as_started_only_once_the_device_let_it_have_the_speaker(
 ) -> None:
     entity = speaker(STARTING, None, "played")
     # Following the started sound is slower than waiting for its start.
-    monkeypatch.setattr(media_player, "_POLL_SECONDS", 0.05)
+    monkeypatch.setattr(speaker_queue, "_POLL_SECONDS", 0.05)
 
     async def run() -> None:
         await entity.async_play_media("music", "x")
         # The action returned once the agent said the device let it have the speaker.
         assert entity._entry.runtime_data.api.events == ["play x", "status starting", "status None"]
-        assert entity._sound is not None
-        await entity._sound
+        assert entity._queue._sound is not None
+        await entity._queue._sound
 
     asyncio.run(run())
 
@@ -394,8 +403,8 @@ def test_a_missing_answer_at_the_start_is_asked_for_again(speaker: Any) -> None:
 def test_a_sound_the_agent_never_reports_ends_after_its_time(
     speaker: Any, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr(media_player, "_END_MARGIN_SECONDS", -1)
-    monkeypatch.setattr(media_player, "_START_SECONDS", 0)
+    monkeypatch.setattr(speaker_queue, "_END_MARGIN_SECONDS", -1)
+    monkeypatch.setattr(speaker_queue, "_START_SECONDS", 0)
     entity = speaker(NO_ANSWER)
 
     asyncio.run(_played_to_the_end(entity, "x"))
@@ -438,15 +447,15 @@ def test_a_failure_nobody_waits_for_any_more_is_logged(
         api.gate = asyncio.Event()
         play = asyncio.create_task(entity.async_play_media("music", "x"))
         for _ in range(100):
-            if entity._sound is not None:
+            if entity._queue._sound is not None:
                 break
             await asyncio.sleep(0)
         play.cancel()
         with pytest.raises(asyncio.CancelledError):
             await play
         api.gate.set()
-        assert entity._sound is not None
-        await entity._sound
+        assert entity._queue._sound is not None
+        await entity._queue._sound
 
     asyncio.run(run())
 
@@ -466,7 +475,7 @@ def test_nothing_is_played_once_the_speaker_was_removed(
             await release.wait()
             return url.encode()
 
-        monkeypatch.setattr(media_player, "async_sound_for_device", slow)
+        monkeypatch.setattr(speaker_queue, "async_sound_for_device", slow)
         play = asyncio.create_task(entity.async_play_media("music", "x"))
         await converting.wait()
         await entity.async_will_remove_from_hass()
@@ -489,7 +498,7 @@ def test_a_caller_gets_an_answer_when_the_speaker_is_removed_while_its_sound_sta
         play = asyncio.create_task(entity.async_play_media("music", "x"))
         for _step in range(5):
             await asyncio.sleep(0)
-        sound = entity._sound
+        sound = entity._queue._sound
         assert sound is not None
         await entity.async_will_remove_from_hass()
         with pytest.raises(HomeAssistantError, match="removed while the sound started"):
@@ -592,6 +601,101 @@ def test_stop_asks_the_agent_to_end_the_sound(speaker: Any) -> None:
     assert entity._entry.runtime_data.api.stopped == 1
 
 
+def test_waiting_for_a_sound_returns_how_it_ended_once_it_is_over(speaker: Any) -> None:
+    queue = speaker(None, None, "played")._queue
+    changes: list[tuple[bool, str]] = []
+    queue.async_add_listener(lambda: changes.append((queue.playing, queue.last_result)))
+
+    result = asyncio.run(queue.async_play_and_wait("hello", entity_id="assist_satellite.c300x"))
+
+    assert result == SPEAKER_RESULT_PLAYED
+    assert queue._api.events == ["play hello", "status None", "status None", "status played"]
+    assert changes == [(True, ""), (False, "played")]
+
+
+def test_waiting_for_a_sound_a_door_call_cut_off_says_so(speaker: Any) -> None:
+    queue = speaker(None, "preempted")._queue
+
+    assert asyncio.run(queue.async_play_and_wait("x", entity_id="assist_satellite.c300x")) == "preempted"
+    assert queue.playing is False
+
+
+def test_waiting_for_a_sound_that_was_not_played_raises(speaker: Any) -> None:
+    queue = speaker(door_call=True)._queue
+
+    with pytest.raises(HomeAssistantError, match="using its speaker"):
+        asyncio.run(queue.async_play_and_wait("x", entity_id="assist_satellite.c300x"))
+
+    assert queue.last_result == "device_busy"
+
+
+def test_a_started_sound_hands_out_how_it_ends(speaker: Any) -> None:
+    queue = speaker(None, None, "stopped")._queue
+
+    async def run() -> str:
+        over = await queue.async_play("x", entity_id="assist_satellite.c300x")
+        assert queue.playing is True
+        assert not over.done()
+        return await over
+
+    assert asyncio.run(run()) == "stopped"
+
+
+def test_a_waiter_that_gives_up_leaves_its_sound_playing(speaker: Any) -> None:
+    queue = speaker(None, None, "played", "played")._queue
+
+    async def run() -> str:
+        first = asyncio.create_task(queue.async_play_and_wait("first", entity_id="assist_satellite.c300x"))
+        for _ in range(100):
+            if queue.playing:
+                break
+            await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        return await queue.async_play_and_wait("second", entity_id="assist_satellite.c300x")
+
+    assert asyncio.run(run()) == "played"
+    assert queue._api.events == [
+        "play first", "status None", "status None", "status played", "play second", "status played",
+    ]
+
+
+def test_a_waited_sound_takes_its_turn_behind_the_media_player(speaker: Any) -> None:
+    entity = speaker(None, None, "played", "played")
+
+    async def run() -> str:
+        first = asyncio.ensure_future(entity.async_play_media("music", "first"))
+        await asyncio.sleep(0)
+        result = await entity._queue.async_play_and_wait("second", entity_id="assist_satellite.c300x")
+        await first
+        return result
+
+    assert asyncio.run(run()) == "played"
+    assert entity._entry.runtime_data.api.events == [
+        "play first", "status None", "status None", "status played", "play second", "status played",
+    ]
+
+
+def test_a_listener_that_was_removed_is_not_called(speaker: Any) -> None:
+    queue = speaker("played")._queue
+    calls: list[str] = []
+    queue.async_add_listener(lambda: calls.append("x"))()
+
+    asyncio.run(queue.async_play_and_wait("x", entity_id="assist_satellite.c300x"))
+
+    assert calls == []
+
+
+def test_the_speaker_queue_exists_only_where_the_agent_can_play_sound() -> None:
+    entry = _FakeEntry(_FakeApi())
+    assert speaker_queue.speaker_queue(entry) is entry.runtime_data.speaker_queue  # type: ignore[arg-type]
+
+    entry.runtime_data.speaker_queue = None
+    with pytest.raises(HomeAssistantError, match="cannot play sound"):
+        speaker_queue.speaker_queue(entry)  # type: ignore[arg-type]
+
+
 def test_ffmpeg_fetches_home_assistant_media_over_the_internal_address(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -609,8 +713,8 @@ def test_ffmpeg_fetches_home_assistant_media_over_the_internal_address(
             raise NoURLAvailableError
         return internal["url"]
 
-    monkeypatch.setattr(media_player, "async_process_play_media_url", process)
-    monkeypatch.setattr(media_player, "get_url", get_url)
+    monkeypatch.setattr(speaker_queue, "async_process_play_media_url", process)
+    monkeypatch.setattr(speaker_queue, "get_url", get_url)
 
     assert media_url_for_ffmpeg(hass, "/api/tts_proxy/a.mp3") == (
         "http://homeassistant.local:8123/api/tts_proxy/a.mp3?authSig=x")

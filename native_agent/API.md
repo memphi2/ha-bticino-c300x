@@ -1526,6 +1526,30 @@ fixed path's clients lose it) and the station path shows its own target
 with a backchannel. The doorbell events' `video.bridge` carries the same
 `view`.
 
+`bridge.station_dial` is the address (`a=DEVADDR`) a station-path start
+dials now: the unit or camera an activation last named, else the station
+path's default address (see Outdoor units and calls); `null` when that
+target is no address the station views.
+
+`bridge.last_start_failure` keeps why the last on-demand start failed,
+separately for the two kinds of start, because `bridge.last_error` is
+cleared by every session that starts, also another path's:
+`{"station": <failure>, "fixed": <failure>}`, each `null` or
+`{"code": <string>, "at": <UTC time>, "address": <string or null>}`.
+`station` is the station path's start (`/doorbell`, `/doorbell-video`
+after an activation or on its own), `fixed` the start of a fixed
+outdoor-unit or camera path. `code` is the start's error code: for
+`station` what `last_error` read then (`view_unit_no_answer:<address>`,
+`ondemand_sip_setup_failed:<reason>`, `talkback_start_failed`,
+`rtp_relay_start_failed`, `media_takeover_failed`), for `fixed` the PLAY's
+reject reason (`scoped_sip_answer_481` when the unit did not answer the
+view request, `scoped_video_timeout`, ...). `address` is the dialed
+`a=DEVADDR`, verbatim (`21`, `20#2`). A record ends only when a start of
+the same kind succeeds; a refused start (`station_busy`,
+`view_unit_retry_wait`, `external_session_active`), a start that lost its
+view to a ring or a stop, and the agent's restart leave or reset it: it is
+kept in memory.
+
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
 starts and when one whose start went out ends, of the station path or a
 fixed path, however it ends: a stop, its last client leaving, the station's

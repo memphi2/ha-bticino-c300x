@@ -68,8 +68,12 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         pthread_mutex_unlock(&b->mutex);
         if (ok) {
             c300x_video_bridge_media_started(b->video, false);
+            c300x_view_start_ok(C300X_VIEW_START_FIXED);
             view_announce(b, true);
         } else {
+            /* A start that lost its view to a ring or a stop did not fail. */
+            if (strcmp(reason, "scoped_generation_revoked"))
+                c300x_view_start_fixed_failed(reason, v->unit_dial[0] ? v->unit_dial : where);
             scoped_stop_locked();
         }
     }

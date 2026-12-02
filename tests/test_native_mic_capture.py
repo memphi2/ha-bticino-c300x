@@ -373,7 +373,9 @@ def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool =
     (tmp_path / "record-pieces").write_text("3\n")
     (tmp_path / "play-seconds").write_text("0\n")
     (tmp_path / "play-exit").write_text("0\n")
-    env = {**os.environ, "LAB": str(tmp_path), "C300X_AMIXER": str(tmp_path / "mic-amixer"),
+    # The chip stand-in logs the library path the agent hands it; one from the host would show up there.
+    host = {key: value for key, value in os.environ.items() if key != "LD_LIBRARY_PATH"}
+    env = {**host, "LAB": str(tmp_path), "C300X_AMIXER": str(tmp_path / "mic-amixer"),
            "C300X_APLAY": str(tmp_path / "mic-aplay"), "C300X_ARECORD": str(tmp_path / "mic-arecord"),
            "C300X_ZL_TOOL": str(tmp_path / "mic-zl"), "C300X_ZL_CONFIG_DIR": str(tmp_path / "microsemi"),
            "C300X_ZL_PLAY_CONFIG": str(tmp_path / "microsemi/MEMO_AM_PLAY.cr"),

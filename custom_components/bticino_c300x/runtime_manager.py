@@ -403,7 +403,6 @@ class C300XRuntimeManager:
         from .identity_migration import (
             async_migrate_entry_identity,
             async_rehome_call_camera,
-            async_remove_merged_unit_devices,
             identity_migration_needed,
         )
 
@@ -422,9 +421,6 @@ class C300XRuntimeManager:
                     async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
         if station_id_known(self.entry):
             async_rehome_call_camera(self.hass, self.entry)
-            if fresh_units:
-                # Cached units keep platforms available offline, but never authorize deletion.
-                async_remove_merged_unit_devices(self.hass, self.entry, registry.units.values())
         if online:
             await async_refresh_calls(self.hass, self.entry)
 

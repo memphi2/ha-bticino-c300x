@@ -8,7 +8,6 @@ and device links change (docs/dev/multi-outdoor-units.md, Migration).
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -40,14 +39,6 @@ UNIT_KEYS = {
 # Entities 3.1.0 no longer has; the audio codec and camera resolution selects
 # became settings.
 REMOVED_KEYS = frozenset({"doorbell_state", "agent_event", "audio_codec", "camera_resolution"})
-_UNIT_DEVICE_MEMBERS = (
-    ("binary_sensor", "door_contact"),
-    ("button", "door"),
-    ("camera", "camera"),
-    ("event", "door_event"),
-    ("event", "doorbell"),
-    ("sensor", "call"),
-)
 
 
 def _current_id(entry: BticinoC300XConfigEntry) -> str:
@@ -184,60 +175,3 @@ def async_rehome_call_camera(hass: HomeAssistant, entry: BticinoC300XConfigEntry
     station = devices.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
     if station is not None and camera.device_id != station.id:
         entities.async_update_entity(camera.entity_id, device_id=station.id)
-
-
-def async_remove_merged_unit_devices(
-    hass: HomeAssistant, entry: BticinoC300XConfigEntry, units: Iterable[OutdoorUnit],
-) -> list[str]:
-    """Remove an exclusively owned stale unit from a freshly read unit list.
-
-    A unit behind an apartment interface (where ``20#2``) had the id ``20_2``
-    while the same door without the archive was ``20``; the agent now gives
-    it the default address's id, so ``<station>:unit:20_2`` is left without
-    a unit. Only such ids of a reported unit's full where are removed.
-    Mixed device or entity ownership is left intact.
-    """
-
-    units = list(units)
-    stale = {unit.where.replace("#", "_") for unit in units if "#" in unit.where}
-    stale -= {unit.id for unit in units}
-    if not stale:
-        return []
-    devices = dr.async_get(hass)
-    station = devices.async_get_device_by_identifier(station_device_identifier(entry), entry.entry_id)
-    if station is None:
-        return []
-    entities = er.async_get(hass)
-    parent_ids = {device.via_device_id for device in devices.devices}
-    removed: list[str] = []
-    for unit_id in sorted(stale):
-        identifier = unit_device_identifier(entry, unit_id)
-        device = devices.async_get_device_by_identifier(identifier, entry.entry_id)
-        if (
-            device is None
-            or device.config_entry_id != entry.entry_id
-            or device.config_subentry_id is not None
-            or device.identifiers != {identifier}
-            or device.connections
-            or device.via_device_id != station.id
-            or device.id in parent_ids
-            or dr.async_entries_for_parent_device(devices, device.id)
-        ):
-            continue
-        members = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
-        owned = {(domain, unit_unique_id(entry, unit_id, key)) for domain, key in _UNIT_DEVICE_MEMBERS}
-        if any(
-            member.config_entry_id != entry.entry_id
-            or member.config_subentry_id is not None
-            or member.platform != DOMAIN
-            or (member.domain, member.unique_id) not in owned
-            for member in members
-        ):
-            continue
-        for entity in members:
-            entities.async_remove(entity.entity_id)
-            removed.append(entity.entity_id)
-        devices.async_remove_device(device.id)
-        _LOGGER.info("C300X entry %s: outdoor unit %s is one unit now; removed its device and %s",
-                     entry.entry_id, unit_id, removed)
-    return removed

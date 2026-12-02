@@ -274,6 +274,8 @@ class C300XRuntimeResources:
         self.ring_capture_task = None
         # Active stop contexts keep their old counter map until their finally.
         self.media_stop_counts = {}
+        # Forgotten, not called: a closer would tell the viewers of a view nobody took over.
+        self.fixed_view_closers.clear()
         self.memos_refresh_task = None
         self.pending_message_refreshes.clear()
         self.answering_machine_messages_refresh_task = None

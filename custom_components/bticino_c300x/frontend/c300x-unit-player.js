@@ -1,6 +1,6 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=c9745395ac2144b4";
-import { joinsRunningView } from "./c300x-unit-route.js?v=c9745395ac2144b4";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=10d45b9c403980b7";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=10d45b9c403980b7";
+import { joinsRunningView } from "./c300x-unit-route.js?v=10d45b9c403980b7";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -73,9 +73,11 @@ export async function startUnitPlayer(card, stream) {
   card._mediaEl.append(player);
   card._updateState();
   try {
+    // One websocket round trip runs beside the microphone prompt.
+    const clientConfig = session.talks && current() ? session.client.requestClientConfig() : null;
     if (session.talks && current()) await card._prepareMicrophone(current);
     // A ring preview offer must stay video-only.
     if (current()) await session.client.start({mediaElement: player, receiveAudio: !session.ring,
-      microphoneStream: session.talks ? card._micStream : null, attachOnFirstTrack: true});
+      microphoneStream: session.talks ? card._micStream : null, attachOnFirstTrack: true, clientConfig});
   } catch { fail(); }
 }

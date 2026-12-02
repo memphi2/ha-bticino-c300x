@@ -6,6 +6,10 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+# The answers that are shared, by their key.
+AUTH_CONFIG = "auth_config"
+RINGER_STATUS = "ringer_status"
+
 
 class SetupReads:
     """One request per station answer while the platforms set up.

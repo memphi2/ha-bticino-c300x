@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.components.number import NumberEntity
@@ -14,11 +14,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .api import C300XAgentApiError
 from .const import EVENT_AGENT_EVENT_RECEIVED, SIGNAL_SETTING_STATE
 from .entity import C300XEntity
-from .entity import (
-    async_refresh_initial_states as _async_refresh_initial_states,
-)
 from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
+from .setup_reads import RINGER_STATUS, async_setup_read
 from .value_parsing import ringer_volume as _coerce_active_ringer_volume
 
 if TYPE_CHECKING:
@@ -37,12 +35,10 @@ async def async_setup_entry(
 ) -> None:
     """Set up C300X number entities."""
 
-    entities: list[NumberEntity] = []
     if _supports_ringer_volume(entry):
-        entities.append(C300XRingerVolumeNumber(entry))
-    if entities:
-        await _async_refresh_initial_states(entities)
-        async_add_entities(entities)
+        volume = C300XRingerVolumeNumber(entry)
+        await volume.async_read_at_setup()
+        async_add_entities([volume])
 
 
 class C300XRingerVolumeNumber(C300XEntity, NumberEntity):
@@ -89,9 +85,20 @@ class C300XRingerVolumeNumber(C300XEntity, NumberEntity):
     async def async_update(self) -> None:
         """Refresh ringer volume through the agent read-only endpoint."""
 
+        await self._async_read(self._entry.runtime_data.api.async_ringer_status)
+
+    async def async_read_at_setup(self) -> None:
+        """Start from the answer the mute switch reads as well."""
+
+        api = self._entry.runtime_data.api
+        await self._async_read(
+            lambda: async_setup_read(self._entry, RINGER_STATUS, api.async_ringer_status)
+        )
+
+    async def _async_read(self, read: Callable[[], Awaitable[Mapping[str, Any]]]) -> None:
         generation = self._state_generation
         try:
-            status = await self._entry.runtime_data.api.async_ringer_status()
+            status = await read()
         except C300XAgentApiError:
             if generation == self._state_generation:
                 self._attr_available = False

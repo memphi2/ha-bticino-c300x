@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
@@ -57,7 +57,7 @@ from .qml_patch import (
     async_refresh_qml_patch_status,
     async_restore_qml_patch_and_confirm,
 )
-from .setup_reads import async_setup_read
+from .setup_reads import AUTH_CONFIG, RINGER_STATUS, async_setup_read
 from .switch_display import C300XTouchToneSwitch
 from .switch_save_images import async_add_save_images_switches
 from .switch_wifi import C300XWifiPowerSaveSwitch
@@ -267,9 +267,12 @@ class C300XRingerMuteSwitch(C300XEntity, SwitchEntity):
     async def async_update(self) -> None:
         """Refresh ringer mute state."""
 
+        await self._async_read(self._entry.runtime_data.api.async_ringer_status)
+
+    async def _async_read(self, read: Callable[[], Awaitable[dict[str, Any]]]) -> None:
         generation = self._state_generation
         try:
-            status = await self._entry.runtime_data.api.async_ringer_status()
+            status = await read()
         except C300XAgentApiError:
             if generation == self._state_generation:
                 self._attr_available = False
@@ -304,8 +307,12 @@ class C300XRingerMuteSwitch(C300XEntity, SwitchEntity):
                 self._handle_agent_event,
             )
         )
-        # After the subscriptions: a push during the read supersedes it.
-        await self.async_update()
+        # After the subscriptions: a push during the read supersedes it. The
+        # volume number starts from the same answer of the station.
+        api = self._entry.runtime_data.api
+        await self._async_read(
+            lambda: async_setup_read(self._entry, RINGER_STATUS, api.async_ringer_status)
+        )
 
     @callback
     def _handle_agent_event(self, event: Any) -> None:
@@ -624,7 +631,12 @@ class C300XGuiFunctionPatchSwitch(C300XEntity, SwitchEntity):
                 self._handle_qml_patch_changed,
             )
         )
-        await self.async_update()
+        if getattr(self._entry.runtime_data, "qml_patch_status_updated_at", None) is None:
+            await self.async_update()
+        else:
+            # The setup read the status before the platforms; every later
+            # read and write keeps it current in the runtime data.
+            self._apply_status(_qml_patch_status(self._entry))
 
     @callback
     def _handle_qml_patch_changed(self, entry_id: str) -> None:
@@ -1174,7 +1186,7 @@ class _AuthConfigStatusEntity(C300XEntity):
         try:
             # One answer serves all switches of this endpoint.
             status = await async_setup_read(
-                self._entry, "auth_config", self._entry.runtime_data.api.async_auth_config_status,
+                self._entry, AUTH_CONFIG, self._entry.runtime_data.api.async_auth_config_status,
             )
         except C300XAgentApiError:
             self._attr_available = False

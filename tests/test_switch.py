@@ -608,8 +608,56 @@ def test_setup_asks_the_station_only_for_the_switches_in_use(monkeypatch) -> Non
     assert {type(entity).__name__ for entity in entities} >= {"C300XTouchToneSwitch", "C300XWifiPowerSaveSwitch"}
 
 
-async def _async_value(requests: list[str], name: str, value: Any) -> Any:
-    requests.append(name)
+def test_ringer_mute_and_volume_start_from_one_answer() -> None:
+    from custom_components.bticino_c300x import number
+    from custom_components.bticino_c300x.setup_reads import SetupReads
+
+    entry = _FakeEntry(runtime_data=_FakeRuntimeData(capabilities={"ringer": {"supported": True, "volume": True}}))
+    entry.runtime_data.setup_reads = SetupReads()  # type: ignore[attr-defined]
+    api = entry.runtime_data.api
+    api.async_ringer_status = lambda: _async_value(api, "ringer", {"muted": True, "volume": 4})  # type: ignore[method-assign]
+    api.requests = []  # type: ignore[attr-defined]
+
+    async def run() -> None:
+        numbers: list[Any] = []
+        await number.async_setup_entry(None, entry, numbers.extend)  # type: ignore[arg-type]
+        mute = C300XRingerMuteSwitch(entry)  # type: ignore[arg-type]
+        mute.hass = SimpleNamespace(bus=SimpleNamespace(async_listen=lambda *_: lambda: None))
+        await mute.async_added_to_hass()
+        assert (numbers[0].native_value, mute.is_on) == (4, True)
+        # Before: one request of the number platform and one of the switch.
+        assert api.requests == ["ringer"]  # type: ignore[attr-defined]
+        # A later refresh asks the station, also while the setup still runs.
+        await mute.async_update()
+        await numbers[0].async_update()
+        assert api.requests == ["ringer"] * 3  # type: ignore[attr-defined]
+
+    asyncio.run(run())
+
+
+def test_display_patch_switch_starts_from_the_status_the_setup_read() -> None:
+    entry = _FakeEntry(runtime_data=_FakeRuntimeData(capabilities=dict(_ALL_CAPABILITIES)))
+    api = entry.runtime_data.api
+    # The setup read the status before the platforms and stored it.
+    entry.runtime_data.qml_patch_status = {"available": True, "patched": True, "state": "patched"}
+    entry.runtime_data.qml_patch_status_updated_at = "2026-12-02T10:00:00Z"
+    entity = C300XGuiFunctionPatchSwitch(entry)  # type: ignore[arg-type]
+
+    _add_to_hass(entity)
+
+    assert api.qml_patch_status_reads == 0
+    assert entity.available and entity.is_on is True
+
+    # Without that status (its read failed) the switch asks the station.
+    entry.runtime_data.qml_patch_status = {}
+    entry.runtime_data.qml_patch_status_updated_at = None
+    entity = C300XGuiFunctionPatchSwitch(entry)  # type: ignore[arg-type]
+    _add_to_hass(entity)
+    assert api.qml_patch_status_reads == 1
+
+
+async def _async_value(requests: Any, name: str, value: Any) -> Any:
+    getattr(requests, "requests", requests).append(name)
     return value
 
 

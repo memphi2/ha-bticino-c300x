@@ -20,6 +20,8 @@ struct c300x_mic_capture {
     long long yield_delay_ms; /* the device has its sound path to itself this long after a yield */
     int door_events;   /* the agent hears door calls and can give way to them */
     int serving;       /* this agent has the API port and so the microphone */
+    int cue;           /* the capture has the tones: one before the microphone, one after it */
+    int close_cue;     /* the setting back that is due begins with the second tone */
     const char *result;
 };
 
@@ -28,13 +30,17 @@ void c300x_mic_capture_init(struct c300x_mic_capture *mic);
  * agent before it left behind and sets back what that one had saved. */
 void c300x_mic_capture_take_over(struct c300x_mic_capture *mic);
 int c300x_mic_capture_supported(const struct c300x_mic_capture *mic);
+/* For the capabilities: 0 no capture, 1 a capture, 2 one that can have the tones. */
+int c300x_mic_capture_offer(const struct c300x_mic_capture *mic);
 int c300x_mic_capture_capturing(const struct c300x_mic_capture *mic);
 /* Capturing, or setting the audio chip back: nothing new is taken. */
 int c300x_mic_capture_busy(const struct c300x_mic_capture *mic);
-/* Starts the capture with client_fd as its output. On 1 the client's socket
- * is the capture's: the agent's descriptor no longer leads to it. */
+/* Starts the capture with client_fd as its output, with cue after a tone on
+ * the station and with a second one once it has ended (none after it gave
+ * way). On 1 the client's socket is the capture's: the agent's descriptor no
+ * longer leads to it. */
 int c300x_mic_capture_start(struct c300x_mic_capture *mic, const struct c300x_announce *announce,
-    struct c300x_video *video, int client_fd, const char **error);
+    struct c300x_video *video, int client_fd, int cue, const char **error);
 /* Ends the capture; the audio chip is set back. */
 void c300x_mic_capture_stop(struct c300x_mic_capture *mic);
 /* The device takes its sound path: the capture ends at once, nothing is set back. */

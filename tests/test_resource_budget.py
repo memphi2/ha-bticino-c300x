@@ -55,6 +55,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "mic_capture_script.c": (7_000, 130),
         "mic_capture_leftover.c": (2_500, 70),
         "http_mic_capture.c": (3_000, 80),
+        "mic_cue.c": (1_500, 45),
+        "mic_cue.h": (2_500, 45),
         "device_file.c": (5_500, 210),
         "openwebnet_async.c": (6_500, 215),
         "openwebnet_waiters.c": (2_500, 95),

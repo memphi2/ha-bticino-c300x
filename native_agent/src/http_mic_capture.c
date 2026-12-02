@@ -1,6 +1,7 @@
 #include "http_mic_capture.h"
 #include "http_util.h"
 #include "mic_capture_device.h"
+#include "mic_cue.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -32,7 +33,7 @@ int c300x_http_mic_capture_route(struct c300x_mic_capture *mic, const struct c30
     const char *action = &request->path[sizeof(ROOT) - 1];
     const char *error = "";
     char name[48];
-    int post = strcmp(request->method, "POST") == 0;
+    int post = strcmp(request->method, "POST") == 0, cue = 0;
 
     /* One owner of the sound path: no sound is played into a capture or its setting back. */
     if (post && strcmp(request->path, ANNOUNCE_PLAY) == 0 && c300x_mic_capture_busy(mic)) {
@@ -54,8 +55,11 @@ int c300x_http_mic_capture_route(struct c300x_mic_capture *mic, const struct c30
     if (strcmp(action, "/actions/start") != 0) {
         return 0;
     }
+    if (!c300x_mic_cue_request(request->body, &cue)) {
+        return refuse(fd, 400, "Bad Request", "mic_invalid_request");
+    }
     /* On success the answer is the capture's: the sound, or why there is none. */
-    if (c300x_mic_capture_start(mic, announce, video, fd, &error)) {
+    if (c300x_mic_capture_start(mic, announce, video, fd, cue, &error)) {
         return 1;
     }
     snprintf(name, sizeof(name), "mic_%s", error);

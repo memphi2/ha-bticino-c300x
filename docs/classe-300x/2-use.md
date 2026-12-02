@@ -338,16 +338,19 @@ use a negative fine adjustment.
 
 Home Assistant stores snapshots as JPEGs. It does not open a separate
 stream to take a picture. The station, every outdoor unit and every camera
-device has its own **Save images** switch (on by default). An image belongs
-to the device whose camera took it; the station's image of a ring or view
-belongs to the outdoor unit the station named for that call, else to the
-station. The station takes every display image: with its switch off it
-takes none, whatever the unit's switch says, and a unit's display images
-also need the station's switch. A TVCC camera without a device of its own
-follows the station's switch. Off stops saving for that device and hides
-its saved images everywhere: the preview, the camera's still, the card's
-history and visitor list, and **Media > BTicino C300X/C100X Media**; the
-files stay until they expire.
+device has its own **Save images** switch (on by default). An image
+belongs to the device whose camera took it; the station's image of a ring
+or view belongs to the outdoor unit the station named for that call, else
+to the station. It stays the station's when the display showed another
+outdoor unit or a camera during the ring or view, up to when the image is
+stored, and a view counts for its unit only once the station reported that
+view before the image was taken. The station takes every display image:
+with its switch off it takes none, whatever the unit's switch says, and a
+unit's display images also need the station's switch. A TVCC camera
+without a device of its own follows the station's switch. Off stops saving
+for that device and hides its saved images everywhere: the preview, the
+camera's still, the card's history and visitor list, and
+**Media > BTicino C300X/C100X Media**; the files stay until they expire.
 
 | Where you look | When a snapshot is saved |
 | --- | --- |
@@ -363,7 +366,9 @@ specific entrance, keep outdoor video on Low.
 
 The card's photo and clip history is limited to the camera it can identify.
 A ring recording is also listed for the outdoor unit the station named for
-that ring.
+that ring. If the display showed another outdoor unit or a camera between
+the ring and the end of the recording, the recording stays the station's,
+and a ring analysis cannot open a door with it.
 Use **Media > BTicino C300X/C100X Media** to browse the station's archive.
 
 **Configure > Video and audio > Visitor Snapshot**:

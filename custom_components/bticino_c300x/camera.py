@@ -80,7 +80,7 @@ from .camera_media.state_machine import (
     media_state_input_from_video_status,
     status_reports_agent_idle,
 )
-from .camera_media.view_changes import async_read_video_status
+from .camera_media.view_changes import async_read_video_status, note_status_written
 from .camera_media.webrtc_debug import WebRTCDebugMixin
 from .camera_media.webrtc_ice_filter import filter_webrtc_message_for_entry
 from .camera_media.webrtc_session import (
@@ -290,12 +290,11 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         """Refresh doorbell video metadata on explicit HA update requests."""
 
         try:
-            status = await self._runtime_data.api.async_doorbell_video_status()
+            await self._async_refresh_video_status()
         except Exception:  # noqa: BLE001 - keep explicit refresh non-fatal
             self._bridge_available = False
             self._attr_available = False
             return
-        self._apply_status(status)
         self._attr_available = True
 
     def camera_image(
@@ -1215,6 +1214,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
     def _apply_home_call_status(self, status: Mapping[str, Any]) -> None:
         """Mirror Home Call media into the audio bridge attributes."""
 
+        note_status_written(self)
         self._bridge_available = bool(status.get("available", True))
         self._video_owner = "home_call"
         self._bridge_status = {
@@ -1592,6 +1592,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         self._background_tasks.create(self.hass, _close_sessions())
 
     def _apply_home_call_ended(self, status: dict[str, Any]) -> None:
+        note_status_written(self)
         self._mark_home_call_sessions_inactive()
         was_home_call = (
             self._video_owner == "home_call"
@@ -1629,6 +1630,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
                 session.ready = False
 
     def _clear_video_window(self) -> None:
+        note_status_written(self)
         self._set_video_window_available(False)
         self._video_stream_path = None
         self._audio_stream_path = None
@@ -1728,6 +1730,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         )
 
     def _apply_event_media_facts(self, data: Mapping[str, Any]) -> None:
+        note_status_written(self)
         bridge = optional_mapping(data.get("bridge"))
         if bridge:
             self._bridge_status = {**self._bridge_status, **bridge}

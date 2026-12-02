@@ -923,3 +923,21 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only, where the station sends a second High stream)" in reference
     rows = [line for line in reference.splitlines() if line.startswith(("| Video resolution", "| Video and audio > Video resolution"))]
     assert len(rows) == 2 and not any("`1.7.x` and `2.0.2`" in row for row in rows)
+
+
+def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
+    """(High) where the station also has Low or Live view; (Low) only with both streams."""
+
+    flow = (ROOT / "custom_components/bticino_c300x/config_flow_camera_quality.py").read_text(encoding="utf-8")
+    assert "high = dual or live_view_offered(entry)" in flow
+    capabilities = (ROOT / "native_agent/src/capabilities.c").read_text(encoding="utf-8")
+    assert "(maintenance_supported && config->video_enabled && context->camera_quality_dual)" in capabilities
+    http = (ROOT / "native_agent/src/http.c").read_text(encoding="utf-8")
+    assert ".camera_quality_dual = c300x_device_camera_has_dual_quality()," in http
+    detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
+    assert "return station_declaration() == STOCK_QT4_DUAL" in detect
+    reference = (DOCS / "reference.md").read_text(encoding="utf-8")
+    # Live view: the Qt 4 firmwares; both streams: 1.7.19 and 2.0.2 (see the test above).
+    assert "| Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) |" in reference
+    assert "| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) |" in reference
+    assert "dual-stream C300X" not in reference

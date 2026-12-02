@@ -25,14 +25,12 @@ from ..api_errors import (
 from ..capabilities import (
     capability_is_supported,
     entry_gui_function_patch_active,
-    maintenance_action_is_supported,
     memo_text_write_supported,
     stored_media_offered,
 )
-from ..const import CONF_MAINTENANCE_TOKEN, SIGNAL_CONNECTION_STATE_CHANGED
+from ..const import SIGNAL_CONNECTION_STATE_CHANGED
 from ..display_support import entry_is_c100x
 from ..entity import entry_video_enabled
-from ..entry_config import entry_config_value
 from ..exceptions import home_assistant_error, service_validation_error
 from ..qml_patch import async_refresh_qml_patch_status
 from ..runtime_auth import (
@@ -102,18 +100,6 @@ def ensure_current_runtime(entry: Any, runtime: Any) -> None:
     if (getattr(entry, "runtime_data", None) is not runtime
             or getattr(getattr(runtime, "resources", None), "closed", False)):
         raise service_validation_error("agent_command_failed", entry=entry)
-
-
-def ensure_maintenance_action(entry: Any, action: str) -> None:
-    """Reject maintenance services unless the agent advertises and authorizes them."""
-
-    capabilities = getattr(entry.runtime_data, "capabilities", {})
-    if not maintenance_action_is_supported(
-        capabilities,
-        action,
-        entry_config_value(entry, CONF_MAINTENANCE_TOKEN, ""),
-    ):
-        raise service_validation_error("maintenance_action_not_supported", entry=entry)
 
 
 def ensure_doorbell_video_supported(entry: Any) -> None:

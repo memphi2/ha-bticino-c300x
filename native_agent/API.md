@@ -2124,7 +2124,11 @@ are true with configured video.
   `video.sip.devaddr`, without that `20`; by the default address itself
   (`20` for a default unit `20#2`) and whether or not `archive.xml` lists a
   unit there, because the archive only has the units someone added on the
-  display. The files are read again when they change.
+  display. For this rule the agent reads `conf.xml` and `archive.xml` once,
+  at the first use at which the station's `conf.xml` is there and whole (the
+  station writes it while it boots), and keeps what it read while it runs:
+  an installation that was changed takes an agent restart. Before that read
+  the configured address is dialed and nothing is learned or stored.
   Only after the default address did not answer a view request
   (`view_unit_no_answer`) and while nothing shows a unit there, the next
   station-path start dials another unit the station knows, the fallback,
@@ -2144,12 +2148,12 @@ are true with configured video.
   already. Without such a unit the default address stays. The fallback is
   kept while it works, also across agent restarts and reboots, in
   `station-view-fallback` next to the agent's configuration (one line: the
-  default address, the fallback and the archive's unit addresses it was
-  learned against; written when the fallback changes, never per start). It
-  ends when the fallback itself does not answer, when the default unit
+  default address and the fallback; written when the fallback changes,
+  never per start). A file for another default address, or with any other
+  content, counts as none and is removed when the agent starts. The
+  fallback ends when it does not answer itself and when the default unit
   rings, reports its door or a view of it starts (its fixed path, or an
-  activation that names the default unit), and when the default address or
-  the archive's units change.
+  activation that names the default unit).
   An activation that names a unit always dials that unit, also the default
   unit.
   A running view of another unit ends first

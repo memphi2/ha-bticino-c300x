@@ -23,7 +23,7 @@ def media_binaries(request, tmp_path_factory):
         "media_default_route", "station_inventory", "station_inventory_schema",
         "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
         "outdoor_units", "camera_catalog", "firmware_version", "media_local_high", "view_start_failure", "station_view_unit", "station_view_rule",
-    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status", "station_file_mark",
+    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status",
     ]
     for name, dependencies in (
         ("media_lifecycle", sources),

@@ -40,6 +40,12 @@ class C300XWifiPowerSaveSwitch(C300XEntity, SwitchEntity):
         if generation == self._state_generation:
             self._apply(status)
 
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
+
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._set(True)
 

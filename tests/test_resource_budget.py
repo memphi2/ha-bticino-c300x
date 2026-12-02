@@ -80,7 +80,6 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "station_view_rule.c": (3_000, 70),
         "station_view_store.c": (2_500, 70),
         "station_view_status.c": (1_800, 35),
-        "station_file_mark.c": (1_200, 40),
         "station_view_learn.c": (2_800, 70),
         "station_view_evidence.c": (3_000, 85),
     }
@@ -193,11 +192,16 @@ def test_large_python_modules_stay_within_interim_budget() -> None:
     ]
 
     assert oversized == []
+    # camera.py keeps headroom: the Home Call of the station camera lives in
+    # its own module, which stays a small one.
+    home_call = ROOT / "custom_components" / "bticino_c300x" / "camera_media" / "home_call.py"
+    assert home_call.stat().st_size <= 10_000
 
-    # api.py was refactored down from ~76.5k; keep it small so the client class
-    # does not grow back into a god-object.
+    # api.py only assembles the client from its _api_*.py parts and re-exports
+    # their names; keep it that small so the client class does not grow back
+    # into a god-object.
     api_py = ROOT / "custom_components" / "bticino_c300x" / "api.py"
-    assert api_py.stat().st_size <= 45_000
+    assert api_py.stat().st_size <= 5_000
 
 
 def test_tracked_runtime_payload_budget_excludes_generated_archives() -> None:

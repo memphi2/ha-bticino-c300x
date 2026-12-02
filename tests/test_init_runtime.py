@@ -62,37 +62,28 @@ def snapshot_runtime_boundary(monkeypatch):
     return setup
 
 
-def test_migrate_entry_generates_missing_setup_fields(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_migrate_entry_keeps_the_data_of_the_first_published_release() -> None:
+    """1.2.1 stored the agent host and all four setup secrets; nothing is made up."""
+
     updates: list[dict[str, Any]] = []
-    entry = SimpleNamespace(
-        data={"controller_host": "192.0.2.60"},
-        options={},
-        minor_version=1,
-    )
+    data = {
+        CONF_AGENT_HOST: "192.0.2.60",
+        CONF_WEBHOOK_ID: "hook",
+        CONF_SHARED_SECRET: "secret",
+        CONF_EVENT_WEBHOOK_ID: "event-hook",
+        CONF_EVENT_WEBHOOK_TOKEN: "event-token",
+    }
+    entry = SimpleNamespace(data=dict(data), options={}, version=1, minor_version=2)
     hass = SimpleNamespace(
         config_entries=SimpleNamespace(
             async_update_entry=lambda _entry, **kwargs: updates.append(kwargs)
         )
     )
-    monkeypatch.setattr(integration.secrets, "token_urlsafe", lambda n: f"token-{n}")
 
     assert asyncio.run(integration.async_migrate_entry(hass, entry)) is True
 
-    assert updates == [
-        {
-            "data": {
-                "controller_host": "192.0.2.60",
-                CONF_AGENT_HOST: "192.0.2.60",
-                CONF_WEBHOOK_ID: "token-24",
-                CONF_SHARED_SECRET: "token-32",
-                CONF_EVENT_WEBHOOK_ID: "token-24",
-                CONF_EVENT_WEBHOOK_TOKEN: "token-32",
-            },
-            "options": {},
-            "version": 1,
-            "minor_version": 4,
-        }
-    ]
+    assert updates == [{"data": data, "options": {}, "version": 1, "minor_version": 4}]
+    assert not hasattr(integration, "secrets")
 
 
 def test_async_setup_registers_frontend_services_and_websocket(
@@ -669,14 +660,7 @@ def test_setup_recovery_does_not_cancel_its_own_successful_reload(monkeypatch):
     asyncio.run(run())
 
 
-def test_setup_helpers_keep_existing_secrets_and_select_platforms() -> None:
-    data = {CONF_WEBHOOK_ID: "existing", CONF_SHARED_SECRET: object()}
-
-    integration._ensure_generated_setup_secret(data, CONF_WEBHOOK_ID, 24)
-    integration._ensure_generated_setup_secret(data, CONF_SHARED_SECRET, 32)
-
-    assert data[CONF_WEBHOOK_ID] == "existing"
-    assert not isinstance(data[CONF_SHARED_SECRET], str)
+def test_setup_helpers_select_platforms() -> None:
     video_entry = _entry(options={CONF_VIDEO_ENABLED: True})
     no_video_entry = _entry(options={CONF_VIDEO_ENABLED: False})
     capabilities = {"doorbell_video": {"supported": True}}
@@ -2395,16 +2379,12 @@ def test_failed_home_page_reapply_still_reloads_the_entry(
     assert calls == ["apply", "entry-1"]
 
 
-def test_migrate_entry_leaves_the_home_page_layout_as_stored(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_migrate_entry_leaves_the_home_page_layout_as_stored() -> None:
     """The migration no longer pins an absent layout to the fixed pair.
 
     An absent key is the stock layout everywhere it is read; a stored value,
     in setup data or in options, stays what it is.
     """
-
-    monkeypatch.setattr(integration.secrets, "token_urlsafe", lambda n: f"token-{n}")
 
     def migrate(data: dict[str, Any], options: dict[str, Any], minor: int = 1) -> dict[str, Any]:
         updates: list[dict[str, Any]] = []
@@ -2452,12 +2432,9 @@ def test_display_patch_apply_sends_the_stored_home_page_layout(data, options, ex
     api.async_apply_qml_patch.assert_awaited_once_with(dynamic_homepage=expected)
 
 
-def test_migrate_entry_drops_light_activations_once(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_migrate_entry_drops_light_activations_once() -> None:
     """Activations stored as "light" are removed from data and options, once."""
 
-    monkeypatch.setattr(integration.secrets, "token_urlsafe", lambda n: f"token-{n}")
     # As an actuator, a light at address 20 would open outdoor unit 20's door.
     light = {"id": "lamp", "name": "Lamp", "type": "light", "addressMode": "manual", "address": "20"}
     lock = {"id": "front", "name": "Front", "type": "lock", "addressMode": "manual", "address": "21"}
@@ -2481,10 +2458,9 @@ def test_migrate_entry_drops_light_activations_once(
     assert update["data"]["device_activations"] == [lock]
     assert update["options"]["device_activations"] == []
     assert update["minor_version"] == 4
-    # An entry at the current minor version had its items migrated already.
-    update, = migrate(4)
-    assert update["data"]["device_activations"] == [light, lock]
-    assert update["options"]["device_activations"] == [light]
+    # An entry at the current minor version had its items migrated already:
+    # nothing is written.
+    assert migrate(4) == []
 
 
 @pytest.mark.parametrize(("data", "info", "removed"), [

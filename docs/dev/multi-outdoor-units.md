@@ -328,8 +328,9 @@ there. A start without a unit dials the same address; only after it did
 not answer a view request, and while nothing shows a unit there (not
 listed, never rang, never viewed), it dials another unit the station knows
 (the archive's first, then the first `seen` one), kept in
-`station-view-fallback` until that one fails, the default unit rings or is
-viewed, or the station's default or unit list change (see
+`station-view-fallback` until that one fails or the default unit rings or is
+viewed. The agent reads the station's files for this once and keeps them
+while it runs; a changed installation takes an agent restart (see
 `native_agent/API.md`). Any other unit sends its full `where`
 verbatim (`21`, `20#2`), which bt_answering_machine turns into
 `*8*4#1<own>*<DEVADDR>##` when it starts with `2` and the number after that
@@ -560,13 +561,6 @@ with an outdated agent the agent update Repair is open and reloads it.
 | `<entry_id>_doorbell_event` | `<station_id>_unit_<default>_doorbell`, on the default unit's device |
 | `<entry_id>_door_unlock` | `<station_id>_unit_<default>_door`, on the default unit's device |
 | `<entry_id>_doorbell_state`, `<entry_id>_agent_event`, `<entry_id>_audio_codec`, `<entry_id>_camera_resolution` | removed from the registry |
-
-At every setup with the station's units, before the platforms load, a unit
-device whose id is a reported unit's full `where` (with `_` for `#`) but no
-reported unit's id is removed with its entities: the default unit behind an
-apartment interface (`20#2`) had the id `20_2` before the agent gave it the
-default address's id (`20`), and `<station_id>:unit:20_2` had a door button
-and ring event of its own (`identity_migration.async_remove_merged_unit_devices`).
 
 Entity ids and history stay. One Repair issue lists what users must redo:
 re-select the outdoor unit in blueprint automations, replace the removed

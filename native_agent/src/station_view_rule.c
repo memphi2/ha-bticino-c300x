@@ -45,15 +45,3 @@ int c300x_station_view_candidate(const struct c300x_outdoor_units *units, const 
     }
     return 0;
 }
-
-void c300x_station_view_units_key(const struct c300x_outdoor_units *units, char *out, size_t out_len)
-{
-    size_t used = 0;
-
-    out[0] = '\0';
-    for (int index = 0; units && index < units->count && used < out_len; index++) {
-        if (strcmp(units->items[index].source, "archive") != 0) continue;
-        used += (size_t)snprintf(out + used, out_len - used, "%s%s", used ? "," : "", units->items[index].where);
-    }
-    if (used == 0) snprintf(out, out_len, "-");
-}

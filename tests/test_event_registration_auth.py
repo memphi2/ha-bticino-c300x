@@ -160,6 +160,16 @@ def test_no_events_cleanup_does_not_delete_after_unload(monkeypatch):
     asyncio.run(exercise())
 
 
+def test_a_registration_pass_does_not_announce_unchanged_diagnostics(monkeypatch):
+    # Its connection signal has just rendered the entities and synced the Repairs.
+    refresh = AsyncMock()
+    monkeypatch.setattr(events, "async_refresh_agent_diagnostics", refresh)
+    worker = registration(_FakeApi([{"subscription": {"id": "sub"}}]))
+    asyncio.run(worker._register())
+    refresh.assert_awaited_once_with(worker._hass, worker._entry, announce_unchanged=False)
+    worker.unregister()
+
+
 def test_every_registration_pass_reads_units_and_calls_again(monkeypatch):
     # The agent does not resend a lost callback; a pass (setup, reconnect,
     # renewal) replaces the call mirror with the agent's list.

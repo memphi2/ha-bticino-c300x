@@ -1893,9 +1893,6 @@
     "invalid_alarm_command": {
       "message": "Der Alarmbefehl ist ungültig."
     },
-    "maintenance_action_not_supported": {
-      "message": "Die {model}-Device-Agent-Maintenance-Aktion wird nicht unterstützt, ist nicht aktiviert oder es ist kein Maintenance-Token konfiguriert."
-    },
     "video_message_not_available": {
       "message": "Es ist keine {model}-Video-Nachricht verfügbar."
     },
@@ -2466,9 +2463,96 @@
     }
   },
   "services": {
+    "show_display_notification": {
+      "name": "Display-Benachrichtigung anzeigen",
+      "description": "Erstellt oder ersetzt eine vorübergehende Benachrichtigung auf dem Display. Benachrichtigungen werden bei einem Neustart von Home Assistant oder beim Neuladen der Integration gelöscht; das Display wird dadurch nicht aufgeweckt.",
+      "fields": {
+        "notification_id": {
+          "name": "Benachrichtigungs-ID"
+        },
+        "title": {
+          "name": "Titel"
+        },
+        "message": {
+          "name": "Nachricht"
+        },
+        "icon": {
+          "name": "Symbol"
+        },
+        "priority": {
+          "name": "Priorität"
+        },
+        "expires_in": {
+          "name": "Läuft ab nach"
+        },
+        "actions": {
+          "name": "Aktionen",
+          "description": "Höchstens zwei Paare aus action_id und label eingerichteter Aktionen. Nur vorhandene, freigegebene Aktionen können ausgeführt werden."
+        }
+      }
+    },
+    "dismiss_display_notification": {
+      "name": "Display-Benachrichtigung schließen",
+      "description": "Entfernt eine Benachrichtigung anhand ihrer festen ID. Die zugrunde liegende Ursache wird dadurch nicht behoben.",
+      "fields": {
+        "notification_id": {
+          "name": "Benachrichtigungs-ID"
+        }
+      }
+    },
+    "run_action": {
+      "name": "Aktion ausführen",
+      "description": "Führt eine eingerichtete Aktion anhand ihrer freigegebenen Aktions-ID aus.",
+      "fields": {
+        "action_id": {
+          "name": "Aktions-ID",
+          "description": "ID der eingerichteten Aktion, die ausgeführt werden soll."
+        }
+      }
+    },
+    "alarm_command": {
+      "name": "Alarmbefehl senden",
+      "description": "Sendet einen Alarmbefehl an die eingerichtete Alarm-Control-Panel-Entität.",
+      "fields": {
+        "command": {
+          "name": "Befehl",
+          "description": "Alarmbefehl, der ausgeführt werden soll."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Optionaler Alarmcode. Die Integration speichert diesen Wert nie."
+        },
+        "force": {
+          "name": "Offene Sensoren umgehen",
+          "description": "Erzwingt das Scharfschalten über Alarmo, wenn offene Sensoren den gewählten Modus blockieren."
+        }
+      }
+    },
     "list_video_sources": {
       "name": "Konfigurierte Kameras auflisten",
       "description": "Zeigt die benannten Kameras der Station an, ohne Video zu starten."
+    },
+    "camera_picture": {
+      "name": "Kamerabild einstellen",
+      "description": "Liest alle drei Bildwerte. Zum Ändern einen Regler und einen Wert (0 bis 100 % in Zehnerschritten) angeben. Erfordert den aktualisierten Geräteagenten und ein aktives Klingelvideo oder Livevideo auf Abruf mit bestätigten Quellwerten und Wertebereichen. Gespeicherte Medien bleiben unverändert.",
+      "fields": {
+        "control": {
+          "name": "Regler"
+        },
+        "value": {
+          "name": "Wert"
+        }
+      }
+    },
+    "activate_doorbell_video": {
+      "name": "Türvideo aktivieren",
+      "description": "Startet oder verlängert die Türvideo-Sitzung über den lokalen Device-Agent. In Automationen lässt sich die Kamera damit vorbereiten, wenn es klingelt.",
+      "fields": {
+        "audio": {
+          "name": "Audio aktivieren",
+          "description": "Fordert zusammen mit dem Video den Audioweg der Station an. Nötig für das Gegensprechen im Browser oder in der Home-Assistant-App."
+        }
+      }
     },
     "unlock_call": {
       "name": "Tür des Anrufers öffnen",
@@ -2485,15 +2569,23 @@
         }
       }
     },
-    "camera_picture": {
-      "name": "Kamerabild einstellen",
-      "description": "Liest alle drei Bildwerte. Zum Ändern einen Regler und einen Wert (0 bis 100 % in Zehnerschritten) angeben. Erfordert den aktualisierten Geräteagenten und ein aktives Klingelvideo oder Livevideo auf Abruf mit bestätigten Quellwerten und Wertebereichen. Gespeicherte Medien bleiben unverändert.",
+    "answer_call": {
+      "name": "Anruf annehmen",
+      "description": "Nimmt einen Anruf an der Station über den lokalen Device-Agent an. Ohne Ruf-ID wird der aktuelle Anruf angenommen. Für die Medienwiedergabe braucht es weiterhin einen Browser, eine Aufnahme oder einen anderen Medienempfänger.",
       "fields": {
-        "control": {
-          "name": "Regler"
-        },
-        "value": {
-          "name": "Wert"
+        "call_id": {
+          "name": "Ruf-ID",
+          "description": "Der Anruf, der angenommen werden soll, aus dem Attribut call_id eines Klingelereignisses oder Anrufsensors. Schlägt fehl, wenn dieser Anruf nicht mehr der aktuelle ist."
+        }
+      }
+    },
+    "hangup_call": {
+      "name": "Anruf auflegen",
+      "description": "Legt einen Anruf an der Station über den lokalen Device-Agent auf. Ohne Ruf-ID wird der aktuelle Anruf aufgelegt.",
+      "fields": {
+        "call_id": {
+          "name": "Ruf-ID",
+          "description": "Der Anruf, der aufgelegt werden soll, aus dem Attribut call_id eines Klingelereignisses oder Anrufsensors. Schlägt fehl, wenn dieser Anruf nicht mehr der aktuelle ist."
         }
       }
     },
@@ -2504,6 +2596,142 @@
         "capture_mode": {
           "name": "Aufnahmemodus",
           "description": "Klingelruf nimmt einen eingehenden Ruf auf. Liveaufnahme startet ohne Klingeln, wenn keine andere Mediensitzung aktiv ist."
+        },
+        "call_id": {
+          "name": "Ruf-ID",
+          "description": "Optionale Ruf-ID des Klingelrufs aus dem auslösenden Ereignis. Die Aufnahme wird abgelehnt, wenn der Ruf nicht mehr der aktuelle ist."
+        },
+        "press_seq": {
+          "name": "Nummer des Tastendrucks",
+          "description": "Optionale Nummer aus dem auslösenden Klingelereignis. Benötigt die Ruf-ID und lehnt einen späteren Tastendruck im selben Ruf ab."
+        },
+        "output_path": {
+          "name": "Ausgabepfad",
+          "description": "Absoluter MP4-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe eine eindeutige Datei mit Zeitstempel unter /media/c300x/. Gleichzeitiges Schreiben auf denselben angegebenen Pfad wird abgelehnt."
+        },
+        "duration_seconds": {
+          "name": "Dauer",
+          "description": "Aufnahmedauer in Sekunden."
+        },
+        "include_audio": {
+          "name": "Mit Audio",
+          "description": "Nimmt die Tonspur der Station mit auf, wenn sie verfügbar ist."
+        },
+        "wav_output_dir": {
+          "name": "Verzeichnis der Aufnahmedateien",
+          "description": "Basisverzeichnis unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Jede Aufnahme hat eigene WAV-Dateien, Einzelbilder und Metadaten unter captures/ in einem Ordner mit ihrer Aufnahme-ID. Ohne Angabe /config/c300x/. Die Latest-Pfade bleiben als Kompatibilitätsverweise erhalten; nutze response_variable für die genauen Pfade."
+        },
+        "announcement_path": {
+          "name": "Ansagepfad",
+          "description": "Optionale Audiodatei auf Home Assistant unter /media/c300x/, /config/c300x/ oder /config/www/c300x/, die während der Aufnahme über das Gegensprechen der Station abgespielt wird. Nur im Modus Klingelruf verfügbar."
+        }
+      }
+    },
+    "run_ring_wyoming_analysis": {
+      "name": "Klingel-Audio mit Wyoming Whisper transkribieren",
+      "description": "Transkribiert eine vorhandene Roh-WAV-Datei eines Klingelrufs mit einem lokalen Wyoming-Whisper-Dienst und schreibt ein JSON-Ergebnis. Ohne Angabe werden /config/c300x/latest.capture.json und die zugehörige latest.raw.wav verwendet; ohne Aufnahme-Metadaten die neueste *.raw.wav direkt unter /config/c300x/.",
+      "fields": {
+        "wyoming_host": {
+          "name": "Wyoming-Host",
+          "description": "Hostname oder IP-Adresse des Wyoming-Whisper-Dienstes, zum Beispiel core-whisper."
+        },
+        "wyoming_port": {
+          "name": "Wyoming-Port",
+          "description": "TCP-Port von Wyoming Whisper."
+        },
+        "capture_path": {
+          "name": "Pfad der Aufnahme-Metadaten",
+          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/latest.capture.json, falls vorhanden."
+        },
+        "wav_path": {
+          "name": "WAV-Pfad",
+          "description": "Optionaler Pfad einer Mono-WAV-Datei unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe die Roh-WAV aus den Aufnahme-Metadaten, normalerweise /config/c300x/latest.raw.wav."
+        },
+        "result_path": {
+          "name": "Ergebnispfad",
+          "description": "Optionaler JSON-Pfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Leer bedeutet analysis/result.json neben den Aufnahme-Metadaten oder /config/c300x/analysis/result.json bei einer einzelnen WAV-Datei. Verwende eigene Pfade nicht für mehrere Geräte."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Optionaler Sprachhinweis für Whisper, zum Beispiel de oder en."
+        },
+        "expected_phrase": {
+          "name": "Erwarteter Satz",
+          "description": "Optionaler Satz, der genau mit dem Transkript verglichen wird."
+        }
+      }
+    },
+    "evaluate_ring_analysis": {
+      "name": "Klingel-Analyse auswerten",
+      "description": "Wertet das JSON-Ergebnis einer lokalen Klingel-Transkription aus und öffnet auf Wunsch die Tür, aber nur bei genauer Übereinstimmung des Satzes. Dieser Dienst führt selbst keine KI aus.",
+      "fields": {
+        "result_path": {
+          "name": "Ergebnispfad",
+          "description": "JSON-Ergebnispfad unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/result.json."
+        },
+        "decision_path": {
+          "name": "Entscheidungspfad",
+          "description": "JSON-Pfad der Entscheidung unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe /config/c300x/analysis/decision.json."
+        },
+        "capture_path": {
+          "name": "Pfad der Aufnahme-Metadaten",
+          "description": "Optionale JSON-Datei mit Aufnahme-Metadaten unter /media/c300x/, /config/c300x/ oder /config/www/c300x/. Ohne Angabe der capture_path aus dem Ergebnis-JSON."
+        },
+        "expected_phrase": {
+          "name": "Erwarteter Satz",
+          "description": "Genauer gesprochener Satz, der übereinstimmen muss, wenn das Ergebnis-JSON kein phrase_match enthält."
+        },
+        "unlock_on_match": {
+          "name": "Bei Übereinstimmung öffnen",
+          "description": "Öffnet die Tür nur, wenn der Satz übereinstimmt, und nur die Tür der Außenstelle, die in der Aufnahme geklingelt hat; ein Ziel an einer anderen Außenstelle wird abgelehnt. Standard ist aus."
+        }
+      }
+    },
+    "start_home_call": {
+      "name": "Zuhause-Anruf starten",
+      "description": "Startet über den lokalen Device-Agent einen lokalen Audio-Zuhause-Anruf zur Station.",
+      "fields": {
+        "duration_seconds": {
+          "name": "Dauer in Sekunden",
+          "description": "Optionale Höchstdauer des Anrufs. Mit 0 oder leer bleibt der Anruf aktiv, bis er gestoppt oder von der Gegenseite beendet wird."
+        }
+      }
+    },
+    "stop_home_call": {
+      "name": "Zuhause-Anruf beenden",
+      "description": "Beendet den aktiven lokalen Zuhause-Anruf über den lokalen Device-Agent."
+    },
+    "play_latest_video_message": {
+      "name": "Neueste Video-Nachricht abspielen",
+      "description": "Spielt die neueste gespeicherte Video-Nachricht des Anrufbeantworters auf einem Mediaplayer ab.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Mediaplayer",
+          "description": "Mediaplayer-Entität, die die neueste Video-Nachricht abspielen soll."
+        }
+      }
+    },
+    "play_latest_voice_memo": {
+      "name": "Neuestes Sprach-Memo abspielen",
+      "description": "Spielt das neueste gespeicherte, von Hand aufgenommene Sprach-Memo auf einem Mediaplayer ab.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Mediaplayer",
+          "description": "Mediaplayer-Entität, die das neueste Sprach-Memo abspielen soll."
+        }
+      }
+    },
+    "write_text_memo": {
+      "name": "Text-Memo schreiben",
+      "description": "Legt ein lokales Text-Memo auf der Station an. Das Memo wird nur geschrieben, wenn dieser Dienst aufgerufen wird.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "Text des Memos, das auf der Station gespeichert wird. Höchstens 512 UTF-8-Bytes."
+        },
+        "read": {
+          "name": "Als gelesen markieren",
+          "description": "Speichert das Memo als bereits gelesen. Für ein normales ungelesenes Memo ausgeschaltet lassen."
         }
       }
     }

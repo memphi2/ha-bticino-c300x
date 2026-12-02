@@ -95,7 +95,7 @@ UNSUPPORTED_ACTIVE_ROUTE_ISSUE = UNSUPPORTED_ACTIVE_ROUTE
 OUTDOOR_UNITS_BREAKING_CHANGE_ISSUE = "outdoor_units_breaking_change"
 # The outdoor unit the station camera dials did not answer the station.
 VIEW_UNIT_NO_ANSWER_ISSUE = "view_unit_no_answer"
-_MIGRATION_GUIDE_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md"
+_MIGRATION_GUIDE_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0/docs/migrate-to-3.1.md"
 ALL_REPAIR_ISSUES = frozenset(
     {
         INVALID_ACTION_MAP_ISSUE,

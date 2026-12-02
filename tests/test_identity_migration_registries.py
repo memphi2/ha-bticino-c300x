@@ -231,7 +231,7 @@ def test_only_an_entry_from_before_3_1_gets_the_breaking_change_repair(tmp_path:
                 assert (issue is not None) is repaired, version
                 if issue is not None:
                     assert issue.learn_more_url == (
-                        "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0b2/docs/migrate-to-3.1.md"
+                        "https://github.com/memphi2/ha-bticino-c300x/blob/v3.1.0/docs/migrate-to-3.1.md"
                     )
         finally:
             await hass.async_stop(force=True)

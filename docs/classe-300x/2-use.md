@@ -473,9 +473,9 @@ A Classe 300X can be an Assist satellite: you speak at the station and Home
 Assistant's assistant answers over the station's speaker. Home Assistant
 offers it where the station's agent reports the microphone and the
 **Speaker** exists; a Classe 100X has none. It needs an assistant under
-**Settings > Voice assistants** in Home Assistant. Assist is not yet
-confirmed on a station; on firmware `3.0.6` its microphone path has not run
-at all.
+**Settings > Voice assistants** in Home Assistant. Assist is tested on
+firmware `1.7.19`, not on `2.0.2`; on `3.0.6` its microphone path has not
+run at all.
 
 The station has no wake word. It listens only:
 

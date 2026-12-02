@@ -1072,7 +1072,7 @@ def test_bridge_diagnostics_show_which_views_use_high() -> None:
             return {"ok": True, "live_high": False, "ring_high": True}
 
     def section(offered: bool) -> dict[str, Any] | None:
-        maintenance = {"supported": True, "video_resolution": offered}
+        maintenance = {"supported": True, "video_resolution_live": offered, "video_resolution_ring": offered}
         entry = _FakeEntry(
             data={CONF_VIDEO_ENABLED: True},
             runtime_data=SimpleNamespace(api=_Api(), capabilities={"maintenance": maintenance}),

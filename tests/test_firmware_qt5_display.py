@@ -204,37 +204,46 @@ def test_the_script_profile_block_reads_the_station_like_the_agent(tmp_path, nam
         assert result.stdout.strip() == expected, shell
 
 
-def test_the_agent_offers_the_video_resolution_only_with_both_streams():
+def test_the_agent_offers_each_video_resolution_field_where_it_applies():
+    # Runtime behaviour per firmware: tests/test_native_http_video_resolution.py.
     http = (NATIVE / "src/http.c").read_text(encoding="utf-8")
     capabilities = (NATIVE / "src/capabilities.c").read_text(encoding="utf-8")
     assert ".camera_resolution_fixed = c300x_device_camera_resolution_fixed()," in http
-    assert ".video_resolution = c300x_local_high_supported(config)," in http
+    assert ".video_resolution_ring = c300x_local_high_supported(config)," in http
     assert ".display_kind = c300x_display_kind_name(profile.display)," in http
-    assert '\\"video_resolution\\":%s,\\"camera_quality\\":%s' in capabilities
-    assert "config->video_enabled && context->video_resolution" in capabilities
+    assert '\\"video_resolution_live\\":%s,\\"video_resolution_ring\\":%s,\\"camera_quality\\":%s' in capabilities
+    assert "config->video_enabled && !context->camera_resolution_fixed" in capabilities
+    assert "config->video_enabled && context->video_resolution_ring" in capabilities
     assert "camera_resolution\\\"" not in capabilities and "sip_video_high" not in capabilities
     assert "/api/v1/maintenance/video-resolution" in http
     assert "/api/v1/maintenance/camera-resolution" not in http and "sip-video-high" not in http
 
 
-@pytest.mark.parametrize(("firmware", "qt5", "c100x_display", "both"), [
-    ("1.7.19", False, False, True),
-    ("2.0.2", False, False, True),
-    ("3.0.6", True, False, False),
-    ("1.5.8", False, True, False),
-], ids=["1.7.19", "2.0.2", "3.0.6", "c100x-1.5.8"])
-def test_live_views_and_doorbell_calls_default_to_high_where_both_streams_exist(
-    config_probe, firmware, qt5, c100x_display, both,
+# Live view: every Qt 4 C300X, as the former Camera resolution select.
+# Doorbell calls: only where the camera sends both streams on.
+@pytest.mark.parametrize(("firmware", "qt5", "c100x_display", "live", "ring"), [
+    ("1.7.19", False, False, True, True),
+    ("2.0.2", False, False, True, True),
+    ("1.7.17", False, False, True, False),
+    ("3.0.6", True, False, False, False),
+    ("1.5.8", False, True, False, False),
+], ids=["1.7.19", "2.0.2", "1.7.17", "3.0.6", "c100x-1.5.8"])
+def test_live_views_and_doorbell_calls_default_to_high_where_offered(
+    config_probe, firmware, qt5, c100x_display, live, ring,
 ):
     answer = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True)
-    # Nothing saved: the defaults decide. Where the camera sends only its Low
-    # stream, no view can use High (camera_quality 0 is the High branch).
+    # Nothing saved: the defaults decide (camera_quality 0 is the High branch).
     assert answer["ring_high_resolution"] == 1
-    assert (answer["camera_quality"], answer["ring_local_high"]) == (int(not both), int(both))
-    assert answer["high_resolution"] == int(not (qt5 or c100x_display))
+    assert (answer["camera_quality"], answer["ring_local_high"]) == (int(not live), int(ring))
+    assert answer["high_resolution"] == int(live) == int(not answer["resolution_fixed"])
     # Without video no doorbell call reads the local High stream either.
     off = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=False)
     assert off["ring_local_high"] == 0
+    # Live view is writable wherever it is offered; High is refused elsewhere.
+    low = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=False, ring=True)
+    assert (low["saved"], low["camera_quality"]) == (1, 1)
+    high = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=True, ring=True)
+    assert (high["saved"], high["camera_quality"]) == ((1, 0) if live else (0, 1))
 
 
 def test_live_view_sets_the_station_camera_and_doorbell_calls_their_own_picture(config_probe):

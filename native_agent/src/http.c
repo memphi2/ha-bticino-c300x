@@ -2639,6 +2639,14 @@ static void init_audio_codec_running_state(struct agent_runtime *runtime)
     );
 }
 
+/* 1 with a boolean, 0 without the field, -1 with any other value. */
+static int video_resolution_field(const char *body, const char *field, int *value)
+{
+    const char *at;
+    if (!c300x_json_find_member(body, body + strlen(body), field, &at)) return 0;
+    return c300x_json_bool_field(body, field, value) ? 1 : -1;
+}
+
 static void handle_video_resolution(int fd, struct c300x_config *config, struct agent_runtime *runtime,
                                     const struct request *request)
 {
@@ -2646,16 +2654,34 @@ static void handle_video_resolution(int fd, struct c300x_config *config, struct 
         send_maintenance_unauthorized(fd);
         return;
     }
-    if (!c300x_local_high_supported(config)) {
+    /* Live view wherever the camera's resolution is not fixed, as the former
+     * Camera resolution select; Doorbell calls where the station's High
+     * stream reaches the agent. */
+    int live_ok = config->video_enabled && !c300x_device_camera_resolution_fixed();
+    int ring_ok = c300x_local_high_supported(config);
+    if (!live_ok && !ring_ok) {
         send_json(fd, 409, "Conflict", "{\"ok\":false,\"error\":\"video_resolution_unsupported\"}\n");
         return;
     }
     if (strcmp(request->method, "POST") == 0) {
-        int live, ring, changed;
+        int live = __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED);
+        int ring = __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED);
+        int changed;
         char error[C300X_MAX_ERROR_LEN];
-        if (!c300x_json_bool_field(request->body, "live_high", &live)
-            || !c300x_json_bool_field(request->body, "ring_high", &ring)) {
+        int has_live = video_resolution_field(request->body, "live_high", &live);
+        int has_ring = video_resolution_field(request->body, "ring_high", &ring);
+        if (has_live < 0 || has_ring < 0 || (!has_live && !has_ring)) {
             send_json(fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_video_resolution\"}\n");
+            return;
+        }
+        if (has_live && !live_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"live_high\"}\n");
+            return;
+        }
+        if (has_ring && !ring_ok) {
+            send_json(fd, 409, "Conflict",
+                      "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"ring_high\"}\n");
             return;
         }
         if (!c300x_save_video_resolution(config, live, ring, error, sizeof(error), &changed)) {
@@ -2667,10 +2693,13 @@ static void handle_video_resolution(int fd, struct c300x_config *config, struct 
         send_json(fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
         return;
     }
+    /* Only the views this station offers. */
     char body[80];
-    snprintf(body, sizeof(body), "{\"ok\":true,\"live_high\":%s,\"ring_high\":%s}\n",
-             __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? "true" : "false",
-             __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED) ? "true" : "false");
+    snprintf(body, sizeof(body), "{\"ok\":true%s%s%s%s}\n",
+             live_ok ? ",\"live_high\":" : "",
+             !live_ok ? "" : __atomic_load_n(&config->video_av_high_resolution, __ATOMIC_RELAXED) ? "true" : "false",
+             ring_ok ? ",\"ring_high\":" : "",
+             !ring_ok ? "" : __atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED) ? "true" : "false");
     send_json(fd, 200, "OK", body);
 }
 
@@ -5104,7 +5133,7 @@ static void api_capabilities(
         .device_codec_pcmu = video_status.device_codec_pcmu,
         .camera_resolution_fixed = c300x_device_camera_resolution_fixed(),
         .camera_quality_dual = c300x_device_camera_has_dual_quality(),
-        .video_resolution = c300x_local_high_supported(config),
+        .video_resolution_ring = c300x_local_high_supported(config),
         .display_features = c300x_device_display_features(),
         .announcements_supported = runtime != NULL && c300x_announce_supported(&runtime->announce),
         .https_callbacks = c300x_https_available(),

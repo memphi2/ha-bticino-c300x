@@ -23,7 +23,7 @@ int main(int argc, char **argv)
         .ringer_min_volume = 0,
         .ringer_max_volume = 10,
         .ringer_volume_step = 1,
-        .video_resolution = 1,
+        .video_resolution_ring = 1,
         .display_features = 1,
     };
     char body[32768];

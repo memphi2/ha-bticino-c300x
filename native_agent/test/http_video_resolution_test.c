@@ -1,5 +1,6 @@
-/* The video-resolution route as the agent serves it: authorization, field
- * mapping, persistence and refusals, through the production dispatcher. */
+/* The video-resolution route as the agent serves it: the views it offers,
+ * authorization, field mapping, persistence and refusals, through the
+ * production dispatcher. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +13,17 @@
 
 static struct c300x_config config;
 static struct agent_runtime *runtime;
+
+static void read_answer(int pair[2], char *response, size_t size)
+{
+    close(pair[0]);
+    size_t used = 0;
+    ssize_t count;
+    while (used + 1 < size && (count = read(pair[1], response + used, size - 1 - used)) > 0) used += (size_t)count;
+    close(pair[1]);
+    assert(used > 0);
+    response[used] = '\0';
+}
 
 static void call(const char *method, const char *headers, const char *body, const char *status,
                  const char *expected)
@@ -27,13 +39,26 @@ static void call(const char *method, const char *headers, const char *body, cons
     request.body_len = strlen(request.body);
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
     handle_api_request(pair[0], &config, runtime, &request);
-    close(pair[0]);
-    ssize_t count = read(pair[1], response, sizeof(response) - 1);
-    close(pair[1]);
-    assert(count > 0);
-    response[count] = '\0';
+    read_answer(pair, response, sizeof(response));
     if (strncmp(response + 9, status, strlen(status)) || strstr(response, expected) == NULL) {
         fprintf(stderr, "%s %s: expected %s %s, received %s\n", method, body, status, expected, response);
+        assert(0);
+    }
+}
+
+/* What Home Assistant is told the station offers. */
+static void advertised(int live, int ring)
+{
+    static char response[65536];
+    char want[128];
+    int pair[2];
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    api_capabilities(pair[0], &config, runtime);
+    read_answer(pair, response, sizeof(response));
+    snprintf(want, sizeof(want), "\"video_resolution_live\":%s,\"video_resolution_ring\":%s",
+             live ? "true" : "false", ring ? "true" : "false");
+    if (strstr(response, want) == NULL) {
+        fprintf(stderr, "expected %s in %s\n", want, response);
         assert(0);
     }
 }
@@ -47,6 +72,102 @@ static void stored(const char *path, int live, int ring)
     assert(loaded.video_av_high_resolution == live && loaded.video_av_ring_high_resolution == ring);
 }
 
+/* Neither key: the API refuses; the API key alone or a wrong maintenance
+ * key: maintenance refuses. Nothing is saved. */
+static void refused_without_keys(const char *path)
+{
+    call("GET", "", "", "401", "");
+    call("POST", "", "{\"live_high\":false,\"ring_high\":false}", "401", "");
+    call("GET", API, "", "403", "\"error\":\"maintenance_unauthorized\"");
+    call("POST", API, "{\"live_high\":false,\"ring_high\":false}", "403", "\"error\":\"maintenance_unauthorized\"");
+    call("POST", API "X-Bticino-C300X-Maintenance-Token: wrong\r\n",
+         "{\"live_high\":false,\"ring_high\":false}", "403", "\"error\":\"maintenance_unauthorized\"");
+    assert(config.video_av_high_resolution == 1 && config.video_av_ring_high_resolution == 1);
+    stored(path, 1, 1);
+    assert(runtime->agent_write_count == 0);
+}
+
+/* Missing, empty or non-boolean values change nothing. */
+static void bad_bodies(int live, int ring, unsigned writes, const char *path)
+{
+    const char *bad[] = {
+        "", "{}", "{\"other\":true}", "{\"live_high\":\"low\",\"ring_high\":true}",
+        "{\"live_high\":true,\"ring_high\":1}", "{\"live_high\":null}", "{\"ring_high\":\"high\"}",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
+        call("POST", API MAINTENANCE, bad[i], "400", "\"error\":\"invalid_video_resolution\"");
+    assert(config.video_av_high_resolution == live && config.video_av_ring_high_resolution == ring);
+    stored(path, live, ring);
+    assert(runtime->agent_write_count == writes);
+}
+
+static void both_views(const char *path)
+{
+    advertised(1, 1);
+    refused_without_keys(path);
+    call("GET", API MAINTENANCE, "", "200", "{\"ok\":true,\"live_high\":true,\"ring_high\":true}");
+
+    /* Each field sets its own view, in the running agent and in the file. */
+    call("POST", API MAINTENANCE, "{\"live_high\":false,\"ring_high\":true}", "200",
+         "{\"ok\":true,\"live_high\":false,\"ring_high\":true}");
+    assert(config.video_av_high_resolution == 0 && config.video_av_ring_high_resolution == 1);
+    stored(path, 0, 1);
+    assert(runtime->agent_write_count == 1);
+    call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":false}", "200",
+         "{\"ok\":true,\"live_high\":true,\"ring_high\":false}");
+    assert(config.video_av_high_resolution == 1 && config.video_av_ring_high_resolution == 0);
+    stored(path, 1, 0);
+    assert(runtime->agent_write_count == 2);
+    /* One field alone leaves the other as it is. */
+    call("POST", API MAINTENANCE, "{\"ring_high\":true}", "200", "{\"ok\":true,\"live_high\":true,\"ring_high\":true}");
+    stored(path, 1, 1);
+    call("POST", API MAINTENANCE, "{\"live_high\":false}", "200", "{\"ok\":true,\"live_high\":false,\"ring_high\":true}");
+    stored(path, 0, 1);
+    assert(runtime->agent_write_count == 4);
+
+    /* The same values again: no write. */
+    call("POST", API MAINTENANCE, "{\"live_high\":false,\"ring_high\":true}", "200", "\"ring_high\":true");
+    assert(runtime->agent_write_count == 4);
+    bad_bodies(0, 1, 4, path);
+    call("PUT", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":true}", "405", "method_not_allowed");
+
+    /* Without video no view has a High picture to choose. */
+    config.video_enabled = 0;
+    advertised(0, 0);
+    call("GET", API MAINTENANCE, "", "409", "\"error\":\"video_resolution_unsupported\"");
+}
+
+/* A Qt 4 station whose camera does not send both streams on (1.7.17):
+ * Live view as the former Camera resolution select, no Doorbell calls. */
+static void live_view_only(const char *path)
+{
+    advertised(1, 0);
+    refused_without_keys(path);
+    call("GET", API MAINTENANCE, "", "200", "{\"ok\":true,\"live_high\":true}\n");
+    call("POST", API MAINTENANCE, "{\"live_high\":false}", "200", "{\"ok\":true,\"live_high\":false}\n");
+    assert(config.video_av_high_resolution == 0);
+    stored(path, 0, 1);
+    assert(runtime->agent_write_count == 1);
+    call("POST", API MAINTENANCE, "{\"ring_high\":false}", "409",
+         "{\"ok\":false,\"error\":\"video_resolution_unsupported\",\"field\":\"ring_high\"}");
+    call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":false}", "409", "\"field\":\"ring_high\"");
+    assert(config.video_av_high_resolution == 0 && config.video_av_ring_high_resolution == 1);
+    stored(path, 0, 1);
+    assert(runtime->agent_write_count == 1);
+    bad_bodies(0, 1, 1, path);
+}
+
+/* 3.0.x and the Classe 100X send only the Low stream: nothing to choose. */
+static void no_view(void)
+{
+    advertised(0, 0);
+    call("GET", API MAINTENANCE, "", "409", "{\"ok\":false,\"error\":\"video_resolution_unsupported\"}");
+    call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":true}", "409",
+         "\"error\":\"video_resolution_unsupported\"");
+    call("POST", API MAINTENANCE, "{\"live_high\":false}", "409", "\"error\":\"video_resolution_unsupported\"");
+    assert(runtime->agent_write_count == 0);
+}
+
 int main(int argc, char **argv)
 {
     char error[256] = "";
@@ -58,61 +179,12 @@ int main(int argc, char **argv)
     /* As the agent starts them: no maintenance job or display write runs. */
     c300x_http_maintenance_init(&runtime->maintenance, maintenance_record_write, runtime);
     c100x_display_init(&runtime->c100x_activation, &config);
+    (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
+    (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
 
-    if (strcmp(argv[2], "single") == 0) {
-        /* A camera that sends only its Low stream: nothing to choose. */
-        call("GET", API MAINTENANCE, "", "409", "\"error\":\"video_resolution_unsupported\"");
-        call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":true}", "409",
-             "\"error\":\"video_resolution_unsupported\"");
-        assert(runtime->agent_write_count == 0);
-        return 0;
-    }
-    assert(strcmp(argv[2], "dual") == 0);
-
-    /* Neither key: the API refuses; the API key alone: maintenance refuses. */
-    call("GET", "", "", "401", "");
-    call("POST", "", "{\"live_high\":false,\"ring_high\":false}", "401", "");
-    call("GET", API, "", "403", "\"error\":\"maintenance_unauthorized\"");
-    call("POST", API, "{\"live_high\":false,\"ring_high\":false}", "403", "\"error\":\"maintenance_unauthorized\"");
-    call("POST", API "X-Bticino-C300X-Maintenance-Token: wrong\r\n",
-         "{\"live_high\":false,\"ring_high\":false}", "403", "\"error\":\"maintenance_unauthorized\"");
-    assert(config.video_av_high_resolution == 1 && config.video_av_ring_high_resolution == 1);
-    stored(argv[1], 1, 1);
-
-    call("GET", API MAINTENANCE, "", "200", "{\"ok\":true,\"live_high\":true,\"ring_high\":true}");
-
-    /* Each field sets its own view, in the running agent and in the file. */
-    call("POST", API MAINTENANCE, "{\"live_high\":false,\"ring_high\":true}", "200",
-         "{\"ok\":true,\"live_high\":false,\"ring_high\":true}");
-    assert(config.video_av_high_resolution == 0 && config.video_av_ring_high_resolution == 1);
-    stored(argv[1], 0, 1);
-    assert(runtime->agent_write_count == 1);
-    call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":false}", "200",
-         "{\"ok\":true,\"live_high\":true,\"ring_high\":false}");
-    assert(config.video_av_high_resolution == 1 && config.video_av_ring_high_resolution == 0);
-    stored(argv[1], 1, 0);
-    assert(runtime->agent_write_count == 2);
-    call("GET", API MAINTENANCE, "", "200", "{\"ok\":true,\"live_high\":true,\"ring_high\":false}");
-
-    /* The same values again: no write. */
-    call("POST", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":false}", "200", "\"ring_high\":false");
-    assert(runtime->agent_write_count == 2);
-
-    /* Both fields, both booleans; anything else changes nothing. */
-    const char *bad[] = {
-        "", "{}", "{\"live_high\":true}", "{\"ring_high\":true}",
-        "{\"live_high\":\"low\",\"ring_high\":true}", "{\"live_high\":true,\"ring_high\":1}",
-    };
-    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
-        call("POST", API MAINTENANCE, bad[i], "400", "\"error\":\"invalid_video_resolution\"");
-    assert(config.video_av_high_resolution == 1 && config.video_av_ring_high_resolution == 0);
-    stored(argv[1], 1, 0);
-    assert(runtime->agent_write_count == 2);
-
-    call("PUT", API MAINTENANCE, "{\"live_high\":true,\"ring_high\":true}", "405", "method_not_allowed");
-
-    /* Without video no view has a High picture to choose. */
-    config.video_enabled = 0;
-    call("GET", API MAINTENANCE, "", "409", "\"error\":\"video_resolution_unsupported\"");
+    if (strcmp(argv[2], "both") == 0) both_views(argv[1]);
+    else if (strcmp(argv[2], "live") == 0) live_view_only(argv[1]);
+    else if (strcmp(argv[2], "none") == 0) no_view();
+    else assert(!"unknown mode");
     return 0;
 }

@@ -2,8 +2,10 @@
 
 Both values live on the station, which uses them from the next stream on,
 without a restart: the area reads them when it opens and saves a change in
-one write. Only a station whose camera sends both streams on offers it (the
-agent's ``video_resolution`` maintenance action).
+one write. Each field is shown where the agent offers it: Live view on a
+station whose camera resolution is not fixed, as the former Camera
+resolution select (``video_resolution_live``); Doorbell calls where the
+camera sends both streams on (``video_resolution_ring``).
 """
 
 from __future__ import annotations
@@ -25,28 +27,44 @@ from .schema_compat import vol
 
 LIVE_VIEW = "live_view"
 DOORBELL_CALLS = "doorbell_calls"
-# The form's fields and the station's values behind them.
+# The form's fields, the station's values behind them and the agent's flag
+# that offers each.
 _STATION_KEYS = {LIVE_VIEW: "live_high", DOORBELL_CALLS: "ring_high"}
+_OFFERED_BY = {LIVE_VIEW: "video_resolution_live", DOORBELL_CALLS: "video_resolution_ring"}
 _CHOICES = ("high", "low")
 
 
+def video_resolution_fields(entry: Any) -> tuple[str, ...]:
+    """The fields this station offers, in form order."""
+
+    if not entry_video_enabled(entry):
+        return ()
+    return tuple(field for field, flag in _OFFERED_BY.items() if entry_maintenance_action_is_advertised(entry, flag))
+
+
 def video_resolution_offered(entry: Any) -> bool:
-    """The station sends both streams on, so each view can use High or Low."""
+    """At least one kind of view can use High or Low."""
 
-    return entry_video_enabled(entry) and entry_maintenance_action_is_advertised(entry, "video_resolution")
+    return bool(video_resolution_fields(entry))
 
 
-def _choices(answer: Mapping[str, Any]) -> dict[str, str]:
-    if answer.get("ok") is not True or any(type(answer.get(key)) is not bool for key in _STATION_KEYS.values()):
+def live_view_offered(entry: Any) -> bool:
+    """The station camera can use High, as with the former Camera resolution select."""
+
+    return LIVE_VIEW in video_resolution_fields(entry)
+
+
+def _choices(answer: Mapping[str, Any], fields: tuple[str, ...]) -> dict[str, str]:
+    if answer.get("ok") is not True or any(type(answer.get(_STATION_KEYS[field])) is not bool for field in fields):
         raise C300XAgentApiError("invalid video resolution")
-    return {field: "high" if answer[key] else "low" for field, key in _STATION_KEYS.items()}
+    return {field: "high" if answer[_STATION_KEYS[field]] else "low" for field in fields}
 
 
-def _schema(values: Mapping[str, str]) -> vol.Schema:
+def _schema(values: Mapping[str, str], fields: tuple[str, ...]) -> vol.Schema:
     choice = SelectSelector(SelectSelectorConfig(
         options=list(_CHOICES), mode=SelectSelectorMode.LIST, translation_key="video_resolution",
     ))
-    return vol.Schema({vol.Required(field, default=values[field]): choice for field in _STATION_KEYS})
+    return vol.Schema({vol.Required(field, default=values[field]): choice for field in fields})
 
 
 class VideoResolutionOptionsStep:
@@ -55,37 +73,41 @@ class VideoResolutionOptionsStep:
     async def async_step_video_resolution(
         self: Any, user_input: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
-        """Show the station's choice for live views and doorbell calls; save a change."""
+        """Show the station's choice for the views it offers; save a change."""
         entry = self._config_entry
-        if not video_resolution_offered(entry):
+        fields = video_resolution_fields(entry)
+        if not fields:
             return cast(ConfigFlowResult, await self.async_step_video_audio())
         api = getattr(getattr(entry, "runtime_data", None), "api", None)
         chosen = None
-        if user_input is not None and all(user_input.get(field) in _CHOICES for field in _STATION_KEYS):
-            chosen = {field: user_input[field] for field in _STATION_KEYS}
+        if user_input is not None and all(user_input.get(field) in _CHOICES for field in fields):
+            chosen = {field: user_input[field] for field in fields}
         try:
             if api is None:
                 raise C300XAgentApiError("not connected")
-            saved = _choices(await api.async_video_resolution())
+            saved = _choices(await api.async_video_resolution(), fields)
         except C300XAgentApiError:
             if user_input is not None and chosen is None:
                 # The form that only said why was sent: back to the menu.
                 return cast(ConfigFlowResult, await self.async_step_video_audio())
             return cast(ConfigFlowResult, self.async_show_form(
-                step_id="video_resolution", data_schema=vol.Schema({}) if chosen is None else _schema(chosen),
+                step_id="video_resolution", data_schema=vol.Schema({}) if chosen is None else _schema(chosen, fields),
                 errors={"base": "cannot_connect"},
             ))
         if chosen is None:
-            return cast(ConfigFlowResult, self.async_show_form(step_id="video_resolution", data_schema=_schema(saved)))
+            return cast(ConfigFlowResult, self.async_show_form(
+                step_id="video_resolution", data_schema=_schema(saved, fields),
+            ))
         if chosen != saved:
             try:
                 answer = await api.async_video_resolution(
-                    live_high=chosen[LIVE_VIEW] == "high", ring_high=chosen[DOORBELL_CALLS] == "high",
+                    **{_STATION_KEYS[field]: chosen[field] == "high" for field in fields},
                 )
-                if _choices(answer) != chosen:
+                if _choices(answer, fields) != chosen:
                     raise C300XAgentApiError("video resolution not saved")
             except C300XAgentApiError:
                 return cast(ConfigFlowResult, self.async_show_form(
-                    step_id="video_resolution", data_schema=_schema(chosen), errors={"base": "camera_quality_failed"},
+                    step_id="video_resolution", data_schema=_schema(chosen, fields),
+                    errors={"base": "camera_quality_failed"},
                 ))
         return cast(ConfigFlowResult, await self.async_step_video_audio())

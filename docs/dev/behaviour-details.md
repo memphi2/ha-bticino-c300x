@@ -555,9 +555,11 @@ local High stream; when it does not arrive within about 2 s, the call keeps
 the dialog's Low video. Outdoor-unit views always show their own dialog's Low
 video: the local High stream follows the station's active camera, not the
 unit, so it could show another entrance. The app and named cameras use Low
-regardless. The agent offers the
-setting only where the camera sends both streams on (firmware 1.7.19 and
-2.0.2); firmware 3.0.x and the Classe 100X have none. The former Camera
+regardless. The agent offers
+**Live view** wherever the camera's resolution is not fixed, as it offered the
+former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only
+where the camera sends both streams on to the agent (firmware 1.7.19 and
+2.0.2); firmware 3.0.x and the Classe 100X have neither. The former Camera
 resolution select wrote the same key, so **Live view** keeps its value. The
 Advanced: High video over SIP switches (`video.av.sipHighModes`) are gone and
 their values are dropped.

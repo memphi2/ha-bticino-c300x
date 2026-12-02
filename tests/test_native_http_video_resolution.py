@@ -39,22 +39,28 @@ def route_binary(request, tmp_path_factory):
     return binary
 
 
-@pytest.mark.parametrize(("firmware", "qt5", "mode"), [
-    ("1.7.19", False, "dual"),
-    ("2.0.2", False, "dual"),
-    ("3.0.6", True, "single"),
-])
-def test_the_video_resolution_route(route_binary, tmp_path, firmware, qt5, mode):
+# Live view where the former Camera resolution select was offered (a Qt 4
+# C300X); Doorbell calls where the station's High stream reaches the agent.
+@pytest.mark.parametrize(("model", "firmware", "marker", "mode"), [
+    ("C300X", "1.7.19", None, "both"),
+    ("C300X", "2.0.2", None, "both"),
+    ("C300X", "1.7.17", None, "live"),
+    ("C300X", "3.0.6", "libQt5Core.so.5", "none"),
+    ("C100X", "1.5.8", "BtClass100", "none"),
+], ids=["1.7.19", "2.0.2", "1.7.17", "3.0.6", "c100x-1.5.8"])
+def test_the_video_resolution_route(route_binary, tmp_path, model, firmware, marker, mode):
     folder = route_binary.parent
-    (folder / "libQt5Core.so.5").unlink(missing_ok=True)
-    if qt5:
-        (folder / "libQt5Core.so.5").write_bytes(b"")
+    for name in ("libQt5Core.so.5", "BtClass100"):
+        (folder / name).unlink(missing_ok=True)
+    if marker:
+        (folder / marker).write_bytes(b"")
     (folder / "dbfiles_ws.xml").write_text(
-        f"<root><webserver_type>C300X</webserver_type><ver_webserver>{firmware}</ver_webserver></root>\n",
+        f"<root><webserver_type>{model}</webserver_type><ver_webserver>{firmware}</ver_webserver></root>\n",
         encoding="utf-8",
     )
     config = json.loads((NATIVE / "config.example.json").read_text(encoding="utf-8"))
     config["api"] = {"token": "api-token", "noAuth": False}
+    config["device"]["model"] = model
     config["maintenance"]["enabled"] = True
     config["maintenance"]["adminToken"] = "maintenance-token"
     config["video"]["enabled"] = True
@@ -64,6 +70,7 @@ def test_the_video_resolution_route(route_binary, tmp_path, firmware, qt5, mode)
     path.write_text(json.dumps(config), encoding="utf-8")
     result = subprocess.run([str(route_binary), str(path), mode], capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
-    if mode == "dual":
-        stored = json.loads(path.read_text(encoding="utf-8"))["video"]["av"]
-        assert (stored["highResolution"], stored["ringHighResolution"]) == (True, False)
+    stored = json.loads(path.read_text(encoding="utf-8"))["video"]["av"]
+    expected = {"both": (False, True), "live": (False, True)}.get(mode)
+    if expected:
+        assert (stored["highResolution"], stored.get("ringHighResolution", True)) == expected

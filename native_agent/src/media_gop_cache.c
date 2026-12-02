@@ -23,6 +23,7 @@
 #include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -108,6 +109,16 @@ static struct {
     long long last_ms;
     struct gop_client clients[GOP_CLIENTS];
 } gop = {.mutex = PTHREAD_MUTEX_INITIALIZER};
+
+/* For the status: the first keyframe of the last stream that had a whole
+ * one, and the streams since the agent's start. Its own lock: the status
+ * never waits for a client that is being sent to. */
+static struct {
+    pthread_mutex_t mutex;
+    bool skipped;
+    unsigned mbs;
+    unsigned long bytes, streams, skipped_streams;
+} first = {.mutex = PTHREAD_MUTEX_INITIALIZER};
 
 static uint16_t be16(const unsigned char *in) { return (uint16_t)((in[0] << 8) | in[1]); }
 
@@ -294,6 +305,13 @@ static void judge_first_group(void)
     size_t bytes = gop.bytes - 12 * gop.count;
     gop.first_au = false;
     gop.held = gop.mbs >= GOP_NOISE_MIN_MBS && bytes > (size_t)gop.mbs * GOP_NOISE_BYTES_PER_MB;
+    pthread_mutex_lock(&first.mutex);
+    first.skipped = gop.held;
+    first.mbs = gop.mbs;
+    first.bytes = (unsigned long)bytes;
+    first.streams++;
+    first.skipped_streams += gop.held;
+    pthread_mutex_unlock(&first.mutex);
 }
 
 static bool cache_append(const unsigned char *packet, size_t len)
@@ -524,4 +542,19 @@ void c300x_media_gop_reset(enum c300x_media_gop_source source)
     gop.au_clean = false;
     gop.stream = false;
     pthread_mutex_unlock(&gop.mutex);
+}
+
+void c300x_media_gop_start_json(char *out, size_t out_len)
+{
+    char size[64] = "\"macroblocks\":null,\"bytes_per_macroblock\":null";
+    pthread_mutex_lock(&first.mutex);
+    if (first.mbs != 0) {
+        snprintf(size, sizeof(size), "\"macroblocks\":%u,\"bytes_per_macroblock\":%lu", first.mbs,
+                 first.bytes / first.mbs);
+    }
+    int length = first.streams == 0 ? -1
+        : snprintf(out, out_len, "{\"bytes\":%lu,%s,\"skipped\":%s,\"streams\":%lu,\"skipped_streams\":%lu}",
+                   first.bytes, size, first.skipped ? "true" : "false", first.streams, first.skipped_streams);
+    pthread_mutex_unlock(&first.mutex);
+    if (length < 0 || (size_t)length >= out_len) snprintf(out, out_len, "null");
 }

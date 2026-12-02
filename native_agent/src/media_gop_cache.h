@@ -35,4 +35,10 @@ void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send
  * cache that follows the other source stays. */
 void c300x_media_gop_reset(enum c300x_media_gop_source source);
 
+/* The video status' "first_keyframe": the first keyframe of the last stream
+ * whose first keyframe came whole, and whether its group was kept from the
+ * clients as noise; null before the first one. Kept in memory. */
+#define C300X_MEDIA_GOP_START_JSON_SIZE 192
+void c300x_media_gop_start_json(char *out, size_t out_len);
+
 #endif

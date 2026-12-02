@@ -284,11 +284,11 @@ class SnapshotCapture:
     async def _agent_confirms(self) -> bool:
         """Ask the agent, after the display read, whether the display showed only the proven unit."""
 
-        from .agent_display import async_display_shows_only
+        from .agent_display import async_display_doubt
 
         call, unit = self.bound_call, self._proven_unit()
         return (call is not None and unit is not None
-                and await async_display_shows_only(self.manager.entry, call[0], unit, call[1]))
+                and await async_display_doubt(self.manager.entry, call[0], unit, call[1]) is None)
 
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
         """Skip the device read when the image would not be kept.

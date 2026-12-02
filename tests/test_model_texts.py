@@ -385,7 +385,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     # Home Assistant has no leg of a ring only the station rings (3.1.0).
     "exceptions/ring_call_not_active/message",
     # Why a ring analysis does not open a door with a recording (3.1.0).
-    "exceptions/ring_capture_display_switched/message",
+    "exceptions/ring_capture_unit_unproven/message",
     "exceptions/ring_capture_other_unit/message",
     "exceptions/ring_capture_unit_unknown/message",
     # A station item its archive names nowhere is named by type and address (3.1.0).

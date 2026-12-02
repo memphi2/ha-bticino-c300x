@@ -1863,7 +1863,7 @@
     "call_not_current": {
       "message": "Questa chiamata è terminata o non è la chiamata attuale. Alla stazione non è stato inviato nulla."
     },
-    "ring_capture_display_switched": {
+    "ring_capture_unit_unproven": {
       "message": "Home Assistant non può dimostrare quale posto esterno mostrava il display della stazione durante la registrazione di questa chiamata (il display è cambiato, oppure la traccia di ciò che mostrava è incompleta), quindi la registrazione non può aprire alcuna porta. Alla stazione non è stato inviato nulla."
     },
     "ring_capture_other_unit": {

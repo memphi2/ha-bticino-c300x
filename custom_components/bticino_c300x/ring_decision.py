@@ -40,7 +40,7 @@ class RingAnalysisDecision:
     capture_unit_id: str | None = None
     capture_mode: str | None = None
     capture_press_seq: int | None = None
-    # Why the capture names no unit although its ring had one: display_switched.
+    # Why the capture names no unit although its ring had one: unit_unproven.
     capture_unit_withheld: str | None = None
 
 
@@ -234,7 +234,7 @@ def _capture_guardrail_result(
         "capture_mode": str((capture_payload or {}).get("capture_mode") or ""),
         "capture_press_seq": valid_press_seq((capture_payload or {}).get("press_seq")),
         "capture_unit_withheld": (
-            "display_switched" if (capture_payload or {}).get("unit_withheld") == "display_switched" else None
+            "unit_unproven" if (capture_payload or {}).get("unit_withheld") == "unit_unproven" else None
         ),
     }
 

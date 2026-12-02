@@ -291,7 +291,7 @@ async def _async_prove_clip_unit(entry: Any, registry: Any, metadata: dict[str, 
     now. A read that fails, or a call it no longer lists, keeps no unit.
     """
 
-    from .agent_display import async_display_shows_only, display_shows_only
+    from .agent_display import DISPLAY_SWITCHED, async_display_doubt, display_doubt
     from .call_evidence import proven_unit
 
     unit, call_id = metadata.get("unit_id"), metadata.get("call_id")
@@ -305,15 +305,16 @@ async def _async_prove_clip_unit(entry: Any, registry: Any, metadata: dict[str, 
     if proof.unit != unit:
         metadata["unit_id"] = None
         if proof.switched:
-            # The station showed another unit or a camera meanwhile.
-            metadata["unit_withheld"] = "display_switched"
+            # The station showed another unit or a camera meanwhile, or the
+            # record of what it showed is incomplete.
+            metadata.update(unit_withheld="unit_unproven", unit_unproven_reason=DISPLAY_SWITCHED)
         return
     press_seq = metadata.get("press_seq")
-    if not (display_shows_only(agent_call, unit, press_seq) if agent_call is not None
-            else await async_display_shows_only(entry, call_id, unit, press_seq)):
-        # The agent saw another frame, or cannot say: the record is incomplete.
-        metadata["unit_id"] = None
-        metadata["unit_withheld"] = "display_switched"
+    doubt = (display_doubt(agent_call, unit, press_seq) if agent_call is not None
+             else await async_display_doubt(entry, call_id, unit, press_seq))
+    if doubt is not None:
+        # The agent saw another frame, or cannot say.
+        metadata.update(unit_id=None, unit_withheld="unit_unproven", unit_unproven_reason=doubt)
 
 
 def _output_signature(path: Path) -> tuple[int, int, int] | None:

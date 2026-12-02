@@ -1545,13 +1545,14 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
   while the call names no unit; else `false`. It covers every press of a
   ring: a frame of the first press's unit marks a later press of another
   unit. A frame after the call ended no longer counts for it. The agent sees
-  every bus frame, also those whose events Home Assistant never received. `station_state` is the station's own call state from its
-  frame `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
+  every bus frame, also one whose event Home Assistant never received.
+  `station_state` is the station's own call state from its frame
+  `*#8**35*<code>*0*0##` (`{"code", "state", "age_ms"}`), `null` until
   one was seen; while none was seen the first request asks the station
   (`*#8**35##`) once. A request that finds every OpenWebNet waiting place
   taken is not refused: it is answered without asking (`station_state:
-  null` while none was seen), and a later request asks. `state` by `code`: `0` `idle`, `1` `setup` (a ring or
-  view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
+  null` while none was seen), and a later request asks. `state` by `code`:
+  `0` `idle`, `1` `setup` (a ring or view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
   without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
   and the call still waits), `6` `conversation`, `7` `answering_machine`
   (it took the call), `8` `greeting`, `9` `recording`; any other code has

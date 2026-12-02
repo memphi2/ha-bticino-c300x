@@ -1863,7 +1863,7 @@
     "call_not_current": {
       "message": "Esa llamada ha terminado o no es la llamada actual. No se ha enviado nada a la estación."
     },
-    "ring_capture_display_switched": {
+    "ring_capture_unit_unproven": {
       "message": "Home Assistant no puede demostrar qué placa exterior mostraba la pantalla de la estación mientras se grababa este timbrazo (la pantalla cambió o el registro de lo que mostraba está incompleto), por lo que la grabación no puede abrir ninguna puerta. No se ha enviado nada a la estación."
     },
     "ring_capture_other_unit": {

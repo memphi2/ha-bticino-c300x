@@ -43,7 +43,11 @@ def test_device_homeassistant_page_has_no_refresh_timer() -> None:
     helper = (ROOT / "device_qml" / "js" / "c300x_ha.js").read_text(encoding="utf-8")
 
     # The fourth timer runs once: it releases a held error line after 30 seconds and reads nothing.
-    assert text.count("Timer {") == 4
+    # The fifth belongs to the live camera view and runs only while one is shown: the agent ends a
+    # view whose page stops saying that it shows it. It is one-shot too, set again by each answer.
+    assert text.count("Timer {") == 5
+    live = text[text.index("id: liveTick"):].split("}", 1)[0]
+    assert "repeat: false" in live and "running:" not in live
     assert "Timer { interval: 30000; running: status.held; onTriggered: status.held = false }" in text
     assert "repeat: true" not in text
     assert "running: pageActive && watchFailed" in text

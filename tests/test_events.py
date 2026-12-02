@@ -1690,3 +1690,36 @@ def test_a_subscription_created_now_ignores_an_earlier_one_with_its_id(monkeypat
 
     assert len(api.subscription_calls) == 1
     assert state.event_subscription_delivery_error is None
+
+
+def test_every_registration_pass_names_the_live_cameras(monkeypatch) -> None:
+    """The agent keeps the camera names in memory only: setup, reconnect and renewal send them."""
+
+    passes: list[tuple[Any, Any]] = []
+
+    async def named(hass: Any, entry: Any) -> None:
+        passes.append((hass, entry))
+
+    monkeypatch.setattr(events_module, "async_sync_live_cameras_safely", named)
+    kept = {
+        "id": "sub-new",
+        "callback_url": "http://localhost:8123/webhook/event-hook",
+        "token_fingerprint": event_token_fingerprint("event-token"),
+        "events": ["agent.restarted"],
+    }
+    api = _FakeApi([{"subscription": {"id": "sub-new"}}], subscription_lists=[[], [kept]])
+    hass = _FakeHass()
+    entry = _FakeEntry()
+
+    async def run() -> None:
+        await async_start_agent_event_registration(
+            hass, entry, api, {}, _FakeConnectionState(),  # type: ignore[arg-type]
+        )
+        await _drain_hass_tasks(hass)
+        assert passes == [(hass, entry)]
+        # The renewal is the pass that finds an agent that restarted unnoticed.
+        (renewal,) = _active_scheduled_calls(events_module._SUBSCRIPTION_REFRESH_SECONDS)
+        await renewal.callback()
+        assert passes == [(hass, entry)] * 2
+
+    asyncio.run(run())

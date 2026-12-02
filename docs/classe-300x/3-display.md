@@ -106,6 +106,14 @@ over `https://` (an `https://` **Address of Home Assistant for the C300X**, or
 that field empty and an `https://` internal URL in Home Assistant) they are
 left out; enter a local `http://` address there to keep them.
 
+**Live camera view (firmware `1.7.19` and `2.0.2`):** tap a camera tile that
+has a **Live stream address** (options, **Display tiles**) to see the
+camera's live video on the whole display. **Back** or a touch anywhere on
+the video returns to the page; the view also ends when the screen goes off.
+A door call takes the display as usual. If the camera cannot be reached or
+sends no picture, the display says so for a few seconds. On firmware `3.0.6`
+the tile stays a still picture.
+
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.
 

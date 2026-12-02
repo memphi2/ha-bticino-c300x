@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Elige automático o manual para el modo de dirección de las activaciones.",
       "invalid_action_map": "El JSON de la lista de acciones permitidas no es válido.",
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
+      "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
+      "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Mosaicos de la pantalla",
-        "description": "Cada mosaico tiene su propia sección, en el orden en que los muestra la pantalla: primero la página, luego la entidad. Abre una sección para cambiar su mosaico.\n\n- **Ancho** y **Alto**: medio o completo. Automático usa el tamaño habitual del tipo de entidad. A altura completa, el mosaico lleva los botones propios de la entidad.\n- **Nombre**: escribe un nombre propio. Si se deja vacío, el mosaico muestra el nombre de Home Assistant.\n- **Línea secundaria**: la segunda línea debajo del nombre.\n\nLa acción rápida de Alarmo no está en ninguna página; solo tiene nombre y línea secundaria."
+        "description": "Cada mosaico tiene su propia sección, en el orden en que los muestra la pantalla: primero la página, luego la entidad. Abre una sección para cambiar su mosaico.\n\n- **Ancho** y **Alto**: medio o completo. Automático usa el tamaño habitual del tipo de entidad. A altura completa, el mosaico lleva los botones propios de la entidad.\n- **Nombre**: escribe un nombre propio. Si se deja vacío, el mosaico muestra el nombre de Home Assistant.\n- **Línea secundaria**: la segunda línea debajo del nombre.\n- **Dirección de la transmisión en directo** (mosaicos de cámara, solo donde la estación puede mostrar vídeo en directo): la dirección de la transmisión H.264 de la cámara por RTSP, con una dirección IPv4 numérica en lugar de un nombre de host, a ser posible de 800x480, normalmente la transmisión secundaria de la cámara. Si se deja vacío, el mosaico solo muestra la imagen.\n\nLa acción rápida de Alarmo no está en ninguna página; solo tiene nombre y línea secundaria."
       },
       "init": {
         "title": "Ajustes del C300X",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "Una entidad no se puede mostrar en la pantalla.",
       "invalid_device_activation_mode": "Elige automático o manual para el modo de dirección de las activaciones.",
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
+      "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
+      "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
@@ -2281,6 +2285,7 @@
         "height": "Alto",
         "name": "Nombre",
         "secondary": "Línea secundaria",
+        "live": "Dirección de la transmisión en directo",
         "status_page": "Página de estado",
         "untitled_page": "Página sin título",
         "alarm_page": "Página de alarma"

@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Choisissez automatique ou manuel pour le mode d'adresse des activations.",
       "invalid_action_map": "Le JSON de la liste autorisée d'actions est invalide.",
       "invalid_dashboard_entity_display_overrides": "Un reglage de l'ecran n'est pas valide. Verifiez les noms personnalises et les noms de page (60 caracteres au plus).",
+      "invalid_live_camera_address": "Une adresse de flux en direct n'est pas valide. Elle commence par `rtsp:` et deux barres obliques, puis éventuellement `nom:motdepasse@`, l'adresse IPv4 numérique de la caméra, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle compte au plus 255 caractères et ne contient ni espace, ni guillemet, ni barre oblique inverse.",
+      "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",
       "dashboard_page_name_duplicate": "Deux pages ont le même nom ; donnez à chaque page le sien.",
       "dashboard_entity_on_several_pages": "Une entité est choisie sur plusieurs pages ; gardez-la sur une seule page.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Tuiles de l'écran",
-        "description": "Chaque tuile a sa propre section, dans l'ordre de l'écran : d'abord la page, puis l'entité. Ouvrez une section pour modifier sa tuile.\n\n- **Largeur** et **Hauteur** : demie ou pleine. Automatique reprend la taille habituelle du type d'entité. En pleine hauteur, la tuile porte les boutons de l'entité.\n- **Nom** : saisissez votre propre nom. Si le champ reste vide, la tuile affiche le nom de Home Assistant.\n- **Ligne secondaire** : la deuxième ligne sous le nom.\n\nL'action rapide Alarmo n'est sur aucune page ; elle n'a qu'un nom et une ligne secondaire."
+        "description": "Chaque tuile a sa propre section, dans l'ordre de l'écran : d'abord la page, puis l'entité. Ouvrez une section pour modifier sa tuile.\n\n- **Largeur** et **Hauteur** : demie ou pleine. Automatique reprend la taille habituelle du type d'entité. En pleine hauteur, la tuile porte les boutons de l'entité.\n- **Nom** : saisissez votre propre nom. Si le champ reste vide, la tuile affiche le nom de Home Assistant.\n- **Ligne secondaire** : la deuxième ligne sous le nom.\n- **Adresse du flux en direct** (tuiles de caméra, seulement là où la station peut afficher la vidéo en direct) : l'adresse du flux H.264 de la caméra en RTSP, avec une adresse IPv4 numérique au lieu d'un nom d'hôte, idéalement en 800x480, en général le flux secondaire de la caméra. Si le champ reste vide, la tuile n'affiche que l'image.\n\nL'action rapide Alarmo n'est sur aucune page ; elle n'a qu'un nom et une ligne secondaire."
       },
       "init": {
         "title": "Réglages C300X",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "Une entité ne peut pas être affichée sur l'écran.",
       "invalid_device_activation_mode": "Choisissez automatique ou manuel pour le mode d'adresse des activations.",
       "invalid_dashboard_entity_display_overrides": "Un reglage de l'ecran n'est pas valide. Verifiez les noms personnalises et les noms de page (60 caracteres au plus).",
+      "invalid_live_camera_address": "Une adresse de flux en direct n'est pas valide. Elle commence par `rtsp:` et deux barres obliques, puis éventuellement `nom:motdepasse@`, l'adresse IPv4 numérique de la caméra, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle compte au plus 255 caractères et ne contient ni espace, ni guillemet, ni barre oblique inverse.",
+      "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",
       "dashboard_page_name_duplicate": "Deux pages ont le même nom ; donnez à chaque page le sien.",
       "dashboard_entity_on_several_pages": "Une entité est choisie sur plusieurs pages ; gardez-la sur une seule page.",
@@ -2281,6 +2285,7 @@
         "height": "Hauteur",
         "name": "Nom",
         "secondary": "Ligne secondaire",
+        "live": "Adresse du flux en direct",
         "status_page": "Page d'état",
         "untitled_page": "Page sans titre",
         "alarm_page": "Page Alarme"

@@ -9,7 +9,8 @@ Page {
     id: page
     showBackButton: true
     onBackClicked: {
-        if (notificationsOpen) notificationsOpen = false
+        if (liveView.shown) liveView.close()
+        else if (notificationsOpen) notificationsOpen = false
         else if (selectedItem) selectedItem = null
         else if (morePagesOpen) morePagesOpen = false
         else tabView.activateTab(homePage)
@@ -120,6 +121,7 @@ Page {
     }
 
     function aboutToHide() {
+        liveView.leave()
         if (pendingEntity) Api.setDashboardFeedback(page, pendingEntity, "state_unconfirmed")
         pageActive = false
         morePagesOpen = false
@@ -141,7 +143,7 @@ Page {
     }
 
     function screenStateChanged(state) {
-        if (state !== ScreenState.ScreenOff && page.visible && !pageActive) aboutToShow()
+        if (state !== ScreenState.ScreenOff && page.visible && !pageActive && !liveView.shown) aboutToShow()
     }
 
     function startWatch() {
@@ -1413,6 +1415,11 @@ Page {
                                 fillMode: Image.PreserveAspectFit
                                 onStatusChanged: if (status === Image.Ready) imageTile.pictureHeight = sourceSize.height
                             }
+                            BeepingMouseArea {
+                                anchors.fill: parent
+                                visible: imageTile.tileItem.live_camera ? true : false
+                                onClicked: liveView.open(imageTile.tileItem.live_camera)
+                            }
                             Item {
                                 id: imageFrame
                                 anchors.centerIn: parent
@@ -1947,5 +1954,87 @@ Page {
             elide: Text.ElideRight
         }
         Timer { interval: 30000; running: status.held; onTriggered: status.held = false }
+    }
+
+    backButton.z: liveView.shown ? 21 : 0
+    waitIcon.z: 21
+    waitIcon.visible: liveView.shown && !liveView.playing && liveView.reason === ""
+
+    Item {
+        id: liveView
+        property bool shown: false
+        property bool playing: false
+        property bool waiting: false
+        property string reason: ""
+        property alias tick: liveTick
+        anchors.fill: parent
+        z: 20
+        visible: shown
+
+        function open(camera) {
+            if (shown || !camera) return
+            page.aboutToHide()
+            playing = false
+            reason = ""
+            shown = true
+            Api.liveCameraStart(liveView, camera)
+        }
+
+        function close() {
+            if (!shown) return
+            leave()
+            if (page.visible) page.aboutToShow()
+        }
+
+        function leave() {
+            if (!shown) return
+            shown = false
+            Api.liveCameraStop(liveView)
+        }
+
+        function reveal() {
+            var left = Math.max(0, Math.floor(page.backButton.x) - 3)
+            var top = Math.max(0, Math.floor(page.backButton.y) - 3)
+            var right = Math.min(width, Math.ceil(page.backButton.x + page.backButton.width) + 3)
+            var bottom = Math.min(height, Math.ceil(page.backButton.y + page.backButton.height) + 3)
+            global.clearScreenForVde(0, 0, width, top)
+            global.clearScreenForVde(0, top, left, bottom - top)
+            global.clearScreenForVde(right, top, width - right, bottom - top)
+            global.clearScreenForVde(0, bottom, width, height - bottom)
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: liveView.close()
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+            visible: !liveView.playing
+            UbuntuLightText {
+                anchors.centerIn: parent
+                width: 640
+                text: liveView.reason === "" ? "" : uiText(liveView.reason) + trsl.empty
+                textFormat: Text.PlainText
+                color: "#f1c40f"
+                font.pixelSize: 22
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+            }
+        }
+
+        Timer {
+            id: liveTick
+            repeat: false
+            property bool due: false
+            onTriggered: due = true
+            onRunningChanged: if (!running && due) { due = false; Api.liveCameraTick(liveView) }
+        }
     }
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import secrets
@@ -12,12 +13,12 @@ import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from http.client import HTTPConnection, HTTPResponse
+from http.client import HTTPConnection, HTTPException, HTTPResponse
 from pathlib import Path
 
 import pytest
 from native_build import default_host_agent
-from test_native_announce import AMIXER, APLAY, wav
+from test_native_announce import AMIXER, wav
 
 from native_agent.test.smoke import (
     HEALTH_READY_TIMEOUT,
@@ -48,6 +49,24 @@ while [ "$i" -lt "$(cat "$LAB/record-pieces")" ]; do
 done
 exit 0
 """
+# The player's stand-in for the tone. Beside it runs what the sound driver
+# does: once the player has ended, however, this firmware's driver switches the
+# sound state off and the playing side is closed. The player's number is
+# written once that runs in a session of its own, out of reach of a kill of
+# the capture's process group.
+MIC_APLAY = """#!/bin/sh
+echo "aplay $*" >> "$LAB/log"
+echo "state: RUNNING" > "$LAB/pcm-status"
+rm -f "$LAB/aplay.driver"
+setsid sh -c 'touch "$LAB/aplay.driver"; while kill -0 "$1" 2>/dev/null; do sleep 0.02; done
+[ -f "$LAB/driver-keeps-state" ] || echo 0 > "$LAB/mixer/Zia_Aud_St"
+echo closed > "$LAB/pcm-status"' driver $$ >/dev/null 2>&1 3>&- &
+until [ -f "$LAB/aplay.driver" ]; do sleep 0.01; done
+echo $$ > "$LAB/aplay.pid.new" && mv "$LAB/aplay.pid.new" "$LAB/aplay.pid"
+sleep "$(cat "$LAB/play-seconds")"
+echo played >> "$LAB/log"
+exit "$(cat "$LAB/play-exit")"
+"""
 # The chip tool's stand-in keeps the chip's configuration in one file. Loading
 # the one for recording also moves two controls, as the chip's registers do.
 ZL_TOOL = """#!/bin/sh
@@ -74,6 +93,19 @@ ROUTE = [
     "mixer ZL0_LEC_Adaptation_Disable=off",
     "arecord -q -t raw -D {device} -f S16_LE -r 8000 -c 2 -d 20",
 ]
+# The station's key tone as its own software plays it, up to the player; then
+# the player's end, the amplifier off and the speaker muted.
+TONE_ON = [
+    "mixer Zia_Aud_St=1",
+    "chip[{lib}] DOWNLOAD_CR {profiles}/BEEP.cr NOT_SAVE NOT_FORCE",
+    "mixer ZL0_Rout_Gain_Volume=64",
+    "mixer TPA2028D1_Volume=14",
+    "mixer ZL0_Mute_Rout=off",
+    "aplay -q -D {device} -d 1 {beep}",
+]
+TONE_OFF = ["mixer TPA2028D1_Volume=0", "mixer ZL0_Mute_Rout=on"]
+TONE = [*TONE_ON, "played", *TONE_OFF]
+CUE = '{"cue": true}'
 # The configuration the chip had, then every control as it was.
 RESTORE = ["chip[{lib}] DOWNLOAD_CR {profiles}/IP_PE.cr NOT_SAVE NOT_FORCE",
            *(f"mixer {name}={value}" for name, value in CONTROLS.items())]
@@ -215,11 +247,11 @@ class Lab:
         assert code == status, body
         return body
 
-    def capture(self) -> Capture:
+    def capture(self, body: str | None = "{}") -> Capture:
         """Ask for the microphone; the answer comes once the device let it go or refused."""
 
         conn = HTTPConnection("127.0.0.1", self.port, timeout=10)
-        conn.request("POST", PATH + "/actions/start", body="{}", headers=self.headers)
+        conn.request("POST", PATH + "/actions/start", body=body, headers=self.headers)
         capture = Capture(conn, conn.getresponse())
         self.open.append(capture)
         return capture
@@ -229,7 +261,8 @@ class Lab:
         return path.read_text().splitlines() if path.exists() else []
 
     def lines(self, lines: list[str]) -> list[str]:
-        return [line.format(lib=self.lib, profiles=self.dir / "microsemi", device=self.device) for line in lines]
+        return [line.format(lib=self.lib, profiles=self.dir / "microsemi", device=self.device,
+                            beep=self.dir / "beep.wav") for line in lines]
 
     def mixer(self, name: str, value: str | None = None) -> str:
         path = self.dir / "mixer" / name
@@ -269,17 +302,34 @@ class Lab:
             assert time.monotonic() < deadline, "the recorder still runs"
             time.sleep(0.01)
 
-    def long_capture(self) -> Capture:
+    def long_capture(self, body: str | None = "{}") -> Capture:
         """A capture that runs until something ends it; its first piece has arrived."""
 
         (self.dir / "record-pieces").write_text("600\n")
-        capture = self.capture()
+        capture = self.capture(body)
         assert capture.status == 200
         assert capture.response.read(len(PIECE)) == PIECE
         return capture
 
     def state_saved(self) -> bool:
         return (self.dir / "state" / "state").exists()
+
+    def tone_marked(self) -> bool:
+        return (self.dir / "state" / "cue").exists()
+
+    def as_saved(self) -> bool:
+        """The audio chip and the controls are what they were before the capture."""
+
+        return ((self.dir / "chip.cr").read_text() == profile(1) and self.mixer("Zia_Aud_St") == "0"
+                and {name: self.mixer(name) for name in CONTROLS} == CONTROLS)
+
+    def wait_player(self, seconds: float = 5) -> None:
+        """The player of the tone runs."""
+
+        deadline = time.monotonic() + seconds
+        while not (self.dir / "aplay.pid").exists():
+            assert time.monotonic() < deadline, self.log()
+            time.sleep(0.01)
 
 
 def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool = False,
@@ -308,17 +358,18 @@ def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool =
     (tmp_path / "mixer").mkdir()
     for name, value in {"Zia_Aud_St": "0", **CONTROLS}.items():
         (tmp_path / "mixer" / name).write_text(value + "\n")
-    for name, text in (("mic-amixer", AMIXER), ("mic-aplay", APLAY), ("mic-arecord", ARECORD), ("mic-zl", ZL_TOOL)):
+    for name, text in (("mic-amixer", AMIXER), ("mic-aplay", MIC_APLAY), ("mic-arecord", ARECORD), ("mic-zl", ZL_TOOL)):
         (tmp_path / name).write_text(text)
         (tmp_path / name).chmod(0o700)
     (tmp_path / "microsemi").mkdir()
-    for seed, name in enumerate(("IP_PE", "MEMO_RECORD", "MEMO_AM_PLAY", "RING"), start=1):
+    for seed, name in enumerate(("IP_PE", "MEMO_RECORD", "MEMO_AM_PLAY", "RING", "BEEP"), start=1):
         (tmp_path / "microsemi" / f"{name}.cr").write_text(profile(seed))
     # As on the device: the configuration for calls, with one register changed since.
     (tmp_path / "chip.cr").write_text(profile(1).replace(profile(1).splitlines()[5], "BEEF", 1))
     for name in ("pcm-status", "pcm-capture"):
         (tmp_path / name).write_text("closed\n")
     (tmp_path / "piece.raw").write_bytes(PIECE)
+    (tmp_path / "beep.wav").write_bytes(wav())
     (tmp_path / "record-pieces").write_text("3\n")
     (tmp_path / "play-seconds").write_text("0\n")
     (tmp_path / "play-exit").write_text("0\n")
@@ -328,7 +379,7 @@ def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool =
            "C300X_ZL_PLAY_CONFIG": str(tmp_path / "microsemi/MEMO_AM_PLAY.cr"),
            "C300X_PCM_STATUS": str(tmp_path / "pcm-status"),
            "C300X_PCM_CAPTURE_STATUS": str(tmp_path / "pcm-capture"),
-           "C300X_MIC_STATE_DIR": str(tmp_path / "state"), "C300X_MIC_YIELD_DELAY": str(YIELD_DELAY),
+           "C300X_MIC_STATE_DIR": str(tmp_path / "state"), "C300X_MIC_CUE_FILE": str(tmp_path / "beep.wav"), "C300X_MIC_YIELD_DELAY": str(YIELD_DELAY),
            "C300X_ANNOUNCE_FILE": str(tmp_path / "announce.wav"),
            "C300X_ANNOUNCE_RING_HOLD": str(RING_HOLD), "C300X_ANNOUNCE_IDLE_POLL": "0.2"}
     with (tmp_path / "agent.log").open("w") as log:
@@ -379,7 +430,7 @@ def capabilities(lab: Lab) -> dict:
 
 def test_status_names_the_stream_and_nothing_captured(lab: Lab) -> None:
     assert lab.status() == IDLE
-    assert capabilities(lab)["mic_capture"] == {"supported": True}
+    assert capabilities(lab)["mic_capture"] == {"supported": True, "cue": True}
 
 
 def test_sends_the_microphone_and_sets_the_audio_chip_back(lab: Lab) -> None:
@@ -735,7 +786,7 @@ def test_a_device_without_the_sound_tools_offers_nothing(lab: Lab) -> None:
     assert lab.status()["supported"] is False
     capture = lab.capture()
     assert (capture.status, capture.error()) == (409, "mic_unsupported")
-    assert capabilities(lab)["mic_capture"] == {"supported": False}
+    assert capabilities(lab)["mic_capture"] == {"supported": False, "cue": False}
 
 
 @pytest.mark.parametrize("lab", [False], indirect=True, ids=["without door events"])
@@ -755,7 +806,7 @@ def test_the_c100x_offers_no_capture_and_is_not_touched(c100x_lab: Lab) -> None:
     assert lab.status() == {**IDLE, "supported": False}
     capture = lab.capture()
     assert (capture.status, capture.error()) == (409, "mic_unsupported")
-    assert capabilities(lab)["mic_capture"] == {"supported": False}
+    assert capabilities(lab)["mic_capture"] == {"supported": False, "cue": False}
     time.sleep(0.5)
     assert lab.log() == []
 
@@ -763,7 +814,7 @@ def test_the_c100x_offers_no_capture_and_is_not_touched(c100x_lab: Lab) -> None:
 def test_firmware_3_0_records_from_the_shared_device_and_switches_the_state_off_itself(fw306_lab: Lab) -> None:
     lab = fw306_lab
     assert lab.status() == IDLE
-    assert capabilities(lab)["mic_capture"] == {"supported": True}
+    assert capabilities(lab)["mic_capture"] == {"supported": True, "cue": True}
 
     capture = lab.capture()
 
@@ -830,3 +881,267 @@ def test_firmware_3_0_switches_off_the_state_a_capture_that_gave_way_left(fw306_
     assert lab.result(YIELD_DELAY + 10) == "yielded"
     assert lab.log() == [*lab.lines(ROUTE), "mixer Zia_Aud_St=0"]
     assert lab.mixer("ZL0_Mute_Sout") == "off"
+
+
+def test_a_tone_before_the_microphone_and_one_after_it(lab: Lab) -> None:
+    capture = lab.capture(CUE)
+
+    assert capture.status == 200
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+    log = lab.log()
+    # The state is noted first; the tone is over, the amplifier off and the
+    # speaker muted before the microphone is switched; the second tone comes
+    # before the chip and the controls are set back.
+    assert log == lab.lines([ROUTE[0], *TONE, *ROUTE[1:], *TONE, *RESTORE])
+    route = log.index("mixer Zia_Aud_St=12")
+    assert log.index("played") < log.index("mixer TPA2028D1_Volume=0") < route
+    assert log.index("mixer ZL0_Mute_Rout=on") < route
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()
+    assert lab.status() == {**IDLE, "result": "completed"}
+
+
+def test_the_sound_follows_the_tone(lab: Lab) -> None:
+    (lab.dir / "play-seconds").write_text("0.6\n")
+
+    started = time.monotonic()
+    capture = lab.capture(CUE)
+
+    # The answer says that the microphone is on: it comes after the tone.
+    assert capture.status == 200
+    assert time.monotonic() - started >= 0.6
+    log = lab.log()
+    assert log.index("played") < log.index("mixer Zia_Aud_St=12")
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+
+
+@pytest.mark.parametrize("end", ["closed", "stopped"])
+def test_a_capture_that_its_client_or_a_stop_ends_gets_the_second_tone(lab: Lab, end: str) -> None:
+    capture = lab.long_capture(CUE)
+
+    if end == "closed":
+        capture.close()
+    else:
+        lab.post(PATH + "/actions/stop")
+        capture.rest()
+
+    assert lab.result() == end
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:], *TONE, *RESTORE])
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+@pytest.mark.parametrize("body", [None, "", "{}", '{"cue": false}', ' {"cue":false,"other":[1,{"cue":true}]} '])
+def test_without_the_cue_nothing_is_played(lab: Lab, body: str | None) -> None:
+    capture = lab.capture(body)
+
+    assert capture.status == 200
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+    assert lab.log() == lab.lines([*ROUTE, *RESTORE])
+
+
+@pytest.mark.parametrize(("body", "error"), [
+    ('{"cue": "true"}', "mic_invalid_request"), ('{"cue": 1}', "mic_invalid_request"),
+    ('{"cue": null}', "mic_invalid_request"), ('{"cue": [true]}', "mic_invalid_request"),
+    # Not a JSON object: refused as for every route.
+    ("[true]", "invalid_json"), ("cue", "invalid_json"), ('{"cue": true', "invalid_json"),
+    ('{"cue": true} x', "invalid_json"),
+])
+def test_a_body_that_is_not_understood_is_refused(lab: Lab, body: str, error: str) -> None:
+    capture = lab.capture(body)
+
+    assert (capture.status, capture.error()) == (400, error)
+    assert lab.log() == []
+    assert lab.status() == IDLE
+
+
+@pytest.mark.parametrize("frame", [RING, CAMERA_VIEW], ids=["ring", "camera view"])
+def test_no_tone_after_a_door_call(lab: Lab, frame: str) -> None:
+    capture = lab.long_capture(CUE)
+    # The device sets its own state for the call; its driver keeps it when the recorder goes.
+    (lab.dir / "driver-keeps-state").touch()
+
+    send_udp_event(lab.udp_port, frame)
+    lab.wait_recorder_gone()
+    capture.rest()
+    lab.mixer("Zia_Aud_St", "7")
+
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:]])
+    assert lab.mixer("Zia_Aud_St") == "7"
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_no_tone_after_a_sound_state_of_the_device(lab: Lab) -> None:
+    capture = lab.long_capture(CUE)
+    (lab.dir / "driver-keeps-state").touch()
+
+    lab.mixer("Zia_Aud_St", "3")
+    lab.wait_recorder_gone()
+    capture.rest()
+
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:]])
+    assert lab.mixer("Zia_Aud_St") == "3"
+
+
+def start_unanswered(lab: Lab) -> None:
+    """Ask for a capture with the tones whose connection ends without an answer."""
+
+    def ask() -> None:
+        with contextlib.suppress(OSError, HTTPException):
+            lab.capture(CUE)
+
+    threading.Thread(target=ask, daemon=True).start()
+
+
+def tone_cut_off(lab: Lab) -> None:
+    """A capture whose first tone still plays when a view is set up."""
+
+    (lab.dir / "play-seconds").write_text("30\n")
+    start_unanswered(lab)
+    lab.wait_player()
+    send_udp_event(lab.udp_port, CAMERA_VIEW)
+    deadline = time.monotonic() + 5
+    while "RUNNING" in (lab.dir / "pcm-status").read_text():
+        assert time.monotonic() < deadline, "the player still runs"
+        time.sleep(0.01)
+
+
+def test_a_tone_that_a_door_call_cuts_off_leaves_the_speaker_to_the_device(lab: Lab) -> None:
+    tone_cut_off(lab)
+    # The device's own state for the call: its speaker, its amplifier.
+    lab.mixer("Zia_Aud_St", "7")
+
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE_ON])
+    assert (lab.mixer("Zia_Aud_St"), lab.mixer("TPA2028D1_Volume")) == ("7", "14")
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_a_tone_that_is_cut_off_without_a_call_does_not_leave_the_amplifier_on(lab: Lab) -> None:
+    tone_cut_off(lab)
+
+    # The station did not show the view: it is idle, and nothing but the
+    # amplifier and the speaker of the tone are switched off.
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE_ON, *TONE_OFF])
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_a_device_that_takes_its_sound_path_during_the_tone_keeps_it(lab: Lab) -> None:
+    (lab.dir / "mic-aplay").write_text(MIC_APLAY.replace("echo played", 'touch "$LAB/driver-keeps-state"\n'
+                                                         'echo 7 > "$LAB/mixer/Zia_Aud_St"\necho played'))
+
+    capture = lab.capture(CUE)
+
+    assert (capture.status, capture.error()) == (409, "mic_device_busy")
+    assert lab.result() == "device_busy"
+    # The tone's own amplifier is off; the microphone is not switched and nothing set back.
+    assert lab.log() == lab.lines([ROUTE[0], *TONE])
+    assert lab.mixer("Zia_Aud_St") == "7"
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_a_player_that_fails_does_not_keep_the_microphone_off(lab: Lab) -> None:
+    (lab.dir / "play-exit").write_text("1\n")
+
+    capture = lab.capture(CUE)
+
+    assert capture.status == 200
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:], *TONE, *RESTORE])
+    assert lab.as_saved()
+
+
+def test_a_chip_that_fails_gets_no_tone_and_is_set_back(lab: Lab) -> None:
+    (lab.dir / "chip-fails").touch()
+
+    capture = lab.capture(CUE)
+
+    assert (capture.status, capture.error()) == (500, "mic_sound_path_failed")
+    (lab.dir / "chip-fails").unlink()
+    assert lab.result() == "sound_path_failed"
+    # No player ran, the amplifier was never on, and the end has no tone.
+    log = lab.log()
+    assert not any(line.startswith("aplay") for line in log)
+    assert "mixer TPA2028D1_Volume=14" not in log
+    assert log[-len(RESTORE):] == lab.lines(RESTORE)
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_a_station_without_the_key_tone_offers_the_capture_without_it(lab: Lab) -> None:
+    (lab.dir / "beep.wav").unlink()
+
+    assert capabilities(lab)["mic_capture"] == {"supported": True, "cue": False}
+    capture = lab.capture(CUE)
+    assert (capture.status, capture.error()) == (409, "mic_cue_unsupported")
+    assert lab.log() == []
+    assert lab.capture().status == 200
+
+
+def test_the_c100x_has_no_tone(c100x_lab: Lab) -> None:
+    capture = c100x_lab.capture(CUE)
+
+    assert (capture.status, capture.error()) == (409, "mic_unsupported")
+    assert c100x_lab.log() == []
+
+
+def test_firmware_3_0_plays_the_tones_on_the_shared_device(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    assert capabilities(lab)["mic_capture"] == {"supported": True, "cue": True}
+
+    capture = lab.capture(CUE)
+
+    assert capture.status == 200
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+    # Its driver keeps the tone's sound state as it keeps the one for
+    # recording: the first becomes the one for recording, the others are
+    # switched off before the chip is set back.
+    off = "mixer Zia_Aud_St=0"
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:], off, *TONE, off, *RESTORE])
+    assert "aplay -q -D default -d 1 " + str(lab.dir / "beep.wav") in lab.log()
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()
+
+
+def test_an_agent_killed_during_the_tone_leaves_what_the_next_one_sets_back(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    (lab.dir / "play-seconds").write_text("30\n")
+    start_unanswered(lab)
+    lab.wait_player()
+    assert lab.state_saved() and lab.tone_marked()
+
+    assert lab.process is not None
+    lab.process.kill()
+    lab.process.wait(timeout=5)
+    lab.restart()
+
+    lab.wait_free()
+    # The tone's sound state, which this driver keeps, is known as the
+    # capture's own: it is switched off and everything set back, without a tone.
+    assert lab.log() == lab.lines([ROUTE[0], *TONE_ON, "mixer Zia_Aud_St=0", *RESTORE])
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()
+    assert lab.status() == IDLE
+
+
+def test_a_restarted_agent_sets_back_after_a_capture_with_the_tone(lab: Lab) -> None:
+    lab.long_capture(CUE)
+    assert lab.process is not None
+    lab.process.kill()
+    lab.process.wait(timeout=5)
+
+    lab.restart()
+
+    lab.wait_recorder_gone()
+    lab.wait_free()
+    assert lab.log() == lab.lines([ROUTE[0], *TONE, *ROUTE[1:], *RESTORE])
+    assert lab.as_saved()
+    assert not lab.state_saved() and not lab.tone_marked()

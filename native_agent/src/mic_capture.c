@@ -3,6 +3,7 @@
 #include "announce_file.h"
 #include "camera_update_guard.h"
 #include "mic_capture_device.h"
+#include "mic_cue.h"
 #include "time_util.h"
 
 #include <signal.h>
@@ -53,7 +54,7 @@ int c300x_mic_capture_busy(const struct c300x_mic_capture *mic)
 }
 
 int c300x_mic_capture_start(struct c300x_mic_capture *mic, const struct c300x_announce *announce,
-    struct c300x_video *video, int client_fd, const char **error)
+    struct c300x_video *video, int client_fd, int cue, const char **error)
 {
     *error = "unsupported";
     if (!c300x_mic_capture_supported(mic)) {
@@ -64,13 +65,18 @@ int c300x_mic_capture_start(struct c300x_mic_capture *mic, const struct c300x_an
     *error = c300x_mic_capture_busy(mic) ? "busy" : c300x_announce_busy(announce) ? "announcement_busy"
         : announce->ring_until_ms > c300x_monotonic_ms() ? "ring_busy"
         : c300x_camera_update_media_busy(video) ? "media_busy" : NULL;
+    if (*error == NULL && cue && !c300x_mic_cue_supported()) {
+        *error = "cue_unsupported";
+    }
     if (*error != NULL) {
         return 0;
     }
     *error = "start_failed";
-    if (!c300x_mic_capture_start_script(&mic->job, client_fd)) {
+    if (!c300x_mic_capture_start_script(&mic->job, client_fd, cue)) {
         return 0;
     }
+    mic->cue = cue;
+    mic->close_cue = 0;
     mic->restoring = 0;
     mic->ending = 0;
     mic->result = "";
@@ -104,6 +110,7 @@ void c300x_mic_capture_yield(struct c300x_mic_capture *mic)
         }
     } else if (mic->restore_due) {
         /* A setting back not yet begun: the device sets its sound path itself now. */
+        mic->close_cue = 0;
         c300x_mic_capture_drop_state();
         restore_in(mic, mic->yield_delay_ms);
     }
@@ -153,6 +160,8 @@ static void job_over(struct c300x_mic_capture *mic)
         /* Nothing was switched. */
         c300x_mic_capture_drop_state();
     } else if (!restored) {
+        /* The microphone was on and its end is the capture's own: the second tone. */
+        mic->close_cue = mic->cue && (ending == STOPPED || timed_out || status == 0 || status == 8);
         restore_in(mic, 0);
     }
 }
@@ -166,8 +175,10 @@ static void start_restore(struct c300x_mic_capture *mic, long long now)
         mic->restore_due = 0;
         return;
     }
-    mic->restoring = c300x_mic_capture_start_restore(&mic->job, left > 0 ? (int)((left + 999) / 1000) : 0);
+    mic->restoring = c300x_mic_capture_start_restore(&mic->job, left > 0 ? (int)((left + 999) / 1000) : 0,
+        mic->close_cue);
     if (mic->restoring) {
+        mic->close_cue = 0;
         mic->restore_due = 0;
         mic->ending = 0;
     }

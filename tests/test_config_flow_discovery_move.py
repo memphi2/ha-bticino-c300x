@@ -18,11 +18,12 @@ from unittest.mock import Mock
 
 import pytest
 from aiohttp import ClientConnectionError
-from homeassistant.config_entries import UNDEFINED, ConfigEntryState
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.data_entry_flow import AbortFlow
 from homeassistant.helpers import aiohttp_client
 from homeassistant.helpers import event as event_helper
+from homeassistant.helpers.typing import UNDEFINED
 
 import custom_components.bticino_c300x as integration
 from custom_components.bticino_c300x import (

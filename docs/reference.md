@@ -35,6 +35,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
+| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; not yet confirmed on a station | No |
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |
@@ -187,6 +188,9 @@ Station entities:
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Speaker | media player | The station's loudspeaker. | No |
+| Assist satellite | Assist satellite | The station's microphone and speaker for Assist: `idle`, `listening`, `processing`, `responding`. Announces, starts conversations and asks questions. [Assist Satellite](#assist-satellite) | No |
+| Talk to Assist | button | Opens the microphone for one request to Assist. | No |
+| Assistant, Finished speaking detection | select | Configuration. The Assist pipeline the station talks to, and how long a pause ends what was said. | No |
 | Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
@@ -355,6 +359,42 @@ The **Speaker** attribute `last_result`:
 | `sound_path_failed`, `play_failed` | The station could not switch on the speaker or play. |
 | `failed` | Broke off for another reason. |
 | `unknown` | The agent could not be asked. |
+
+## Assist Satellite
+
+The station is an Assist satellite where its agent reports the microphone
+and the **Speaker** exists. It has no wake word: it listens after a press.
+
+- **Talk to Assist** opens the microphone. Speak; when you stop, the
+  microphone closes, at the latest after 20 seconds. The answer comes over
+  the station's speaker, in turn with other sounds.
+- **Assistant** selects the Assist pipeline, **Finished speaking detection**
+  how long a pause ends what was said. Without the selects the preferred
+  pipeline and the default are used.
+- `assist_satellite.announce` plays a message. `assist_satellite.start_conversation`
+  and `assist_satellite.ask_question` play theirs and then open the
+  microphone without a press.
+- **A door call always wins.** A ring, a call or a camera view closes the
+  microphone at once; what was said until then is still taken.
+- A press is refused with a message that says why: the station still
+  listens or answers, plays a sound, rang less than a minute ago, shows a
+  camera view or runs a call, or uses its microphone or speaker itself.
+- After a conversation the answer waits until the station has its sound
+  path back, a few seconds after a door call.
+- Wake words cannot be configured.
+
+The **Assist satellite** attribute `last_result` says how the last capture
+ended:
+
+| Value | Meaning |
+| --- | --- |
+| `closed`, `stopped` | Home Assistant had heard enough. |
+| `completed` | The station listened for the full 20 seconds. |
+| `yielded` | The station took its sound path: a door call, a view or its own sound. |
+| `device_busy` | Not started: the station was using its sound path. |
+| `sound_path_failed`, `capture_failed` | The station could not switch on the microphone or record. |
+| `timeout`, `failed` | The capture did not end as expected. |
+| `unknown` | A result this version does not know. |
 
 ## Events
 

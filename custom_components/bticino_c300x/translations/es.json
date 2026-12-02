@@ -1773,7 +1773,7 @@
       "message": "El SSH del videoportero lo gestiona otra herramienta ({manager}). Actívalo o desactívalo con esa herramienta."
     },
     "foreign_active_route": {
-      "message": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
+      "message": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia."
     },
     "unsupported_active_route": {
       "message": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
@@ -2014,7 +2014,7 @@
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
           "device_not_registered": "El {model} aún no se ha añadido en la app. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone.",
-          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
           "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {
@@ -2041,7 +2041,7 @@
         },
         "error": {
           "media_setup_repair_failed": "La reparación de la configuración multimedia ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
-          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
+          "foreign_active_route": "Otra herramienta, por ejemplo BTicino Companion, ha sustituido el archivo de enrutamiento de llamadas del videoportero. No se ha escrito nada. Solo reinstalar el firmware del videoportero devuelve el enrutamiento de llamadas original; para instalar el agente se necesita otra vez acceso root por SSH al videoportero. Después añade de nuevo la integración con la dirección del videoportero y elige Instalar el agente nativo en el {model}; la entrada existente adopta el nuevo agente y Home Assistant configura entonces el usuario multimedia.",
           "unsupported_active_route": "El agente del dispositivo no puede leer el enrutamiento de llamadas del videoportero o encuentra un enrutamiento de llamadas que no conoce. No se ha escrito nada. Si persiste, notifícalo con el diagnóstico del agente."
         },
         "abort": {

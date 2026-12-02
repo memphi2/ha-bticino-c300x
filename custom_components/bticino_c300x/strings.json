@@ -1773,7 +1773,7 @@
       "message": "SSH on the station is run by another tool ({manager}). Switch it on or off with that tool."
     },
     "foreign_active_route": {
-      "message": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent; the existing entry takes over the new agent, and Home Assistant then sets up the media user."
+      "message": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user."
     },
     "unsupported_active_route": {
       "message": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
@@ -2014,7 +2014,7 @@
         "error": {
           "device_user_setup_failed": "The device-user setup failed. Check maintenance access and retry.",
           "device_not_registered": "The {model} has not been added in the app yet. Flexisip on the device gets its SIP user, domain and certificates only from that registration. Add the device once in the app, then retry. Forwarding can stay on Smartphone afterwards.",
-          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
           "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {
@@ -2041,7 +2041,7 @@
         },
         "error": {
           "media_setup_repair_failed": "The media setup repair failed. Check maintenance access and retry.",
-          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
+          "foreign_active_route": "Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. Only a reflash of the station's firmware brings back the stock call routing; SSH root access on the station is needed again for the agent install. Afterwards add the integration again with the station's address and choose Install native agent on the {model}; the existing entry takes over the new agent, and Home Assistant then sets up the media user.",
           "unsupported_active_route": "The device agent cannot read the station's call routing, or finds a call routing it does not know. Nothing was written. If this stays, report it with the agent diagnostics."
         },
         "abort": {

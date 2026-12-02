@@ -1528,8 +1528,11 @@ with a backchannel. The doorbell events' `video.bridge` carries the same
 
 `bridge.station_dial` is the address (`a=DEVADDR`) a station-path start
 dials now: the unit or camera an activation last named, else the station
-path's default address (see Outdoor units and calls); `null` when that
-target is no address the station views.
+path's fallback, else the default address (see Outdoor units and calls);
+`null` when that target is no address the station views.
+`bridge.station_default` is the default address and
+`bridge.station_fallback` the unit dialed in its place after it did not
+answer, `null` without one.
 
 `bridge.last_start_failure` keeps why the last on-demand start failed,
 separately for the two kinds of start, because `bridge.last_error` is
@@ -1544,8 +1547,9 @@ outdoor-unit or camera path. `code` is the start's error code: for
 `rtp_relay_start_failed`, `media_takeover_failed`), for `fixed` the PLAY's
 reject reason (`scoped_sip_answer_481` when the unit did not answer the
 view request, `scoped_video_timeout`, ...). `address` is the dialed
-`a=DEVADDR`, verbatim (`21`, `20#2`). A record ends only when a start of
-the same kind succeeds; a refused start (`station_busy`,
+`a=DEVADDR`, verbatim (`21`, `20#2`): the address that did not answer, also
+when the next start dials the fallback. A record ends only when a start of
+the same kind succeeds, also the fallback's; a refused start (`station_busy`,
 `view_unit_retry_wait`, `external_session_active`), a start that lost its
 view to a ring or a stop, and the agent's restart leave or reset it: it is
 kept in memory.
@@ -1689,8 +1693,12 @@ answers `503` with `error` `video_activate_failed` and `last_error`
 that would start it gets `503` (reason `ondemand_start_refused`). The
 window is the busy guard's: a unit busy with another call is free again
 within it, and a unit that is not there answers no retry. No bus frame ends
-it early. An activation that names another unit and the fixed unit and
-camera paths are not held back.
+it early. The agent holds up to four such targets at a time. An activation
+that names another unit, the station path's start at its fallback (see
+Outdoor units and calls) and the fixed unit and camera paths are not held
+back; when the fallback does not answer either, both addresses wait and
+`last_error` names the fallback's. Rings and answered calls never pass
+this guard.
 
 ### Named surveillance cameras
 
@@ -2110,19 +2118,40 @@ are true with configured video.
   DEVADDR without a unit address after the `2` (`2`, `2#1`), which names no
   unit. Another unit gets
   `409 unit_video_unsupported`, also while a view runs, which then goes on.
-- The station path's default address (an activation without `unit`, a
-  `PLAY` of `/doorbell` or `/doorbell-video` without one) is an address at
-  which the station's own files list an outdoor unit, because a view
-  request to an address without a unit is never answered (see
-  `view_unit_no_answer`). In this order: the station's default entrance
-  (`conf.xml` `p_default`; without one, `video.sip.devaddr`) when
-  `archive.xml` lists a unit there, dialed by the default address itself
-  (`20` for a listed `20#2`); else the only listed unit's `where`; else,
-  with several listed units, `video.sip.devaddr` when a unit is listed
-  there, otherwise the first unit in the archive's order. Units the station
-  cannot view (see the rule above) do not count. Without a listed unit
-  (missing, unreadable or empty archive) it is `video.sip.devaddr`
-  (default `20`). The files are read again when they change.
+- The station path (an activation without `unit`, a `PLAY` of `/doorbell`
+  or `/doorbell-video` without one) dials the station's default unit, the
+  one `default_unit` names: `conf.xml` `p_default`, without one
+  `video.sip.devaddr`, without that `20`; by the default address itself
+  (`20` for a default unit `20#2`) and whether or not `archive.xml` lists a
+  unit there, because the archive only has the units someone added on the
+  display. The files are read again when they change.
+  Only after the default address did not answer a view request
+  (`view_unit_no_answer`) and while nothing shows a unit there, the next
+  station-path start dials another unit the station knows, the fallback,
+  instead of waiting. A unit is known at the default address when
+  `archive.xml` lists it, when it rang or reported its door (a caller frame
+  `*8*9#1#<mode>*<where>##` or a door frame; never the view frame, which a
+  view request may cause), or when a view of it started; the last two are
+  kept in `station-view-default-known` next to the agent's configuration
+  (one line, the address; written once). With a known unit an unanswered
+  request means busy or out of reach: the guard and no fallback, so another
+  flat's call never moves the station path to the other entrance. The
+  fallback is the first unit of
+  `archive.xml`, then the first `seen` unit, that the station can view (see
+  the rule above), that is at another address than the default and that did
+  not itself fail to answer in the last 65 s. A view request cannot add a
+  `seen` unit: it names the default address or a unit that is in the list
+  already. Without such a unit the default address stays. The fallback is
+  kept while it works, also across agent restarts and reboots, in
+  `station-view-fallback` next to the agent's configuration (one line: the
+  default address, the fallback and the archive's unit addresses it was
+  learned against; written when the fallback changes, never per start). It
+  ends when the fallback itself does not answer, when the default unit
+  rings, reports its door or a view of it starts (its fixed path, or an
+  activation that names the default unit), and when the default address or
+  the archive's units change.
+  An activation that names a unit always dials that unit, also the default
+  unit.
   A running view of another unit ends first
   (BYE, its cached frames dropped, `doorbell.media.closed`, the view call
   ends); the RTSP clients stay connected and get the new unit's view. The unit

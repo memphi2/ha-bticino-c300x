@@ -61,7 +61,10 @@ def test_video_status_json_carries_the_start_failures_and_the_station_dial() -> 
     assert "c300x_view_start_json(config, view_start_json, sizeof(view_start_json));" in body
     assert '"\\"last_error_at\\":%s,"\n        "%s,"' in body
     assert "last_error_at_json,\n        view_start_json," in body
-    assert '"\\"station_dial\\":%s,\\"last_start_failure\\":{\\"station\\":"' in failure
+    status = (NATIVE / "src" / "station_view_status.c").read_text(encoding="utf-8")
+    assert '"\\"station_dial\\":%s,\\"station_default\\":%s,\\"station_fallback\\":%s"' in status
+    assert "c300x_station_view_json(config, out, out_len, &used)" in failure
+    assert '",\\"last_start_failure\\":{\\"station\\":"' in failure
     assert '",\\"fixed\\":"' in failure
 
 
@@ -84,5 +87,7 @@ def test_video_status_reports_the_station_dial_and_no_failure_at_start(tmp_path_
 
     # No archive on the host: the configured default address.
     assert bridge["station_dial"] == "20"
+    assert bridge["station_default"] == "20"
+    assert bridge["station_fallback"] is None
     assert bridge["last_start_failure"] == {"station": None, "fixed": None}
     assert bridge["last_error"] is None

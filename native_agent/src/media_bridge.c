@@ -4859,7 +4859,7 @@ static bool start_media_session(media_bridge_t *bridge) {
 
     c300x_audio_level_session_boundary();
     c300x_video_bridge_media_started(bridge->video, true);
-    c300x_view_start_ok(C300X_VIEW_START_STATION);
+    c300x_view_start_ok(C300X_VIEW_START_STATION, strchr(target, '_') ? "" : devaddr);
     c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", C300X_VIDEO_EVENT_VIEW, 0);
     view_announce(bridge, true);
     pthread_mutex_unlock(&media_lifecycle_mutex);

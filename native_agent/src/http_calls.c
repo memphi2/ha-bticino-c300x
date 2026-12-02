@@ -145,6 +145,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (hub != NULL && c300x_door_frame_parse(frame, &open, where, sizeof(where))) {
         if (!hub->units.loaded) load_units(hub);
         door_frame(hub, frame, where, open);
+        c300x_station_view_heard(hub->config, where);
         return;
     }
     if (hub != NULL && c300x_station_state_parse(frame, &code)) {
@@ -159,6 +160,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (!hub->units.loaded) {
         load_units(hub);
     }
+    if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
     scoped_call_state(hub);
 }
@@ -692,16 +694,18 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
         return;
     }
     /* The ring's media shows its caller whatever unit is asked; a view does
-     * not. On demand the default unit is the configured DEVADDR, as before;
-     * another unit's DEVADDR is its full address, which the station takes
-     * verbatim. */
+     * not. On demand a named unit is dialed itself: the default unit by the
+     * station's default address, another by its full address, which the
+     * station takes verbatim. Only a start that names no unit takes the
+     * station path's own choice, which may be a fallback. */
     const char *where = hub->units.items[index].where;
     if (!ring && !c300x_outdoor_unit_viewable(&hub->units, index)) {
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"unit_video_unsupported\"}\n");
         return;
     }
+    c300x_station_view_default(hub->config, standard, sizeof(standard));
     c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request,
-                                       index != hub->units.default_index ? where : NULL);
+                                       index != hub->units.default_index ? where : scoped ? standard : NULL);
 }
 
 int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes, const struct request *request)

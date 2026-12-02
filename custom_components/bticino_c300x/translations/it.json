@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "La stazione non può mostrare video su richiesta di questo posto esterno."
     },
+    "view_unit_retry_wait": {
+      "message": "Il posto esterno non ha risposto alla richiesta di immagine della stazione. La stazione non viene interrogata di nuovo per circa un minuto; riprova dopo."
+    },
     "wifi_power_save_failed": {
       "message": "Il {model} non ha confermato la modifica dell'impostazione di risparmio energetico Wi-Fi. Controlla la connessione e riprova."
     },
@@ -2177,6 +2180,10 @@
     "media_watchdog_timeout": {
       "title": "Il watchdog media {model} ha fermato una sessione ad alto carico",
       "description": "{entry_title} ha segnalato carico CPU sostenuto del dispositivo per almeno {duration_seconds} secondi ({cpu_percent}%). Home Assistant ha chiuso le sessioni media {model} attive per non mantenere il dispositivo sotto carico. Motivo: {reason}."
+    },
+    "view_unit_no_answer": {
+      "title": "Il posto esterno all'indirizzo {address} non risponde alla telecamera della stazione",
+      "description": "La telecamera della stazione di {entry_title} non ha ricevuto immagini ({time}): il {model} ha chiesto l'immagine al posto esterno all'indirizzo bus {address} e il posto esterno non ha risposto. O nessun posto esterno ha questo indirizzo, oppure il posto esterno non era raggiungibile o era occupato da un'altra chiamata. Controlla l'indirizzo del posto esterno nella configurazione della stazione e che il posto esterno sia alimentato e collegato al bus. Questo messaggio scompare quando la telecamera della stazione mostra di nuovo un'immagine."
     },
     "frontend_card_setup_hint": {
       "title": "Aggiungi la card Lovelace {model}",

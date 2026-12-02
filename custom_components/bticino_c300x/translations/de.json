@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "Die Station kann von dieser Außenstelle kein Video auf Anfrage zeigen."
     },
+    "view_unit_retry_wait": {
+      "message": "Die Außenstelle hat auf die Bildanfrage der Station nicht geantwortet. Die Station wird etwa eine Minute lang nicht erneut gefragt; versuche es danach noch einmal."
+    },
     "wifi_power_save_failed": {
       "message": "Der {model} hat die Änderung der Einstellung für WLAN-Energiesparen nicht bestätigt. Prüfe die Verbindung und versuche es erneut."
     },
@@ -2177,6 +2180,10 @@
     "media_watchdog_timeout": {
       "title": "{model} Media-Watchdog hat eine Hochlast-Session gestoppt",
       "description": "{entry_title} meldete für mindestens {duration_seconds} Sekunden dauerhaft hohe Geräte-CPU-Last ({cpu_percent}%). Home Assistant hat seine aktiven {model}-Media-Sessions geschlossen, damit das Gerät nicht weiter unter Last gehalten wird. Grund: {reason}."
+    },
+    "view_unit_no_answer": {
+      "title": "Außenstelle an Adresse {address} antwortet der Stationskamera nicht",
+      "description": "Die Stationskamera von {entry_title} bekam kein Bild ({time}): Der {model} hat die Außenstelle an Busadresse {address} nach ihrem Bild gefragt, und die Außenstelle hat nicht geantwortet. Entweder hat keine Außenstelle diese Adresse, oder die Außenstelle war nicht erreichbar oder mit einem anderen Ruf belegt. Prüfe die Adresse der Außenstelle in der Konfiguration der Station und ob die Außenstelle Strom hat und am Bus angeschlossen ist. Diese Meldung verschwindet, sobald die Stationskamera wieder ein Bild zeigt."
     },
     "frontend_card_setup_hint": {
       "title": "{model} Lovelace-Card hinzufügen",

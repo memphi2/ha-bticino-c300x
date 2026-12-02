@@ -87,6 +87,19 @@ class C300XStationBusyError(C300XAgentApiConnectionError):
     """
 
 
+# The agent's code of an activation it refuses after an unanswered view request.
+VIEW_UNIT_RETRY_WAIT = "view_unit_retry_wait"
+
+
+class C300XViewUnitRetryWaitError(C300XAgentApiConnectionError):
+    """The agent answered `503 video_activate_failed` with `last_error` `view_unit_retry_wait`.
+
+    The outdoor unit this start would dial did not answer the station's view
+    request a moment ago. For up to 65 s the agent does not ask the station
+    again; nothing reached the station.
+    """
+
+
 class C300XCallNotCurrentError(C300XAgentApiConnectionError):
     """The agent answered `409 call_not_current`: that call cannot be acted on.
 

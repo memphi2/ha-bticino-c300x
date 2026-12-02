@@ -17,6 +17,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from ..const import SIGNAL_VIEW_CHANGED
+from ..view_unit_repair import async_sync_view_unit_issue
 from .view_takeover import note_joined_view
 
 VIEW_CHANGED = "video_view_changed"
@@ -31,6 +32,10 @@ async def async_read_video_status(camera: Any, *, apply_status: bool = True) -> 
 
     camera._status_reads_started = order = getattr(camera, "_status_reads_started", 0) + 1
     status = cast(dict[str, Any], await camera._runtime_data.api.async_doorbell_video_status())
+    # Not a camera fact: it follows every read, also one that is not applied.
+    if order > getattr(camera, "_start_failure_read", 0) and getattr(camera, "hass", None) is not None:
+        camera._start_failure_read = order
+        async_sync_view_unit_issue(camera.hass, camera._entry, status.get("bridge"))
     if apply_status and order > getattr(camera, "_status_read_applied", 0):
         camera._status_read_applied = order
         camera._view_read_failed = False

@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "La estación no puede mostrar vídeo a petición de esta placa exterior."
     },
+    "view_unit_retry_wait": {
+      "message": "La placa exterior no respondió a la petición de imagen de la estación. No se vuelve a preguntar a la estación durante aproximadamente un minuto; inténtalo de nuevo después."
+    },
     "wifi_power_save_failed": {
       "message": "El {model} no ha confirmado el cambio del ajuste de ahorro de energía Wi-Fi. Comprueba la conexión e inténtalo de nuevo."
     },
@@ -2177,6 +2180,10 @@
     "media_watchdog_timeout": {
       "title": "La vigilancia multimedia del {model} ha detenido una sesión de carga alta",
       "description": "{entry_title} ha informado de una carga de CPU sostenida en el dispositivo durante al menos {duration_seconds} segundos ({cpu_percent}%). Home Assistant ha cerrado sus sesiones multimedia activas del {model} para no mantener el dispositivo bajo carga. Motivo: {reason}."
+    },
+    "view_unit_no_answer": {
+      "title": "La placa exterior de la dirección {address} no responde a la cámara de la estación",
+      "description": "La cámara de la estación de {entry_title} no recibió imagen ({time}): el {model} pidió su imagen a la placa exterior de la dirección de bus {address} y la placa no respondió. O ninguna placa exterior tiene esta dirección, o la placa no estaba accesible o estaba ocupada con otra llamada. Comprueba la dirección de la placa exterior en la configuración de la estación y que la placa exterior tenga alimentación y esté conectada al bus. Este mensaje desaparece cuando la cámara de la estación vuelve a mostrar imagen."
     },
     "frontend_card_setup_hint": {
       "title": "Añadir la tarjeta Lovelace del {model}",

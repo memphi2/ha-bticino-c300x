@@ -5,6 +5,8 @@
 #include "device_user.h"
 #include "audio_level.h"
 #include "media_unit.h"
+#include "station_view_unit.h"
+#include "view_start_failure.h"
 #include "media_scoped.h"
 #include "media_view_join.h"
 #include "media_ring_preview.h"
@@ -4805,25 +4807,21 @@ static bool start_media_session(media_bridge_t *bridge) {
     }
     /* A connection that sees the view starting already knows its unit. */
     char target[C300X_MEDIA_TARGET_LEN], devaddr[C300X_MEDIA_DEVADDR_LEN];
-    c300x_media_unit_begin(bridge->config->video_sip_devaddr, target, sizeof(target));
+    const char *why = NULL;
+    c300x_station_view_unit(bridge->config, devaddr, sizeof(devaddr));
+    c300x_media_unit_begin(devaddr, target, sizeof(target));
     int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
     if (tvcc >= 0) view_dialed_locked(bridge, devaddr, tvcc);
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 
     if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
-        char sip_error[64];
-        snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s",
-                 bridge->ondemand_sip_fail);
-        c300x_video_bridge_set_error(bridge->video, sip_error);
-        if (strcmp(bridge->ondemand_sip_fail, "answer_486") == 0) {
-            c300x_video_bridge_station_busy(bridge->video);
-        }
+        c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);
         goto failed;
     }
     if (media_start_cancelled(bridge, generation)) goto failed;
     if (!start_talkback_proxy(bridge)) {
-        c300x_video_bridge_set_error(bridge->video, "talkback_start_failed");
+        why = "talkback_start_failed";
         goto failed;
     }
     if (media_start_cancelled(bridge, generation)) goto failed;
@@ -4838,14 +4836,12 @@ static bool start_media_session(media_bridge_t *bridge) {
     bool started = bridge->relay_started;
     pthread_mutex_unlock(&bridge->mutex);
     if (!started) {
-        c300x_video_bridge_set_error(bridge->video, "rtp_relay_start_failed");
+        why = "rtp_relay_start_failed";
         goto failed;
     }
     ondemand_video_wait_t video_wait = {bridge, generation};
     if (!c300x_device_media_takeover(bridge->config, quality, wait_for_ondemand_video, &video_wait)) {
-        if (!media_start_cancelled(bridge, generation)) {
-            c300x_video_bridge_set_error(bridge->video, "media_takeover_failed");
-        }
+        if (!media_start_cancelled(bridge, generation)) why = "media_takeover_failed";
         goto failed;
     }
 
@@ -4863,11 +4859,13 @@ static bool start_media_session(media_bridge_t *bridge) {
 
     c300x_audio_level_session_boundary();
     c300x_video_bridge_media_started(bridge->video, true);
+    c300x_view_start_ok(C300X_VIEW_START_STATION);
     c300x_video_dispatch_event(bridge->video, "doorbell.view_requested", C300X_VIDEO_EVENT_VIEW, 0);
     view_announce(bridge, true);
     pthread_mutex_unlock(&media_lifecycle_mutex);
     return true;
 failed:
+    if (why) c300x_view_start_failed(bridge->video, why, target);
     stop_media_session_locked(false, false);
     c300x_video_bridge_media_stopped(bridge->video);
     pthread_mutex_unlock(&media_lifecycle_mutex);

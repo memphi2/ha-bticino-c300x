@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=0ccf5c9c8cb2dfe5";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=0ccf5c9c8cb2dfe5";
-import { mediaLocalize } from "./c300x-media-translations.js?v=0ccf5c9c8cb2dfe5";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=0ccf5c9c8cb2dfe5";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=0ccf5c9c8cb2dfe5";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=c9745395ac2144b4";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=c9745395ac2144b4";
+import { mediaLocalize } from "./c300x-media-translations.js?v=c9745395ac2144b4";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=c9745395ac2144b4";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=c9745395ac2144b4";
 
 function unitAction(card, route) {
   if (route?.action) {

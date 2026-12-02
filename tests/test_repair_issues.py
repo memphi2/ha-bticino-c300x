@@ -1762,6 +1762,7 @@ def test_missing_local_https_address_raises_and_clears_its_issue() -> None:
     assert issue["severity"] == repair_issues.ir.IssueSeverity.ERROR
     assert issue["is_fixable"] is False
     assert issue["translation_key"] == CALLBACK_ADDRESS_UNAVAILABLE_ISSUE
+    assert issue["translation_placeholders"]["https_example"] == "https://ha.example.com:8123"
 
     state.event_subscription_no_local_address = False
     async_sync_entry_repair_issues(_https_only_hass(), entry)

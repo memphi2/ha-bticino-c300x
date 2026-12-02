@@ -70,6 +70,11 @@ CALLBACK_ADDRESS_UNAVAILABLE_ISSUE = "callback_address_unavailable"
 # The agent's identifier for a failed certificate check of an HTTPS callback.
 _CALLBACK_CERTIFICATE_INVALID = "https_certificate_invalid"
 CALLBACK_HTTPS_UNREACHABLE_ISSUE = "callback_https_unreachable"
+# hassfest refuses URLs in translation strings.
+_ADDRESS_EXAMPLES = {
+    "http_example": "http://192.0.2.10:8123",
+    "https_example": "https://ha.example.com:8123",
+}
 # The agent's identifiers for an https delivery that reached no server:
 # name lookup, connection or TLS handshake (transfer), or no answer in time.
 _CALLBACK_HTTPS_UNREACHABLE_ERRORS = frozenset({"https_transfer_failed", "https_timeout"})
@@ -506,6 +511,7 @@ def _sync_callback_certificate_issue(
         entry,
         CALLBACK_CERTIFICATE_UNTRUSTED_ISSUE,
         severity=ir.IssueSeverity.ERROR,
+        placeholders=_ADDRESS_EXAMPLES,
         translation_key=(
             CALLBACK_CERTIFICATE_UNTRUSTED_HTTPS_ONLY
             if ha_serves_only_https(hass)
@@ -531,6 +537,7 @@ def _sync_callback_unreachable_issue(
         entry,
         CALLBACK_HTTPS_UNREACHABLE_ISSUE,
         severity=ir.IssueSeverity.ERROR,
+        placeholders=_ADDRESS_EXAMPLES,
     )
 
 
@@ -546,6 +553,7 @@ def _sync_callback_address_issue(
         entry,
         CALLBACK_ADDRESS_UNAVAILABLE_ISSUE,
         severity=ir.IssueSeverity.ERROR,
+        placeholders=_ADDRESS_EXAMPLES,
     )
 
 

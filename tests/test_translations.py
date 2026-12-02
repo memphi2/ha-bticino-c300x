@@ -297,6 +297,18 @@ def test_event_labels_translate_the_attribute_not_the_timestamp_state() -> None:
             assert ring.strip() and ring != "ring", path.name
 
 
+def test_no_string_contains_a_url_because_hassfest_refuses_it() -> None:
+    for path in (INTEGRATION / "strings.json", *TRANSLATIONS.glob("*.json")):
+        strings = _strings(_load_json(path))
+        assert [key for key, text in strings if "://" in text] == [], path.name
+
+
+def _strings(value: Any, prefix: str = "") -> list[tuple[str, str]]:
+    if isinstance(value, dict):
+        return [item for key, child in value.items() for item in _strings(child, f"{prefix}.{key}")]
+    return [(prefix, value)] if isinstance(value, str) else []
+
+
 def test_localized_translation_placeholders_match_base_strings() -> None:
     """Every language uses the placeholders of strings.json, the model included:
     a text reads the same in every language, not more specific in some."""

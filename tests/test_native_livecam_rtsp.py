@@ -50,12 +50,13 @@ def camera() -> Iterator[Camera]:
     camera.stop()
 
 
-def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3) -> tuple[str, bytes]:
+def read(reader: Path, url: str, tmp_path: Path, seconds: int = 3, *,
+         timeout: float | None = None) -> tuple[str, bytes]:
     """What the client says about the stream's end, and the units it passed on."""
 
     out = tmp_path / "units.h264"
     result = subprocess.run([str(reader), url, str(out), str(seconds)], capture_output=True, text=True,
-                            timeout=seconds + 20, check=False,
+                            timeout=seconds + 20 if timeout is None else timeout, check=False,
                             env={**os.environ, "ASAN_OPTIONS": "detect_leaks=1:halt_on_error=1",
                                  "UBSAN_OPTIONS": "halt_on_error=1"})
     assert result.returncode == 0, result.stderr
@@ -176,6 +177,32 @@ def test_a_reply_that_never_ends_is_not_collected_without_limit(
     camera.stream = [b"RTSP/1.0 200 OK\r\nX: " + b"a" * 9000, interleaved(0, picture_packets()[-1]), None]
 
     assert read(reader, camera.url(), tmp_path) == ("error=invalid_response dropped=0", b"")
+
+
+def _length_that_wraps(start: str) -> str:
+    """A reply whose Content-Length is minus its own size: the sum wraps to zero."""
+
+    size = 0
+    while len(text := f"{start}Content-Length: -{size}\r\n\r\n") != size:
+        size = len(text)
+    return text
+
+
+@pytest.mark.parametrize("message", [
+    _length_that_wraps("RTSP/1.0 200 OK\r\nCSeq: 9\r\n"),
+    "RTSP/1.0 200 OK\r\nCSeq: 9\r\nContent-Length: 99999999999999999999\r\n\r\n",
+    "RTSP/1.0 200 OK\r\nCSeq: 9\r\nContent-Length: 4294967295\r\n\r\n",
+    "RTSP/1.0 200 OK\r\nCSeq: 9\r\nContent-Length: 0x10\r\n\r\n",
+], ids=["wraps-to-zero", "past-the-range", "wraps-on-32-bit", "not-decimal"])
+def test_a_content_length_that_is_no_bounded_decimal_ends_the_view(
+        reader: Path, camera: Camera, tmp_path: Path, message: str) -> None:
+    # After PLAY the client ignores the camera's replies: a sum that wrapped
+    # left the reader on the same bytes for ever, at full load.
+    camera.stream = [message.encode(), None]
+
+    said, _ = read(reader, camera.url(), tmp_path, seconds=2, timeout=15)
+
+    assert said == "error=invalid_response dropped=0"
 
 
 def test_a_description_longer_than_the_limit_is_refused(reader: Path, camera: Camera, tmp_path: Path) -> None:

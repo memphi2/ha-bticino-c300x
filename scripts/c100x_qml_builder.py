@@ -133,6 +133,21 @@ def adapt_alerts(source: str) -> str:
 def adapt_page(name: str, source: str) -> str:
     if name == "C300XAlerts.qml":
         return adapt_alerts(source)
+    if name == "HomeAssistant.qml":
+        # The live camera view is C300X 1.7.19 and 2.0.2 only (vendor screen state and video plane);
+        # the C100X agent offers no live camera, so its page leaves the view out.
+        for insertion in ("if (liveView.shown) liveView.close()\n        else ", "        liveView.leave()\n",
+                          " && !liveView.shown", """                            BeepingMouseArea {
+                                anchors.fill: parent
+                                visible: imageTile.tileItem.live_camera ? true : false
+                                onClicked: liveView.open(imageTile.tileItem.live_camera)
+                            }
+"""):
+            source = swap(source, insertion, "")
+        view = "\n    backButton.z: liveView.shown ? 21 : 0\n"
+        if source.count(view) != 1 or not source.endswith("\n}\n"):
+            raise ValueError("Shared page changed; review the C100X adaptation of the live camera view")
+        source = source[:source.index(view)] + "}\n"
     source = source.replace("import QtQuick 1.1", "import QtQuick 2.7")
     for module in ("Components 1.0", "Components.Styles 1.0", "BtObjects 2.0"):
         source = source.replace(f"import {module}\n", "")

@@ -7,6 +7,7 @@
 #include "c300x_agent.h"
 #include "device_patch_io.h"
 #include "sha256.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -15,9 +16,6 @@
 #include <string.h>
 #include <sys/file.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #define IMAGE_SIZE 186932
@@ -49,14 +47,6 @@
 #ifndef C300X_MEDIA_GEOMETRY_BACKUP_DIR
 #define C300X_MEDIA_GEOMETRY_BACKUP_DIR "/home/bticino/cfg/extra/c300x-device-file-backups/original/home/bticino/bin"
 #endif
-#ifdef __arm__
-typedef struct stat64 file_stat;
-static int fd_stat(int fd, file_stat *st) { return (int)syscall(SYS_fstat64, fd, st); }
-#else
-typedef struct stat file_stat;
-static int fd_stat(int fd, file_stat *st) { return fstat(fd, st); }
-#endif
-
 int c300x_media_geometry_process_name(char *buf, size_t len)
 {
     static const char mask[] = "b?_a?_m?d?a";
@@ -115,10 +105,10 @@ static int parent_dir(const char *path, char name[PATH_SIZE], int create)
     return -1;
 }
 
-static int read_fd(int fd, unsigned char *data, file_stat *st)
+static int read_fd(int fd, unsigned char *data, c300x_file_stat *st)
 {
     size_t used = 0;
-    if (fd_stat(fd, st) || !S_ISREG(st->st_mode) || st->st_size != IMAGE_SIZE) return 0;
+    if (c300x_fd_stat(fd, st) || !S_ISREG(st->st_mode) || st->st_size != IMAGE_SIZE) return 0;
     while (used < IMAGE_SIZE) {
         ssize_t n = read(fd, data + used, IMAGE_SIZE - used);
         if (n < 0 && errno == EINTR) continue;
@@ -129,7 +119,7 @@ static int read_fd(int fd, unsigned char *data, file_stat *st)
     return read(fd, &extra, 1) == 0;
 }
 
-static int read_at(int dir, const char *name, unsigned char *data, file_stat *st)
+static int read_at(int dir, const char *name, unsigned char *data, c300x_file_stat *st)
 {
     int fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return 0;
@@ -165,7 +155,7 @@ static enum c300x_media_geometry_state classify(const unsigned char *data)
 enum c300x_media_geometry_state c300x_media_geometry_state(const char *path)
 {
     char name[PATH_SIZE], default_path[PATH_SIZE];
-    file_stat st;
+    c300x_file_stat st;
     unsigned char *data = malloc(IMAGE_SIZE);
     int dir = parent_dir(path ? path : media_path(0, default_path), name, 0);
     enum c300x_media_geometry_state state = C300X_MEDIA_GEOMETRY_UNKNOWN;
@@ -178,7 +168,7 @@ enum c300x_media_geometry_state c300x_media_geometry_state(const char *path)
 enum c300x_media_geometry_state c300x_media_geometry_running_state(pid_t pid)
 {
     char path[64];
-    file_stat st;
+    c300x_file_stat st;
     enum c300x_media_geometry_state state = C300X_MEDIA_GEOMETRY_UNKNOWN;
     if (pid <= 0) return state;
     snprintf(path, sizeof(path), "/proc/%ld/exe", (long)pid);
@@ -206,8 +196,8 @@ static void patch_words(unsigned char *data, int mode)
 
 static int lock_backup(int dir, uid_t target_uid)
 {
-    file_stat st;
-    if (fd_stat(dir, &st)) return -1;
+    c300x_file_stat st;
+    if (c300x_fd_stat(dir, &st)) return -1;
     /* Existing shared backups can retain the verified vendor file's owner. */
     if ((st.st_uid != geteuid() && st.st_uid != target_uid) || (st.st_mode & 0022)) {
         errno = EINVAL;
@@ -215,7 +205,7 @@ static int lock_backup(int dir, uid_t target_uid)
     }
     int fd = openat(dir, ".geometry.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
     if (fd < 0) return -1;
-    if (fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1
+    if (c300x_fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1
         || st.st_uid != geteuid() || (st.st_mode & 0077)) {
         close(fd);
         errno = EINVAL;
@@ -232,7 +222,7 @@ static int lock_backup(int dir, uid_t target_uid)
 
 /* Publish only a completely written, hashed and synced inode. Backups never overwrite. */
 static int publish(int dir, const char *name, const unsigned char *data,
-    const file_stat *meta, int backup, int expected)
+    const c300x_file_stat *meta, int backup, int expected)
 {
     char temp[80];
     int fd = -1, ok = 0;
@@ -252,7 +242,7 @@ static int publish(int dir, const char *name, const unsigned char *data,
     if (fchown(fd, meta->st_uid, meta->st_gid)
         || fchmod(fd, meta->st_mode & 07777) || fsync(fd)) goto done;
     unsigned char *check = malloc(IMAGE_SIZE);
-    file_stat st;
+    c300x_file_stat st;
     ok = check && lseek(fd, 0, SEEK_SET) == 0 && read_fd(fd, check, &st) && identify(check) == expected;
     free(check);
     if (!ok) goto done;
@@ -286,11 +276,11 @@ static int backup_absent(void)
 static int target_regular_or_absent(void)
 {
     char name[PATH_SIZE], path[PATH_SIZE];
-    file_stat st;
+    c300x_file_stat st;
     int dir = parent_dir(media_path(0, path), name, 0);
     if (dir < 0) return errno == ENOENT;
     int fd = openat(dir, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-    int ok = fd < 0 ? errno == ENOENT : !fd_stat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1;
+    int ok = fd < 0 ? errno == ENOENT : !c300x_fd_stat(fd, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1;
     if (fd >= 0) close(fd);
     close(dir);
     return ok;
@@ -301,7 +291,7 @@ static int operate(int mode, int prepare, int *ro_failed, const char **error)
     char target_name[PATH_SIZE], backup_name[PATH_SIZE], path[PATH_SIZE];
     int target = -1, backup = -1, lock = -1, ok = 0, remounted = 0;
     unsigned char *data = NULL, *saved = NULL;
-    file_stat meta, backup_meta;
+    c300x_file_stat meta, backup_meta;
     *error = "";
     *ro_failed = 0;
     if (mode < 0 || mode >= VARIANT_STATES) { *error = "invalid_geometry"; return 0; }
@@ -338,7 +328,7 @@ static int operate(int mode, int prepare, int *ro_failed, const char **error)
     if (!c300x_patch_remount_root("rw")) goto done;
     remounted = 1;
     *error = "geometry_target_changed";
-    file_stat current;
+    c300x_file_stat current;
     if (!read_at(target, target_name, data, &current) || identify(data) != identity
         || current.st_dev != meta.st_dev || current.st_ino != meta.st_ino
         || current.st_mode != meta.st_mode || current.st_uid != meta.st_uid || current.st_gid != meta.st_gid) goto done;

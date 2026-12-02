@@ -6,22 +6,13 @@
 #include "announce_file.h"
 #include "announce.h"
 #include "device_detect.h"
+#include "file_stat.h"
 
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#define ANNOUNCE_STAT struct stat64
-/* The raw syscall fills the kernel's layout: only with 32-bit time is it glibc's. */
-_Static_assert(sizeof(struct stat64) == 104, "struct stat64 must match the kernel's stat64");
-#define announce_fstat(fd, info) ((int)syscall(SYS_fstat64, (fd), (info)))
-#else
-#define ANNOUNCE_STAT struct stat
-#define announce_fstat(fd, info) fstat((fd), (info))
-#endif
 #include <unistd.h>
 
 const char *c300x_announce_path(const char *name, const char *fallback)
@@ -36,9 +27,9 @@ const char *c300x_announce_file(void)
 }
 
 /* A file of the agent: a regular file of its own user with a single name. */
-static int own_file(int fd, ANNOUNCE_STAT *info)
+static int own_file(int fd, c300x_file_stat *info)
 {
-    return announce_fstat(fd, info) == 0 && S_ISREG(info->st_mode) && info->st_uid == geteuid() && info->st_nlink == 1;
+    return c300x_fd_stat(fd, info) == 0 && S_ISREG(info->st_mode) && info->st_uid == geteuid() && info->st_nlink == 1;
 }
 
 static uint64_t le(const unsigned char *bytes, int count)
@@ -56,7 +47,7 @@ static uint64_t le(const unsigned char *bytes, int count)
 int c300x_announce_file_duration_ms(const char *file)
 {
     unsigned char head[512];
-    ANNOUNCE_STAT info;
+    c300x_file_stat info;
     uint64_t used, at = 12, channels = 0, file_size;
     int fd = open(file, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     ssize_t got;
@@ -96,7 +87,7 @@ int c300x_announce_file_duration_ms(const char *file)
 int c300x_announce_file_write(long offset,
     const unsigned char *data, size_t len, const char **error)
 {
-    ANNOUNCE_STAT info;
+    c300x_file_stat info;
     int fd;
     int ok;
 

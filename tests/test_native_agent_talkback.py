@@ -400,10 +400,13 @@ def test_native_agent_device_user_uses_arm_stat64_syscalls() -> None:
         encoding="utf-8"
     )
 
-    assert "SYS_stat64" in device_user
-    assert "SYS_lstat64" in device_user
-    assert "device_user_stat_path(path, &st)" in device_user
-    assert "device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &lst)" in device_user
+    shim = (ROOT / "native_agent" / "src" / "file_stat.h").read_text(encoding="utf-8")
+
+    assert "syscall(SYS_stat64, path, status)" in shim
+    assert "syscall(SYS_lstat64, path, status)" in shim
+    assert '#include "file_stat.h"' in device_user
+    assert "c300x_path_stat(path, &st)" in device_user
+    assert "c300x_link_stat(FLEXISIP_ROUTE_ACTIVE_FILE, &lst)" in device_user
 
 
 def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:

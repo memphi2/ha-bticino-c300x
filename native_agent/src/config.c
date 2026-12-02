@@ -8,6 +8,7 @@
 #include "device_detect.h"
 #include "json_util.h"
 #include "string_util.h"
+#include "file_stat.h"
 
 #include <ctype.h>
 #include <arpa/inet.h>
@@ -16,9 +17,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -1956,19 +1954,11 @@ static int read_config_file_metadata(
     gid_t *gid
 )
 {
-#ifdef __arm__
-    struct stat64 status;
+    c300x_file_stat status;
 
-    if (syscall(SYS_stat64, path, &status) != 0) {
+    if (c300x_path_stat(path, &status) != 0) {
         return 0;
     }
-#else
-    struct stat status;
-
-    if (stat(path, &status) != 0) {
-        return 0;
-    }
-#endif
     if (mode != NULL) {
         *mode = status.st_mode;
     }
@@ -1988,11 +1978,7 @@ static int ensure_config_mode(
     int *changed
 )
 {
-#ifdef __arm__
-    struct stat64 status;
-#else
-    struct stat status;
-#endif
+    c300x_file_stat status;
     /* The mode is read and set on one descriptor, so both are the same file. */
     int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
     int ok;
@@ -2000,11 +1986,7 @@ static int ensure_config_mode(
     if (fd < 0) {
         return 1;
     }
-#ifdef __arm__
-    if (syscall(SYS_fstat64, fd, &status) != 0) {
-#else
-    if (fstat(fd, &status) != 0) {
-#endif
+    if (c300x_fd_stat(fd, &status) != 0) {
         close(fd);
         return 1;
     }

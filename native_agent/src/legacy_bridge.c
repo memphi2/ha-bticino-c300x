@@ -7,6 +7,7 @@
 
 #include "device_file.h"
 #include "proc_probe.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -15,25 +16,16 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-/* The station's glibc 2.26 has no plain fstat symbol. */
-#define BRIDGE_STAT struct stat64
-#define bridge_fstat(fd, st) ((int)syscall(SYS_fstat64, (fd), (st)))
-#else
-#define BRIDGE_STAT struct stat
-#define bridge_fstat(fd, st) fstat((fd), (st))
-#endif
 
 /* The regular bridge file, never through a link. -1 with *absent set when
  * there is none to change. */
 static int open_bridge(mode_t *mode, int *absent)
 {
-    BRIDGE_STAT st;
+    c300x_file_stat st;
     int fd = open(C300X_LEGACY_MQTT_BRIDGE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
 
     *absent = fd < 0 && (errno == ENOENT || errno == ELOOP);
-    if (fd >= 0 && (bridge_fstat(fd, &st) != 0 || !S_ISREG(st.st_mode))) {
+    if (fd >= 0 && (c300x_fd_stat(fd, &st) != 0 || !S_ISREG(st.st_mode))) {
         *absent = 1;
         close(fd);
         return -1;

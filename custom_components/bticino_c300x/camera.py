@@ -8,7 +8,7 @@ import time
 from collections.abc import Mapping
 from contextlib import suppress
 from contextvars import ContextVar
-from typing import Any, cast
+from typing import Any
 
 from homeassistant.components.camera import Camera
 from homeassistant.components.stream import (
@@ -80,6 +80,7 @@ from .camera_media.state_machine import (
     media_state_input_from_video_status,
     status_reports_agent_idle,
 )
+from .camera_media.view_changes import async_read_video_status
 from .camera_media.webrtc_debug import WebRTCDebugMixin
 from .camera_media.webrtc_ice_filter import filter_webrtc_message_for_entry
 from .camera_media.webrtc_session import (
@@ -1239,13 +1240,7 @@ class C300XDoorbellCamera(StationCallCamera, WebRTCDebugMixin, C300XEntity, Came
         *,
         apply_status: bool = True,
     ) -> dict[str, Any]:
-        status = cast(
-            dict[str, Any],
-            await self._runtime_data.api.async_doorbell_video_status(),
-        )
-        if apply_status:
-            self._apply_status(status)
-        return status
+        return await async_read_video_status(self, apply_status=apply_status)
 
     async def _async_refresh_video_status_or_none(
         self,

@@ -18,15 +18,17 @@ struct c300x_outdoor_units;
  * units someone added to the display, so a missing entry does not say that
  * no unit is there.
  *
- * Only an unanswered view request says so. After one to the default address
- * the next start dials another unit the station knows, the fallback: the
- * first unit of archive.xml, then of the units the station heard from
- * (their ring, their answer to a view, their door contact), that the
- * station can view, that is at another address and that did not itself
- * just fail to answer. The fallback is kept in memory: a restart costs one
- * unanswered request of about 2 s. It ends when it does not answer itself,
- * when a start at the default address succeeds, and when archive.xml,
- * conf.xml or the configured address change. */
+ * Only an unanswered view request says so, and only while nothing shows a
+ * unit at the default address: archive.xml does not list it, it never rang
+ * or reported its door, and no view of it ever started. Then the next start
+ * dials another unit the station knows, the fallback: the first unit of
+ * archive.xml, then of the heard ones, that the station can view, that is
+ * at another address and that did not itself just fail to answer. With a
+ * unit known at the default address an unanswered request means busy or
+ * out of reach: the guard, no fallback. The fallback is stored
+ * (station_view_store.h). It ends when it does not answer itself, when the
+ * default unit rings or a view of it starts, and when archive.xml, conf.xml
+ * or the configured address change. */
 
 /* Pure: the default address of the loaded units. */
 void c300x_station_view_standard(const struct c300x_outdoor_units *units, const char *configured, char *out,
@@ -51,6 +53,20 @@ void c300x_station_view_no_answer(const struct c300x_config *config, const char 
                                   char silent[][C300X_MEDIA_TARGET_LEN], int count);
 /* A view of the unit at address started. */
 void c300x_station_view_answered(const char *address);
+/* The unit at where rang or reported its door: a frame no view request causes. */
+void c300x_station_view_heard(const struct c300x_config *config, const char *where);
+
+/* The station's units with the heard ones, NULL without memory; free(). */
+struct c300x_outdoor_units *c300x_station_view_units(const struct c300x_config *config);
+/* Pure: the loaded units show a unit at the default address: archive.xml
+ * lists it or a frame of its own gave it its full address. */
+int c300x_station_view_evidence(const struct c300x_outdoor_units *units, const char *standard);
+/* Pure: frame is a caller frame; where is the unit that rings. */
+int c300x_station_view_caller(const char *frame, char *where, size_t len);
+/* station-view-default-known: one line, the default address whose unit rang
+ * or was viewed; written once, when that is new. */
+int c300x_station_view_known_load(const char *path, const char *address);
+void c300x_station_view_known_save(const char *path, const char *address);
 /* The video status' members "station_dial", "station_default" and
  * "station_fallback", without braces; 0 when they do not fit. */
 int c300x_station_view_json(const struct c300x_config *config, char *out, size_t out_len, size_t *used);

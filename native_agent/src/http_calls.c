@@ -145,6 +145,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (hub != NULL && c300x_door_frame_parse(frame, &open, where, sizeof(where))) {
         if (!hub->units.loaded) load_units(hub);
         door_frame(hub, frame, where, open);
+        c300x_station_view_heard(hub->config, where);
         return;
     }
     if (hub != NULL && c300x_station_state_parse(frame, &code)) {
@@ -159,6 +160,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (!hub->units.loaded) {
         load_units(hub);
     }
+    if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
     scoped_call_state(hub);
 }

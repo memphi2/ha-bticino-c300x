@@ -67,6 +67,7 @@ CASES = {
     "station_freed_before_486": 2, "station_freed_after_486": 2,
     "station_unit_default_answers": 1, "station_unit_fallback": 4, "scoped_station_heard": 4,
     "station_unit_fallback_fails": 2, "station_unit_conf_default": 1, "view_wait_ring": 1,
+    "station_unit_default_listed": 1, "station_unit_default_rang": 1, "scoped_station_ring_ends": 3,
     "view_unit_no_answer": 2, "view_unit_retry_wait": 3, "scoped_station_wait": 3, "scoped_start_failure_kept": 4,
     "door_contacts": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
     "lost_first_register": 0, "view_during_bus_ring": 1, "agent_answer_is_ha": 0, "own_ring_answer_is_ha": 0,
@@ -136,10 +137,11 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
-    if case.startswith("station_unit_") or case == "scoped_station_heard":
+    if case.startswith("station_unit_") or case in {"scoped_station_heard", "scoped_station_ring_ends"}:
         cwd = tmp_path
         listed = case not in {"station_unit_conf_default", "scoped_station_heard"}
-        rows = '<obj id="10050" cid="10050" dev="2"><ist where="1"/></obj>' if listed else ""
+        both = '<ist where="0"/>' if case == "station_unit_default_listed" else ""
+        rows = f'<obj id="10050" cid="10050" dev="2">{both}<ist where="1"/></obj>' if listed else ""
         (cwd / "doors.xml").write_text(f"<archive>{rows}</archive>")
         default = 1 if case == "station_unit_conf_default" else 0
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"

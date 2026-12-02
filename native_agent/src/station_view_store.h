@@ -17,5 +17,8 @@ int c300x_station_view_store_load(const char *path, const char *default_address,
 /* Stores fallback; an empty one removes the file. */
 void c300x_station_view_store_save(const char *path, const char *default_address, const char *units,
                                    const char *fallback);
+/* Writes "<first>[ <second>][ <third>]" as the file's one line, through a
+ * temporary file. */
+void c300x_station_view_store_line(const char *path, const char *first, const char *second, const char *third);
 
 #endif

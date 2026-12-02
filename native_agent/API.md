@@ -2125,9 +2125,18 @@ are true with configured video.
   (`20` for a default unit `20#2`) and whether or not `archive.xml` lists a
   unit there, because the archive only has the units someone added on the
   display. The files are read again when they change.
-  Only after the unit at the default address did not answer a view request
-  (`view_unit_no_answer`) the next station-path start dials another unit
-  the station knows, the fallback, instead of waiting: the first unit of
+  Only after the default address did not answer a view request
+  (`view_unit_no_answer`) and while nothing shows a unit there, the next
+  station-path start dials another unit the station knows, the fallback,
+  instead of waiting. A unit is known at the default address when
+  `archive.xml` lists it, when it rang or reported its door (a caller frame
+  `*8*9#1#<mode>*<where>##` or a door frame; never the view frame, which a
+  view request may cause), or when a view of it started; the last two are
+  kept in `station-view-default-known` next to the agent's configuration
+  (one line, the address; written once). With a known unit an unanswered
+  request means busy or out of reach: the guard and no fallback, so another
+  flat's call never moves the station path to the other entrance. The
+  fallback is the first unit of
   `archive.xml`, then the first `seen` unit, that the station can view (see
   the rule above), that is at another address than the default and that did
   not itself fail to answer in the last 65 s. A view request cannot add a
@@ -2137,9 +2146,10 @@ are true with configured video.
   `station-view-fallback` next to the agent's configuration (one line: the
   default address, the fallback and the archive's unit addresses it was
   learned against; written when the fallback changes, never per start). It
-  ends when the fallback itself does not answer, when a view of the default
-  address starts (its fixed path, or an activation that names the default
-  unit), and when the default address or the archive's units change.
+  ends when the fallback itself does not answer, when the default unit
+  rings, reports its door or a view of it starts (its fixed path, or an
+  activation that names the default unit), and when the default address or
+  the archive's units change.
   An activation that names a unit always dials that unit, also the default
   unit.
   A running view of another unit ends first

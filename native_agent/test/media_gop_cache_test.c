@@ -1,5 +1,6 @@
 /* The keyframe group cache against a synthetic station stream: AUD, SPS, PPS
- * and a fragmented IDR, then P frames, 15 per second. */
+ * and a fragmented IDR, then P frames, 15 per second; and against the frame
+ * sizes of recorded starts, with a picture and with noise. */
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -77,27 +78,53 @@ static void send_packet(struct station *station, const unsigned char *payload, s
     forward_raw(packet, len + 12);
 }
 
-/* A frame: AUD, for an IDR also SPS and PPS, then the slice in FU-A parts. */
-static void send_frame(struct station *station, bool idr, int fragments)
+/* The station's parameter sets (firmware 1.7.19) for its three picture
+ * sizes, with their macroblocks and frame spacing; and a 1920x1088 picture,
+ * for which the keyframes of the cache's own cases are pictures, not noise. */
+struct picture {
+    unsigned char sps[9];
+    unsigned mbs, ticks;
+};
+static const struct picture picture_400 = {{0x67, 0x42, 0x40, 0x1e, 0xa6, 0x81, 0x90, 0x96, 0x40}, 450, 9000};
+static const struct picture picture_688 = {{0x67, 0x42, 0x40, 0x1e, 0xa6, 0x80, 0xac, 0x3d, 0x90}, 1290, 6000};
+static const struct picture picture_960 = {{0x67, 0x42, 0x40, 0x1f, 0xa6, 0x80, 0xf0, 0x12, 0x64}, 2160, 3600};
+static const struct picture picture_large = {{0x67, 0x42, 0x80, 0x28, 0xda, 0x01, 0xe0, 0x08, 0x99}, 8160, 6000};
+static const struct picture *picture = &picture_large;
+static const unsigned char unreadable_sps[2] = {0x67, 0x91};
+static bool readable_sps = true, markers = true;
+
+/* A frame: AUD, for an IDR also SPS and PPS, then a slice of that many bytes
+ * in FU-A parts. Returns the number of parts. */
+static int send_sized(struct station *station, bool idr, size_t bytes)
 {
     unsigned char aud[2] = {0x09, 0xf0};
-    unsigned char sps[10] = {0x67, 0x42, 0x80, 0x1f, 0xda, 0x02, 0x80, 0xf6, 0x80, 0x6d};
-    unsigned char pps[4] = {0x68, 0xce, 0x06, 0xe2};
+    unsigned char pps[4] = {0x68, 0xce, 0x3c, 0x80};
     unsigned char part[2 + FRAG];
+    int fragments = bytes <= 1 ? 1 : (int)((bytes - 1 + FRAG - 1) / FRAG);
+    size_t left = bytes <= 1 ? 1 : bytes - 1;
     send_packet(station, aud, sizeof(aud), false);
     if (idr) {
-        send_packet(station, sps, sizeof(sps), false);
+        if (readable_sps) send_packet(station, picture->sps, sizeof(picture->sps), false);
+        else send_packet(station, unreadable_sps, sizeof(unreadable_sps), false);
         send_packet(station, pps, sizeof(pps), false);
     }
     for (int index = 0; index < fragments; index++) {
+        size_t size = left < FRAG ? left : FRAG;
         part[0] = 0x7c;
         part[1] = (unsigned char)((idr ? 5 : 1) | (index == 0 ? 0x80 : 0)
                                   | (index == fragments - 1 ? 0x40 : 0));
-        memset(part + 2, (int)(station->seq & 0xff), FRAG);
-        send_packet(station, part, sizeof(part), index == fragments - 1);
+        memset(part + 2, (int)(station->seq & 0xff), size);
+        send_packet(station, part, 2 + size, markers && index == fragments - 1);
+        left -= size;
     }
-    station->ts += 6000;
-    clock_ms += 66;
+    station->ts += picture->ticks;
+    clock_ms += picture->ticks / 90;
+    return fragments;
+}
+
+static void send_frame(struct station *station, bool idr, int fragments)
+{
+    (void)send_sized(station, idr, 1 + (size_t)fragments * FRAG);
 }
 
 /* ---- what a client received ---- */
@@ -180,7 +207,7 @@ static int assert_clean_start(const struct rx *rx, size_t count, size_t cached_f
             uint32_t step = rx[index].ts - rx[index - 1].ts;
             if (step != 0) {
                 frame++;
-                assert(step == (frame < cached_frames ? 90u : 6000u));
+                assert(step == (frame < cached_frames ? 90u : picture->ticks));
             }
         }
         if (rx[index].nal == 28 && (rx[index].fu & 0x1f) == 5) idr_parts++;
@@ -545,6 +572,282 @@ static void slow_burst(void)
     leave(1);
 }
 
+/* ---- noise at the start of a stream ---- */
+
+/* Slice bytes of the first frames of recorded starts, an IDR negative. A
+ * start with a picture at once, 960x576, 688x480 and 400x288 (the last two
+ * the largest first keyframes of all recorded starts with a picture): */
+static const int clean_960[] = {
+    -62500, 1701, 7649, 19635, 15728, 12331, 11478, 13322, 14637, 115538, 640, 90, 19, 126764, 1101, 126, 39898,
+    23508, 18648, 17367, 12974, 10764, 7995, 6760, -13877, 6236, 5783, 1295,
+};
+static const int clean_688[] = {
+    -84443, 495, 1700, 2094, 42366, 120, 27286, 84, 17921, 265, 8686, 5977, 3510, 3079, -12617, 2979, 2122, 2057,
+};
+static const int clean_400[] = {
+    -36882, 8, 5041, 3001, 1256, 425, 339, 363, 315, -1788, 1144, 2014, 756, 1036, 830, 891, 835, 786, 820,
+};
+/* Starts with noise. In the first one the second keyframe is noise as well
+ * (71 bytes per macroblock), the picture comes with the frame after it. */
+static const int snow_960_a[] = {
+    -228395, 141, 39, 251, 1179, 3192, 2628, 219907, 8, 8, 140175, 48, 8, 115741, 50, 132459, -152371, 9002, 1279,
+    610, 510, 458, 450, 4720,
+};
+static const int snow_960_b[] = {
+    -269854, 38, 8, 8, 8, 8, 8, 8, 8, 144033, 45, 13, 8, 133745, 13, 9, 153035, 9, 106739, 54, 9, 14014, 3026, 1290,
+    -9550, 511, 4334, 4210, 4168,
+};
+static const int snow_688[] = {
+    -154842, 8, 8, 116534, 29, 96651, 17, 75026, 13, 54594, 9, 36230, 20, 6524, -12380, 2450, 533, 442, 350,
+};
+static const int snow_400_a[] = {-94420, 12, 31888, 22950, 14394, 12, 7444, 2033, 1137, -1511, 33, 31, 3640, 1988};
+/* The smallest noise keyframe of the recorded starts, for its picture size. */
+static const int snow_400_b[] = {-53939, 42074, 32681, 22170, 8, 14300, 1466, 720, 64, -1860, 154, 6853, 919};
+
+#define FRAMES(list) list, sizeof(list) / sizeof((list)[0])
+
+static size_t second_idr(const int *frames, size_t count)
+{
+    for (size_t index = 1; index < count; index++) {
+        if (frames[index] < 0) return index;
+    }
+    assert(false);
+    return 0;
+}
+
+static int send_listed(struct station *station, int bytes)
+{
+    return send_sized(station, bytes < 0, (size_t)(bytes < 0 ? -bytes : bytes));
+}
+
+/* A start with a picture: the waiting client has the whole keyframe when it
+ * is complete, then every frame; a later one the cached group. */
+static void clean_case(const struct picture *size, const int *frames, size_t count)
+{
+    struct station station = {.ssrc = 0x688e1968, .ts = 1308642029, .seq = 12745};
+    picture = size;
+    join(0);
+    int parts = send_listed(&station, frames[0]);
+    size_t got = receive(&clients[0], rx, MAX_RX);
+    assert(got == 3 + (size_t)parts && assert_clean_start(rx, got, 1) == parts);
+    assert(rx[0].seq == 12745 && rx[0].ts == 1308642029 && rx[0].ssrc == 0x688e1968);
+    size_t packets = got;
+    for (size_t index = 1; index < 6; index++) packets += 1 + (size_t)send_listed(&station, frames[index]);
+    join(1);
+    for (size_t index = 6; index < second_idr(frames, count); index++) {
+        packets += 1 + (size_t)send_listed(&station, frames[index]);
+    }
+    got += receive(&clients[0], rx + got, MAX_RX - got);
+    assert(got == packets && assert_clean_start(rx, got, 1) == parts);
+    got = receive(&clients[1], rx, MAX_RX);
+    assert(got == packets && assert_clean_start(rx, got, 7) == parts);
+    leave(0);
+    leave(1);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+}
+
+static void clean_start(void)
+{
+    clean_case(&picture_960, FRAMES(clean_960));
+    clean_case(&picture_688, FRAMES(clean_688));
+    clean_case(&picture_400, FRAMES(clean_400));
+}
+
+/* A start with noise: nothing of the first group reaches a client, neither
+ * one that waited for the stream nor one that came during the noise. Both
+ * start with the second keyframe, from its first packet; a ring's call feeds
+ * the cache the same way. */
+static void snow_case(enum c300x_media_gop_source source, const struct picture *size, const int *frames,
+                      size_t count)
+{
+    struct station station = {.ssrc = 0x46af9e48, .ts = 77000, .seq = 65500};
+    size_t second = second_idr(frames, count);
+    picture = size;
+    feeding = source;
+    join(0);
+    for (size_t index = 0; index < second; index++) {
+        if (index == 4) join(1);
+        (void)send_listed(&station, frames[index]);
+        assert(receive(&clients[0], rx, MAX_RX) == 0 && receive(&clients[1], rx, MAX_RX) == 0);
+    }
+    uint16_t seq = station.seq;
+    uint32_t ts = station.ts;
+    size_t packets = 0;
+    int parts = 0;
+    for (size_t index = second; index < count; index++) {
+        int sent = send_listed(&station, frames[index]);
+        packets += (frames[index] < 0 ? 3 : 1) + (size_t)sent;
+        if (index == second) parts = sent;
+    }
+    for (int index = 0; index < 2; index++) {
+        size_t got = receive(&clients[index], rx, MAX_RX);
+        assert(got == packets && assert_clean_start(rx, got, 1) == parts);
+        assert(rx[0].seq == seq && rx[0].ts == ts && rx[0].ssrc == 0x46af9e48);
+    }
+    /* Only a stream's first group is judged: a later keyframe of that size
+     * goes to the clients that play, and starts one that comes then. */
+    parts = send_sized(&station, true, (size_t)size->mbs * 150);
+    join(2);
+    packets = 3 + (size_t)parts + 1 + (size_t)send_sized(&station, false, 2000);
+    assert(gop.clients[2].live);
+    for (int index = 0; index < 2; index++) {
+        size_t got = receive(&clients[index], rx, MAX_RX);
+        assert(got == packets && rx[0].nal == 9 && rx[3].fu == 0x85);
+        for (size_t at = 1; at < got; at++) assert(rx[at].seq == (uint16_t)(rx[at - 1].seq + 1));
+    }
+    size_t got = receive(&clients[2], rx, MAX_RX);
+    assert(got == packets && assert_clean_start(rx, got, 2) == parts);
+    for (int index = 0; index < 3; index++) leave(index);
+    c300x_media_gop_reset(source);
+    feeding = C300X_MEDIA_GOP_ONDEMAND;
+}
+
+static void snow_start(void)
+{
+    snow_case(C300X_MEDIA_GOP_ONDEMAND, &picture_960, FRAMES(snow_960_a));
+    snow_case(C300X_MEDIA_GOP_ONDEMAND, &picture_960, FRAMES(snow_960_b));
+    snow_case(C300X_MEDIA_GOP_ONDEMAND, &picture_688, FRAMES(snow_688));
+    snow_case(C300X_MEDIA_GOP_ONDEMAND, &picture_400, FRAMES(snow_400_a));
+    snow_case(C300X_MEDIA_GOP_ONDEMAND, &picture_400, FRAMES(snow_400_b));
+    snow_case(C300X_MEDIA_GOP_RING, &picture_688, FRAMES(snow_688));
+}
+
+/* A camera whose keyframes are all as large as noise: its clients start at
+ * the second one, or with the first group once it has been held for
+ * GOP_NOISE_HOLD_MS and no second one came. */
+static void large_case(const struct picture *size)
+{
+    struct station station = {.ssrc = 0x1a26e, .ts = 5, .seq = 40};
+    size_t large = (size_t)size->mbs * 150;
+    picture = size;
+    join(0);
+    (void)send_sized(&station, true, large);
+    for (int frame = 0; frame < 9; frame++) (void)send_sized(&station, false, 3000);
+    assert(gop.held && receive(&clients[0], rx, MAX_RX) == 0);
+    int parts = send_sized(&station, true, large);
+    size_t got = receive(&clients[0], rx, MAX_RX);
+    assert(got == 3 + (size_t)parts && assert_clean_start(rx, got, 1) == parts);
+    leave(0);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+
+    long long start = clock_ms;
+    uint16_t seq = station.seq;
+    join(1);
+    parts = send_sized(&station, true, large);
+    size_t frames = 1;
+    while (clock_ms - start < GOP_NOISE_HOLD_MS) {
+        (void)send_sized(&station, false, 3000);
+        frames++;
+        assert(gop.held && receive(&clients[1], rx, MAX_RX) == 0);
+    }
+    /* The frame that begins after the time: its first packet starts the
+     * client with the whole group. */
+    (void)send_sized(&station, false, 3000);
+    frames++;
+    assert(!gop.held && gop.group && clock_ms - start < GOP_NOISE_HOLD_MS + 2 * (long long)(size->ticks / 90));
+    got = receive(&clients[1], rx, MAX_RX);
+    assert(got == 3 + (size_t)parts + (frames - 1) * 4 && rx[0].seq == seq);
+    assert(assert_clean_start(rx, got, frames) == parts);
+    leave(1);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+}
+
+static void large_keyframes(void)
+{
+    large_case(&picture_960);
+    large_case(&picture_688);
+    large_case(&picture_400);
+}
+
+/* A sender without markers: the keyframe is complete when the next frame
+ * begins. A picture starts the client then, noise does not. */
+static void no_marker(void)
+{
+    struct station station = {.ssrc = 77, .ts = 9, .seq = 9};
+    picture = &picture_960;
+    markers = false;
+    join(0);
+    int parts = send_listed(&station, clean_960[0]);
+    assert(gop.first_au && receive(&clients[0], rx, MAX_RX) == 0);
+    int next = send_listed(&station, clean_960[1]);
+    size_t got = receive(&clients[0], rx, MAX_RX);
+    assert(got == 3 + (size_t)parts + 1 + (size_t)next && assert_clean_start(rx, got, 2) == parts);
+    leave(0);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    join(1);
+    (void)send_listed(&station, snow_960_a[0]);
+    (void)send_listed(&station, snow_960_a[1]);
+    (void)send_listed(&station, snow_960_a[2]);
+    assert(gop.held && receive(&clients[1], rx, MAX_RX) == 0);
+    leave(1);
+    markers = true;
+}
+
+/* Without a readable SPS, and for a picture too small for the bound, the
+ * size says nothing: the client starts with the keyframe's first packet. */
+static void unknown_picture(void)
+{
+    static const unsigned char small[] = {0x67, 0x42, 0xc0, 0x0a, 0xda, 0x7b, 0x01, 0x10, 0x00, 0x00, 0x03};
+    unsigned char aud[2] = {0x09, 0xf0}, first[2 + FRAG] = {0x7c, 0x85};
+    for (int pass = 0; pass < 2; pass++) {
+        struct station station = {.ssrc = 0xbad, .ts = 100, .seq = 7};
+        join(pass);
+        send_packet(&station, aud, sizeof(aud), false);
+        if (pass == 0) send_packet(&station, unreadable_sps, sizeof(unreadable_sps), false);
+        else send_packet(&station, small, sizeof(small), false);
+        first[1] = 0x85;
+        send_packet(&station, first, sizeof(first), false);
+        assert(gop.mbs == (pass == 0 ? 0u : 1u));
+        assert(receive(&clients[pass], rx, MAX_RX) == 3 && rx[2].fu == 0x85);
+        for (int index = 0; index < 200; index++) {
+            first[1] = (unsigned char)(index == 199 ? 0x45 : 0x05);
+            send_packet(&station, first, sizeof(first), index == 199);
+        }
+        assert(!gop.held && receive(&clients[pass], rx, MAX_RX) == 200);
+        leave(pass);
+        c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    }
+}
+
+/* The picture size of an SPS, in macroblocks; 0 for every cut of it. */
+static void sps_sizes(void)
+{
+    static const unsigned char high[] = {0x67, 0x64, 0x00, 0x16, 0xac, 0xd9, 0x40, 0xa0, 0x2f, 0xf9, 0x70, 0x11, 0x00,
+                                         0x00, 0x03, 0x00, 0x01, 0x00, 0x00, 0x03, 0x00, 0x0a, 0x0f, 0x16, 0x2d, 0x96};
+    static const unsigned char fields[] = {0x67, 0x4d, 0x40, 0x16, 0xec, 0xa0, 0x5a, 0x12, 0x6c, 0x04, 0x40, 0x00, 0x00,
+                                           0x03, 0x00, 0x40, 0x00, 0x00, 0x03, 0x02, 0x87, 0xc5, 0x0a, 0x65, 0x80};
+    static const unsigned char escaped[] = {0x67, 0x42, 0x00, 0x00, 0x03, 0x01, 0x01, 0x68, 0x0a, 0x03, 0xd8};
+    static const unsigned char scaling[] = {0x67, 0x64, 0x00, 0x16, 0xaf, 0xff, 0xff, 0xff, 0xff, 0xff};
+    static const unsigned char huge[] = {0x67, 0x42, 0x00, 0x1e, 0xda, 0x00, 0x00, 0x80, 0x00, 0x00, 0x80, 0x00, 0x80};
+    const struct {
+        const unsigned char *sps;
+        size_t len;
+        unsigned mbs;
+    } cases[] = {
+        {picture_400.sps, 9, 450}, {picture_688.sps, 9, 1290}, {picture_960.sps, 9, 2160},
+        {picture_large.sps, 9, 8160}, {high, sizeof(high), 40 * 23}, {fields, sizeof(fields), 45 * 36},
+        {escaped, sizeof(escaped), 40 * 30}, {scaling, sizeof(scaling), 0}, {huge, sizeof(huge), 0},
+        {unreadable_sps, sizeof(unreadable_sps), 0},
+    };
+    for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index++) {
+        assert(sps_macroblocks(cases[index].sps, cases[index].len) == cases[index].mbs);
+        /* Every cut, in a buffer of exactly that size: never read past it,
+         * never a size other than the whole one's. */
+        for (size_t len = 0; len < cases[index].len; len++) {
+            unsigned char *cut = malloc(len ? len : 1);
+            assert(cut != NULL);
+            memcpy(cut, cases[index].sps, len);
+            unsigned mbs = sps_macroblocks(cut, len);
+            assert(mbs == 0 || mbs == cases[index].mbs);
+            free(cut);
+        }
+    }
+    unsigned char other[9];
+    memcpy(other, picture_960.sps, sizeof(other));
+    other[0] = 0x68;
+    assert(sps_macroblocks(other, sizeof(other)) == 0);
+}
+
 static int open_fds(void)
 {
     int count = 0;
@@ -612,6 +915,12 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "two_sources") == 0) two_sources();
     else if (strcmp(argv[1], "malformed") == 0) malformed();
     else if (strcmp(argv[1], "no_memory") == 0) no_memory();
+    else if (strcmp(argv[1], "clean_start") == 0) clean_start();
+    else if (strcmp(argv[1], "snow_start") == 0) snow_start();
+    else if (strcmp(argv[1], "large_keyframes") == 0) large_keyframes();
+    else if (strcmp(argv[1], "no_marker") == 0) no_marker();
+    else if (strcmp(argv[1], "unknown_picture") == 0) unknown_picture();
+    else if (strcmp(argv[1], "sps_sizes") == 0) sps_sizes();
     else return 2;
     c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
     puts("ok");

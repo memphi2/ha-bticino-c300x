@@ -1475,6 +1475,22 @@ end of one session never drops the other's keyframe group. Each client has its o
 also when the station's stream restarts. The agent reads the station's stream
 from the first media command of an on-demand start.
 
+In some starts the station encodes analog noise until the outdoor unit's
+camera signal is there: the stream's first keyframe is then a picture of
+noise, several times as large as a real one, and so are the frames after it.
+The agent sends such a first keyframe group to no client. It judges the first
+keyframe of every stream, of a view and of a ring's call, when it has come
+whole: with more than 94 bytes of RTP payload per macroblock of the picture
+(the size is read from the stream's SPS) it is noise, and the clients start
+at the stream's second keyframe, about a second later, with that group from
+its start. Only the first group of a stream is ever kept back, and for 2.5 s
+at most: a camera whose keyframes are all that large starts its clients at
+its second keyframe, or after 2.5 s with the first group when no second one
+came. A stream whose SPS cannot be read, or whose picture is smaller than
+352x288, is not judged. The still of `/api/v1/video/doorbell/snapshot/high`
+and the snapshots of the fixed paths do not come from this group cache and
+are not changed by it.
+
 ### `GET /api/v1/video/doorbell`
 
 Authentication: normal API token.

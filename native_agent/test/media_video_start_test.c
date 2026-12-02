@@ -127,7 +127,9 @@ static void *station_video(void *arg) {
     uint16_t seq = 1281;
     uint32_t ts = 1308642029;
     unsigned char aud[2] = {0x09, 0xf0};
-    unsigned char sps[10] = {0x67, 0x42, 0x80, 0x1f, 0xda, 0x02, 0x80, 0xf6, 0x80, 0x6d};
+    /* The station's SPS for 960x576: the first keyframe is a picture for
+     * that size, and noise, which starts no client, for a smaller one. */
+    unsigned char sps[9] = {0x67, 0x42, 0x40, 0x1f, 0xa6, 0x80, 0xf0, 0x12, 0x64};
     unsigned char pps[4] = {0x68, 0xce, 0x06, 0xe2};
     unsigned char part[1276];
     for (int frame = 0; !atomic_load(&station_stop); frame++) {

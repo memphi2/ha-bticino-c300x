@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.2.0 - Unreleased
+
+- Classe 300X: a view or a ring no longer starts with a burst of picture
+  noise. In some starts the station sends noise until the outdoor unit's
+  camera signal is there; the stream now begins at the next keyframe instead
+  of with the noise and the broken frames that followed it.
+
 ## v3.1.0 - 2026-12-02
 
 3.1.0 shows every outdoor unit of a station as its own device (issue #53)

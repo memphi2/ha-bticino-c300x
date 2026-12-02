@@ -9,7 +9,13 @@
  * the cached frames go out 1 ms apart, so the picture is current at once and
  * in step with the audio that starts at the same moment. A client that cannot
  * take the group quickly starts at the next IDR instead. A new stream or a
- * long gap keeps the client's numbering and waits for the next IDR. */
+ * long gap keeps the client's numbering and waits for the next IDR.
+ *
+ * In some starts the station encodes analog noise until the outdoor unit's
+ * camera signal is there. The stream's first IDR is then a valid picture of
+ * noise, several times the size of a real one, and so are the frames after
+ * it. Such a first group goes to no client: the clients start at the next
+ * IDR (see GOP_NOISE_BYTES_PER_MB). */
 #include "media_gop_cache.h"
 
 #include "time_util.h"
@@ -34,6 +40,23 @@
  * video nor the audio meanwhile. A client that cannot take its group in that
  * time starts at the next IDR, with only the packets of it so far. */
 #define GOP_BURST_MS 200
+/* A stream's first IDR access unit with more RTP payload bytes than this per
+ * macroblock of its picture is noise. Measured on the station (1.7.19), first
+ * IDR of 117 starts at 400x288, 688x480 and 960x576: a picture has at most 82
+ * (36882 bytes at 400x288; 65 at 688x480, 30 at 960x576), noise at least 106
+ * (228396 bytes at 960x576; 118 and more at the smaller sizes). The bound is
+ * halfway between the two. */
+#define GOP_NOISE_BYTES_PER_MB 94u
+/* The smallest picture the bound says anything about: CIF. A smaller one
+ * spends more of its bytes on headers, and no station sends one. */
+#define GOP_NOISE_MIN_MBS 396u
+/* Only the first group of a stream is ever held back, and for this long at
+ * most: a camera whose keyframes are that large starts its clients at its
+ * second IDR, or with the first group after this time when no second one
+ * came. */
+#define GOP_NOISE_HOLD_MS 2500
+/* Level 5.2 has 36864 macroblocks; more is no SPS of a door camera. */
+#define GOP_SPS_MAX_MBS 36864u
 #define GOP_CLIENTS C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS
 #define NAL_STARTS 1u
 #define NAL_IDR 2u
@@ -69,7 +92,14 @@ static struct {
     /* au_clean: the access unit being received is cached from its start.
      * group: the cache starts with an IDR access unit. */
     bool au_clean, group, stream;
+    /* first_au: the stream's first group, its IDR access unit still coming in.
+     * held: that group is noise, no client starts with it. */
+    bool first_au, held;
     unsigned epoch, group_serial;
+    /* Groups begun in this stream, and the macroblocks of its picture: 0
+     * until an SPS could be read. */
+    unsigned groups, mbs;
+    long long group_ms;
     /* The source the cache and the clients follow, 0 for none yet. */
     unsigned source;
     uint32_t group_ts, ssrc, last_ts;
@@ -143,7 +173,127 @@ static unsigned nal_flags(const unsigned char *payload, size_t len)
 static void drop_cached(void)
 {
     gop.count = gop.bytes = gop.au_start = 0;
-    gop.group = false;
+    gop.group = gop.first_au = gop.held = false;
+}
+
+struct sps_bits {
+    const unsigned char *at;
+    size_t left;
+    unsigned octet, bits, zeros;
+};
+
+/* The next bit of the NAL unit without its emulation prevention bytes, -1 at
+ * the end. */
+static int sps_bit(struct sps_bits *in)
+{
+    if (in->bits == 0) {
+        if (in->left == 0) return -1;
+        unsigned octet = *in->at++;
+        in->left--;
+        if (octet == 3 && in->zeros >= 2) {
+            if (in->left == 0) return -1;
+            octet = *in->at++;
+            in->left--;
+            in->zeros = 0;
+        }
+        in->zeros = octet == 0 ? in->zeros + 1 : 0;
+        in->octet = octet;
+        in->bits = 8;
+    }
+    return (int)((in->octet >> --in->bits) & 1u);
+}
+
+/* An Exp-Golomb value of at most 16 leading zeros, false for the end or a
+ * longer one. */
+static bool sps_ue(struct sps_bits *in, unsigned *out)
+{
+    unsigned zeros = 0, value = 1;
+    int bit;
+    while ((bit = sps_bit(in)) == 0) {
+        if (++zeros > 16) return false;
+    }
+    if (bit < 0) return false;
+    while (zeros--) {
+        if ((bit = sps_bit(in)) < 0) return false;
+        value = (value << 1) | (unsigned)bit;
+    }
+    *out = value - 1;
+    return true;
+}
+
+static bool sps_skip(struct sps_bits *in, unsigned bits)
+{
+    while (bits--) {
+        if (sps_bit(in) < 0) return false;
+    }
+    return true;
+}
+
+/* The macroblocks of the picture a sequence parameter set describes, 0 for
+ * one that cannot be read (also one with scaling lists). */
+static unsigned sps_macroblocks(const unsigned char *nal, size_t len)
+{
+    if (len < 5 || (nal[0] & 0x1f) != 7) return 0;
+    struct sps_bits in = {.at = nal + 1, .left = len - 1};
+    unsigned profile = nal[1], value, count, width, height;
+    int flag;
+    /* profile_idc, the constraint flags, level_idc, then the SPS id. */
+    if (!sps_skip(&in, 24) || !sps_ue(&in, &value)) return 0;
+    if (profile == 100 || profile == 110 || profile == 122 || profile == 244 || profile == 44 || profile == 83
+        || profile == 86 || profile == 118 || profile == 128 || profile == 138 || profile == 139 || profile == 134
+        || profile == 135) {
+        if (!sps_ue(&in, &value) || (value == 3 && !sps_skip(&in, 1))) return 0;
+        /* Bit depths, the transform bypass flag, then no scaling matrix. */
+        if (!sps_ue(&in, &value) || !sps_ue(&in, &value) || !sps_skip(&in, 1) || sps_bit(&in) != 0) return 0;
+    }
+    if (!sps_ue(&in, &value) || !sps_ue(&in, &value)) return 0;
+    if (value == 0) {
+        if (!sps_ue(&in, &value)) return 0;
+    } else if (value == 1) {
+        if (!sps_skip(&in, 1) || !sps_ue(&in, &value) || !sps_ue(&in, &value) || !sps_ue(&in, &count)
+            || count > 255) {
+            return 0;
+        }
+        while (count--) {
+            if (!sps_ue(&in, &value)) return 0;
+        }
+    } else if (value != 2) {
+        return 0;
+    }
+    /* Reference frames, the gaps flag, then the size in macroblocks and map
+     * units; a field stream has two map units' rows per frame. */
+    if (!sps_ue(&in, &value) || !sps_skip(&in, 1) || !sps_ue(&in, &width) || !sps_ue(&in, &height)
+        || (flag = sps_bit(&in)) < 0) {
+        return 0;
+    }
+    if (width >= GOP_SPS_MAX_MBS || height >= GOP_SPS_MAX_MBS) return 0;
+    unsigned long long mbs = (unsigned long long)(width + 1) * (height + 1) * (flag ? 1u : 2u);
+    return mbs <= GOP_SPS_MAX_MBS ? (unsigned)mbs : 0;
+}
+
+/* The picture size from an SPS sent as a single NAL unit or in a STAP-A. */
+static void note_sps(const unsigned char *payload, size_t len)
+{
+    unsigned type = payload[0] & 0x1fu;
+    if (type == 7) {
+        gop.mbs = sps_macroblocks(payload, len);
+    } else if (type == 24) {
+        for (size_t at = 1; at + 2 < len;) {
+            size_t size = be16(payload + at);
+            if (size == 0 || size > len - at - 2) break;
+            if ((payload[at + 2] & 0x1f) == 7) gop.mbs = sps_macroblocks(payload + at + 2, size);
+            at += 2 + size;
+        }
+    }
+}
+
+/* The first group's IDR access unit is complete and is all the cache holds:
+ * noise or a picture, by its RTP payload bytes. */
+static void judge_first_group(void)
+{
+    size_t bytes = gop.bytes - 12 * gop.count;
+    gop.first_au = false;
+    gop.held = gop.mbs >= GOP_NOISE_MIN_MBS && bytes > (size_t)gop.mbs * GOP_NOISE_BYTES_PER_MB;
 }
 
 static bool cache_append(const unsigned char *packet, size_t len)
@@ -163,7 +313,7 @@ static bool cache_append(const unsigned char *packet, size_t len)
 }
 
 /* The access unit being received has an IDR: it starts the cached group. */
-static void start_group(uint32_t ts)
+static void start_group(uint32_t ts, long long now)
 {
     size_t first = gop.au_start, base = first < gop.count ? gop.packets[first].offset : gop.bytes;
     memmove(gop.data, gop.data + base, gop.bytes - base);
@@ -177,6 +327,9 @@ static void start_group(uint32_t ts)
     gop.group = true;
     gop.group_ts = ts;
     gop.group_serial++;
+    gop.group_ms = now;
+    gop.held = false;
+    gop.first_au = gop.groups++ == 0;
 }
 
 /* False for a packet that is not forwarded: a repeat or a late one. */
@@ -198,8 +351,12 @@ static bool cache_note(const unsigned char *packet, size_t len, const struct rtp
         gop.stream = true;
         gop.ssrc = view->ssrc;
         gop.payload_type = view->payload_type;
+        gop.groups = gop.mbs = 0;
     }
     if (fresh || lost) drop_cached();
+    /* A sender that sets no marker ends the access unit with the next one. */
+    if (new_unit && gop.first_au) judge_first_group();
+    if (gop.groups == 0 || gop.first_au) note_sps(view->payload, view->payload_len);
     if (new_unit || lost) {
         if (!gop.group) drop_cached();
         gop.au_start = gop.count;
@@ -209,7 +366,9 @@ static bool cache_note(const unsigned char *packet, size_t len, const struct rtp
         drop_cached();
         gop.au_clean = false;
     }
-    if ((flags & NAL_IDR) && gop.au_clean && !(gop.group && gop.au_start == 0)) start_group(view->ts);
+    if ((flags & NAL_IDR) && gop.au_clean && !(gop.group && gop.au_start == 0)) start_group(view->ts, now);
+    if (gop.first_au && (packet[1] & 0x80)) judge_first_group();
+    if (gop.held && now - gop.group_ms >= GOP_NOISE_HOLD_MS) gop.held = false;
     int32_t age = (int32_t)(view->ts - gop.group_ts);
     if (gop.group && (age < 0 || (uint32_t)age > GOP_MAX_TICKS)) {
         drop_cached();
@@ -323,6 +482,9 @@ static void deliver(const rtsp_send_target_t *target, const unsigned char *packe
         return;
     }
     if (!gop.group || (client->skip && client->skip_group == gop.group_serial)) return;
+    /* The first group goes out when its IDR access unit is whole and is a
+     * picture; one whose size cannot be told starts the client as before. */
+    if (gop.held || (gop.first_au && gop.mbs >= GOP_NOISE_MIN_MBS)) return;
     if (*burst == 0) *burst = c300x_rtsp_deadline_in(GOP_BURST_MS);
     client->epoch = gop.epoch;
     client->live = replay(target, client, now, *burst);

@@ -23,7 +23,8 @@ enum c300x_media_gop_source {
 /* Sends one RTP packet of the station's H.264 video to the RTSP targets.
  * A target that has not had video yet starts with the cached group (SPS, PPS
  * and IDR first) or waits for the next IDR; each one gets its own sequence
- * numbers and timestamps. The cache and the targets follow one source at a
+ * numbers and timestamps. A stream's first group that is noise instead of a
+ * picture starts no target. The cache and the targets follow one source at a
  * time: the other one's packets go nowhere until the first has been reset or
  * idle for a second. Consumes the targets' descriptors and writer
  * references, also for a packet it drops. Call without the bridge lock. */

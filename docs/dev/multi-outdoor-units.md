@@ -278,7 +278,8 @@ so it is unknown after a restart until the next frame. Same frame and sender
   "calls": [
     {"call_id": "8f3a1c2e-7", "kind": "ring", "state": "ringing",
      "unit": "21", "attribution": "caller_frame", "answered_by": null,
-     "end_reason": null, "age_ms": 1200, "can_hangup": true}
+     "end_reason": null, "age_ms": 1200, "can_hangup": true, "press_seq": 1,
+     "display_other": false}
   ]
 }
 ```
@@ -286,7 +287,10 @@ so it is unknown after a restart until the next frame. Same frame and sender
 Lists live calls and calls ended in the last 60 s, newest first, at most 8.
 `station_state`: see Station call state; `null` until the station sent or
 answered one. `can_hangup`: a hang-up of the call would be taken now (see
-Current call); `false` for an ended call.
+Current call); `false` for an ended call. `display_other`: a view frame
+since the call started showed something other than its unit, or it names no
+unit; Home Assistant keeps a ring recording's or a station image's unit only
+while it is `false` (see the agent's API).
 
 ### `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`
 

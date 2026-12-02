@@ -997,7 +997,12 @@ unit or a camera, at any time between the ring and the end of the recording,
 names no unit and cannot unlock; so does one for which Home Assistant cannot
 prove what the display showed (its record was dropped after too many calls,
 the call is no longer listed, or more display switches came than a record
-keeps). The capture's metadata then has `unit_withheld: "display_switched"`,
+keeps), and one the agent does not confirm: once the recording is complete,
+Home Assistant reads the agent's call list, which says per call whether any
+view frame since the call started showed something else (`display_other`),
+also a frame whose event never reached Home Assistant. A read that fails or
+takes longer than 3 s confirms nothing. A station image is kept under the
+unit only on the same two conditions, the agent read after the display. The capture's metadata then has `unit_withheld: "display_switched"`,
 and the refusal says so (`ring_capture_display_switched`). A capture that
 names no unit for another reason is refused as `ring_capture_unit_unknown`:
 it is not of a ring, the station named no unit, or the first event of the

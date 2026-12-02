@@ -18,7 +18,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
-from agent_event_path import agent_event, connect, view_frame
+from agent_event_path import agent_event, agent_only, connect, fake_agent, view_frame
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from test_ring_capture import (
@@ -61,22 +61,15 @@ def _ring_station(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Any,
     entry = _FakeEntry(runtime, {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
     agent = HomeAssistant(str(tmp_path / "ha"))
     connect(monkeypatch, agent, entry)
-    # The recording runs on the same Home Assistant as the webhook.
+    # The recording runs on the same Home Assistant as the webhook; the
+    # agent's call list is the fake agent's, fed by the same events.
     hass.bus = agent.bus  # type: ignore[attr-defined]
-
-    async def calls() -> Any:
-        current = SimpleNamespace(
-            call_id=CALL, unit="20", kind="ring", state="answered", attribution="caller_frame", press_seq=1,
-        )
-        return SimpleNamespace(current_call_id=CALL, calls=(current,))
-
-    monkeypatch.setattr(api, "async_calls", calls, raising=False)
     return hass, entry, agent
 
 
 async def _record(
     hass: Any, entry: Any, agent: HomeAssistant, monkeypatch: pytest.MonkeyPatch, when: str, frame: str | None,
-    *, ring: bool = True,
+    *, ring: bool = True, press: int = 1,
 ) -> dict[str, Any]:
     target = Path(hass.config.path("www", "c300x", "clip.mp4"))
     if ring:
@@ -94,7 +87,7 @@ async def _record(
     _capture_fakes(monkeypatch, ffmpeg)
     monkeypatch.setattr(ring_capture_module, "_async_wait_rtsp_ready", ready)
     return await async_capture_doorbell_ring_call(
-        hass, entry, output_path=str(target), binding=RingCaptureBinding(CALL, "20", 1),
+        hass, entry, output_path=str(target), binding=RingCaptureBinding(CALL, "20", press),
     )
 
 
@@ -220,8 +213,9 @@ def test_a_ring_whose_record_was_dropped_is_refused_as_switched(tmp_path, monkey
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
         await agent_event(agent, entry, "doorbell.pressed", RING)
+        # Home Assistant's own bookkeeping: the agent keeps one live ring.
         for ring in range(2, 10):
-            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"))
+            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"), agent_sees=False)
         assert CALL not in registry.evidence
         await agent_event(agent, entry, "doorbell.view_requested", FRAMES["own_unit"])
         assert CALL not in registry.evidence
@@ -230,7 +224,7 @@ def test_a_ring_whose_record_was_dropped_is_refused_as_switched(tmp_path, monkey
         assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
         # Memory stays bounded however many calls pass.
         for ring in range(10, 200):
-            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"))
+            await agent_event(agent, entry, "doorbell.pressed", _ring(f"00000001-{ring}"), agent_sees=False)
         assert len(registry.evidence) <= 8 and len(registry.lost) <= 64 and len(registry.calls) <= 8
 
     asyncio.run(run())
@@ -243,7 +237,8 @@ def test_a_ring_the_registry_no_longer_holds_is_refused_as_switched(tmp_path, mo
         hass, entry, agent = _ring_station(tmp_path, monkeypatch)
         registry = entry.runtime_data.calls
         await agent_event(agent, entry, "doorbell.pressed", RING)
-        await agent_event(agent, entry, "call.ended", {"call_id": CALL, "reason": "hangup"})
+        # Home Assistant's own bookkeeping; the agent still lists the ring.
+        await agent_event(agent, entry, "call.ended", {"call_id": CALL, "reason": "hangup"}, agent_sees=False)
         registry.set_calls(SimpleNamespace(calls=(), station_state=None))
         assert CALL not in registry.calls and CALL in registry.evidence
         metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
@@ -332,7 +327,8 @@ def test_a_ring_an_earlier_event_named_gets_no_record(tmp_path, monkeypatch, ear
         else:
             await _identified_press(agent, entry, 2, "20")
         assert CALL not in entry.runtime_data.calls.evidence
-        metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
+        metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False,
+                                 press=2 if earlier == "press_2" else 1)
         assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, None)
 
     asyncio.run(run())
@@ -354,5 +350,68 @@ def test_each_press_of_a_ring_names_only_its_own_caller(tmp_path, monkeypatch):
                                decided_at=time.monotonic())
 
         assert (proof(1), proof(2)) == (Proof(None), Proof("21"))
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("frame", ["other_unit", "camera", "unknown"])
+def test_a_frame_the_agent_never_delivered_still_withholds_the_unit(tmp_path, monkeypatch, frame):
+    """The agent could not post a frame (queue full, post lost): HA's record is clean, the agent's is not."""
+
+    async def run() -> None:
+        hass, entry, agent = _ring_station(tmp_path, monkeypatch)
+        registry = entry.runtime_data.calls
+        await agent_event(agent, entry, "doorbell.pressed", RING)
+        agent_only(entry, "doorbell.view_requested", FRAMES[frame])
+        assert registry.call_evidence(CALL).frames == []
+        assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
+                           decided_at=time.monotonic()) == Proof("20")
+        metadata = await _record(hass, entry, agent, monkeypatch, "recording", None, ring=False)
+        assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
+        assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
+        entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("agent", ["unreadable", "hangs", "no_field", "clean"])
+def test_a_recording_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeypatch, agent):
+    """Read once the clip is complete: an agent that fails, hangs or does not say keeps no unit."""
+
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
+
+    async def run() -> None:
+        hass, entry, events = _ring_station(tmp_path, monkeypatch)
+        known = fake_agent(entry)
+        await agent_event(events, entry, "doorbell.pressed", RING)
+
+        async def ffmpeg(*_args: Any, **_kwargs: Any) -> None:
+            target = Path(hass.config.path("www", "c300x", "clip.mp4"))
+            await asyncio.to_thread(target.write_bytes, b"clip")
+            if agent == "unreadable":
+                known.error = C300XAgentApiConnectionError("agent gone")
+            elif agent == "hangs":
+                known.hang = True
+            elif agent == "no_field":
+                known.display_field = False
+
+        _capture_fakes(monkeypatch, ffmpeg)
+        monkeypatch.setattr(ring_capture_module, "_async_wait_rtsp_ready", AsyncMock())
+        if agent == "hangs":
+            from custom_components.bticino_c300x import agent_display
+
+            monkeypatch.setattr(agent_display, "AGENT_DISPLAY_TIMEOUT", 0.05)
+        # Without a binding: the recording reads the agent's calls itself.
+        metadata = await async_capture_doorbell_ring_call(
+            hass, entry, output_path=hass.config.path("www", "c300x", "clip.mp4"),
+        )
+        assert metadata["call_id"] == CALL
+        if agent == "clean":
+            assert (metadata["unit_id"], metadata.get("unit_withheld")) == ("20", None)
+            assert await _refusal(hass, entry, metadata) is None
+            entry.runtime_data.api.async_unlock_recorded_ring.assert_awaited_once_with("20", CALL, 1)
+        else:
+            assert (metadata["unit_id"], metadata.get("unit_withheld")) == (None, "display_switched")
+            assert await _refusal(hass, entry, metadata) == "ring_capture_display_switched"
 
     asyncio.run(run())

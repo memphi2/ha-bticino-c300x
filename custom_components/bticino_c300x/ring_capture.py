@@ -241,13 +241,14 @@ async def _async_capture_to_output(
         metadata["call_id"] = call_id if bound else None
         metadata["unit_id"] = call.unit if bound and call is not None else None
         metadata["press_seq"] = press_seq if bound else None
+        bound_end = None
         if binding is not None:
             bound_end = await binding.confirm(entry, runtime)
             unit = bound_end.unit if bound_end.attribution == "caller_frame" else None
             if bound_start is not None and bound_start.attribution == "caller_frame" and bound_start.unit != unit:
                 unit = None
             metadata.update(call_id=binding.call_id, unit_id=unit, press_seq=binding.press_seq)
-        _prove_clip_unit(registry, metadata)
+        await _async_prove_clip_unit(entry, registry, metadata, bound_end)
         await async_write_json_file(hass, _capture_metadata_path(work_dir), metadata)
         published = True
         await asyncio.to_thread(publish_capture_aliases, root, work_dir)
@@ -271,13 +272,17 @@ async def _async_capture_to_output(
     return metadata
 
 
-def _prove_clip_unit(registry: Any, metadata: dict[str, Any]) -> None:
-    """Keep the clip's unit only as far as the ring's record proves it (see call_evidence).
+async def _async_prove_clip_unit(entry: Any, registry: Any, metadata: dict[str, Any], agent_call: Any) -> None:
+    """Keep the clip's unit only as far as the ring's record proves it and the agent confirms it.
 
     Decided now that the clip is complete: a view frame since the ring began
-    that showed something else drops the unit, and names why.
+    that showed something else drops the unit, and names why. The agent,
+    which sees every frame (see agent_display), must say the same; its call
+    as read right after the clip (``agent_call``, the binding's), else read
+    now. A read that fails, or a call it no longer lists, keeps no unit.
     """
 
+    from .agent_display import async_display_shows_only, display_shows_only
     from .call_evidence import proven_unit
 
     unit, call_id = metadata.get("unit_id"), metadata.get("call_id")
@@ -293,6 +298,13 @@ def _prove_clip_unit(registry: Any, metadata: dict[str, Any]) -> None:
         if proof.switched:
             # The station showed another unit or a camera meanwhile.
             metadata["unit_withheld"] = "display_switched"
+        return
+    press_seq = metadata.get("press_seq")
+    if not (display_shows_only(agent_call, unit, press_seq) if agent_call is not None
+            else await async_display_shows_only(entry, call_id, unit, press_seq)):
+        # The agent saw another frame, or cannot say: the record is incomplete.
+        metadata["unit_id"] = None
+        metadata["unit_withheld"] = "display_switched"
 
 
 def _output_signature(path: Path) -> tuple[int, int, int] | None:

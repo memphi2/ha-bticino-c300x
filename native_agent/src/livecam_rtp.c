@@ -109,7 +109,7 @@ void c300x_livecam_rtp_parameter_sets(struct c300x_livecam_rtp *rtp, const char 
         if (text_len > 0 && text_len < sizeof(text)) {
             memcpy(text, sets, text_len);
             text[text_len] = '\0';
-            if (c300x_media_base64_decode(text, unit, sizeof(unit), &len) && len > 0) {
+            if (c300x_media_base64_decode(C300X_BASE64_FIELD, text, unit, sizeof(unit), &len) && len > 0) {
                 rtp->sink(rtp->context, unit, len);
             }
         }

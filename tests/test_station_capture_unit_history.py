@@ -441,8 +441,9 @@ def test_the_record_is_fed_by_the_webhook_from_the_rings_start(tmp_path, monkeyp
         await send(manager, "doorbell.view_requested", view_frame("21#2", "camera", call_id=CALL, unit="20"))
         await send(manager, "doorbell.view_requested", view_frame("20", "unit", "20", call_id=CALL, unit="20"))
         record = registry.evidence[CALL]
-        assert [(f.unit, f.camera) for f in record.frames] == [(None, True), ("20", False)]
-        assert record.frames[0].at <= record.frames[1].at <= time.monotonic()
+        # The ring's caller frame names 20, then the two view frames.
+        assert [(f.unit, f.camera) for f in record.frames] == [("20", False), (None, True), ("20", False)]
+        assert record.frames[0].at <= record.frames[1].at <= record.frames[2].at <= time.monotonic()
         assert manager.hass.agent.bus.async_listeners() == listeners
         # An agent restart forgets the calls and their records.
         await send(manager, "agent.restarted", {})
@@ -467,7 +468,7 @@ def test_a_station_image_keeps_its_unit_only_as_the_agent_confirms(tmp_path, mon
         if agent == "dropped_frame":
             # The agent's post of the camera frame was lost: HA's record stays clean.
             agent_only(manager.entry, "doorbell.view_requested", view_frame("21#2", "camera", call_id=CALL, unit="20"))
-            assert registry.call_evidence(CALL).frames == []
+            assert {frame.unit for frame in registry.call_evidence(CALL).frames} == {"20"}
         elif agent == "unreadable":
             known.error = C300XAgentApiConnectionError("agent gone")
         elif agent == "hangs":

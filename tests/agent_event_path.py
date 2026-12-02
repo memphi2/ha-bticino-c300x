@@ -38,6 +38,13 @@ class FakeAgent:
         self.error: BaseException | None = None
         self.hang = False
 
+    @staticmethod
+    def _shown(call: dict[str, Any], unit: str | None) -> None:
+        if unit is None or call["shown"] not in (None, unit):
+            call["other"] = True
+        else:
+            call["shown"] = unit
+
     def see(self, event_type: str, data: dict[str, Any]) -> None:
         call_id = data.get("call_id")
         call = self.calls.get(call_id) if isinstance(call_id, str) else None
@@ -46,7 +53,12 @@ class FakeAgent:
                                                    "shown": None, "other": False})
             call.update(press_seq=data.get("press_seq"), unit=data.get("unit"),
                         attribution=data.get("attribution") or "pending")
+            if call["attribution"] == "caller_frame":
+                self._shown(call, call["unit"])
         elif event_type == "call.caller_identified" and call is not None:
+            if data.get("attribution") == "caller_frame" and data.get("unit") != call.get("unit"):
+                # A caller frame names the call's unit (call_table.c name_unit).
+                self._shown(call, data.get("unit"))
             call.update(unit=data.get("unit"), attribution=data.get("attribution"), press_seq=data.get("press_seq"))
         elif event_type == "call.view_started" and isinstance(call_id, str):
             self.calls.setdefault(call_id, {"call_id": call_id, "kind": "view", "state": "viewing",
@@ -57,10 +69,7 @@ class FakeAgent:
         elif event_type == "doorbell.view_requested" and str(data.get("raw", "")).startswith("*8*1#5#"):
             shown = data.get("shows_unit") if data.get("shows") == "unit" else None
             for kept in self.calls.values():
-                if shown is None or kept["shown"] not in (None, shown):
-                    kept["other"] = True
-                else:
-                    kept["shown"] = shown
+                self._shown(kept, shown)
         elif event_type == "agent.restarted":
             self.calls.clear()
 

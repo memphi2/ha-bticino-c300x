@@ -541,6 +541,38 @@ static void display_since_the_call_started(void)
     assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
 }
 
+/* The caller frame names the call's unit: another unit's caller frame in the
+ * same press (21 pressed within the duplicate window, or sent only a caller
+ * frame) or in a later press marks the call; the default unit standing in
+ * until the caller frame came does not. */
+static void caller_changes_mark_the_call(void)
+{
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "false") == 0);
+    frame("*8*9#1#4*21##", 1600);
+    assert(calls.items[0].press_seq == 1 && strcmp(calls.items[0].unit, "21") == 0);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    ring_with_caller(3000, "*8*9#1#4*21##");
+    assert(calls.items[0].press_seq == 2 && strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    ring_with_caller(3000, "*8*9#1#4*20##");
+    assert(calls.items[0].press_seq == 2 && strcmp(display_other_of("8f3a1c2e-1"), "false") == 0);
+
+    reset(ARCHIVE_THREE);
+    ring(0);
+    tick(1000);
+    expect(nth("call.caller_identified", 1), "\"attribution\":\"default_fallback\"");
+    frame("*8*9#1#4*21##", 1100);
+    assert(strcmp(calls.items[0].unit, "21") == 0);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "false") == 0);
+}
+
 /* A close ends only the call whose media closed. HA's view during a bus
  * ring (no ring leg) and the display's view of another unit during a ring:
  * their ends end the view, the ring call rings on until its own end. */
@@ -1191,6 +1223,7 @@ int main(int argc, char **argv)
         {"close_ends_its_own_call", close_ends_its_own_call},
         {"view_frame_shows", view_frame_shows},
         {"display_since_the_call_started", display_since_the_call_started},
+        {"caller_changes_mark_the_call", caller_changes_mark_the_call},
         {"timeouts_and_json", timeouts_and_json},
         {"hangup_refusals", hangup_refusals},
         {"recorded_ring_after_hangup", recorded_ring_after_hangup},

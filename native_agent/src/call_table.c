@@ -151,6 +151,17 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
     return call;
 }
 
+/* A frame names unit (NULL: no unit) for this call: a second unit, or none,
+ * marks it for good. */
+static void note_shown(struct c300x_call *call, const char *unit)
+{
+    if (unit == NULL || (call->display_unit[0] != '\0' && strcmp(call->display_unit, unit) != 0)) {
+        call->display_other = 1;
+    } else {
+        c300x_copy_string(call->display_unit, sizeof(call->display_unit), unit);
+    }
+}
+
 static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sink,
                       const struct c300x_outdoor_unit *unit, const char *attribution, const char *raw)
 {
@@ -160,6 +171,11 @@ static void name_unit(struct c300x_call *call, const struct c300x_call_sink *sin
 
     if (strcmp(call->unit, unit->id) == 0 && strcmp(call->attribution, attribution) == 0) {
         return;
+    }
+    if (strcmp(attribution, "caller_frame") == 0) {
+        /* A caller frame of another unit, in this press or a later one: the
+         * call no longer shows one unit. */
+        note_shown(call, unit->id);
     }
     c300x_copy_string(call->unit, sizeof(call->unit), unit->id);
     call->attribution = attribution;
@@ -289,11 +305,7 @@ static void display_shown(struct c300x_calls *calls, const char *unit)
         if (call->state == C300X_CALL_FREE) {
             continue;
         }
-        if (unit == NULL || (call->display_unit[0] != '\0' && strcmp(call->display_unit, unit) != 0)) {
-            call->display_other = 1;
-        } else {
-            c300x_copy_string(call->display_unit, sizeof(call->display_unit), unit);
-        }
+        note_shown(call, unit);
     }
 }
 

@@ -40,10 +40,10 @@ struct c300x_call {
     const char *answered_by;         /* NULL, ha, station */
     const char *end_reason;
     const char *closing;             /* ringing: its media closed, the end it gets without an answer */
-    /* What every view frame (*8*1#5#) since the call started showed: the one
-     * unit (display_unit, empty while none came) and whether one showed
-     * anything else, a second unit, a camera or an address no unit has
-     * (display_other). Kept across the presses of a ring. */
+    /* What every view frame (*8*1#5#) and caller frame since the call
+     * started named: the one unit (display_unit, empty while none came) and
+     * whether one named anything else, a second unit, a camera or an address
+     * no unit has (display_other). Kept across the presses of a ring. */
     char display_unit[C300X_UNIT_WHERE_LEN];
     int display_other;
     long long started_ms;

@@ -1,7 +1,7 @@
-import { c300xMediaState } from "./c300x-state-model.js?v=39c35b7c88404054";
-import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=39c35b7c88404054";
-import "./c300x-media-controls.js?v=39c35b7c88404054";
-import "./c300x-picture-controls.js?v=39c35b7c88404054";
+import { c300xMediaState } from "./c300x-state-model.js?v=f745e6eaba553d74";
+import { archiveScope, stationPosterAllowed } from "./c300x-unit-route.js?v=f745e6eaba553d74";
+import "./c300x-media-controls.js?v=f745e6eaba553d74";
+import "./c300x-picture-controls.js?v=f745e6eaba553d74";
 
 // Archive playback never owns a device session. Only the existing card actions
 // may start/answer/hang up; this adapter gives those sessions visual priority.
@@ -103,8 +103,12 @@ export class C300XCardMedia {
     const fixedCamera = route?.fixedId || equipment?.memberId;
     const posterAttrs = role === "media" ? entity?.attributes
       : fixedCamera ? card._entitySnapshot(fixedCamera)?.attributes : null;
-    card._snapshots?.update({entryId: card._entryId(), scope, stationPreview: stationPosterAllowed(card, role),
-      attributes: posterAttrs || {}});
+    // Home Assistant reports the start before the first picture arrives; the
+    // still it would withdraw then is kept for that wait.
+    if (!card._holdsStillForStart?.()) {
+      card._snapshots?.update({entryId: card._entryId(), scope, stationPreview: stationPosterAllowed(card, role),
+        attributes: posterAttrs || {}});
+    }
     const state = c300xMediaState(entity);
     const lifecycle = card._lifecycle;
     const live = !!card._webrtc?.remoteStream;
@@ -120,7 +124,9 @@ export class C300XCardMedia {
     this.controls?.configure?.({
       hass: card._hass, entryId: equipment?.entry || card._entryId(), scope,
       enabled: !!scope && card._config.show_media_history !== false,
-      busy: !!busy, live: live && !!card._webrtc.remoteStream.getVideoTracks?.().length,
+      // A still that waits for the stream's first picture is not live yet.
+      busy: !!busy, live: live && !!card._webrtc.remoteStream.getVideoTracks?.().length
+        && this.card._snapshotEl?.hidden !== false,
       hasAudio: [card._webrtc, card._unitPlayer?.client].some(client => client?.remoteStream?.getAudioTracks?.().length > 0),
       volume: card._playbackVolume ?? 1, muted: card._playbackMuted === true,
       still: this.card._snapshotEl?.hidden === false,

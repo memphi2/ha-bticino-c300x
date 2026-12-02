@@ -449,3 +449,39 @@ def test_the_record_is_fed_by_the_webhook_from_the_rings_start(tmp_path, monkeyp
         assert registry.evidence == {}
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("agent", ["dropped_frame", "unreadable", "hangs", "no_field"])
+def test_a_station_image_keeps_its_unit_only_as_the_agent_confirms(tmp_path, monkeypatch, agent):
+    """The agent saw a frame HA never got, or cannot say: the image stays the station's alone."""
+
+    from agent_event_path import agent_only, fake_agent
+
+    from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
+
+    async def run():
+        manager, registry, request, view = station(tmp_path, monkeypatch)
+        gate = held(manager)
+        await send(manager, "doorbell.pressed", RING)
+        known = fake_agent(manager.entry)
+        if agent == "dropped_frame":
+            # The agent's post of the camera frame was lost: HA's record stays clean.
+            agent_only(manager.entry, "doorbell.view_requested", view_frame("21#2", "camera", call_id=CALL, unit="20"))
+            assert registry.call_evidence(CALL).frames == []
+        elif agent == "unreadable":
+            known.error = C300XAgentApiConnectionError("agent gone")
+        elif agent == "hangs":
+            from custom_components.bticino_c300x import agent_display
+
+            monkeypatch.setattr(agent_display, "AGENT_DISPLAY_TIMEOUT", 0.05)
+            known.hang = True
+        else:
+            known.display_field = False
+        gate.set()
+        await drain(manager)
+        assert manager.latest is not None
+        assert await listing(view, request, unit_id="20") == []
+        assert len(await listing(view, request)) == 1
+        manager.close()
+
+    asyncio.run(run())

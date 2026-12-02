@@ -23,6 +23,77 @@ _TOKEN = "event-token"
 _IDS = itertools.count(1)
 
 
+class FakeAgent:
+    """The agent's call list (``GET /api/v1/calls``) as the agent keeps it.
+
+    It sees every event the test sends, also one that never reaches Home
+    Assistant (``agent_only``): as the agent sees every bus frame. Per call it
+    keeps what the view frames since the call started showed, as
+    native_agent/src/call_table.c does (``display_other``).
+    """
+
+    def __init__(self) -> None:
+        self.calls: dict[str, dict[str, Any]] = {}
+        self.display_field = True
+        self.error: BaseException | None = None
+        self.hang = False
+
+    def see(self, event_type: str, data: dict[str, Any]) -> None:
+        call_id = data.get("call_id")
+        call = self.calls.get(call_id) if isinstance(call_id, str) else None
+        if event_type == "doorbell.pressed" and isinstance(call_id, str):
+            call = self.calls.setdefault(call_id, {"call_id": call_id, "kind": "ring", "state": "ringing",
+                                                   "shown": None, "other": False})
+            call.update(press_seq=data.get("press_seq"), unit=data.get("unit"),
+                        attribution=data.get("attribution") or "pending")
+        elif event_type == "call.caller_identified" and call is not None:
+            call.update(unit=data.get("unit"), attribution=data.get("attribution"), press_seq=data.get("press_seq"))
+        elif event_type == "call.view_started" and isinstance(call_id, str):
+            self.calls.setdefault(call_id, {"call_id": call_id, "kind": "view", "state": "viewing",
+                                            "unit": data.get("unit"), "attribution": "caller_frame",
+                                            "shown": None, "other": False})
+        elif event_type == "call.ended" and call is not None:
+            call["state"] = "ended"
+        elif event_type == "doorbell.view_requested" and str(data.get("raw", "")).startswith("*8*1#5#"):
+            shown = data.get("shows_unit") if data.get("shows") == "unit" else None
+            for kept in self.calls.values():
+                if shown is None or kept["shown"] not in (None, shown):
+                    kept["other"] = True
+                else:
+                    kept["shown"] = shown
+        elif event_type == "agent.restarted":
+            self.calls.clear()
+
+    def payload(self) -> dict[str, Any]:
+        live = [call for call in self.calls.values() if call["state"] != "ended"]
+        current = next((call for call in reversed(live) if call["kind"] == "ring"), live[-1] if live else None)
+        listed = []
+        for call in reversed(self.calls.values()):
+            item = {key: value for key, value in call.items() if key not in {"shown", "other"}}
+            if self.display_field:
+                item["display_other"] = (call["other"] or call.get("unit") is None
+                                         or call["shown"] not in (None, call.get("unit")))
+            listed.append(item)
+        return {"current_call_id": current["call_id"] if current else None, "calls": listed}
+
+    async def async_calls(self) -> Any:
+        import asyncio
+
+        from custom_components.bticino_c300x._api_calls import normalize_calls
+
+        if self.hang:
+            await asyncio.Event().wait()
+        if self.error is not None:
+            raise self.error
+        return normalize_calls(self.payload())
+
+
+def fake_agent(entry: Any) -> FakeAgent:
+    """The entry's fake agent, set up by connect()."""
+
+    return entry.runtime_data.fake_agent
+
+
 class _Content:
     def __init__(self, raw: bytes) -> None:
         self._raw = raw
@@ -51,6 +122,9 @@ def connect(monkeypatch: Any, hass: HomeAssistant, entry: Any) -> None:
     """Let the entry take agent events on this Home Assistant instance."""
 
     entry.data[CONF_EVENT_WEBHOOK_TOKEN] = _TOKEN
+    entry.runtime_data.fake_agent = agent = FakeAgent()
+    if getattr(entry.runtime_data, "api", None) is not None:
+        monkeypatch.setattr(entry.runtime_data.api, "async_calls", agent.async_calls, raising=False)
     if not isinstance(getattr(entry.runtime_data, "event_state", None), C300XEventState):
         entry.runtime_data.event_state = C300XEventState()
     # A refresh the registry asks for reads the station: not here.
@@ -59,14 +133,30 @@ def connect(monkeypatch: Any, hass: HomeAssistant, entry: Any) -> None:
     monkeypatch.setattr(webhook_module, "event_device_id", lambda *_: None)
 
 
-async def agent_event(hass: HomeAssistant, entry: Any, event_type: str, data: dict[str, Any]) -> None:
-    """One agent event, e.g. ``doorbell.pressed``, through the webhook handler."""
+async def agent_event(
+    hass: HomeAssistant, entry: Any, event_type: str, data: dict[str, Any], *, agent_sees: bool = True,
+) -> None:
+    """One agent event, e.g. ``doorbell.pressed``, through the webhook handler.
 
+    ``agent_sees=False`` leaves the fake agent's call list as it is: for a
+    test of Home Assistant's own bookkeeping only.
+    """
+
+    if agent_sees:
+        agent_only(entry, event_type, data)
     payload = {"event_id": f"native-test-{next(_IDS)}", "type": event_type, "data": data}
     response = await webhook_module._async_handle_agent_event(
         hass, entry, entry.runtime_data.event_state, _Request(payload),  # type: ignore[arg-type]
     )
     assert response.status == 200
+
+
+def agent_only(entry: Any, event_type: str, data: dict[str, Any]) -> None:
+    """An event the agent saw but never delivered (its callback queue full, the post lost)."""
+
+    agent = getattr(entry.runtime_data, "fake_agent", None)
+    if agent is not None:
+        agent.see(event_type, data)
 
 
 def view_frame(where: str, shows: str | None, shows_unit: str | None = None, **call: Any) -> dict[str, Any]:

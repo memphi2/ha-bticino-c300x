@@ -109,6 +109,9 @@ class SnapshotCapture:
         self.bound_call: tuple[str, int | None] | None = None
         # When the read of the image began (time.monotonic()).
         self.read_from: float | None = None
+        # The agent confirmed, after the display read, that the display showed
+        # only the unit the record proves (see agent_display).
+        self.agent_confirmed = False
         self.last_ring: str | None = None
         self.visitor_id: str | None = None
         self.unsubscribe: Any = None
@@ -192,6 +195,7 @@ class SnapshotCapture:
         self.visitor_id = visitor_id
         self.bound_call = call
         self.read_from = None
+        self.agent_confirmed = False
         self.generation += 1
         if self.task is not None and not self.task.done():
             # Keep only the newest request while cancelled executor work drains.
@@ -239,6 +243,7 @@ class SnapshotCapture:
         self.ring_seen = False
         self.ring_call = None
         self.bound_call = None
+        self.agent_confirmed = False
         self.pending = None
         if self.task is not None and not self.task.done():
             self.task.cancel()
@@ -266,10 +271,24 @@ class SnapshotCapture:
     def _unit(self) -> str | None:
         """The unit the image shows, as far as the station proved it until now."""
 
+        if not self.agent_confirmed:
+            return None
+        return self._proven_unit()
+
+    def _proven_unit(self) -> str | None:
         return capture_unit(
             self.manager.entry, self.bound_call, read_at=self.read_from,
             decided_at=time.monotonic(),
         )
+
+    async def _agent_confirms(self) -> bool:
+        """Ask the agent, after the display read, whether the display showed only the proven unit."""
+
+        from .agent_display import async_display_shows_only
+
+        call, unit = self.bound_call, self._proven_unit()
+        return (call is not None and unit is not None
+                and await async_display_shows_only(self.manager.entry, call[0], unit, call[1]))
 
     def _may_save(self, call: tuple[str, int | None] | None) -> bool:
         """Skip the device read when the image would not be kept.
@@ -375,6 +394,7 @@ class SnapshotCapture:
                         if options.timestamp else None
                     )
                     image = await self.manager.disk_job(framebuffer_jpeg, *frame, stamp)
+                self.agent_confirmed = await self._agent_confirms()
                 unit = self._unit()
                 if not self._current(generation) or not self.manager.stores(station_image_owners(unit)):
                     return

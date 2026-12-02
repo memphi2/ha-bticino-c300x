@@ -1664,7 +1664,7 @@ def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_
     async def calls():
         current = types.SimpleNamespace(
             call_id="00000001-1", unit="20", kind="ring", state="answered",
-            attribution="caller_frame", press_seq=press,
+            attribution="caller_frame", press_seq=press, display_other=False,
         )
         return types.SimpleNamespace(current_call_id=current.call_id, calls=(current,))
 

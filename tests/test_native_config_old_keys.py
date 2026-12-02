@@ -33,6 +33,7 @@ def probe(request, tmp_path_factory):
 
 def run(probe, mode, path):
     result = subprocess.run([str(probe), mode, str(path)], capture_output=True, text=True, timeout=30)
+    assert result.stderr == "", result.stderr
     return result.returncode, result.stdout.strip()
 
 
@@ -83,3 +84,12 @@ def test_the_next_save_drops_the_retired_keys_and_nothing_else(probe, tmp_path):
         kept = kept.replace(cut, "")
     assert path.read_text() == kept
     assert run(probe, "save", path) == (0, "ok changed=0")
+
+
+def test_a_refused_https_switch_frees_the_file_it_read(probe, tmp_path):
+    """Every other refusal of the loader freed the file's text; this one kept it."""
+    config = json.loads(FIXTURE.read_text())
+    config["callbacks"]["httpsEnabled"] = "yes"
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    assert run(probe, "load", path) == (1, "load_failed callbacks.httpsEnabled must be a boolean")

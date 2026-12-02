@@ -1096,7 +1096,7 @@ def test_video_resolution_notes_say_which_old_values_remain():
 
     text = flat(section("dev/behaviour-details.md", "Stream Settings"))
     config = (ROOT / "native_agent/src/config.c").read_text(encoding="utf-8")
-    assert '"video", "av", "highResolution"' in config
+    assert 'BOOL("video.av.highResolution", video_av_high_resolution, 1)' in config
     assert "sipHighModes" not in config
     assert "**Live view** (`video.av.highResolution`)" in text
     assert "The former Camera resolution select wrote the same key, so **Live view** keeps its value." in text

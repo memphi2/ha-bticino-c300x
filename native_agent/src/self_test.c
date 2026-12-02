@@ -1,4 +1,5 @@
 #include "self_test.h"
+#include "device_profile.h"
 
 #include "device_user.h"
 #include "device_routing.h"
@@ -47,19 +48,7 @@ static const char *firmware_family(const struct c300x_config *config)
 {
     char version[C300X_MAX_VERSION_LEN];
     resolve_device_firmware(config, version, sizeof(version));
-    if (strncmp(version, "1.5.", 4) == 0) {
-        return "1.5.x";
-    }
-    if (strncmp(version, "1.7.", 4) == 0) {
-        return "1.7.x";
-    }
-    if (strncmp(version, "2.0.", 4) == 0) {
-        return "2.0.x";
-    }
-    if (strncmp(version, "3.0.", 4) == 0) {
-        return "3.0.x";
-    }
-    return "unknown";
+    return c300x_device_firmware_family(version);
 }
 
 static const char *json_string(const char *value, char *out, size_t out_len)

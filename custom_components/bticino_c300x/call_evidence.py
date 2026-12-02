@@ -92,7 +92,8 @@ def proven_unit(
     comes late can drop the unit, never add it. A record the registry lost
     (LOST), or a call it no longer holds although it kept its record, proves
     nothing either and counts as such a frame. A call that never had a record
-    (Home Assistant did not see it start) gives no unit.
+    gives no unit: the first event of it that Home Assistant received was not
+    its start (see call_sync._note_evidence).
     """
 
     if record is LOST or (call is None and record is not None):

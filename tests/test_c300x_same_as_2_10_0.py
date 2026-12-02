@@ -189,6 +189,23 @@ def _without_talk_key(relative: str, data: bytes) -> bytes:
     return data
 
 
+# 3.2.0 display load: the vendor TabView sets `visible` right after
+# aboutToShow(), and the visible handler reads everything the home page shows.
+# 2.10.0 also read in aboutToShow(); those answers were dropped.
+HOME_SHOW_READS_2_10_0 = "        refreshDisplayBridgeButtons()\n        refreshMessageNotifications()\n"
+
+
+def _without_display_load(relative: str, data: bytes) -> bytes:
+    if relative != "HomePage.qml":
+        return data
+    text = data.decode("utf-8")
+    assert HOME_SHOW_READS_2_10_0 not in text
+    head, start, rest = text.partition("    function aboutToShow() {\n")
+    body, end, tail = rest.partition("\n    }\n")
+    assert start and end and text.count(start) == 1
+    return (head + start + body + "\n" + HOME_SHOW_READS_2_10_0 + "    }\n" + tail).encode("utf-8")
+
+
 def test_only_the_declared_talk_key_texts_are_taken_out() -> None:
     page = "".join(current for current, _historical in TALK_KEY_EDITS["HomePage.qml"])
     assert _without_talk_key("HomePage.qml", page.encode()).decode() == "".join(
@@ -231,7 +248,8 @@ def test_the_changed_display_files_differ_from_2_10_0_only_by_reviewed_edits(tmp
         data = (gui / name).read_bytes()
         assert without_spanish(data) != data, name
         expected = SIDE_BY_SIDE_2_10_0 if (name, dynamic) == ("HomePage.qml", "0") else PATCH_OUTPUT_2_10_0[name]
-        historical = _without_talk_key(name, _without_reviewed_french_label(name, without_spanish(data)))
+        historical = _without_display_load(name, _without_talk_key(
+            name, _without_reviewed_french_label(name, without_spanish(data))))
         assert hashlib.sha256(historical).hexdigest() == expected, name
     for name in ALARM_REVISION_ADDITIONS:
         historical = _without_talk_key(name, _without_alarm_revision_addition(name, (gui / name).read_bytes()))
@@ -308,7 +326,7 @@ def firmware_patch_record(skin: Path, top: Path, *, qt5: bool) -> tuple[dict[str
     def historical_bytes(path: Path) -> bytes:
         name = path.relative_to(gui).as_posix()
         data = _without_reviewed_french_label(name, _without_spanish(path))
-        return _without_talk_key(name, _without_alarm_revision_addition(name, data))
+        return _without_display_load(name, _without_talk_key(name, _without_alarm_revision_addition(name, data)))
 
     applied = _files(gui, historical_bytes)
     spanish = sorted(path.relative_to(gui).as_posix() for path in gui.rglob("*")

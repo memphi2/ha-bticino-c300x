@@ -330,7 +330,7 @@ PATCH_OUTPUT_SHA256 = {
     "Components/Settings/GeneralsChoice.qml": "fe4241e1c5d99abb9175f36ec6a9e35ef48033af0c07ab0c46b25309f615e240",
     "C300XSettings.qml": "e1bb26e8aea64ba95debd42ff2a5933fef19f09082c6606c8a9e45da997399bb",
     "js/c300x_maintenance.js": "f06a7b3ba394203ae833fadc7b13b660ee652b85b6f3b27fd96d0e353f6dc1d2",
-    "HomePage.qml": "509c936113aa79639477dbc94db02deb801f7c920731f73e256884fb53d2c554",
+    "HomePage.qml": "a711484a0b9bec11a1d68a7da47764b7c467508d8d05d215e24d3808a30791db",
     "MemoPage.qml": "f7fe6279108429389bc607e6c92df065d75dbbce2d9cdfc6ec1280f30f893e0f",
     "EventManager.qml": "cf68c96d9b702ce9501e70f8a511658483e1bcd5f2c9fcdff2ae214af79e3a6a",
     "Alarm.qml": "1e4c451ed6278a3b9fb2844063976542e23e1ef4d49312dd794b6cd87686f6f5",
@@ -357,7 +357,7 @@ PATCH_OUTPUT_SHA256 = {
     "js/c300x_memos.js": "2e922d5617dfafda1c231581ef1eff46f83f4897a11a7350926641135c46040d",
 }
 
-SIDE_BY_SIDE_HOME_PAGE_SHA256 = "2c122821359e6a33eac34889ddb7593a8bd918b553bf338507054f712c14259f"
+SIDE_BY_SIDE_HOME_PAGE_SHA256 = "b87eb7e6eb82d14518732b08debc01e697177af74868ebe218f435a276eb8efd"
 
 
 def test_qml_patch_keeps_original_backup_across_reapply(tmp_path: Path) -> None:

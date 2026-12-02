@@ -37,8 +37,9 @@ static void note(enum c300x_view_start_path path, const char *code, const char *
     pthread_mutex_unlock(&failure_mutex);
 }
 
-void c300x_view_start_ok(enum c300x_view_start_path path)
+void c300x_view_start_ok(enum c300x_view_start_path path, const char *address)
 {
+    c300x_station_view_answered(address);
     pthread_mutex_lock(&failure_mutex);
     memset(&failures[path], 0, sizeof(failures[path]));
     pthread_mutex_unlock(&failure_mutex);
@@ -92,25 +93,21 @@ static int failure_json(const struct start_failure *failure, char *out, size_t o
 
 int c300x_view_start_json(const struct c300x_config *config, char *out, size_t out_len)
 {
-    char standard[C300X_MEDIA_DEVADDR_LEN], target[C300X_MEDIA_TARGET_LEN], where[C300X_MEDIA_DEVADDR_LEN];
-    char dial[C300X_JSON_QUOTED_LEN(C300X_MEDIA_DEVADDR_LEN)];
     struct start_failure copy[C300X_VIEW_START_PATHS];
     size_t used = 0;
 
-    c300x_station_view_unit(config, standard, sizeof(standard));
-    c300x_media_unit_station(standard, target, sizeof(target));
-    if (c300x_media_target_decode(target, where, sizeof(where)) < 0) where[0] = '\0';
     pthread_mutex_lock(&failure_mutex);
     memcpy(copy, failures, sizeof(copy));
     pthread_mutex_unlock(&failure_mutex);
-    if (c300x_appendf(out, out_len, &used, "\"station_dial\":%s,\"last_start_failure\":{\"station\":",
-                      c300x_json_string_or_null(where, dial, sizeof(dial)))
+    if (c300x_station_view_json(config, out, out_len, &used)
+        && c300x_appendf(out, out_len, &used, ",\"last_start_failure\":{\"station\":")
         && failure_json(&copy[C300X_VIEW_START_STATION], out, out_len, &used)
         && c300x_appendf(out, out_len, &used, ",\"fixed\":")
         && failure_json(&copy[C300X_VIEW_START_FIXED], out, out_len, &used)
         && c300x_appendf(out, out_len, &used, "}")) {
         return 1;
     }
-    snprintf(out, out_len, "\"station_dial\":null,\"last_start_failure\":null");
+    snprintf(out, out_len, "\"station_dial\":null,\"station_default\":null,\"station_fallback\":null,"
+             "\"last_start_failure\":null");
     return 0;
 }

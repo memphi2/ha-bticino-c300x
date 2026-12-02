@@ -69,6 +69,12 @@ void c300x_station_view_unit(const struct c300x_config *config, char *out, size_
     snprintf(out, out_len, "%s", config->video_sip_devaddr);
 }
 
+void c300x_station_view_no_answer(const struct c300x_config *config, const char *address,
+                                  char silent[][C300X_MEDIA_TARGET_LEN], int count)
+{
+    (void)config; (void)address; (void)silent; (void)count;
+}
+
 static int failures;
 
 static void expect(int ok, const char *what)

@@ -28,12 +28,15 @@ void c300x_view_start_failed(struct c300x_video *video, const char *code, const 
 /* A fixed path's start failed; code is its PLAY's reject reason, address
  * what its dialog dialed. */
 void c300x_view_start_fixed_failed(const char *code, const char *address);
-void c300x_view_start_ok(enum c300x_view_start_path path);
+/* A start succeeded; address is the outdoor unit its dialog dialed, "" for a camera. */
+void c300x_view_start_ok(enum c300x_view_start_path path, const char *address);
 
 /* Members of the video status' bridge object, without braces:
  * "station_dial" (the address a station-path start dials now, null without
- * one) and "last_start_failure". */
-#define C300X_VIEW_START_JSON_SIZE 512
+ * one), "station_default" (the default unit's address), "station_fallback"
+ * (the unit dialed instead of a default that did not answer, else null)
+ * and "last_start_failure". */
+#define C300X_VIEW_START_JSON_SIZE 640
 int c300x_view_start_json(const struct c300x_config *config, char *out, size_t out_len);
 
 #endif

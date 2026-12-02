@@ -329,7 +329,12 @@ class _AgentEventRegistration:
             self._prompt_bridge_retry_used = False
         self._registration_stage = "diagnostics"
         try:
-            await async_refresh_agent_diagnostics(self._hass, self._entry)
+            # The connection signal of this pass has just rendered the
+            # listeners and synced the Repairs: the same snapshot again
+            # (every renewal of an idle station) announces nothing.
+            await async_refresh_agent_diagnostics(
+                self._hass, self._entry, announce_unchanged=False,
+            )
         except Exception as err:  # noqa: BLE001 - optional diagnostics are not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration diagnostics failed: %s", compact_error_text(err))

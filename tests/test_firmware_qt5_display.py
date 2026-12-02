@@ -236,23 +236,28 @@ def test_live_views_and_doorbell_calls_default_to_high_where_offered(
     assert answer["ring_high_resolution"] == 1
     assert (answer["camera_quality"], answer["ring_local_high"]) == (int(not live), int(ring))
     assert answer["high_resolution"] == int(live) == int(not answer["resolution_fixed"])
-    # Without video no doorbell call reads the local High stream either.
+    # An outdoor unit's view reads the local High stream with Live view where
+    # doorbell calls can: on 1.7.19 and 2.0.2 only.
+    assert answer["unit_local_high"] == int(ring)
+    # Without video no doorbell call or unit view reads the local High stream either.
     off = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=False)
-    assert off["ring_local_high"] == 0
+    assert off["ring_local_high"] == off["unit_local_high"] == 0
     # Live view is writable wherever it is offered; High is refused elsewhere.
     low = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=False, ring=True)
-    assert (low["saved"], low["camera_quality"]) == (1, 1)
+    assert (low["saved"], low["camera_quality"], low["unit_local_high"]) == (1, 1, 0)
     high = config_probe(qt5=qt5, c100x_display=c100x_display, firmware=firmware, video=True, save=True, ring=True)
     assert (high["saved"], high["camera_quality"]) == ((1, 0) if live else (0, 1))
 
 
-def test_live_view_sets_the_station_camera_and_doorbell_calls_their_own_picture(config_probe):
+def test_live_view_sets_the_live_views_and_doorbell_calls_their_own_picture(config_probe):
     low = config_probe(qt5=False, video=True, high_resolution=True, save=False, ring=True)
     assert (low["saved"], low["changed"], low["high_resolution"], low["camera_quality"]) == (1, 1, 0, 1)
-    assert (low["ring_high_resolution"], low["ring_local_high"]) == (1, 1)
+    assert (low["ring_high_resolution"], low["ring_local_high"], low["unit_local_high"]) == (1, 1, 0)
     assert (low["stored"], low["stored_ring"]) == (False, None)
     ring_low = config_probe(qt5=False, video=True, save=True, ring=False)
     assert (ring_low["saved"], ring_low["changed"], ring_low["camera_quality"], ring_low["ring_local_high"]) == (1, 1, 0, 0)
+    # Doorbell calls on Low leave an outdoor unit's view on Live view's High.
+    assert ring_low["unit_local_high"] == 1
     assert (ring_low["stored"], ring_low["stored_ring"]) == (True, False)
     back = config_probe(qt5=False, video=True, extra_av={"ringHighResolution": False}, save=True, ring=True)
     assert (back["saved"], back["changed"], back["ring_local_high"], back["stored_ring"]) == (1, 1, 1, None)

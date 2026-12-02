@@ -292,7 +292,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore-core` | maintenance | Restores core media QML hook. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/apply` | maintenance | Applies full display QML patch. |
 | `POST` | `/api/v1/maintenance/qml-patch/actions/restore` | maintenance | Restores full display QML patch. |
-| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for the station camera and for doorbell calls, as far as the station offers each. |
+| `GET`, `POST` | `/api/v1/maintenance/video-resolution` | maintenance | Reads or saves High or Low for live views (the station camera and, on 1.7.19 and 2.0.2, the outdoor units) and for doorbell calls, as far as the station offers each. |
 | `GET` | `/api/v1/maintenance/camera-quality` | maintenance | Reads size, bit rate and frame rate of the camera stream Home Assistant receives (the low one on firmware 3.0.x). |
 | `POST` | `/api/v1/maintenance/camera-quality` | maintenance | Saves them and restarts the device after confirmation. |
 | `GET` | `/api/v1/maintenance/audio-codec` | maintenance | Reads the device audio codec (speex/PCMU) state. |
@@ -2771,7 +2771,8 @@ and a retry that is still busy is not a failure.
 `{"ok":true,"live_high":true,"ring_high":true}`, with only the fields the
 station offers. `POST` sends one or both boolean fields; a field left out keeps
 its value. It returns the same body as `GET`. `live_high` (`video.av.highResolution`) is
-the station camera started on demand; it is read when the view starts and
+the station camera started on demand and, on 1.7.19 and 2.0.2, an outdoor
+unit's view (`/outdoor-units/{id}/video`); it is read when the view starts and
 kept until it stops. `ring_high` (`video.av.ringHighResolution`) is the live picture of a
 doorbell call. Both are `true` by default and apply from the next stream,
 without a restart.
@@ -2786,11 +2787,15 @@ not offer answers the same `409` with `"field"` naming it (`live_high` or
 `ring_high`) and saves nothing. Missing or non-boolean values answer `400`
 `invalid_video_resolution`. On firmware 3.0.x and the Classe 100X every view
 uses the low stream. A
-doorbell call on High reads the station's local High stream, which follows the
-station's active camera, not the SIP dialog; when it does not arrive, the call
-stays on the dialog's Low video. Outdoor-unit views always use their dialog's
-Low video, so their picture and still are that unit's. SIP call handling,
-audio, the app feed and the authenticated fixed-source stills are unchanged.
+doorbell call on High and an outdoor unit's view with `live_high` read the
+station's local High stream once the dialog's own video arrived, and hold that
+Low video meanwhile; when High does not arrive within about 2 s, they stay on
+the dialog's Low video. The local stream follows the station's active camera:
+a station-side switch to another entrance ends the unit's view, as on Low.
+Clients that joined the view get the same High picture, from a keyframe, and
+the view's still (`/outdoor-units/{id}/video/snapshot`) is then a High frame.
+A TVCC camera's view stays on Low. SIP call handling, audio and the app feed
+are unchanged.
 
 ### Camera Quality
 

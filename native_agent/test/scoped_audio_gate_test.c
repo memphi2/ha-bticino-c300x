@@ -6,6 +6,7 @@
 
 #include "../src/media_audio.h"
 #include "../src/media_gop_cache.h"
+#include "../src/media_local_high.h"
 #include "../src/media_rtsp_io.h"
 #include "../src/media_scoped.h"
 #include "../src/scoped_snapshot.h"
@@ -46,6 +47,8 @@ void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send
     (void)source; (void)targets; (void)count; (void)packet; (void)len;
 }
 void c300x_media_gop_reset(enum c300x_media_gop_source source) { (void)source; }
+bool c300x_local_high_live_enabled(const struct c300x_config *config) { (void)config; return false; }
+int c300x_local_high_read(struct c300x_local_high *high) { (void)high; return 0; }
 long long c300x_monotonic_ms(void) { return 0; }
 bool c300x_rtp_payload_offset(const unsigned char *packet, int len, size_t *offset)
 {

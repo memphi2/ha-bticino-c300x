@@ -94,7 +94,8 @@ def test_camera_roles_are_listed_on_their_own_device_pages():
     assert "| Doorbell camera |" not in entrances
     assert "| Doorbell camera |" in station
     fixed = next(row for row in entrances.splitlines() if row.startswith("| Camera |"))
-    assert "only entrance" in fixed and "always uses the Low stream" in fixed
+    # On 1.7.19 and 2.0.2 its quality follows Live view; nothing promises Low only.
+    assert "only entrance" in fixed and "**Live view**" in fixed and "Low stream" not in fixed
 
 
 def test_visitor_guide_says_where_each_snapshot_is_saved():
@@ -1187,7 +1188,12 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
     assert _scope(use, "**Doorbell calls**") == ring
     # Without Doorbell calls a ring call keeps the dialog's Low video.
     guide = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
-    assert "| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |" in guide
+    assert (
+        "| The live picture of a ring call and its visitor image | **Doorbell calls**; Low where **Doorbell calls** "
+        "is not offered |"
+    ) in guide
+    # An outdoor unit's Camera follows Live view where doorbell calls can be High.
+    assert "| An outdoor unit's **Camera** | **Live view** on 1.7.19 and 2.0.2; Low on other versions |" in guide
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     feature = _row(reference, "| Video resolution, 960x576 |")
     assert (_scope(feature, "**Live view**"), _scope(feature, "**Doorbell calls**")) == (live, ring)

@@ -2380,9 +2380,57 @@ static void expect_high_keyframe(int fd) {
     assert(frame[0] == '$' && frame[3] == 25 && frame[5] == (0x80|96) && frame[28] == 0xb0);
 }
 
-/* Live view and Doorbell calls both on High: an outdoor unit's view still
- * shows its own dialog's Low video and never adds the station's local High
- * stream, which follows the station's active camera rather than this unit. */
+static void join_play(int fd, const char *path, bool joins);
+
+/* Live view on High: an outdoor unit's view adds the station's local High
+ * stream when its own dialog's video arrives, holds that Low video and
+ * shows High from a keyframe, to its client and to one that joined it. Its
+ * still is a High frame; the High client goes with the view. */
+static void unit_view_high(void) {
+    atomic_store(&station_busy, 0);
+    const char *path = "/outdoor-units/20/video";
+    const char *snapshot = "/api/v1/outdoor-units/20/video/snapshot";
+    char response[4096];
+    unsigned char frame[16 + sizeof(red_idr)];
+    int fd = scoped_open(path);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+    /* The dialog's first frame, sent with its answer, added the High client;
+     * the view's client starts with High's cached keyframe. */
+    long long end = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&local_high_port)) {
+        assert(__real_c300x_monotonic_ms() < end);
+        usleep(1000);
+    }
+    send_video_payload(atomic_load(&scoped_port), 98, 2, red_idr, sizeof(red_idr), false);
+    send_local_high(atomic_load(&local_high_port), false);
+    expect_high_keyframe(fd);
+    expect_video(fd, 0xa0);
+    int joined = rtsp_open();
+    join_play(joined, path, true);
+    send_local_high_packet(atomic_load(&local_high_port), 3, red_idr, sizeof(red_idr));
+    int clients[] = {fd, joined};
+    for (int i = 0; i < 2; ++i) {
+        assert(recv(clients[i], frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+        assert(frame[0] == '$' && frame[1] == 4 && frame[3] == 12 + sizeof(red_idr) && frame[5] == (0x80|96));
+    }
+    assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 200);
+    const char *bytes = strstr(response, "\r\n\r\n");
+    FILE *still = fopen("snapshot.h264", "wb");
+    assert(bytes && still && fwrite(bytes + 4, 1, 21 + 4 + 19 + 12, still) == 21 + 4 + 19 + 12);
+    fclose(still);
+    bus("*8*1#5#4#21*11##");
+    wait_byes(1);
+    char byte;
+    assert(recv(fd, &byte, 1, 0) == 0 && recv(joined, &byte, 1, 0) == 0);
+    wait_high_detach();
+    assert(calls_api("GET", snapshot, "", response, sizeof(response)) == 409);
+    close(fd);
+    close(joined);
+}
+
+/* Live view on Low, Doorbell calls on High: an outdoor unit's view shows its
+ * own dialog's Low video and never adds the station's local High stream. */
 static void unit_view_low(void) {
     atomic_store(&station_busy, 0);
     const char *path = "/outdoor-units/20/video";
@@ -3363,15 +3411,17 @@ int main(int argc, char **argv) {
     config.video_enabled = 1;
     /* The identity is a 1.7.19 station, whose views default to High; only the
      * High cases keep their view on High. */
-    config.video_av_high_resolution = !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept");
-    config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low");
+    config.video_av_high_resolution = !strcmp(argv[1], "unit_view_high") || !strcmp(argv[1], "live_quality_kept");
+    config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low")
+        || !strcmp(argv[1], "unit_view_high");
     /* ring_low_flip_on starts Low and switches to High mid-ring. */
     if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
-        || !strcmp(argv[1], "ring_low_flip_on"))
+        || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
-        || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on"))
+        || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
+        || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {
@@ -3444,6 +3494,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "ring_preview_exact") == 0) two_units(true);
     else if (strcmp(argv[1], "ring_preview_teardown_after_cancel") == 0) ring_preview_teardown_after_cancel();
     else if (strcmp(argv[1], "unit_view_low") == 0) unit_view_low();
+    else if (strcmp(argv[1], "unit_view_high") == 0) unit_view_high();
     else if (strcmp(argv[1], "sip_high_ring") == 0) sip_high_ring();
     else if (strcmp(argv[1], "ring_low_flip_on") == 0) ring_low_flip_on();
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();

@@ -607,15 +607,15 @@ static void scoped_delivery_test(void) {
     forward_rtsp_video_packet(&g_bridge, C300X_MEDIA_GOP_ONDEMAND, pkt, sizeof(pkt));
     forward_rtsp_video_packet(&g_bridge, C300X_MEDIA_GOP_RING, pkt, sizeof(pkt));
     pkt[1] = 98;
-    scoped_video_packet(&g_bridge, 8, 3, pkt, sizeof(pkt));
-    scoped_video_packet(&g_bridge, 9, 2, pkt, sizeof(pkt));
+    scoped_video_packet(&g_bridge, 8, 3, pkt, sizeof(pkt), false);
+    scoped_video_packet(&g_bridge, 9, 2, pkt, sizeof(pkt), false);
     slot->played = false;
-    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt)); /* Before PLAY 200. */
+    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt), false); /* Before PLAY 200. */
     assert(g_bridge.ondemand_video_seen);
     assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) < 0 && errno == EAGAIN);
     slot->played = true;
     pkt[13] = 21;
-    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt));
+    scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt), false);
     assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) == 18 && out[17] == 21);
     c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
     memset(slot, 0, sizeof(*slot));

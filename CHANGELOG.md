@@ -3,12 +3,13 @@
 ## v3.1.0b6 - 2026-12-02
 
 - **Video resolution** under **Configure > Video and audio** sets High or
-  Low for **Live view** (the station camera) and **Doorbell calls** (the
-  live picture of a ring). It replaces the **Camera resolution** select and
-  **Advanced: High video over SIP**. Live view keeps your Camera resolution
-  value; Doorbell calls start on High on C300X firmware 1.7.19 and 2.0.2.
-  An outdoor unit's **Camera** always uses Low. **The Camera resolution
-  select is removed: automations that set it need a change.**
+  Low for **Live view** (the station camera and, on C300X firmware 1.7.19
+  and 2.0.2, an outdoor unit's **Camera**) and **Doorbell calls** (the live
+  picture of a ring and its visitor image). It replaces the **Camera
+  resolution** select and **Advanced: High video over SIP**. Live view keeps
+  your Camera resolution value; Doorbell calls start on High on C300X
+  firmware 1.7.19 and 2.0.2. **The Camera resolution select is removed:
+  automations that set it need a change.**
 - **Audio codec** moves from a select on the device page to **Configure >
   Video and audio > Audio codec** on C300X firmware 1.7.x and 2.0.2. It
   shows the codec the station runs and why a change was refused. **The

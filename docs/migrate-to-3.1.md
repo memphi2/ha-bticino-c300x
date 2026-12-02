@@ -109,7 +109,7 @@ that set them with `select.select_option` need a change.
 
 | Before | In 3.1 |
 | --- | --- |
-| **Camera resolution** select | **Configure > Video and audio > Video resolution > Live view** (Classe 300X `1.7.x` and `2.0.x`). It keeps the value you had. **Doorbell calls** next to it sets the live picture of a ring (`1.7.19` and `2.0.2`); it starts on High, where 3.0.x used Low. An outdoor unit's **Camera** always uses Low. |
+| **Camera resolution** select | **Configure > Video and audio > Video resolution > Live view** (Classe 300X `1.7.x` and `2.0.x`). It keeps the value you had. On `1.7.19` and `2.0.2` it also sets an outdoor unit's **Camera**, and **Doorbell calls** next to it sets the live picture of a ring; it starts on High, where 3.0.x used Low. |
 | **Audio codec** select | **Configure > Video and audio > Audio codec** (Classe 300X `1.7.x` and `2.0.2`). Saving a changed codec restarts the station once. `3.0.6` runs PCMU from the factory and has no such setting. |
 
 ## Locks, actuators and stair lights

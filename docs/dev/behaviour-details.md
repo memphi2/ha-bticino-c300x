@@ -565,14 +565,18 @@ again if your network shows stalls or grey blocks.
 
 **Video resolution** has two settings, both High by default, saved on the
 station and applied from the next stream: **Live view** (`video.av.highResolution`)
-picks the stream of the station camera started manually; **Doorbell calls**
-(`video.av.ringHighResolution`) that of a ring call's live picture. The station
-camera reads the branch once at its start and keeps it for the 20 s renew and
-the stop. A ring call on High adds the agent as a receiver of the station's
-local High stream; when it does not arrive within about 2 s, the call keeps
-the dialog's Low video. Outdoor-unit views always show their own dialog's Low
-video: the local High stream follows the station's active camera, not the
-unit, so it could show another entrance. The app and named cameras use Low
+picks the stream of the station camera started manually and, on 1.7.19 and
+2.0.2, of an outdoor unit's view; **Doorbell calls**
+(`video.av.ringHighResolution`) that of a ring call's live picture and its
+High still. Each view reads its choice once at its start; the station camera
+keeps it for the 20 s renew and the stop. A ring call or an outdoor unit's
+view on High adds the agent as a receiver of the station's local High stream
+when the dialog's own video arrives, and holds that Low video meanwhile; when
+High does not arrive within about 2 s, it keeps the dialog's Low video. The
+local stream is the station's active camera, the same picture as the dialog:
+a station-side switch to another entrance ends the unit's view as on Low.
+Clients that joined a unit's view get its High picture from a keyframe, and
+its still is a High frame. The app, TVCC and named cameras use Low
 regardless. The agent offers
 **Live view** wherever the camera's resolution is not fixed, as it offered the
 former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only on

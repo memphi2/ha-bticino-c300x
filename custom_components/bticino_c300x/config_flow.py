@@ -106,7 +106,6 @@ from .config_flow_identity import (
 from .config_flow_identity import (
     entry_connection_matches_discovery as _entry_connection_matches_discovery,
 )
-from .config_flow_identity import entry_uses_manual_setup_unique_id
 from .config_flow_identity import manual_setup_unique_id as _manual_setup_unique_id
 from .config_flow_identity import reconfigure_unique_id as _reconfigure_unique_id
 from .config_flow_identity import (
@@ -209,6 +208,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .factory_login import install_login, login_model
 from .model_names import ModelTextConfigFlow, ModelTextOptionsFlow
 from .mqtt_migration import async_migrate_legacy_mqtt_for_connection
+from .station_identity import names_a_station
 
 __all__ = [
     "_agent_auth_input",
@@ -476,11 +476,11 @@ class BticinoC300XConfigFlow(
                 return
             if (
                 reinstall_if_agent_missing
-                # Only an entry under its station's identity: the install
-                # proves over SSH that it reached that station. An entry
-                # without a name has nothing to prove it by.
-                and duplicate.unique_id
-                and not entry_uses_manual_setup_unique_id(duplicate)
+                # Only an entry under its station's name: the install proves
+                # over SSH that it reached that station. An entry without one
+                # (none, an address, the agent's fallback) has nothing to
+                # prove it by.
+                and names_a_station(duplicate.unique_id)
                 and await _async_probe_agent(self.hass, self._setup_connection) == "missing"
             ):
                 self._setup_reinstall_entry = duplicate.entry_id

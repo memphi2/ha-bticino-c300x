@@ -38,19 +38,24 @@ int c300x_station_view_store_load(const char *path, const char *default_address,
 void c300x_station_view_store_save(const char *path, const char *default_address, const char *units,
                                    const char *fallback)
 {
+    if (fallback[0] == '\0') {
+        if (path != NULL && path[0] != '\0') (void)unlink(path);
+        return;
+    }
+    c300x_station_view_store_line(path, default_address, fallback, units);
+}
+
+void c300x_station_view_store_line(const char *path, const char *first, const char *second, const char *third)
+{
     char temp[C300X_UNIT_PATH_LEN + 8];
     FILE *file;
 
     if (path == NULL || path[0] == '\0' || snprintf(temp, sizeof(temp), "%s.tmp", path) >= (int)sizeof(temp)) {
         return;
     }
-    if (fallback[0] == '\0') {
-        (void)unlink(path);
-        return;
-    }
     file = fopen(temp, "w");
     if (file == NULL) return;
-    int ok = fprintf(file, "%s %s %s\n", default_address, fallback, units) > 0;
+    int ok = fprintf(file, "%s%s%s%s%s\n", first, second[0] ? " " : "", second, third[0] ? " " : "", third) > 0;
     ok = fflush(file) == 0 && fsync(fileno(file)) == 0 && ok;
     ok = fclose(file) == 0 && ok;
     if (!ok || rename(temp, path) != 0) (void)unlink(temp);

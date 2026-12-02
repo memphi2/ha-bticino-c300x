@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #define STORE "station-view-fallback"
+#define KNOWN "station-view-default-known"
 
 static int failures;
 
@@ -68,7 +69,9 @@ static void expect(const char *what, const char *rows, const char *p_default, co
     c300x_station_view_standard(&units, configured, dial, sizeof(dial));
     snprintf(quiet[0], sizeof(quiet[0]), "%s", dial);
     snprintf(quiet[1], sizeof(quiet[1]), "%s", silent ? silent : "");
-    int found = c300x_station_view_candidate(&units, dial, quiet, silent ? 2 : 1, other, sizeof(other));
+    /* Another unit only while nothing shows one at the default address. */
+    int found = !c300x_station_view_evidence(&units, dial)
+        && c300x_station_view_candidate(&units, dial, quiet, silent ? 2 : 1, other, sizeof(other));
     if (strcmp(dial, standard) != 0 || found != (fallback[0] != '\0') || strcmp(other, fallback) != 0) {
         fprintf(stderr, "FAIL %s: dials %s then %s, expected %s then %s\n", what, dial, other, standard, fallback);
         failures++;
@@ -81,8 +84,9 @@ static void rule(void)
      * only has the units someone added to the display. */
     expect("factory station, empty archive", "", "0", "20", NULL, NULL, "20", "");
     expect("unit at 20 only", "<ist where=\"0\"/>", "0", "20", NULL, NULL, "20", "");
-    expect("20 and 21, default 20", "<ist where=\"0\"/><ist where=\"1\"/>", "0", "20", NULL, NULL, "20", "21");
-    expect("20 and 21, default 21", "<ist where=\"0\"/><ist where=\"1\"/>", "1", "20", NULL, NULL, "21", "20");
+    /* A listed default unit that does not answer is busy: no other unit. */
+    expect("20 and 21, default 20", "<ist where=\"0\"/><ist where=\"1\"/>", "0", "20", NULL, NULL, "20", "");
+    expect("20 and 21, default 21", "<ist where=\"0\"/><ist where=\"1\"/>", "1", "20", NULL, NULL, "21", "");
     expect("only 21 listed, default 20", "<ist where=\"1\"/>", "0", "20", NULL, NULL, "20", "21");
     expect("default 21, empty archive", "", "1", "20", NULL, NULL, "21", "");
     expect("default 21, only 21 listed", "<ist where=\"1\"/>", "1", "20", NULL, NULL, "21", "");
@@ -101,10 +105,17 @@ static void rule(void)
     expect("archive before heard", "<ist where=\"3\"/>", "0", "20", "21 21\n", NULL, "20", "23");
     expect("heard only", "", "0", "20", "21 21\n", NULL, "20", "21");
     expect("heard only, it did not answer", "", "0", "20", "21 21\n", "21", "20", "");
-    /* The default address itself is no other unit, however it became known. */
-    expect("the default was heard", "", "0", "20", "20 20#2\n", NULL, "20", "");
+    /* The default unit got its full address from a frame of its own: it is there. */
+    expect("the default was heard", "<ist where=\"1\"/>", "0", "20", "20 20#2\n", NULL, "20", "");
     expect("a unit the station cannot view", "<ist where=\"96\"/>", "0", "20", NULL, NULL, "20", "");
     unlink("heard");
+    char where[C300X_UNIT_WHERE_LEN];
+    check(c300x_station_view_caller("*8*9#1#4*20##", where, sizeof(where)) && !strcmp(where, "20"), "a ring of 20");
+    check(c300x_station_view_caller("*8*9#1#4*20#2##", where, sizeof(where)) && !strcmp(where, "20#2"), "a ring of 20#2");
+    /* The view frame and the station's own view request are no ring. */
+    check(!c300x_station_view_caller("*8*1#5#4#20*11##", where, sizeof(where)), "a view frame");
+    check(!c300x_station_view_caller("*8*4#111*20##", where, sizeof(where)), "a view request");
+    check(!c300x_station_view_caller("*8*9#1#4*20", where, sizeof(where)), "a cut frame");
 }
 
 static void expect_dial(const char *what, const struct c300x_config *config, const char *dial, const char *fallback)
@@ -118,15 +129,18 @@ static void expect_dial(const char *what, const struct c300x_config *config, con
     }
 }
 
-static unsigned long long stored(char *text, size_t len)
+static unsigned long long stored_in(const char *path, char *text, size_t len);
+static unsigned long long stored(char *text, size_t len) { return stored_in(STORE, text, len); }
+
+static unsigned long long stored_in(const char *path, char *text, size_t len)
 {
     struct stat st;
-    FILE *file = fopen(STORE, "r");
+    FILE *file = fopen(path, "r");
     text[0] = '\0';
     if (file == NULL) return 0;
     if (fgets(text, (int)len, file) == NULL) text[0] = '\0';
     fclose(file);
-    return stat(STORE, &st) == 0 ? (unsigned long long)st.st_ino : 0;
+    return stat(path, &st) == 0 ? (unsigned long long)st.st_ino : 0;
 }
 
 int main(int argc, char **argv)
@@ -146,7 +160,8 @@ int main(int argc, char **argv)
         write_file(C300X_ARCHIVE_XML_PATH, "<archive><obj id=\"10050\" cid=\"10050\" dev=\"2\"><ist where=\"1\"/></obj></archive>");
         write_file(C300X_CONF_XML_PATH, conf_of("0", conf, sizeof(conf)));
         expect_dial("the default", &config, "20", "");
-        c300x_station_view_answered("20");
+        c300x_station_view_answered("21");
+        c300x_station_view_heard(&config, "21");
         c300x_station_view_no_answer(&config, "22", none, 0);
         expect_dial("another unit's silence says nothing", &config, "20", "");
         check(stored(text, sizeof(text)) == 0, "nothing stored before a fallback");
@@ -176,14 +191,11 @@ int main(int argc, char **argv)
         check(stored(text, sizeof(text)) == 0, "its file is removed");
         c300x_station_view_no_answer(&config, "20", quiet, 2);
         expect_dial("no other unit that answers", &config, "20", "");
-        /* Later 21 answers again; a view of the default then wins back. */
+        /* Later 21 answers again. */
         c300x_station_view_no_answer(&config, "20", quiet, 1);
         expect_dial("learned again", &config, "21", "21");
-        c300x_station_view_answered("20");
-        expect_dial("the default answers", &config, "20", "");
-        check(stored(text, sizeof(text)) == 0, "the file is removed with the fallback");
-        c300x_station_view_no_answer(&config, "20", quiet, 1);
         check(stored(text, sizeof(text)) != 0, "stored for the next phase");
+        check(stored_in(KNOWN, text, sizeof(text)) == 0, "nothing showed a unit at 20");
     } else if (!strcmp(phase, "default_changed")) {
         /* conf.xml now names 22: what was learned against 20 is not used. */
         check(stored(text, sizeof(text)) != 0, "a fallback was stored");
@@ -198,6 +210,36 @@ int main(int argc, char **argv)
         expect_dial("another unit list", &config, "22", "");
         check(stored(text, sizeof(text)) == 0, "the fallback of the old list is removed");
         expect_dial("no configuration", NULL, "22", "");
+    } else if (!strcmp(phase, "rang") || !strcmp(phase, "viewed")) {
+        /* Only 21 is listed, 20 is the default and 21 stands in for it. Then
+         * 20 rings, or a view of it starts: it is there. The fallback ends,
+         * and its silence later means busy. */
+        snprintf(quiet[0], sizeof(quiet[0]), "20");
+        c300x_station_view_no_answer(&config, "20", quiet, 1);
+        expect_dial("the fallback", &config, "21", "21");
+        c300x_station_view_heard(&config, "22");
+        expect_dial("another unit rang", &config, "21", "21");
+        if (!strcmp(phase, "rang")) c300x_station_view_heard(&config, "20#2");
+        else c300x_station_view_answered("20");
+        expect_dial("the default unit is there", &config, "20", "");
+        check(stored(text, sizeof(text)) == 0, "the fallback's file is removed");
+        unsigned long long written = stored_in(KNOWN, text, sizeof(text));
+        check(written != 0 && !strcmp(text, "20\n"), "the default unit is stored as known");
+        for (int i = 0; i < 3; i++) {
+            c300x_station_view_no_answer(&config, "20", quiet, 1);
+            expect_dial("busy, not missing", &config, "20", "");
+            c300x_station_view_heard(&config, "20");
+            c300x_station_view_answered("20");
+        }
+        check(stored_in(KNOWN, text, sizeof(text)) == written && stored(text, sizeof(text)) == 0,
+              "known is written once");
+    } else if (!strcmp(phase, "known_restart")) {
+        /* A new agent still knows it, also with a fallback file from before. */
+        snprintf(quiet[0], sizeof(quiet[0]), "20");
+        expect_dial("after a restart", &config, "20", "");
+        check(stored(text, sizeof(text)) == 0, "a fallback beside a known default unit is removed");
+        c300x_station_view_no_answer(&config, "20", quiet, 1);
+        expect_dial("busy after a restart", &config, "20", "");
     } else {
         check(0, "unknown phase");
     }

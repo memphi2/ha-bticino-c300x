@@ -35,6 +35,8 @@
  * the station's call process for 1.9 s, and no bus frame tells when the
  * unit is free: the window is the busy guard's, without an early end. */
 #define C300X_UNIT_NO_ANSWER_GUARD_MS C300X_STATION_BUSY_GUARD_MS
+/* The default unit, its fallback and two named units at a time. */
+#define C300X_VIDEO_SILENT_TARGETS 4
 
 struct c300x_video;
 static void clear_external_media_active_locked(struct c300x_video *video);
@@ -60,9 +62,11 @@ struct c300x_video {
     long long external_event_expires_ms;
     char external_owner[32];
     long long station_busy_until_ms;
-    /* The target whose outdoor unit did not answer, and until when. */
-    char silent_target[C300X_MEDIA_TARGET_LEN];
-    long long silent_until_ms;
+    /* The targets whose outdoor unit did not answer, and until when. */
+    struct {
+        char target[C300X_MEDIA_TARGET_LEN];
+        long long until_ms;
+    } silent[C300X_VIDEO_SILENT_TARGETS];
     /* Bus call ends seen, and their count when the on-demand start began. */
     unsigned bus_call_ends, bus_call_ends_at_start;
     char last_block_reason[64];
@@ -165,9 +169,10 @@ static const char *ondemand_start_block_locked(struct c300x_video *video, const 
         return "station_busy";
     }
     video->station_busy_until_ms = 0;
-    if (target != NULL && video->silent_until_ms > c300x_monotonic_ms()
-        && strcmp(target, video->silent_target) == 0) {
-        return "view_unit_retry_wait";
+    for (int i = 0; target != NULL && i < C300X_VIDEO_SILENT_TARGETS; i++) {
+        if (video->silent[i].until_ms > c300x_monotonic_ms() && strcmp(target, video->silent[i].target) == 0) {
+            return "view_unit_retry_wait";
+        }
     }
     return NULL;
 }
@@ -810,13 +815,31 @@ int c300x_video_refuse_fixed_start(struct c300x_video *video)
 
 void c300x_video_bridge_unit_no_answer(struct c300x_video *video, const char *target)
 {
+    char silent[C300X_VIDEO_SILENT_TARGETS][C300X_MEDIA_TARGET_LEN];
+    long long now = c300x_monotonic_ms();
+    int count = 0, slot = 0;
+
     if (video == NULL || target == NULL) {
         return;
     }
     pthread_mutex_lock(&video->mutex);
-    snprintf(video->silent_target, sizeof(video->silent_target), "%s", target);
-    video->silent_until_ms = c300x_monotonic_ms() + C300X_UNIT_NO_ANSWER_GUARD_MS;
+    /* Its own slot, else the one that is over or ends first. */
+    for (int i = 0; i < C300X_VIDEO_SILENT_TARGETS; i++) {
+        if (strcmp(video->silent[i].target, target) == 0) {
+            slot = i;
+            break;
+        }
+        if (video->silent[i].until_ms < video->silent[slot].until_ms) slot = i;
+    }
+    snprintf(video->silent[slot].target, sizeof(video->silent[slot].target), "%s", target);
+    video->silent[slot].until_ms = now + C300X_UNIT_NO_ANSWER_GUARD_MS;
+    for (int i = 0; i < C300X_VIDEO_SILENT_TARGETS; i++) {
+        if (video->silent[i].until_ms > now) strcpy(silent[count++], video->silent[i].target);
+    }
     pthread_mutex_unlock(&video->mutex);
+    /* An address, not a camera's key: the station path's next start may
+     * dial another unit instead of waiting for this one. */
+    if (strchr(target, '_') == NULL) c300x_station_view_no_answer(video->config, target, silent, count);
 }
 
 void c300x_video_bridge_station_busy(struct c300x_video *video)

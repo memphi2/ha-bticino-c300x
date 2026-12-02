@@ -2,7 +2,9 @@
 
 Field defect (C300X 1.7.19): the station path always dialed 20, the only
 unit was at 21, the station's view request found nobody and its call process
-declined the agent's INVITE with 481. See
+declined the agent's INVITE with 481. The station path dials the station's
+default unit; only after that one did not answer it falls back to another
+unit the station knows, and keeps that across agent restarts. See
 native_agent/test/station_view_unit_test.c.
 """
 
@@ -14,7 +16,7 @@ import pytest
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 SOURCES = (
-    "station_view_unit.c", "outdoor_units.c", "media_unit.c", "station_archive.c", "archive_xml.c",
+    "station_view_unit.c", "station_view_rule.c", "station_view_store.c", "station_file_mark.c", "outdoor_units.c", "media_unit.c", "station_archive.c", "archive_xml.c",
     "door_contact.c", "json_util.c", "json_parse.c", "string_util.c", "file_io.c", "sha256.c",
 )
 
@@ -37,7 +39,12 @@ def test_station_view_dials_a_unit_of_the_station(sanitize: bool, tmp_path: Path
     )
     assert build.returncode == 0, build.stderr
 
-    result = subprocess.run([str(binary)], cwd=tmp_path, capture_output=True, text=True, timeout=10)
-
-    assert result.returncode == 0, result.stderr
-    assert result.stdout == "ok\n"
+    conf = ("<configuratore><setup><vdes><communication><p_default><dev>2</dev><address>{}</address></p_default>"
+            "</communication></vdes></setup></configuratore>")
+    # Each phase is a new process: the agent restarted, its state files kept.
+    for phase in ("rule", "learn", "restart", "default_changed"):
+        if phase == "default_changed":
+            (tmp_path / "station.xml").write_text(conf.format(2))
+        result = subprocess.run([str(binary), phase], cwd=tmp_path, capture_output=True, text=True, timeout=10)
+        assert result.returncode == 0, f"{phase}: {result.stderr}"
+        assert result.stdout == "ok\n"

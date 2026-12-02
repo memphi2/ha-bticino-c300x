@@ -10,7 +10,8 @@ Home Assistant.
 
 - Home Assistant `2026.10.0` or newer.
 - A Classe 300X (`344642` or `344643`) with firmware `1.7.x`, `2.0.2` or
-  `3.0.6`.
+  `3.0.6`. A Classe 300X2 is recognised but not supported; setup installs
+  nothing on it.
 - The station is set up in the manufacturer's app.
 - Home Assistant and the station are in the same trusted local network.
 - SSH access on the station (next section).

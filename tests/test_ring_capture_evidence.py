@@ -444,3 +444,23 @@ def test_a_caller_frame_of_another_unit_in_the_same_press_withholds_the_unit(tmp
         entry.runtime_data.api.async_unlock_recorded_ring.assert_not_awaited()
 
     asyncio.run(run())
+
+
+def test_a_view_after_the_ring_ended_is_not_the_rings(tmp_path, monkeypatch):
+    """Hung up, then the display shows 21: the ring of 20 keeps its unit, at HA and at the agent."""
+
+    async def run() -> None:
+        _hass, entry, events = _ring_station(tmp_path, monkeypatch)
+        registry = entry.runtime_data.calls
+        await _identified_press(events, entry, 1, "20")
+        await agent_event(events, entry, "call.ended", {"call_id": CALL, "reason": "hangup"})
+        await agent_event(events, entry, "call.view_started", {"call_id": "00000001-2", "unit": "21"})
+        await agent_event(events, entry, "doorbell.view_requested",
+                          view_frame("21", "unit", "21", call_id="00000001-2", unit="21"))
+        await agent_event(events, entry, "doorbell.view_requested", FRAMES["camera"])
+        assert proven_unit(registry.call(CALL), registry.call_evidence(CALL), press_seq=1, read_at=None,
+                           decided_at=time.monotonic()) == Proof("20")
+        assert next(call for call in fake_agent(entry).payload()["calls"]
+                    if call["call_id"] == CALL)["display_other"] is False
+
+    asyncio.run(run())

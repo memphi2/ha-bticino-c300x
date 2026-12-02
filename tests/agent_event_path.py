@@ -69,7 +69,8 @@ class FakeAgent:
         elif event_type == "doorbell.view_requested" and str(data.get("raw", "")).startswith("*8*1#5#"):
             shown = data.get("shows_unit") if data.get("shows") == "unit" else None
             for kept in self.calls.values():
-                self._shown(kept, shown)
+                if kept["state"] != "ended":
+                    self._shown(kept, shown)
         elif event_type == "agent.restarted":
             self.calls.clear()
 

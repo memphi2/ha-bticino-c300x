@@ -297,12 +297,13 @@ static void calls_frame(struct c300x_calls *calls, const struct c300x_call_sink 
     }
 }
 
-/* A view frame shows the display's content to every call the agent keeps. */
+/* A view frame shows the display's content to every call that is not over:
+ * what the display shows after a call ended is not that call's. */
 static void display_shown(struct c300x_calls *calls, const char *unit)
 {
     for (int index = 0; index < C300X_MAX_CALLS; index++) {
         struct c300x_call *call = &calls->items[index];
-        if (call->state == C300X_CALL_FREE) {
+        if (call->state == C300X_CALL_FREE || call->state == C300X_CALL_ENDED) {
             continue;
         }
         note_shown(call, unit);

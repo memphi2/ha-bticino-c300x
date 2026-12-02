@@ -539,6 +539,14 @@ static void display_since_the_call_started(void)
     reset(ARCHIVE_THREE);
     ring(1000);
     assert(strcmp(display_other_of("8f3a1c2e-1"), "true") == 0);
+
+    /* Hung up, then a view of 21: that view is not the ring's. */
+    reset(ARCHIVE_THREE);
+    ring_with_caller(1000, "*8*9#1#4*20##");
+    c300x_calls_end(&calls, &sink, "8f3a1c2e-1", "hangup", 2000);
+    frame("*8*1#5#4#21*11##", 2100);
+    frame("*8*1#5#4#21#2*11##", 2200);
+    assert(strcmp(display_other_of("8f3a1c2e-1"), "false") == 0);
 }
 
 /* The caller frame names the call's unit: another unit's caller frame in the

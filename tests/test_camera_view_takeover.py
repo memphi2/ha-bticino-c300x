@@ -40,6 +40,10 @@ def test_a_unit_view_is_no_station_consumer() -> None:
     assert decide({"clients": 1, "unit_view_clients": 1}).allowed is True
     assert decide({"clients": 2, "unit_view_clients": 1}).kind is RtspAdmissionKind.DENY_BUSY
     assert decide({"clients": 1}).kind is RtspAdmissionKind.DENY_BUSY
+    # Counts that do not fit are no proof of an idle station.
+    assert decide({"clients": 1, "unit_view_clients": 2}).kind is RtspAdmissionKind.DENY_BUSY
+    assert decide({"clients": 1, "unit_view_clients": -1}).kind is RtspAdmissionKind.DENY_BUSY
+    assert rtsp_resource_snapshot_from_status({"bridge": {"clients": -1}}).rtsp_clients == -1
 
 
 def test_an_activation_that_ended_a_unit_view_closes_the_fixed_viewers() -> None:

@@ -173,9 +173,9 @@ Api.dashboardControl(normalized, normalized.controls[0], "green", p.status, p);
 assert.equal(queue.length, 1, "a swatch sends one atomic color command");
 assert.match(queue.shift().url, /light.room%3Acolor&option=green$/);
 p.aboutToHide();
-assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 5, "recovery, command watchdog, feedback expiry, the error-line hold and the live camera view's keepalive only");
+assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 6, "recovery, command watchdog, feedback expiry, the error-line hold, the live camera view's keepalive and its screen hold only");
 assert.ok(qml.includes("Timer { interval: 30000; running: status.held; onTriggered: status.held = false }"), "the hold timer runs once and reads nothing");
-assert.equal((qml.match(/repeat: false/g) || []).length, 4, "all dashboard timers are one-shot");
+assert.equal((qml.match(/repeat: false/g) || []).length, 5, "all dashboard timers are one-shot");
 assert.match(qml, /anchors.top: entitySummary.bottom/);
 console.log("Entity detail controls and translations passed");
 

@@ -1295,9 +1295,17 @@ framebuffers and the station's `global_alpha` tool. It is false on firmware
 nothing is touched there.
 
 Home Assistant names the cameras; the display page starts, keeps and ends a
-view over the [loopback UI routes](#loopback-ui-api). The agent reads the
-stream itself (RTSP over one TCP connection, H.264 only) and feeds the
-station's own decoder, which draws on the video plane `/dev/fb0`.
+view over the [loopback UI routes](#loopback-ui-api). From a view's start the
+page keeps the screen on with the GUI's own screen state `ForcedNormal`, as
+the station's memo playback does, for at most three minutes. After that, or
+when the view ends earlier, the page gives that state up and the screen goes
+off after the station's usual time without a touch, counted from then; the
+screen going off ends the view (`stopped`). The agent does not touch the
+backlight.
+
+The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
+and feeds the station's own decoder, which draws on the video plane
+`/dev/fb0`.
 
 `GET /api/v1/display/live-cameras` returns
 

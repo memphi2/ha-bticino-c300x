@@ -1824,6 +1824,7 @@ function cleanupConnections() {
 }
 
 var LIVE_CAMERA_QUIET = ["", "stopped", "replaced", "preempted", "abandoned", "device_busy"]
+var LIVE_CAMERA_SCREEN_HOLD = 180000
 var LIVE_CAMERA_UNREACHABLE = ["unreachable", "unknown_camera", "timeout", "refused", "closed", "stalled", "auth_failed", "not_found", "send_failed", "invalid_response"]
 var liveCameraRequest = null
 var liveCameraStopRequest = null
@@ -1879,6 +1880,8 @@ function liveCameraAsk(owner, action, body) {
 
 function liveCameraStart(owner, camera) {
     liveCameraViewing = true
+    owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
+    owner.hold.start()
     liveCameraAsk(owner, "start", JSON.stringify({id: String(camera), plane: "page"}))
 }
 
@@ -1927,6 +1930,7 @@ function liveCameraStop(owner) {
     liveCameraDrop()
     owner.waiting = false
     owner.tick.stop()
+    owner.hold.stop()
     if (!liveCameraViewing) return
     liveCameraViewing = false
     liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null })

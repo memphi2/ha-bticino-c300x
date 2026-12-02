@@ -24,7 +24,12 @@ Rectangle {
         property QtObject guiSettings: QtObject { property bool answeringMachineVisible: true; property bool professionalStudio: false }
         property bool advancedConfiguration: true
         property string device_id: "probe"
-        property QtObject screenState: QtObject { property int state: 1; signal stateChangedInt(int new_state); function enableState(s) {} function disableState(s) {} }
+        property QtObject screenState: QtObject {
+            property int state: ScreenState.Normal
+            signal stateChangedInt(int new_state)
+            function enableState(s) { console.log("C300X_LIVE_QT4_SCREEN " + JSON.stringify(["enable", s])) }
+            function disableState(s) { console.log("C300X_LIVE_QT4_SCREEN " + JSON.stringify(["disable", s])) }
+        }
         property QtObject audioState: QtObject { property int state: 0; function isStateEnabled(s) { return false } function enableState(s) {} function disableState(s) {} }
         function beep() {}
         function clearScreenForVde(x, y, w, h) { console.log("C300X_LIVE_QT4_KEY " + JSON.stringify([x, y, w, h])) }
@@ -46,7 +51,7 @@ Rectangle {
         var button = page.backButton
         var line = find(live, function(item) { return item.paintedWidth !== undefined && item.text !== undefined })
         console.log("C300X_LIVE_QT4 " + JSON.stringify({stage: stage, shown: live.shown, visible: live.visible, playing: live.playing,
-            reason: live.reason, z: live.z, spinner: page.waitIcon.visible, spinnerZ: page.waitIcon.z, buttonZ: button.z,
+            reason: live.reason, z: live.z, holding: live.hold ? live.hold.running : false, holdInterval: live.hold ? live.hold.interval : 0, spinner: page.waitIcon.visible, spinnerZ: page.waitIcon.z, buttonZ: button.z,
             button: [button.x, button.y, button.width, button.height], active: page.pageActive, online: page.dashboardOnline,
             tiles: page.items.length, text: line.text, textWidth: line.paintedWidth, textLines: line.lineCount,
             textShown: line.visible && line.parent.visible}))
@@ -67,8 +72,10 @@ Rectangle {
                 console.log("C300X_LIVE_QT4_TAP " + tap.visible)
                 if (@TAP@ && tap.visible) tap.clicked(null)
                 report("tapped")
+                if (@HOLD@ > 0 && live.hold) live.hold.interval = @HOLD@
             }
             if (step === @BACK@) { report("before back"); page.backClicked(); report("back") }
+            if (step === @CLOSE@) { report("before touch"); live.close(); report("touch") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }
             if (step === @LAST@) { report("last"); console.log("C300X_LIVE_QT4_DONE"); running = false }
         }

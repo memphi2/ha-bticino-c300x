@@ -1967,6 +1967,7 @@ Page {
         property bool waiting: false
         property string reason: ""
         property alias tick: liveTick
+        property alias hold: liveHold
         anchors.fill: parent
         z: 20
         visible: shown
@@ -2035,6 +2036,15 @@ Page {
             property bool due: false
             onTriggered: due = true
             onRunningChanged: if (!running && due) { due = false; Api.liveCameraTick(liveView) }
+        }
+
+        Timer {
+            id: liveHold
+            repeat: false
+            onRunningChanged: {
+                if (running) global.screenState.enableState(ScreenState.ForcedNormal)
+                else global.screenState.disableState(ScreenState.ForcedNormal)
+            }
         }
     }
 }

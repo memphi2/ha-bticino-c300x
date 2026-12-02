@@ -387,6 +387,8 @@ ROUTES_ADDED = frozenset({
     "/api/v1/video/doorbell/snapshot/high",
     # The station's Wi-Fi link and its power save setting.
     "/api/v1/wifi",
+    # The station's microphone as a stream, see "Microphone" in native_agent/API.md.
+    "/api/v1/mic",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -455,6 +457,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
+        # 3.1.0: the microphone capture; the fixture has none of its sound tools.
+        assert capabilities.pop("mic_capture") == {"supported": False}
         capabilities["call_events"] = False
         # 3.1.0: the camera resolution became Live view under Video resolution,
         # offered exactly where 2.10.0 offered its select; Doorbell calls is new

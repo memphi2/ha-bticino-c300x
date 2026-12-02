@@ -74,6 +74,7 @@ int main(int argc, char **argv)
     config.memos_enabled = 0;
     config.system_metrics_enabled = 0;
     context.announcements_supported = 1;
+    context.mic_capture = 1;
     assert(c300x_capabilities_json(&config, &context, body, sizeof(body)));
     fputs(body, stdout);
     context.display_features = 1;

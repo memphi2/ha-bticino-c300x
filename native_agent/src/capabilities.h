@@ -29,6 +29,7 @@ struct c300x_capabilities_context {
     /* Key beep, alerts, bridge, ringer mute: c300x_device_display_features(). */
     int display_features;
     int announcements_supported;
+    int mic_capture;
     int https_callbacks;
     int https_callbacks_enabled;
     int ringer_min_volume;

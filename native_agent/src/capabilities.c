@@ -79,7 +79,7 @@ int c300x_capabilities_json(
         "\"locks\":{\"supported\":true,\"default_id\":\"%s\",\"locks\":[{\"id\":\"%s\",\"name\":\"%s\"}]},"
         "\"activations\":{\"supported\":%s,\"count\":%d},"
         "\"outdoor_units\":true,\"calls\":true,\"unit_stream\":%s,\"unit_stream_talk\":%s,\"ring_preview_scoped\":%s,%s"
-        "\"announcements\":{\"supported\":%s},"
+        "\"announcements\":{\"supported\":%s},\"mic_capture\":{\"supported\":%s},"
         "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"
         "%s"
@@ -133,7 +133,7 @@ int c300x_capabilities_json(
         video,
         video,
         config->video_enabled && config->api_token[0] ? "\"scoped_video_snapshot\":true," : "",
-        context->announcements_supported ? "true" : "false",
+        context->announcements_supported ? "true" : "false", context->mic_capture ? "true" : "false",
         context->display_features ? "true" : "false",
         context->display_features ? "true" : "false",
         context->ringer_min_volume,

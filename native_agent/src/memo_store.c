@@ -26,21 +26,6 @@ static void set_error(char *error, size_t error_len, const char *value)
     c300x_copy_string(error, error_len, value);
 }
 
-static const char *trim_ascii(char *value)
-{
-    char *start = value;
-    char *end;
-    while (*start != '\0' && isspace((unsigned char)*start)) {
-        start++;
-    }
-    end = start + strlen(start);
-    while (end > start && isspace((unsigned char)end[-1])) {
-        end--;
-    }
-    *end = '\0';
-    return start;
-}
-
 void c300x_read_voicemail_info(
     const char *info_path,
     int *read,
@@ -68,7 +53,7 @@ void c300x_read_voicemail_info(
         const char *trimmed;
         char *equals;
 
-        trimmed = trim_ascii(value);
+        trimmed = c300x_trim_ascii(value);
         if (trimmed[0] == '\0' || trimmed[0] == ';' || trimmed[0] == '#') {
             continue;
         }
@@ -85,8 +70,8 @@ void c300x_read_voicemail_info(
         }
         *equals = '\0';
         {
-            const char *key = trim_ascii((char *)trimmed);
-            const char *field = trim_ascii(equals + 1);
+            const char *key = c300x_trim_ascii((char *)trimmed);
+            const char *field = c300x_trim_ascii(equals + 1);
             if (strcasecmp(key, "Read") == 0) {
                 if (strcmp(field, "0") == 0) {
                     *read = 0;

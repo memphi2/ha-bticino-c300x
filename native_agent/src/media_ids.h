@@ -4,6 +4,7 @@
 /* Random SIP ids, instance UUIDs and SDES keys of the media bridge. */
 
 #include "media_bridge_state.h"
+#include "string_util.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -26,6 +27,5 @@ bool bridge_instance_uuid(
 );
 bool generate_sdes_key(unsigned char *key, size_t key_len, char *out, size_t out_len);
 bool generate_random_sdes_key(size_t key_len, char *out, size_t out_len);
-void secure_zero(void *ptr, size_t len);
 
 #endif

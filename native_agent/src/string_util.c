@@ -1,5 +1,6 @@
 #include "string_util.h"
 
+#include <ctype.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -96,4 +97,29 @@ int c300x_appendf(char *dest, size_t dest_len, size_t *used, const char *format,
     }
     *used += (size_t)written;
     return 1;
+}
+
+const char *c300x_trim_ascii(char *value)
+{
+    char *start = value;
+    char *end;
+    while (*start != '\0' && isspace((unsigned char)*start)) {
+        start++;
+    }
+    end = start + strlen(start);
+    while (end > start && isspace((unsigned char)end[-1])) {
+        end--;
+    }
+    *end = '\0';
+    return start;
+}
+
+void secure_zero(void *ptr, size_t len)
+{
+    volatile unsigned char *p = ptr;
+
+    while (len > 0) {
+        *p++ = 0;
+        len--;
+    }
 }

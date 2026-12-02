@@ -128,6 +128,7 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/assist_support.py",
     "custom_components/bticino_c300x/assist_satellite.py",
     "custom_components/bticino_c300x/assist_selects.py",
+    "custom_components/bticino_c300x/assist_switch.py",
     "custom_components/bticino_c300x/config_flow_speech.py",
     "custom_components/bticino_c300x/alarm_state.py",
     "custom_components/bticino_c300x/fingerprint.py",

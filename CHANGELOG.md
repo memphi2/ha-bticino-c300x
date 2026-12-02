@@ -1,5 +1,22 @@
 # Changelog
 
+## v3.1.0b7 - 2026-12-02
+
+- **The station is an Assist satellite** on a Classe 300X whose device
+  agent offers the microphone and the **Speaker** (not on the Classe
+  100X): press **Talk to Assist** and speak; the answer comes over the
+  station's speaker. The station has no wake word: its microphone opens
+  only for a press or when Home Assistant asks, each time for at most 20
+  seconds, and a ring, a call or a camera view always wins.
+- **Assistant** selects the Assist pipeline, **Finished speaking
+  detection** how long a pause ends what was said.
+- When the assistant answers with a question, the station listens again
+  after the answer, without another press.
+- **Listening tone** (switch, on by default): a short tone on the station
+  right before the microphone opens and right after it closes.
+- `assist_satellite.announce`, `assist_satellite.start_conversation` and
+  `assist_satellite.ask_question` work with the station.
+
 ## v3.1.0b6 - 2026-12-02
 
 - **Video resolution** under **Configure > Video and audio** sets High or

@@ -1727,6 +1727,9 @@
       "wifi_power_save": {
         "name": "Économie d'énergie Wi-Fi"
       },
+      "assist_listening_tone": {
+        "name": "Son d'écoute"
+      },
       "ringer_mute": {
         "name": "Sonnerie muette"
       },

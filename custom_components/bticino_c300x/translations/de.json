@@ -1727,6 +1727,9 @@
       "wifi_power_save": {
         "name": "WLAN-Energiesparen"
       },
+      "assist_listening_tone": {
+        "name": "Zuhörton"
+      },
       "ringer_mute": {
         "name": "Klingel stummschalten"
       },

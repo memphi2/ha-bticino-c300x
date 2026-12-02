@@ -119,6 +119,12 @@
       "wifi_power_save": {
         "default": "mdi:wifi-cog"
       },
+      "assist_listening_tone": {
+        "default": "mdi:music-note",
+        "state": {
+          "off": "mdi:music-note-off"
+        }
+      },
       "answering_machine": {
         "default": "mdi:voicemail"
       },

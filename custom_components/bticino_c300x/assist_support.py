@@ -18,6 +18,7 @@ ASSIST_PLATFORM = "assist_satellite"
 # component append "-pipeline" and "-vad_sensitivity" to the same id.
 ASSIST_KEY = "assist_satellite"
 ASSIST_LISTEN_KEY = "assist_listen"
+ASSIST_LISTENING_TONE_KEY = "assist_listening_tone"
 
 
 def assist_satellite_supported(capabilities: Mapping[str, Any] | None) -> bool:

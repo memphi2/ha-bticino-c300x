@@ -458,6 +458,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     "issues/firewall_blocked_before_block/title",
     # The station as an Assist satellite (3.1.0).
     "entity/button/assist_listen/name",
+    "entity/switch/assist_listening_tone/name",
     "entity/select/pipeline/name",
     "entity/select/pipeline/state/preferred",
     "entity/select/vad_sensitivity/name",

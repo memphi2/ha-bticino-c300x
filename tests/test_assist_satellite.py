@@ -35,6 +35,7 @@ from homeassistant.const import EntityCategory  # noqa: E402
 from homeassistant.exceptions import HomeAssistantError  # noqa: E402
 
 from custom_components.bticino_c300x import (  # noqa: E402
+    assist_audio,
     assist_satellite,
     assist_selects,
     button,
@@ -122,9 +123,12 @@ class _FakeApi:
         self.mics: list[_Mic] = []
         self.statuses: list[MicStatus | Exception] = []
         self.stops: list[MicStatus | Exception] = []
+        # Whether each start asked for the listening tone.
+        self.cues: list[bool] = []
 
-    async def async_open_mic(self) -> MicCapture:
+    async def async_open_mic(self, *, cue: bool = False) -> MicCapture:
         self.events.append("open")
+        self.cues.append(cue)
         answer = self.starts.pop(0) if self.starts else _Mic()
         if isinstance(answer, Exception):
             raise answer
@@ -153,6 +157,8 @@ class _FakeQueue:
     def __init__(self, events: list[str]) -> None:
         self.events = events
         self.error: HomeAssistantError | None = None
+        # How the next sounds end; "played" after them.
+        self.results: list[str] = []
 
     async def async_play_and_wait(self, media_id: str, *, entity_id: str) -> str:
         assert entity_id == "assist_satellite.c300x_assist_satellite"
@@ -160,8 +166,9 @@ class _FakeQueue:
             raise self.error
         self.events.append(f"play {media_id}")
         await asyncio.sleep(0)
-        self.events.append(f"played {media_id}")
-        return "played"
+        result = self.results.pop(0) if self.results else "played"
+        self.events.append(f"{result} {media_id}")
+        return result
 
 
 class _FakeHass:
@@ -321,6 +328,9 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
     monkeypatch.setattr(satellite_base, "async_process_play_media_url", lambda _hass, url: url)
     monkeypatch.setattr(assist_satellite, "_RETRY_AFTER_SECONDS", 0)
     monkeypatch.setattr(assist_satellite, "_MIC_FREE_POLL_SECONDS", 0)
+    # The few samples of a test from the first one on, without the silent start.
+    monkeypatch.setattr(assist_audio, "MIC_START_SILENT_SECONDS", 0)
+    monkeypatch.setattr(assist_audio, "_MIC_START_RISE_SECONDS", 0)
     return made
 
 
@@ -449,6 +459,79 @@ def test_an_error_or_the_end_of_speech_to_text_closes_the_microphone(
     assert lab.states == ["listening", "idle"]
 
 
+def test_after_a_press_nobody_spoke_into_the_next_press_listens(lab: _Lab) -> None:
+    async def nothing_said(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_VAD_END))
+        emit(_event(PipelineEventType.ERROR, {"code": "stt-no-text-recognized", "message": "No text"}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = nothing_said
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        await lab.quiet()
+        assert lab.entity.state == "idle" and not lab.entity.mic_open
+        assert lab.events == ["open", "stop"]
+        lab.script = _whole_run
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.states == ["listening", "idle", "listening", "processing", "responding", "idle"]
+    assert lab.events == ["open", "stop", "open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert all(mic.closed for mic in lab.api.mics)
+
+
+def test_the_answer_does_not_wait_for_a_microphone_stream_that_is_still_being_read(lab: _Lab) -> None:
+    """The pipeline's speech arrives while the stream's next piece is awaited.
+
+    Nothing of the answer's way may depend on that read: not on its end, its
+    eight second timeout or the 20 seconds a capture lasts.
+    """
+
+    played_at: list[float] = []
+
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        # The station sends nothing more: this read stays open.
+        reading = asyncio.ensure_future(anext(audio, None))
+        await asyncio.sleep(0.05)
+        assert not reading.done()
+        emit(_event(PipelineEventType.STT_VAD_END))
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "what time is it"}}))
+        emit(_event(PipelineEventType.INTENT_START))
+        emit(_event(PipelineEventType.INTENT_END))
+        emit(_event(PipelineEventType.TTS_START))
+        said = asyncio.get_running_loop().time()
+        emit(_event(PipelineEventType.TTS_END, {"tts_output": {"url": ANSWER_URL, "token": "t"}}))
+        emit(_event(PipelineEventType.RUN_END))
+        for _round in range(200):
+            if f"played {ANSWER_URL}" in lab.events:
+                played_at.append(asyncio.get_running_loop().time() - said)
+                break
+            await asyncio.sleep(0.01)
+        # The closed capture ended the read as well.
+        assert await asyncio.wait_for(reading, 1) is None
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert played_at and played_at[0] < 0.5
+    assert lab.states == ["listening", "processing", "responding", "idle"]
+
+
 def test_a_run_that_only_ends_closes_the_microphone(lab: _Lab) -> None:
     async def script(emit: Any, _audio: Any) -> None:
         emit(_event(PipelineEventType.RUN_START))
@@ -556,6 +639,274 @@ def test_speech_that_could_not_be_made_leaves_no_answer_pending(lab: _Lab) -> No
 
     assert lab.states == ["listening", "responding", "idle"]
     assert not any(event.startswith("play") for event in lab.events)
+
+
+async def _asks_back(emit: Callable[[PipelineEvent], None], audio: Any) -> None:
+    """A pipeline whose assistant answers with a question."""
+
+    emit(_event(PipelineEventType.RUN_START))
+    emit(_event(PipelineEventType.STT_START))
+    await anext(audio)
+    emit(_event(PipelineEventType.STT_VAD_END))
+    emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "set a timer"}}))
+    emit(_event(PipelineEventType.INTENT_START))
+    emit(_event(PipelineEventType.INTENT_END, {
+        "intent_output": {"conversation_id": "conversation-1", "continue_conversation": True},
+    }))
+    emit(_event(PipelineEventType.TTS_START))
+    emit(_event(PipelineEventType.TTS_END, {"tts_output": {"url": "/api/tts_proxy/question.mp3"}}))
+    emit(_event(PipelineEventType.RUN_END))
+
+
+def _then(lab: _Lab, *scripts: Script) -> None:
+    """One script per run, in order; the last one for every later run."""
+
+    left = list(scripts)
+
+    async def script(emit: Callable[[PipelineEvent], None], audio: Any) -> None:
+        await (left.pop(0) if len(left) > 1 else left[0])(emit, audio)
+
+    lab.script = script
+
+
+QUESTION = ["open", "stop", "play /api/tts_proxy/question.mp3", "played /api/tts_proxy/question.mp3"]
+
+
+def test_after_an_answer_that_asks_back_the_station_listens_again(lab: _Lab) -> None:
+    async def run() -> None:
+        _then(lab, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # The microphone opens again only after the question has been played to its end.
+    assert lab.events == [*QUESTION, "open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert lab.states == [
+        "listening", "processing", "responding", "idle",
+        "listening", "processing", "responding", "idle",
+    ]
+    # The second run is the same conversation, and one that does not ask ends it.
+    assert [run["conversation_id"] for run in lab.runs] == ["conversation-1", "conversation-1"]
+    assert all(mic.closed for mic in lab.api.mics) and not lab.entity.mic_open
+
+
+def test_an_assistant_that_keeps_asking_is_listened_to_each_time(lab: _Lab) -> None:
+    async def run() -> None:
+        _then(lab, _asks_back, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2)), _Mic(_sound(3))]
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == [*QUESTION, *QUESTION, "open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert lab.entity.state == "idle"
+
+
+@pytest.mark.parametrize("data", [
+    None, {}, {"intent_output": {}}, {"intent_output": {"continue_conversation": False}},
+    {"intent_output": {"continue_conversation": "yes"}},
+])
+def test_an_answer_that_does_not_ask_back_ends_the_conversation(
+    lab: _Lab, data: dict[str, Any] | None,
+) -> None:
+    async def script(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        emit(_event(PipelineEventType.STT_END, {"stt_output": {"text": "x"}}))
+        emit(_event(PipelineEventType.INTENT_END, data))
+        emit(_event(PipelineEventType.TTS_START))
+        emit(_event(PipelineEventType.TTS_END, {"tts_output": {"url": ANSWER_URL}}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        lab.script = script
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+
+
+@pytest.mark.parametrize("result", ["preempted", "stopped", "device_busy", "unknown"])
+def test_a_question_that_was_not_played_to_its_end_is_not_listened_for(lab: _Lab, result: str) -> None:
+    async def run() -> None:
+        _then(lab, _asks_back)
+        # A door call took the speaker, or somebody stopped the sound.
+        lab.entry.runtime_data.speaker_queue.results.append(result)
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop", "play /api/tts_proxy/question.mp3", f"{result} /api/tts_proxy/question.mp3"]
+    assert lab.states == ["listening", "processing", "responding", "idle"]
+
+
+def test_a_question_the_speaker_refused_is_not_listened_for(lab: _Lab) -> None:
+    async def run() -> None:
+        _then(lab, _asks_back)
+        lab.entry.runtime_data.speaker_queue.error = HomeAssistantError("The C300X is using its speaker")
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == ["open", "stop"]
+    assert lab.entity.state == "idle"
+
+
+@pytest.mark.parametrize("refusal", ["mic_ring_busy", "mic_media_busy", "mic_device_busy"])
+def test_a_ring_a_call_or_a_view_ends_the_conversation_instead_of_listening_again(
+    lab: _Lab, refusal: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    async def run() -> None:
+        _then(lab, _asks_back)
+        lab.api.starts += [
+            _Mic(_sound(1)), C300XAgentApiConnectionError(refusal, agent_state=refusal), _Mic(_sound(2)),
+        ]
+        await lab.entity.async_listen()
+        await lab.quiet()
+        # Nothing is left over: the next press listens.
+        _then(lab, _whole_run)
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    with caplog.at_level("INFO"):
+        asyncio.run(run())
+
+    assert lab.events == [*QUESTION, "open", "open", "stop", f"play {ANSWER_URL}", f"played {ANSWER_URL}"]
+    assert "does not listen for the answer" in caplog.text
+    assert lab.states[:4] == ["listening", "processing", "responding", "idle"]
+    assert lab.entity.state == "idle"
+
+
+def test_listening_again_waits_until_the_speaker_is_off_and_is_not_retried(
+    lab: _Lab, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_SPEAKER_OFF_POLL_SECONDS", 0)
+
+    async def hears_nothing(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        assert await anext(audio, None) is None
+        emit(_event(PipelineEventType.ERROR, {"code": "stt-stream-failed"}))
+        emit(_event(PipelineEventType.RUN_END))
+
+    async def run() -> None:
+        _then(lab, _asks_back, hears_nothing)
+        busy = C300XAgentApiConnectionError("busy", agent_state="mic_announcement_busy")
+        # The agent still switches the speaker off after the question; then the
+        # capture gives way at once. Without a press there is no touch tone to wait out.
+        lab.api.starts += [_Mic(_sound(1)), busy, busy, _Mic(_END)]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == [*QUESTION, "open", "open", "open", "status"]
+    assert lab.entity.state == "idle"
+    assert lab.entity.mic_status == _status("yielded")
+
+
+def test_an_announcement_ends_the_wait_for_what_is_said_to_a_question(lab: _Lab) -> None:
+    async def listens_on(emit: Any, audio: Any) -> None:
+        emit(_event(PipelineEventType.RUN_START))
+        emit(_event(PipelineEventType.STT_START))
+        await anext(audio)
+        await asyncio.sleep(30)
+
+    async def run() -> None:
+        _then(lab, _asks_back, listens_on)
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        for _round in range(100):
+            if lab.events.count("open") == 2 and lab.entity.state == "listening":
+                break
+            await asyncio.sleep(0)
+        assert lab.entity.mic_open
+        await lab.entity.async_internal_announce(media_id="/local/gong.mp3", preannounce=False)
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.events == [*QUESTION, "open", "stop", "play /local/gong.mp3", "played /local/gong.mp3"]
+    assert lab.api.mics[1].closed and lab.entity.state == "idle"
+
+
+TONE_SWITCH = "switch.c300x_listening_tone"
+
+
+def _tone(lab: _Lab, state: str | None) -> None:
+    """The station's Listening tone switch with that state; None: disabled by the user."""
+
+    lab.registry["switch.bticino_c300x.c300x-0123456789ab_assist_listening_tone"] = TONE_SWITCH
+    if state is None:
+        lab.hass.state_values.pop(TONE_SWITCH, None)
+    else:
+        lab.hass.state_values[TONE_SWITCH] = state
+
+
+@pytest.mark.parametrize(("state", "cue"), [("on", True), ("off", False), (None, True), ("unavailable", True)])
+def test_every_start_of_the_microphone_asks_for_the_tone_the_switch_allows(
+    lab: _Lab, state: str | None, cue: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_EARLY_YIELD_SECONDS", 60)
+
+    async def run() -> None:
+        _tone(lab, state)
+        # A press whose first capture the touch tone cut off, with an answer that asks back.
+        _then(lab, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_END), _Mic(_sound(1)), _Mic(_sound(2)), _Mic(_sound(3))]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+        # A conversation Home Assistant starts.
+        await lab.entity.async_internal_start_conversation(start_media_id="/local/ask.mp3", preannounce=False)
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # The press, its second start, the follow-up and the started conversation.
+    assert lab.api.cues == [cue] * 4
+
+
+def test_without_the_switch_the_tone_is_on(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.cues == [True]
+
+
+def test_the_switch_is_read_at_each_start(lab: _Lab) -> None:
+    async def run() -> None:
+        _tone(lab, "off")
+        _then(lab, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        for _round in range(100):
+            if "played /api/tts_proxy/question.mp3" in lab.events:
+                break
+            await asyncio.sleep(0)
+        # Switched on while the question played: the follow-up has the tone.
+        _tone(lab, "on")
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.cues[0] is False and len(lab.api.cues) == 2
 
 
 def test_a_capture_that_ends_by_itself_ends_the_sound_without_a_stop(lab: _Lab) -> None:

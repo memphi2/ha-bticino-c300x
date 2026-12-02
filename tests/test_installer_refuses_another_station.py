@@ -123,6 +123,17 @@ def test_a_required_station_that_is_not_proven_gets_nothing(tmp_path, monkeypatc
 
 
 @pytest.mark.usefixtures("package")
+@pytest.mark.parametrize("names", [OWN, OTHER, ""])
+def test_a_required_station_without_an_entry_name_gets_nothing(tmp_path, monkeypatch, names):
+    """Nothing can prove the station of an entry without a name: the install fails closed."""
+    station = _station(tmp_path, monkeypatch, names)
+    with pytest.raises(installer.C300XDeviceInstallError, match=STATION_UNREADABLE):
+        _install(tmp_path, "", require_station=True)
+    assert station.writes == [] and station.closed
+    assert not (tmp_path / "remote-agent").exists()
+
+
+@pytest.mark.usefixtures("package")
 def test_a_required_station_that_is_proven_is_installed(tmp_path, monkeypatch):
     station = _station(tmp_path, monkeypatch, OWN)
     with pytest.raises(RuntimeError, match="reached a write"):

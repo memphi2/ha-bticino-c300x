@@ -382,19 +382,6 @@ def locks_for_capabilities(capabilities: dict[str, Any]) -> list[dict[str, str]]
     return result
 
 
-def maintenance_action_is_supported(
-    capabilities: dict[str, Any],
-    action: str,
-    maintenance_token: str | None,
-) -> bool:
-    """Return true when a maintenance action is supported and authorized."""
-
-    return bool(
-        maintenance_action_is_advertised(capabilities, action)
-        and str(maintenance_token or "").strip()
-    )
-
-
 def maintenance_action_is_advertised(
     capabilities: Mapping[str, Any],
     action: str,

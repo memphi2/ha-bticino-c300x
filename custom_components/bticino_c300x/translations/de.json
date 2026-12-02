@@ -1893,9 +1893,6 @@
     "invalid_alarm_command": {
       "message": "Der Alarmbefehl ist ungültig."
     },
-    "maintenance_action_not_supported": {
-      "message": "Die {model}-Device-Agent-Maintenance-Aktion wird nicht unterstützt, ist nicht aktiviert oder es ist kein Maintenance-Token konfiguriert."
-    },
     "video_message_not_available": {
       "message": "Es ist keine {model}-Video-Nachricht verfügbar."
     },

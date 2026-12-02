@@ -27,7 +27,6 @@ from custom_components.bticino_c300x.button import (
 from custom_components.bticino_c300x.capabilities import (
     answering_machine_message_delete_supported,
     maintenance_action_is_advertised,
-    maintenance_action_is_supported,
     memo_delete_supported,
 )  # noqa: E402
 from custom_components.bticino_c300x.const import (  # noqa: E402
@@ -35,7 +34,6 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_N,
     CONF_DEVICE_ACTIVATION_STAIR_LIGHT_P,
     CONF_DEVICE_UI_ENABLED,
-    CONF_MAINTENANCE_TOKEN,
     CONF_VIDEO_ENABLED,
     DEVICE_ACTIVATION_MODE_AUTO,
     DEVICE_ACTIVATION_MODE_MANUAL,
@@ -378,84 +376,10 @@ class _FakeEntry:
         return None
 
 
-def test_supports_maintenance_action_requires_agent_capability_and_token() -> None:
-    entry = _FakeEntry(
-        data={CONF_MAINTENANCE_TOKEN: "maintenance-token"},
-        runtime_data=_FakeRuntimeData(
-            {
-                "maintenance": {
-                    "supported": True,
-                    "ssh_start": True,
-                    "reboot": True,
-                    "agent_remove": True,
-                    "agent_restart": True,
-                    "firewall_apply": True,
-                }
-            }
-        ),
-    )
-
-    assert maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "ssh_start",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-    assert maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "reboot",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-    assert maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "agent_remove",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-    assert maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "agent_restart",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-    assert not maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "ssh_stop",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-    assert maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "firewall_apply",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-
-
-def test_supports_maintenance_action_rejects_missing_token() -> None:
-    entry = _FakeEntry(
-        runtime_data=_FakeRuntimeData(
-            {"maintenance": {"supported": True, "ssh_start": True}}
-        ),
-    )
-
-    assert not maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "ssh_start",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-
-
-def test_supports_maintenance_action_rejects_missing_capability() -> None:
-    entry = _FakeEntry(data={CONF_MAINTENANCE_TOKEN: "maintenance-token"})
-
-    assert not maintenance_action_is_supported(
-        entry.runtime_data.capabilities,
-        "ssh_start",
-        entry.data.get(CONF_MAINTENANCE_TOKEN),
-    )
-
-
 def test_maintenance_action_advertised_does_not_require_ha_token() -> None:
     capabilities = {"maintenance": {"supported": True, "ssh_start": True}}
 
     assert maintenance_action_is_advertised(capabilities, "ssh_start")
-    assert not maintenance_action_is_supported(capabilities, "ssh_start", "")
 
 
 def test_maintenance_buttons_are_always_created_but_capability_gated() -> None:

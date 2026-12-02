@@ -33,7 +33,10 @@ void c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int 
 void c300x_media_scoped_view_seen(const char *where);
 unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, const char *dial,
                                             size_t *len, unsigned long *generation);
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed);
+/* ring_high: 1 or 0 for the High or Low the running ring started with, -1
+ * while no ring's media runs or its choice is not known yet. */
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high);
 bool c300x_media_session_keepalive(struct c300x_video *video, bool audio);
 bool c300x_media_session_resume_parked_rtsp(struct c300x_video *video, bool audio);
 bool c300x_media_ring_call_answer(struct c300x_video *video);

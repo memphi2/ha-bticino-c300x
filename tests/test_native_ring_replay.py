@@ -48,7 +48,7 @@ CASES = {
     "display_answer": 0, "display_answer_end_lost": 1, "unanswered": 0, "ha_answer": 0, "two_units": 0,
     "lifecycle_unanswered": 0, "lifecycle_ha_answer_ha_hangup": 0,
     "ring_preview_exact": 0,
-    "sip_high_ring": 0, "unit_view_low": 1,
+    "sip_high_ring": 0, "ring_low_flip_on": 0, "unit_view_low": 1,
     "ring_answer_three_rtsp_clients": 0,
     "lifecycle_station_answer_station_hangup": 0, "lifecycle_ha_answer_station_hangup": 0,
     "lifecycle_ondemand_view": 1, "live_quality_kept": 1, "ondemand_units": 4, "refused_answer_then_station": 0,

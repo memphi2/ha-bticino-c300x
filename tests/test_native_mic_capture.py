@@ -118,6 +118,11 @@ def model_binary(tmp_path_factory: pytest.TempPathFactory, model: str, firmware:
 
 
 @pytest.fixture(scope="module")
+def fw306_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return model_binary(tmp_path_factory, "C300X", "3.0.6")
+
+
+@pytest.fixture(scope="module")
 def c100x_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return model_binary(tmp_path_factory, "C100X", "1.5.8")
 
@@ -351,6 +356,14 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
 @pytest.fixture
 def video_lab(binary: Path, tmp_path: Path) -> Iterator[Lab]:
     yield from make_lab(binary, tmp_path, video=True)
+
+
+@pytest.fixture
+def fw306_lab(fw306_binary: Path, tmp_path: Path) -> Iterator[Lab]:
+    # Firmware 3.0.x: the shared sound device, the chip tool's library in the
+    # system's own path, and a sound driver that keeps the sound state.
+    (tmp_path / "driver-keeps-state").touch()
+    yield from make_lab(fw306_binary, tmp_path, lib="", device="default")
 
 
 @pytest.fixture
@@ -745,3 +758,75 @@ def test_the_c100x_offers_no_capture_and_is_not_touched(c100x_lab: Lab) -> None:
     assert capabilities(lab)["mic_capture"] == {"supported": False}
     time.sleep(0.5)
     assert lab.log() == []
+
+
+def test_firmware_3_0_records_from_the_shared_device_and_switches_the_state_off_itself(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    assert lab.status() == IDLE
+    assert capabilities(lab)["mic_capture"] == {"supported": True}
+
+    capture = lab.capture()
+
+    assert capture.status == 200
+    assert capture.response.getheader("Content-Type") == "audio/L16;rate=8000;channels=2"
+    assert capture.rest() == PIECE * 3
+    assert lab.result() == "completed"
+    # Never the card itself, no library path for the chip tool, and the sound
+    # state the driver kept is switched off before the chip is set back.
+    assert lab.log() == [*lab.lines(ROUTE), "mixer Zia_Aud_St=0", *lab.lines(RESTORE)]
+    assert "arecord -q -t raw -D default -f S16_LE -r 8000 -c 2 -d 20" in lab.log()
+    assert "chip[] READ_CURRENT_CFGR" in lab.log()
+    assert lab.mixer("Zia_Aud_St") == "0"
+    assert not lab.state_saved()
+
+
+def test_firmware_3_0_stop_sets_the_audio_chip_back(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    capture = lab.long_capture()
+
+    lab.post(PATH + "/actions/stop")
+
+    capture.rest()
+    assert lab.result() == "stopped"
+    assert lab.log() == [*lab.lines(ROUTE), "mixer Zia_Aud_St=0", *lab.lines(RESTORE)]
+
+
+def test_firmware_3_0_gives_way_to_a_door_call_and_to_the_devices_sound_state(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    capture = lab.long_capture()
+
+    send_udp_event(lab.udp_port, RING)
+    lab.wait_recorder_gone()
+    capture.rest()
+    # The device sets its own state for the call.
+    lab.mixer("Zia_Aud_St", "1")
+
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines(ROUTE)
+    assert lab.mixer("Zia_Aud_St") == "1"
+
+    # Later, while a capture runs, the device's software sets a state without a frame.
+    lab.mixer("Zia_Aud_St", "0")
+    time.sleep(RING_HOLD + 0.5)
+    (lab.dir / "log").unlink()
+    capture = lab.long_capture()
+    lab.mixer("Zia_Aud_St", "3")
+    lab.wait_recorder_gone()
+    capture.rest()
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == lab.lines(ROUTE)
+    assert lab.mixer("Zia_Aud_St") == "3"
+
+
+def test_firmware_3_0_switches_off_the_state_a_capture_that_gave_way_left(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    capture = lab.long_capture()
+
+    # A view that the station then does not show: no state of its own follows.
+    send_udp_event(lab.udp_port, CAMERA_VIEW)
+    lab.wait_recorder_gone()
+    capture.rest()
+
+    assert lab.result(YIELD_DELAY + 10) == "yielded"
+    assert lab.log() == [*lab.lines(ROUTE), "mixer Zia_Aud_St=0"]
+    assert lab.mixer("ZL0_Mute_Sout") == "off"

@@ -1130,7 +1130,7 @@ announcement_start_failed`.
 
 The agent sends the sound of the station's microphone to one client, for
 example for a voice command spoken at the station. Capability
-`mic_capture.supported` is true on a C300X with firmware 1.7.x or 2.0.x that
+`mic_capture.supported` is true on a C300X that
 has the sound tools this needs (`arecord`, `amixer`, the audio chip tool and
 its configuration for recording), where the agent has joined the multicast
 group of the door entry events, without which a capture could not give way to
@@ -1211,7 +1211,17 @@ other than the one for recording means the station's software took the sound
 path, and the recorder ends. After giving way nothing is set back and the
 noted state is dropped; `busy` stays true for three more seconds, after which
 only a recording state that the capture itself left on an idle station is
-switched off. Announcements and the microphone share the sound path: while
+switched off.
+
+On firmware 1.7.x and 2.0.x the recorder opens the sound card itself
+(`plughw:0,0`), which only one program can record from, and the sound driver
+switches the sound state off when the card is closed. On firmware 3.0.x the
+station's own software records through the shared capture of
+`/etc/asound.conf`, and so does the agent (`default`, never the card itself);
+the stream is the same 8000 Hz stereo. Its sound driver leaves the sound
+state as it is, so the agent switches the recording state off itself before
+it sets the audio chip back. The 3.0.x path follows the firmware's files and
+kernel and has not run on a station yet. Announcements and the microphone share the sound path: while
 `busy` is true `POST /api/v1/announcements/actions/play` answers
 `409 announcement_busy`.
 

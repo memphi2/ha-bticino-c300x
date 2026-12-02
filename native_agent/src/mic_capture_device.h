@@ -6,7 +6,7 @@
 struct c300x_command_job;
 struct c300x_mic_capture;
 
-/* Arguments: state directory, seconds to record, sound device, library path or empty. */
+/* Arguments: state directory, seconds to record, sound device, the chip tool's library path or empty. */
 extern const char C300X_MIC_CAPTURE_SCRIPT[];
 /* Arguments: state directory, seconds to wait first, then as above. */
 extern const char C300X_MIC_RESTORE_SCRIPT[];

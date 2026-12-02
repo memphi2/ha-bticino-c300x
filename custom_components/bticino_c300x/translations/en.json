@@ -1727,6 +1727,9 @@
       "wifi_power_save": {
         "name": "Wi-Fi power save"
       },
+      "assist_listening_tone": {
+        "name": "Listening tone"
+      },
       "ringer_mute": {
         "name": "Ringer mute"
       },

@@ -257,6 +257,23 @@ def test_the_capture_is_read_as_long_as_it_lasts_with_a_short_read_timeout() -> 
     assert response.closed
 
 
+def test_a_start_with_the_listening_tone_says_so_in_its_body() -> None:
+    api, session = _api(_Response(200, STEREO_8K, []), _Response(200, STEREO_8K, []))
+
+    async def run() -> None:
+        (await api.async_open_mic(cue=True)).close()
+        (await api.async_open_mic(cue=False)).close()
+
+    asyncio.run(run())
+
+    with_tone, without = session.requests
+    assert with_tone["json"] == {"cue": True} and "data" not in with_tone
+    # Without a body there is no tone.
+    assert "json" not in without and "data" not in without
+    assert with_tone["url"] == without["url"] == "http://agent/api/v1/mic/actions/start"
+    assert with_tone["headers"] == {"Authorization": "Bearer key"}
+
+
 def test_a_refused_start_tells_the_agents_reason_and_closes_the_answer() -> None:
     response = _Response(
         409, "application/json", [json.dumps({"ok": False, "error": "mic_ring_busy"}).encode()],

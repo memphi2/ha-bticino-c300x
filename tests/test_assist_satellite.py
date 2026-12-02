@@ -123,9 +123,12 @@ class _FakeApi:
         self.mics: list[_Mic] = []
         self.statuses: list[MicStatus | Exception] = []
         self.stops: list[MicStatus | Exception] = []
+        # Whether each start asked for the listening tone.
+        self.cues: list[bool] = []
 
-    async def async_open_mic(self) -> MicCapture:
+    async def async_open_mic(self, *, cue: bool = False) -> MicCapture:
         self.events.append("open")
+        self.cues.append(cue)
         answer = self.starts.pop(0) if self.starts else _Mic()
         if isinstance(answer, Exception):
             raise answer
@@ -837,6 +840,73 @@ def test_an_announcement_ends_the_wait_for_what_is_said_to_a_question(lab: _Lab)
 
     assert lab.events == [*QUESTION, "open", "stop", "play /local/gong.mp3", "played /local/gong.mp3"]
     assert lab.api.mics[1].closed and lab.entity.state == "idle"
+
+
+TONE_SWITCH = "switch.c300x_listening_tone"
+
+
+def _tone(lab: _Lab, state: str | None) -> None:
+    """The station's Listening tone switch with that state; None: disabled by the user."""
+
+    lab.registry["switch.bticino_c300x.c300x-0123456789ab_assist_listening_tone"] = TONE_SWITCH
+    if state is None:
+        lab.hass.state_values.pop(TONE_SWITCH, None)
+    else:
+        lab.hass.state_values[TONE_SWITCH] = state
+
+
+@pytest.mark.parametrize(("state", "cue"), [("on", True), ("off", False), (None, True), ("unavailable", True)])
+def test_every_start_of_the_microphone_asks_for_the_tone_the_switch_allows(
+    lab: _Lab, state: str | None, cue: bool, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(assist_satellite, "_EARLY_YIELD_SECONDS", 60)
+
+    async def run() -> None:
+        _tone(lab, state)
+        # A press whose first capture the touch tone cut off, with an answer that asks back.
+        _then(lab, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_END), _Mic(_sound(1)), _Mic(_sound(2)), _Mic(_sound(3))]
+        lab.api.statuses.append(_status("yielded"))
+        await lab.entity.async_listen()
+        await lab.quiet()
+        # A conversation Home Assistant starts.
+        await lab.entity.async_internal_start_conversation(start_media_id="/local/ask.mp3", preannounce=False)
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    # The press, its second start, the follow-up and the started conversation.
+    assert lab.api.cues == [cue] * 4
+
+
+def test_without_the_switch_the_tone_is_on(lab: _Lab) -> None:
+    async def run() -> None:
+        lab.api.starts.append(_Mic(_sound(1)))
+        await lab.entity.async_listen()
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.cues == [True]
+
+
+def test_the_switch_is_read_at_each_start(lab: _Lab) -> None:
+    async def run() -> None:
+        _tone(lab, "off")
+        _then(lab, _asks_back, _whole_run)
+        lab.api.starts += [_Mic(_sound(1)), _Mic(_sound(2))]
+        await lab.entity.async_listen()
+        for _round in range(100):
+            if "played /api/tts_proxy/question.mp3" in lab.events:
+                break
+            await asyncio.sleep(0)
+        # Switched on while the question played: the follow-up has the tone.
+        _tone(lab, "on")
+        await lab.quiet()
+
+    asyncio.run(run())
+
+    assert lab.api.cues[0] is False and len(lab.api.cues) == 2
 
 
 def test_a_capture_that_ends_by_itself_ends_the_sound_without_a_stop(lab: _Lab) -> None:

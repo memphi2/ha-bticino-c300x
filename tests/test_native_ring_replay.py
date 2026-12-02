@@ -65,6 +65,7 @@ CASES = {
     "abandoned_answer_then_station": 0, "view_is_current": 1,
     "station_busy_bus_end": 2, "station_busy_timeout": 2,
     "station_freed_before_486": 2, "station_freed_after_486": 2,
+    "station_unit_listed": 1, "view_unit_no_answer": 2, "view_unit_retry_wait": 3, "scoped_station_wait": 2, "scoped_start_failure_kept": 4,
     "door_contacts": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
     "lost_first_register": 0, "view_during_bus_ring": 1, "agent_answer_is_ha": 0, "own_ring_answer_is_ha": 0,
     "view_close_keeps_ring": 1, "display_view_end_keeps_ring": 0, "display_view_hangup": 0,
@@ -128,9 +129,14 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",
                 "scoped_station_takes_unit", "scoped_station_takes_camera", "scoped_station_joins_default", "scoped_snapshot_gate",
-                "scoped_takeover_parked", "scoped_join_video_only", "scoped_join_starting",
+                "scoped_takeover_parked", "scoped_join_video_only", "scoped_join_starting", "scoped_station_wait", "scoped_start_failure_kept",
                 "unit_view_low"}:
         (cwd / "doors.xml").write_text("<archive/>")
+        (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
+                                       "<address>0</address></p_default></communication></vdes></setup></configuratore>")
+    if case.startswith("station_unit_"):
+        cwd = tmp_path
+        (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="1"/></obj></archive>')
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
     if case.startswith("scoped_archive_"):

@@ -17,7 +17,7 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     char where[C300X_MEDIA_DEVADDR_LEN];
     int tvcc = c300x_media_target_decode(v->target, where, sizeof(where));
     pthread_mutex_lock(&media_lifecycle_mutex);
-    bool free_station = !c300x_video_refuse_ondemand_start(b->video);
+    bool free_station = !c300x_video_refuse_fixed_start(b->video);
     pthread_mutex_lock(&b->mutex);
     bool ok = free_station && tvcc >= 0 && b->running && !b->scoped_call_busy && !b->scoped_owner && !b->stop_in_progress
         && !doorbell_media_session_active_locked(b) && !ring_call_active_locked(b) && !home_call_active_locked(b)
@@ -68,8 +68,12 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         pthread_mutex_unlock(&b->mutex);
         if (ok) {
             c300x_video_bridge_media_started(b->video, false);
+            c300x_view_start_ok(C300X_VIEW_START_FIXED);
             view_announce(b, true);
         } else {
+            /* A start that lost its view to a ring or a stop did not fail. */
+            if (strcmp(reason, "scoped_generation_revoked"))
+                c300x_view_start_fixed_failed(reason, v->unit_dial[0] ? v->unit_dial : where);
             scoped_stop_locked();
         }
     }

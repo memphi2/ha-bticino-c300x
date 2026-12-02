@@ -1956,6 +1956,9 @@
     "unit_video_unsupported": {
       "message": "The station cannot show on-demand video of this outdoor unit."
     },
+    "view_unit_retry_wait": {
+      "message": "The outdoor unit did not answer the station's request for its picture. The station is not asked again for about a minute; try again then."
+    },
     "wifi_power_save_failed": {
       "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
     },
@@ -2177,6 +2180,10 @@
     "media_watchdog_timeout": {
       "title": "{model} media watchdog stopped a high-load session",
       "description": "{entry_title} reported sustained device CPU load for at least {duration_seconds} seconds ({cpu_percent}%). Home Assistant closed its active {model} media sessions to avoid keeping the device under load. Reason: {reason}."
+    },
+    "view_unit_no_answer": {
+      "title": "Outdoor unit at address {address} does not answer the station camera",
+      "description": "The station camera of {entry_title} got no picture ({time}): the {model} asked the outdoor unit at bus address {address} for its picture and the unit did not answer. Either no outdoor unit has this address, or the unit was not reachable or was busy with another call. Check the outdoor unit's address in the station's configuration and that the outdoor unit has power and is connected to the bus. This message disappears once the station camera shows a picture again."
     },
     "frontend_card_setup_hint": {
       "title": "Add the {model} Lovelace card",

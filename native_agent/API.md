@@ -1515,8 +1515,8 @@ connection to any fixed path but `source` may be refused with
 and only listens. `station_joins` tells what a station-path start (an activation without
 `unit`, then `/doorbell`) does beside that view, decided as the activation
 decides it. Its target is the station path's own: the unit or camera an
-activation last named explicitly, else the default unit
-(`video.sipDevaddr`). A fixed path's view never changes that target.
+activation last named explicitly, else the station path's default address
+(see Outdoor units and calls). A fixed path's view never changes that target.
 `true`: the view dials what that target dials (the address and TVCC or
 not, as a connection compares them; a unit's archive address such as `20#2`
 that dials `20` is the same view as the target `20`), so the start keeps it
@@ -1525,6 +1525,30 @@ view dials another unit or a camera, and the start takes it over (`view_taken_ov
 fixed path's clients lose it) and the station path shows its own target
 with a backchannel. The doorbell events' `video.bridge` carries the same
 `view`.
+
+`bridge.station_dial` is the address (`a=DEVADDR`) a station-path start
+dials now: the unit or camera an activation last named, else the station
+path's default address (see Outdoor units and calls); `null` when that
+target is no address the station views.
+
+`bridge.last_start_failure` keeps why the last on-demand start failed,
+separately for the two kinds of start, because `bridge.last_error` is
+cleared by every session that starts, also another path's:
+`{"station": <failure>, "fixed": <failure>}`, each `null` or
+`{"code": <string>, "at": <UTC time>, "address": <string or null>}`.
+`station` is the station path's start (`/doorbell`, `/doorbell-video`
+after an activation or on its own), `fixed` the start of a fixed
+outdoor-unit or camera path. `code` is the start's error code: for
+`station` what `last_error` read then (`view_unit_no_answer:<address>`,
+`ondemand_sip_setup_failed:<reason>`, `talkback_start_failed`,
+`rtp_relay_start_failed`, `media_takeover_failed`), for `fixed` the PLAY's
+reject reason (`scoped_sip_answer_481` when the unit did not answer the
+view request, `scoped_video_timeout`, ...). `address` is the dialed
+`a=DEVADDR`, verbatim (`21`, `20#2`). A record ends only when a start of
+the same kind succeeds; a refused start (`station_busy`,
+`view_unit_retry_wait`, `external_session_active`), a start that lost its
+view to a ring or a stop, and the agent's restart leave or reset it: it is
+kept in memory.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
 starts and when one whose start went out ends, of the station path or a
@@ -1645,6 +1669,28 @@ the station; an RTSP `PLAY` that would start on-demand media
 gets `503` (reason `ondemand_start_refused`). The guard is set when the
 station answers the on-demand call with `486 Busy`, lasts up to 65 s and is
 freed at once by the next call-end bus frame.
+
+When the outdoor unit at the dialed address does not answer the station's
+view request, a station-path start fails with `last_error`
+`view_unit_no_answer:<address>` (`PLAY` gets `500`, reason
+`media_start_failed`). `<address>` is the dialed `a=DEVADDR` with `_` for
+`#` (`20`, `21_2`). The station sends `*8*4#1<own>*<DEVADDR>##` for the
+INVITE, waits 1.9 s for the unit and then declines the INVITE with SIP 481:
+no outdoor unit is at that address, or it is not reachable or busy. Any
+other SIP failure of the start reads `ondemand_sip_setup_failed:<reason>`
+(`register_<status>`, `answer_<status>`, `answer_timeout`, `register_io`,
+`invite_io`, `setup`).
+
+After `view_unit_no_answer` the agent does not call the station again for
+that target for 65 s, so a client that redials every few seconds does not
+put a view request on the bus each time: an activation that would dial it
+answers `503` with `error` `video_activate_failed` and `last_error`
+`view_unit_retry_wait` (also `bridge.last_block_reason`), an RTSP `PLAY`
+that would start it gets `503` (reason `ondemand_start_refused`). The
+window is the busy guard's: a unit busy with another call is free again
+within it, and a unit that is not there answers no retry. No bus frame ends
+it early. An activation that names another unit and the fixed unit and
+camera paths are not held back.
 
 ### Named surveillance cameras
 
@@ -2055,15 +2101,28 @@ are true with configured video.
   call's unit is not known yet, `409 call_unit_pending` as for the unlock,
   unless the ring's own video answers). During a ring an explicit unit must
   match the identified caller; otherwise it gets 409. On
-  demand, the INVITE's `a=DEVADDR` names the unit: `video.sip.devaddr` for the
-  default unit, as before, the unit's full address (`where`, verbatim, e.g.
-  `21` or `20#2`) for any other. The station's bt_answering_machine sends a
+  demand, the INVITE's `a=DEVADDR` names the unit: the station path's default
+  address (see below) without a named unit, the unit's full address (`where`,
+  verbatim, e.g. `21` or `20#2`) for any other. The station's bt_answering_machine sends a
   view (`*8*4#1<own>*<DEVADDR>##`) for a DEVADDR that starts with `2` and
   whose number after that `2`, up to `#`, is below 96 (`21`, `210`,
   `295#1`; not `296`); it reads an empty number as 0. The agent refuses a
   DEVADDR without a unit address after the `2` (`2`, `2#1`), which names no
   unit. Another unit gets
   `409 unit_video_unsupported`, also while a view runs, which then goes on.
+- The station path's default address (an activation without `unit`, a
+  `PLAY` of `/doorbell` or `/doorbell-video` without one) is an address at
+  which the station's own files list an outdoor unit, because a view
+  request to an address without a unit is never answered (see
+  `view_unit_no_answer`). In this order: the station's default entrance
+  (`conf.xml` `p_default`; without one, `video.sip.devaddr`) when
+  `archive.xml` lists a unit there, dialed by the default address itself
+  (`20` for a listed `20#2`); else the only listed unit's `where`; else,
+  with several listed units, `video.sip.devaddr` when a unit is listed
+  there, otherwise the first unit in the archive's order. Units the station
+  cannot view (see the rule above) do not count. Without a listed unit
+  (missing, unreadable or empty archive) it is `video.sip.devaddr`
+  (default `20`). The files are read again when they change.
   A running view of another unit ends first
   (BYE, its cached frames dropped, `doorbell.media.closed`, the view call
   ends); the RTSP clients stay connected and get the new unit's view. The unit

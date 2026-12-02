@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=0ccf5c9c8cb2dfe5";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=c9745395ac2144b4";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=0ccf5c9c8cb2dfe5";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=c9745395ac2144b4";
 
 export class C300XWebrtcClient {
   constructor({
@@ -280,7 +280,8 @@ export class C300XWebrtcClient {
               settled = true;
               this._pendingOfferReject = null;
               window.clearTimeout(timeout);
-              reject(new Error(message.message || message.code || "HA WebRTC error"));
+              // The code names a refusal the card has its own text for.
+              reject(Object.assign(new Error(message.message || message.code || "HA WebRTC error"), {code: message.code}));
             }
           },
           {

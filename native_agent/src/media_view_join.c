@@ -1,6 +1,7 @@
 #include "media_view_join.h"
 
 #include "media_scoped.h"
+#include "station_view_unit.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -19,7 +20,8 @@ bool c300x_view_for_path(const struct c300x_config *config, const char *bound, c
     if (!config || !uri) return false;
     if (bound) return c300x_scoped_resolve(config, bound, target, dial) && view_of(target, dial, view);
     if (!strstr(uri, "/doorbell") || strstr(uri, "/doorbell-recorder")) return false;
-    c300x_media_unit_station(config->video_sip_devaddr, target, sizeof(target));
+    c300x_station_view_unit(config, dial, sizeof(dial));
+    c300x_media_unit_station(dial, target, sizeof(target));
     return view_of(target, NULL, view);
 }
 
@@ -49,10 +51,11 @@ int session_keeps_locked(const media_bridge_t *b, const char *target)
 bool view_station_joins_locked(const media_bridge_t *b)
 {
     struct c300x_media_view running;
-    char target[C300X_MEDIA_TARGET_LEN];
+    char target[C300X_MEDIA_TARGET_LEN], standard[C300X_MEDIA_DEVADDR_LEN];
     int fixed;
-    return b->config && view_status_locked(b, &running, &fixed) && fixed
-        && c300x_media_unit_station_target(b->config->video_sip_devaddr, target, sizeof(target))
+    if (!b->config || !view_status_locked(b, &running, &fixed) || !fixed) return false;
+    c300x_station_view_unit(b->config, standard, sizeof(standard));
+    return c300x_media_unit_station_target(standard, target, sizeof(target))
         && session_keeps_locked(b, target);
 }
 

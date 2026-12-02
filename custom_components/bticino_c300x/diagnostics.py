@@ -20,7 +20,7 @@ from .callback_target import (
     callback_target_is_supported,
     clean_callback_host,
 )
-from .camera_media.bridge_attributes import media_error
+from .camera_media.bridge_attributes import dial_address, media_error, start_failures
 from .config_flow_video_resolution import video_resolution_offered
 from .const import (
     CONF_ACTIONS,
@@ -719,6 +719,11 @@ async def _async_video_bridge_diagnostics(
     # The step a start failed at, but only as a fixed code: anything else the
     # agent might report is not redactable in general and is dropped.
     result["last_error"], result["last_error_at"] = media_error(bridge)
+    # last_error is cleared by any session that starts; these stay until a
+    # start of the same kind succeeds. A unit's bus address is no secret: the
+    # report shows unit ids, which are these addresses, elsewhere too.
+    result["station_dial"] = dial_address(bridge.get("station_dial"))
+    result["last_start_failure"] = start_failures(bridge)
     level = agent_audio_level(status)
     result["audio_level"] = {
         key: value

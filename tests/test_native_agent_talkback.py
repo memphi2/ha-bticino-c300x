@@ -76,7 +76,7 @@ def test_native_agent_blocks_ha_video_when_external_media_is_active() -> None:
     ]
     http = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
 
-    assert "refuse_ondemand_start_locked(video)" in activate_body
+    assert "refuse_ondemand_start_locked(video, " in activate_body
     block_body = video[
         video.index("static const char *ondemand_start_block_locked") :
         video.index("static int refuse_ondemand_start_locked")
@@ -94,7 +94,7 @@ def test_native_agent_blocks_ha_video_when_external_media_is_active() -> None:
         "c300x_media_bridge_start(video->config, video)"
     )
     assert "c300x_video_ensure_running(video)" in activate_body
-    assert activate_body.index("refuse_ondemand_start_locked(video)") < activate_body.index(
+    assert activate_body.index("refuse_ondemand_start_locked(video, ") < activate_body.index(
         "c300x_video_ensure_running(video)"
     )
     assert "c300x_media_external_session_active" not in video

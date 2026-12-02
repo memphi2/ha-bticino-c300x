@@ -60,6 +60,15 @@ int c300x_media_unit_request(const char *devaddr, const char *fallback, char *ou
     return 1;
 }
 
+void c300x_media_unit_station(const char *fallback, char *out, size_t out_len)
+{
+    snprintf(out, out_len, "%s", fallback);
+}
+void c300x_station_view_unit(const struct c300x_config *config, char *out, size_t out_len)
+{
+    snprintf(out, out_len, "%s", config->video_sip_devaddr);
+}
+
 static int failures;
 
 static void expect(int ok, const char *what)

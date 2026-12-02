@@ -173,6 +173,25 @@ test("WebRTC client hard-closes the peer when the backend closes a session", asy
   ]);
 });
 
+test("a backend error rejects the offer with its message and its code", async () => {
+  globalThis.window = {clearTimeout, setTimeout};
+  const client = new C300XWebrtcClient({
+    getEntityId: () => "camera.bticino_c300x_doorbell_camera",
+    getHass: () => ({connection: {subscribeMessage(callback) {
+      callback({type: "error", code: "view_unit_retry_wait", message: "The outdoor unit did not answer"});
+      return Promise.resolve(() => {});
+    }}}),
+    isHomeCallMode: () => false,
+  });
+  client._pc = {close() {}};
+  client._running = true;
+  await assert.rejects(client._subscribeWebrtcOffer("v=0"), (error) => {
+    assert.equal(error.message, "The outdoor unit did not answer");
+    assert.equal(error.code, "view_unit_retry_wait");
+    return true;
+  });
+});
+
 test("WebRTC stats debug stays inactive unless backend debug mode is enabled", async () => {
   const calls = [];
   const intervals = [];

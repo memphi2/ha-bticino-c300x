@@ -521,8 +521,10 @@ With more than one station, target the station or one of its entities.
 ## Stream Settings
 
 Under **Configure > Video and audio**, **Camera quality (High)** and
-**Camera quality (Low)** set the streams independently on dual-stream
-firmware. On Low-only firmware the form is **Camera quality**. Picture size,
+**Camera quality (Low)** set the two streams independently on firmware
+1.7.19 and 2.0.2; other 1.7.x and 2.0.x builds show **Camera quality (High)**
+alone. On 3.0.x and the Classe 100X, which send only Low, the form is
+**Camera quality**. Picture size,
 bit rate and frame rate are stored on the station; the form shows both the
 saved and running values. **Saving a change reboots the station** (allow
 about a minute); choose a time without a call or recording.
@@ -557,9 +559,9 @@ video: the local High stream follows the station's active camera, not the
 unit, so it could show another entrance. The app and named cameras use Low
 regardless. The agent offers
 **Live view** wherever the camera's resolution is not fixed, as it offered the
-former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only
-where the camera sends both streams on to the agent (firmware 1.7.19 and
-2.0.2); firmware 3.0.x and the Classe 100X have neither. The former Camera
+former Camera resolution select (every Qt 4 C300X), and **Doorbell calls** only on
+firmware 1.7.19 and 2.0.2, decided by the firmware version the station
+declares; firmware 3.0.x and the Classe 100X have neither. The former Camera
 resolution select wrote the same key, so **Live view** keeps its value. The
 Advanced: High video over SIP switches (`video.av.sipHighModes`) are gone and
 their values are dropped.

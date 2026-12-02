@@ -117,8 +117,8 @@ struct c300x_config {
     char video_av_host[C300X_MAX_HOST_LEN];
     uint16_t video_av_port;
     int video_av_timeout_ms;
-    /* High or Low per view on a dual-stream station: every live view, and the
-     * live picture of a doorbell call. */
+    /* High or Low: the station camera started on demand (Live view) and the
+     * live picture of a doorbell call (1.7.19 and 2.0.2 only). */
     int video_av_high_resolution;
     int video_av_ring_high_resolution;
     uint16_t video_rtsp_port;

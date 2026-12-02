@@ -2475,8 +2475,8 @@ without a restart.
 Capabilities advertise each field. `maintenance.video_resolution_live`: with
 video enabled where the camera's resolution is not fixed (every Qt 4 C300X, as
 the former `camera_resolution`). `maintenance.video_resolution_ring`: with
-video enabled where the camera sends both streams on to the agent (C300X
-1.7.19 and 2.0.2). With neither the endpoint answers `409` with
+video enabled on C300X 1.7.19 and 2.0.2, decided by the firmware version the
+station declares. With neither the endpoint answers `409` with
 `error: "video_resolution_unsupported"`; a `POST` with a field the station does
 not offer answers the same `409` with `"field"` naming it (`live_high` or
 `ring_high`) and saves nothing. Missing or non-boolean values answer `400`

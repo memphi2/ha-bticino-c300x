@@ -220,7 +220,7 @@ def test_the_agent_offers_each_video_resolution_field_where_it_applies():
 
 
 # Live view: every Qt 4 C300X, as the former Camera resolution select.
-# Doorbell calls: only where the camera sends both streams on.
+# Doorbell calls: only on 1.7.19 and 2.0.2, by firmware version.
 @pytest.mark.parametrize(("firmware", "qt5", "c100x_display", "live", "ring"), [
     ("1.7.19", False, False, True, True),
     ("2.0.2", False, False, True, True),

@@ -134,7 +134,7 @@ def test_the_api_saves_only_the_views_given() -> None:
     assert save["kwargs"]["json"] == {"live_high": False}
 
 
-# A Qt 4 station whose camera does not send both streams on (e.g. 1.7.17):
+# A Qt 4 station other than 1.7.19 and 2.0.2 (e.g. 1.7.17):
 # Live view as with the former Camera resolution select, no Doorbell calls.
 def test_a_station_with_live_view_only_shows_and_saves_that_field() -> None:
     async def exercise() -> None:
@@ -255,7 +255,7 @@ WHERE_SUPPORTED = {
 }
 
 
-# A Qt 4 station whose camera does not send both streams on (e.g. 1.7.17)
+# A Qt 4 station other than 1.7.19 and 2.0.2 (e.g. 1.7.17)
 # offers Live view alone. The texts it shows are fixed strings, so they must
 # not promise doorbell calls on High: every mention carries the condition.
 @pytest.mark.parametrize("path", [INTEGRATION / "strings.json", *sorted((INTEGRATION / "translations").glob("*.json"))],

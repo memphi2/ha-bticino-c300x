@@ -137,8 +137,8 @@ static void both_views(const char *path)
     call("GET", API MAINTENANCE, "", "409", "\"error\":\"video_resolution_unsupported\"");
 }
 
-/* A Qt 4 station whose camera does not send both streams on (1.7.17):
- * Live view as the former Camera resolution select, no Doorbell calls. */
+/* A Qt 4 station other than 1.7.19 and 2.0.2 (1.7.17): Live view as the
+ * former Camera resolution select, no Doorbell calls. */
 static void live_view_only(const char *path)
 {
     advertised(1, 0);

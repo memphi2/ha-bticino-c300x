@@ -3193,8 +3193,17 @@ case "$ACTION" in
 esac
 
 case "$ACTION" in
-    status|recover)
+    status)
         json_status
+        ;;
+    recover)
+        # The agent runs this at every start and reads no answer. Only the
+        # Qt 5 status does work of its own: it takes up a waiting restart.
+        if [ "$QT5_DISPLAY" = "1" ]; then
+            json_status
+        else
+            printf '{"ok":true,"available":true%s}\n' "${TRANSACTION_STATE:+,\"transaction\":\"$TRANSACTION_STATE\"}"
+        fi
         ;;
     apply)
         qt5_prepare_or_report

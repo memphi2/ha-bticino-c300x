@@ -320,6 +320,7 @@ def test_the_station_switch_holds_while_it_is_written(tmp_path, monkeypatch, cap
             await switching
             assert not manager.saves("station")
         assert not manager.store.root.exists() or not list(manager.store.root.glob("*.jpg"))
+        assert manager.pausing == {}
         manager.close()
 
     asyncio.run(run())

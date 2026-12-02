@@ -365,3 +365,57 @@ def test_overlapping_turns_of_one_switch_keep_memory_and_store_alike(tmp_path, m
         await manager.async_shutdown()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("owner", ["station", "unit:21"])
+@pytest.mark.parametrize("write", ["slow", "failing"])
+def test_a_turn_to_off_hides_the_images_while_it_is_written(tmp_path, monkeypatch, owner, write):
+    """Preview, history, media browser and camera hide at once; a failed write brings them back."""
+
+    from custom_components.bticino_c300x import snapshots
+
+    async def run():
+        manager, request, view = history(tmp_path, monkeypatch)
+        await manager.save(jpeg(), "station-of-21", unit="21")
+        await manager.save(jpeg(), "still-of-21", origin=MediaOrigin(unit_id="21"))
+        images = [row["identity"]["name"] for row in manager.scoped_index.scope_images("unit_id", "21")]
+        signals = []
+        monkeypatch.setattr(snapshots, "async_dispatcher_send", lambda *args: signals.append(args[1:]))
+        written = asyncio.Event()
+
+        async def gated_write(data):
+            await written.wait()
+            if write == "failing":
+                raise OSError("disk full")
+
+        def shown():
+            camera = scoped_camera_image_metadata(manager.hass, manager.entry, Scope("unit_id", "21"))
+            return (manager.preview is not None, bool(camera),
+                    sorted(manager.image_shown(name) for name in images))
+
+        manager.settings = SimpleNamespace(async_save=gated_write)
+        assert len(images) == 2 and shown() == (True, True, [True, True])
+        # The station's switch hides its display image; the unit's hides both.
+        hidden = (False, True, [False, True]) if owner == "station" else (False, False, [False, False])
+        switching = asyncio.ensure_future(manager.async_set_saving(owner, False))
+        await asyncio.sleep(0)
+        # The write has not finished: the images are hidden already, and the
+        # card, media browser and cameras were told.
+        assert manager.saves(owner) and shown() == hidden
+        assert signals
+        signals.clear()
+        written.set()
+        if write == "failing":
+            with pytest.raises(OSError):
+                await switching
+            assert manager.saves(owner) and shown() == (True, True, [True, True])
+            assert signals
+        else:
+            await switching
+            assert not manager.saves(owner) and shown() == hidden
+        assert manager.pausing == {}
+        left = 2 if write == "failing" else 1 if owner == "station" else 0
+        assert await names(manager, view, request) == left
+        await manager.async_shutdown()
+
+    asyncio.run(run())

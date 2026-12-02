@@ -3,7 +3,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -74,9 +74,10 @@ def test_snapshot_only_changes_invalidate_without_persisting_journal(tmp_path, m
             await manager.refresh()
         assert json.dumps(journal._payload()) == before
         journal.store.async_delay_save.assert_not_called()
-        journal.hass.bus.async_fire.assert_called_once_with(
-            journal_module.EVENT_JOURNAL_CHANGED, {"entry_id": "one"},
-        )
+        # A turn to off tells twice: its images hide at once, its state when written.
+        assert journal.hass.bus.async_fire.call_args_list == [
+            call(journal_module.EVENT_JOURNAL_CHANGED, {"entry_id": "one"}),
+        ] * (2 if operation == "switch" else 1)
         manager.close()
         journal.hass.bus.async_fire.reset_mock()
         manager.notify()

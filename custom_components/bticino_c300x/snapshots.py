@@ -136,9 +136,9 @@ class StreamSnapshots:
         return self.saves(owner) and not self.pausing.get(owner)
 
     def shows(self, owners: tuple[str, ...]) -> bool:
-        """Whether every switch an image needs is on (see media_owner)."""
+        """Whether every switch an image needs is on (see media_owner), none turning off."""
 
-        return all(self.saves(owner) for owner in owners)
+        return all(self.reads(owner) for owner in owners)
 
     def image_shown(self, name: str) -> bool:
         """Whether a stored image may be shown anywhere: every switch it needs is on."""
@@ -154,9 +154,10 @@ class StreamSnapshots:
         whose write has begun completes. A capture whose store waits for the
         lock meanwhile sees the new state there.
 
-        A turn to off pauses the device's display reads at once, until it
-        ends: a ring while it waits or writes must not read the display for a
-        device being switched off. Only a station capture under way that
+        A turn to off pauses the device at once, until it ends: its images
+        hide everywhere (and come back when the write fails), and a ring while
+        it waits or writes must not read the display for a device being
+        switched off. Only a station capture under way that
         belongs to this device ends; any other goes on and is stored only
         while its own device saves, which save() checks.
         """
@@ -170,11 +171,14 @@ class StreamSnapshots:
                 {"devices": devices, **({} if self.default_on else {"default": False})}
             )
             self.devices = devices
-            self.notify()
+            if not pause:
+                # A turn to off tells when its pause ends.
+                self.notify()
 
         pause = not enabled and not self.closed and self.saves(owner)
         if pause:
             self.pausing[owner] = self.pausing.get(owner, 0) + 1
+            self.notify()
             if owner == STATION or self.capture.owner() == owner:
                 # The station takes every display image.
                 self.capture.cancel()
@@ -190,6 +194,7 @@ class StreamSnapshots:
                     self.pausing[owner] = left
                 else:
                     del self.pausing[owner]
+                    self.notify()
 
     @property
     def preview(self) -> bytes | None:

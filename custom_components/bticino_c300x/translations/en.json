@@ -1643,6 +1643,19 @@
       "device_temperature": {
         "name": "Device temperature"
       },
+      "wifi_signal": {
+        "name": "Wi-Fi signal"
+      },
+      "wifi_link_rate": {
+        "name": "Wi-Fi link rate"
+      },
+      "wifi_power_save_state": {
+        "name": "Wi-Fi power save state",
+        "state": {
+          "on": "On",
+          "off": "Off"
+        }
+      },
       "voicemail_messages": {
         "name": "Video messages"
       },
@@ -1682,6 +1695,9 @@
       },
       "touch_tone": {
         "name": "Touch tone"
+      },
+      "wifi_power_save": {
+        "name": "Wi-Fi power save"
       },
       "ringer_mute": {
         "name": "Ringer mute"
@@ -1868,6 +1884,12 @@
     },
     "unit_video_unsupported": {
       "message": "The station cannot show on-demand video of this outdoor unit."
+    },
+    "wifi_power_save_failed": {
+      "message": "The {model} did not confirm the change of the Wi-Fi power save setting. Check the connection and try again."
+    },
+    "wifi_power_save_pending": {
+      "message": "The {model} saved the Wi-Fi power save setting but could not apply it yet, because its Wi-Fi worker did not start. It applies the setting as soon as the worker runs."
     }
   },
   "issues": {

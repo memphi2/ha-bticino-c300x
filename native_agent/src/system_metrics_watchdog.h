@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "c300x_agent.h"
+#include "wifi_nl80211.h"
 
 struct c300x_video;
 
@@ -33,6 +34,7 @@ struct system_metrics_sample {
     int has_temperature;
     double temperature_c;
     char temperature_source[C300X_MAX_PATH_LEN];
+    struct c300x_wifi_link wifi;
 };
 
 int c300x_system_metrics_changed(

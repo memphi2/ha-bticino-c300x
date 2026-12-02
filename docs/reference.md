@@ -38,6 +38,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |
+| Wi-Fi sensors, Wi-Fi power save switch | Yes | In test |
 | Message LED (Notify `led`) | Where the station has one | No |
 | Home page buttons, Reload device display | Yes | No |
 | Agent install, update and removal | Yes | In test |
@@ -191,6 +192,7 @@ Station entities:
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
+| Wi-Fi signal, Wi-Fi link rate, Wi-Fi power save state | sensor | Signal in dBm with `frequency_mhz` and `band`; link rate disabled by default, attribute `receive_rate_mbps`. | In test |
 | Video messages, Text memos, Voice memos | sensor | Counts and latest item. | No |
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
@@ -199,6 +201,7 @@ Station entities:
 | Ringer volume | number | `0` to `10`. | In test |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
+| Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | In test |
 | Answering machine | switch | | No |
 | Save images | switch | Visitor images; attribute `last_failure`. | In test |
 | Home Assistant media user | switch | Station access for video and calls. | In test |

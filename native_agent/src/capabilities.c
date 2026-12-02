@@ -91,7 +91,7 @@ int c300x_capabilities_json(
         "\"maintenance\":{\"supported\":%s,\"ssh_start\":%s,\"ssh_stop\":%s,\"ssh_status\":%s,\"reboot\":%s,\"agent_remove\":%s,\"agent_restart\":%s,\"agent_update\":%s,\"config_normalize\":%s,\"device_user_status\":%s,\"device_user_ensure\":%s,\"mqtt_status\":%s,\"mqtt_config\":%s,\"legacy_mqtt_status\":%s,\"legacy_mqtt_config\":%s,\"legacy_mqtt_migrate\":%s,\"gui_reload\":%s,\"firewall_status\":%s,\"firewall_apply\":%s,\"firewall_restore\":%s,\"ipv6_firewall_status\":%s,\"ipv6_firewall_apply\":%s,\"ipv6_firewall_restore\":%s,\"qml_status\":%s,\"qml_patch\":%s,\"qml_core_patch\":%s,\"qml_core_restore\":%s,\"qml_restore\":%s,\"audio_codec_status\":%s,\"audio_codec_apply\":%s,\"audio_codec_restore\":%s,\"camera_resolution\":%s,\"camera_quality\":%s%s%s},"
         "\"touch_tone\":{\"supported\":%s,\"requires_display_patch\":true},"
         "\"display_alerts\":%s,"
-        "\"memo_led\":%s,"
+        "\"memo_led\":%s,\"wifi\":{\"supported\":true,\"power_save\":true},"
         "\"floor_bell\":%s,"
         "\"ipv6_firewall_hook\":%s,"
         "\"display_bridge\":{\"supported\":%s,\"configurable\":%s,\"configured\":%s}%s"

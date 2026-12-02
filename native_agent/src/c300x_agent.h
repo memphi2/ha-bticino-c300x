@@ -48,6 +48,9 @@ struct c300x_config {
     int allow_lan;
     int display_bridge_enabled;
     int display_feedback_enabled;
+    /* 0 keeps the kernel's Wi-Fi power save off. 1 is stock: a change to 1
+     * turns it on once, after that and at start nothing is written. */
+    int wifi_power_save;
     char config_path[C300X_MAX_PATH_LEN];
     char device_model[C300X_MAX_MODEL_LEN];
     char station_id[C300X_STATION_ID_LEN];
@@ -174,6 +177,8 @@ int c300x_save_sip_video_high(struct c300x_config *live, int modes,
                                        char *error, size_t error_len, int *changed);
 int c300x_save_display_feedback(struct c300x_config *live, int enabled,
                                 char *error, size_t error_len, int *changed);
+int c300x_save_wifi_power_save(struct c300x_config *live, int enabled,
+                               char *error, size_t error_len, int *changed);
 int c300x_save_mqtt_config(const struct c300x_config *live, const struct c300x_config *updated,
                           char *error, size_t error_len, int *changed);
 int c300x_normalize_config(const struct c300x_config *live, char *error, size_t error_len, int *changed);

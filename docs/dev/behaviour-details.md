@@ -1518,7 +1518,10 @@ that could not be saved, or a request that got no answer in time.
 ### Home Assistant not reachable
 
 A house symbol beside the power button of the home page stands for the
-connection to Home Assistant; tapping it opens the **Integration** tab. The
+connection to Home Assistant; tapping it opens the **Integration** tab. Where
+the station is an Assist satellite and the symbol has no yellow mark, the tap
+starts Assist instead (the state read of the home page carries `assist` then),
+and the tab is reached through **Settings**. The
 home page asks Home Assistant which of its two buttons to show. If that fails
 seven times in a row (about a minute), the symbol gets a yellow exclamation
 mark and the page keeps asking every five minutes while it is visible. The

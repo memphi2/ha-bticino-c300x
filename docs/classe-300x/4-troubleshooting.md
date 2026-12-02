@@ -24,7 +24,7 @@ The `failed_checks` attribute names what is missing:
 | --- | --- |
 | `agent_reachable` | Check the address, port and keys. Restart or update the agent. |
 | `capabilities`, `rtsp`, `startup` | Run **C300X device agent update required** if Repairs offers it, else **C300X media setup checks failed**. |
-| `firewall`, `talkback_rtp` | Run **C300X media setup checks failed** in Repairs. |
+| `firewall`, `talkback_rtp` | Run **C300X media setup checks failed** in Repairs. If Repairs shows **C300X firewall rule blocks the media ports** instead, a rule of your own in the station's firewall boot script comes before the integration's rules and closes the ports; the **API firewall patch** switch cannot change that. Remove or limit that rule. |
 | `homeassistant_user`, `device_routing` | Run **C300X media user setup required** in Repairs. |
 | `active_route` | Nothing to run: Home Assistant does not change the station's call routing. Follow **C300X call routing was replaced by another tool** or **C300X call routing cannot be read** in Repairs ([below](#the-card-shows-stream-instead-of-answer)). |
 | `callback_url` | Fix the address of Home Assistant ([below](#events-or-display-pages-do-not-reach-home-assistant)). |
@@ -127,6 +127,20 @@ Home Assistant once. If the next stream fails, stop it and check readiness.
 - Only one recording per station at a time.
 - Files must go below `/media/c300x/`, `/config/c300x/` or
   `/config/www/c300x/`.
+
+## Assist
+
+| Problem | Why, and what to do |
+| --- | --- |
+| No **Assist satellite** and no **Talk to Assist** | The agent reports no microphone on this station, or there is no **Speaker**. A Classe 100X has no Assist. |
+| **Talk to Assist** is refused | The message says why: the station still listens or answers, plays a sound, rang less than a minute ago, shows a camera view or runs a call. Try again when it is over. |
+| The house symbol opens the **Integration** tab | The symbol has its yellow mark (Home Assistant not reachable), or the station has no Assist. |
+| Nobody can tell when to speak | Turn on **Listening tone**. |
+| The station stops listening too early or too late | Change **Finished speaking detection**. |
+| The answer comes late or not at all | The answer waits until the station has its sound path back, a few seconds after a door call. Check the assistant in Home Assistant under **Settings > Voice assistants**; its debug view shows each run. |
+
+How the last capture ended: the **Assist satellite** attribute `last_result`
+([values](../reference.md#assist-satellite)).
 
 ## Outdoor Units and Events
 

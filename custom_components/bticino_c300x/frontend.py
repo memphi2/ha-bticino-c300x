@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from contextlib import suppress
 from hashlib import sha256
 from importlib import import_module
@@ -19,16 +20,19 @@ DOORBELL_CALL_CARD_FILENAME = "c300x-doorbell-call-card.js"
 DOORBELL_CALL_CARD_METADATA_FILENAME = "c300x-doorbell-call-card-metadata.js"
 DATA_FRONTEND_MODULE_URL = "frontend_module_url"
 DATA_FRONTEND_METADATA_URL = "frontend_metadata_url"
+# The picker metadata module imports the card. A module is identified by its
+# whole URL, so the Lovelace resource must name the card with the very same
+# query; with another one the browser fetches and evaluates the card twice.
+_CARD_IMPORT_VERSION = re.compile(
+    rf"""["']\./{re.escape(DOORBELL_CALL_CARD_FILENAME)}\?v=([0-9a-f]{{16}})["']""",
+)
 
 
 async def async_setup_frontend(hass: HomeAssistant) -> None:
     """Register the bundled Lovelace card frontend module."""
 
     domain_data: dict[str, Any] = hass.data.setdefault(DOMAIN, {})
-    module_version = await _async_frontend_asset_version(
-        hass,
-        DOORBELL_CALL_CARD_FILENAME,
-    )
+    module_version = await hass.async_add_executor_job(_frontend_card_version)
     metadata_version = await _async_frontend_asset_version(
         hass,
         DOORBELL_CALL_CARD_METADATA_FILENAME,
@@ -159,6 +163,25 @@ async def _async_frontend_asset_version(
     """Return the frontend asset hash without blocking the event loop."""
 
     return await hass.async_add_executor_job(_frontend_asset_version, filename)
+
+
+def _frontend_card_version() -> str:
+    """Return the version the metadata module imports the card with.
+
+    That is the bundle hash scripts/update_frontend_hashes.py writes into
+    every import; it changes with any frontend file, the card included.
+    """
+
+    try:
+        metadata = (FRONTEND_DIR / DOORBELL_CALL_CARD_METADATA_FILENAME).read_text(
+            encoding="utf-8",
+        )
+    except (OSError, UnicodeDecodeError):
+        metadata = ""
+    match = _CARD_IMPORT_VERSION.search(metadata)
+    if match is not None:
+        return match[1]
+    return _frontend_asset_version(DOORBELL_CALL_CARD_FILENAME)
 
 
 def _frontend_asset_version(filename: str = DOORBELL_CALL_CARD_FILENAME) -> str:

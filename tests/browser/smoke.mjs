@@ -19,6 +19,7 @@ import { checkBlockedSound } from "./blocked_sound.mjs";
 import { checkPictureControls } from "./picture_controls.mjs";
 import { checkSteadyStreamStart } from "./steady_stream_start.mjs";
 import { checkPictureShapeStart } from "./picture_shape_start.mjs";
+import { checkModuleLoad } from "./module_load.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontend = resolve(here, "../../custom_components/bticino_c300x/frontend");
@@ -49,6 +50,7 @@ try {
       "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
       ...(process.env.CI ? ["--no-sandbox"] : [])],
   });
+  const moduleLoad = await checkModuleLoad(browser, frontend);
   const page = await browser.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -342,6 +344,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(`Steady stream start (snapshot -> starting -> playing, microphone notice): ${steadyStarts.join(", ")}`);
   console.log(`Picture frame at 468 px, first stream in the browser and the next:\n  ${pictureShapes.join("\n  ")}`);
+  console.log(`Module load: ${moduleLoad.requests} requests for ${moduleLoad.files} modules, each fetched and evaluated once`);
   console.log("Browser smoke passed: matching 5:3 snapshot/live at 4 widths inline/expanded with rendered edge pixels, 20 wrapped-text layouts, 8 button layouts, actions, RTC cycles, microphone, reconfigure and detach cleanup");
 } finally {
   await browser?.close();

@@ -31,9 +31,9 @@
 - The **Stair light** button stays lit for the configured on time with the
   **Automatic** address too. A change from **Manual** back to
   **Automatic**, or to other P and N, now reaches the station.
-- **Wi-Fi signal**, **Wi-Fi link rate** and **Wi-Fi power save state**
-  sensors, and a **Wi-Fi power save** switch: off keeps the station's
-  Wi-Fi awake for quicker answers on the network.
+- **Wi-Fi signal** and **Wi-Fi link rate** sensors, and a **Wi-Fi power
+  save** switch: off keeps the station's Wi-Fi awake for quicker answers on
+  the network.
 - With the Home Assistant address left empty, the station uses Home
   Assistant's internal URL, over HTTPS when that URL is `https://` with a
   host name. Repairs explain when the station has no usable `https://`

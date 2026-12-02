@@ -29,7 +29,6 @@ from custom_components.bticino_c300x.sensor import (
 )
 from custom_components.bticino_c300x.sensor_wifi import (
     C300XWifiLinkRateSensor,
-    C300XWifiPowerSaveStateSensor,
     C300XWifiSignalSensor,
     wifi_band,
 )
@@ -87,14 +86,13 @@ def test_sensors_follow_the_capability_and_read_the_metrics_snapshot() -> None:
     assert not any(type(entity).__name__.startswith("C300XWifi") for entity in without)
     entities = asyncio.run(_setup(CAPABILITIES))
     kinds = {type(entity) for entity in entities}
-    assert {C300XWifiSignalSensor, C300XWifiLinkRateSensor, C300XWifiPowerSaveStateSensor} <= kinds
+    assert {C300XWifiSignalSensor, C300XWifiLinkRateSensor} <= kinds
 
     entry = _SensorEntry(runtime_data=_FakeRuntimeData(capabilities=CAPABILITIES))
     entry.runtime_data.system_metrics = normalize_system_metrics(METRICS)
     signal = C300XWifiSignalSensor(entry)  # type: ignore[arg-type]
     rate = C300XWifiLinkRateSensor(entry)  # type: ignore[arg-type]
-    state = C300XWifiPowerSaveStateSensor(entry)  # type: ignore[arg-type]
-    for entity in (signal, rate, state):
+    for entity in (signal, rate):
         assert entity.entity_category is EntityCategory.DIAGNOSTIC
     assert signal.device_class is SensorDeviceClass.SIGNAL_STRENGTH
     assert signal.native_value == -67
@@ -102,10 +100,26 @@ def test_sensors_follow_the_capability_and_read_the_metrics_snapshot() -> None:
     assert rate.native_value == 72.2
     assert rate.entity_registry_enabled_default is False
     assert "receive_rate_mbps" in rate._unrecorded_attributes
-    assert state.native_value == "off" and state.options == ["on", "off"]
     entry.runtime_data.system_metrics = normalize_system_metrics({"cpu_count": 1})
-    assert signal.native_value is None and state.native_value is None
+    assert signal.native_value is None and rate.native_value is None
     assert signal._metric_needs_refresh() is False
+
+
+def test_power_save_is_shown_by_the_switch_alone() -> None:
+    """The switch shows power save; no sensor repeats it next to signal and rate."""
+
+    sensor_entry = _SensorEntry(runtime_data=_FakeRuntimeData(capabilities=CAPABILITIES))
+    sensors: list[Any] = []
+    asyncio.run(async_setup_sensors(_FakeHass(), sensor_entry, sensors.extend))  # type: ignore[arg-type]
+    switch_entry, _ = _switch()
+    switches: list[Any] = []
+    asyncio.run(async_setup_switches(None, switch_entry, switches.extend))  # type: ignore[arg-type]
+
+    wifi_sensors = {entity.translation_key for entity in sensors if "wifi" in str(entity.translation_key)}
+    wifi_switches = {entity.translation_key for entity in switches if "wifi" in str(entity.translation_key)}
+    assert wifi_sensors == {"wifi_signal", "wifi_link_rate"}
+    assert wifi_switches == {"wifi_power_save"}
+    assert not any("power_save" in str(entity.unique_id) for entity in sensors)
 
 
 @pytest.mark.parametrize(("frequency", "band"), [

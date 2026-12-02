@@ -383,7 +383,7 @@ def test_the_home_page_adds_both_buttons_and_the_agents_message_counts(
     checks, patched = _split(_page(skin, "HomePage.qml", f"run-{name}", steps))
     assert checks[:4] == ["loaded true", "buttons true true", "hint true false", "unread 1 2"]
     assert checks[4] == f"layout shown {','.join(expected)} off [] overlaps []"
-    # A station on this firmware is no Assist satellite: no key, no mark. The mark itself is the shared page code.
+    # The stand-in agent's state read names no Assist: no key, no mark. The mark is the shared page code.
     assert checks[5:] == ["activated alarmPage", "activated haPage", "assist  false", "listening true",
                           "problem true false", "pages off false"]
     _, vendor = _split(_page(skin, "HomePageVendor.qml", f"run-{name}-vendor", quick + "        return n < 6"))

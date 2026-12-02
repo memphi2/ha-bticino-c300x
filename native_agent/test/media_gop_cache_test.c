@@ -848,6 +848,40 @@ static void sps_sizes(void)
     assert(sps_macroblocks(other, sizeof(other)) == 0);
 }
 
+/* The status names the last stream's first keyframe and counts the streams. */
+static void status(void)
+{
+    char json[C300X_MEDIA_GOP_START_JSON_SIZE], small[16];
+    struct station station = {.ssrc = 0x57a7, .ts = 3, .seq = 3};
+    c300x_media_gop_start_json(json, sizeof(json));
+    assert(strcmp(json, "null") == 0);
+    picture = &picture_960;
+    (void)send_listed(&station, clean_960[0]);
+    c300x_media_gop_start_json(json, sizeof(json));
+    /* The slice in 50 parts with two bytes of header each, AUD, SPS and PPS. */
+    assert(strcmp(json, "{\"bytes\":62614,\"macroblocks\":2160,\"bytes_per_macroblock\":28,\"skipped\":false,"
+                        "\"streams\":1,\"skipped_streams\":0}") == 0);
+    /* A later keyframe of the same stream changes nothing. */
+    (void)send_sized(&station, true, 400000);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    c300x_media_gop_start_json(json, sizeof(json));
+    assert(strstr(json, "\"bytes\":62614,") != NULL && strstr(json, "\"streams\":1,") != NULL);
+    picture = &picture_688;
+    (void)send_listed(&station, snow_688[0]);
+    c300x_media_gop_start_json(json, sizeof(json));
+    assert(strcmp(json, "{\"bytes\":155100,\"macroblocks\":1290,\"bytes_per_macroblock\":120,\"skipped\":true,"
+                        "\"streams\":2,\"skipped_streams\":1}") == 0);
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    readable_sps = false;
+    (void)send_sized(&station, true, 5000);
+    readable_sps = true;
+    c300x_media_gop_start_json(json, sizeof(json));
+    assert(strcmp(json, "{\"bytes\":5015,\"macroblocks\":null,\"bytes_per_macroblock\":null,\"skipped\":false,"
+                        "\"streams\":3,\"skipped_streams\":1}") == 0);
+    c300x_media_gop_start_json(small, sizeof(small));
+    assert(strcmp(small, "null") == 0);
+}
+
 static int open_fds(void)
 {
     int count = 0;
@@ -921,6 +955,7 @@ int main(int argc, char **argv)
     else if (strcmp(argv[1], "no_marker") == 0) no_marker();
     else if (strcmp(argv[1], "unknown_picture") == 0) unknown_picture();
     else if (strcmp(argv[1], "sps_sizes") == 0) sps_sizes();
+    else if (strcmp(argv[1], "status") == 0) status();
     else return 2;
     c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
     puts("ok");

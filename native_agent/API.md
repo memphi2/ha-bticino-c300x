@@ -1487,9 +1487,10 @@ its start. Only the first group of a stream is ever kept back, and for 2.5 s
 at most: a camera whose keyframes are all that large starts its clients at
 its second keyframe, or after 2.5 s with the first group when no second one
 came. A stream whose SPS cannot be read, or whose picture is smaller than
-352x288, is not judged. The still of `/api/v1/video/doorbell/snapshot/high`
-and the snapshots of the fixed paths do not come from this group cache and
-are not changed by it.
+352x288, is not judged. `bridge.first_keyframe` of the video status names the
+last judgement. The still of `/api/v1/video/doorbell/snapshot/high` and the
+snapshots of the fixed paths do not come from this group cache and are not
+changed by it.
 
 ### `GET /api/v1/video/doorbell`
 
@@ -1569,6 +1570,19 @@ the same kind succeeds, also the fallback's; a refused start (`station_busy`,
 `view_unit_retry_wait`, `external_session_active`), a start that lost its
 view to a ring or a stop, and the agent's restart leave or reset it: it is
 kept in memory.
+
+`bridge.first_keyframe` tells how the last video stream started (see Media
+and Calls): `null` until a stream's first keyframe has come whole since the
+agent's start, else `{"bytes": <int>, "macroblocks": <int or null>,
+"bytes_per_macroblock": <int or null>, "skipped": <bool>, "streams": <int>,
+"skipped_streams": <int>}`. `bytes` is the RTP payload of the stream's first
+keyframe access unit (AUD, SPS, PPS and the IDR), `macroblocks` the picture
+size from its SPS (2160 for 960x576, 1290 for 688x480, 450 for 400x288;
+`null` with `bytes_per_macroblock` when the SPS could not be read), and
+`skipped` is true when that first keyframe group was noise and went to no
+client. `streams` and `skipped_streams` count the judged streams and the
+noise starts among them since the agent's start, of views and of rings
+alike. The values are kept in memory and stay after the stream has ended.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
 starts and when one whose start went out ends, of the station path or a

@@ -21,7 +21,7 @@ BRIDGE_SOURCES = [
 ]
 CACHE_CASES = [
     "late_join", "cap", "age", "station_group", "stale", "restart", "resume", "loss", "slow", "slow_burst", "two_sources", "malformed",
-    "no_memory", "clean_start", "snow_start", "large_keyframes", "no_marker", "unknown_picture", "sps_sizes",
+    "no_memory", "clean_start", "snow_start", "large_keyframes", "no_marker", "unknown_picture", "sps_sizes", "status",
 ]
 
 

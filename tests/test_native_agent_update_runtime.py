@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -27,11 +28,12 @@ def test_update_paths_hashes_and_unchanged_file_writes(tmp_path, sanitize, legac
         assert before != after
         header.write_text(after)
     flags = ["-O1", "-g", "-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
-    sources = ["test/agent_update_test.c", "src/file_io.c", "src/string_util.c", "src/json_util.c", "src/json_parse.c", "src/sha256.c"]
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          "-Wall", "-Wextra", "-Werror", *flags,
-         *(str(root / source) for source in sources), "-o", str(binary)],
+         # The test's file includes this tree's agent_update.c; the other modules are the agent's.
+         str(root / "test/agent_update_test.c"),
+         str(agent_archive(sanitize=sanitize, exclude=("agent_update",))), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=600,
     )
     assert result.returncode == 0, result.stderr

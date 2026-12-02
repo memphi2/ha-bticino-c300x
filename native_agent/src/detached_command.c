@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <stdlib.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -68,4 +69,13 @@ int c300x_run_detached_command(const char *program, const char *argument, int de
         }
         pause_ms(10);
     }
+}
+
+int c300x_run_shell_command(const char *command)
+{
+    int status = system(command);
+    if (status == -1) {
+        return 0;
+    }
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
 }

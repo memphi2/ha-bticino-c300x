@@ -1,6 +1,7 @@
 #define _LARGEFILE64_SOURCE 1
 #include "gui_peer.h"
 #include "c300x_agent.h"
+#include "file_stat.h"
 
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -11,15 +12,6 @@
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <unistd.h>
-
-#ifdef __arm__
-#include <sys/syscall.h>
-typedef struct stat64 file_stat;
-static int path_stat(const char *path, file_stat *st) { return (int)syscall(SYS_stat64, path, st); }
-#else
-typedef struct stat file_stat;
-static int path_stat(const char *path, file_stat *st) { return stat(path, st); }
-#endif
 
 #ifndef C300X_GUI_HOME
 #define C300X_GUI_HOME "/home/bticino"
@@ -71,9 +63,9 @@ static int open_process(unsigned pid)
 static int same_file(int proc, const char *entry, const char *expected)
 {
     char path[64];
-    file_stat actual, trusted;
+    c300x_file_stat actual, trusted;
     snprintf(path, sizeof(path), "/proc/self/fd/%d/%s", proc, entry);
-    return !path_stat(path, &actual) && !path_stat(expected, &trusted) &&
+    return !c300x_path_stat(path, &actual) && !c300x_path_stat(expected, &trusted) &&
            actual.st_dev == trusted.st_dev && actual.st_ino == trusted.st_ino;
 }
 

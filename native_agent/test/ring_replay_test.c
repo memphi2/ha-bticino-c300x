@@ -66,6 +66,48 @@ static atomic_llong clock_offset;
 long long __real_c300x_monotonic_ms(void);
 long long __wrap_c300x_monotonic_ms(void) { return __real_c300x_monotonic_ms() + atomic_load(&clock_offset); }
 
+/* The idle ring leg in simulated time: while idle_budget_ms lasts, a wait
+ * that would find nothing to read passes at once and moves the clock by its
+ * timeout. Counts the leg's wake-ups and when it sent its keepalives. */
+#define IDLE_KEEPALIVES 40
+static atomic_llong idle_budget_ms;
+static atomic_int idle_wakeups, idle_longest_wait_ms, long_wait_active;
+static atomic_int idle_keepalives;
+static long long idle_keepalive_at[IDLE_KEEPALIVES];
+static atomic_int idle_registers;
+static long long idle_register_at[8];
+int __real_c300x_media_sip_poll_message(int fd, char *buffer, size_t capacity, int timeout_ms);
+int __wrap_c300x_media_sip_poll_message(int fd, char *buffer, size_t capacity, int timeout_ms) {
+    struct pollfd waiting = {.fd = fd, .events = POLLIN};
+    int result;
+    if (atomic_load(&idle_budget_ms) > 0 && poll(&waiting, 1, 0) == 0) {
+        atomic_fetch_add(&idle_wakeups, 1);
+        if (timeout_ms > atomic_load(&idle_longest_wait_ms)) atomic_store(&idle_longest_wait_ms, timeout_ms);
+        atomic_fetch_add(&clock_offset, timeout_ms);
+        atomic_fetch_sub(&idle_budget_ms, timeout_ms);
+        buffer[0] = '\0';
+        return 0;
+    }
+    if (timeout_ms > 1000) atomic_store(&long_wait_active, 1);
+    result = __real_c300x_media_sip_poll_message(fd, buffer, capacity, timeout_ms);
+    if (timeout_ms > 1000) atomic_store(&long_wait_active, 0);
+    return result;
+}
+ssize_t __real_c300x_media_sip_send_all(int fd, const char *data, size_t size);
+ssize_t __wrap_c300x_media_sip_send_all(int fd, const char *data, size_t size) {
+    if (atomic_load(&idle_budget_ms) > 0) {
+        if (size == 4 && memcmp(data, "\r\n\r\n", 4) == 0) {
+            int index = atomic_fetch_add(&idle_keepalives, 1);
+            if (index < IDLE_KEEPALIVES) idle_keepalive_at[index] = __wrap_c300x_monotonic_ms();
+        } else if (size > 9 && memcmp(data, "REGISTER ", 9) == 0) {
+            int index = atomic_fetch_add(&idle_registers, 1);
+            if (index < 8) idle_register_at[index] = __wrap_c300x_monotonic_ms();
+        }
+    }
+    return __real_c300x_media_sip_send_all(fd, data, size);
+}
+
+
 /* libsrtp.so.1 is not on the build host: a pass-through SRTP. */
 static int fake_srtp_ok(void) { return 0; }
 static int fake_srtp_create(void **session, const void *policy) { (void)policy; *session = (void *)1; return 0; }
@@ -700,12 +742,15 @@ static void rtsp_playing(int fd, const char *path) {
     assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
 }
 
+static long long ring_progress_ms; /* From the station's INVITE to the agent's 183. */
 static void ring_starts(int *preview) {
     char ring_sdp[1024];
     snprintf(ring_sdp, sizeof(ring_sdp), "%s", station_sdp);
     bus("*8*1#1#4#21*11##");
+    long long sent = __real_c300x_monotonic_ms();
     station_send("INVITE", 1, ring_sdp);
     wait_ring_code(183, 1);
+    ring_progress_ms = __real_c300x_monotonic_ms() - sent;
     wait_event("doorbell.pressed", 1, NULL, 0);
     /* HA's ring preview pulls the stream while it rings. */
     *preview = rtsp_open();
@@ -2589,6 +2634,63 @@ static void lost_first_register(void) {
     unanswered();
 }
 
+/* The idle ring leg sleeps until its next keepalive or REGISTER is due, not
+ * second by second: over 250 idle seconds it wakes about once per keepalive,
+ * keeps both intervals, takes a ring in the middle of a long wait at once and
+ * stops at once. */
+#define IDLE_SECONDS 250
+static void ring_leg_idle(void) {
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (atomic_load(&idle_budget_ms) > 0) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(2000);
+    }
+    int wakeups = atomic_load(&idle_wakeups), keepalives = atomic_load(&idle_keepalives);
+    /* The last REGISTER is the renewal; the one before it started the leg. A
+     * loaded host may have needed more than one attempt for that. */
+    int registers = atomic_load(&idle_registers);
+    assert(registers >= 2 && registers <= 8 && registers == atomic_load(&ring_registers));
+    long long started = idle_register_at[registers - 2];
+    long long registered = idle_register_at[registers - 1] - started;
+    printf("idle_seconds=%d wakeups=%d keepalives=%d longest_wait_ms=%d register_after_ms=%lld\n", IDLE_SECONDS, wakeups,
+           keepalives, atomic_load(&idle_longest_wait_ms), registered);
+    fflush(stdout);
+    assert(keepalives >= IDLE_SECONDS / 10 - 1 && keepalives <= IDLE_SECONDS / 10 && keepalives <= IDLE_KEEPALIVES);
+    for (int index = 1; index < keepalives; index++) {
+        long long spacing = idle_keepalive_at[index] - idle_keepalive_at[index - 1];
+        assert(spacing >= 10000 && spacing < 11000);
+    }
+    /* Both intervals run from the REGISTER's answer, which takes real time. */
+    assert(idle_keepalive_at[0] - started >= 10000 && idle_keepalive_at[0] - started < 12000);
+    assert(registered >= 240000 && registered < 242000);
+    /* One wake-up per keepalive; the REGISTER shares the 24th. */
+    assert(wakeups <= IDLE_SECONDS / 10 + 2);
+    assert(atomic_load(&idle_longest_wait_ms) > 9000 && atomic_load(&idle_longest_wait_ms) <= 10000);
+
+    /* Real time from here: the leg is in a wait of several seconds. */
+    deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&long_wait_active)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(2000);
+    }
+    unanswered();
+    printf("ring_progress_ms=%lld\n", ring_progress_ms);
+    fflush(stdout);
+    assert(ring_progress_ms < 1000);
+
+    deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&long_wait_active)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(2000);
+    }
+    long long stop = __real_c300x_monotonic_ms();
+    c300x_video_set_ring_receiver_enabled(runtime->video, 0);
+    struct c300x_video_status stopped;
+    status(&stopped);
+    printf("stop_ms=%lld\n", __real_c300x_monotonic_ms() - stop);
+    assert(!stopped.ring_registered && __real_c300x_monotonic_ms() - stop < 1000);
+}
+
 static void scoped_unknown(void) {
     const char *paths[] = {"/outdoor-units/299/video", "/outdoor-units/21/video?audio=1",
                            "/cameras/tvcc_299/video", "/cameras/tvcc_21/video"};
@@ -3808,6 +3910,7 @@ int main(int argc, char **argv) {
     assert(argc == 2);
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
+    if (strcmp(argv[1], "ring_leg_idle") == 0) atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
     alarm(60);
     signal(SIGPIPE, SIG_IGN);
     static struct c300x_config config;
@@ -3893,6 +3996,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "display_other_mid_ring") == 0) display_other_mid_ring();
     else if (strcmp(argv[1], "caller_changes_mid_press") == 0) caller_changes_mid_press();
     else if (strcmp(argv[1], "lost_first_register") == 0) lost_first_register();
+    else if (strcmp(argv[1], "ring_leg_idle") == 0) ring_leg_idle();
     else if (strcmp(argv[1], "ha_answer") == 0) ha_answer();
     else if (strcmp(argv[1], "single_unit_as_3_0_0") == 0) single_unit_as_3_0_0();
     else if (strcmp(argv[1], "two_units") == 0) two_units(false);

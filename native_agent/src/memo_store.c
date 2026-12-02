@@ -6,6 +6,7 @@
 
 #include "memo_store.h"
 #include "string_util.h"
+#include "file_stat.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -14,26 +15,8 @@
 #include <stdlib.h>
 #include <strings.h>
 #include <string.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
-
-#ifdef __arm__
-#define C300X_MEMO_STAT_STRUCT struct stat64
-#else
-#define C300X_MEMO_STAT_STRUCT struct stat
-#endif
-
-static int memo_stat_path(const char *path, C300X_MEMO_STAT_STRUCT *status)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_stat64, path, status);
-#else
-    return stat(path, status);
-#endif
-}
 
 static void set_error(char *error, size_t error_len, const char *value)
 {
@@ -41,21 +24,6 @@ static void set_error(char *error, size_t error_len, const char *value)
         return;
     }
     c300x_copy_string(error, error_len, value);
-}
-
-static const char *trim_ascii(char *value)
-{
-    char *start = value;
-    char *end;
-    while (*start != '\0' && isspace((unsigned char)*start)) {
-        start++;
-    }
-    end = start + strlen(start);
-    while (end > start && isspace((unsigned char)end[-1])) {
-        end--;
-    }
-    *end = '\0';
-    return start;
 }
 
 void c300x_read_voicemail_info(
@@ -85,7 +53,7 @@ void c300x_read_voicemail_info(
         const char *trimmed;
         char *equals;
 
-        trimmed = trim_ascii(value);
+        trimmed = c300x_trim_ascii(value);
         if (trimmed[0] == '\0' || trimmed[0] == ';' || trimmed[0] == '#') {
             continue;
         }
@@ -102,8 +70,8 @@ void c300x_read_voicemail_info(
         }
         *equals = '\0';
         {
-            const char *key = trim_ascii((char *)trimmed);
-            const char *field = trim_ascii(equals + 1);
+            const char *key = c300x_trim_ascii((char *)trimmed);
+            const char *field = c300x_trim_ascii(equals + 1);
             if (strcasecmp(key, "Read") == 0) {
                 if (strcmp(field, "0") == 0) {
                     *read = 0;
@@ -227,7 +195,7 @@ int c300x_text_memo_normalize(unsigned char *text, size_t *text_len)
 /* The records directory sits in the world-writable /var/tmp: it is opened
  * without following a symlink, and mode and owner go through the descriptor,
  * never by name. Only a directory made here gets the vendor's 0777 and owner. */
-static int open_records_dir(const char *records_dir, const C300X_MEMO_STAT_STRUCT *owner)
+static int open_records_dir(const char *records_dir, const c300x_file_stat *owner)
 {
     int fd = open(records_dir, C300X_RECORDS_DIR_FLAGS);
 
@@ -242,7 +210,7 @@ static int open_records_dir(const char *records_dir, const C300X_MEMO_STAT_STRUC
     return fd;
 }
 
-static int write_staged_memo(int dir_fd, const C300X_MEMO_STAT_STRUCT *owner,
+static int write_staged_memo(int dir_fd, const c300x_file_stat *owner,
                              const unsigned char *text, size_t text_len)
 {
     size_t written = 0;
@@ -272,8 +240,8 @@ static int write_staged_memo(int dir_fd, const C300X_MEMO_STAT_STRUCT *owner,
 int c300x_text_memo_stage(const char *records_dir, const char *owner_path,
                           const unsigned char *text, size_t text_len, char *error, size_t error_len)
 {
-    C300X_MEMO_STAT_STRUCT status;
-    const C300X_MEMO_STAT_STRUCT *owner = memo_stat_path(owner_path, &status) == 0 ? &status : NULL;
+    c300x_file_stat status;
+    const c300x_file_stat *owner = c300x_path_stat(owner_path, &status) == 0 ? &status : NULL;
     int dir_fd = open_records_dir(records_dir, owner);
     int ok;
 

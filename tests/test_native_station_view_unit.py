@@ -14,12 +14,9 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import NATIVE, agent_archive, sources_naming
 
-NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = (
-    "station_view_unit.c", "station_view_learn.c", "station_view_evidence.c", "station_view_rule.c", "station_view_store.c", "outdoor_units.c", "media_unit.c", "station_archive.c", "archive_xml.c",
-    "door_contact.c", "json_util.c", "json_parse.c", "string_util.c", "file_io.c", "sha256.c",
-)
+MACROS = ("C300X_ARCHIVE_XML_PATH", "C300X_CONF_XML_PATH")
 
 
 @pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
@@ -33,8 +30,8 @@ def test_station_view_dials_a_unit_of_the_station(sanitize: bool, tmp_path: Path
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
             "-D_POSIX_C_SOURCE=200809L", '-DC300X_ARCHIVE_XML_PATH="doors.xml"',
             '-DC300X_CONF_XML_PATH="station.xml"', *includes, *flags,
-            str(NATIVE / "test/station_view_unit_test.c"), *(str(NATIVE / "src" / name) for name in SOURCES),
-            "-lpthread", "-o", str(binary),
+            str(NATIVE / "test/station_view_unit_test.c"), *sources_naming(*MACROS),
+            str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=120,
     )

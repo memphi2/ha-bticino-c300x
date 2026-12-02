@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
@@ -16,7 +17,6 @@ NATIVE = ROOT / "native_agent"
 # the source and are checked against the firmware images in the report only.
 STUB = b'#!/bin/bash\ncase "$1" in\n*) ;;\nesac\nexit 1\n'
 PROFILE = b"profile\n"
-SOURCES = ("media_audio", "device_file", "device_file_sync", "root_mount", "sha256", "time_util")
 
 
 def build_level_binary(binary: Path, *, sanitize: bool = False) -> Path:
@@ -27,8 +27,8 @@ def build_level_binary(binary: Path, *, sanitize: bool = False) -> Path:
          f'-DSTOCK_HOOK_SHA256="{hashlib.sha256(STUB).hexdigest()}"',
          f'-DIP_PROFILE_SHA256="{hashlib.sha256(PROFILE).hexdigest()}"',
          str(NATIVE / "test/audio_level_test.c"),
-         *(str(NATIVE / f"src/{name}.c") for name in SOURCES),
-         "-pthread", "-o", str(binary)],
+         str(agent_archive(sanitize=sanitize, exclude=("audio_gain", "audio_chip", "audio_level"))),
+         "-pthread", "-ldl", "-o", str(binary)],
         check=True, capture_output=True, text=True, timeout=60,
     )
     return binary

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -109,15 +110,8 @@ def test_native_self_test_evaluates_media_setup_not_literal_device_user(
             f"-DC300X_DEVICE_INFO_XML={json.dumps(str(webserver_db))}",
             f"-DC300X_C100X_DISPLAY_MARKER={json.dumps(str(c100x_display))}",
             str(NATIVE / "test/self_test_user_test.c"),
-            str(NATIVE / "src/self_test.c"),
-            str(NATIVE / "src/firewall_live.c"),
-            str(NATIVE / "src/firewall_script.c"),
-            str(NATIVE / "src/firewall_block.c"),
-            str(NATIVE / "src/firmware_version.c"),
-            str(NATIVE / "src/file_io.c"),
-            str(NATIVE / "src/device_user.c"),
-            str(NATIVE / "src/string_util.c"),
-            str(NATIVE / "src/device_detect.c"),
+            *sources_naming(*paths, "C300X_FIRMWARE_INFO_XML", "C300X_DEVICE_INFO_XML", "C300X_C100X_DISPLAY_MARKER"),
+            str(agent_archive()), "-pthread", "-ldl",
             "-o", str(binary),
         ], check=True, capture_output=True, text=True,
     )
@@ -200,10 +194,7 @@ def test_native_account_line_is_added_to_a_file_without_a_final_newline(tmp_path
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             f"-DFLEXISIP_ACCOUNTS_FILE={json.dumps(str(tmp_path / 'accounts.txt'))}",
             str(NATIVE / "test/device_user_accounts_test.c"),
-            str(NATIVE / "src/string_util.c"),
-            str(NATIVE / "src/device_detect.c"),
-            str(NATIVE / "src/file_io.c"),
-            str(NATIVE / "src/sha256.c"),
+            str(agent_archive(exclude=("device_user",))), "-pthread", "-ldl",
             "-o", str(binary),
         ], check=True, capture_output=True, text=True,
     )

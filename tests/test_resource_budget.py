@@ -21,9 +21,10 @@ def test_native_agent_http_module_stays_within_interim_budget() -> None:
 
     path = ROOT / "native_agent" / "src" / "http.c"
 
-    # Ratchet down after transport, auth, command-backed maintenance routes and the setup page.
-    assert path.stat().st_size <= 365_000
-    assert path.read_text(encoding="utf-8").count("\n") <= 10_450
+    # Ratchet down after transport, auth, command-backed maintenance routes, the setup page
+    # and the firewall routes.
+    assert path.stat().st_size <= 320_000
+    assert path.read_text(encoding="utf-8").count("\n") <= 8_450
 
 
 def test_extracted_http_modules_have_separate_budgets() -> None:
@@ -40,6 +41,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "http_device_user.c": (13_000, 340),
         "http_service_commands.c": (10_000, 285),
         "http_audio_codec.c": (4_500, 110),
+        # Status, apply and restore of the IPv4 and the IPv6 firewall block, one implementation.
+        "firewall_routes.c": (27_500, 850),
         "http_camera_quality.c": (3_500, 85),
         "camera_quality.c": (7_500, 230),
         "camera_settings.c": (3_000, 100),
@@ -82,6 +85,9 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "station_view_status.c": (1_800, 35),
         "station_view_learn.c": (2_800, 70),
         "station_view_evidence.c": (3_000, 85),
+        "media_srtp.c": (15_500, 470),
+        "media_ids.c": (5_500, 200),
+        "file_atomic.c": (1_600, 60),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

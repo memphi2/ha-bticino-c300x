@@ -117,30 +117,22 @@ struct c300x_config {
     int mqtt_reconnect_initial_seconds;
     int mqtt_reconnect_max_seconds;
     int video_enabled;
-    char video_av_host[C300X_MAX_HOST_LEN];
-    uint16_t video_av_port;
-    int video_av_timeout_ms;
     /* High or Low: the station camera started on demand (Live view) and the
      * live picture of a doorbell call (1.7.19 and 2.0.2 only). */
     int video_av_high_resolution;
     int video_av_ring_high_resolution;
     uint16_t video_rtsp_port;
     uint16_t video_rtp_port_start;
-    int video_rtp_port_count;
-    int video_rtsp_keep_alive_ms;
     char video_rtsp_path[C300X_MAX_PATH_LEN];
     char video_rtsp_video_path[C300X_MAX_PATH_LEN];
     char video_rtsp_recorder_path[C300X_MAX_PATH_LEN];
     char video_rtsp_username[C300X_MAX_TOKEN_LEN];
     char video_rtsp_password[C300X_MAX_TOKEN_LEN];
-    char video_sip_from[C300X_MAX_PATH_LEN];
-    char video_sip_to[C300X_MAX_PATH_LEN];
     char video_sip_domain[C300X_MAX_HOST_LEN];
     char video_sip_devaddr[C300X_MAX_ADDRESS_LEN];
     char video_sip_local_ip[C300X_MAX_HOST_LEN];
     uint16_t video_sip_local_port;
     int video_sip_use_tcp;
-    int video_sip_debug;
     int answering_machine_messages_enabled;
     char answering_machine_messages_root[C300X_MAX_PATH_LEN];
     int answering_machine_messages_watch;

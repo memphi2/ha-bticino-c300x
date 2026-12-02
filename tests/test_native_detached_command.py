@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -15,8 +16,8 @@ def test_detached_command(tmp_path, sanitize):
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", "-g", "-Wall", "-Wextra",
          "-Werror", *flags, "-DC300X_DETACHED_COMMAND_WAIT_MS=300",
-         str(NATIVE / "test/detached_command_test.c"), str(NATIVE / "src/detached_command.c"),
-         "-o", str(binary)],
+         str(NATIVE / "test/detached_command_test.c"), *sources_naming("C300X_DETACHED_COMMAND_WAIT_MS"),
+         str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

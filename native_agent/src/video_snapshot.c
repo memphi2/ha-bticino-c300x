@@ -6,6 +6,7 @@
 
 #include "video_snapshot.h"
 #include "http_util.h"
+#include "file_stat.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -36,22 +37,7 @@ static pthread_mutex_t capture_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct timespec last_attempt;
 static int attempted;
 
-#ifdef __arm__
-#define SNAPSHOT_STAT struct stat64
-#else
-#define SNAPSHOT_STAT struct stat
-#endif
-
-static int snapshot_fstat(int fd, SNAPSHOT_STAT *info)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_fstat64, fd, info);
-#else
-    return fstat(fd, info);
-#endif
-}
-
-static int snapshot_fstatat(int fd, const char *name, SNAPSHOT_STAT *info)
+static int snapshot_fstatat(int fd, const char *name, c300x_file_stat *info)
 {
 #ifdef __arm__
     return (int)syscall(SYS_fstatat64, fd, name, info, 0);
@@ -85,7 +71,7 @@ static int owner_active(int process_fd, dev_t device)
     directory = fdopendir(fd);
     if (directory == NULL) { close(fd); return 0; }
     while (scanned++ < 4096 && (entry = readdir(directory)) != NULL) {
-        SNAPSHOT_STAT info;
+        c300x_file_stat info;
         if (numeric_name(entry->d_name)
             && snapshot_fstatat(dirfd(directory), entry->d_name, &info) == 0
             && S_ISCHR(info.st_mode) && info.st_rdev == device) {
@@ -251,7 +237,7 @@ enum c300x_snapshot_result c300x_video_snapshot(
     unsigned char **data, size_t *size, unsigned int width, unsigned int height)
 {
     struct timespec now;
-    SNAPSHOT_STAT info;
+    c300x_file_stat info;
     int fd = -1, owner = -1;
     enum c300x_snapshot_result result = C300X_SNAPSHOT_UNAVAILABLE;
     *data = NULL; *size = 0;
@@ -267,7 +253,7 @@ enum c300x_snapshot_result c300x_video_snapshot(
     }
     last_attempt = now; attempted = 1;
     fd = open("/dev/fb0", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (fd < 0 || snapshot_fstat(fd, &info) != 0 || !S_ISCHR(info.st_mode)) goto done;
+    if (fd < 0 || c300x_fd_stat(fd, &info) != 0 || !S_ISCHR(info.st_mode)) goto done;
     owner = find_owner(info.st_rdev);
     if (owner >= 0 && copy_frame(fd, owner, info.st_rdev, width, height, data, size)) result = C300X_SNAPSHOT_OK;
 done:

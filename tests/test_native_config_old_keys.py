@@ -1,0 +1,85 @@
+"""A station's config.json from 3.1.0 keeps working after the update.
+
+3.1.0 wrote eight keys the agent loaded, validated and saved but never used:
+video.av.host/port/timeoutMs, video.rtsp.rtpPortCount/keepAliveMs and
+video.sip.from/to/debug. tests/fixtures/agent_config_3_1_0.json is a file as
+3.1.0 saved it (made with its save routine).
+"""
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from native_build import NATIVE, agent_archive
+
+FIXTURE = Path(__file__).parent / "fixtures/agent_config_3_1_0.json"
+RETIRED = {"av": ("host", "port", "timeoutMs"), "rtsp": ("rtpPortCount", "keepAliveMs"), "sip": ("from", "to", "debug")}
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
+def probe(request, tmp_path_factory):
+    binary = tmp_path_factory.mktemp("config-old-keys") / "probe"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
+    result = subprocess.run(
+        ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
+         "-D_POSIX_C_SOURCE=200809L", *flags, str(NATIVE / "test/config_old_keys_test.c"),
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl", "-o", str(binary)],
+        capture_output=True, text=True, timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+    return binary
+
+
+def run(probe, mode, path):
+    result = subprocess.run([str(probe), mode, str(path)], capture_output=True, text=True, timeout=30)
+    return result.returncode, result.stdout.strip()
+
+
+def test_the_fixture_names_every_retired_key():
+    video = json.loads(FIXTURE.read_text())["video"]
+    for group, keys in RETIRED.items():
+        assert set(keys) <= set(video[group]), group
+
+
+def test_a_3_1_0_file_loads_and_is_left_alone(probe, tmp_path):
+    path = tmp_path / "config.json"
+    path.write_bytes(FIXTURE.read_bytes())
+    before = path.stat().st_mtime_ns
+    assert run(probe, "load", path) == (0, "ok changed=0")
+    assert path.read_bytes() == FIXTURE.read_bytes()
+    assert path.stat().st_mtime_ns == before
+    assert list(tmp_path.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("group,key,value", [
+    ("rtsp", "rtpPortCount", 1), ("rtsp", "rtpPortCount", "many"), ("rtsp", "keepAliveMs", -5),
+    ("av", "host", 7), ("av", "port", 70000), ("av", "timeoutMs", "soon"),
+    ("sip", "from", None), ("sip", "to", []), ("sip", "debug", "yes"),
+])
+def test_a_retired_key_is_not_validated_any_more(probe, tmp_path, group, key, value):
+    """The agent no longer has the key, so its value cannot stop a start."""
+    config = json.loads(FIXTURE.read_text())
+    config["video"][group][key] = value
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    assert run(probe, "load", path) == (0, "ok changed=0")
+
+
+def test_the_next_save_drops_the_retired_keys_and_nothing_else(probe, tmp_path):
+    path = tmp_path / "config.json"
+    path.write_bytes(FIXTURE.read_bytes())
+    assert run(probe, "save", path) == (0, "ok changed=1")
+    expected = json.loads(FIXTURE.read_text())
+    for group, keys in RETIRED.items():
+        for key in keys:
+            del expected["video"][group][key]
+    assert json.loads(path.read_text()) == expected
+    # What is left is the fixture's text without those keys: same order, same layout.
+    kept = FIXTURE.read_text()
+    for cut in ('"host": "127.0.0.1","port": 30007,"timeoutMs": 5000,', '"from": "webrtc","to": "c300x",',
+                ',"debug": true', '"keepAliveMs": 9000,', ',"rtpPortCount": 100'):
+        assert kept.count(cut) == 1, cut
+        kept = kept.replace(cut, "")
+    assert path.read_text() == kept
+    assert run(probe, "save", path) == (0, "ok changed=0")

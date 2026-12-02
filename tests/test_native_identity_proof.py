@@ -13,7 +13,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
-from native_build import default_host_agent
+from native_build import agent_archive, default_host_agent
 
 from native_agent.test.smoke import TOKEN, free_tcp_ports, wait_for_health
 
@@ -29,7 +29,7 @@ def test_hmac_matches_rfc4231_vectors(tmp_path: Path) -> None:
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
          "-I", str(NATIVE / "src"), str(NATIVE / "test/hmac_sha256_test.c"),
-         str(NATIVE / "src/sha256.c"), "-o", str(executable)],
+         str(agent_archive()), "-pthread", "-ldl", "-o", str(executable)],
         check=True, capture_output=True, text=True,
     )
     subprocess.run([str(executable)], check=True, timeout=5)

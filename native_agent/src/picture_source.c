@@ -1,6 +1,7 @@
 #define _LARGEFILE64_SOURCE 1
 #include "picture_source.h"
 #include "time_util.h"
+#include "file_stat.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -14,9 +15,6 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 static const unsigned ids[3] = {V4L2_CID_BRIGHTNESS, V4L2_CID_CONTRAST, V4L2_CID_SATURATION};
@@ -69,13 +67,8 @@ int picture_source_supported(const char *model, const char *firmware)
 
 static int capture_source(int fd)
 {
-#ifdef __arm__
-    struct stat64 st;
-    if (syscall(SYS_fstat64, fd, &st)) return 0;
-#else
-    struct stat st;
-    if (fstat(fd, &st)) return 0;
-#endif
+    c300x_file_stat st;
+    if (c300x_fd_stat(fd, &st)) return 0;
     if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != 81 || minor(st.st_rdev) != 0) return 0;
     char driver[256];
     static const char suffix[] = "/bus/platform/drivers/mxc_v4l2_capture";

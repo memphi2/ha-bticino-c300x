@@ -5,6 +5,7 @@
 #include "http_util.h"
 #include "mic_capture.h"
 #include "mic_cue.h"
+#include "json_util.h"
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -174,8 +175,6 @@ void c300x_mic_capture_wait_closed(void)
         (void)usleep(10000);
     }
 }
-
-#define JSON_BOOL(value) ((value) ? "true" : "false")
 
 void c300x_mic_capture_status_json(const struct c300x_mic_capture *mic, char *body, size_t size)
 {

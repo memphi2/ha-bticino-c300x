@@ -6,23 +6,10 @@ took effect; see native_agent/test/media_takeover_test.c.
 """
 
 import subprocess
-from pathlib import Path
 
 import pytest
+from native_build import NATIVE, agent_archive
 
-NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = [
-    "config", "json_parse", "json_util", "string_util", "time_util", "video_rtsp", "sha256", "audio_codec",
-    "device_file", "media_audio", "media_audio_out", "audio_level", "audio_gain", "audio_chip", "media_sip", "media_sip_io",
-    "media_sip_dialog", "media_base64",
-    "media_session_guard", "media_rtsp_auth", "media_rtsp_io", "media_rtsp_reader", "talkback_g711",
-    "device_detect", "device_file_sync", "file_io", "root_mount", "media_gop_cache", "device_media", "media_unit",
-    "station_archive", "archive_xml",
-    "media_default_route", "station_inventory", "station_inventory_schema",
-    "media_rtsp_diagnostics", "media_scoped", "media_scoped_setup", "media_scoped_delivery", "media_view_join", "scoped_snapshot",
-    "outdoor_units", "camera_catalog", "firmware_version", "media_local_high", "view_start_failure", "station_view_unit", "station_view_rule",
-    "station_view_learn", "station_view_evidence", "station_view_store", "station_view_status",
-]
 SCENARIOS = {"stream-after-first-add": 0, "first-add-cleared": 1, "first-add-refused": 2, "no-stream": 3}
 
 
@@ -36,7 +23,7 @@ def binary(request, tmp_path_factory):
          "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
          "-Wl,--wrap=connect", "-Wl,--wrap=bind", *flags,
          str(NATIVE / "test/media_takeover_test.c"),
-         *(str(NATIVE / f"src/{source}.c") for source in SOURCES),
+         str(agent_archive(sanitize=request.param)),
          "-pthread", "-ldl", "-o", str(path)],
         capture_output=True, text=True, timeout=120,
     )

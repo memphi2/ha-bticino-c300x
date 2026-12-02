@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -13,16 +14,14 @@ NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 def test_media_protocol_contract(tmp_path, sanitize, module):
     binary = tmp_path / module
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
-    sources = ["media_rtsp_io", "media_sip", "media_base64", "string_util", "time_util", f"media_{module}"]
     if module == "sip_dialog":
-        sources.append("media_sip_io")
         flags.append("-Wl,--wrap=time")
     result = subprocess.run(
         ["cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror", "-pedantic",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
          str(NATIVE / f"test/media_{module}_test.c"),
-         *(str(NATIVE / f"src/{name}.c") for name in sources),
-         "-pthread", "-o", str(binary)],
+         str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr

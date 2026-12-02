@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -151,7 +152,8 @@ def _build(directory: Path, ca: Path, library: str | None = None) -> Path:
     command.extend(
         [
             str(ROOT / "native_agent/test/https_client_test.c"),
-            str(ROOT / "native_agent/src/https_client.c"),
+            *sources_naming("C300X_CALLBACK_CA_FILE", "C300X_CURL_LIBRARY"),
+            str(agent_archive()),
             "-o",
             str(binary),
         ]

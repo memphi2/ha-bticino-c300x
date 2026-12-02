@@ -184,7 +184,8 @@ class StreamSnapshots:
                 # A turn to off tells when its pause ends.
                 self.notify()
 
-        pause = not enabled and not self.closed and self.saves(owner)
+        # Whatever is stored now: an earlier turn to on may still be written.
+        pause = not enabled and not self.closed
         if pause:
             self.pausing[owner] = self.pausing.get(owner, 0) + 1
             self.notify()

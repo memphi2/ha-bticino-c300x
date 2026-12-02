@@ -103,11 +103,26 @@ console.log("Memo sync removes only agent-deleted memos passed");
     r.Api.syncHomeNotifications(home);
     r.request("/ui/answering-machine/messages").finish(200, {ok: true, available: true, unread: 4});
     r.request("/ui/memos").finish(200, {ok: true, available: true, unread: 2});
-    r.Api.startEventWatch(() => {});
-    r.request("/ui/events/next").finish(0, "");
-    assert.deepEqual([home.externalUnreadMessages, home.externalUnreadMemos], [-1, -1],
-        "agent down: the badge does not freeze on the last agent count");
-    r.Api.stopEventWatch();
+    // A read that the page cancelled changes nothing and reports nothing.
+    const reported = [];
+    r.Api.syncHomeNotifications(home, ok => reported.push(ok));
+    r.Api.cancelHomeNotifications();
+    r.request("/ui/answering-machine/messages").finish(200, {ok: true, available: true, unread: 9});
+    r.request("/ui/memos").finish(503, "");
+    assert.deepEqual([home.externalUnreadMessages, home.externalUnreadMemos], [4, 2]);
+    assert.deepEqual(reported, []);
+    r.Api.syncHomeNotifications(home, ok => reported.push(ok));
+    r.request("/ui/answering-machine/messages").finish(200, {ok: true, available: true, unread: 4});
+    r.request("/ui/memos").finish(503, "");
+    assert.deepEqual(reported, [false], "the page learns that a count could not be read");
+    r.Api.syncHomeNotifications(home, ok => reported.push(ok));
+    r.request("/ui/answering-machine/messages").finish(200, {ok: true, available: true, unread: 4});
+    r.request("/ui/memos").finish(200, {ok: true, available: true, unread: 2});
+    assert.deepEqual(reported, [false, true]);
+    // The event watch is the one of c300x_ha.js; this library has none.
+    for (const name of ["startEventWatch", "stopEventWatch", "retryEventWatch", "requestNextEvent"]) {
+        assert.equal(r.Api[name], undefined, name);
+    }
 }
 console.log("Home badges fall back to the stock count passed");
 
@@ -116,9 +131,7 @@ console.log("Home badges fall back to the stock count passed");
     const r = runtime(), home = {externalUnreadMessages: -1, externalUnreadMemos: -1,
         uiBaseUrl: "http://127.0.0.1:18123"};
     r.Api.syncHomeNotifications(home);
-    r.Api.startEventWatch(() => {});
-    assert.ok(r.sent.length === 3 && r.sent.every(x => x.url.startsWith("http://127.0.0.1:18123/ui/")));
-    r.Api.stopEventWatch();
+    assert.ok(r.sent.length === 2 && r.sent.every(x => x.url.startsWith("http://127.0.0.1:18123/ui/")));
     const memoPage = {model: stockModel(), uiBaseUrl: "http://evil.example:80"};
     r.Api.syncMemoModel(memoPage, TEXT);
     assert.ok(r.sent[r.sent.length - 1].url.startsWith("http://127.0.0.1:18123/ui/memos"),

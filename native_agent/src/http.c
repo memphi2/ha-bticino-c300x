@@ -1598,14 +1598,14 @@ static void ui_event_send_json(
     send_json(client_fd, status, reason, body);
 }
 
-static void ui_event_notify(struct agent_runtime *runtime, const char *topic)
+static int ui_event_notify(struct agent_runtime *runtime, const char *topic)
 {
-    c300x_ui_events_notify(&runtime->ui_events, topic, ui_event_send_json, NULL);
+    return c300x_ui_events_notify(&runtime->ui_events, topic, ui_event_send_json, NULL);
 }
 
 static void handle_ui_events_status(int client_fd, const struct agent_runtime *runtime)
 {
-    char body[160];
+    char body[224];
 
     c300x_ui_events_status_json(&runtime->ui_events, body, sizeof(body));
     send_json(client_fd, 200, "OK", body);
@@ -1618,6 +1618,8 @@ static int handle_ui_events_next(
 )
 {
     char since_text[32];
+    char topics[C300X_UI_EVENT_FILTER_LEN];
+    char filter[C300X_UI_EVENT_FILTER_LEN];
     char *end = NULL;
     unsigned long since = 0;
 
@@ -1632,19 +1634,17 @@ static int handle_ui_events_next(
             return 1;
         }
     }
-    /* Not equal, instead of "older": the revision restarts at zero with the
-     * agent while the display keeps the number it last saw. A waiter stored
-     * with that larger number would sleep through every event until it
-     * expires, and those events would be lost for the display. */
-    if (since != runtime->ui_events.revision) {
-        c300x_ui_events_send_changed(&runtime->ui_events, client_fd, 1, ui_event_send_json, NULL);
+    query_param_value(request->query, "topics", topics, sizeof(topics));
+    if (!c300x_ui_events_filter(topics, filter, sizeof(filter))) {
+        send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_topics\"}\n");
         return 1;
     }
     int overflowed = 0;
-    int handled = c300x_ui_events_store_waiter(
+    int handled = c300x_ui_events_next(
         &runtime->ui_events,
         client_fd,
         since,
+        filter,
         ui_event_send_json,
         NULL,
         &overflowed
@@ -2339,14 +2339,15 @@ static void handle_display_bridge_event_post(
         return;
     }
     mark_home_assistant_callback_seen(runtime, time(NULL));
-    ui_event_notify(runtime, topic);
+    int listening = ui_event_notify(runtime, topic);
     c300x_json_string(topic, topic_json, sizeof(topic_json));
     snprintf(
         body,
         sizeof(body),
-        "{\"ok\":true,\"revision\":%lu,\"topic\":%s}\n",
+        "{\"ok\":true,\"revision\":%lu,\"topic\":%s,\"listening\":%s}\n",
         runtime->ui_events.revision,
-        topic_json
+        topic_json,
+        listening > 0 ? "true" : "false"
     );
     send_json(client_fd, 202, "Accepted", body);
 }

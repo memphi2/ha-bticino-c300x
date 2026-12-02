@@ -247,8 +247,8 @@ full_patch_present() {
         && [ -f "$GUI_DIR/C300XSettings.qml" ] && [ -f "$GUI_DIR/js/c300x_maintenance.js" ] \
         && ! general_settings_partial_present \
         && home_page_feature_patch_present \
-        && file_contains "$GUI_DIR/HomePage.qml" 'MemoSync.syncHomeNotifications(page)' \
-        && file_contains "$GUI_DIR/HomePage.qml" 'property alias memoEventRetryTimer: memoRetryTimer' \
+        && file_contains "$GUI_DIR/HomePage.qml" 'MemoSync.syncHomeNotifications(page, function(ok) {' \
+        && file_contains "$GUI_DIR/HomePage.qml" 'property alias eventRetryTimer: memoRetryTimer' \
         && file_contains "$GUI_DIR/HomePage.qml" 'objectName: "alarmButton"' \
         && file_contains "$GUI_DIR/HomePage.qml" 'objectName: "haButton"' \
         && file_contains "$GUI_DIR/HomePage.qml" 'images/call/icon_call-home.svg' \
@@ -1603,13 +1603,13 @@ patch_home_page() {
             print "    property int externalUnreadMessages: -1"
             print "    property int externalUnreadMemos: -1"
             print "    property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl"
-            print "    property alias memoEventRetryTimer: memoRetryTimer"
+            print "    property alias eventRetryTimer: memoRetryTimer"
             print ""
             print "    Timer {"
             print "        id: memoRetryTimer"
             print "        repeat: false"
             print "        running: false"
-            print "        onTriggered: MemoSync.retryEventWatch()"
+            print "        onTriggered: HAConfig.retryEventWatch()"
             print "    }"
             print ""
             print "    function unreadMessagesCount() {"
@@ -1621,29 +1621,39 @@ patch_home_page() {
             print "    }"
             print ""
             print "    function refreshMessageNotifications() {"
-            print "        MemoSync.syncHomeNotifications(page)"
+            print "        MemoSync.syncHomeNotifications(page, function(ok) {"
+            print "            if (!ok) HAConfig.failEventWatch(page)"
+            print "        })"
             print "    }"
             print ""
             print "    function handleMessageNotificationEvent(event) {"
-            print "        var registrationPossible = event && (event.missedRevisions || event.topic === \"display_bridge.state\")"
-            print "        if (registrationPossible || (event && (event.topic === \"notifications\" || event.topic === \"assist\"))) {"
+            print "        if (!event) return"
+            print "        if (event.topic === \"connection.error\") {"
+            print "            MemoSync.cancelHomeNotifications()"
+            print "            page.externalUnreadMessages = -1"
+            print "            page.externalUnreadMemos = -1"
+            print "            return"
+            print "        }"
+            print "        var started = event.topic === \"watch.sync\""
+            print "        var registrationPossible = event.changed[\"display_bridge.state\"] === true"
+            print "        if (registrationPossible || (started && event.recovered) || event.changed[\"notifications\"] || event.changed[\"assist\"]) {"
             print "            if (registrationPossible) page.buttonRetries = 0"
             print "            HAConfig.invalidateSharedRead(\"/ui/state\")"
             print "            refreshDisplayBridgeButtons()"
             print "        }"
-            print "        if (event && (event.topic === \"memos\" || event.topic === \"answering_machine.messages\")) {"
+            print "        if (started || event.changed[\"memos\"] || event.changed[\"answering_machine.messages\"]) {"
             print "            refreshMessageNotifications()"
             print "        }"
             print "    }"
             print ""
             print "    function startMessageNotificationWatch() {"
-            print "        stopMessageNotificationWatch()"
-            print "        refreshMessageNotifications()"
-            print "        MemoSync.startEventWatch(handleMessageNotificationEvent)"
+            print "        HAConfig.startEventWatch(handleMessageNotificationEvent, page,"
+            print "            [\"notifications\", \"assist\", \"display_bridge.state\", \"memos\", \"answering_machine.messages\"])"
             print "    }"
             print ""
             print "    function stopMessageNotificationWatch() {"
-            print "        MemoSync.stopEventWatch()"
+            print "        HAConfig.stopEventWatch(page)"
+            print "        MemoSync.cancelHomeNotifications()"
             print "    }"
         }
         function print_display_bridge_button_helpers() {
@@ -1824,10 +1834,12 @@ patch_home_page() {
             next
         }
         $0 == "    property bool smallDateTimePresent: homeLinksModel.count > 0 || buttonHolder.buttonCount() > 2" {
-            print "    onVisibleChanged: {"
-            print "        if (visible) {"
-            print "            page.refreshDisplayBridgeButtons()"
+            print "    property bool screenOff: false"
+            print "    property bool watching: visible && !screenOff"
+            print "    onWatchingChanged: {"
+            print "        if (watching) {"
             print "            page.startMessageNotificationWatch()"
+            print "            page.refreshDisplayBridgeButtons()"
             print "        } else {"
             print "            ++page.buttonReadGeneration"
             print "            page.buttonRetries = 0"
@@ -1837,23 +1849,16 @@ patch_home_page() {
             print "        }"
             print "    }"
             print ""
+            print "    Connections {"
+            print "        target: global.screenState"
+            print "        onStateChangedInt: page.screenOff = new_state === ScreenState.ScreenOff"
+            print "    }"
+            print ""
             if (layout == "stock") {
                 print
             } else {
                 print "    property bool smallDateTimePresent: true"
             }
-            next
-        }
-        $0 == "    function aboutToShow() {" {
-            in_about_to_show=1
-            print
-            next
-        }
-        in_about_to_show && $0 == "    }" {
-            print "        refreshDisplayBridgeButtons()"
-            print "        refreshMessageNotifications()"
-            print
-            in_about_to_show=0
             next
         }
         $0 ~ /function buttonCount\(\)/ {
@@ -1944,9 +1949,9 @@ patch_home_page() {
             'import "js/c300x_memos.js" as MemoSync' \
             'import "js/c300x_ha.js" as HAConfig' \
             'function refreshMessageNotifications()' \
-            'property alias memoEventRetryTimer: memoRetryTimer' \
+            'property alias eventRetryTimer: memoRetryTimer' \
             'property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl' \
-            'onTriggered: MemoSync.retryEventWatch()' \
+            'onTriggered: HAConfig.retryEventWatch()' \
             'HAConfig.homeButtons' \
             'id: c300xBridgeHint' \
             '+ (page.alarmButtonVisible ? 1 : 0) + (page.haButtonVisible ? 1 : 0) + 2' \
@@ -1962,9 +1967,9 @@ patch_home_page() {
             'import "js/c300x_memos.js" as MemoSync' \
             'import "js/c300x_ha.js" as HAConfig' \
             'function refreshMessageNotifications()' \
-            'property alias memoEventRetryTimer: memoRetryTimer' \
+            'property alias eventRetryTimer: memoRetryTimer' \
             'property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl' \
-            'onTriggered: MemoSync.retryEventWatch()' \
+            'onTriggered: HAConfig.retryEventWatch()' \
             'HAConfig.homeButtons' \
             'id: c300xBridgeHint' \
             'id: displayBridgeButtonRow' \
@@ -2178,32 +2183,6 @@ verify_alert_takeover_hooks() {
         printf 'Unsupported EventManager alert takeover hooks; active GUI unchanged\n' >&2
         return 1
     }
-}
-
-remove_obsolete_stock_source_files() {
-    rm -f "$SOURCE_DIR/HomePage.qml" "$SOURCE_DIR/MemoPage.qml"
-}
-
-remove_obsolete_generated_icon_files() {
-    rm -f \
-        "$SOURCE_DIR/images/c300x_alarm_icon.svg" \
-        "$SOURCE_DIR/images/c300x_alarm_icon_p.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon_p.svg" \
-        "$GUI_DIR/images/c300x_alarm_icon.svg" \
-        "$GUI_DIR/images/c300x_alarm_icon_p.svg" \
-        "$GUI_DIR/images/c300x_home_assistant_icon.svg" \
-        "$GUI_DIR/images/c300x_home_assistant_icon_p.svg"
-}
-
-remove_obsolete_source_files() {
-    rm -f \
-        "$SOURCE_DIR/HomePage.qml" \
-        "$SOURCE_DIR/MemoPage.qml" \
-        "$SOURCE_DIR/images/c300x_alarm_icon.svg" \
-        "$SOURCE_DIR/images/c300x_alarm_icon_p.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon.svg" \
-        "$SOURCE_DIR/images/c300x_home_assistant_icon_p.svg"
 }
 
 remove_obsolete_gui_files() {
@@ -2758,20 +2737,6 @@ copy_generated_feature_files() {
     done
 }
 
-generate_feature_patch_stage() {
-    cleanup_staging
-    trap cleanup_staging EXIT
-    mkdir -p "$STAGING_DIR/js"
-    PATCH_OUTPUT_DIR="$STAGING_DIR"
-    export PATCH_OUTPUT_DIR
-    patch_home_page
-    patch_memo_page
-    patch_general_settings
-    copy_generated_feature_files
-    patch_main_app
-    unset PATCH_OUTPUT_DIR
-}
-
 generate_full_patch_stage() {
     cleanup_staging
     trap cleanup_staging EXIT
@@ -2825,16 +2790,6 @@ apply_stage_changed_count() {
     printf '%s\n' "$changed"
 }
 
-apply_feature_stage_changed_count() {
-    changed="$(apply_stage_changed_count $FEATURE_PATCH_FILES)"
-    for rel in $OBSOLETE_GUI_FILES; do
-        if [ -e "$GUI_DIR/$rel" ]; then
-            changed=$((changed + 1))
-        fi
-    done
-    printf '%s\n' "$changed"
-}
-
 apply_full_stage_changed_count() {
     changed="$(apply_stage_changed_count $PATCH_FILES $RENEWED_LABEL_FILES)"
     for rel in $OBSOLETE_GUI_FILES; do
@@ -2852,11 +2807,6 @@ copy_changed_patch_files() {
             cp -p "$STAGING_DIR/$rel" "$GUI_DIR/$rel"
         fi
     done
-}
-
-copy_changed_feature_patch_files() {
-    copy_changed_patch_files $FEATURE_PATCH_FILES
-    remove_obsolete_gui_files
 }
 
 copy_changed_full_patch_files() {
@@ -3049,13 +2999,6 @@ apply_media_user_label_files() {
     generate_media_user_label_stage
     changed_count="$(apply_stage_changed_count $MEDIA_USER_LABEL_FILES)"
     apply_generated_patch_if_changed "$changed_count" copy_changed_media_user_label_files
-    cleanup_staging
-}
-
-apply_feature_patch_files() {
-    generate_feature_patch_stage
-    changed_count="$(apply_feature_stage_changed_count)"
-    apply_generated_patch_if_changed "$changed_count" copy_changed_feature_patch_files
     cleanup_staging
 }
 
@@ -3267,8 +3210,17 @@ case "$ACTION" in
 esac
 
 case "$ACTION" in
-    status|recover)
+    status)
         json_status
+        ;;
+    recover)
+        # The agent runs this at every start and reads no answer. Only the
+        # Qt 5 status does work of its own: it takes up a waiting restart.
+        if [ "$QT5_DISPLAY" = "1" ]; then
+            json_status
+        else
+            printf '{"ok":true,"available":true%s}\n' "${TRANSACTION_STATE:+,\"transaction\":\"$TRANSACTION_STATE\"}"
+        fi
         ;;
     apply)
         qt5_prepare_or_report

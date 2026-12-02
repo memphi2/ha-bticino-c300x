@@ -19,8 +19,9 @@ PAGES = (
     "C300XEnergyReadout.qml", "C300XEnergySums.qml", "C300XLeaveHome.qml",
     "C300XOptionalPages.qml", "C300XPageNavigation.qml", "C300XSituations.qml",
 )
-# The C100X shows no memos and asks for none.
-C300X_ONLY_SCRIPTS = frozenset({"c300x_memos.js"})
+# The C100X shows no memos and asks for none; the settings tab and the ringer
+# control are hooks into C300X vendor files, and the C100X has its own ringer script.
+C300X_ONLY_SCRIPTS = frozenset({"c300x_memos.js", "c300x_maintenance.js", "c300x_ringer.js"})
 TYPES = {
     "Page": "C100XPage", "UbuntuLightText": "C100XText",
     "BeepingMouseArea": "C100XAction", "MouseArea": "C100XAction",
@@ -160,6 +161,20 @@ def adapt_page(name: str, source: str) -> str:
                             'objectName: "energyHoursTap"\n                keyboardSteps: 24')
     source = source.replace('objectName: "energyPowerTap"',
                             'objectName: "energyPowerTap"\n                keyboardSteps: root.powerBuckets')
+    if name in ("Alarm.qml", "HomeAssistant.qml"):
+        # C100XPage owns the lifecycle (visible and the host's blocked state). The C300X pages also
+        # restart themselves on the vendor screen state, with a type only BtObjects 2.0 registers.
+        source = swap(source, """    Connections {
+        target: global.screenState
+        onStateChangedInt: page.screenStateChanged(new_state)
+    }
+
+""", "")
+        source = swap(source, """    function screenStateChanged(state) {
+        if (state !== ScreenState.ScreenOff && page.visible && !pageActive) aboutToShow()
+    }
+
+""", "")
     if name == "Alarm.qml":
         source = swap(source, "id: page\n", 'id: page\n    tint: "#99123a69"\n    icon: "C100XAlarm.svg"\n')
         source = swap(source, 'headerLabel: uiText("alarm") + ""', 'headerLabel: "Alarmo"')
@@ -197,6 +212,8 @@ def adapt_page(name: str, source: str) -> str:
                                 '                        minimumPixelSize: 10')
     if "import QtQuick 1." in source or "import Components" in source or "tabView" in source:
         raise ValueError(f"Unadapted Qt4 dependency in {name}")
+    if re.search(r"\bglobal\.|\bScreenState\b|\bAudioState\b|\bBtClass\b", source):
+        raise ValueError(f"Unadapted C300X vendor dependency in {name}")
     return source
 
 

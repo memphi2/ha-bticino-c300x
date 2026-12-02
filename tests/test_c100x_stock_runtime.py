@@ -78,6 +78,11 @@ def test_pages_are_operated_like_the_vendor_menus(tmp_path, scenario):
     run_scenario(scenario, tmp_path)
 
 
+@pytest.mark.parametrize("entry", ["D R", "2D R"], ids=["home_assistant", "alarmo"])
+def test_a_screen_state_change_under_a_page_raises_nothing(tmp_path, entry):
+    run_scenario("page_screen_state", tmp_path, arguments=(entry,))
+
+
 def test_alert_covers_the_screen_and_shows_its_action(tmp_path):
     run_scenario("alert_covers_the_screen", tmp_path)
 

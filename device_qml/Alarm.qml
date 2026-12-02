@@ -12,7 +12,6 @@ Page {
     headerLabel: uiText("alarm") + trsl.empty
     onVisibleChanged: {
         if (visible) {
-            refreshAlarmStatus(false)
             startStatusWatch()
         } else {
             pausePage()
@@ -70,7 +69,6 @@ Page {
         status.held = false
         activeFeedbackCommand = ""
         clearCommandFeedback()
-        refreshAlarmStatus(false)
         startStatusWatch()
     }
 
@@ -107,11 +105,11 @@ Page {
     function startStatusWatch() {
         pageActive = true
         watchFailed = false
-        Api.startEventWatch(handleStatusEvent)
+        Api.startEventWatch(handleStatusEvent, page, ["alarm", "notifications", "display_bridge.state"])
     }
 
     function stopStatusWatch() {
-        Api.stopEventWatch()
+        Api.stopEventWatch(page)
     }
 
     function refreshAlarmStatus(force) {
@@ -133,7 +131,11 @@ Page {
             clearPin()
             return
         }
-        if (event && (event.missedRevisions === true || event.topic === "alarm" || event.topic === "notifications" || event.topic === "display_bridge.state")) {
+        if (event && event.topic === "watch.sync") {
+            refreshAlarmStatus(false)
+            return
+        }
+        if (event && event.topic === "watch.change") {
             activeFeedbackCommand = ""
             clearCommandFeedback()
             refreshAlarmStatus(true)
@@ -501,8 +503,12 @@ Page {
         repeat: false
         running: pageActive && watchFailed
         onTriggered: {
-            startStatusWatch()
-            refreshAlarmStatus(true)
+            if (Api.eventWatchActive(page)) {
+                watchFailed = false
+                refreshAlarmStatus(true)
+            } else {
+                startStatusWatch()
+            }
         }
     }
 

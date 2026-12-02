@@ -197,6 +197,8 @@ function installedPage(name, libraries) {
         c300xDisplayPreferences: {load() {}, feedbackEnabled: true},
         trsl: {language: "en", empty: ""}, visible: false,
         ScreenState: {ScreenOff: 0, Normal: 2},
+        // No live camera view is shown in these runs; tests/qml/live_camera.cjs runs the view itself.
+        liveView: {shown: false, leave() {}, close() {}},
     });
     page.page = page;
     pageSource(fs.readFileSync(path.join(gui, name), "utf8"), page);

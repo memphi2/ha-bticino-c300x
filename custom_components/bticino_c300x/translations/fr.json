@@ -2178,6 +2178,10 @@
       "title": "Le watchdog média {model} a arrêté une session en forte charge",
       "description": "{entry_title} a signalé une charge CPU soutenue de l'appareil pendant au moins {duration_seconds} secondes ({cpu_percent}%). Home Assistant a ferme ses sessions média {model} actives afin de ne pas maintenir l'appareil sous charge. Raison : {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "Le poste extérieur à l'adresse {address} ne répond pas à la caméra de la station",
+      "description": "La caméra de la station de {entry_title} n'a reçu aucune image ({time}) : le {model} a demandé son image au poste extérieur à l'adresse de bus {address} et le poste n'a pas répondu. Soit aucun poste extérieur n'a cette adresse, soit le poste n'était pas joignable ou était occupé par un autre appel. Vérifiez l'adresse du poste extérieur dans la configuration de la station et que le poste extérieur est alimenté et raccordé au bus. Ce message disparaît dès que la caméra de la station affiche de nouveau une image."
+    },
     "frontend_card_setup_hint": {
       "title": "Ajouter la carte Lovelace {model}",
       "fix_flow": {

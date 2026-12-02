@@ -351,6 +351,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "issues/device_agent_update_required/fix_flow/step/ssh_install/data/bootstrap_ssh_key_passphrase",
     "issues/outdoor_units_breaking_change/description",
     "issues/outdoor_units_breaking_change/title",
+    "issues/view_unit_no_answer/description",
+    "issues/view_unit_no_answer/title",
     "options/abort/unsupported_display",
     "options/step/init/menu_option_descriptions/dashboard_alarm",
     "options/step/init/menu_options/dashboard_alarm",

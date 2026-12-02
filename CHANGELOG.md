@@ -287,7 +287,8 @@ Fixed:
 - The station keeps its identity when the order of its network interfaces
   changes; its model and firmware are read from the station itself.
 - The station's camera shows a picture when the outdoor unit is not at the
-  default address: it now calls an outdoor unit the station knows.
+  default address: it now calls an outdoor unit the station knows. When an
+  outdoor unit does not answer the station, a Repair names its address.
 - The Alarm page on the station display no longer stays on an old state
   after it missed an update.
 - English and French texts use the same words for the station and the stair

@@ -40,10 +40,13 @@ readiness again.
 3. No other viewer or recording uses the camera. Press **Stop doorbell
    video** on the device page, then try again.
 4. Right after an agent update, reload the integration once.
-5. On a network with VLANs or IPv6, try another
+5. If Repairs shows **Outdoor unit at address ... does not answer the
+   station camera**, follow it
+   ([below](#outdoor-units-and-events)).
+6. On a network with VLANs or IPv6, try another
    [connection path](../reference.md#connection-paths-for-the-live-picture),
    then close the stream and open it again.
-6. If it still fails, use **Download diagnostics** on the integration right
+7. If it still fails, use **Download diagnostics** on the integration right
    after the failed attempt. In the `video_bridge` section, `last_error`
    names the step the start failed at and `last_error_at` says when (UTC).
    Add the file to a report.
@@ -150,6 +153,7 @@ How the last capture ended: the **Assist satellite** attribute `last_result`
 | A ring shows at the default unit, but **Open door** is disabled | After one second without a caller address, the default unit stands in for display only (`attribution`: `default_fallback`). This does not authorize its lock, even in a single-entrance setup. If the station later identifies the caller, the matching pinned card can offer **Open station call**. |
 | No **Door contact** sensor | It appears only on a unit wired with a door contact, with the unit's first door message. |
 | **Door contact** is unknown | After an agent restart the state is unknown until the door opens or closes again. |
+| Repairs: **Outdoor unit at address ... does not answer the station camera** | The station asked the outdoor unit at that bus address for its picture and the unit did not answer, so the station camera shows no picture. Either no outdoor unit has this address, or the unit was not reachable or was busy with another call. Check the outdoor unit's address in the station's configuration and that the unit has power and is connected to the bus. The message names the time of the failed start and disappears once the station camera shows a picture again. |
 | An old outdoor unit device stays | Delete it on its device page once the station no longer reports the unit. |
 | `answer_call` or `hangup_call` is refused | The `call_id` belongs to a call that is over or no longer current, or the target is an outdoor unit and the current call is another unit's (also without `call_id`). Right after a ring the unit target waits until the station has named the calling unit. Nothing was sent to the station. |
 | `hangup_call` says "The station is busy with a call" | No one rang, and the view runs on the station's display or in the manufacturer's app: Home Assistant ends only a view it started. End the view where it runs. Nothing was sent to the station. |

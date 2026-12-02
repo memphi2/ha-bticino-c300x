@@ -2178,6 +2178,10 @@
       "title": "{model} Media-Watchdog hat eine Hochlast-Session gestoppt",
       "description": "{entry_title} meldete für mindestens {duration_seconds} Sekunden dauerhaft hohe Geräte-CPU-Last ({cpu_percent}%). Home Assistant hat seine aktiven {model}-Media-Sessions geschlossen, damit das Gerät nicht weiter unter Last gehalten wird. Grund: {reason}."
     },
+    "view_unit_no_answer": {
+      "title": "Außenstelle an Adresse {address} antwortet der Stationskamera nicht",
+      "description": "Die Stationskamera von {entry_title} bekam kein Bild ({time}): Der {model} hat die Außenstelle an Busadresse {address} nach ihrem Bild gefragt, und die Außenstelle hat nicht geantwortet. Entweder hat keine Außenstelle diese Adresse, oder die Außenstelle war nicht erreichbar oder mit einem anderen Ruf belegt. Prüfe die Adresse der Außenstelle in der Konfiguration der Station und ob die Außenstelle Strom hat und am Bus angeschlossen ist. Diese Meldung verschwindet, sobald die Stationskamera wieder ein Bild zeigt."
+    },
     "frontend_card_setup_hint": {
       "title": "{model} Lovelace-Card hinzufügen",
       "fix_flow": {

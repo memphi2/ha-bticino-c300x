@@ -727,7 +727,7 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-races");
   const card = new (registry.get("c300x-doorbell-call-card"))();
-  const {h, attrs, calls} = pinFixture();
+  const {h, attrs, calls, offers} = pinFixture();
   const microphones = fakeMicrophones();
   const pending = [];
   h.callWS = () => new Promise(resolve => pending.push(resolve));
@@ -741,13 +741,17 @@ test("a canceled or replaced unit stream cannot mount after stop, reconnect or a
     const answer = {};
     microphones.prompts[1]();
     await tick();
-    pending[0](answer);
+    // Each start asks for the client configuration beside its microphone
+    // prompt; the canceled one's request stays unanswered.
+    assert.equal(pending.length, 2);
+    pending[1](answer);
     await next;
     const player = card._mediaEl.lastChild;
     microphones.prompts[0]();
     await old;
     assert.equal(card._mediaEl.lastChild, player);
-    assert.equal(pending.length, 1, "the canceled start never offers");
+    assert.equal(pending.length, 2);
+    assert.equal(offers.length, 1, "the canceled start never offers");
     assert.equal(microphones.streams[1].getTracks()[0].stopped, true, "its late microphone is released");
     assert.equal(card._micStream, microphones.streams[0]);
     Object.assign(attrs, {media_state: "on_demand_starting", media_primary_action: "wait", video_owner: "agent"});
@@ -1658,7 +1662,7 @@ test("the picture opens the card as a window and offers full screen only there",
   } finally { card.disconnectedCallback(); }
 });
 
-test("snapshot preview has an accessible timestamp without an overlay and hides during live video", async () => {
+test("snapshot preview has an accessible timestamp without an overlay and hides with the first live picture", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?snapshot-wiring");
   const card = new (registry.get("c300x-doorbell-call-card"))();
@@ -1682,9 +1686,20 @@ test("snapshot preview has an accessible timestamp without an overlay and hides 
     assert.equal(updates.at(-1).entryId, "entry-1");
     assert.equal(updates.at(-1).attributes, attrs);
     card._webrtc = { remoteStream: {}, running: true, close() {} };
+    const held = updates.length;
     card._updateState();
     assert.equal("active" in updates.at(-1), false);
+    // A started stream has no picture yet: the still stays, and what Home
+    // Assistant reports meanwhile does not withdraw it.
+    assert.equal(card._snapshotEl.hidden, false);
+    assert.equal(updates.length, held);
+    assert.equal(card._cardMedia.controls.configuration.live, false);
+    // The first picture of the stream replaces it.
+    Object.assign(card._videoEl, { srcObject: card._webrtc.remoteStream, readyState: 2, videoWidth: 800 });
+    card._videoEl.dispatch("loadeddata");
+    card._updateState();
     assert.equal(card._snapshotEl.hidden, true);
+    assert.ok(updates.length > held);
     card._lifecycle.activeHomeCallSession = true;
     card._updateState();
     card._webrtc.remoteStream = null;

@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=c9745395ac2144b4";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=10d45b9c403980b7";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=c9745395ac2144b4";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=10d45b9c403980b7";
 
 export class C300XWebrtcClient {
   constructor({
@@ -61,12 +61,26 @@ export class C300XWebrtcClient {
     return this._mediaAttachment?.resumePlayback();
   }
 
+  // The client configuration does not depend on the microphone. A caller that
+  // waits for the microphone first asks for it here, beside that wait, and
+  // hands the request to start(): the offer is still built after both. A
+  // failure is reported by start(); a request of a cancelled start is dropped.
+  requestClientConfig() {
+    const request = this._callWs({
+      type: this._webrtcGetClientConfigCommand(),
+      entity_id: this._getEntityId(),
+    });
+    request.catch(() => {});
+    return request;
+  }
+
   async start(options = {}) {
     const {
       microphoneStream = null,
       receiveAudio = true,
       mediaElement,
       attachOnFirstTrack = false,
+      clientConfig = null,
     } = options;
     if (this._running) {
       return;
@@ -80,12 +94,8 @@ export class C300XWebrtcClient {
       }
     };
 
-    const clientConfig = await this._callWs({
-      type: this._webrtcGetClientConfigCommand(),
-      entity_id: this._getEntityId(),
-    });
+    const rtcConfig = c300xNormalizeRtcConfig(await (clientConfig || this.requestClientConfig()));
     ensureActive();
-    const rtcConfig = c300xNormalizeRtcConfig(clientConfig);
     this._remoteStream = new MediaStream();
     const mediaAttachment = new C300XMediaAttachment(mediaElement, this._remoteStream, {
       getPlayback: this._getPlayback,

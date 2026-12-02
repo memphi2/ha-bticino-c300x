@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import builtins
+import importlib
 import json
 import os
 import re
@@ -54,6 +55,7 @@ FRONTEND_MODULE_SOURCES = (
     CARD_TEMPLATE_SOURCE,
     CARD_RESOLVER_SOURCE,
     FRONTEND_DIR / "c300x-equipment.js",
+    FRONTEND_DIR / "c300x-hass-changes.js",
     CARD_MEDIA_ATTACH_SOURCE,
     FRONTEND_DIR / "c300x-media-controls.js",
     FRONTEND_DIR / "c300x-picture-controls.js",
@@ -64,6 +66,7 @@ FRONTEND_MODULE_SOURCES = (
     CARD_RINGBACK_SOURCE,
     CARD_RING_PREVIEW_STATE_SOURCE,
     FRONTEND_DIR / "c300x-source-view.js",
+    FRONTEND_DIR / "c300x-state-events.js",
     CARD_STATE_SOURCE,
     CARD_SNAPSHOTS_SOURCE,
     CARD_TRANSLATIONS_SOURCE,
@@ -201,6 +204,82 @@ def test_frontend_asset_version_returns_zero_for_missing_asset(
     monkeypatch.setattr(frontend_module, "FRONTEND_DIR", tmp_path)
 
     assert _frontend_asset_version() == "0"
+
+
+def test_card_resource_url_is_the_url_the_metadata_module_imports(
+    monkeypatch: Any,
+) -> None:
+    """One URL for the card: a second one makes the browser load it twice."""
+
+    import custom_components.bticino_c300x.frontend as frontend_module
+
+    lovelace_const = types.ModuleType("homeassistant.components.lovelace.const")
+    lovelace_const.LOVELACE_DATA = "lovelace"
+    monkeypatch.setitem(
+        sys.modules,
+        "homeassistant.components.lovelace.const",
+        lovelace_const,
+    )
+    monkeypatch.setattr(
+        frontend_module,
+        "_register_frontend_module_url",
+        lambda *_args: None,
+    )
+    base_url = f"{FRONTEND_URL_PATH}/{DOORBELL_CALL_CARD_FILENAME}"
+    # An existing install: the resource carries the card file's own hash.
+    stale_url = f"{base_url}?v={_frontend_asset_version()}"
+    items = [{"id": "installed", "url": stale_url, "type": "module"}]
+
+    class FakeResources:
+        def async_items(self) -> list[dict[str, Any]]:
+            return items
+
+        async def async_update_item(
+            self,
+            item_id: str,
+            updates: dict[str, Any],
+        ) -> None:
+            assert item_id == "installed"
+            items[0] = {"id": item_id, "url": updates["url"], "type": updates["res_type"]}
+
+    hass = _FakeHass()
+    hass.data["lovelace"] = types.SimpleNamespace(resources=FakeResources())
+
+    asyncio.run(async_setup_frontend(hass))
+
+    imported = re.search(
+        rf'import "\./({re.escape(DOORBELL_CALL_CARD_FILENAME)}\?v=[0-9a-f]{{16}})";',
+        CARD_METADATA_SOURCE.read_text(encoding="utf-8"),
+    )
+    assert imported is not None
+    module_url = hass.data[DOMAIN][DATA_FRONTEND_MODULE_URL]
+    assert module_url == f"{FRONTEND_URL_PATH}/{imported[1]}"
+    assert module_url != stale_url
+    assert items == [{"id": "installed", "url": module_url, "type": "module"}]
+
+
+def test_card_resource_version_follows_the_bundle_and_survives_a_bare_import(
+    monkeypatch: Any,
+    tmp_path: Path,
+) -> None:
+    import custom_components.bticino_c300x.frontend as frontend_module
+
+    monkeypatch.setattr(frontend_module, "FRONTEND_DIR", tmp_path)
+    card = tmp_path / DOORBELL_CALL_CARD_FILENAME
+    metadata = tmp_path / DOORBELL_CALL_CARD_METADATA_FILENAME
+    card.write_text("card", encoding="utf-8")
+
+    metadata.write_text(
+        f'import "./{DOORBELL_CALL_CARD_FILENAME}?v=0123456789abcdef";\n',
+        encoding="utf-8",
+    )
+    assert frontend_module._frontend_card_version() == "0123456789abcdef"
+
+    # Without a readable import the card's own hash still busts the cache.
+    metadata.write_text(f'import "./{DOORBELL_CALL_CARD_FILENAME}";\n', encoding="utf-8")
+    assert frontend_module._frontend_card_version() == _frontend_asset_version()
+    metadata.unlink()
+    assert frontend_module._frontend_card_version() == _frontend_asset_version()
 
 
 def test_frontend_module_registration_handles_missing_frontend(
@@ -1022,6 +1101,46 @@ def test_frontend_internal_imports_use_bundle_hash_not_release_version() -> None
     )
     assert "1.4.1-dev" not in card_source
     assert "1.4.1-dev" not in metadata_source
+
+
+def test_hash_check_refuses_relative_import_without_bundle_hash(
+    monkeypatch: Any,
+    tmp_path: Path,
+    capsys: Any,
+) -> None:
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / "scripts"))
+    hashes = importlib.import_module("update_frontend_hashes")
+
+    # The shipped card: every relative module path carries the bundle hash.
+    assert hashes.unversioned_frontend_imports() == []
+
+    version = "?v=0123456789abcdef"
+    (tmp_path / "a.js").write_text(
+        f'import {{ b }} from "./b.js{version}";\n'
+        'import { c } from "./c.js";\n'
+        "import './d.js?v=1.2.3';\n"
+        "const LAZY = `./e.js`;\n"
+        f'const DEBUG = "./f.js{version}";\n'
+        'const page = "https://example.invalid/docs/x.js";\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(hashes, "ROOT", tmp_path)
+    monkeypatch.setattr(hashes, "FRONTEND_DIR", tmp_path)
+    monkeypatch.setattr(hashes, "FRONTEND_MODULES", ("a.js",))
+
+    failures = hashes.unversioned_frontend_imports()
+    assert [failure.split(" in ", 1)[1].split(" (", 1)[0] for failure in failures] == [
+        "a.js:2: ./c.js",
+        "a.js:3: ./d.js",
+        "a.js:4: ./e.js",
+    ]
+
+    for arguments in (["--check"], []):
+        monkeypatch.setattr(sys, "argv", ["update_frontend_hashes.py", *arguments])
+        before = (tmp_path / "a.js").read_text(encoding="utf-8")
+        assert hashes.main() == 1
+        assert "a.js:2: ./c.js" in capsys.readouterr().err
+        assert (tmp_path / "a.js").read_text(encoding="utf-8") == before
 
 
 def test_doorstation_hangup_stops_backend_before_closing_local_webrtc() -> None:

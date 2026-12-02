@@ -32,12 +32,28 @@ int view_status_locked(const media_bridge_t *b, struct c300x_media_view *view, i
     return 1;
 }
 
+/* The one notion of the same view: what the running view dials, and how. */
+static bool same_view(const struct c300x_media_view *running, const struct c300x_media_view *view)
+{
+    return running->tvcc == view->tvcc && !strcmp(running->dial, view->dial);
+}
+
+int session_keeps_locked(const media_bridge_t *b, const char *target)
+{
+    struct c300x_media_view view, running;
+    int fixed;
+    if (view_status_locked(b, &running, &fixed)) return view_of(target, NULL, &view) && same_view(&running, &view);
+    return !c300x_media_unit_other(target);
+}
+
 bool view_station_joins_locked(const media_bridge_t *b)
 {
-    struct c300x_media_view view;
+    struct c300x_media_view running;
     char target[C300X_MEDIA_TARGET_LEN];
-    return b->config && c300x_media_unit_station_start(b->config->video_sip_devaddr, target, sizeof(target)) == 1
-        && view_of(target, NULL, &view) && view_join_locked(b, false, &view) == C300X_VIEW_JOIN_FIXED;
+    int fixed;
+    return b->config && view_status_locked(b, &running, &fixed) && fixed
+        && c300x_media_unit_station_target(b->config->video_sip_devaddr, target, sizeof(target))
+        && session_keeps_locked(b, target);
 }
 
 int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_media_view *view)
@@ -45,7 +61,7 @@ int view_join_locked(const media_bridge_t *b, bool bound, const struct c300x_med
     struct c300x_media_view running;
     int fixed;
     if (!view_status_locked(b, &running, &fixed)) return 0;
-    bool same = b->view.tvcc == view->tvcc && !strcmp(b->view.dial, view->dial);
+    bool same = same_view(&running, view);
     if (!same) return b->scoped_owner || bound ? C300X_VIEW_OTHER : 0;
     if (b->scoped_owner) return C300X_VIEW_JOIN_FIXED;
     return bound ? C300X_VIEW_JOIN_SHARED : 0;

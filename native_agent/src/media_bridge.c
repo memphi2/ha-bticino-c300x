@@ -5108,6 +5108,13 @@ static bool stop_ring_session(struct c300x_video *video) {
     return true;
 }
 
+int c300x_media_session_keeps(const char *target) {
+    pthread_mutex_lock(&g_bridge.mutex);
+    int keeps = session_keeps_locked(&g_bridge, target);
+    pthread_mutex_unlock(&g_bridge.mutex);
+    return keeps;
+}
+
 void c300x_media_session_stop(struct c300x_video *video) {
     bool dispatch_closed;
     bool owned;

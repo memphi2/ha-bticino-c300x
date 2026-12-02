@@ -1182,9 +1182,11 @@ and only listens. `station_joins` tells what a station-path start (an activation
 decides it. Its target is the station path's own: the unit or camera an
 activation last named explicitly, else the default unit
 (`video.sipDevaddr`). A fixed path's view never changes that target.
-`true`: the view shows that target, the start keeps it and its connection
-joins it and only listens (no backchannel). `false`: the view shows
-another unit or a camera, the start takes it over (`view_taken_over`, the
+`true`: the view dials what that target dials (the address and TVCC or
+not, as a connection compares them; a unit's archive address such as `20#2`
+that dials `20` is the same view as the target `20`), so the start keeps it
+and its connection joins it and only listens (no backchannel). `false`: the
+view dials another unit or a camera, and the start takes it over (`view_taken_over`, the
 fixed path's clients lose it) and the station path shows its own target
 with a backchannel. The doorbell events' `video.bridge` carries the same
 `view`.
@@ -1419,9 +1421,10 @@ its reason in `X-C300X-Refusal`: also `view_busy` (a fixed path while
 station path clients are connected without a view it could join),
 `client_capacity`, and `incompatible_path` (a DESCRIBE whose audio mode
 differs from the clients already sharing the view). Only an activation
-for another target ends the running view (`view_taken_over` in its answer):
-one with another `unit`, or one without `unit` beside a view that is not
-the station path's target (`bridge.view.station_joins` is `false`). An RTSP
+for another view ends the running view (`view_taken_over` in its answer):
+one whose target dials another address than the running view, with a
+`unit` or without one (then `bridge.view.station_joins` is `false`). A
+target that dials the running view keeps it. An RTSP
 connection never does.
 
 #### Outdoor ring preview

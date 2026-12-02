@@ -17,7 +17,7 @@ from homeassistant.helpers.storage import Store
 from ._api_calls import valid_call_id, valid_unit_id
 from .capture_history import CLOCK_TOLERANCE, CaptureHistory
 from .config_snapshots import snapshot_options
-from .const import DOMAIN, EVENT_AGENT_EVENT_RECEIVED
+from .const import DATA_STREAM_SNAPSHOTS, DOMAIN, EVENT_AGENT_EVENT_RECEIVED
 from .event_payload import agent_event_key, ring_media_closed
 from .snapshot_identity import describe_snapshot, valid_snapshot
 from .visitor_press import PressCallers, press_sequence
@@ -40,7 +40,7 @@ def visit_id(data: Mapping[str, Any]) -> str | None:
 
 
 def get_journal(hass: Any, entry_id: str) -> VisitorJournal | None:
-    manager = getattr(hass, "data", {}).get(DOMAIN, {}).get("stream_snapshots", {}).get(entry_id)
+    manager = getattr(hass, "data", {}).get(DOMAIN, {}).get(DATA_STREAM_SNAPSHOTS, {}).get(entry_id)
     return getattr(manager, "journal", None)
 
 

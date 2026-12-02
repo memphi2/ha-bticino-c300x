@@ -13,7 +13,6 @@ from custom_components.bticino_c300x.capabilities import (
     event_label,
     events_for_capabilities,
     gate_capabilities,
-    ha_event_types_for_capabilities,
     locks_for_capabilities,
     maintenance_action_is_advertised,
     maintenance_action_is_supported,
@@ -128,17 +127,12 @@ def test_events_for_capabilities_registers_internal_diagnostics_push() -> None:
         "agent.diagnostics_changed",
         "agent.restarted",
     ]
-    assert ha_event_types_for_capabilities(capabilities) == ["agent_restarted"]
 
 
 def test_events_for_capabilities_registers_device_activations() -> None:
     assert events_for_capabilities({"activations": {"supported": True}}) == [
         "activation.executed",
         "agent.restarted",
-    ]
-    assert ha_event_types_for_capabilities({"activations": {"supported": True}}) == [
-        "activation_executed",
-        "agent_restarted",
     ]
 
 
@@ -150,12 +144,6 @@ def test_events_for_capabilities_registers_home_call_state_push() -> None:
         "home_call.answered",
         "home_call.ended",
         "agent.restarted",
-    ]
-    assert ha_event_types_for_capabilities(capabilities) == [
-        "home_call_started",
-        "home_call_answered",
-        "home_call_ended",
-        "agent_restarted",
     ]
 
 
@@ -214,8 +202,8 @@ def test_migrate_entry_repairs_update_shape_without_overwriting_optional_blanks(
     assert update["options"][CONF_MAINTENANCE_TOKEN] == ""
 
 
-def test_ha_event_types_for_capabilities_uses_supported_agent_events() -> None:
-    assert ha_event_types_for_capabilities(
+def test_events_for_capabilities_registers_every_supported_event_group() -> None:
+    assert events_for_capabilities(
         {
             "doorbell_events": True,
             "doorbell_video": True,
@@ -234,26 +222,29 @@ def test_ha_event_types_for_capabilities_uses_supported_agent_events() -> None:
             "diagnostics": True,
         }
     ) == [
-        "doorbell_pressed",
-        "doorbell_view_requested",
-        "doorbell_media_closed",
-        "door_unlock_started",
-        "door_unlock_ended",
-        "stair_light_activated",
-        "stair_light_released",
-        "activation_executed",
-        "call_caller_identified",
-        "call_answered",
-        "call_view_started",
-        "call_ended",
-        "station_call_state",
-        "ringer_muted",
-        "ringer_unmuted",
-        "ringer_volume_changed",
-        "smartphone_forwarding_changed",
-        "answering_machine_messages_changed",
-        "memos_changed",
-        "agent_restarted",
+        "doorbell.pressed",
+        "doorbell.view_requested",
+        "doorbell.media.closed",
+        "video.view_changed",
+        "door_unlock.started",
+        "door_unlock.ended",
+        "stair_light.activated",
+        "stair_light.released",
+        "activation.executed",
+        "call.caller_identified",
+        "call.answered",
+        "call.view_started",
+        "call.ended",
+        "station.call_state",
+        "ringer.muted",
+        "ringer.unmuted",
+        "ringer.volume_changed",
+        "smartphone_forwarding.changed",
+        "system.metrics_changed",
+        "agent.diagnostics_changed",
+        "answering_machine.messages_changed",
+        "memos.changed",
+        "agent.restarted",
     ]
 
 
@@ -325,13 +316,13 @@ def test_gate_capabilities_disables_doorbell_video_when_ha_option_is_off() -> No
     ]
 
 
-def test_capability_event_helpers_avoid_duplicate_stair_light_action_event() -> None:
-    assert ha_event_types_for_capabilities(
+def test_events_for_capabilities_registers_the_stair_light_events_once() -> None:
+    assert events_for_capabilities(
         {"stair_light": {"supported": True}}
     ) == [
-        "stair_light_activated",
-        "stair_light_released",
-        "agent_restarted",
+        "stair_light.activated",
+        "stair_light.released",
+        "agent.restarted",
     ]
 
 

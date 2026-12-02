@@ -147,7 +147,7 @@ def test_device_info_shows_xml_model_even_when_display_disagrees(model, display,
     assert C300XEntity(entry, "test").device_info == _expected_info(label)  # type: ignore[arg-type]
     profile = setup_profile(setup)
     assert profile.display == display
-    assert not profile.has_display_patch and not profile.installs_pcmu
+    assert not profile.installs_pcmu
     assert station_model_data(setup) == {"station_model": "C100X" if display == "qt5_ondisk" else "C300X"}
 
 

@@ -198,7 +198,7 @@ Station entities:
 | Home call active | binary sensor | On during a Home Call. | In test |
 | Forwarding | select | Smartphone, Home Assistant, Blocked. | In test |
 | Camera resolution | select | High or Low. Not on `3.0.6`. | No |
-| Ringer volume | number | `0` to `10`. | In test |
+| Ringer volume | number | `0` to `10`. | After the display activation |
 | Ringer mute | switch | | After the display activation |
 | Touch tone | switch | Needs the Display patch. | After the display activation |
 | Wi-Fi power save | switch | On: as delivered. Off: the agent keeps the station's Wi-Fi power save off. [Wi-Fi](classe-300x/2-use.md#wi-fi) | In test |

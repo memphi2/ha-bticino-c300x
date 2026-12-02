@@ -16,6 +16,8 @@
   right before the microphone opens and right after it closes.
 - `assist_satellite.announce`, `assist_satellite.start_conversation` and
   `assist_satellite.ask_question` work with the station.
+- The station's camera shows a picture when the outdoor unit is not at
+  address 20: it now calls an outdoor unit the station knows.
 
 ## v3.1.0b6 - 2026-12-02
 

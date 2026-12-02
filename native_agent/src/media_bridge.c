@@ -5,6 +5,7 @@
 #include "device_user.h"
 #include "audio_level.h"
 #include "media_unit.h"
+#include "station_view_unit.h"
 #include "media_scoped.h"
 #include "media_view_join.h"
 #include "media_ring_preview.h"
@@ -4805,7 +4806,8 @@ static bool start_media_session(media_bridge_t *bridge) {
     }
     /* A connection that sees the view starting already knows its unit. */
     char target[C300X_MEDIA_TARGET_LEN], devaddr[C300X_MEDIA_DEVADDR_LEN];
-    c300x_media_unit_begin(bridge->config->video_sip_devaddr, target, sizeof(target));
+    c300x_station_view_unit(bridge->config, devaddr, sizeof(devaddr));
+    c300x_media_unit_begin(devaddr, target, sizeof(target));
     int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
     if (tvcc >= 0) view_dialed_locked(bridge, devaddr, tvcc);
     pthread_mutex_unlock(&bridge->mutex);

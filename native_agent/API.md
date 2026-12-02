@@ -1515,8 +1515,8 @@ connection to any fixed path but `source` may be refused with
 and only listens. `station_joins` tells what a station-path start (an activation without
 `unit`, then `/doorbell`) does beside that view, decided as the activation
 decides it. Its target is the station path's own: the unit or camera an
-activation last named explicitly, else the default unit
-(`video.sipDevaddr`). A fixed path's view never changes that target.
+activation last named explicitly, else the station path's default address
+(see Outdoor units and calls). A fixed path's view never changes that target.
 `true`: the view dials what that target dials (the address and TVCC or
 not, as a connection compares them; a unit's archive address such as `20#2`
 that dials `20` is the same view as the target `20`), so the start keeps it
@@ -2055,15 +2055,28 @@ are true with configured video.
   call's unit is not known yet, `409 call_unit_pending` as for the unlock,
   unless the ring's own video answers). During a ring an explicit unit must
   match the identified caller; otherwise it gets 409. On
-  demand, the INVITE's `a=DEVADDR` names the unit: `video.sip.devaddr` for the
-  default unit, as before, the unit's full address (`where`, verbatim, e.g.
-  `21` or `20#2`) for any other. The station's bt_answering_machine sends a
+  demand, the INVITE's `a=DEVADDR` names the unit: the station path's default
+  address (see below) without a named unit, the unit's full address (`where`,
+  verbatim, e.g. `21` or `20#2`) for any other. The station's bt_answering_machine sends a
   view (`*8*4#1<own>*<DEVADDR>##`) for a DEVADDR that starts with `2` and
   whose number after that `2`, up to `#`, is below 96 (`21`, `210`,
   `295#1`; not `296`); it reads an empty number as 0. The agent refuses a
   DEVADDR without a unit address after the `2` (`2`, `2#1`), which names no
   unit. Another unit gets
   `409 unit_video_unsupported`, also while a view runs, which then goes on.
+- The station path's default address (an activation without `unit`, a
+  `PLAY` of `/doorbell` or `/doorbell-video` without one) is an address at
+  which the station's own files list an outdoor unit, because a view
+  request to an address without a unit is never answered and the station
+  declines the call with SIP 481. In this order: the station's default entrance
+  (`conf.xml` `p_default`; without one, `video.sip.devaddr`) when
+  `archive.xml` lists a unit there, dialed by the default address itself
+  (`20` for a listed `20#2`); else the only listed unit's `where`; else,
+  with several listed units, `video.sip.devaddr` when a unit is listed
+  there, otherwise the first unit in the archive's order. Units the station
+  cannot view (see the rule above) do not count. Without a listed unit
+  (missing, unreadable or empty archive) it is `video.sip.devaddr`
+  (default `20`). The files are read again when they change.
   A running view of another unit ends first
   (BYE, its cached frames dropped, `doorbell.media.closed`, the view call
   ends); the RTSP clients stay connected and get the new unit's view. The unit

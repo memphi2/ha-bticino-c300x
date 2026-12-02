@@ -10,6 +10,7 @@
 
 #include "c300x_agent.h"
 #include "http_media_actions.h"
+#include "station_view_unit.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "openwebnet_async.h"
@@ -683,10 +684,10 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
     }
     /* A station-path start beside a running session or a requested unit:
      * its target as the status names it, which keeps or takes over. */
-    char selected[C300X_MEDIA_TARGET_LEN];
+    char selected[C300X_MEDIA_TARGET_LEN], standard[C300X_MEDIA_DEVADDR_LEN];
+    c300x_station_view_unit(hub->config, standard, sizeof(standard));
     if (checked == 0 && (call == NULL || call->view) && !ring
-        && c300x_media_unit_station_target(hub->config ? hub->config->video_sip_devaddr : NULL, selected,
-                                           sizeof(selected))) {
+        && c300x_media_unit_station_target(standard, selected, sizeof(selected))) {
         c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request, selected);
         return;
     }

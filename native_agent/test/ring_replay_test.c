@@ -305,6 +305,10 @@ static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
 static atomic_bool refuse_register, provisional_only, withhold_video;
 static atomic_bool default_address_test;
+/* The address of the installation's only outdoor unit, 0 for any: the
+ * station's view request to another address finds nobody, and its call
+ * process declines the INVITE with 481 (C300X 1.7.19, unit at 21). */
+static atomic_int only_unit;
 static void check_scoped_offer(const char *request) {
     const char *audio = strstr(request, "\r\nm=audio ");
     const char *video = strstr(request, "\r\nm=video ");
@@ -442,6 +446,8 @@ static void *station_connection(void *arg) {
                 break;
             }
             if (atomic_load(&station_busy)) reply(fd, message, 486, "Busy here", NULL);
+            else if (atomic_load(&only_unit) && atoi(devaddr) != atomic_load(&only_unit))
+                reply(fd, message, 481, "Call/Transaction Does Not Exist", NULL);
             else if (atomic_load(&default_address_test) && !strcmp(devaddr, "20#2"))
                 reply(fd, message, 481, "No dialog", NULL);
             else if (strstr(message, " RTP/SAVP 98\r\n")) {
@@ -1976,6 +1982,29 @@ static void station_freed_during_start(bool before_486) {
     assert(atomic_load(&ondemand_invites) == 2);
     status(&current);
     assert(strcmp(current.media_owner, "agent") == 0);
+    close(fd);
+    wait_clients(0);
+}
+
+/* The station's only outdoor unit is at 21 and nothing names a unit: the
+ * station path shows that unit, through the stream and through the route. */
+static void station_unit_listed(void) {
+    char data[4096];
+    struct c300x_video_status current;
+    atomic_store(&station_busy, 0);
+    atomic_store(&only_unit, 21);
+    assert(c300x_video_activate(runtime->video, 1, NULL));
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 200);
+    wait_invites(1);
+    expect_log("I21");
+    status(&current);
+    assert(current.view_running && !strcmp(current.view.dial, "21") && !current.view_fixed);
+    assert(calls_api("POST", "/api/v1/video/doorbell/actions/activate", "{}", data, sizeof(data)) == 200);
+    usleep(300000);
+    expect_log("I21");
+    c300x_video_stop(runtime->video);
+    wait_byes(1);
     close(fd);
     wait_clients(0);
 }
@@ -3569,6 +3598,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "display_view_end_keeps_ring") == 0) display_view_end_keeps_ring();
     else if (strcmp(argv[1], "unanswered_bus_ring_end_frame") == 0) unanswered_bus_ring_end_frame();
     else if (strcmp(argv[1], "boot_id_at_start") == 0) boot_id_at_start();
+    else if (strcmp(argv[1], "station_unit_listed") == 0) station_unit_listed();
     else if (strcmp(argv[1], "station_busy_bus_end") == 0) station_busy_case(true);
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);

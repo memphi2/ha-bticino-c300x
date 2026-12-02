@@ -322,7 +322,11 @@ call_unit_pending` while the ring call's unit is not known). A ring call always
 shows the calling unit; the station switches the picture itself.
 
 On demand, the request's `unit` selects the INVITE's `a=DEVADDR`: the default
-unit keeps `video.sip.devaddr`; any other unit sends its full `where`
+unit, and a start without a unit, dial the station path's default address
+(an address at which `archive.xml` lists a unit: the station's default
+entrance, else the only listed unit, else with several `video.sip.devaddr`
+or the archive's first; without a listed unit `video.sip.devaddr`; see
+`native_agent/API.md`); any other unit sends its full `where`
 verbatim (`21`, `20#2`), which bt_answering_machine turns into
 `*8*4#1<own>*<DEVADDR>##` when it starts with `2` and the number after that
 `2`, up to `#`, is below 96 (`210` is unit 10; an empty number reads as 0

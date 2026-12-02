@@ -137,8 +137,15 @@ int c300x_video_should_dispatch_event(struct c300x_video *video, const char *eve
 void c300x_video_note_event(struct c300x_video *video, const char *event_type, int ttl_seconds);
 int c300x_video_consume_media_closed_event(struct c300x_video *video);
 /* Refuses (and reports why) an on-demand start the station cannot take now:
- * external media, or a recent 486 Busy without a bus call end since. */
+ * external media, or a recent 486 Busy without a bus call end since. A
+ * station-path start is also refused (view_unit_retry_wait) for 65 s after
+ * the outdoor unit it would dial did not answer; a fixed path's start and a
+ * start for another target are not. */
 int c300x_video_refuse_ondemand_start(struct c300x_video *video);
+int c300x_video_refuse_fixed_start(struct c300x_video *video);
+/* The unit of target (an address or a camera key) did not answer a
+ * station-path start's view request. */
+void c300x_video_bridge_unit_no_answer(struct c300x_video *video, const char *target);
 void c300x_video_bridge_station_busy(struct c300x_video *video);
 /* Every bus call end frame, also one filtered as a start transition: the
  * station is free, and a 486 to an INVITE sent before it is stale. */

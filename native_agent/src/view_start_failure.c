@@ -16,6 +16,7 @@ void c300x_view_start_sip_failed(struct c300x_video *video, const char *reason, 
             if (*p == '#') *p = '_';
         }
         snprintf(sip_error, sizeof(sip_error), C300X_VIEW_UNIT_NO_ANSWER ":%s", where);
+        c300x_video_bridge_unit_no_answer(video, target);
     } else {
         snprintf(sip_error, sizeof(sip_error), "ondemand_sip_setup_failed:%s", reason);
     }

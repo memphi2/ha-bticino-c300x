@@ -23,6 +23,8 @@ class AuthConfigStatus(AgentContract):
     activations_enabled: bool | None
     activations_auto_discover: bool | None
     https_callbacks_configured: bool | None = None
+    # The configured address; "" leaves the stair light at the station's own.
+    stair_light_default_address: str | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)

@@ -3070,6 +3070,7 @@ static void handle_auth_config_post(
     int value = 0;
     int port_result = 0;
     int setup_complete = 0;
+    int stair_given = 0;
 
 #define AUTH_CONFIG_POST_RETURN() \
     do { \
@@ -3106,8 +3107,8 @@ static void handle_auth_config_post(
         || maybe_json_string_field(request->body, "maintenanceToken", "maintenance_token",
             maintenance_token, sizeof(maintenance_token)) < 0
         || maybe_json_string_field(request->body, "listenHost", "listen_host", listen_host, sizeof(listen_host)) < 0
-        || maybe_json_string_field(request->body, "stairLightDefaultAddress", "stair_light_default_address",
-            stair_address, sizeof(stair_address)) < 0
+        || (stair_given = c300x_json_string_field_checked(request->body, "stairLightDefaultAddress",
+            stair_address, sizeof(stair_address))) < 0
         || maybe_json_string_field(request->body, "activationItemsJson", "activation_items_json",
             activation_items_json, sizeof(activation_items_json)) < 0) {
         send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_config_string\"}\n");
@@ -3124,8 +3125,9 @@ static void handle_auth_config_post(
     if (listen_host[0] != '\0') {
         snprintf(updated->listen_host, sizeof(updated->listen_host), "%s", listen_host);
     }
-    if (stair_address[0] != '\0') {
-        if (!address_is_valid(stair_address)) {
+    /* Given, it replaces the address; "" leaves the light at the station's own. */
+    if (stair_given) {
+        if (stair_address[0] != '\0' && !address_is_valid(stair_address)) {
             send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_stair_light_address\"}\n");
             AUTH_CONFIG_POST_RETURN();
         }
@@ -5126,6 +5128,8 @@ static void api_capabilities(
     int activations_count = runtime != NULL ? c300x_activations_count(&activations) : 0;
     const struct c300x_device_profile profile = c300x_device_profile();
     char board[C300X_DEVICE_BOARD_LEN], article[C300X_DEVICE_ARTICLE_LEN];
+    char stair_light[C300X_MAX_ADDRESS_LEN];
+    (void)c300x_stair_light_address(config, stair_light, sizeof(stair_light));
     c300x_device_board(board, sizeof(board));
     c300x_device_article(article, sizeof(article));
     const struct c300x_capabilities_context context = {
@@ -5142,6 +5146,7 @@ static void api_capabilities(
         .picture_supported = picture == PICTURE_DIRECT || (runtime && c300x_gui_supports_picture(&runtime->ringer_control)),
         .device_firmware = firmware_value,
         .bundle_hash = bundle_hash,
+        .stair_light_address = stair_light,
         .maintenance_supported = maintenance_auth_available(config),
         .activations_count = activations_count,
         .device_codec_pcmu = video_status.device_codec_pcmu,

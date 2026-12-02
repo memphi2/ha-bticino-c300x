@@ -23,6 +23,10 @@ struct c300x_activation_routes {
 
 /* Configured items plus the station's (when station items are on). */
 int c300x_activations_count(const struct c300x_activation_routes *routes);
+/* The address the stair light is switched at when a request names none: the
+ * configured default, else the station's own from conf.xml. Zero (and "")
+ * without a valid one. */
+int c300x_stair_light_address(const struct c300x_config *config, char *out, size_t out_len);
 /* Zero when the request is not one of these routes. */
 int c300x_http_activations_route(int client_fd, const struct c300x_activation_routes *routes,
                                  const struct request *request);

@@ -29,6 +29,7 @@ from native_agent.test.smoke import (
     wait_for_health,
 )
 
+ADMIN_TOKEN = "test-admin"
 ITEMS = [
     {"id": "stairs", "name": "Stairs", "type": "stair_light", "addressMode": "manual", "address": "11"},
 ]
@@ -66,11 +67,14 @@ class Lab:
     api_port: int
     config_path: Path
 
-    def request(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+    def request(self, method: str, path: str, body: dict[str, Any] | None = None,
+                *, admin: bool = False) -> tuple[int, dict[str, Any]]:
+        headers = {"Authorization": "Bearer " + TOKEN}
+        if admin:
+            headers["X-Bticino-C300X-Maintenance-Token"] = ADMIN_TOKEN
         conn = HTTPConnection("127.0.0.1", self.api_port, timeout=10)
         try:
-            conn.request(method, path, body=json.dumps(body) if body is not None else None,
-                         headers={"Authorization": "Bearer " + TOKEN})
+            conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
             response = conn.getresponse()
             return response.status, json.loads(response.read())
         finally:
@@ -90,7 +94,7 @@ def agent_config(bus_port: int, api: int, ui: int, items: list[dict[str, Any]],
         "api": {"token": TOKEN},
         "openwebnet": {"host": "127.0.0.1", "port": bus_port, "timeoutMs": 5000},
         "locks": {"releaseDelayMs": 50, "items": {"default": {"name": "Door", "address": "20"}}},
-        "maintenance": {"enabled": False},
+        "maintenance": {"enabled": False, "adminToken": ADMIN_TOKEN},
         "activations": {"enabled": True, "autoDiscover": False, "items": items},
         "events": {"udp": {"enabled": False}},
         "answeringMachine": {"messages": {"enabled": False}},
@@ -188,6 +192,13 @@ def test_the_stair_light_route_uses_the_configured_address(lab: Lab) -> None:
 
     assert (status, body) == (200, {"ok": True, "address": "15"})
     assert_released_after_display_delay(lab.bus, "15")
+    assert reported_stair_light_address(lab) == "15"
+
+
+def reported_stair_light_address(lab: Lab) -> str:
+    status, body = lab.request("GET", "/api/v1/capabilities")
+    assert status == 200
+    return body["capabilities"]["stair_light"]["default_address"]
 
 
 @pytest.mark.parametrize("lab", [[]], indirect=True)
@@ -200,6 +211,7 @@ def test_without_a_configured_address_the_stair_light_is_not_at_a_fixed_one(lab:
 
     assert (status, body) == (503, {"ok": False, "error": "stair_light_address_unknown"})
     assert lab.bus.sent() == []
+    assert reported_stair_light_address(lab) == ""
 
 
 @pytest.fixture(scope="module")
@@ -229,12 +241,34 @@ def test_the_fixed_stair_light_address_of_a_3_0_file_gives_way_to_the_station_s(
     (tmp_path / "conf.xml").write_text(CONF_XML)
     with running(station_binary, tmp_path, [], "10", roots) as lab:
         stored = json.loads(lab.config_path.read_text())
+        reported = reported_stair_light_address(lab)
         status, body = lab.request("POST", "/api/v1/stair-light/actions/activate", {})
 
         assert (status, body) == (200, {"ok": True, "address": address})
         assert_released_after_display_delay(lab.bus, address)
+        # Home Assistant tracks the light at the address the agent reports;
+        # it is the WHERE of the frames the agent sends.
+        assert reported == address
     assert stored["device"]["stairLightDefaultAddress"] == ("" if roots else "10")
     assert "discoveryRoots" not in stored["activations"]
+
+
+def test_a_cleared_stair_light_address_gives_way_to_the_station_s(station_binary: Path, tmp_path: Path) -> None:
+    # Manual wrote its address at install; Automatic clears it without a reinstall.
+    (tmp_path / "conf.xml").write_text(CONF_XML)
+    with running(station_binary, tmp_path, [], "21") as lab:
+        assert reported_stair_light_address(lab) == "21"
+        auth = "/api/v1/maintenance/auth"
+        assert lab.request("POST", auth, {"stairLightDefaultAddress": ""}, admin=True)[0] == 200
+        assert reported_stair_light_address(lab) == "11"
+        assert lab.request("POST", "/api/v1/stair-light/actions/activate", {}) == (200, {"ok": True, "address": "11"})
+        assert_released_after_display_delay(lab.bus, "11")
+        assert json.loads(lab.config_path.read_text())["device"]["stairLightDefaultAddress"] == ""
+        # A save without the field keeps it; a new one replaces it.
+        assert lab.request("POST", auth, {"mdnsEnabled": False}, admin=True)[0] == 200
+        assert reported_stair_light_address(lab) == "11"
+        assert lab.request("POST", auth, {"stairLightDefaultAddress": "21"}, admin=True)[0] == 200
+        assert reported_stair_light_address(lab) == "21"
 
 
 def test_a_stair_light_activation_releases_the_light_as_the_display_does(lab: Lab) -> None:

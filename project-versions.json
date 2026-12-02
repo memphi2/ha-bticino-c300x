@@ -4,5 +4,5 @@
   "python": "3.14",
   "c300x_firmware": "1.7.x, 2.0.2 or 3.0.6",
   "c100x_firmware": "1.5.8 (in test)",
-  "integration_version": "3.1.0b5"
+  "integration_version": "3.1.0b6"
 }

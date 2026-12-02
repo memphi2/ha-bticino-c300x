@@ -1,188 +1,45 @@
 # Changelog
 
-## v3.1.0b7 - 2026-12-02
+## v3.1.0 - Unreleased
 
-- **The station is an Assist satellite** on a Classe 300X whose device
-  agent offers the microphone and the **Speaker** (not on the Classe
-  100X): press **Talk to Assist** and speak; the answer comes over the
-  station's speaker. The station has no wake word: its microphone opens
-  only for a press or when Home Assistant asks, each time for at most 20
-  seconds, and a ring, a call or a camera view always wins.
-- **Talk key on the display:** with the display pages on, a tap on the
-  house symbol of the station's home page does the same as **Talk to
-  Assist**, and a tap while the station listens ends the listening. A
-  green dot at the symbol means "speak now", a grey one that the assistant
-  is thinking or answering. With the yellow mark, and on a station without
-  Assist, the tap opens the **Integration** tab as before.
-- **Assistant** selects the Assist pipeline, **Finished speaking
-  detection** how long a pause ends what was said.
-- When the assistant answers with a question, the station listens again
-  after the answer, without another press.
-- **Listening tone** (switch, on by default): a short tone on the station
-  right before the microphone opens and right after it closes.
-- `assist_satellite.announce`, `assist_satellite.start_conversation` and
-  `assist_satellite.ask_question` work with the station.
+3.1.0 shows every outdoor unit of a station as its own device (issue #53)
+with its own camera, door button and events, reads the station's own devices,
+activations, call state and door contacts, and makes a Classe 300X an Assist
+satellite. Everything below is new against 3.0.0. The release changes
+devices, entities, actions, events and blueprint inputs; after the update the
+Repair **Ring event and door button on the default outdoor unit** and the
+[3.1 migration guide](docs/migrate-to-3.1.md) list what to redo.
 
-## v3.1.0b6 - 2026-12-02
-
-- **Video resolution** under **Configure > Video and audio** sets High or
-  Low for **Live view** (the station camera and, on C300X firmware 1.7.19
-  and 2.0.2, an outdoor unit's **Camera**) and **Doorbell calls** (the live
-  picture of a ring and its visitor image). It replaces the **Camera
-  resolution** select and **Advanced: High video over SIP**. Live view keeps
-  your Camera resolution value; Doorbell calls start on High on C300X
-  firmware 1.7.19 and 2.0.2. **The Camera resolution select is removed:
-  automations that set it need a change.**
-- With **Doorbell calls** on High, a ring's visitor image waits until the
-  station has the High picture, about 2 s into the ring, instead of taking
-  the display picture.
-- **Audio codec** moves from a select on the device page to **Configure >
-  Video and audio > Audio codec** on C300X firmware 1.7.x and 2.0.2. It
-  shows the codec the station runs and why a change was refused. **The
-  Audio codec select is removed.**
-- Talk to an outdoor unit through its **Camera**: in its card's live
-  view, and in Home Assistant's camera view with **Talk through the Home
-  Assistant camera view** on.
-- Two cards or browsers on the same entrance share its view; the one that
-  started first talks, the others listen. Starting another entrance or
-  camera ends the running view, and its card says so (#120).
-- A station image or ring recording is listed under an outdoor unit only
-  when the station proved that unit for the call; if the display showed
-  another unit or a camera, it stays with the station. A ring analysis
-  that cannot open a door says why.
-- **Save images** is a switch on the station, on every outdoor unit and on
-  every camera device. Off stops saving for that device and hides its
-  saved images everywhere, the media browser included. A door unlock
-  during the snapshot delay takes the station's image at once.
-- The **Stair light** button stays lit for the configured on time with the
-  **Automatic** address too. A change from **Manual** back to
-  **Automatic**, or to other P and N, now reaches the station.
-- **Wi-Fi signal** and **Wi-Fi link rate** sensors, and a **Wi-Fi power
-  save** switch: off keeps the station's Wi-Fi awake for quicker answers on
-  the network.
-- With the Home Assistant address left empty, the station uses Home
-  Assistant's internal URL, over HTTPS when that URL is `https://` with a
-  host name. Repairs explain when the station has no usable `https://`
-  address, cannot reach it or does not trust its certificate.
-- Media readiness reads the media ports as open on a station whose firewall
-  is off. A firewall rule of your own before the integration's rules gets a
-  warning that explains it, instead of the firewall Repair again.
-- When another tool replaced the station's call routing, Repairs say so
-  and what helps. After a reflash, add the integration again with **Install
-  native agent**: the agent is installed into the existing entry once the
-  station is proven to be the same. If the display pages were on, a
-  Repair brings them back on the Classe 300X; on the Classe 100X press
-  **Activate display pages**.
-- The outdoor units Repair names the ring blueprints whose **Doorbell**
-  input must be selected again. In the phone alerts and ring captures that
-  input says not to pick the **Floor bell**, which starts no call.
-- The **Device agent diagnostics** sensor no longer shows "RTSP busy" when
-  Home Assistant opens a live view, and shows the end of a call within
-  seconds instead of minutes.
-- **Download diagnostics** names the step at which a station video start
-  failed, and when.
-- The dashboard's card picker lists custom cards again (#133).
-- A station whose agent was removed with an earlier version and installed
-  again can set up the Home Assistant media user again (#134).
-- User pages and texts say "the manufacturer's app" for the vendor's phone
-  app. SSH error messages say that setup needs SSH root access.
-
-## v3.1.0b5 - 2026-11-29
-
-- Listen to outdoor-unit audio in its dashboard card and control playback volume.
-- Improve the station CPU usage measurement.
-
-## v3.1.0b4 - 2026-11-29
-
-- An outdoor unit's **Camera** now has the door sound in its live view,
-  listen only. Configured TVCC cameras offer the same sound track.
-- Outdoor unit and TVCC cameras show their last saved picture in Home
-  Assistant's own camera views too: area and dashboard tiles, picture
-  cards, the entity dialog and the station display's picture tiles.
-
-## v3.1.0b3 - 2026-11-29
-
-- Use an outdoor unit's **Camera** for its live picture. Start it directly
-  from the entrance card. When someone rings, the station card and the
-  matching entrance card can both show the call, including in separate
-  browsers. Other entrance cards stay idle.
-- On supported C300X units with firmware 1.7.19 or 2.0.2, choose High
-  live video for rings or outdoor views. The indoor station can save a
-  High still during a ring. Outdoor snapshots use the same feed as live
-  video and keep its aspect ratio.
-- See the aspect ratio for each camera resolution. Choose native 5:3
-  High or Low sizes where offered. Setup offers suggested settings
-  without changing saved values unless you select them. Saving in the
-  video options announces the restart and approximate wait.
-- Record a station ring even before its entrance is known. Entrance-specific
-  recording automations stay with the press that triggered them.
-- The CPU sensor measures load against elapsed time, so inconsistent station
-  CPU counters no longer inflate its reading.
-
-## v3.1.0b2 - 2026-11-29
-
-- Use the separate **Floor bell** event for the push button at the apartment
-  door on supported stations, independently of calls from outdoor entrances.
-- Keep one card for the station, and optionally add a card for each other
-  entrance through Repairs. Watch a stream-capable entrance directly over
-  WebRTC, and stop the view without answering a call. The card offers
-  call controls only when that entrance is the confirmed caller. Answer
-  and hang up apply to the displayed call; opening the door requires a
-  confirmed entrance.
-- Find **Doorbell camera** on the indoor station instead of the default
-  outdoor unit. It keeps its entity ID, follows the entrance that rings,
-  and shows the default entrance when you start video without a ring.
-  For a fixed view, open **Camera** on the outdoor unit. Stations that
-  support entrance-specific video offer this choice even with one entrance.
-  Configured VDE/TVCC cameras can also have their own views.
-- Saved previews appear on the camera itself, not on a separate **Last
-  Visitor** entity. An outdoor unit or TVCC can save a still from its own
-  open WebRTC view, without starting another stream.
-- Choose a device directly for an entrance, standalone camera, intercom or
-  actuator card. Repairs can add missing cards when more equipment appears.
-  A device card offers only that device's controls.
-- Find live video, sound, camera quality and visitor snapshots together in
-  **Video and audio**. On C300X firmware 1.7.19 and 2.0.2, set resolution,
-  bit rate and frame rate separately for High and Low. The forms show
-  factory, recommended and active values. Low also applies to the app.
-- **Devices and functions** lists the station's configured devices and
-  their addresses during setup and in options. Bus-detected entrances,
-  manual functions and the stair light address are shown separately. With
-  an empty station archive, start with the reported default entrance and
-  its camera path. Ring at each entrance, then read the inventory again.
-- Find configured hardware with its own bus address, such as a TVCC camera
-  or intercom, as a device below the indoor station in Home Assistant.
-  Look for its configured name, firmware type or variant, and **Bus
-  address** diagnostic with an icon for the equipment type. Groups and
-  scenes do not become devices. This adds no controls; each entrance
-  keeps its existing lock.
-- Optionally show the stair light as on for a configured time after a bus
-  command. This is a timer, not feedback from the lamp; it is off by default.
-- Ringtone volume changes from Home Assistant now require confirmation from
-  the station display as well as the bus.
-- Keep the same station identity if network interfaces change order. Read the
-  model and hardware details from the station, and align the English and
-  French labels for the station and stair light.
-
-## v3.1.0b1 - 2026-11-28
-
-3.1.0 shows every outdoor unit of a station as its own device (issue #53) and
-reads the station's own activations, call state and door contacts.
-Everything below is new against 3.0.0. The release changes devices,
-entities, services and events; after the update a Repair, **Doorbell
-entities moved to outdoor unit devices**, lists what to redo.
+The betas of 3.1.0 ran on a Classe 300X with firmware 1.7.19 and one outdoor
+unit: the agent update from 3.0.0, the outdoor unit devices and their
+entities, unanswered rings and rings answered on the station display, the
+unit's live view with its sound and its saved pictures were fine. Several
+outdoor units were checked with captures of a station with three units.
+Firmware 2.0.2 and 3.0.6 and the Classe 100X on 1.5.8 are checked offline
+against their original files. Assist is not yet confirmed on a station; on
+firmware 3.0.6 its microphone path has not run at all.
 
 Breaking changes:
 
+- **Make a Home Assistant backup before the update.** 3.0.x cannot load the
+  updated entry; going back needs this backup.
 - **Run the agent update Repair.** The native agent changed. Until the
   Repair has run, the integration's entities are unavailable and the
   `device_id` of `bticino_c300x_agent_event_received` is `null`; rings and
-  other station events still reach automations. With the Repair the devices
-  and entities move to the outdoor units.
-- **Outdoor units are devices.** The doorbell camera, the doorbell ring event
-  and the door button move to the device of the default outdoor unit. Their
-  entity IDs and history stay; their displayed names now start with the
-  unit's name instead of the station's.
+  other station events still reach automations.
+- **Blueprints:** automations made from the ring blueprints (**Doorbell
+  notification**, **Ring Call Android phone alert**, **Ring Call iOS phone
+  alert**, **Ring capture**, **Ring capture and Wyoming transcription**) do
+  not run until their **Doorbell** input is selected again: the outdoor
+  unit's **Doorbell ring event**, or the **Station ring** for every ring.
+  The **Calendar display reminder** takes the **Door station** device, the
+  **strict phrase decision** the **Door** device (station or outdoor unit)
+  instead of an entry ID; `lock_id` is gone. Copies of the blueprints that
+  you edited are not replaced; import them again.
+- **Outdoor units are devices.** The **Doorbell ring event** and the door
+  button move to the device of the default outdoor unit. Their entity IDs
+  and history stay; their displayed names now start with the unit's name.
+  The **Doorbell camera** stays on the indoor station.
 - **Door unlock button:** the attribute `lock_id` (`default`) is replaced by
   `lock_address`, the bus address of the unit's lock (for example `20`);
   `lock_name` is that lock's name, else the unit's name.
@@ -192,32 +49,33 @@ Breaking changes:
   `event` and `video_available` are gone, and so are all other fields of
   the station event that the ring carried along (for example `entry_id`,
   `event_at` and `event_label_<language>`). It carries `call_id`, `unit`,
-  `unit_name` and `attribution`; `last_ring_at` and `camera_entity_id`
-  stay.
+  `unit_name`, `attribution` and `press_seq`; `last_ring_at` and
+  `camera_entity_id` stay.
 - **Removed entities:** the **Doorbell state** sensor (use the outdoor unit's
-  **Call** sensor) and the diagnostic **Device event** entity (use the event
-  entities or `bticino_c300x_agent_event_received`).
-- **Services take a target** (one station or one outdoor unit, as a device or
+  **Call** sensor), the diagnostic **Device event** entity (use the event
+  entities or `bticino_c300x_agent_event_received`), and the **Camera
+  resolution** and **Audio codec** selects (now options, see Video, sound
+  and pictures). Automations that set the selects with
+  `select.select_option` need a change.
+- **Actions take a target** (one station or one outdoor unit, as a device or
   entity) instead of `entry_id`. `answer_doorbell_call` and
   `hangup_doorbell_call` are now `answer_call` and `hangup_call`.
   `evaluate_ring_analysis` no longer takes `lock_id`: it opens the door of
   the unit that rang.
-- **Removed services;** press the buttons with `button.press` instead:
+- **Removed actions;** press the buttons with `button.press` instead:
   `unlock_door` (the unit's **Door unlock**), `stair_light` (**Stair
   light**), `run_device_activation` (the activation's button),
   `stop_doorbell_video` (**Stop doorbell video**), `reboot` (**Reboot**),
   `reload_gui` (**Reload device display**), `delete_latest_video_message`,
   `delete_latest_text_memo` and `delete_latest_voice_memo` (the **Delete
-  latest ...** buttons). For a stair light at an address of its own, add an
-  activation of type **Stair light** and press its button.
+  latest ...** buttons). For a stair light at an address of its own, add a
+  manual function of type **Stair light** and press its button.
 - **Notifications:** the `mode` field is gone; a call that still sends it is
   refused. Use the switches: `display` -> `display: true`, `speech` ->
   `tts: true`, `both` -> `display: true` and `tts: true`, `led` ->
   `led: true`.
-- **`bticino_c300x_action_received` is removed.** It fired for `run_action`,
-  a door opened from Home Assistant and a display tile command. React to the
-  entity that was switched, or to the new **Door** and **Stair light**
-  events.
+- **`bticino_c300x_action_received` is removed.** React to the entity that
+  was switched, or to the new **Door** and **Stair light** events.
 - **`bticino_c300x_agent_event_received`** carries `event_type` (a fixed key
   such as `door_unlock_started`, no longer a translated text), `entry_id`,
   `device_id`, `unit`, `call_id`, `event_at` and `data`. The fields `event`,
@@ -226,105 +84,219 @@ Breaking changes:
   gone. **Automations that filter on `event_key` (for example `event_key:
   doorbell_pressed`) no longer fire: replace `event_key` with `event_type`
   (`event_type: doorbell_pressed`).**
-- **Blueprints:** automations made from the ring blueprints need the
-  **Doorbell** input (the outdoor unit's ring event, or the **Station ring**)
-  selected again. The calendar reminder takes the **Door station** device
-  and the strict phrase decision the **Door** device (station or outdoor
-  unit) instead of an entry ID; `lock_id` is gone. Copies of the blueprints
-  that you edited are not replaced; import them again.
 - **Activations: the type Light is gone.** The update removes your Light
   activations. The station's actuators and stair light now come from the
   station itself.
 - **Stair light address:** **Automatic** now switches the stair light at the
   station's own address, as its display does (before: the fixed address
-  `10`). The **Manual (P and N)** address is used as before.
+  `10`). The **Manual** address (P and N) is used as before; the **Stair
+  light** activation it builds has no button of its own any more, the
+  **Stair light** button does the same.
 - **Locks of the outdoor units:** a lock activation at the lock address of an
   outdoor unit, read from the station or added by you, is now that unit's
   **Door unlock** button, which takes the activation's name. Its old
-  activation button is gone: Home Assistant lists it as no longer provided,
-  and it can be deleted.
-- **Manual stair light:** the **Stair light** activation that **Manual (P
-  and N)** builds has no button of its own any more; the **Stair light**
-  button does the same. Its old button can be deleted.
-- The activation buttons' attribute `source` is `config` or `station`.
+  activation button is listed as no longer provided and can be deleted.
+- **Doorbell calls on High:** on a Classe 300X with firmware 1.7.19 or
+  2.0.2 the live picture of a ring now starts on High, where 3.0.x used
+  Low. Set **Doorbell calls** to Low to keep the old picture.
 
 Outdoor units and calls:
 
 - **Every outdoor unit is its own device** below the station, also when there
-  is only one. It has a **Doorbell ring event**, a **Door** event, a **Door
+  is only one: a **Doorbell ring event**, a **Door** event, a **Door
   unlock** button, a **Call** sensor (`idle`, `ringing`, `answered`,
-  `viewing`, with `call_id`), a **Last visitor** image and a camera: the
-  **Doorbell camera** on the default unit, a **Camera** with still pictures
-  on the others. When the station's default unit changes, the Doorbell
-  camera moves to the new one and keeps its entity ID. The station names its units from its own configuration; a
-  unit that is not configured appears with its first ring. The device of a
-  unit the station no longer reports can be deleted.
+  `viewing`, with `call_id`), a **Camera** and a **Save images** switch; a
+  **Door contact** sensor where the unit is wired with one. The station
+  names its units from its own configuration; a unit that is not configured
+  appears with its first ring. The device of a unit the station no longer
+  reports can be deleted.
+- **A camera per entrance.** Where the station can show an entrance on its
+  own, the outdoor unit's **Camera** shows it on request, with the door
+  sound, in Home Assistant's camera views and on its card. Without an open
+  view it shows its own last saved picture, also in tiles, picture cards and
+  the station display's picture tiles. The **Doorbell camera** on the indoor
+  station follows the entrance that rings.
+- **Talk to an outdoor unit** through its **Camera**: in its card's live
+  view, and in Home Assistant's camera view with **Talk through the Home
+  Assistant camera view** on.
 - **Station ring:** a new event on the station that fires at once with every
-  ring. The unit's ring event and the station ring carry the same `call_id`,
-  also when the visitor presses again during the call; both fire again then.
+  ring, with the same `call_id` as the unit's ring event. **Floor bell**
+  fires for the separately wired button at the apartment door, where the
+  agent can read that input; it starts no call.
+- **Door** event on every outdoor unit (`opened`) and **Stair light** event
+  on the station (`activated`), whatever opened the door or switched on the
+  light: the button, the station or the manufacturer's app. A door opened
+  during a call carries its `call_id`.
+- **Station call state:** a new sensor shows what the station itself does
+  with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`,
+  `conversation`, `answering_machine`, `greeting` or `recording`.
 - **Calls have an ID.** `answer_call` and `hangup_call` take an optional
   `call_id`: a call that is over, no longer current or of another unit than
-  the target is refused and nothing is sent to the station. A unit target
-  answers or hangs up only that unit's call; right after a ring it waits
-  until the station has named the calling unit (at most about 1 s).
-- **The card follows the call:** it shows the calling unit's name, and its
-  door button opens the unit that rang.
-- **Live view of every outdoor unit:** `activate_doorbell_video` with an
-  outdoor unit as target shows that unit in the **Doorbell camera**; without
-  one it shows the unit of the current call, else the default unit.
-- **Door** event on every outdoor unit (`opened`) and **Stair light** event on
-  the station (`activated`). They fire with the station's own bus message,
-  whatever opened the door or switched on the light: the button, the
-  station, the BTicino app. A door opened during a call carries its
-  `call_id`.
-- **Door contact:** an outdoor unit wired with a door contact gets a **Door
-  contact** sensor, on while its door is open. It appears with the unit's
-  first door message. After an agent restart it is unknown until the door
-  opens or closes again.
-- **Station call state:** a new sensor on the station shows what the station
-  itself does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`,
-  `conversation`, `answering_machine`, `greeting` or `recording`.
+  the target is refused and nothing is sent to the station. The new action
+  `unlock_call` opens only the confirmed caller's door during that call.
+- `activate_doorbell_video` with an outdoor unit as target shows that unit;
+  without one it shows the unit of the current call, else the default unit.
 - **New station events** on `bticino_c300x_agent_event_received`:
-  `call_caller_identified`, `call_answered` (`answered_by` `ha`, `station`
-  or `answering_machine`), `call_view_started`, `call_ended` (with its
-  `reason`), `station_call_state`, `outdoor_units_changed`, and
-  `door_opened` and `door_closed` from a door contact. Every station event
+  `call_caller_identified`, `call_answered`, `call_view_started`,
+  `call_ended`, `station_call_state`, `outdoor_units_changed`,
+  `floor_bell_pressed`, `door_opened` and `door_closed`. Every station event
   reaches Home Assistant whatever entities are enabled, and the logbook
   shows it on its device in your language.
-- The ring events keep `last_ring_at` across a restart. Right after the
-  update it can be empty until the next ring.
+- The ring events keep `last_ring_at` across a restart.
 
-Activations:
+Cards:
 
-- **Activations from the station.** The actuators that the station is set
-  up with get activation buttons, read from the station's own configuration
-  like its display does. The settings list them under **From the station**,
-  next to the **Manual** ones; a manual activation of the same type and
-  address replaces the station's.
-- **The door button of an outdoor unit has its lock's name:** the name of
-  the lock activation you added at that lock's address, else the station's
-  name for the lock, as on its display (for example **Gartentor**). Without
-  a name, or with the unit's own name, it is **Door unlock**. Neither a lock
-  of an outdoor unit nor the station's stair light gets a second button on
-  the station.
+- **The station card follows the call:** it shows the calling unit's name.
+  During a ring its door button opens only the confirmed caller's door.
+- **Cards for each entrance, camera and device:** the card setup Repair adds
+  the station card and, if you want, a card for each further entrance,
+  configured camera and device. It is offered again when the station reports
+  new equipment and writes nothing before you confirm. In the card editor,
+  **Card type** and **Device** pick a card for one device.
+- **Entrance card:** **Stream** shows that entrance with its sound, **Stop**
+  closes the view. When that entrance rings, its card shows the call next to
+  the station card; **Answer** and **Hang Up** appear only when the station
+  has confirmed this entrance as the caller.
+- **Two cards at once (#120):** cards or browsers on the same entrance share
+  its view; the one that started first talks, the others listen. Starting
+  another entrance or camera ends the running view, and its card says so.
+
+Assist (Classe 300X; not on the Classe 100X):
+
+- **The station is an Assist satellite** where its agent offers the
+  microphone and the **Speaker**: press **Talk to Assist** and speak; the
+  answer comes over the station's speaker. The station has no wake word: its
+  microphone opens only for a press or when Home Assistant asks, each time
+  for at most 20 seconds, and a ring, a call or a camera view always wins.
+- **Talk key on the display:** with the display pages on, a tap on the
+  house symbol of the station's home page does the same as **Talk to
+  Assist**, and a tap while the station listens ends the listening. A green
+  dot at the symbol means "speak now", a grey one that the assistant is
+  thinking or answering.
+- **Assistant** selects the Assist pipeline, **Finished speaking
+  detection** how long a pause ends what was said. **Listening tone**
+  (switch, on by default) plays a short tone right before the microphone
+  opens and right after it closes.
+- When the assistant answers with a question, the station listens again
+  after the answer, without another press.
+- `assist_satellite.announce`, `assist_satellite.start_conversation` and
+  `assist_satellite.ask_question` work with the station.
+
+Devices and functions of the station:
+
+- **Devices and functions** (before: **Activations: locks, lights, stair
+  light**) lists what the station is configured with, the outdoor units seen
+  on the bus and your manual functions, during setup and under
+  **Configure**. **Read inventory again** reads them anew.
+- Configured hardware with its own bus address, such as a separate camera
+  (TVCC) or an intercom, is a device below the indoor station with a **Bus
+  address** diagnostic. A configured camera with an addressed video stream
+  gets a camera entity of its own, listen only. The new action
+  `list_video_sources` lists the configured cameras.
+- **Activations from the station.** The actuators the station is set up with
+  get buttons, named as on its display. The door button of an outdoor unit
+  has its lock's name (for example **Gartentor**). A manual function of the
+  same type and address replaces the station's. The activation buttons'
+  attribute `source` is `config` or `station`.
+- **Stair light on time** optionally shows the stair light as on for a set
+  time after each press, whoever pressed. It is an estimate, not feedback
+  from the lamp; the **Stair light** event then also fires `deactivated`.
 - The stair light is released 100 ms after it is switched on, as the
   station's display does.
 
-Sound and picture:
+Video, sound and pictures:
 
-- **Live video starts sooner** when you open the camera: the agent hands the
-  picture on as soon as the station sends it instead of waiting a fixed time
-  first.
-- **Live audio and video reach Home Assistant more evenly.** The agent sends
-  each packet at once instead of holding small ones back, at times for more
-  than a tenth of a second.
-
-Setup:
-
-- **PCMU after a new installation:** on a Classe 300X with firmware 1.7.19
+- **Configure > Video and audio** holds the live video and sound settings,
+  the audio codec, the video resolution, the camera quality and **Visitor
+  Snapshot**.
+- **Video resolution** (Classe 300X firmware 1.7.x and 2.0.x) sets High or
+  Low for **Live view**, the station camera and, on 1.7.19 and 2.0.2, an
+  outdoor unit's **Camera**, and on 1.7.19 and 2.0.2 for **Doorbell
+  calls**, the live picture of a ring and its visitor image. It replaces the
+  **Camera resolution** select; Live view keeps the value you had. A change
+  applies to the next stream without a restart.
+- **Audio codec** (Classe 300X firmware 1.7.x and 2.0.2) is an option
+  instead of a select. It shows the codec the station runs and says why a
+  change was refused.
+- **Camera quality (High)** and **(Low)** are set separately on firmware
+  1.7.19 and 2.0.2. The forms show factory, recommended and active values
+  and each size's aspect ratio, and offer 5:3 sizes where the station allows
+  them. Setup saves recommended values only when you select them.
+- **Save images** is a switch on the station, on every outdoor unit and on
+  every camera device. Off stops saving for that device and hides its saved
+  images everywhere, the media browser included.
+- **Visitor images:** an outdoor unit's or configured camera's open view
+  saves a still from its own picture. With **Doorbell calls** on High, a
+  ring's visitor image is taken from the High picture. The delay starts with
+  the first complete picture; a door unlock during the delay takes the image
+  at once. A station image or ring recording is listed under an outdoor unit
+  only when the station proved that unit for the call.
+- **Ring recordings:** a ring can be recorded before its entrance is known.
+  A ring analysis opens a door only with a recording of the confirmed press
+  and entrance, and says why when it cannot.
+- **Live video starts sooner,** and live audio and video reach Home
+  Assistant more evenly.
+- **PCMU after a new installation:** on a Classe 300X with firmware 1.7.x
   or 2.0.2, a new installation switches the sound to PCMU and restarts the
   station once at its end, as soon as no call or stream is running.
   Existing installations, reinstalls and agent updates keep their codec.
+
+Network and setup:
+
+- **Wi-Fi signal** and **Wi-Fi link rate** sensors, and a **Wi-Fi power
+  save** switch: off keeps the station's Wi-Fi awake for quicker answers on
+  the network.
+- **Home Assistant over HTTPS:** with the Home Assistant address left empty,
+  the station uses Home Assistant's internal URL, over HTTPS when that URL
+  is `https://` with a host name. Repairs explain when the station has no
+  usable `https://` address, cannot reach it or does not trust its
+  certificate.
+- Media readiness reads the media ports as open on a station whose firewall
+  is off. A firewall rule of your own before the integration's rules makes
+  Repairs show **firewall rule blocks the media ports**, which says what to
+  change.
+- When another tool replaced the station's call routing, Repairs say so and
+  what helps. After a reflash, add the integration again with **Install
+  native agent**: the agent is installed into the existing entry once the
+  station is proven to be the same. If the display pages were on, a Repair
+  brings them back on the Classe 300X; on the Classe 100X press **Activate
+  display pages**.
+- Setup recognises a Classe 300X2, which is not supported, and installs
+  nothing on it.
+- SSH error messages say that setup needs SSH root access.
+
+Blueprints:
+
+- The phone alerts stop ringing when a **Door** event of one of the
+  station's outdoor units fires, whatever opened the door.
+- In the phone alerts and ring captures the **Doorbell** input says not to
+  pick the **Floor bell**, which starts no call.
+
+Fixed:
+
+- **Ringer volume** set in Home Assistant now changes the station's own
+  ringtone setting, which the next ring uses.
+- **Device CPU** no longer shows too high values.
+- The **Device agent diagnostics** sensor no longer shows "RTSP busy" when
+  Home Assistant opens a live view, and shows the end of a call within
+  seconds instead of minutes. **Download diagnostics** names the step at
+  which a station video start failed, and when.
+- The dashboard's card picker lists custom cards again (#133).
+- A station whose agent was removed with an earlier version and installed
+  again can set up the Home Assistant media user again (#134).
+- The station keeps its identity when the order of its network interfaces
+  changes; its model and firmware are read from the station itself.
+- The Alarm page on the station display no longer stays on an old state
+  after it missed an update.
+- English and French texts use the same words for the station and the stair
+  light.
+
+Documentation:
+
+- The setup pages say that SSH root access is needed and that this project
+  provides no firmware images, tools or rooting instructions.
+- The [3.1 migration guide](docs/migrate-to-3.1.md) lists the replacements
+  for removed entities, actions, events and blueprint inputs.
 
 Going back to 3.0.x needs the Home Assistant backup from before the update:
 3.0.x cannot load the updated entry.

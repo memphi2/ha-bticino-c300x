@@ -191,9 +191,11 @@ def agent() -> Iterator[list[str]]:
                 self._reply({"memos": [], "unread": 2})
             elif url.path == "/ui/answering-machine/messages":
                 self._reply({"messages": [], "unread": 1})
+            elif url.path == "/ui/events/status":
+                self._reply({"ok": True, "revision": 1, "waiters": 0})
             elif url.path in ("/ui/events/next", "/ui/alerts/next", "/ui/ringer/next"):
                 time.sleep(5)
-                self._reply({"ok": True, "revision": 1, "events": []})
+                self._reply({"ok": True, "changed": False, "revision": 1, "topic": None})
             else:
                 self._reply({"ok": False, "error": "not_found"}, 404)
 

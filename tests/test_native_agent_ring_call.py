@@ -238,13 +238,14 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
         media_bridge.index("static int create_rtsp_listener")
     ]
 
-    assert "RING_APP_INSTANCE_UUID" not in media_bridge
+    media_ids = (ROOT / "native_agent" / "src" / "media_ids.c").read_text(encoding="utf-8")
+    assert "RING_APP_INSTANCE_UUID" not in media_bridge + media_ids
     assert re.search(
         r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
-        media_bridge,
+        media_bridge + media_ids,
     ) is None
-    assert '"ha-bticino-c300x:sip-instance:"' in media_bridge
-    assert "c300x_sha256_strings3(MEDIA_INSTANCE_UUID_NAMESPACE, mode, seed, digest)" in media_bridge
+    assert '"ha-bticino-c300x:sip-instance:"' in media_ids
+    assert "c300x_sha256_strings3(MEDIA_INSTANCE_UUID_NAMESPACE, mode, seed, digest)" in media_ids
     assert 'bridge_instance_uuid(bridge, bridge->ondemand_instance_uuid, "ondemand"' in media_bridge
     assert 'bridge_instance_uuid(bridge, bridge->ring_instance_uuid, "ring"' in media_bridge
     assert 'bridge_instance_uuid(bridge, bridge->home_call_instance_uuid, "home_call"' in media_bridge
@@ -448,6 +449,7 @@ def test_native_agent_home_call_tracks_flexisip_rtp_proxy_without_video_mode() -
     assert "#define HOME_CALL_AUDIO_RTCP_PORT 45545" in media_bridge
     assert "#define HOME_CALL_TALKBACK_SILENCE_GRACE_MS (MEDIA_AUDIO_PACKET_MS * 2)" in media_bridge
     assert "HOME_CALL_APP_INSTANCE_UUID" not in media_bridge
+    assert "HOME_CALL_APP_INSTANCE_UUID" not in (ROOT / "native_agent" / "src" / "media_ids.c").read_text(encoding="utf-8")
     assert "bridge->home_call_instance_uuid" in media_bridge
     assert "INVITE sip:%s SIP/2.0\\r\\n" in media_bridge
     assert '"m=audio %d RTP/SAVP 96 97 98 0 8 101 99 100\\r\\n"' in home_call_body
@@ -497,9 +499,10 @@ def test_native_agent_rtsp_backchannel_transcodes_pcm_to_existing_talkback_path(
         media_bridge.index("static bool forward_pcm_backchannel_packet") :
         media_bridge.index("static bool forward_rtsp_backchannel_packet")
     ]
-    speex_body = media_bridge[
-        media_bridge.index("static c300x_speex_api_t *speex_api") :
-        media_bridge.index("static int create_srtp_session")
+    media_srtp = (ROOT / "native_agent" / "src" / "media_srtp.c").read_text(encoding="utf-8")
+    speex_body = media_srtp[
+        media_srtp.index("c300x_speex_api_t *speex_api") :
+        media_srtp.index("static int create_srtp_session")
     ]
 
     assert "#define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8" in media_bridge

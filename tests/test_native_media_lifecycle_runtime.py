@@ -166,5 +166,6 @@ def test_sip_dialog_identifiers_are_random():
     assert not re.search(r"\(long\)time\(NULL\)\s*\^", source)
     assert '"ha-ring%ld", (long)time(NULL)' not in source
     assert source.count("long unique_id = random_sip_id();") == 4
-    helper = source[source.index("static long random_sip_id(void)"):][:300]
+    ids = (Path(__file__).parents[1] / "native_agent/src/media_ids.c").read_text()
+    helper = ids[ids.index("long random_sip_id(void)"):][:300]
     assert "fill_random_bytes(" in helper

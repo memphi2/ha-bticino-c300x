@@ -237,6 +237,8 @@ class _AgentEventRegistration:
             raise asyncio.CancelledError
 
     async def _register_once(self) -> None:
+        from . import call_sync
+
         self._registration_stage = "callback_url"
         runtime = getattr(self._entry, "runtime_data", None)
         prior_metrics = getattr(runtime, "system_metrics", None)
@@ -280,6 +282,7 @@ class _AgentEventRegistration:
                 events=registration_events,
             )
             self._check_active()
+            call_sync.note_subscription_confirmed(self._entry)
             self._connection_state.event_subscription_delivery_error = (
                 _callback_delivery_error(
                     subscriptions, self._subscription_id, created=registration_created
@@ -332,10 +335,7 @@ class _AgentEventRegistration:
                 _LOGGER.debug("C300X post-registration diagnostics failed: %s", compact_error_text(err))
         self._registration_stage = "calls"
         try:
-            from . import call_sync
-
-            # A callback the agent could not deliver is never resent.
-            await call_sync.async_resync(self._hass, self._entry)
+            await call_sync.async_resync_after_registration(self._hass, self._entry)
         except Exception as err:  # noqa: BLE001 - the call mirror is not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration call sync failed: %s", compact_error_text(err))

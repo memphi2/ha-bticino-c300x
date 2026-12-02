@@ -407,9 +407,15 @@ class C300XRuntimeManager:
         )
 
         registry = self.entry.runtime_data.calls
-        load_stored_units(self.entry, registry)
+        # The event registration runs beside the setup: when it has read both
+        # after it confirmed the subscription, the registry is the station's.
+        read = registry.read_since_subscription()
+        if not read:
+            load_stored_units(self.entry, registry)
         online = self.connection_state.available
-        fresh_units = online and await async_refresh_units(self.hass, self.entry, during_setup=True)
+        fresh_units = read or (
+            online and await async_refresh_units(self.hass, self.entry, during_setup=True)
+        )
         if fresh_units:
             agent_station_id = self.setup_data.get("device_id")
             if registry.default_unit is not None and identity_migration_needed(
@@ -421,7 +427,7 @@ class C300XRuntimeManager:
                     async_migrate_entry_identity(self.hass, self.entry, str(agent_station_id), default_unit)
         if station_id_known(self.entry):
             async_rehome_call_camera(self.hass, self.entry)
-        if online:
+        if online and not read:
             await async_refresh_calls(self.hass, self.entry)
 
     async def async_sync_activation_state(self) -> None:

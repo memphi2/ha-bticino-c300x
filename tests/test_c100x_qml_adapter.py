@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,19 @@ def test_parity_inventory_is_complete_and_sources_are_separate(tmp_path):
             assert not (tmp_path / "js" / path.name).exists()
         else:
             assert (tmp_path / "js" / path.name).read_text() == strip_device_source(path.read_text())
+
+
+def test_every_delivered_script_is_imported_and_every_import_is_delivered(tmp_path):
+    builder.build(tmp_path)
+    delivered = {path.name for path in (tmp_path / "js").glob("*.js")}
+    imported = set()
+    for path in tmp_path.rglob("*"):
+        if path.is_file() and path.suffix in {".qml", ".js", ".inc"}:
+            imported.update(re.findall(r'"(?:\.\./)?js/([A-Za-z0-9_]+\.js)"', path.read_text()))
+            imported.update(re.findall(r'\.import "([A-Za-z0-9_]+\.js)"', path.read_text()))
+    assert imported == delivered
+    assert not builder.C300X_ONLY_SCRIPTS & delivered
+    assert {"c300x_maintenance.js", "c300x_ringer.js", "c300x_memos.js"} == set(builder.C300X_ONLY_SCRIPTS)
 
 
 def test_c300x_popup_look_and_scroll_bars_are_not_taken_over(tmp_path):

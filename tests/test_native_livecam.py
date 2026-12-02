@@ -144,6 +144,13 @@ class Lab:
             assert time.monotonic() < deadline, self.plane_log()
             time.sleep(0.01)
 
+    def wait_played(self, start: bytes, seconds: float = 5) -> None:
+        """The stand-in player draws after 16 bytes and writes the rest down only then."""
+        deadline = time.monotonic() + seconds
+        while not (self.dir / "played").read_bytes().startswith(start):
+            assert time.monotonic() < deadline, (self.dir / "played").read_bytes()
+            time.sleep(0.02)
+
     def gui_hidden(self) -> bool:
         """What the plane was last set to, by whoever set it."""
 
@@ -306,7 +313,7 @@ def test_a_view_hides_the_gui_only_with_a_picture_behind_it_and_shows_it_again(l
     assert (playing["camera"], playing["result"]) == ("camera.front", "")
     assert lab.plane_log() == ["alpha 1 0"]
     assert (lab.dir / "gui-hidden").exists()
-    assert (lab.dir / "played").read_bytes().startswith(PICTURE)
+    lab.wait_played(PICTURE)
     # The video plane was black before the player drew its first picture.
     fb0 = (lab.dir / "fb0").read_bytes()
     assert fb0.count(b"\0") == SCREEN - len(b"picture") and fb0[768000:768007] == b"picture"

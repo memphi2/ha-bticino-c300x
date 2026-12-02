@@ -21,7 +21,7 @@ Assistant test instance. What works and what does not:
 - Home Assistant `2026.10.0` or newer.
 - A Classe 100X with the original firmware `1.5.8`, changed only to enable
   SSH.
-- The station is set up in the app.
+- The station is set up in the manufacturer's app.
 - No BTicino Companion or other controller on the station.
 - Home Assistant and the station are in the same trusted local network.
 
@@ -146,7 +146,7 @@ missing picture is not by itself a failed ring.
 | 6 | Move the picture sliders in the card. | The picture changes. |
 | 7 | Press **Call Home** in the card, then end the call. | The station display rings; sound in both directions. |
 
-Also check that the station's own keys and the BTicino app still work.
+Also check that the station's own keys and calls in the manufacturer's app still work.
 
 Report each step as pass, fail or not tested in
 [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51), with the

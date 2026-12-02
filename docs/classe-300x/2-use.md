@@ -72,7 +72,7 @@ The **Forwarding** select on the device page decides where a ring goes:
 
 | Choice | Result |
 | --- | --- |
-| **Smartphone** | The app gets the call. Home Assistant cannot answer it. |
+| **Smartphone** | The manufacturer's app gets the call. Home Assistant cannot answer it. |
 | **Home Assistant** | The card shows the ring with **Answer** and **Hang Up**. |
 | **Blocked** | Nobody can answer. Home Assistant still gets the ring event. |
 
@@ -116,7 +116,7 @@ Each outdoor unit has:
 - a **Doorbell ring event** and a **Call** sensor (`idle`, `ringing`,
   `answered`, `viewing`) with the `call_id` of its call;
 - a **Door unlock** button and a **Door** event, which fires whatever opened
-  the door: the button, the station or the BTicino app;
+  the door: the button, the station or the manufacturer's app;
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message.
 
@@ -272,7 +272,7 @@ recommended 5:3 size when offered. The factory ratio is not the LCD's ratio.
 | **Doorbell camera**, started manually | The **Camera resolution** setting. On 3.0.6 it always uses Low. |
 | A ring call or an outdoor camera in Home Assistant | Low by default. On 1.7.19 and 2.0.2, choose **Advanced: High video over SIP** to use High for either view. This applies to the next stream without a restart. |
 
-The app also uses Low. For a view that must stay on one entrance, keep that
+The manufacturer's app also uses Low. For a view that must stay on one entrance, keep that
 outdoor camera on Low: the High feed follows the station's active camera.
 
 Recommended starting values:
@@ -328,7 +328,7 @@ sound. Too quiet: raise **Door level** first. Too loud or harsh: lower it or
 use a negative fine adjustment.
 
 - **Door level** is set in the station's audio chip, so calls answered in the
-  BTicino app get louder too. Set it to Stock, or remove the agent, to undo
+  manufacturer's app get louder too. Set it to Stock, or remove the agent, to undo
   that. If the chip cannot be used, the agent adds the level in software.
 - **Fine adjustment** is always added in software.
 - The card plays the sound as it comes; it has no volume boost of its own.

@@ -71,7 +71,7 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Calidad de vídeo",
-        "description": "Guardado → recomendado para esta estación.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nLa app también usa Low. Selecciona qué guardar. Reinicia la estación tras la configuración para aplicar los cambios (aproximadamente 1 minuto).",
+        "description": "Guardado → recomendado para esta estación.\n\n**High:** {high_saved} → {high_recommended}\n\n**Low:** {low_saved} → {low_recommended}\n\nLa app del fabricante también usa Low. Selecciona qué guardar. Reinicia la estación tras la configuración para aplicar los cambios (aproximadamente 1 minuto).",
         "data": {
           "use_recommended_high": "Guardar los valores High recomendados",
           "use_recommended_low": "Guardar los valores Low recomendados"
@@ -184,7 +184,7 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
@@ -855,7 +855,7 @@
         "data_description": {
           "video_enabled": "Imagen y sonido del videoportero en Home Assistant: al llamar, a petición y para Home Call.",
           "create_homeassistant_user": "El vídeo y el audio necesitan un acceso propio en el {model}. Con esta opción activada, la integración lo configura durante la instalación o mediante su reparación.",
-          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app BTicino; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
+          "door_audio_level_db": "Sube el sonido del videoportero en la vista en directo, durante una llamada y en las grabaciones de llamada. En el Classe 300X en el chip de audio de la estación, lo que también sube las llamadas contestadas en la app del fabricante; en el Classe 100X mediante el agente. Predeterminado: valor de fábrica.",
           "audio_fine_gain_db": "Añade de -10 a +10 dB al nivel del videoportero, igual en cada estación y con cada códec de audio. Predeterminado: 0.",
           "webrtc_ice_policy": "Qué direcciones de red puede usar el navegador para la imagen en directo. Cámbialo solo si la imagen en directo no conecta.",
           "native_two_way_audio": "Opcional, desactivado de forma predeterminada. Requiere Home Assistant 2026.11 o posterior, \"Audio bidireccional\" activado en Ajustes > Sistema > Labs, la imagen en directo por WebRTC, acceso por HTTPS y que el navegador tenga permiso para usar el micrófono. Responde antes a la llamada en la tarjeta del {model}; esta opción no la responde. Hablar en la tarjeta del {model} sigue igual."
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Calidad de la cámara (Low)",
-        "description": "Para las vistas SIP de HA sin vídeo High. La app también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
+        "description": "Para las vistas SIP de HA sin vídeo High. La app del fabricante también usa Low.\n\n_Ajustes de fábrica: {factory}_\n\nActivo: {running}. Guardar los cambios reinicia la estación (aproximadamente 1 minuto).",
         "data": {
           "size": "Tamaño de la imagen",
           "bitrate_kbps": "Tasa de bits",
@@ -1996,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "La configuración del usuario del dispositivo ha fallado. Comprueba el acceso de mantenimiento y vuelve a intentarlo.",
-          "device_not_registered": "El {model} aún no se ha añadido en la app. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone."
+          "device_not_registered": "El {model} aún no se ha añadido en la app del fabricante. Flexisip, en el dispositivo, obtiene su usuario SIP, su dominio y sus certificados únicamente de ese registro. Añade el dispositivo una vez en la app del fabricante y vuelve a intentarlo. Después, el desvío puede quedarse en Smartphone."
         },
         "abort": {
           "entry_not_loaded": "La entrada BTicino C300X/C100X no está cargada."

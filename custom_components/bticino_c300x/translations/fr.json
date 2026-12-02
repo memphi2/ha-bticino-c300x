@@ -71,7 +71,7 @@
         "data_description": {
           "video_enabled": "Image et son du poste de porte dans Home Assistant : lors d'un appel, à la demande et pour Home Call.",
           "create_homeassistant_user": "La vidéo et le son ont besoin d'un accès propre sur le {model}. Si l'option est active, l'intégration le crée lors de la configuration ou via sa réparation.",
-          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application BTicino ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
+          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application du fabricant ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
           "audio_fine_gain_db": "Ajoute de -10 à +10 dB au niveau du poste de porte, identique sur chaque station et chaque codec audio. Par défaut : 0.",
           "webrtc_ice_policy": "Quelles adresses réseau le navigateur peut utiliser pour l'image en direct. À modifier seulement si l'image en direct ne se connecte pas.",
           "native_two_way_audio": "Facultatif, désactivé par défaut. Nécessite Home Assistant 2026.11 ou plus récent, « Two-way audio » activé dans Paramètres > Système > Labs, l'image en direct via WebRTC, un accès en HTTPS et le microphone autorisé dans le navigateur. Répondez d'abord à un appel dans la carte {model} ; cette option n'y répond pas. Parler dans la carte {model} reste inchangé."
@@ -79,7 +79,7 @@
       },
       "user_video_quality": {
         "title": "Qualité vidéo",
-        "description": "Enregistré → recommandé pour cette station.\n\n**High :** {high_saved} → {high_recommended}\n\n**Low :** {low_saved} → {low_recommended}\n\nL’app utilise aussi le flux Low. Choisissez les valeurs à enregistrer. Redémarrez la station après la configuration pour appliquer les modifications (environ 1 minute).",
+        "description": "Enregistré → recommandé pour cette station.\n\n**High :** {high_saved} → {high_recommended}\n\n**Low :** {low_saved} → {low_recommended}\n\nL’application du fabricant utilise aussi le flux Low. Choisissez les valeurs à enregistrer. Redémarrez la station après la configuration pour appliquer les modifications (environ 1 minute).",
         "data": {
           "use_recommended_high": "Enregistrer les réglages High conseillés",
           "use_recommended_low": "Enregistrer les réglages Low conseillés"
@@ -184,7 +184,7 @@
         "data_description": {
           "video_enabled": "Image et son du poste de porte dans Home Assistant : lors d'un appel, à la demande et pour Home Call.",
           "create_homeassistant_user": "La vidéo et le son ont besoin d'un accès propre sur le {model}. Si l'option est active, l'intégration le crée lors de la configuration ou via sa réparation.",
-          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application BTicino ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
+          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application du fabricant ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
           "audio_fine_gain_db": "Ajoute de -10 à +10 dB au niveau du poste de porte, identique sur chaque station et chaque codec audio. Par défaut : 0.",
           "webrtc_ice_policy": "Quelles adresses réseau le navigateur peut utiliser pour l'image en direct. À modifier seulement si l'image en direct ne se connecte pas.",
           "native_two_way_audio": "Facultatif, désactivé par défaut. Nécessite Home Assistant 2026.11 ou plus récent, « Two-way audio » activé dans Paramètres > Système > Labs, l'image en direct via WebRTC, un accès en HTTPS et le microphone autorisé dans le navigateur. Répondez d'abord à un appel dans la carte {model} ; cette option n'y répond pas. Parler dans la carte {model} reste inchangé."
@@ -855,7 +855,7 @@
         "data_description": {
           "video_enabled": "Image et son du poste de porte dans Home Assistant : lors d'un appel, à la demande et pour Home Call.",
           "create_homeassistant_user": "La vidéo et le son ont besoin d'un accès propre sur le {model}. Si l'option est active, l'intégration le crée lors de la configuration ou via sa réparation.",
-          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application BTicino ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
+          "door_audio_level_db": "Augmente le son du poste de porte en direct, pendant un appel et dans les enregistrements d'appel. Sur le Classe 300X dans la puce audio de la station, ce qui rend aussi plus forts les appels pris dans l'application du fabricant ; sur le Classe 100X par l'agent. Par défaut : réglage d'usine.",
           "audio_fine_gain_db": "Ajoute de -10 à +10 dB au niveau du poste de porte, identique sur chaque station et chaque codec audio. Par défaut : 0.",
           "webrtc_ice_policy": "Quelles adresses réseau le navigateur peut utiliser pour l'image en direct. À modifier seulement si l'image en direct ne se connecte pas.",
           "native_two_way_audio": "Facultatif, désactivé par défaut. Nécessite Home Assistant 2026.11 ou plus récent, « Two-way audio » activé dans Paramètres > Système > Labs, l'image en direct via WebRTC, un accès en HTTPS et le microphone autorisé dans le navigateur. Répondez d'abord à un appel dans la carte {model} ; cette option n'y répond pas. Parler dans la carte {model} reste inchangé."
@@ -931,7 +931,7 @@
       },
       "camera_quality_low": {
         "title": "Qualité de la caméra (Low)",
-        "description": "Pour les vues SIP de HA sans vidéo High. L’app utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
+        "description": "Pour les vues SIP de HA sans vidéo High. L’application du fabricant utilise aussi Low.\n\n_Réglages d’usine: {factory}_\n\nActif: {running}. L’enregistrement redémarre la station (environ 1 minute).",
         "data": {
           "size": "Taille de l'image",
           "bitrate_kbps": "Débit",
@@ -1996,7 +1996,7 @@
         },
         "error": {
           "device_user_setup_failed": "La configuration utilisateur appareil a échoué. Vérifiez l'accès maintenance et réessayez.",
-          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application, puis réessayez. Le renvoi peut ensuite rester sur Smartphone."
+          "device_not_registered": "Le {model} n'a pas encore été ajouté dans l'application du fabricant. Flexisip sur l'appareil obtient son utilisateur SIP, son domaine et ses certificats uniquement par cet enregistrement. Ajoutez l'appareil une fois dans l'application du fabricant, puis réessayez. Le renvoi peut ensuite rester sur Smartphone."
         },
         "abort": {
           "entry_not_loaded": "L'entrée BTicino C300X/C100X n'est pas chargée."

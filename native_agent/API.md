@@ -1177,11 +1177,16 @@ connection to any fixed path but `source` may be refused with
 `view_other_unit`.
 `fixed` is true when a fixed path started the view: a station path
 (`/doorbell`, `/doorbell-video`) that shows the same source then joins it
-and only listens. `station_joins` is true when a station-path start now
-joins that fixed view instead of ending it: its activation names no unit,
-so it asks for the default unit (`video.sipDevaddr`) and keeps the view only
-when that is the view's unit, and its connection then joins it. A camera's
-view, or another unit's, is ended by a station-path start: `false`. The doorbell events' `video.bridge` carries the same
+and only listens. `station_joins` tells what a station-path start (an activation without
+`unit`, then `/doorbell`) does beside that view, decided as the activation
+decides it. Its target is the station path's own: the unit or camera an
+activation last named explicitly, else the default unit
+(`video.sipDevaddr`). A fixed path's view never changes that target.
+`true`: the view shows that target, the start keeps it and its connection
+joins it and only listens (no backchannel). `false`: the view shows
+another unit or a camera, the start takes it over (`view_taken_over`, the
+fixed path's clients lose it) and the station path shows its own target
+with a backchannel. The doorbell events' `video.bridge` carries the same
 `view`.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
@@ -1284,9 +1289,10 @@ Request fields:
 {"audio": true}
 ```
 
-A success that had to end a running view of another unit first (see the
-optional `unit` in Outdoor units and calls) adds `"view_taken_over": true`;
-the clients of that view lost it.
+A success that had to end a running view of another target first (see the
+optional `unit` in Outdoor units and calls, and `bridge.view.station_joins`
+for a start without `unit`) adds `"view_taken_over": true`; the clients of
+that view lost it.
 
 The endpoint may return `409 Conflict` with `external_session_active` when
 another media owner is active, for example a call answered on the station's
@@ -1409,9 +1415,11 @@ first request with `453` and the header `X-C300X-Refusal: view_other_unit`;
 its reason in `X-C300X-Refusal`: also `view_busy` (a fixed path while
 station path clients are connected without a view it could join),
 `client_capacity`, and `incompatible_path` (a DESCRIBE whose audio mode
-differs from the clients already sharing the view). Only an explicit
-activation with another `unit` ends the running view (`view_taken_over` in
-its answer); an RTSP connection never does.
+differs from the clients already sharing the view). Only an activation
+for another target ends the running view (`view_taken_over` in its answer):
+one with another `unit`, or one without `unit` beside a view that is not
+the station path's target (`bridge.view.station_joins` is `false`). An RTSP
+connection never does.
 
 #### Outdoor ring preview
 

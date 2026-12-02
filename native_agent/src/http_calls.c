@@ -655,9 +655,12 @@ static void video_activate(int client_fd, const struct c300x_call_routes *routes
         c300x_http_send_json(client_fd, 409, "Conflict", "{\"ok\":false,\"error\":\"call_not_current\"}\n");
         return;
     }
+    /* A station-path start beside a running session or a requested unit:
+     * its target as the status names it, which keeps or takes over. */
     char selected[C300X_MEDIA_TARGET_LEN];
     if (checked == 0 && (call == NULL || call->view) && !ring
-        && c300x_media_unit_selected(selected, sizeof(selected))) {
+        && c300x_media_unit_station_start(hub->config ? hub->config->video_sip_devaddr : NULL, selected,
+                                          sizeof(selected)) >= 0) {
         c300x_http_doorbell_video_activate(client_fd, routes->control, routes->video, request, selected);
         return;
     }

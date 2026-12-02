@@ -480,11 +480,11 @@ Check scope:
 - `firewall`: decides per address family whether the media ports are open now
   and stay open after the next boot. It reads the configured boot script
   (`/etc/network/if-pre-up.d/iptables`, `iptables6`) and the kernel's
-  `filter` table (the query `iptables -S` makes; it does not run iptables or
-  ip6tables and adds, removes or changes no rule). As with `iptables -S`, the
-  kernel registers its empty filter table (all policies `ACCEPT`) on this
-  first query if nothing has used iptables since boot; that lets the same
-  traffic through.
+  `filter`, `raw` and `mangle` tables (the query `iptables -S` makes; it
+  does not run iptables or ip6tables and adds, removes or changes no rule).
+  As with `iptables -S`, the kernel registers an empty table (all policies
+  `ACCEPT`) on this first query if nothing has used iptables since boot;
+  that lets the same traffic through.
 
   | Boot script | Kernel filter table | Media ports |
   | --- | --- | --- |
@@ -538,10 +538,15 @@ Check scope:
   Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,
   are outside this check.
 
-  The kernel's table is `off` when it has no filter table, or an
-  `INPUT` chain with policy `ACCEPT` and only `ACCEPT`, `RETURN` and target-less
-  (counting) rules; `on` for a `DROP` policy or a rule that drops, rejects,
-  logs or jumps to another chain.
+  The kernel reads `on` when the filter table's `INPUT` chain has a `DROP`
+  policy or a rule that drops, rejects, logs or jumps to another chain. It
+  reads `off` when that chain (if the filter table exists) has policy
+  `ACCEPT` and only `ACCEPT`, `RETURN` and target-less (counting) rules,
+  and so do filter `OUTPUT` (the replies leave there), raw `PREROUTING` and
+  `OUTPUT`, and mangle `PREROUTING`, `INPUT`, `OUTPUT` and `POSTROUTING`; a
+  missing raw or mangle table counts as accepting. Any other policy or rule
+  in those chains (also a `MARK` in mangle), or a table that cannot be
+  read, reads `unknown`. The `nat` table is not read.
   `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
   `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`.
   The boot scripts are read with video on or off: `ipv4_script_filter` is

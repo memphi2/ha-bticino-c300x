@@ -30,6 +30,14 @@ struct fake_table {
 };
 
 static struct fake_table g_table;
+/* raw and mangle; the filter table is g_table. */
+static struct {
+    const char *name;
+    int present;
+    int info_errno;
+    int entries_errno;
+    struct fake_table table;
+} g_others[] = {{"raw", 0, 0, 0, {{0}, 0, 0, {0}, {0}, 0}}, {"mangle", 0, 0, 0, {{0}, 0, 0, {0}, {0}, 0}}};
 static int g_family;
 static int g_socket_errno;
 static int g_info_errno;
@@ -72,10 +80,6 @@ int __wrap_getsockopt(int fd, int level, int optname, void *optval, socklen_t *o
     if (optname == (v6 ? IP6T_SO_GET_INFO : IPT_SO_GET_INFO)) {
         struct ipt_getinfo info;
 
-        if (g_info_errno != 0) {
-            errno = g_info_errno;
-            return -1;
-        }
         /* Same layout for both families. */
         if (*optlen != sizeof(info) || sizeof(struct ip6t_getinfo) != sizeof(info)) {
             g_bad_call = 1;
@@ -83,8 +87,30 @@ int __wrap_getsockopt(int fd, int level, int optname, void *optval, socklen_t *o
             return -1;
         }
         memcpy(&info, optval, sizeof(info));
+        for (size_t i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++) {
+            if (strcmp(info.name, g_others[i].name) == 0) {
+                const struct fake_table *other = &g_others[i].table;
+
+                if (!g_others[i].present || g_others[i].info_errno != 0) {
+                    errno = g_others[i].present ? g_others[i].info_errno : ENOENT;
+                    return -1;
+                }
+                info.valid_hooks = other->valid_hooks;
+                memcpy(info.hook_entry, other->hook_entry, sizeof(info.hook_entry));
+                memcpy(info.underflow, other->underflow, sizeof(info.underflow));
+                info.num_entries = other->entries;
+                info.size = other->size;
+                memcpy(optval, &info, sizeof(info));
+                return 0;
+            }
+        }
         if (strcmp(info.name, "filter") != 0) {
+            g_bad_call = 1;
             errno = ENOENT;
+            return -1;
+        }
+        if (g_info_errno != 0) {
+            errno = g_info_errno;
             return -1;
         }
         info.valid_hooks = g_table.valid_hooks;
@@ -106,6 +132,22 @@ int __wrap_getsockopt(int fd, int level, int optname, void *optval, socklen_t *o
         /* The reader keeps its own cap and never asks for more. */
         if (get.size > 256U * 1024U) {
             g_bad_call = 1;
+        }
+        for (size_t i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++) {
+            if (strcmp(get.name, g_others[i].name) == 0) {
+                if (!g_others[i].present || *optlen != entries_header + get.size
+                    || get.size != g_others[i].table.size) {
+                    g_bad_call = 1;
+                    errno = EINVAL;
+                    return -1;
+                }
+                if (g_others[i].entries_errno != 0) {
+                    errno = g_others[i].entries_errno;
+                    return -1;
+                }
+                memcpy((unsigned char *)optval + entries_start, g_others[i].table.data, get.size);
+                return 0;
+            }
         }
         /* The kernel's own checks. */
         if (*optlen != entries_header + get.size || strcmp(get.name, "filter") != 0) {
@@ -213,6 +255,11 @@ static void begin_table(int family)
     g_eagain_left = 0;
     g_table.valid_hooks = (1U << NF_INET_LOCAL_IN) | (1U << NF_INET_FORWARD) | (1U << NF_INET_LOCAL_OUT);
     g_table.hook_entry[NF_INET_LOCAL_IN] = 0;
+    for (size_t i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++) {
+        g_others[i].present = 0;
+        g_others[i].info_errno = 0;
+        g_others[i].entries_errno = 0;
+    }
 }
 
 /* INPUT policy, FORWARD DROP, OUTPUT ACCEPT and the closing ERROR entry,
@@ -225,6 +272,45 @@ static void end_table(int input_policy)
     (void)add_entry("ERROR", 0, 0, XT_FUNCTION_MAXNAMELEN);
     g_reported_size = g_table.size;
 }
+
+/* The same with one OUTPUT rule (target or standard verdict) and policy. */
+static void end_table_output(int input_policy, const char *rule, int rule_verdict, int output_policy)
+{
+    g_table.underflow[NF_INET_LOCAL_IN] = add_entry("", input_policy, 0, 0);
+    g_table.hook_entry[NF_INET_FORWARD] = g_table.underflow[NF_INET_FORWARD] = add_entry("", DROP, 0, 0);
+    g_table.hook_entry[NF_INET_LOCAL_OUT] = add_entry(rule, rule_verdict, 0, rule[0] != '\0' ? 8 : 0);
+    g_table.underflow[NF_INET_LOCAL_OUT] = add_entry("", output_policy, 0, 0);
+    (void)add_entry("ERROR", 0, 0, XT_FUNCTION_MAXNAMELEN);
+    g_reported_size = g_table.size;
+}
+
+/* Builds raw (0) or mangle (1) with every hook in `hooks`: an optional
+ * rule (target name, or standard verdict when rule is "") on `rule_hook`,
+ * then each chain's policy. The filter table stays as built. */
+static void other_table(size_t which, unsigned int hooks, int policy, unsigned int rule_hook, const char *rule, int verdict)
+{
+    struct fake_table filter = g_table;
+
+    memset(&g_table, 0, sizeof(g_table));
+    g_table.valid_hooks = hooks;
+    for (unsigned int hook = 0; hook < NF_INET_NUMHOOKS; hook++) {
+        if ((hooks & (1U << hook)) == 0) {
+            continue;
+        }
+        g_table.hook_entry[hook] = g_table.size;
+        if (rule != NULL && hook == rule_hook) {
+            (void)add_entry(rule, verdict, 0, rule[0] != '\0' ? 8 : 0);
+        }
+        g_table.underflow[hook] = add_entry("", policy, 0, 0);
+    }
+    (void)add_entry("ERROR", 0, 0, XT_FUNCTION_MAXNAMELEN);
+    g_others[which].table = g_table;
+    g_others[which].present = 1;
+    g_table = filter;
+}
+
+#define RAW_HOOKS ((1U << NF_INET_PRE_ROUTING) | (1U << NF_INET_LOCAL_OUT))
+#define MANGLE_HOOKS ((1U << NF_INET_NUMHOOKS) - 1U)
 
 static unsigned char *first_target(uint16_t *target_offset)
 {
@@ -468,6 +554,81 @@ int main(void)
         g_table.underflow[NF_INET_LOCAL_IN] = add_entry("LOG", 0, 0, 8);
         g_reported_size = g_table.size;
         run(CASE("named_policy"));
+
+        /* The replies leave through filter OUTPUT. */
+        begin_table(families[i]);
+        end_table_output(ACCEPT, "", ACCEPT, DROP);
+        run(CASE("output_drop_policy"));
+
+        begin_table(families[i]);
+        end_table_output(ACCEPT, "", DROP, ACCEPT);
+        run(CASE("output_drop_rule"));
+
+        begin_table(families[i]);
+        end_table_output(ACCEPT, "REJECT", 0, ACCEPT);
+        run(CASE("output_reject_rule"));
+
+        begin_table(families[i]);
+        end_table_output(ACCEPT, "", ACCEPT, ACCEPT);
+        run(CASE("output_accept_rule"));
+
+        /* raw and mangle see the traffic before and after filter. */
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(0, RAW_HOOKS, ACCEPT, 0, NULL, 0);
+        other_table(1, MANGLE_HOOKS, ACCEPT, 0, NULL, 0);
+        run(CASE("raw_mangle_accept"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(0, RAW_HOOKS, ACCEPT, NF_INET_PRE_ROUTING, "", DROP);
+        run(CASE("raw_drop_rule"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(0, RAW_HOOKS, DROP, 0, NULL, 0);
+        run(CASE("raw_drop_policy"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(1, MANGLE_HOOKS, ACCEPT, NF_INET_LOCAL_OUT, "", DROP);
+        run(CASE("mangle_output_drop"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(1, MANGLE_HOOKS, ACCEPT, NF_INET_POST_ROUTING, "MARK", 0);
+        run(CASE("mangle_mark_rule"));
+
+        /* Forwarded traffic is not the station's own. */
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(1, MANGLE_HOOKS, ACCEPT, NF_INET_FORWARD, "", DROP);
+        run(CASE("mangle_forward_drop"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(1, MANGLE_HOOKS, ACCEPT, 0, NULL, 0);
+        g_others[1].info_errno = EPERM;
+        run(CASE("mangle_info_refused"));
+
+        begin_table(families[i]);
+        end_table(ACCEPT);
+        other_table(0, RAW_HOOKS, ACCEPT, 0, NULL, 0);
+        g_others[0].entries_errno = EFAULT;
+        run(CASE("raw_entries_refused"));
+
+        /* filter INPUT decides first. */
+        begin_table(families[i]);
+        vendor_rules();
+        end_table(DROP);
+        other_table(0, RAW_HOOKS, DROP, 0, NULL, 0);
+        run(CASE("input_on_raw_drop"));
+
+        /* No filter table, but raw drops. */
+        begin_table(families[i]);
+        g_info_errno = ENOENT;
+        other_table(0, RAW_HOOKS, ACCEPT, NF_INET_PRE_ROUTING, "", DROP);
+        run(CASE("no_filter_table_raw_drop"));
 #undef CASE
     }
     {

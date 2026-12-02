@@ -994,10 +994,13 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     assert _firmwares(_match(r"\| Video and audio > Camera quality \(Low\) \(C300X ([^)]+)\) \|", reference)[1]) == low
     use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
     match = _match(r"On firmware \*\*(.+?)\*\*, there are separate \*\*Camera quality \(High\)\*\* and "
-                   r"\*\*Camera quality \(Low\)\*\* settings\. Other (.+?) builds show "
+                   r"\*\*Camera quality \(Low\)\*\* settings\. Other (.+?) versions show "
                    r"\*\*Camera quality \(High\)\*\* alone\.", use)
     assert _firmwares(match[1]) == low
     assert _firmwares(match[2]) - low == high - low
+    # One term for the firmware versions in this section of the use page.
+    section = use.split("### Camera Quality", 1)[1].split("| What you open |", 1)[0]
+    assert " builds " not in section and section.count(" versions show ") == 2
     assert "dual-stream C300X" not in reference
 
 

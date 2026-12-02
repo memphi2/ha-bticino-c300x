@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import posixpath
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -14,9 +16,13 @@ from custom_components.bticino_c300x.camera_media.webrtc_ice_filter import (
     ice_candidate_should_pass,
 )
 from custom_components.bticino_c300x.const import (
+    CONF_VIDEO_ENABLED,
     DEFAULT_WEBRTC_ICE_POLICY,
     WEBRTC_ICE_POLICIES,
 )
+from tests.test_config_flow_helpers import _options_flow
+from tests.test_native_http_video_resolution import OFFERS, Offer
+from tests.test_options_display_menu import _entry
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCS = ROOT / "docs"
@@ -896,50 +902,88 @@ def test_video_resolution_notes_say_which_old_values_remain():
     assert "not carried over" not in text
 
 
-def test_the_device_camera_field_says_what_the_agent_decides_it_from():
-    """``high_res`` follows only whether the camera resolution is fixed."""
+def _firmwares(listed: str) -> set[str]:
+    """The C300X identities of OFFERS a firmware list such as "`1.7.x` and `2.0.x`" covers."""
 
-    capabilities = (ROOT / "native_agent/src/capabilities.c").read_text(encoding="utf-8")
-    assert 'context->camera_resolution_fixed ? "fixed" : "high_res",' in capabilities
+    patterns = re.findall(r"\d+\.\d+\.(?:x|\d+)", listed)
+    assert patterns, listed
+    return {
+        name for name, offer in OFFERS.items() if offer.model == "C300X" and any(
+            offer.firmware.startswith(pattern[:-1]) if pattern.endswith("x") else offer.firmware == pattern
+            for pattern in patterns
+        )
+    }
+
+
+def _offered(field: str) -> set[str]:
+    return {name for name, offer in OFFERS.items() if getattr(offer, field)}
+
+
+def _match(pattern: str, text: str) -> re.Match[str]:
+    match = re.search(pattern, text)
+    assert match, pattern
+    return match
+
+
+def test_the_device_camera_field_says_what_the_agent_decides_it_from():
+    """``high_res`` exactly where the camera resolution can be switched (Live view)."""
+
+    assert _offered("camera_switchable") == _offered("live_view")
     api = " ".join((ROOT / "native_agent/API.md").read_text(encoding="utf-8").split())
     assert "- `device.camera`: `high_res` when the camera resolution can be switched, `fixed` otherwise" in api
 
 
 def test_the_video_resolution_firmware_scope_is_the_agents():
-    """Live view on every Qt 4 firmware; Doorbell calls on 1.7.19 and 2.0.2 only."""
+    """The firmware lists of the texts are those the agent's dispatcher offers each field on."""
 
-    detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
-    # Only C300X 3.0.x is not Qt 4; Doorbell calls only on 1.7.19 and 2.0.2.
-    assert 'declared = strncmp(firmware, "3.0.", 4) == 0' in detect and "? STOCK_RCC : STOCK_QT4;" in detect
-    assert 'if (strcmp(firmware, "1.7.19") == 0 || strcmp(firmware, "2.0.2") == 0)' in detect
+    # Every field is C300X only: the texts name only C300X firmwares.
+    assert all(offer.model == "C300X" for offer in OFFERS.values() if offer.live_view or offer.doorbell_calls)
+    live, ring = _offered("live_view"), _offered("doorbell_calls")
     use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
     assert ("On 1.7.x and 2.0.x, **Video resolution** chooses High or Low for each kind of view." in use
             and "**Doorbell calls** is offered on 1.7.19 and 2.0.2 only; other 1.7.x and 2.0.x versions show "
             "**Live view** alone." in use)
+    assert _firmwares(_match(r"On ([\d.x ]+(?:and [\d.x]+)?), \*\*Video resolution\*\* chooses", use)[1]) == live
+    match = _match(r"\*\*Doorbell calls\*\* is offered on (.+?) only; other (.+?) versions show "
+                   r"\*\*Live view\*\* alone\.", use)
+    assert _firmwares(match[1]) == ring
+    assert _firmwares(match[2]) - ring == live - ring
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     assert ("| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 "
             "on `1.7.19` and `2.0.2` only |") in reference
     assert "| Video and audio > Video resolution (C300X `1.7.x` and `2.0.x`) |" in reference
     assert "**Doorbell calls** (High, `1.7.19` and `2.0.2` only):" in reference
-    rows = [line for line in reference.splitlines() if line.startswith(("| Video resolution", "| Video and audio > Video resolution"))]
-    assert len(rows) == 2 and not any("`1.7.x` and `2.0.2`" in row for row in rows)
+    match = _match(r"\| Video resolution, 960x576 \| \*\*Live view\*\* on ([^;]+); "
+                   r"\*\*Doorbell calls\*\* and 960x576 on (.+?) only \|", reference)
+    assert (_firmwares(match[1]), _firmwares(match[2])) == (live, ring)
+    match = _match(r"\| Video and audio > Video resolution \(C300X ([^)]+)\) \|[^\n]*?"
+                   r"\*\*Doorbell calls\*\* \(High, (.+?) only\):", reference)
+    assert (_firmwares(match[1]), _firmwares(match[2])) == (live, ring)
 
 
 def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
-    """(High) where the station also has Low or Live view; (Low) only on 1.7.19 and 2.0.2."""
+    """The rows name the firmwares whose options menu shows each form."""
 
-    flow = (ROOT / "custom_components/bticino_c300x/config_flow_camera_quality.py").read_text(encoding="utf-8")
-    assert "high = dual or live_view_offered(entry)" in flow
-    capabilities = (ROOT / "native_agent/src/capabilities.c").read_text(encoding="utf-8")
-    assert "(maintenance_supported && config->video_enabled && context->camera_quality_dual)" in capabilities
-    http = (ROOT / "native_agent/src/http.c").read_text(encoding="utf-8")
-    assert ".camera_quality_dual = c300x_device_camera_has_dual_quality()," in http
-    detect = (ROOT / "native_agent/src/device_detect.c").read_text(encoding="utf-8")
-    assert "return station_declaration() == STOCK_QT4_DUAL" in detect
+    def menu(offer: Offer) -> list[str]:
+        entry = _entry()
+        entry.data[CONF_VIDEO_ENABLED] = True
+        maintenance = {
+            "supported": True, "camera_quality": True, "camera_quality_low": offer.camera_quality_low,
+            "video_resolution_live": offer.live_view, "video_resolution_ring": offer.doorbell_calls,
+        }
+        entry.runtime_data = SimpleNamespace(api=None, capabilities={"maintenance": maintenance})
+        return asyncio.run(_options_flow(entry).async_step_video_audio())["menu_options"]
+
+    menus = {name: menu(offer) for name, offer in OFFERS.items()}
+    high = {name for name, options in menus.items() if "camera_quality_high" in options}
+    low = {name for name, options in menus.items() if "camera_quality_low" in options}
+    assert low == _offered("camera_quality_low")
+    assert all(OFFERS[name].model == "C300X" for name in high | low)
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
-    # Live view: the Qt 4 firmwares; Low: 1.7.19 and 2.0.2 (see the test above).
     assert "| Video and audio > Camera quality (High) (C300X `1.7.x` and `2.0.x`) |" in reference
     assert "| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) |" in reference
+    assert _firmwares(_match(r"\| Video and audio > Camera quality \(High\) \(C300X ([^)]+)\) \|", reference)[1]) == high
+    assert _firmwares(_match(r"\| Video and audio > Camera quality \(Low\) \(C300X ([^)]+)\) \|", reference)[1]) == low
     assert "dual-stream C300X" not in reference
 
 

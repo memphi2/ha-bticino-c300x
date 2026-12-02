@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
@@ -39,16 +40,33 @@ def route_binary(request, tmp_path_factory):
     return binary
 
 
-# Live view where the former Camera resolution select was offered (a Qt 4
-# C300X); Doorbell calls where the station's High stream reaches the agent.
-@pytest.mark.parametrize(("model", "firmware", "marker", "mode"), [
-    ("C300X", "1.7.19", None, "both"),
-    ("C300X", "2.0.2", None, "both"),
-    ("C300X", "1.7.17", None, "live"),
-    ("C300X", "3.0.6", "libQt5Core.so.5", "none"),
-    ("C100X", "1.5.8", "BtClass100", "none"),
-], ids=["1.7.19", "2.0.2", "1.7.17", "3.0.6", "c100x-1.5.8"])
-def test_the_video_resolution_route(route_binary, tmp_path, model, firmware, marker, mode):
+class Offer(NamedTuple):
+    """A station identity and what the agent offers it with video on."""
+
+    model: str
+    firmware: str
+    marker: str | None
+    live_view: bool
+    doorbell_calls: bool
+    camera_quality_low: bool
+    camera_switchable: bool  # device.camera is high_res
+
+
+# What the agent offers per station identity, as its dispatcher answers it
+# (the test below). The documentation tests compare the firmware lists of the
+# texts with this table.
+OFFERS = {
+    "1.7.19": Offer("C300X", "1.7.19", None, True, True, True, True),
+    "2.0.2": Offer("C300X", "2.0.2", None, True, True, True, True),
+    "1.7.17": Offer("C300X", "1.7.17", None, True, False, False, True),
+    "3.0.6": Offer("C300X", "3.0.6", "libQt5Core.so.5", False, False, False, False),
+    "c100x-1.5.8": Offer("C100X", "1.5.8", "BtClass100", False, False, False, False),
+}
+
+
+@pytest.mark.parametrize("offer", OFFERS.values(), ids=OFFERS.keys())
+def test_the_video_resolution_route(route_binary, tmp_path, offer):
+    model, firmware, marker = offer.model, offer.firmware, offer.marker
     folder = route_binary.parent
     for name in ("libQt5Core.so.5", "BtClass100"):
         (folder / name).unlink(missing_ok=True)
@@ -68,9 +86,13 @@ def test_the_video_resolution_route(route_binary, tmp_path, model, firmware, mar
     config["video"]["av"].pop("ringHighResolution", None)
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config), encoding="utf-8")
-    result = subprocess.run([str(route_binary), str(path), mode], capture_output=True, text=True, timeout=60)
+    flags = (offer.live_view, offer.doorbell_calls, offer.camera_quality_low, offer.camera_switchable)
+    result = subprocess.run(
+        [str(route_binary), str(path), *(str(int(flag)) for flag in flags)],
+        capture_output=True, text=True, timeout=60,
+    )
     assert result.returncode == 0, result.stdout + result.stderr
     stored = json.loads(path.read_text(encoding="utf-8"))["video"]["av"]
-    expected = {"both": (False, True), "live": (False, True)}.get(mode)
-    if expected:
-        assert (stored["highResolution"], stored.get("ringHighResolution", True)) == expected
+    if offer.live_view:
+        # Both runs end with Live view on Low and Doorbell calls on High.
+        assert (stored["highResolution"], stored.get("ringHighResolution", True)) == (False, True)

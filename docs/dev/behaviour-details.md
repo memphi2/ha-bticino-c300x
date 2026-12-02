@@ -992,9 +992,15 @@ or the door's outdoor unit as the device. The unlock opens the door of the
 outdoor unit that rang; a capture from another station, or a device of another
 outdoor unit, is rejected. Each capture is reserved before the unlock is sent,
 also across HA restarts within the freshness window, so it is never used
-twice. After a
-failed or cancelled unlock, make a new capture. An unreadable reservation file
-blocks unlocking; do not delete it to retry a still-fresh capture.
+twice. A capture during which the station's display showed another outdoor
+unit or a camera, at any time between the ring and the end of the recording,
+names no unit and cannot unlock; the refusal says so
+(`ring_capture_display_switched`, with `capture_unit_withheld` in the
+decision). A capture that names no unit for another reason is refused as
+`ring_capture_unit_unknown`, one of another unit as `ring_capture_other_unit`.
+After a failed or cancelled unlock, make a new capture. An unreadable
+reservation file blocks unlocking; do not delete it to retry a still-fresh
+capture.
 
 ### Calendar Reminder
 

@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
@@ -57,9 +58,7 @@ def station(tmp_path_factory):
          "-D_POSIX_C_SOURCE=200809L", f"-I{NATIVE / 'src'}",
          *(f"-D{name}={json.dumps(str(folder / file))}" for name, file in FILES.items()),
          str(folder / "probe.c"),
-         *(str(NATIVE / "src" / file) for file in (
-             "device_detect.c", "firmware_version.c", "file_io.c", "string_util.c", "sha256.c",
-         )),
+         *sources_naming(*FILES), str(agent_archive()), "-pthread", "-ldl",
          "-o", str(folder / "probe")],
         check=True, capture_output=True, text=True,
     )

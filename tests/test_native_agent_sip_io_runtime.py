@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -17,12 +18,7 @@ def sip_io_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             str(NATIVE / "test/media_sip_io_test.c"),
-            str(NATIVE / "src/media_sip_io.c"),
-            str(NATIVE / "src/media_sip_dialog.c"),
-            str(NATIVE / "src/media_rtsp_io.c"),
-            str(NATIVE / "src/media_sip.c"),
-            str(NATIVE / "src/string_util.c"),
-            str(NATIVE / "src/time_util.c"),
+            str(agent_archive()),
             "-pthread", "-ldl", "-o", str(binary),
         ],
         check=True, capture_output=True, text=True,

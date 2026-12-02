@@ -11,6 +11,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "native_agent/src"
@@ -89,24 +90,6 @@ def probe(tmp_path_factory):
     source = folder / "probe.c"
     source.write_text(HARNESS)
     binary = folder / "probe"
-    modules = (
-        "camera_update_lock",
-        "camera_quality",
-        "camera_restore",
-        "camera_update",
-        "camera_files",
-        "camera_running",
-        "camera_sizes",
-        "camera_settings",
-        "camera_crop",
-        "device_file",
-        "device_file_sync",
-        "device_patch_io",
-        "root_mount",
-        "media_geometry_patch",
-        "sha256",
-        "string_util",
-    )
     result = subprocess.run(
         [
             "gcc",
@@ -120,7 +103,9 @@ def probe(tmp_path_factory):
             "-I",
             str(SRC),
             str(source),
-            *[str(SRC / f"{name}.c") for name in modules],
+            str(agent_archive()),
+            "-pthread",
+            "-ldl",
             "-Wl,--wrap=c300x_camera_update",
             "-o",
             str(binary),

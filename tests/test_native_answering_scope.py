@@ -3,6 +3,8 @@
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 ROOT = Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native_agent"
 
@@ -11,7 +13,7 @@ def test_c100x_refuses_answering_routes_and_c300x_keeps_them(tmp_path: Path) -> 
     binary = tmp_path / "answering-scope-test"
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
-         NATIVE / "src/answering_scope.c", NATIVE / "test/answering_scope_test.c",
+         NATIVE / "test/answering_scope_test.c", str(agent_archive()), "-pthread", "-ldl",
          "-Wl,--wrap=c300x_device_model,--wrap=c300x_http_send_json", "-o", binary],
         check=True,
     )

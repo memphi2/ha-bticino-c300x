@@ -4,6 +4,8 @@ import json
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 
 def test_native_capabilities_contract(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1] / "native_agent"
@@ -13,10 +15,7 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
             "gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic",
             "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             str(root / "test" / "capabilities_test.c"),
-            str(root / "src" / "capabilities.c"),
-            str(root / "src" / "answering_capabilities.c"),
-            str(root / "src" / "json_util.c"),
-            str(root / "src" / "json_parse.c"),
+            str(agent_archive()), "-pthread", "-ldl",
             "-o", str(binary),
         ],
         check=True, capture_output=True, text=True,

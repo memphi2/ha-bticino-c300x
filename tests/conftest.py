@@ -175,3 +175,11 @@ def _check_exception_types():
         _HA_EXCEPTIONS.HomeAssistantError,
         _HA_EXCEPTIONS.ServiceValidationError,
     ) == _ERROR_TYPES
+
+
+@pytest.fixture(scope="session", autouse=True)
+def native_build_directories(tmp_path_factory):
+    """Tell tests/native_build.py where this run shares its agent builds."""
+    import native_build
+
+    native_build.use_run_directories(tmp_path_factory)

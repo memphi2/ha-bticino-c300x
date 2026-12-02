@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.fixture(scope="module")
@@ -12,7 +13,7 @@ def scanner(tmp_path_factory):
     native = Path(__file__).resolve().parents[1] / "native_agent"
     exe = tmp_path_factory.mktemp("memo-scan") / "scan"
     subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-pthread",
-                    native / "test/memo_led_scan_test.c", native / "src/memo_led_scan.c",
+                    native / "test/memo_led_scan_test.c", str(agent_archive()), "-ldl",
                     "-o", exe], check=True)
     return exe
 

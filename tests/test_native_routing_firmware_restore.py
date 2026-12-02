@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 FIRMWARE_ROOT = Path(os.environ.get(
@@ -29,8 +30,7 @@ def routing_binary(tmp_path_factory):
         "gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
         "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
         str(ROOT / "native_agent/test/device_routing_firmware_test.c"),
-        *[str(ROOT / "native_agent/src" / name) for name in
-          ("device_patch_io.c", "root_mount.c", "sha256.c", "string_util.c")],
+        str(agent_archive()), "-pthread", "-ldl",
         "-o", str(binary),
     ], check=True, capture_output=True, text=True)
     return binary

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -15,8 +16,8 @@ def test_mqtt_output_boundaries(tmp_path, sanitize):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
     result = subprocess.run(
         ["cc", "-std=c11", "-g", "-O1", "-Wall", "-Wextra", "-Werror", *flags,
-         str(NATIVE / "test/mqtt_output_test.c"), str(NATIVE / "src/mqtt_output.c"),
-         "-Wl,--wrap=send", "-o", str(binary)], capture_output=True, text=True, timeout=300,
+         str(NATIVE / "test/mqtt_output_test.c"), str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl", "-Wl,--wrap=send", "-o", str(binary)], capture_output=True, text=True, timeout=300,
     )
     assert result.returncode == 0, result.stderr
     result = subprocess.run(
@@ -25,10 +26,6 @@ def test_mqtt_output_boundaries(tmp_path, sanitize):
              "UBSAN_OPTIONS": "halt_on_error=1"},
     )
     assert result.returncode == 0, result.stderr
-
-
-MQTT_CONNECT_SOURCES = [str(NATIVE / "src" / name) for name in (
-    "mqtt_connect.c", "mqtt_packet.c", "openwebnet_waiters.c", "request_queue.c")]
 
 
 @pytest.mark.parametrize("case", ["slow_dns", "cancel", "deadline"])
@@ -40,9 +37,8 @@ def test_mqtt_connect_runs_beside_the_loop(tmp_path, sanitize, case):
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-g", "-O1", "-Wall", "-Wextra", "-Werror", *flags,
          "-DMQTT_RESOLVE_CONNECT_TIMEOUT_MS=2000", str(NATIVE / "test/mqtt_connect_test.c"),
-         *(str(NATIVE / "src" / name) for name in (
-             "mqtt_bridge.c", "mqtt_output.c", "string_util.c", "http_util.c", "time_util.c")),
-         *MQTT_CONNECT_SOURCES, "-pthread", "-Wl,--wrap=getaddrinfo", "-o", str(binary)],
+         *sources_naming("MQTT_RESOLVE_CONNECT_TIMEOUT_MS"), str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl", "-Wl,--wrap=getaddrinfo", "-o", str(binary)],
         capture_output=True, text=True, timeout=300,
     )
     assert result.returncode == 0, result.stderr
@@ -56,8 +52,8 @@ def test_mqtt_poll_state(tmp_path, sanitize):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-g", "-O1", "-Wall", "-Wextra", "-Werror",
-         *flags, str(NATIVE / "test/mqtt_poll_test.c"), str(NATIVE / "src/mqtt_output.c"),
-         str(NATIVE / "src/string_util.c"), *MQTT_CONNECT_SOURCES, "-pthread",
+         *flags, str(NATIVE / "test/mqtt_poll_test.c"), str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl",
          "-Wl,--wrap=send", "-o", str(binary)],
         capture_output=True, text=True, timeout=300,
     )

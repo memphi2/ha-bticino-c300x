@@ -387,6 +387,10 @@ ROUTES_ADDED = frozenset({
     "/api/v1/video/doorbell/snapshot/high",
     # The station's Wi-Fi link and its power save setting.
     "/api/v1/wifi",
+    # A camera's live video on the station display (1.7.19 and 2.0.2 only)
+    # and the prefix of the display page's loopback routes for it.
+    "/api/v1/display/live-cameras",
+    "/ui/livecam/",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({

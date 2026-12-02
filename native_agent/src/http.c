@@ -18,6 +18,7 @@
 #include "http_camera_quality.h"
 #include "media_local_high.h"
 #include "http_announce.h"
+#include "http_livecam.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
 #include "display_callback.h"
@@ -258,6 +259,7 @@ struct agent_runtime {
     struct c300x_ringer_control ringer_control;
     struct c300x_http_maintenance maintenance;
     struct c300x_announce announce;
+    struct c300x_livecam livecam;
     struct c300x_openwebnet_async openwebnet;
     struct c300x_video_control video_control;
     struct c300x_request_queue request_queue;
@@ -4904,6 +4906,7 @@ static void handle_udp_event(
     memcpy(msg, buffer + msg_start, (size_t)(msg_end - msg_start));
     msg[msg_end - msg_start] = '\0';
     c300x_announce_door_frame(&runtime->announce, msg);
+    c300x_livecam_door_frame(&runtime->livecam, msg);
     c300x_call_hub_frame(&runtime->calls, msg);
     c100x_activation_door_frame(&runtime->c100x_activation, msg, c300x_monotonic_ms());
     int confirmed_muted;
@@ -5093,7 +5096,7 @@ static void api_capabilities(
     char bundle_hash[C300X_AGENT_BUNDLE_HASH_LEN];
     char bundle_agent_version[C300X_MAX_VERSION_LEN];
     char bundle_api_version[16];
-    char c100x[768] = "";
+    char c100x[768 + 48] = "";
     struct c300x_video_status video_status = {0};
 
     if (body == NULL) {
@@ -5111,7 +5114,10 @@ static void api_capabilities(
     enum picture_route picture = runtime ? picture_worker_request(&runtime->video_control,
         runtime->video, &video_status, config, NULL, NULL) : PICTURE_UNAVAILABLE;
     if (picture == PICTURE_DEFERRED) { free(body); return; }
-    if (runtime != NULL) c100x_display_capability(&runtime->c100x_activation, c100x, sizeof(c100x));
+    if (runtime != NULL) {
+        c100x_display_capability(&runtime->c100x_activation, c100x, 768);
+        c300x_http_livecam_capability(&runtime->livecam, c100x + strlen(c100x), sizeof(c100x) - strlen(c100x));
+    }
     struct c300x_activation_routes activations = runtime != NULL ? activation_routes(config, runtime)
                                                                  : (struct c300x_activation_routes){0};
     int activations_count = runtime != NULL ? c300x_activations_count(&activations) : 0;
@@ -8387,6 +8393,7 @@ static void handle_api_request(
         || c300x_http_service_commands_route(&runtime->maintenance, client_fd, config, request,
             c300x_run_detached_command)
         || c300x_http_announce_route(&runtime->announce, client_fd, request)
+        || c300x_http_livecam_route(&runtime->livecam, client_fd, request)
         || c300x_http_wifi_route(config, client_fd, request)
         || c100x_display_route(&runtime->c100x_activation, client_fd, config, request)) {
         return;
@@ -8758,6 +8765,8 @@ static int handle_ui_request(
         return handle_ui_touch_tone(client_fd, runtime, request);
     if (strcmp(request->path, "/ui/alerts/next") == 0)
         return handle_ui_alerts(client_fd, runtime, request);
+    if (c300x_http_livecam_ui(&runtime->livecam, client_fd, request, client_is_loopback(client_fd)))
+        return 1;
     if (strcmp(request->method, "GET") != 0) {
         send_json(client_fd, 405, "Method Not Allowed", "{\"ok\":false,\"error\":\"method_not_allowed\"}\n");
         return 1;
@@ -9065,7 +9074,7 @@ static int agent_has_home_assistant_connection(
 int c300x_run(struct c300x_config *config)
 {
     struct listener listeners[2];
-    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + 1 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS];
+    struct pollfd poll_fds[1 + 2 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 4 + 2 + 1 + C300X_HTTP_MAX_CLIENTS + C300X_HTTP_MAX_OUTPUTS + C300X_HTTP_MAX_FILE_TRANSFERS + C300X_UI_EVENT_MAX_WAITERS + C300X_RINGER_CONTROL_POLL_FDS + C300X_TOUCH_TONE_POLL_FDS + C300X_DISPLAY_ALERTS_POLL_FDS + C100X_GUI_PRESENCE_POLL_FDS + C100X_ACTIVATION_POLL_FDS + C300X_VIDEO_MAX_POLL_FDS + C300X_LIVECAM_POLL_FDS];
     nfds_t listener_count = 0;
     int udp_fd = -1;
     int memo_led_fd = -1;
@@ -9114,6 +9123,7 @@ int c300x_run(struct c300x_config *config)
     c300x_display_alerts_init(&runtime->display_alerts);
     c300x_http_maintenance_init(&runtime->maintenance, maintenance_record_write, runtime);
     c300x_announce_init(&runtime->announce);
+    c300x_livecam_init(&runtime->livecam);
     (void)c300x_openwebnet_async_init(&runtime->openwebnet, &runtime->request_queue);
     (void)c300x_video_control_init(&runtime->video_control, &runtime->request_queue);
     runtime->video_control.shutdown = &shutdown_requested;
@@ -9150,6 +9160,7 @@ int c300x_run(struct c300x_config *config)
     listener_count++;
     /* Only the agent that has the API port: a second start must not end the first one's sound. */
     c300x_announce_take_over(&runtime->announce);
+    c300x_livecam_take_over();
 
     if (ui_listener_enabled) {
         listeners[listener_count].fd = make_listener(C300X_UI_LISTEN_HOST, config->ui_port);
@@ -9170,6 +9181,7 @@ int c300x_run(struct c300x_config *config)
     udp_fd = create_udp_event_socket(config, &udp_joined);
     /* Without the door entry events a sound could not give way to a call. */
     runtime->announce.door_events = udp_fd >= 0 && udp_joined;
+    runtime->livecam.door_events = runtime->announce.door_events;
     if (config->video_enabled) {
         video = c300x_video_create(config, video_error, sizeof(video_error));
         if (video == NULL) {
@@ -9260,6 +9272,10 @@ int c300x_run(struct c300x_config *config)
             c300x_http_maintenance_prepare(&runtime->maintenance, &poll_fds[poll_count++]));
         poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
             c300x_announce_prepare(&runtime->announce, &poll_fds[poll_count++]));
+        int livecam_poll_index = (int)poll_count;
+        poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
+            c300x_livecam_prepare(&runtime->livecam, &poll_fds[poll_count]));
+        poll_count += C300X_LIVECAM_POLL_FDS;
         openwebnet_poll_index = (int)poll_count;
         poll_timeout_ms = min_timeout_ms(poll_timeout_ms,
             c300x_openwebnet_async_prepare(&runtime->openwebnet, &poll_fds[poll_count++]));
@@ -9425,6 +9441,7 @@ int c300x_run(struct c300x_config *config)
         c300x_call_hub_tick(&runtime->calls);
         c300x_http_maintenance_tick(&runtime->maintenance);
         c300x_announce_tick(&runtime->announce);
+        c300x_livecam_tick(&runtime->livecam, &poll_fds[livecam_poll_index]);
         c300x_openwebnet_async_tick(&runtime->openwebnet, &poll_fds[openwebnet_poll_index]);
         c300x_video_control_tick(&runtime->video_control, &poll_fds[video_control_poll_index]);
         c300x_ringer_control_handle_pollfds(&runtime->ringer_control, &poll_fds[ringer_poll_index], ringer_poll_count);
@@ -9554,6 +9571,7 @@ cleanup:
         c300x_command_job_terminate(&runtime->maintenance.job);
         /* Before the API port is free: the next agent finds what this one leaves. */
         c300x_announce_close(&runtime->announce);
+        c300x_livecam_close(&runtime->livecam);
     }
     if (udp_fd >= 0) {
         close(udp_fd);

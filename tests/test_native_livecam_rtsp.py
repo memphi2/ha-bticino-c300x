@@ -24,10 +24,9 @@ from livecam_lab import (
     rtp,
     sdp,
 )
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = ("test/livecam_rtsp_test.c", "src/livecam_rtsp.c", "src/livecam_rtp.c", "src/media_base64.c",
-           "src/time_util.c")
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
@@ -36,7 +35,8 @@ def reader(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFact
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
     result = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
-         "-D_POSIX_C_SOURCE=200809L", *flags, *(str(NATIVE / source) for source in SOURCES), "-o", str(binary)],
+         "-D_POSIX_C_SOURCE=200809L", *flags, str(NATIVE / "test/livecam_rtsp_test.c"),
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60, check=False,
     )
     assert result.returncode == 0, result.stderr

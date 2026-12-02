@@ -19,6 +19,7 @@ from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiResponseError,
     C300XAgentApiUnsupportedError,
 )
+from custom_components.bticino_c300x.camera_media import ring_snapshot
 from custom_components.bticino_c300x.const import EVENT_AGENT_EVENT_RECEIVED
 
 
@@ -151,6 +152,49 @@ def test_unattributed_high_ring_never_falls_back_to_the_shared_framebuffer(tmp_p
         assert manager.capture.last_failure is None
         api.async_ring_high_snapshot.assert_awaited_once()
         api.async_doorbell_snapshot.assert_not_awaited()
+        manager.close()
+
+    asyncio.run(run())
+
+
+def test_a_ring_high_still_that_is_ready_late_is_awaited_instead_of_the_framebuffer(tmp_path, monkeypatch):
+    # Station 1.7.19: the agent answers 409 unavailable for about 2 s after the
+    # ring, then the High frame; three reads 1 s apart all came too early.
+    async def run():
+        manager = setup(tmp_path, monkeypatch, delay=1)
+        api = manager.entry.runtime_data.api
+        manager.entry.runtime_data.capabilities["maintenance"] = {"supported": True, "video_resolution_ring": True}
+        monkeypatch.setattr(capture, "snapshot_options", lambda _: SimpleNamespace(
+            delay_seconds=1, size=(960, 576), timestamp=False,
+        ))
+        # The station's read interval, whatever an earlier test left behind.
+        monkeypatch.setattr(ring_snapshot, "RETRY_DELAY", 1)
+        content = _h264(960, 576)
+        rang = time.monotonic()
+
+        async def high():
+            if time.monotonic() - rang < 2.5:
+                raise C300XAgentApiConnectionError(
+                    "unavailable", http_status=409, agent_state="ring_high_snapshot_unavailable",
+                )
+            return content, 8
+
+        api.async_ring_high_snapshot = AsyncMock(side_effect=high)
+        settled = []
+
+        async def settle(delay):
+            settled.append((delay, time.monotonic() - rang))
+
+        monkeypatch.setattr(manager.capture, "_settle", settle)
+        event(manager, "doorbell_pressed")
+        await drain(manager)
+        api.async_doorbell_snapshot.assert_not_awaited()
+        # The delay began after the first decodable High frame.
+        assert len(settled) == 1 and settled[0][0] == 1 and settled[0][1] >= 2.5
+        assert api.async_ring_high_snapshot.await_count >= 5
+        assert manager.latest is not None
+        with Image.open(next(tmp_path.rglob("*.jpg"))) as image:
+            assert image.size == (960, 576)
         manager.close()
 
     asyncio.run(run())

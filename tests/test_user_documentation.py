@@ -948,6 +948,8 @@ def test_the_video_resolution_firmware_scope_is_the_agents():
                    r"\*\*Live view\*\* alone\.", use)
     assert _firmwares(match[1]) == ring
     assert _firmwares(match[2]) - ring == live - ring
+    # Without Doorbell calls a ring call keeps the dialog's Low video.
+    assert "| The live picture of a ring call | **Doorbell calls**; Low where **Doorbell calls** is not offered |" in use
     reference = (DOCS / "reference.md").read_text(encoding="utf-8")
     assert ("| Video resolution, 960x576 | **Live view** on `1.7.x` and `2.0.x`; **Doorbell calls** and 960x576 "
             "on `1.7.19` and `2.0.2` only |") in reference
@@ -984,6 +986,12 @@ def test_the_camera_quality_rows_name_the_firmwares_that_offer_them():
     assert "| Video and audio > Camera quality (Low) (C300X `1.7.19` and `2.0.2`) |" in reference
     assert _firmwares(_match(r"\| Video and audio > Camera quality \(High\) \(C300X ([^)]+)\) \|", reference)[1]) == high
     assert _firmwares(_match(r"\| Video and audio > Camera quality \(Low\) \(C300X ([^)]+)\) \|", reference)[1]) == low
+    use = flat((DOCS / "classe-300x/2-use.md").read_text(encoding="utf-8"))
+    match = _match(r"On firmware \*\*(.+?)\*\*, there are separate \*\*Camera quality \(High\)\*\* and "
+                   r"\*\*Camera quality \(Low\)\*\* settings\. Other (.+?) builds show "
+                   r"\*\*Camera quality \(High\)\*\* alone\.", use)
+    assert _firmwares(match[1]) == low
+    assert _firmwares(match[2]) - low == high - low
     assert "dual-stream C300X" not in reference
 
 

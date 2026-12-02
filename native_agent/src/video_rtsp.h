@@ -66,6 +66,7 @@ struct c300x_video_status {
     char last_rtp_at[40];
     char last_media_started_at[40];
     char last_error[128];
+    char last_error_at[40];
     char last_rtsp_method[16];
     char last_rtsp_reject_reason[64];
 };

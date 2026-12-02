@@ -285,7 +285,7 @@ def _prove_clip_unit(registry: Any, metadata: dict[str, Any]) -> None:
         metadata["unit_id"] = None
         return
     proof = proven_unit(
-        registry.call(call_id), registry.evidence.get(call_id), press_seq=metadata.get("press_seq"),
+        registry.call(call_id), registry.call_evidence(call_id), press_seq=metadata.get("press_seq"),
         read_at=None, decided_at=time.monotonic(),
     )
     if proof.unit != unit:

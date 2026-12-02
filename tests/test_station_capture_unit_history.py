@@ -441,7 +441,7 @@ def test_the_record_is_fed_by_the_webhook_from_the_rings_start(tmp_path, monkeyp
         await send(manager, "doorbell.view_requested", view_frame("20", "unit", "20", call_id=CALL, unit="20"))
         record = registry.evidence[CALL]
         assert [(f.unit, f.camera) for f in record.frames] == [(None, True), ("20", False)]
-        assert record.started <= record.frames[0].at <= record.frames[1].at <= time.monotonic()
+        assert record.frames[0].at <= record.frames[1].at <= time.monotonic()
         assert manager.hass.agent.bus.async_listeners() == listeners
         # An agent restart forgets the calls and their records.
         await send(manager, "agent.restarted", {})

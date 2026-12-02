@@ -38,7 +38,6 @@ class ViewFrame:
 class CallEvidence:
     """The view frames that arrived since a call started."""
 
-    started: float
     frames: list[ViewFrame] = field(default_factory=list)
     # When the first frame that did not fit arrived.
     overflow_at: float | None = None
@@ -48,6 +47,11 @@ class CallEvidence:
             self.frames.append(frame)
         elif self.overflow_at is None:
             self.overflow_at = frame.at
+
+
+# The record of a call the registry dropped to stay bounded: what the display
+# showed is no longer known, so nothing it might have shown is proven.
+LOST = CallEvidence()
 
 
 class Proof(NamedTuple):
@@ -85,9 +89,14 @@ def proven_unit(
       frame that comes later cannot tell what the image shows.
     And only while no frame since the call's start up to the decision showed
     anything else (another unit, a camera, an unknown address): a frame that
-    comes late can drop the unit, never add it.
+    comes late can drop the unit, never add it. A record the registry lost
+    (LOST), or a call it no longer holds although it kept its record, proves
+    nothing either and counts as such a frame. A call that never had a record
+    (Home Assistant did not see it start) gives no unit.
     """
 
+    if record is LOST or (call is None and record is not None):
+        return Proof(None, switched=True)
     unit = valid_unit_id(call.unit) if call is not None and call.attribution == "caller_frame" else None
     if call is None or unit is None or record is None:
         return Proof(None)

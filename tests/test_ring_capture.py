@@ -7,7 +7,6 @@ import json
 import socket
 import sys
 import threading
-import time
 import types
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1658,7 +1657,7 @@ def test_targeted_recording_preserves_only_the_confirmed_press(monkeypatch, tmp_
     runtime.calls.apply_event("doorbell_pressed", {
         "call_id": "00000001-1", "press_seq": 2, "unit": "20", "attribution": "caller_frame",
     })
-    runtime.calls.open_evidence("00000001-1", time.monotonic())
+    runtime.calls.open_evidence("00000001-1")
     entry = _FakeEntry(runtime, {CONF_AGENT_HOST: "192.0.2.10", CONF_VIDEO_PORT: 6554})
     press = 2
 

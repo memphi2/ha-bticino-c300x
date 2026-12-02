@@ -236,6 +236,10 @@ async def _async_handle_webhook(
     if handler is None:
         return _json_error("unsupported_type", status=400)
 
+    if runtime_data is not None:
+        # A page is asking: it shows state again, so changes are reported again.
+        runtime_data.display_bridge_requests = getattr(runtime_data, "display_bridge_requests", 0) + 1
+        runtime_data.display_bridge_alarm_unheard = False
     try:
         return web.json_response(
             await handler(_DisplayBridgeContext(hass, entry, payload)),

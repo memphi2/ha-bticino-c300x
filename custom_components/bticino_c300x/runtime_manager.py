@@ -1518,6 +1518,10 @@ def _async_schedule_display_bridge_notify(
         if notifications:
             runtime_data.resources.display_bridge_registration_pending = True
         return
+    if not notifications and getattr(runtime_data, "display_bridge_alarm_unheard", False):
+        # No page of the station shows dashboard state. The page that opens
+        # next reads it and by that request ends the pause.
+        return
     runtime_data.display_bridge_notify_dirty = True
     if notifications:
         runtime_data.display_bridge_notify_messages = True
@@ -1556,7 +1560,14 @@ async def _async_notify_display_bridge_alarm_if_listening(
                 if topic == "notifications":
                     await async_send_unread_event(entry, runtime_data, runtime_data.api, topic)
                 else:
-                    await runtime_data.api.async_notify_display_bridge_event(topic)
+                    asked = getattr(runtime_data, "display_bridge_requests", 0)
+                    answer = await runtime_data.api.async_notify_display_bridge_event(topic)
+                    if (
+                        isinstance(answer, dict)
+                        and answer.get("listening") is False
+                        and asked == getattr(runtime_data, "display_bridge_requests", 0)
+                    ):
+                        runtime_data.display_bridge_alarm_unheard = True
             except C300XAgentApiUnsupportedError:
                 _LOGGER.debug("C300X display bridge events are unsupported")
             except C300XAgentApiError as err:

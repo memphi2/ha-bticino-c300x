@@ -365,6 +365,10 @@ class BticinoC300XRuntimeData:
     display_bridge_alarm_notify_pending: bool = False
     display_bridge_notify_dirty: bool = False
     display_bridge_notify_messages: bool = False
+    # The station said no page waits for dashboard changes; its next display
+    # request (counted, so an answer older than a request is void) ends that.
+    display_bridge_alarm_unheard: bool = False
+    display_bridge_requests: int = 0
     display_unread_claim_possible: bool = False
     display_notifications: DisplayNotifications | None = None
     # The station's speaker, where the agent can play sound.

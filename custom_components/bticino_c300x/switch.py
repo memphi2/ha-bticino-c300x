@@ -22,6 +22,8 @@ from .api import (
     C300XAgentApiUnsupportedError,
 )
 from .api_errors import C300XUnsupportedActiveRouteError
+from .assist_support import entry_assist_satellite_supported
+from .assist_switch import C300XAssistListeningToneSwitch
 from .capabilities import (
     auth_config_supported,
     entry_device_ui_configured,
@@ -74,6 +76,8 @@ async def async_setup_entry(
         entities.append(C300XTouchToneSwitch(entry))
     if supports_capability(entry, "wifi"):
         entities.append(C300XWifiPowerSaveSwitch(entry))
+    if entry_assist_satellite_supported(entry):
+        entities.append(C300XAssistListeningToneSwitch(entry))
     async_add_save_images_switches(hass, entry, entities, async_add_entities)
     if ringer_mute_supported(entry.runtime_data.capabilities):
         entities.append(C300XRingerMuteSwitch(entry))

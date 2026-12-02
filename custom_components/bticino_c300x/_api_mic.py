@@ -6,7 +6,9 @@ Everything Home Assistant knows about these routes (native_agent/API.md,
 - ``GET /api/v1/mic`` answers ``supported``, ``capturing``, ``busy`` and
   ``result``, how the last capture ended. While ``busy`` is true the agent
   takes neither a capture nor an announcement.
-- ``POST /api/v1/mic/actions/start`` takes no body. It is refused at once
+- ``POST /api/v1/mic/actions/start`` takes no body, or ``{"cue": true}`` for
+  a tone on the station right before the microphone opens and right after
+  it closes. It is refused at once
   with a JSON ``error``, or it answers after up to about three seconds: 200
   with the sound itself, ``Content-Type: audio/L16;rate=8000;channels=2``,
   until the capture ends after at most 20 seconds; a JSON ``error``; or no
@@ -31,7 +33,7 @@ from aiohttp import (
 
 from ._api_core import _C300XApiCore, _decode_text
 from .api_errors import C300XAgentApiConnectionError, C300XAgentApiResponseError
-from .assist_audio import MicConverter, MicFormat, mic_format
+from .assist_audio import MicConverter, MicFormat, MicStart, mic_format
 from .http_body import read_capped_body
 
 MIC_STATUS_PATH = "/api/v1/mic"
@@ -110,16 +112,18 @@ class MicCapture:
     async def audio(self) -> AsyncGenerator[bytes]:
         """The microphone's sound as 16 kHz mono PCM, until the capture ends.
 
-        Ends silently after `close`. Raises C300XAgentApiConnectionError when
+        Its first 200 ms are silence: the microphone clicks when it is
+        switched on. Ends silently after `close`. Raises C300XAgentApiConnectionError when
         the agent stops sending or the connection breaks.
         """
 
         converter = MicConverter(self.format)
+        start = MicStart()
         left = self.format.bytes_per_second * (MIC_MAX_SECONDS + _MIC_SPARE_SECONDS)
         try:
             async for piece in self._response.content.iter_any():
                 left -= len(piece)
-                sound = converter.feed(piece)
+                sound = start.feed(converter.feed(piece))
                 if sound:
                     yield sound
                 if left <= 0:
@@ -147,8 +151,11 @@ class _ApiMicMixin(_C300XApiCore):
 
         return normalize_mic_status(await self._request_json("POST", MIC_STOP_PATH))
 
-    async def async_open_mic(self) -> MicCapture:
+    async def async_open_mic(self, *, cue: bool = False) -> MicCapture:
         """Start a capture and return it once the agent has answered.
+
+        With `cue` the station plays its listening tone before the
+        microphone opens and after it closes.
 
         A refusal raises C300XAgentApiConnectionError with the HTTP status
         and the agent's error code, one of MIC_REFUSALS, in ``agent_state``;
@@ -156,12 +163,15 @@ class _ApiMicMixin(_C300XApiCore):
         C300XMicNoAnswerError. The caller closes the capture it got.
         """
 
+        # Without a body there is no tone.
+        body: dict[str, Any] = {"json": {"cue": True}} if cue else {}
         try:
             response = await self._session.request(
                 "POST",
                 f"{self._base_url}{MIC_START_PATH}",
                 allow_redirects=False,
                 headers=self._auth_headers(None),
+                **body,
                 # No total: the request lasts as long as the capture.
                 timeout=ClientTimeout(
                     total=None, sock_connect=self._timeout, sock_read=_MIC_READ_SECONDS,

@@ -15,12 +15,12 @@ Item {
     }
     function check(ok, what) { if (!ok) throw new Error("event watch: " + what) }
     Component.onCompleted: {
-        Api.startEventWatch(note, home)
+        Api.startEventWatch(note, home, ["memos"])
         check(Api.baseUrl() === "http://127.0.0.1:18125", "the owner's port")
         var first = Api.eventRequest
         check(first !== null && Api.eventWatchActive(home), "started for its owner")
         check(!Api.eventWatchActive(other), "another page does not own it")
-        Api.startEventWatch(note, home)
+        Api.startEventWatch(note, home, ["memos"])
         check(Api.eventRequest === first, "a second start of the same page keeps the request")
         Api.stopEventWatch(other)
         check(Api.eventWatchActive(home), "another page cannot stop it")
@@ -32,7 +32,7 @@ Item {
         check(Api.eventWatchActive(home), "still the page's watch while it waits")
         Api.stopEventWatch(home)
         check(!retry.running && !Api.eventWatchActive(home) && !Api.eventWatching, "stopped with its timer")
-        Api.startEventWatch(note, other)
+        Api.startEventWatch(note, other, ["alarm"])
         Api.failEventWatch(other)
         check(!Api.eventWatching && seen.length === 2, "a page without a timer is told and restarts itself")
         console.log("QT4_EVENT_WATCH_PASS")

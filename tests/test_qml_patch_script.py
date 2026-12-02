@@ -330,11 +330,11 @@ PATCH_OUTPUT_SHA256 = {
     "Components/Settings/GeneralsChoice.qml": "fe4241e1c5d99abb9175f36ec6a9e35ef48033af0c07ab0c46b25309f615e240",
     "C300XSettings.qml": "e1bb26e8aea64ba95debd42ff2a5933fef19f09082c6606c8a9e45da997399bb",
     "js/c300x_maintenance.js": "f06a7b3ba394203ae833fadc7b13b660ee652b85b6f3b27fd96d0e353f6dc1d2",
-    "HomePage.qml": "9996e092caff04c6719ad541119c635540ae521274268214811894b6e312dbb2",
+    "HomePage.qml": "d1410f9cc31ede93183e2dbeacb574dd2de91490f9fdee2ae07d041bd7369d37",
     "MemoPage.qml": "f7fe6279108429389bc607e6c92df065d75dbbce2d9cdfc6ec1280f30f893e0f",
     "EventManager.qml": "cf68c96d9b702ce9501e70f8a511658483e1bcd5f2c9fcdff2ae214af79e3a6a",
-    "Alarm.qml": "31b2895876695f27640adbbe484dcce5fbf469c1cc8f4534506ba3fadefb15b9",
-    "HomeAssistant.qml": "c48de1af4c0752fac05001398aa3c6f39bdcb8c1b1f98bf59e76295b7a8db8a0",
+    "Alarm.qml": "670c743516377fa0d1c41ca6ee3de8701befcf4da9b25417f2d8788eac704ada",
+    "HomeAssistant.qml": "cccec13ceebdebdbb68eef27347f8b84cf004acb38c11414c6eee5219de2a62a",
     "C300XEnergy.qml": "abad8ce4ee25c49e000a44758d320afeff62d4b0964e14322a4a0cab7c90fd74",
     "C300XEnergyConsumers.qml": "def84fa2328a4d310efc1173706d513fa51e4423c825242d703a688b4768a918",
     "C300XAgenda.qml": "0853c9658d39414bb539712761052c0a08ec1c5522507ee02e749814e0e9ab3e",
@@ -352,12 +352,12 @@ PATCH_OUTPUT_SHA256 = {
     "js/c300x_energy.js": "2c870b4e39fb41718421394f4afa35df8116e9ae247031a688f831506a823af2",
     "js/c300x_energy_consumers.js": "f4128432b1990bebb79eae88daafe54481e953ad621fcf758e685ad57f0b4377",
     "js/c300x_ringer.js": "8fb62cd682e7cf0559f08b365b24ffc8634e60e0c1d70becdddfce14ad5b3136",
-    "js/c300x_ha.js": "012f7f0aaa58d94bfe07bcf8f2a688585df66816484abced639f8f1dfa1f19a0",
+    "js/c300x_ha.js": "dae5131a8eeb2ba3fc4d6cdf1bfce2c1a23eb521a185299044de9077e2d53652",
     "js/c300x_i18n.js": "6ad868be1e4659c1b44030af1d3d1830763d8ca900821e55c21fd9011dfda1b9",
     "js/c300x_memos.js": "b6dbff893e4632a58b3328141707a82e71332fb91c4e81c869a5deb1ab5d0dde",
 }
 
-SIDE_BY_SIDE_HOME_PAGE_SHA256 = "d33a7b3eaeda41bf7e74ca4ca299a3598187536cb522b06e24b496f7effe28eb"
+SIDE_BY_SIDE_HOME_PAGE_SHA256 = "4b30d9e9e0dbda39653e2ba4221539168f3903baec588fa4ef782ed8233fcd03"
 
 
 def test_qml_patch_keeps_original_backup_across_reapply(tmp_path: Path) -> None:
@@ -449,7 +449,7 @@ def test_qml_patch_apply_places_home_buttons_like_the_stock_buttons(tmp_path: Pa
     assert 'import "js/c300x_ha.js" as HAConfig' in home_page
     assert 'import "js/c300x_memos.js" as MemoSync' in home_page
     assert "function refreshDisplayBridgeButtons()" in home_page
-    assert 'event.topic === "display_bridge.state"' in home_page
+    assert 'event.changed["display_bridge.state"] === true' in home_page
     assert "HAConfig.homeButtons" in home_page
     assert "id: buttonRetryTimer" in home_page
     assert "id: displayBridgeButtonRow" not in home_page
@@ -1561,14 +1561,19 @@ def test_home_page_message_watch_stops_on_hide(tmp_path: Path) -> None:
         home_page.index("function stopMessageNotificationWatch")
     ]
 
-    assert "onVisibleChanged: {" in home_page
+    # Shown and the screen on: the vendor's screen-state signal ends the watch too.
+    assert "    property bool watching: visible && !screenOff\n    onWatchingChanged: {" in home_page
     assert (
-        "if (visible) {\n            page.startMessageNotificationWatch()\n"
+        "    Connections {\n        target: global.screenState\n"
+        "        onStateChangedInt: page.screenOff = new_state === ScreenState.ScreenOff\n    }"
+    ) in home_page
+    assert (
+        "if (watching) {\n            page.startMessageNotificationWatch()\n"
         "            page.refreshDisplayBridgeButtons()\n        } else {"
     ) in home_page
     assert "stopMessageNotificationWatch()" in home_page
     # Starting twice keeps the running watch: no stop before the start.
-    assert start_body.count("HAConfig.startEventWatch(handleMessageNotificationEvent, page)") == 1
+    assert start_body.count("HAConfig.startEventWatch(handleMessageNotificationEvent, page,") == 1
     assert "stopMessageNotificationWatch()" not in start_body
 
 
@@ -2029,11 +2034,14 @@ def _assert_complete_gui_patch(
     assert "function startMessageNotificationWatch()" in home_page
     assert "function stopMessageNotificationWatch()" in home_page
     assert "MemoSync.syncHomeNotifications(page, function(ok) {" in home_page
-    assert "HAConfig.startEventWatch(handleMessageNotificationEvent, page)" in home_page
+    assert (
+        "HAConfig.startEventWatch(handleMessageNotificationEvent, page,\n"
+        '            ["notifications", "assist", "display_bridge.state", "memos", "answering_machine.messages"])'
+    ) in home_page
     # The .pragma libraries cannot see MainApp ids; the pages hand them the port.
     assert "    property string uiBaseUrl: c300xDisplayPreferences.uiBaseUrl\n" in home_page
-    assert 'event.topic === "memos"' in home_page
-    assert 'event.topic === "answering_machine.messages"' in home_page
+    assert 'event.changed["memos"]' in home_page
+    assert 'event.changed["answering_machine.messages"]' in home_page
     # A fresh device without a layout setting gets the stock layout.
     assert "id: homeAssistantButtonRow" not in home_page
     assert "id: displayBridgeButtonRow" not in home_page

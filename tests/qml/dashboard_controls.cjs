@@ -12,7 +12,7 @@ function library(name) {
 }
 const Api = library("c300x_ha.js");
 // The watch reports its start at once here; on the station after one local request.
-Api.startEventWatch = callback => callback({topic: "watch.sync"});
+Api.startEventWatch = callback => callback({topic: "watch.sync", changed: {}});
 const I18n = library("c300x_i18n.js");
 const qml = fs.readFileSync(path.join(root, "device_qml/HomeAssistant.qml"), "utf8");
 const detailQml = fs.readFileSync(path.join(root, "device_qml/C300XDetailControl.qml"), "utf8");

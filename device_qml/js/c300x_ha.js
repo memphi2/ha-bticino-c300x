@@ -182,6 +182,7 @@ var eventCallback = null
 var eventOwner = null
 var eventRetryDelay = 1000
 var eventFailed = false
+var eventTopics = []
 
 function status(statusItem, pageItem, alarmStateItem, activeSinceItem) {
     var generation = pageItem.runtimeGeneration
@@ -1528,7 +1529,7 @@ function uiText(pageItem, key) {
     return key
 }
 
-function startEventWatch(callback, owner) {
+function startEventWatch(callback, owner, topics) {
     if (owner && owner.uiBaseUrl) useBaseUrl(owner.uiBaseUrl)
     if (eventWatching === true && eventOwner === (owner || null)) {
         eventCallback = callback
@@ -1536,6 +1537,7 @@ function startEventWatch(callback, owner) {
     }
     stopEventWatch()
     eventCallback = callback
+    eventTopics = topics
     eventOwner = owner || null
     eventRetryDelay = 1000
     eventFailed = false
@@ -1577,7 +1579,7 @@ function eventWatchFailed() {
         eventRetryDelay = Math.min(eventRetryDelay * 2, 30000)
         timer.restart()
     }
-    if (eventCallback) eventCallback({topic: "connection.error"})
+    if (eventCallback) eventCallback({topic: "connection.error", changed: {}})
 }
 
 function failEventWatch(owner) {
@@ -1630,13 +1632,14 @@ function requestNextEvent(sync) {
         }
         var event = null
         if (sync) {
-            event = {topic: "watch.sync", recovered: eventFailed}
+            event = {topic: "watch.sync", recovered: eventFailed, changed: {}}
             eventFailed = false
         } else {
             eventRetryDelay = 1000
             if (data.changed === true) {
-                data.missedRevisions = data.revision !== eventRevision + 1
-                event = data
+                var named = data.reset === true || !data.topics ? eventTopics : data.topics
+                event = {topic: "watch.change", changed: {}}
+                for (var index = 0; index < named.length; index++) event.changed[named[index]] = true
             }
         }
         eventRevision = data.revision
@@ -1648,7 +1651,8 @@ function requestNextEvent(sync) {
         }
         requestNextEvent(false)
     }
-    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status" : "/ui/events/next?since=" + eventRevision))
+    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status"
+        : "/ui/events/next?since=" + eventRevision + "&topics=" + eventTopics.join(",")))
     xhr.send()
 }
 

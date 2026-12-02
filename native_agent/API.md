@@ -735,7 +735,9 @@ certificate checks as event subscriptions and requires `https_callbacks`.
 
 Authentication: normal API token.
 
-Side effects: wakes local long-poll QML listeners for one topic.
+Side effects: advances the display event revision and wakes the local
+long-poll listeners that asked for the topic (see
+[`GET /ui/events/next`](#loopback-ui-api)).
 
 Request fields:
 
@@ -752,7 +754,19 @@ ownership across agent crashes, not device reboots. Releasing the claim
 respects the firmware LED trigger and any unread native memos. An accepted
 event is not a hardware delivery receipt.
 
-Response status: `202 Accepted` on success. `400 invalid_unread` when the body
+Response: `202 Accepted` with
+
+```json
+{"ok":true,"revision":41,"topic":"alarm","listening":false}
+```
+
+`listening` is true when at least one sleeping display listener was woken for
+the topic. With `false` no page that shows this topic is waiting right now: a
+page that is between two long polls learns the event from its next one, and it
+then asks Home Assistant for the new state. Home Assistant uses this to stop
+reporting `alarm` until the station sends its next display request.
+
+`400 invalid_unread` when the body
 carries `unread` and the topic is another one, the value is not a boolean, or
 the body is not a valid JSON object; nothing is woken then. A body without
 `unread` is not checked for it.
@@ -3184,8 +3198,8 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/health` | UI listener health. |
 | `GET` | `/ui/memos` | Memo metadata for QML pages. |
 | `GET` | `/ui/answering-machine/messages` | Video-message metadata for QML pages. |
-| `GET` | `/ui/events/status` | Long-poll state for QML event bridge. |
-| `GET` | `/ui/events/next` | Long-poll next QML event. |
+| `GET` | `/ui/events/status` | Event revision and listener counters; answered at once. |
+| `GET` | `/ui/events/next` | Long poll for the next event of the named topics. |
 | `GET` | `/ui/media-closed` | Display call-end hook: only wakes the display pages; does not publish `doorbell.media.closed` (the hook also fires when HA answers a ring). |
 | `GET` | `/ui/ringer/next` | Core GUI ringer command/acknowledgment channel. |
 | `GET` | `/ui/alerts/next` | One sleeping GUI alert delivery connection; no acknowledgement or queue. |
@@ -3207,6 +3221,44 @@ requests to Home Assistant require an active display bridge.
 Home Assistant proxy endpoints use the display bridge and shared secret
 configured through the API listener. Local metadata, preferences and core GUI
 hooks do not require that registration. No route exposes configured token values.
+
+Display events have one revision counter for all topics; it starts at zero
+with the agent. `GET /ui/events/status` returns it at once:
+
+```json
+{"ok":true,"revision":41,"waiters":1,"max_waiters":4,"waiter_overflows":0,"waiters_woken":7}
+```
+
+`waiters` is the number of sleeping long polls, `waiters_woken` counts the
+long polls that an event has answered since the agent started. A page starts
+its watch with this request, reads what it shows, and then waits with
+
+`GET /ui/events/next?since=<revision>&topics=<a>,<b>`
+
+`topics` is a comma separated list of event names (lowercase letters, digits
+and `_.-`, at most 189 characters in all; anything else is `400`
+`invalid_topics`). Without it every topic counts. The request is answered at
+once when one of these topics had an event after `since`, otherwise when the
+next such event arrives. Events of other topics advance the revision and leave
+the listener asleep. After 60 seconds without one it is answered with
+`"changed":false` and the current revision, which the page uses for its next
+request.
+
+```json
+{"ok":true,"changed":true,"revision":44,"topics":["notifications","memos"],"reset":false}
+```
+
+`topics` names the listener's topics that changed after `since`. `reset` is
+true when the agent cannot tell: `since` is larger than its revision (a number
+from before an agent restart), or an event had a topic the agent keeps no
+record for (it remembers the last revision of 12 topics). The page then treats
+all its topics as changed. The topics in use are `alarm`, `notifications`,
+`display_bridge.state` and `assist` from Home Assistant, and `memos`,
+`answering_machine.messages` and `media.closed` from the station. The home
+page asks for `notifications`, `assist`, `display_bridge.state`, `memos` and
+`answering_machine.messages`, only while it is shown and the screen is on; the
+alarm page for `alarm`, `notifications` and `display_bridge.state`; the
+dashboard for these three and `media.closed`.
 
 `GET /ui/status` is answered by the agent alone, so it also works while Home
 Assistant cannot be reached. It requires a loopback client and returns

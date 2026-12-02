@@ -123,6 +123,8 @@ STRICT_TARGETS = (
     "custom_components/bticino_c300x/announcements.py",
     "custom_components/bticino_c300x/media_player.py",
     "custom_components/bticino_c300x/speaker_queue.py",
+    "custom_components/bticino_c300x/assist_audio.py",
+    "custom_components/bticino_c300x/_api_mic.py",
     "custom_components/bticino_c300x/config_flow_speech.py",
     "custom_components/bticino_c300x/alarm_state.py",
     "custom_components/bticino_c300x/fingerprint.py",

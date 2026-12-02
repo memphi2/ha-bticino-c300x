@@ -24,12 +24,13 @@ void ring_high_call_state_locked(media_bridge_t *b, const char *id, unsigned int
 }
 
 unsigned char *ring_high_snapshot_copy(media_bridge_t *b, size_t *len, unsigned long *generation,
-                                       bool *unattributed) {
+                                       bool *unattributed, int *ring_high) {
     unsigned char *copy = NULL;
     pthread_mutex_lock(&b->mutex);
     *unattributed = b->ring_high_press > 1 || b->ring_high_snapshot_revoked;
-    if (b->ring_call_active && !b->ring_call_stop && b->ring_media_active && !b->ring_stop
-        && b->ring_high_press == 1 && !*unattributed) {
+    bool running = b->ring_call_active && !b->ring_call_stop && b->ring_media_active && !b->ring_stop;
+    *ring_high = running && b->ring_high_choice ? b->ring_high_choice == 2 : -1;
+    if (running && b->ring_high_choice == 2 && b->ring_high_press == 1 && !*unattributed) {
         copy = c300x_scoped_snapshot_copy(b->ring_high_snapshot, c300x_monotonic_ms(), len);
         if (copy) *generation = b->picture_session;
     }
@@ -48,6 +49,7 @@ void ring_high_snapshot_feed_locked(media_bridge_t *b, const unsigned char *pack
 void ring_high_snapshot_clear(media_bridge_t *b) {
     pthread_mutex_lock(&b->mutex);
     c300x_scoped_snapshot_clear(&b->ring_high_snapshot);
+    b->ring_high_choice = 0;
     pthread_mutex_unlock(&b->mutex);
 }
 

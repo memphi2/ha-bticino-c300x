@@ -56,11 +56,13 @@ unsigned char *c300x_media_scoped_snapshot(const char *path, const char *where, 
     return NULL;
 }
 
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed)
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high)
 {
     (void)len;
     (void)generation;
     *unattributed = false;
+    *ring_high = -1;
     return NULL;
 }
 

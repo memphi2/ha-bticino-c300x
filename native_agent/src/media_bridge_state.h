@@ -63,6 +63,8 @@ typedef struct {
     char ring_high_call_id[C300X_CALL_ID_LEN];
     unsigned int ring_high_press;
     bool ring_high_snapshot_revoked;
+    /* What the running ring's media chose: 0 not yet known, 1 Low, 2 High. */
+    unsigned char ring_high_choice;
     bool ring_audio_active;
     bool ring_answered;
     bool ring_answer_requested;
@@ -185,7 +187,7 @@ void scoped_audio_packet(media_bridge_t *bridge, unsigned long owner, unsigned l
                          const unsigned char *packet, size_t len);
 void revoke_scoped_locked(media_bridge_t *bridge);
 unsigned char *ring_high_snapshot_copy(media_bridge_t *bridge, size_t *len, unsigned long *generation,
-                                       bool *unattributed);
+                                       bool *unattributed, int *ring_high);
 void ring_high_call_state_locked(media_bridge_t *bridge, const char *call_id, unsigned int press);
 void ring_high_snapshot_feed_locked(media_bridge_t *bridge, const unsigned char *packet, size_t len);
 void ring_high_snapshot_clear(media_bridge_t *bridge);

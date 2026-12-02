@@ -2338,6 +2338,8 @@ static void sip_high_ring(void) {
     int fd;
     ring_starts(&fd);
     assert(atomic_load(&local_high_port) == 0);
+    /* Doorbell calls switched to Low during the ring: this ring keeps High. */
+    __atomic_store_n(&runtime->config->video_av_ring_high_resolution, 0, __ATOMIC_RELAXED);
     int low = atomic_load(&ring_video_port);
     assert(low);
     send_video(low, 98, 0x21);
@@ -2368,7 +2370,40 @@ static void sip_high_ring(void) {
     wait_ring_code(200, 1);
     station_send("BYE", 2, NULL);
     wait_high_detach();
-    assert(calls_api("GET", route, "", response, sizeof(response)) == 409);
+    /* Without a ring the setting decides: Low now. */
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 404);
+    assert(strstr(response, "ring_high_snapshot_disabled"));
+    close(fd);
+}
+
+/* Doorbell calls switched to High during a Low ring: this ring keeps Low,
+ * adds no High client and its High still stays disabled. */
+static void ring_low_flip_on(void) {
+    const char *route = "/api/v1/video/doorbell/snapshot/high";
+    char response[4096];
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 404);
+    int fd;
+    ring_starts(&fd);
+    int low = atomic_load(&ring_video_port);
+    assert(low);
+    send_video_payload(low, 98, 2, red_idr, sizeof(red_idr), false);
+    unsigned char frame[16 + sizeof(red_idr)];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    __atomic_store_n(&runtime->config->video_av_ring_high_resolution, 1, __ATOMIC_RELAXED);
+    send_video_payload(low, 98, 3, red_idr, sizeof(red_idr), false);
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(atomic_load(&local_high_port) == 0);
+    assert(calls_api("GET", route, "", response, sizeof(response)) == 404);
+    assert(strstr(response, "ring_high_snapshot_disabled"));
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    station_send("BYE", 2, NULL);
+    long long end = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (calls_api("GET", route, "", response, sizeof(response)) != 409) {
+        assert(__real_c300x_monotonic_ms() < end);
+        usleep(10000);
+    }
+    assert(atomic_load(&local_high_port) == 0 && atomic_load(&local_high_detached) == 0);
     close(fd);
 }
 
@@ -2801,11 +2836,13 @@ int main(int argc, char **argv) {
      * High cases keep their view on High. */
     config.video_av_high_resolution = !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept");
     config.video_av_ring_high_resolution = !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low");
-    if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept"))
+    /* ring_low_flip_on starts Low and switches to High mid-ring. */
+    if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
+        || !strcmp(argv[1], "ring_low_flip_on"))
         strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
-        || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low"))
+        || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on"))
         strcpy(config.api_token, "snapshot-test");
     config.video_rtsp_username[0] = config.video_rtsp_password[0] = '\0';
     if (!strcmp(argv[1], "scoped_auth")) {
@@ -2877,6 +2914,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "ring_preview_teardown_after_cancel") == 0) ring_preview_teardown_after_cancel();
     else if (strcmp(argv[1], "unit_view_low") == 0) unit_view_low();
     else if (strcmp(argv[1], "sip_high_ring") == 0) sip_high_ring();
+    else if (strcmp(argv[1], "ring_low_flip_on") == 0) ring_low_flip_on();
     else if (strcmp(argv[1], "lifecycle_unanswered") == 0) lifecycle_unanswered();
     else if (strcmp(argv[1], "lifecycle_ha_answer_ha_hangup") == 0) lifecycle_ha_answer_ha_hangup();
     else if (strcmp(argv[1], "ring_answer_three_rtsp_clients") == 0) ring_answer_three_rtsp_clients();

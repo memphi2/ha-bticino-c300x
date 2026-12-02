@@ -1821,8 +1821,9 @@ static bool ring_call_active_locked(const media_bridge_t *bridge) {
     return bridge->ring_call_active && !bridge->ring_call_stop;
 }
 
-unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed) {
-    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed);
+unsigned char *c300x_media_ring_high_snapshot(size_t *len, unsigned long *generation, bool *unattributed,
+                                              int *ring_high) {
+    return ring_high_snapshot_copy(&g_bridge, len, generation, unattributed, ring_high);
 }
 
 static bool request_ring_answer_if_active(media_bridge_t *bridge) {
@@ -2001,6 +2002,9 @@ static void ring_media_loop(
     bool remote_ended = false;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
     bool local_high = c300x_local_high_ring_enabled(bridge->config);
+    pthread_mutex_lock(&bridge->mutex);
+    bridge->ring_high_choice = local_high ? 2 : 1;
+    pthread_mutex_unlock(&bridge->mutex);
 
     while (!remote_ended) {
         bool stop;

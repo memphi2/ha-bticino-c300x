@@ -908,22 +908,61 @@ def test_the_c100x_reads_how_its_pages_are_changed():
             assert "EXIT" in twin and "{model}" in twin and "EXIT" not in original, (lang, step)
 
 
+# German names the station "der C300X" / "der C100X" (der
+# Videosprechanlage-Monitor). Only rules that are always right: no feminine
+# or neuter article directly before {model}; no "der" after a dative
+# preposition ("seit" is also a conjunction and is left out); no "den" after
+# mit, zu, von, bei or aus; no imperative "starte der". A compound such as
+# "die {model}-Adresse" or "die {model} Display-GUI" takes the article of its
+# last part (a noun follows) and stays.
+_MODEL = r"\s+\{model\}(?!-|\s+[A-ZÄÖÜ])"
+WRONG_GERMAN_ARTICLE = re.compile(
+    r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner|[Dd]as|[Dd]eine|[Kk]eine|[Ii]hre|[Zz]ur)" + _MODEL
+    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Nn]ach|[Aa]us)\s+der" + _MODEL
+    + r"|\b(?:[Mm]it|[Zz]u|[Vv]on|[Bb]ei|[Aa]us)\s+den" + _MODEL
+    + r"|\b[Ss]tarte\s+der" + _MODEL
+)
+
+
+@pytest.mark.parametrize(("sentence", "wrong"), [
+    ("Die {model} hat keine Text-Memos.", True),
+    ("Diese {model} bietet die Einstellung nicht an.", True),
+    ("Eine {model} ist nicht erreichbar.", True),
+    ("Die Adresse einer {model} fehlt.", True),
+    ("Lade das {model} neu.", True),
+    ("Öffne deine {model}.", True),
+    ("Es gibt keine {model} mit dieser Adresse.", True),
+    ("Ihre {model} antwortet nicht.", True),
+    ("Gehe zur {model}.", True),
+    ("Verbinde dich mit der {model}.", True),
+    ("Die Antwort von der {model} fehlt.", True),
+    ("Melde dich bei den {model} an.", True),
+    ("Kopiere es aus den {model} heraus.", True),
+    ("Starte der {model} neu.", True),
+    ("Der {model} hat keine Text-Memos.", False),
+    ("Dieser {model} bietet die Einstellung nicht an.", False),
+    ("Danach startet der {model} neu.", False),
+    # "seit" is also a conjunction: a nominative follows.
+    ("Seit der {model} läuft, geht es.", False),
+    ("So erreichen sich Home Assistant und der {model}.", False),
+    ("Starte den {model} neu.", False),
+    ("Verbinde dich mit dem {model}.", False),
+    ("Melde dich beim {model} an.", False),
+    ("Home Assistant schaltet vom {model} aus.", False),
+    ("Gehe zum {model}.", False),
+    ("Die Adresse des {model} fehlt.", False),
+    ("IP-Adresse oder Hostname deines {model}.", False),
+    ("Gib die {model}-Adresse ein.", False),
+    ("Lade die {model} Display-GUI neu.", False),
+    ("Wählt die Funktionen für diese {model}-Installation aus.", False),
+])
+def test_the_german_article_rule_classifies_samples(sentence: str, wrong: bool) -> None:
+    assert bool(WRONG_GERMAN_ARTICLE.search(sentence)) is wrong
+
+
 def test_german_names_the_station_with_the_masculine_article():
-    # "der C300X" / "der C100X" (der Videosprechanlage-Monitor): no feminine or
-    # neuter article right before {model}, and "den" where it is the object.
-    # A compound such as "die {model}-Adresse" or "die {model} Display-GUI"
-    # takes the article of its last part (a noun follows) and stays. "dem",
-    # "ein", "eines" and "dieses" are masculine forms too and are not checked.
     texts = _leaves(_load("de"))
-    model = r"\s+\{model\}(?!-|\s+[A-ZÄÖÜ])"
-    wrong = re.compile(
-        r"\b(?:[Dd]ie|[Dd]iese|[Ee]ine|[Ee]iner|[Dd]as)" + model
-        # Accusative: after für, durch, gegen, ohne, um and the verbs used with
-        # the station as their object.
-        + r"|\b(?:für|durch|gegen|ohne|um|[Ss]tarte|startet|erreicht|belastet)\s+"
-        r"(?:der|dem|ein|einem|eine)" + model
-    )
-    assert not {"/".join(path): value for path, value in texts.items() if wrong.search(value)}
+    assert not {"/".join(path): value for path, value in texts.items() if WRONG_GERMAN_ARTICLE.search(value)}
     assert "starte den {model} neu," in texts[("issues", "device_qml_transaction_stuck", "description")]
     assert texts[("options", "error", "camera_quality_unsupported")].startswith("Dieser {model} ")
     assert texts[("exceptions", "text_memo_write_not_supported_c100x", "message")].startswith("Der {model} ")

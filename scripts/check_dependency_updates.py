@@ -33,6 +33,7 @@ TOOL_NAMES = {
     "voluptuous-serialize",
     # Requirements of the Home Assistant components the Assist satellite
     # platform imports; Home Assistant installs them itself, a test run does not.
+    "aiohasupervisor",
     "gazetteer-matcher",
     "ha-ffmpeg",
     "hassil",

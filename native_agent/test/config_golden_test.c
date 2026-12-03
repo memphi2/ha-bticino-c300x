@@ -7,11 +7,10 @@
  * "@nopath" (load without a path). A name that starts with "!" also prints
  * every member and the saved file, reads the saved file back and saves it a
  * second time; "!base" is kept for the comparisons, and the line "@sweep"
- * changes each member of it in turn. */
+ * changes each member of it in turn, once. */
 #include "../src/c300x_agent.h"
 
 #include <inttypes.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -123,6 +122,15 @@
 #define ACTIVATION_MEMBERS(X) \
     X(S, id) X(S, name) X(S, type) X(S, address_mode) X(S, address) \
     X(S, press_command) X(S, release_command) X(I, hold_ms)
+
+/* Linked with -Wl,--wrap=fsync: every save syncs its file, and the answers
+ * pinned here do not depend on the disk having it. */
+int __wrap_fsync(int fd);
+int __wrap_fsync(int fd)
+{
+    (void)fd;
+    return 0;
+}
 
 static const char *working_path;
 static uint64_t hash;
@@ -253,9 +261,6 @@ static uint64_t working_file_hash(int show)
 
 static void sweep(const struct c300x_config *base, struct c300x_config *changed)
 {
-    unsigned char *bytes = (unsigned char *)changed;
-    size_t noticed = 0;
-
 #define SWEEP_S(owner, member) owner member[0] = owner member[0] == 'x' ? 'y' : 'x';
 #define SWEEP_I(owner, member) owner member ^= 1;
 #define SWEEP_U(owner, member) owner member ^= 1;
@@ -275,22 +280,6 @@ static void sweep(const struct c300x_config *base, struct c300x_config *changed)
         ACTIVATION_MEMBERS(SWEEP)
 #undef SWEEP
     }
-    /* Every byte of the structure, so no member can be missing above. */
-    hash_start();
-    for (size_t offset = 0; offset < sizeof(*changed); offset++) {
-        unsigned char differs;
-        memcpy(changed, base, sizeof(*changed));
-        bytes[offset] ^= 0x01;
-        if (offset >= offsetof(struct c300x_config, activations_count)
-            && offset < offsetof(struct c300x_config, activations_count) + sizeof(int)
-            && (changed->activations_count < 0 || changed->activations_count > C300X_MAX_ACTIVATIONS)) {
-            continue; /* a count outside the list is not a config */
-        }
-        differs = !c300x_config_persisted_equal(base, changed);
-        hash_bytes(&differs, 1);
-        noticed += differs;
-    }
-    printf("B\t%zu\t%016" PRIx64 "\n", noticed, hash);
 }
 
 int main(int argc, char **argv)

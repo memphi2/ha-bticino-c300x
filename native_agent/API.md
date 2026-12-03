@@ -1606,19 +1606,27 @@ from the first media command of an on-demand start.
 In some starts the station encodes analog noise until the outdoor unit's
 camera signal is there: the stream's first keyframe is then a picture of
 noise, several times as large as a real one, and so are the frames after it.
-The agent sends such a first keyframe group to no client. It judges the first
-keyframe of every stream, of a view and of a ring's call, when it has come
-whole: with more than 94 bytes of RTP payload per macroblock of the picture
-(the size is read from the stream's SPS) it is noise, and the clients start
-at the stream's second keyframe, about a second later, with that group from
-its start. Only the first group of a stream is ever kept back, and for 2.5 s
-at most: a camera whose keyframes are all that large starts its clients at
-its second keyframe, or after 2.5 s with the first group when no second one
-came. A stream whose SPS cannot be read, or whose picture is smaller than
-352x288, is not judged. `bridge.first_keyframe` of the video status names the
-last judgement. The still of `/api/v1/video/doorbell/snapshot/high` and the
-snapshots of the fixed paths do not come from this group cache and are not
-changed by it.
+The agent sends such a first keyframe group to no client, on every station
+model and firmware (the bound was measured on a Classe 300X with firmware
+1.7.19). It judges the first keyframe of every stream, of a view on Low and
+on High and of a ring's call, when it has come whole: with more than 94 bytes
+of RTP payload per macroblock of the picture (the size is read from the
+stream's SPS) it is noise, and the clients start at the stream's second
+keyframe, about a second later, with that group from its start. The client
+that started a fixed path's view on Low (`/outdoor-units/<id>/video`,
+`/cameras/<id>/video`) takes the station's packets as they come, with the
+station's numbering: it gets nothing of a stream until that stream's first
+keyframe has been judged; a picture then goes out at once, from the start of
+the keyframe, and every packet after it as it comes; after noise the client
+starts at the second keyframe like the other clients. Only the first group of a stream is ever kept back,
+and for 2.5 s at most: a camera whose keyframes are all that large starts its
+clients at its second keyframe, or after 2.5 s with the first group when no
+second one came. A stream whose SPS cannot be read, or whose picture is
+smaller than 352x288, is never kept back: its clients start as before.
+`bridge.first_keyframe` of the video status names the last stream's first
+keyframe and whether it was kept back. The still of
+`/api/v1/video/doorbell/snapshot/high` and the snapshots of the fixed paths
+do not come from this group cache and are not changed by it.
 
 ### `GET /api/v1/video/doorbell`
 
@@ -1708,9 +1716,10 @@ keyframe access unit (AUD, SPS, PPS and the IDR), `macroblocks` the picture
 size from its SPS (2160 for 960x576, 1290 for 688x480, 450 for 400x288;
 `null` with `bytes_per_macroblock` when the SPS could not be read), and
 `skipped` is true when that first keyframe group was noise and went to no
-client. `streams` and `skipped_streams` count the judged streams and the
-noise starts among them since the agent's start, of views and of rings
-alike. The values are kept in memory and stay after the stream has ended.
+client. `streams` counts the streams whose first keyframe came whole since
+the agent's start, of views and of rings alike, also those whose SPS could
+not be read or whose picture is smaller than 352x288 (these are never
+skipped); `skipped_streams` counts the noise starts among them. The values are kept in memory and stay after the stream has ended.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
 starts and when one whose start went out ends, of the station path or a

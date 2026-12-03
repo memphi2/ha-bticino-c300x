@@ -372,8 +372,9 @@ static void check_scoped_offer(const char *request) {
 }
 static void send_rtp(int port, int pt, unsigned ts, const unsigned char *payload, size_t size, bool wrong_key,
                      int station) {
-    static atomic_uint seq;
-    unsigned number = atomic_fetch_add(&seq, 1) + 1;
+    /* Audio (PCMU) and video are streams of their own, each numbered on. */
+    static atomic_uint seq[2];
+    unsigned number = atomic_fetch_add(&seq[pt != 0], 1) + 1;
     unsigned char packet[128] = {0x80, (unsigned char)(0x80|pt), number>>8, number,
                                   ts>>24, ts>>16, ts>>8, ts, 0,0,0,1};
     assert(size <= sizeof(packet) - 32);
@@ -3414,7 +3415,9 @@ static void scoped_join_fixed(void) {
     expect_unit_clients(2, 3);
     int all[] = {owner, station, second};
     expect_audio_run(all, 3, 0x60, 4);
-    send_video(atomic_load(&scoped_port), 98, 0x21);
+    /* The frame after the dialog's first one: a keyframe the joined clients
+     * start with. */
+    send_video_payload(atomic_load(&scoped_port), 98, 2, (const unsigned char[]){0x65, 0x21}, 2, false);
     expect_video(owner, 0x21);
     expect_video(station, 0x21);
     expect_video(second, 0x21);

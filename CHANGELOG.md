@@ -23,10 +23,12 @@ Changes:
 - **Card:** the card keeps the last picture on screen while a view starts and
   switches to the live picture when it arrives, instead of going black during
   the wait.
-- Classe 300X: a view or a ring no longer starts with a burst of picture
-  noise. In some starts the station sends noise until the outdoor unit's
-  camera signal is there; the stream now begins at the next keyframe instead
-  of with the noise and the broken frames that followed it.
+- A view or a ring no longer starts with a burst of picture noise, on Low
+  and on High. In some starts the station sends noise until the outdoor
+  unit's camera signal is there; the stream now begins at the next keyframe
+  instead of with the noise and the broken frames that followed it. Seen and
+  measured on a Classe 300X with firmware 1.7.19; the same check runs on
+  every station.
 
 ## v3.1.0 - 2026-12-02
 

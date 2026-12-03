@@ -60,7 +60,7 @@ static void forward_raw(const unsigned char *packet, size_t len)
         c300x_rtsp_writer_retain(client->writer);
         count++;
     }
-    c300x_media_gop_forward(feeding, targets, count, packet, len);
+    c300x_media_gop_forward(feeding, targets, count, 0, packet, len);
     assert(gop.bytes <= C300X_MEDIA_GOP_CACHE_BYTES);
     assert(gop.count <= C300X_MEDIA_GOP_CACHE_PACKETS);
 }
@@ -913,7 +913,7 @@ static void malformed(void)
     packet[12] = 0x18;
     packet[13] = 0xff;
     forward_raw(packet, 20);                 /* STAP-A sizes beyond the end */
-    c300x_media_gop_forward(feeding, NULL, 0, NULL, 0);
+    c300x_media_gop_forward(feeding, NULL, 0, 0, NULL, 0);
     assert(receive(&clients[0], rx, MAX_RX) == 0);
     assert(open_fds() == before);
     leave(0);

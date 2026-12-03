@@ -23,7 +23,10 @@ from custom_components.bticino_c300x.device_profile import (
     QT5_ONDISK,
     QT5_RCC,
 )
-from custom_components.bticino_c300x.display_support import entry_display_supported
+from custom_components.bticino_c300x.display_support import (
+    device_display_support,
+    entry_display_supported,
+)
 from tests.test_config_flow_helpers import _options_flow
 
 _BRIDGE = {"display_bridge": {"supported": True}}
@@ -132,3 +135,15 @@ def test_an_agent_without_maintenance_leaves_the_display_to_its_bridge() -> None
     capabilities = {**_BRIDGE, "maintenance": {"supported": False, "qml_patch": False}}
 
     assert _default(_setup_form({"capabilities": capabilities}), CONF_DEVICE_UI_ENABLED) is True
+
+
+@pytest.mark.parametrize("capabilities,expected", [
+    ({**_BRIDGE, "maintenance": {"supported": True, "qml_patch": True}}, True),
+    ({"maintenance": {"supported": True, "qml_patch": True}}, None),
+    ({"display_bridge": True}, None),
+    ({}, None),
+])
+def test_a_c300x_display_follows_the_bridge_answer(capabilities, expected) -> None:
+    """Only the agent's display_bridge object tells; an offline start stays unknown."""
+
+    assert device_display_support({"model": "C300X", "capabilities": capabilities}) is expected

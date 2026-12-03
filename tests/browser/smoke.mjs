@@ -17,6 +17,7 @@ import { checkEditorFocus } from "./editor_focus.mjs";
 import { checkReadinessKeyboard } from "./readiness_keyboard.mjs";
 import { checkBlockedSound } from "./blocked_sound.mjs";
 import { checkPictureControls } from "./picture_controls.mjs";
+import { checkPictureUnits } from "./picture_units.mjs";
 import { checkSteadyStreamStart } from "./steady_stream_start.mjs";
 import { checkPictureShapeStart } from "./picture_shape_start.mjs";
 import { checkModuleLoad } from "./module_load.mjs";
@@ -31,6 +32,11 @@ const artifacts = resolve(here, "../../.artifacts/browser");
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, "http://127.0.0.1").pathname;
   if (pathname === "/favicon.ico") { response.writeHead(204).end(); return; }
+  if (pathname === "/blank.html") {
+    response.setHeader("Content-Type", "text/html");
+    response.end("<!doctype html><title>Blank</title><body></body>");
+    return;
+  }
   let path;
   if (pathname === "/") path = resolve(here, "fixture.html");
   else if (pathname === "/fixture.mjs") path = resolve(here, "fixture.mjs");
@@ -106,6 +112,7 @@ try {
   await checkReadinessKeyboard(page);
   await checkBlockedSound(origin);
   await checkPictureControls(page);
+  await checkPictureUnits(browser, origin);
   await checkHassUpdates(page);
   await checkSharedSubscription(page);
   const steadyStarts = await checkSteadyStreamStart(page);

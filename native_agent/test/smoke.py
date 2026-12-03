@@ -634,7 +634,7 @@ def run_smoke(
                     },
                     "locks": {
                         "releaseDelayMs": 1,
-                        "items": {"default": {"name": 'Main "door"', "address": "20"}},
+                        "items": {"default": {"name": 'Main "door"'}},
                     },
                     "activations": {
                         "enabled": True,

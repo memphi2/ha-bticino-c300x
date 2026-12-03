@@ -14,6 +14,7 @@
 #include "talkback_g711.h"
 #include "media_base64.h"
 #include "media_bridge.h"
+#include "media_talk_pace.h"
 #include "device_media.h"
 #include "media_gop_cache.h"
 #include "media_local_high.h"
@@ -417,6 +418,9 @@ static void close_all_rtsp_clients_locked(media_bridge_t *bridge) {
 #include "media_srtp.h"
 
 static void send_stun_binding_request(int fd, int port);
+static void skip_talk_slots_locked(
+    media_bridge_t *bridge, media_srtp_state_t *state, int skipped, int slots, bool relayed
+);
 static void send_media_audio_silence_payload_type(
     int fd,
     int port,
@@ -605,7 +609,6 @@ static bool queue_talkback_payload_locked(
     media_bridge_t *bridge,
     const unsigned char *payload,
     size_t payload_len,
-    bool marker,
     unsigned int generation
 ) {
     size_t index;
@@ -630,7 +633,6 @@ static bool queue_talkback_payload_locked(
     ) % RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES;
     memcpy(bridge->talkback_queue[index].payload, payload, payload_len);
     bridge->talkback_queue[index].payload_len = payload_len;
-    bridge->talkback_queue[index].marker = marker;
     bridge->talkback_queue_len++;
     return true;
 }
@@ -638,8 +640,7 @@ static bool queue_talkback_payload_locked(
 static bool pop_talkback_payload_locked(
     media_bridge_t *bridge,
     unsigned char *payload,
-    size_t *payload_len,
-    bool *marker
+    size_t *payload_len
 ) {
     const talkback_queue_frame_t *frame;
 
@@ -647,7 +648,6 @@ static bool pop_talkback_payload_locked(
         bridge == NULL
         || payload == NULL
         || payload_len == NULL
-        || marker == NULL
         || bridge->talkback_queue_len == 0
     ) {
         return false;
@@ -655,7 +655,6 @@ static bool pop_talkback_payload_locked(
     frame = &bridge->talkback_queue[bridge->talkback_queue_head];
     memcpy(payload, frame->payload, frame->payload_len);
     *payload_len = frame->payload_len;
-    *marker = frame->marker;
     bridge->talkback_queue_head = (
         bridge->talkback_queue_head + 1
     ) % RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES;
@@ -1307,7 +1306,7 @@ static void ring_media_loop(
     const char *remote_contact_uri,
     media_srtp_state_t *srtp
 ) {
-    long long next_audio = 0;
+    struct c300x_talk_pace talk_pace = {0};
     long long next_rtcp = 0;
     long long next_stun = 0;
     long long started_at = c300x_monotonic_ms();
@@ -1394,7 +1393,7 @@ static void ring_media_loop(
             max_fd = video_rtcp_fd > max_fd ? video_rtcp_fd : max_fd;
         }
 
-        struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
+        struct timeval timeout = c300x_talk_pace_wait(&talk_pace, c300x_monotonic_ms());
         int ready = select(max_fd + 1, &readfds, NULL, NULL, &timeout);
         if (ready > 0) {
             if (FD_ISSET(sip_fd, &readfds)) {
@@ -1463,9 +1462,17 @@ static void ring_media_loop(
             send_stun_binding_request(video_rtcp_fd, target_video_port + 1);
             next_stun = now + MEDIA_KEEPALIVE_MS;
         }
-        if (answered && (next_audio == 0 || now >= next_audio)) {
+        int talk_skipped = 0;
+        int talk_slots = answered ? c300x_talk_pace_due(&talk_pace, now, &talk_skipped) : 0;
+        if (talk_slots > 0) {
             pthread_mutex_lock(&bridge->mutex);
             if (bridge->ring_srtp_state == srtp) {
+                skip_talk_slots_locked(
+                    bridge, srtp, talk_skipped, talk_slots, ring_talkback_recent_locked(bridge, now)
+                );
+            }
+            /* The mutex is held throughout: the dialog stays the ring's. */
+            for (int slot = 0; slot < talk_slots && bridge->ring_srtp_state == srtp; ++slot) {
                 if (!send_queued_talkback_payload_locked(
                     bridge,
                     audio_fd,
@@ -1483,7 +1490,6 @@ static void ring_media_loop(
                 }
             }
             pthread_mutex_unlock(&bridge->mutex);
-            next_audio = now + MEDIA_AUDIO_PACKET_MS;
         }
         if (answered && (next_rtcp == 0 || now >= next_rtcp)) {
             pthread_mutex_lock(&bridge->mutex);
@@ -2012,13 +2018,12 @@ static bool send_queued_talkback_payload_locked(
     unsigned char payload[RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX];
     unsigned char packet[512];
     size_t payload_len = 0;
-    bool marker = false;
 
     if (
         state == NULL
         || !state->available
         || last_talkback_ms == NULL
-        || !pop_talkback_payload_locked(bridge, payload, &payload_len, &marker)
+        || !pop_talkback_payload_locked(bridge, payload, &payload_len)
     ) {
         return false;
     }
@@ -2027,7 +2032,8 @@ static bool send_queued_talkback_payload_locked(
     }
     memset(packet, 0, sizeof(packet));
     packet[0] = 0x80;
-    packet[1] = (unsigned char)((marker ? 0x80 : 0) | payload_type);
+    /* Never a marker: neither the station nor the vendor app sets one on talk audio. */
+    packet[1] = payload_type;
     store_be16(packet + 2, state->audio_seq);
     store_be32(packet + 4, state->audio_timestamp);
     store_be32(packet + 8, state->audio_ssrc);
@@ -2038,6 +2044,28 @@ static bool send_queued_talkback_payload_locked(
         *last_talkback_ms = c300x_monotonic_ms();
     }
     return true;
+}
+
+/* Slots a late loop left out: the timestamp stays on the 20 ms grid and the
+ * frames of that time go with them, the newest fill the slots sent now.
+ * Not while the UDP talk relay sends: its packets filled those slots. */
+static void skip_talk_slots_locked(
+    media_bridge_t *bridge,
+    media_srtp_state_t *state,
+    int skipped,
+    int slots,
+    bool relayed
+) {
+    if (skipped <= 0 || relayed || state == NULL || !state->available) {
+        return;
+    }
+    state->audio_timestamp += (uint32_t)skipped * MEDIA_AUDIO_TIMESTAMP_STEP;
+    while (bridge->talkback_queue_len > (size_t)slots) {
+        bridge->talkback_queue_head = (
+            bridge->talkback_queue_head + 1
+        ) % RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES;
+        bridge->talkback_queue_len--;
+    }
 }
 
 static void send_srtcp_receiver_report(int fd, int port, c300x_srtp_t session, uint32_t sender_ssrc) {
@@ -2118,9 +2146,9 @@ static bool forward_ring_talkback_packet(
      * relabelling mu-law bytes as speex would decode as noise, so the
      * mismatched stream stays 0 and is dropped (silent) instead. */
     if (bridge_audio_codec_is_pcmu(bridge) || (packet[1] & 0x7f) == 0) {
-        out[1] = packet[1];
+        out[1] = packet[1] & 0x7f;
     } else {
-        out[1] = (unsigned char)((packet[1] & 0x80) | RING_AUDIO_PAYLOAD_TYPE);
+        out[1] = RING_AUDIO_PAYLOAD_TYPE;
     }
     store_be16(out + 2, state->audio_seq);
     store_be32(out + 4, state->audio_timestamp);
@@ -2186,8 +2214,7 @@ static bool forward_home_call_talkback_packet(
     state = (media_srtp_state_t *)bridge->home_call_srtp_state;
     memset(out, 0, sizeof(out));
     out[0] = 0x80;
-    out[1] = (unsigned char)((packet[1] & 0x80)
-        | talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE));
+    out[1] = talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE);
     store_be16(out + 2, state->audio_seq);
     store_be32(out + 4, state->audio_timestamp);
     store_be32(out + 8, state->audio_ssrc);
@@ -2252,8 +2279,7 @@ static bool forward_ondemand_talkback_packet(
     state = (media_srtp_state_t *)bridge->ondemand_srtp_state;
     memset(out, 0, sizeof(out));
     out[0] = 0x80;
-    out[1] = (unsigned char)((packet[1] & 0x80)
-        | talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE));
+    out[1] = talkback_output_payload_type(bridge, MEDIA_AUDIO_PAYLOAD_TYPE);
     store_be16(out + 2, state->audio_seq);
     store_be32(out + 4, state->audio_timestamp);
     store_be32(out + 8, state->audio_ssrc);
@@ -2280,21 +2306,18 @@ static bool queue_speex_backchannel_packet(
     size_t header_len
 ) {
     size_t payload_len;
-    bool marker;
     unsigned int generation;
 
     if (bridge == NULL || packet == NULL || packet_len <= header_len) {
         return true;
     }
     payload_len = packet_len - header_len;
-    marker = (packet[1] & 0x80) != 0;
     pthread_mutex_lock(&bridge->mutex);
     generation = bridge->talkback_backchannel_generation;
     (void)queue_talkback_payload_locked(
         bridge,
         packet + header_len,
         payload_len,
-        marker,
         generation
     );
     pthread_mutex_unlock(&bridge->mutex);
@@ -2311,7 +2334,6 @@ static bool forward_pcm_backchannel_packet(
     const unsigned char *payload;
     size_t payload_len;
     size_t offset = 0;
-    bool marker_pending;
     uint16_t sequence;
     unsigned int generation;
     bool pcma = payload_type == RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE;
@@ -2322,7 +2344,6 @@ static bool forward_pcm_backchannel_packet(
     }
     payload = packet + header_len;
     payload_len = packet_len - header_len;
-    marker_pending = (packet[1] & 0x80) != 0;
     sequence = load_be16(packet + 2);
 
     pthread_mutex_lock(&bridge->mutex);
@@ -2343,7 +2364,6 @@ static bool forward_pcm_backchannel_packet(
         size_t speex_len = 0;
         size_t take;
         bool have_frame = false;
-        bool frame_marker = false;
 
         pthread_mutex_lock(&bridge->mutex);
         if (bridge->talkback_backchannel_generation != generation) {
@@ -2364,8 +2384,6 @@ static bool forward_pcm_backchannel_packet(
             memcpy(samples, bridge->talkback_pcm_buffer, sizeof(samples));
             bridge->talkback_pcm_count = 0;
             have_frame = true;
-            frame_marker = marker_pending;
-            marker_pending = false;
         }
         pthread_mutex_unlock(&bridge->mutex);
 
@@ -2390,7 +2408,6 @@ static bool forward_pcm_backchannel_packet(
             bridge,
             speex_payload,
             speex_len,
-            frame_marker,
             generation
         );
         pthread_mutex_unlock(&bridge->mutex);
@@ -2518,7 +2535,7 @@ static void *ondemand_media_thread(void *arg) {
     unsigned char video_in_key[C300X_MEDIA_SRTP_MASTER_KEY_LEN];
     media_srtp_state_t srtp;
     long long next_media_keepalive = 0;
-    long long next_audio_rtp = 0;
+    struct c300x_talk_pace talk_pace = {0};
     long long next_rtcp = 0;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
 
@@ -2621,7 +2638,7 @@ static void *ondemand_media_thread(void *arg) {
             break;
         }
 
-        struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
+        struct timeval timeout = c300x_talk_pace_wait(&talk_pace, c300x_monotonic_ms());
         if (select(max_fd + 1, &readfds, NULL, NULL, &timeout) > 0) {
             if (audio_rtp_fd >= 0 && FD_ISSET(audio_rtp_fd, &readfds)) {
                 drain_ondemand_media_socket(bridge, audio_rtp_fd, srtp.audio_in, false, true, NULL, owner, generation,
@@ -2648,9 +2665,18 @@ static void *ondemand_media_thread(void *arg) {
             send_stun_binding_request(video_rtcp_fd, target_video_port + 1);
             next_media_keepalive = now + MEDIA_KEEPALIVE_MS;
         }
-        if (next_audio_rtp == 0 || now >= next_audio_rtp) {
+        int talk_skipped = 0;
+        int talk_slots = c300x_talk_pace_due(&talk_pace, now, &talk_skipped);
+        if (talk_slots > 0) {
             pthread_mutex_lock(&bridge->mutex);
             if (bridge->ondemand_srtp_state == &srtp && scoped_talk_locked(bridge, owner, generation)) {
+                skip_talk_slots_locked(
+                    bridge, &srtp, talk_skipped, talk_slots, ondemand_talkback_recent_locked(bridge, now)
+                );
+            } else {
+                talk_slots = 0;
+            }
+            for (int slot = 0; slot < talk_slots; ++slot) {
                 if (!send_queued_talkback_payload_locked(
                     bridge,
                     audio_rtp_fd,
@@ -2668,7 +2694,6 @@ static void *ondemand_media_thread(void *arg) {
                 }
             }
             pthread_mutex_unlock(&bridge->mutex);
-            next_audio_rtp = now + MEDIA_AUDIO_PACKET_MS;
         }
         if (next_rtcp == 0 || now >= next_rtcp) {
             pthread_mutex_lock(&bridge->mutex);
@@ -3539,7 +3564,7 @@ static void *home_call_thread_func(void *arg) {
     bool dispatch_ended = false;
     long long ring_deadline = c300x_monotonic_ms() + ((long long)HOME_CALL_DEFAULT_RING_TIMEOUT_SECONDS * 1000LL);
     long long call_deadline = 0;
-    long long next_audio = 0;
+    struct c300x_talk_pace talk_pace = {0};
     long long next_rtcp = 0;
     long long next_stun = 0;
     long long next_sip_keepalive = 0;
@@ -3736,7 +3761,7 @@ static void *home_call_thread_func(void *arg) {
         max_fd = audio_fd > max_fd ? audio_fd : max_fd;
         FD_SET(audio_rtcp_fd, &readfds);
         max_fd = audio_rtcp_fd > max_fd ? audio_rtcp_fd : max_fd;
-        struct timeval timeout = {0, MEDIA_AUDIO_PACKET_MS * 1000};
+        struct timeval timeout = c300x_talk_pace_wait(&talk_pace, c300x_monotonic_ms());
         int ready = select(max_fd + 1, &readfds, NULL, NULL, &timeout);
         if (ready > 0) {
             if (FD_ISSET(fd, &readfds)) {
@@ -3768,9 +3793,16 @@ static void *home_call_thread_func(void *arg) {
             send_stun_binding_request(audio_rtcp_fd, target_audio_port + 1);
             next_stun = now + MEDIA_KEEPALIVE_MS;
         }
-        if (next_audio == 0 || now >= next_audio) {
+        int talk_skipped = 0;
+        int talk_slots = c300x_talk_pace_due(&talk_pace, now, &talk_skipped);
+        if (talk_slots > 0) {
             pthread_mutex_lock(&bridge->mutex);
             if (bridge->home_call_srtp_state == &srtp) {
+                skip_talk_slots_locked(
+                    bridge, &srtp, talk_skipped, talk_slots, home_call_talkback_recent_locked(bridge, now)
+                );
+            }
+            for (int slot = 0; slot < talk_slots && bridge->home_call_srtp_state == &srtp; ++slot) {
                 if (!send_queued_talkback_payload_locked(
                     bridge,
                     audio_fd,
@@ -3788,7 +3820,6 @@ static void *home_call_thread_func(void *arg) {
                 }
             }
             pthread_mutex_unlock(&bridge->mutex);
-            next_audio = now + MEDIA_AUDIO_PACKET_MS;
         }
         if (next_rtcp == 0 || now >= next_rtcp) {
             /* The talkback proxy protects packets on this session under the

@@ -29,7 +29,6 @@ from .api_errors import (
 )
 from .api_validation import (
     normalize_activation_id,
-    normalize_lock_id,
     normalize_stair_light_address,
 )
 from .device_activations import activation_items_json
@@ -105,16 +104,6 @@ class _ApiDeviceMixin(_C300XApiCore):
             "POST",
             "/api/v1/stair-light/actions/activate",
             json_data=body,
-        )
-        return _ok_response(data)
-
-    async def async_unlock_door(self, lock_id: str = "default") -> dict[str, Any]:
-        """Unlock the configured C300X door lock through the device agent."""
-
-        normalized_lock_id = normalize_lock_id(lock_id)
-        data = await self._request_json(
-            "POST",
-            f"/api/v1/locks/{quote(normalized_lock_id, safe='')}/actions/unlock",
         )
         return _ok_response(data)
 

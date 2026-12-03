@@ -37,6 +37,7 @@ CASES = (
     "archive_objects_by_cid",
     "archive_cut_in_a_tag",
     "default_unit_keeps_its_id",
+    "each_unit_locks_at_its_address",
     "station_activations",
     "station_states",
     "door_contacts",

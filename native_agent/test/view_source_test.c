@@ -25,9 +25,9 @@ int c300x_media_target_decode(const char *key, char *where, size_t len)
 int c300x_media_devaddr_valid(const char *devaddr) { return devaddr && devaddr[0]; }
 
 void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *archive_path, const char *conf_path,
-                              const char *fallback_devaddr, const char *default_lock)
+                              const char *fallback_devaddr)
 {
-    (void)archive_path; (void)conf_path; (void)fallback_devaddr; (void)default_lock;
+    (void)archive_path; (void)conf_path; (void)fallback_devaddr;
     for (units->count = 0; units->count < 4 && unit_wheres[units->count]; ++units->count) {
         struct c300x_outdoor_unit *u = &units->items[units->count];
         snprintf(u->where, sizeof(u->where), "%s", unit_wheres[units->count]);

@@ -165,6 +165,7 @@ def test_floor_bell_is_a_separate_station_event(flag: Any) -> None:
         return
     bell, = bells
     assert bell.unique_id == station_unique_id(entry, "floor_bell")
+    assert bell.entity_registry_enabled_default is False
     assert bell.device_info == next(e.device_info for e in entities if isinstance(e, C300XStationRingEventEntity))
     _send(entities, entry, "floor_bell_pressed")
     assert bell.fired == [("ring", {})]

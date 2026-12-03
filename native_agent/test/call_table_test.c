@@ -78,7 +78,7 @@ static void build(const char *archive, const char *conf)
 {
     struct c300x_station_archive station;
     c300x_station_archive_parse(&station, archive, conf);
-    c300x_outdoor_units_build(&units, &station, archive ? "ok" : "missing", "20", "20");
+    c300x_outdoor_units_build(&units, &station, archive ? "ok" : "missing", "20");
 }
 
 static void reset(const char *archive)
@@ -1208,6 +1208,34 @@ static void door_contacts(void)
     assert(c300x_door_contacts_note(&doors, "99", 1, 3000) == -1);
 }
 
+/* Field defect (C300X 1.7.19, one unit at 21): the default unit's lock was
+ * the fixed address 20, so its door never opened. Every unit's lock is at
+ * its own address, and a door frame names that unit. */
+static void each_unit_locks_at_its_address(void)
+{
+    static const char *const conf_21 =
+        "<setup><vdes><communication><p_default><dev>2</dev><address>1</address></p_default>"
+        "</communication></vdes></setup>";
+    static const char *const archives[] = {
+        "<archive><obj cid=\"10050\" dev=\"2\"><ist where=\"1\"/></obj></archive>",
+        "<archive><obj cid=\"10050\" dev=\"2\"><ist where=\"0\"/><ist where=\"1\"/></obj></archive>",
+    };
+    struct c300x_station_archive station;
+
+    for (size_t index = 0; index < sizeof(archives) / sizeof(archives[0]); index++) {
+        memset(&units, 0, sizeof(units));
+        c300x_station_archive_parse(&station, archives[index], conf_21);
+        c300x_outdoor_units_build(&units, &station, "ok", "20");
+        assert(units.count == (int)index + 1 && strcmp(units.items[units.default_index].id, "21") == 0);
+        for (int unit = 0; unit < units.count; unit++) {
+            assert(strcmp(units.items[unit].lock_where, units.items[unit].action_where) == 0);
+            assert(c300x_outdoor_units_find_lock(&units, units.items[unit].action_where) == unit);
+        }
+        assert(strcmp(units.items[units.default_index].lock_where, "21") == 0);
+        assert((c300x_outdoor_units_find_lock(&units, "20") >= 0) == (index == 1));
+    }
+}
+
 int main(int argc, char **argv)
 {
     static const struct { const char *name; void (*run)(void); } cases[] = {
@@ -1241,6 +1269,7 @@ int main(int argc, char **argv)
         {"archive_objects_by_cid", archive_objects_by_cid},
         {"archive_cut_in_a_tag", archive_cut_in_a_tag},
         {"default_unit_keeps_its_id", default_unit_keeps_its_id},
+        {"each_unit_locks_at_its_address", each_unit_locks_at_its_address},
     };
     for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index++) {
         if (argc < 2 || strcmp(argv[1], cases[index].name) == 0) {

@@ -44,7 +44,7 @@ CASES = {
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
     "scoped_gate": 2, "scoped_audio": 2, "scoped_tvcc": 1, "scoped_vde": 1,
-    "scoped_join_fixed": 1, "scoped_view_bye": 1,
+    "scoped_join_fixed": 1, "scoped_view_bye": 1, "scoped_direct_pull": 1, "scoped_direct_pull_other": 1,
     "scoped_station_takes_unit": 2, "scoped_station_takes_camera": 2, "scoped_station_joins_default": 1, "scoped_join_shared": 1,
     "scoped_takeover_parked": 2, "scoped_join_video_only": 1, "scoped_join_starting": 1,
     "scoped_snapshot_gate": 2, "scoped_snapshot_tvcc": 1,
@@ -89,11 +89,11 @@ def ring_register_timing() -> tuple[int, int]:
     return int(reply[0]), int(retry[0])
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
-def replay_binary(request, tmp_path_factory):
+def build_replay(directory: Path, sanitize: bool) -> Path:
+    """Build the replay binary and the station files its cases read into directory."""
     reply_seconds, retry_seconds = ring_register_timing()
-    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
-    binary = tmp_path_factory.mktemp("ring-replay") / "ring-replay"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    binary = directory / "ring-replay"
     camera_station = binary.parent / "camera-station"
     camera_station.mkdir()
     archive = camera_station / "cameras.xml"
@@ -116,13 +116,18 @@ def replay_binary(request, tmp_path_factory):
             str(NATIVE / "test/ring_replay_test.c"),
             *sources_naming("C300X_CAMERA_ARCHIVE_PATH", "C300X_DEVICE_INFO_XML", "C300X_ARCHIVE_XML_PATH",
                             "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
-            str(agent_archive(sanitize=request.param, exclude=("http",))),
+            str(agent_archive(sanitize=sanitize, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=180,
     )
     assert build.returncode == 0, build.stderr
     return binary
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
+def replay_binary(request, tmp_path_factory):
+    return build_replay(tmp_path_factory.mktemp("ring-replay"), request.param)
 
 
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
@@ -132,6 +137,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",
+                "scoped_direct_pull", "scoped_direct_pull_other",
                 "scoped_station_takes_unit", "scoped_station_takes_camera", "scoped_station_joins_default", "scoped_snapshot_gate",
                 "scoped_takeover_parked", "scoped_join_video_only", "scoped_join_starting", "scoped_station_wait", "scoped_start_failure_kept",
                 "unit_view_low"}:

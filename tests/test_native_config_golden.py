@@ -54,7 +54,7 @@ FULL = {
                "stairLightDefaultAddress": "21"},
     "openwebnet": {"host": "127.0.0.2", "port": 20001, "timeoutMs": 3100},
     "activations": {"enabled": True, "autoDiscover": False, "items": ITEMS},
-    "locks": {"releaseDelayMs": 2100, "items": {"default": {"name": "Gate\t\u00e4", "address": "4#2"}}},
+    "locks": {"releaseDelayMs": 2100, "items": {"default": {"name": "Gate\t\u00e4"}}},
     "maintenance": {
         "enabled": True, "adminToken": "admin token",
         "sshStart": {"enabled": True},
@@ -116,7 +116,7 @@ FIELD_ORDER = [
     "systemMetrics.enabled", "systemMetrics.watch", "systemMetrics.sampleIntervalSeconds",
     "systemMetrics.heartbeatSeconds", "systemMetrics.changePercent", "memos.enabled", "memos.textRoot",
     "memos.voiceRoot", "memos.recordsDir", "memos.watch", "memos.maxMemos", "locks.items.default.name",
-    "locks.items.default.address", "displayBridge.enabled", "displayBridge.feedbackEnabled", "wifi.powerSave",
+    "displayBridge.enabled", "displayBridge.feedbackEnabled", "wifi.powerSave",
     "displayBridge.homeAssistant.requestTimeoutMs", "video.enabled", "video.av.highResolution",
     "video.av.ringHighResolution", "video.rtsp.port", "video.rtsp.rtpPortStart", "video.rtsp.path",
     "video.rtsp.videoPath", "video.rtsp.recorderPath", "video.rtsp.username", "video.rtsp.password",

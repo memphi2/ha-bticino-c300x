@@ -38,8 +38,7 @@ static void read_locked(const struct c300x_config *config)
         c300x_station_archive_load(station, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH, &archive_state);
     }
     memset(&cache.units, 0, sizeof(cache.units));
-    c300x_outdoor_units_build(&cache.units, station ? station : &nothing, archive_state, configured,
-                              config ? config->lock_address : "");
+    c300x_outdoor_units_build(&cache.units, station ? station : &nothing, archive_state, configured);
     /* Without a configuration there is no place for what is learned. */
     cache.valid = config != NULL && station != NULL && station->conf_read && strcmp(archive_state, "unreadable") != 0;
     free(station);

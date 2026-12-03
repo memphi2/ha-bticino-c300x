@@ -22,7 +22,6 @@ int main(void)
     static media_bridge_t bridge;
     unsigned char input[320], frame[RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX];
     size_t frame_len = 0;
-    bool marker = false;
 
     assert(pthread_mutex_init(&bridge.mutex, NULL) == 0);
     bridge.device_codec_pcmu = 1;
@@ -39,7 +38,7 @@ int main(void)
     send_packet(&bridge, RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE, 2, input + 100, 220);
     assert(bridge.talkback_queue_len == 2);
     for (size_t part = 0; part < 2; part++) {
-        assert(pop_talkback_payload_locked(&bridge, frame, &frame_len, &marker));
+        assert(pop_talkback_payload_locked(&bridge, frame, &frame_len));
         assert(frame_len == 160);
         assert(memcmp(frame, input + part * 160, 160) == 0);
     }
@@ -49,7 +48,7 @@ int main(void)
         input[index] = (unsigned char)(index + 3);
     }
     send_packet(&bridge, RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE, 3, input, 160);
-    assert(pop_talkback_payload_locked(&bridge, frame, &frame_len, &marker));
+    assert(pop_talkback_payload_locked(&bridge, frame, &frame_len));
     assert(frame_len == 160);
     for (size_t index = 0; index < 160; index++) {
         assert(frame[index] == c300x_pcmu_encode(c300x_pcma_decode(input[index])));

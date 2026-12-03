@@ -12,13 +12,15 @@
 #define MEDIA_INSTANCE_UUID_LEN 37
 #define RTSP_AUDIO_FRAME_SAMPLES 160
 #define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES
-#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16
+/* Home Assistant's talk audio arrives as 128 ms packets about every 128 ms,
+ * seven frames at once and up to some 30 ms late; the oldest frame goes when
+ * a burst finds the queue full. */
+#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 12
 #define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256
 
 typedef struct {
     unsigned char payload[RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX];
     size_t payload_len;
-    bool marker;
 } talkback_queue_frame_t;
 
 typedef struct {

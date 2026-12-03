@@ -1,5 +1,14 @@
 # Changelog
 
+## v3.2.1 - Unreleased
+
+Changes:
+
+- **Floor bell** is disabled by default on new installations. With it
+  enabled, HomeKit could link the station's doorbell camera to the floor bell
+  instead of **Station ring**, so a ring at the door no longer rang in
+  HomeKit. Enable it in the entity settings when a floor bell is wired.
+
 ## v3.2.0 - 2026-12-03
 
 New:

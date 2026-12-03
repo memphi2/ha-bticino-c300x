@@ -111,6 +111,10 @@ class C300XFloorBellEventEntity(_StationFrameEvent, C300XEntity):
     """The wired floor bell connected to this indoor station."""
 
     _attr_device_class = EventDeviceClass.DOORBELL
+    # Off by default: few stations have a floor bell wired, and a second
+    # doorbell event on the station device lets HomeKit link the station
+    # camera to this one instead of Station ring.
+    _attr_entity_registry_enabled_default = False
     _attr_event_types = [DoorbellEventType.RING]
     _attr_translation_key = "floor_bell"
     _agent_event_key = "floor_bell_pressed"

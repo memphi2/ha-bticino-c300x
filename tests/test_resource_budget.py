@@ -100,6 +100,7 @@ def test_live_camera_modules_have_separate_budgets() -> None:
         "livecam_rtsp.c": (17_000, 480),
         "livecam_rtp.c": (4_000, 125),
         "livecam_player.c": (5_500, 150),
+        "livecam_feed.c": (5_500, 160),
         "livecam_plane.c": (6_500, 215),
         "livecam.c": (9_500, 240),
         "http_livecam.c": (7_000, 160),

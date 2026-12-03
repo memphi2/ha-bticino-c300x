@@ -275,11 +275,13 @@ def gate_capabilities(
 
 
 def ringer_mute_supported(capabilities: Mapping[str, Any]) -> bool:
-    """Keep legacy read/mute support, but honor an explicit mute exclusion."""
+    """Return whether the agent reports that the ringer can be muted."""
 
     ringer = capabilities.get("ringer")
-    return capability_is_supported(capabilities, "ringer") and (
-        not isinstance(ringer, Mapping) or ringer.get("mute", True) is True
+    return (
+        capability_is_supported(capabilities, "ringer")
+        and isinstance(ringer, Mapping)
+        and ringer.get("mute") is True
     )
 
 

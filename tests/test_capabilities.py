@@ -17,6 +17,7 @@ from custom_components.bticino_c300x.capabilities import (
     maintenance_action_is_advertised,
     memo_delete_supported,
     memo_text_write_supported,
+    ringer_mute_supported,
 )
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
@@ -581,3 +582,11 @@ def test_entry_platforms_include_the_speaker_only_where_the_agent_plays_sound() 
     assert "media_player" in _entry_platforms(entry, {"announcements": {"supported": True}})
     assert "media_player" not in _entry_platforms(entry, {"announcements": {"supported": False}})
     assert "media_player" not in _entry_platforms(entry, {})
+
+
+def test_ringer_mute_needs_the_agents_mute_flag() -> None:
+    assert ringer_mute_supported({"ringer": {"supported": True, "mute": True}})
+    assert not ringer_mute_supported({"ringer": {"supported": True, "mute": False}})
+    assert not ringer_mute_supported({"ringer": {"supported": True}})
+    assert not ringer_mute_supported({"ringer": True})
+    assert not ringer_mute_supported({})

@@ -221,7 +221,8 @@ int c300x_livecam_rtsp_prepare(const struct c300x_livecam_rtsp *rtsp, struct pol
     return left <= 0 ? 0 : left < 1000 ? (int)left : 1000;
 }
 
-/* The value of a header of the reply, without the blanks before it. */
+/* The value of a header of the reply, without the blanks before it; empty
+ * when it is longer than out_len. */
 static int header(const char *reply, const char *name, char *out, size_t out_len)
 {
     size_t name_len = strlen(name);
@@ -233,7 +234,7 @@ static int header(const char *reply, const char *name, char *out, size_t out_len
             value += strspn(value, " \t");
             len = strcspn(value, "\r\n");
             if (len >= out_len) {
-                return 0;
+                len = 0;
             }
             memcpy(out, value, len);
             out[len] = '\0';
@@ -394,7 +395,9 @@ static void consume(struct c300x_livecam_rtsp *rtsp)
         saved = end[2];
         end[2] = '\0';
         if (header((char *)data, "Content-Length", length, sizeof(length))) {
-            body = strtoul(length, NULL, 10);
+            /* Plain decimal digits, few enough that the sum below cannot wrap. */
+            size_t digits = strspn(length, "0123456789");
+            body = digits > 0 && digits <= 5 && length[digits] == '\0' ? strtoul(length, NULL, 10) : TEXT_MAX + 1;
         }
         end[2] = saved;
         if (size + body > TEXT_MAX) {

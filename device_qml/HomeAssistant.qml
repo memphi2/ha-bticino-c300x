@@ -1971,12 +1971,14 @@ Page {
         property string reason: ""
         property alias tick: liveTick
         property alias hold: liveHold
+        property bool alertShown: typeof c300xAlerts !== "undefined" && !!c300xAlerts.notice && !c300xAlerts.blocked
+        onAlertShownChanged: if (alertShown) close()
         anchors.fill: parent
         z: 20
         visible: shown
 
         function open(camera) {
-            if (shown || !camera) return
+            if (shown || !camera || alertShown) return
             page.aboutToHide()
             playing = false
             reason = ""

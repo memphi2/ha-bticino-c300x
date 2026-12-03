@@ -7,9 +7,11 @@ to key. C300X_LIVE_SHOTS names a folder for the pictures of each state.
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -46,9 +48,18 @@ def status(state: str, result: str = "") -> dict[str, object]:
             "plane": "page" if viewing else None, "result": result, "max_cameras": 8, "cameras": [CAMERA]}
 
 
+def notice() -> dict[str, object]:
+    """A display alert as the agent hands it to the overlay: no wake, no sound, ten minutes to read."""
+    now = int(time.time() * 1000)
+    return {"id": "a" * 32, "notification_id": "water_leak", "revision": "b" * 32, "severity": "warning",
+            "title": "Wasser im Keller", "message": "Der Sensor im Heizungsraum meldet Wasser.", "wake_duration": 0,
+            "sound_duration": 0, "expires_in": 600, "remaining_ms": 5000, "expires": now + 600000,
+            "message_expires": now + 600000}
+
+
 def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, object]] | None = None,
          keepalive: dict[str, object] | None = None, language: str = "de", tap: bool = True, back: int = 0, off: int = 0,
-         close: int = 0, hold: int = 0, last: int = 14) -> dict[str, object]:
+         close: int = 0, hold: int = 0, alert: int = 0, retap: int = 0, last: int = 14) -> dict[str, object]:
     """Open the page, tap the camera tile and tell what the page showed and asked for."""
     tile: dict[str, object] = {"kind": "image", "source": "images/homepage_bar.svg", "caption": "Haustür",
                                "width": 380, "height": 120}
@@ -67,6 +78,9 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
     }
 
     ended = threading.Event()
+    alerted = threading.Event()
+    polls = itertools.count(1)
+    latest = [0]
 
     class Recorded(dict):
         def get(self, key, default=None):  # type: ignore[no-untyped-def]
@@ -75,13 +89,25 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
                 # The agent's event watch sleeps until something changes.
                 ended.wait(60)
                 return 200, {"ok": True, "changed": False, "revision": 0}
+            if key == "/probe/alert":
+                alerted.set()
+                return 200, {"ok": True}
+            if key == "/ui/alerts/next":
+                # The alert overlay's long poll: one alert, when the probe asks for it, to the poll the
+                # overlay still waits on (it drops an earlier one when it reconnects).
+                poll = latest[0] = next(polls)
+                while not ended.is_set() and latest[0] == poll:
+                    if alerted.wait(0.05) and latest[0] == poll:
+                        alerted.clear()
+                        return 200, notice()
+                return 404, {"ok": False}
             return super().get(key, default)
 
     agent = qt4_render.Agent(Recorded(answers))
     try:
         source = (ROOT / "tests/qml/live_camera_qt4.qml").read_text()
         values = {"LANGUAGE": language, "BASE": agent.url, "TAP": json.dumps(tap), "BACK": str(back), "OFF": str(off),
-                  "CLOSE": str(close), "HOLD": str(hold), "LAST": str(last)}
+                  "CLOSE": str(close), "HOLD": str(hold), "ALERT": str(alert), "RETAP": str(retap), "LAST": str(last)}
         for key, value in values.items():
             source = source.replace(f"@{key}@", value)
         shots = os.environ.get("C300X_LIVE_SHOTS")
@@ -235,4 +261,25 @@ def test_every_end_of_the_view_releases_the_screen_on_qt4(station, end):
         before, after = {"back": ("before back", "back"), "touch": ("before touch", "touch"), "off": ("before off", "off")}[end]
         assert stages[before]["holding"] is True and stages[after]["holding"] is False
     assert shown["screen"] == RELEASED
+    assert warnings(shown["output"]) == []
+
+
+def test_an_alert_ends_the_view_and_stays_readable_on_qt4(station):
+    shown = view(station, "alert", keepalive=status("playing"), alert=20, retap=4, last=48)
+    stages = shown["stages"]
+    assert "alert" in stages, "the overlay showed no alert within seven seconds"
+    before, alerted, retapped, last = stages["before alert"], stages["alert"], stages["tap during alert"], stages["last"]
+    assert before["shown"] and before["playing"] and before["holding"] and before["alert"] == ""
+    assert alerted["alert"] == "Wasser im Keller", "the station's own overlay shows the alert"
+    assert alerted["shown"] is False and alerted["visible"] is False and alerted["holding"] is False
+    assert alerted["active"] is True and alerted["buttonZ"] == 0 and alerted["spinner"] is False
+    assert shown["asked"].count("/ui/livecam/stop") == 1, shown["asked"]
+    assert retapped["shown"] is False and last["shown"] is False and last["alert"] == "Wasser im Keller"
+    assert shown["asked"][-1] == "/ui/livecam/stop", "a tap during the alert starts no view"
+    assert shown["screen"] == RELEASED
+    assert last["active"] is True and last["online"] is True
+    lines = shown["output"].splitlines()
+    ended = next(index for index, line in enumerate(lines) if '"stage":"alert"' in line)
+    assert any("C300X_LIVE_QT4_KEY " in line for line in lines[:ended]), "the view was keyed before the alert"
+    assert not any("C300X_LIVE_QT4_KEY " in line for line in lines[ended:]), "nothing is keyed over the alert"
     assert warnings(shown["output"]) == []

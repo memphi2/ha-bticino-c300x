@@ -808,6 +808,7 @@
       "too_many_live_streams": "I riquadri delle telecamere con indirizzo del flusso dal vivo e le pagine dashboard HA sono al massimo 8 insieme.",
       "too_many_dashboard_stream_pages": "Al massimo 2 pagine possono essere pagine dashboard HA.",
       "invalid_dashboard_still_address": "Un indirizzo dell'immagine fissa non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
+      "invalid_dashboard_touch_address": "Un indirizzo tocco non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",
@@ -1206,14 +1207,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_3": {
@@ -1223,14 +1226,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_4": {
@@ -1240,14 +1245,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_5": {
@@ -1257,14 +1264,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_6": {
@@ -1274,14 +1283,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_7": {
@@ -1291,14 +1302,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_8": {
@@ -1308,14 +1321,16 @@
               "position": "Posizione",
               "entities": "Entità",
               "stream_url": "Indirizzo del flusso",
-              "still_url": "Indirizzo dell'immagine fissa"
+              "still_url": "Indirizzo dell'immagine fissa",
+              "touch_url": "Indirizzo tocco"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
               "entities": "Ordine dei riquadri; trascina per riordinare",
-              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
-              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
             }
           },
           "agenda_page": {
@@ -1461,6 +1476,7 @@
       "too_many_live_streams": "I riquadri delle telecamere con indirizzo del flusso dal vivo e le pagine dashboard HA sono al massimo 8 insieme.",
       "too_many_dashboard_stream_pages": "Al massimo 2 pagine possono essere pagine dashboard HA.",
       "invalid_dashboard_still_address": "Un indirizzo dell'immagine fissa non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
+      "invalid_dashboard_touch_address": "Un indirizzo tocco non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",

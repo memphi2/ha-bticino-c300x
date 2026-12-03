@@ -40,6 +40,8 @@ dd bs=1 count=16 of="$LAB/played" 2>/dev/null
 cat >> "$LAB/played"
 echo end > "$LAB/player.end"
 """
+IDLE_PLAYER = {"queued": 0, "queued_max": 0, "lag_ms": 0, "lag_max_ms": 0, "dropped": 0, "skips": 0,
+               "key_frames": 0}
 ALPHA_TOOL = """#!/bin/sh
 echo "tool $*" >> "$LAB/plane.log"
 """
@@ -236,7 +238,7 @@ def capability(lab: Lab) -> object:
 def test_the_station_offers_the_view_and_shows_nothing_at_first(lab: Lab) -> None:
     assert capability(lab) == {"live_camera": True}
     assert lab.api() == {"ok": True, "supported": True, "state": "idle", "camera": None, "plane": None,
-                         "result": "", "max_cameras": 8, "cameras": []}
+                         "result": "", "player": IDLE_PLAYER, "max_cameras": 8, "cameras": []}
     assert lab.ui("status") == lab.api()
     assert lab.plane_log() == []
 

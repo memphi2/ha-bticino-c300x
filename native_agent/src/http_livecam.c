@@ -36,15 +36,16 @@ static int refuse_error(int fd, const char *error)
 static int reply(const struct c300x_livecam *livecam, int fd)
 {
     static const char *const states[] = {"idle", "starting", "playing"};
-    char body[256 + C300X_LIVECAM_CAMERAS * (C300X_JSON_QUOTED_LEN(C300X_LIVECAM_ID_LEN) + 1)];
-    char text[C300X_JSON_QUOTED_LEN(C300X_LIVECAM_ID_LEN)];
+    char body[448 + C300X_LIVECAM_CAMERAS * (C300X_JSON_QUOTED_LEN(C300X_LIVECAM_ID_LEN) + 1)];
+    char text[C300X_JSON_QUOTED_LEN(C300X_LIVECAM_ID_LEN)], player[192];
     int idle = livecam->state == C300X_LIVECAM_IDLE;
     size_t used = (size_t)snprintf(body, sizeof(body),
         "{\"ok\":true,\"supported\":%s,\"state\":\"%s\",\"camera\":%s,\"plane\":%s,\"result\":\"%s\","
-        "\"max_cameras\":%d,\"cameras\":[",
+        "\"player\":%s,\"max_cameras\":%d,\"cameras\":[",
         c300x_livecam_supported(livecam) ? "true" : "false", states[livecam->state],
         idle ? "null" : c300x_json_string(livecam->camera, text, sizeof(text)),
-        idle ? "null" : livecam->alpha ? "\"alpha\"" : "\"page\"", livecam->result, C300X_LIVECAM_CAMERAS);
+        idle ? "null" : livecam->alpha ? "\"alpha\"" : "\"page\"", livecam->result,
+        (c300x_livecam_feed_json(&livecam->player, player, sizeof(player)), player), C300X_LIVECAM_CAMERAS);
     const char *comma = "";
 
     for (int i = 0; i < C300X_LIVECAM_CAMERAS; i++) {

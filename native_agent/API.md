@@ -1363,7 +1363,9 @@ and feeds the station's own decoder, which draws on the video plane
 
 ```json
 {"ok": true, "supported": true, "state": "idle", "camera": null, "plane": null,
- "result": "", "max_cameras": 8, "cameras": ["camera.front_door"]}
+ "result": "", "player": {"queued": 0, "queued_max": 0, "lag_ms": 0, "lag_max_ms": 0,
+ "dropped": 0, "skips": 0, "key_frames": 0}, "max_cameras": 8,
+ "cameras": ["camera.front_door"]}
 ```
 
 `state` is `idle`, `starting` (the camera is being reached, no picture yet) or
@@ -1378,6 +1380,15 @@ ended with: `unreachable`, `timeout`, `auth_failed`, `not_found`, `refused`,
 `no_h264_video`, `invalid_response`, `send_failed`, `closed`, `stalled` (no
 packet for six seconds), `out_of_memory`. `cameras` lists the names only; an
 address is never sent back, on no route, because it may hold a password.
+
+`player` tells how far the decoder is behind the camera, in numbers only:
+`queued` is the bytes in the decoder's pipe that it has not read yet and
+`lag_ms` how long the oldest of them has waited there, both now and 0 without
+a view; `queued_max` and `lag_max_ms` are the most since the view's start,
+`dropped` the units left out because the pipe was full, `skips` the times
+the agent took unread pictures back out for a newer key frame, `key_frames`
+the key frames passed on. The maxima and counters keep their values after
+the view's end until the next start.
 
 `POST /api/v1/display/live-cameras` with
 `{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
@@ -1398,8 +1409,14 @@ returns the status.
 The stream must be H.264 that the station's hardware decoder takes; the
 display has 800x480 pixels and the picture is stretched to it. A stream
 description without H.264 video ends the view as `no_h264_video`. Pictures
-are passed on from the first key frame; a decoder that falls behind loses
-pictures up to the next key frame.
+are passed on from the first key frame. The display stays close to the
+camera: when a key frame arrives while the decoder has not read pictures that
+are older than 300 ms (it started late, or it decodes slower than the camera
+sends), the agent takes them back out of the pipe and passes the key frame on
+with the stream's parameter sets, so the decoder jumps to the present. A
+camera with key frames far apart can lag up to that distance plus 300 ms
+before the jump; the agent never holds pictures back. A full pipe (1 MiB)
+loses pictures up to the next key frame.
 
 How the video becomes visible: the video plane lies behind the GUI's plane
 `/dev/fb1`, which is opaque. With `plane` `alpha` (the default of a start) the

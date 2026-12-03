@@ -8,7 +8,6 @@ from .api import (
     C300XAgentApi,
     C300XAgentApiAuthError,
     C300XAgentApiError,
-    C300XAgentApiUnsupportedError,
     build_agent_base_url,
 )
 from .const import CONF_AGENT_HOST, CONF_AGENT_PORT, DEFAULT_AGENT_PORT
@@ -52,8 +51,6 @@ async def async_agent_ready_for_setup(
         await api.async_self_test()
     except C300XAgentApiAuthError:
         raise
-    except C300XAgentApiUnsupportedError:
-        pass
     except C300XAgentApiError:
         pass
     await api.async_list_event_subscriptions()

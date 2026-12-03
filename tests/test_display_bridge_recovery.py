@@ -27,7 +27,6 @@ from custom_components.bticino_c300x import (
 from custom_components.bticino_c300x.api import C300XAgentApi
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiConnectionError,
-    C300XAgentApiUnsupportedError,
 )
 from custom_components.bticino_c300x.data import (
     BticinoC300XRuntimeData,
@@ -349,8 +348,7 @@ def test_pending_startup_bridge_without_events_keeps_one_recovery_timer(monkeypa
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("error, retry", [("display_bridge_disabled", True), ("not_found", False)])
-def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
+def test_event_404_reconciles_lost_registration(monkeypatch):
     async def run():
         hass, entry, api, worker = setup(monkeypatch, no_events=True)
         runtime = entry.runtime_data
@@ -360,7 +358,8 @@ def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
             api.async_configure_display_bridge.reset_mock()
             send = api.async_notify_display_bridge_event
             send.reset_mock()
-            session = _FakeSession(json.dumps({"ok": False, "error": error}), response_status=404)
+            body = json.dumps({"ok": False, "error": "display_bridge_disabled"})
+            session = _FakeSession(body, response_status=404)
             send.side_effect = C300XAgentApi(session, "http://agent", "token").async_notify_display_bridge_event
             store = notifications_for_entry(hass, entry)
             store.show(SHOW_SCHEMA({
@@ -368,16 +367,13 @@ def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
             }))
             await _drain_hass_tasks(hass)
             send.assert_awaited_once_with("notifications", unread=True)
-            assert runtime.resources.display_bridge_registration_pending is retry
-            if retry:
-                timer, = _active_scheduled_calls(0)
-                send.side_effect = None
-                await timer.callback()
-                api.async_configure_display_bridge.assert_awaited_once()
-                send.assert_awaited_with("display_bridge.state", unread=True)
-                assert send.await_count == 2
-            else:
-                api.async_configure_display_bridge.assert_not_awaited()
+            assert runtime.resources.display_bridge_registration_pending is True
+            timer, = _active_scheduled_calls(0)
+            send.side_effect = None
+            await timer.callback()
+            api.async_configure_display_bridge.assert_awaited_once()
+            send.assert_awaited_with("display_bridge.state", unread=True)
+            assert send.await_count == 2
             assert not _active_scheduled_delays()
             assert not runtime.resources.display_bridge_registration_pending
         finally:
@@ -428,21 +424,6 @@ def test_missing_bridge_advances_one_renewal_then_backs_off(monkeypatch):
         finally:
             runtime.resources.close()
         assert not _active_scheduled_delays()
-    asyncio.run(run())
-
-
-def test_unsupported_bridge_does_not_retry_on_healthy_renewals(monkeypatch):
-    async def run():
-        _, entry, api, worker = setup(monkeypatch)
-        api.async_display_bridge_status.side_effect = C300XAgentApiUnsupportedError("unsupported")
-        try:
-            await worker._register()
-            await worker._register()
-            api.async_display_bridge_status.assert_awaited_once()
-            assert not entry.runtime_data.resources.display_bridge_registration_pending
-        finally:
-            entry.runtime_data.resources.close()
-
     asyncio.run(run())
 
 

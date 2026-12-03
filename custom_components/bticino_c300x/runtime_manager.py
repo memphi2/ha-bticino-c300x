@@ -1013,8 +1013,6 @@ async def _async_sync_device_user(
             _mark_homeassistant_media_user_bootstrapped(hass, entry)
         entry.runtime_data.device_user_status = status
         entry.runtime_data.device_user_status_updated_at = datetime.now(UTC)
-    except C300XAgentApiUnsupportedError:
-        _LOGGER.debug("C300X device agent does not support device-user status")
     except C300XAgentApiError as err:
         _LOGGER.warning(
             "C300X device-user status sync failed: %s",
@@ -1065,10 +1063,6 @@ async def _async_refresh_self_test(entry: BticinoC300XConfigEntry) -> None:
     try:
         entry.runtime_data.self_test_status = await entry.runtime_data.api.async_self_test()
         entry.runtime_data.self_test_status_updated_at = datetime.now(UTC)
-    except C300XAgentApiUnsupportedError:
-        _LOGGER.debug("C300X device agent does not support self-test status")
-        entry.runtime_data.self_test_status = {}
-        entry.runtime_data.self_test_status_updated_at = None
     except C300XAgentApiError as err:
         _LOGGER.warning(
             "C300X device-agent self-test failed: %s",
@@ -1268,16 +1262,6 @@ async def _async_configure_display_bridge(
         diagnostics.mark_success(datetime.now(UTC))
         if enabled:
             await _async_notify_display_configuration(entry, api)
-    except C300XAgentApiUnsupportedError:
-        check_active()
-        if resources is not None:
-            resources.display_bridge_registration_pending = False
-        diagnostics.mark_failure(
-            "device-agent endpoint is not available",
-            datetime.now(UTC),
-        )
-        if enabled:
-            _LOGGER.debug("C300X device agent does not support display bridge registration")
     except C300XAgentApiError as err:
         check_active()
         if resources is not None:
@@ -1295,10 +1279,7 @@ async def _async_notify_display_configuration(
     entry: BticinoC300XConfigEntry, api: C300XAgentApi,
 ) -> None:
     """Refresh visible pages once after setup/options reload, even with the same URL."""
-    try:
-        await async_send_unread_event(entry, entry.runtime_data, api, "display_bridge.state")
-    except C300XAgentApiUnsupportedError:
-        _LOGGER.debug("C300X display configuration events are unsupported")
+    await async_send_unread_event(entry, entry.runtime_data, api, "display_bridge.state")
 
 
 async def _async_track_display_updates(
@@ -1578,8 +1559,6 @@ async def _async_notify_display_bridge_alarm_if_listening(
                         and asked == getattr(runtime_data, "display_bridge_requests", 0)
                     ):
                         runtime_data.display_bridge_alarm_unheard = True
-            except C300XAgentApiUnsupportedError:
-                _LOGGER.debug("C300X display bridge events are unsupported")
             except C300XAgentApiError as err:
                 _LOGGER.debug("C300X display bridge event failed", exc_info=True)
                 registration_lost = isinstance(err, C300XDisplayBridgeNotRegisteredError)

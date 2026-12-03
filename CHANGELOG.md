@@ -6,9 +6,9 @@ New:
 
 - **HA dashboard page on the station display** (Classe 300X with firmware
   1.7.19 or 2.0.2): **Add an HA dashboard page** (options, **Display pages**)
-  shows a Home Assistant dashboard as a live picture between the page heading
-  and the page navigation, drawn by a renderer of your own that offers an
-  RTSP stream and a still picture of it.
+  shows a Home Assistant dashboard on the whole display, drawn by a renderer
+  of your own that offers an RTSP stream and a still picture of it; with a
+  touch address the dashboard can be used by touch.
 
 ## v3.2.2 - 2026-12-04
 

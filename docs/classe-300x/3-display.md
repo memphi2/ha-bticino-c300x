@@ -64,7 +64,7 @@ Pick one to change it; **Add a page** adds one of your own (up to seven).
 | **Leave home** | Open doors and windows, lights on, and actions to run before leaving. Off by default. |
 | **Situations** | Only the entities that need attention. Off by default. |
 | Your own pages | A **Name** and the **Entities** you pick, in the order you pick them. |
-| HA dashboard pages | A **Name**, a **Stream address** and a **Still picture address**: a Home Assistant dashboard as a live picture (firmware `1.7.19` and `2.0.2`, see below). |
+| HA dashboard pages | A **Name**, a **Stream address**, a **Still picture address** and an optional **Touch address**: a Home Assistant dashboard on the whole display (firmware `1.7.19` and `2.0.2`, see below). |
 
 - **Position** (1-12) sets where a page appears; the others move around it.
 - An entity can be on one page only.
@@ -74,26 +74,34 @@ With **Favourites bar**, the bar at the bottom has one button per page; with
 more than four pages the fourth is **More**, which lists the rest.
 
 **HA dashboard page (firmware `1.7.19` and `2.0.2`):** **Add an HA dashboard
-page** in the page list adds a page that shows a Home Assistant dashboard as
-a live picture. It needs a renderer of your own, not part of this
-integration, that opens the dashboard in a browser and offers the same
+page** in the page list adds a page that shows a Home Assistant dashboard on
+the whole display. It needs a renderer of your own, not part of this
+integration, that opens the dashboard in a browser and offers the same full
 800x480 picture twice: as an H.264 stream over RTSP (**Stream address**, with
 the rules of a **Live stream address**) and as a still picture over HTTP
 (**Still picture address**, `http://a.b.c.d[:port]/path`, PNG or JPEG, no
 name or password).
 
-- The page shows the still picture at once and the stream as soon as it
-  plays, between the page heading and the page navigation. **Back**, the
-  favourites bar and the page arrows stay usable.
-- The station always stretches the stream to the whole 800x480 display and
-  shows only that band of it: rows 96 to 414 with the favourites bar or the
-  page arrows, rows 96 to 461 when it is the only page. A notification line
-  above it moves the band down. Have the renderer draw the dashboard into
-  that band.
-- Touches are not passed on to the dashboard. A tap on the picture only
-  starts the stream again after it ended.
-- Another page, the screen going off, a door call and a display alert end
-  the stream; back on the page it starts again. The screen is not held on.
+- The page shows the still picture at once on the whole screen and the
+  stream as soon as it plays.
+- With a **Touch address** (`http://a.b.c.d[:port]/path`, no name or
+  password) the display sends every touch on the picture there as an HTTP
+  POST with a JSON body, in the coordinates of the 800x480 picture:
+  - `{"type": "tap", "x": X, "y": Y}`: moved less than 16 px and released
+    within 600 ms;
+  - `{"type": "hold", "x": X, "y": Y, "ms": M}`: moved less than 16 px and
+    held 600 ms or longer, sent on release;
+  - `{"type": "swipe", "x1": X1, "y1": Y1, "x2": X2, "y2": Y2, "ms": M}`:
+    moved 16 px or more, sent on release.
+
+  The display reads no answer and ignores its status. It sends one request
+  at a time; of the touches made while one waits, only the last follows.
+  Without a touch address, touches do nothing.
+- In this test version the page has no way back by touch.
+- The screen going off, a door call and a display alert end the stream.
+  With **Keep the page open on screen standby** the display shows the page
+  again when it wakes, with the last still at once, and starts the stream
+  again. The screen is not held on.
 - Up to 2 such pages. Each takes one of the 8 live streams the station can
   name, shared with camera tiles that have a **Live stream address**.
 - On firmware `3.0.6` the entry is not offered.

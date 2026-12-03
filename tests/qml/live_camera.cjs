@@ -12,6 +12,8 @@ const BUTTON = {x: 40, y: 18.1, width: 186.9, height: 41.8};
 // The states of the vendor's ScreenState (libbtobjects.so of 1.7.19 and 2.0.2).
 const SCREEN = {Invalid: -1, ScreenOff: 0, Screensaver: 1, Normal: 2, Freeze: 3, ForcedNormal: 4, PasswordCheck: 5, Calibration: 6};
 // The page's handler of its hold timer; without one, nothing holds the screen.
+// The view's watch of the project's alert overlay (C300XAlerts in MainApp), as the file has it.
+const ALERT = qml.match(/\n        property bool alertShown: (.+)\n        onAlertShownChanged: (.+)\n/);
 const HOLD = (qml.match(/id: liveHold\n            repeat: false\n            onRunningChanged: \{\n([\s\S]*?)\n            \}\n/) || [null, ""])[1];
 
 // The vendor's screen state: the highest enabled state is the current one.
@@ -76,8 +78,20 @@ function station() {
         page[name] = function() { calls.push(name); return real.apply(page, arguments); };
     }
     const view = vm.createContext({Api, Math, page, global: page.global, ScreenState: page.ScreenState,
-        shown: false, playing: false, waiting: false, reason: "", tick, hold, width: 800, height: 480});
+        shown: false, playing: false, waiting: false, reason: "", alertShown: false, tick, hold, width: 800, height: 480});
     view.liveView = view;
+    // The overlay's notice and guard; the view's binding is evaluated again whenever one of them changes.
+    const alerts = {notice: null, blocked: false};
+    view.c300xAlerts = alerts;
+    function alert(notice, blocked = false) {
+        alerts.notice = notice;
+        alerts.blocked = blocked;
+        if (!ALERT) return;
+        const value = vm.runInContext(ALERT[1], view);
+        if (value === view.alertShown) return;
+        view.alertShown = value;
+        vm.runInContext(ALERT[2], view);
+    }
     page.liveView = view;
     vm.runInContext(viewMethods.join("\n"), view);
     function advance(ms) {
@@ -94,7 +108,7 @@ function station() {
     const livecam = () => sent.filter(request => request.url.includes("/ui/livecam/"));
     const status = (state, result = "") => ({ok: true, supported: true, state, camera: state === "idle" ? null : "camera.front",
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: ["camera.front"]});
-    return {Api, I18n, page, view, sent, keyed, calls, tick, hold, screen, advance, livecam, status, clock: () => now};
+    return {Api, I18n, page, view, sent, keyed, calls, tick, hold, screen, advance, livecam, status, alert, clock: () => now};
 }
 
 function opened() {
@@ -402,6 +416,68 @@ for (const end of ["back", "touch", "preempted", "abandoned", "unreachable", "si
     assert.equal(s.hold.deadline, s.clock() + 180000);
     s.view.close();
     assert.deepEqual(s.screen.changes, [...RELEASED, ...RELEASED]);
+}
+
+// An alert has priority: shown during a view, it ends the view at once, like a ring,
+// and nothing is keyed over it afterwards; the screen hold is released.
+const NOTICE = {notification_id: "n1", revision: 1, severity: "warning", title: "Water", message: "Leak in the cellar"};
+for (const stage of ["starting", "playing", "line"]) {
+    const s = stage === "starting" ? opened() : playing();
+    if (stage !== "starting") s.advance(100);
+    if (stage === "line") s.livecam()[2].answer(200, s.status("idle", "unreachable"));
+    const before = s.livecam().length;
+    const pending = s.livecam()[before - 1];
+    const keyed = s.keyed.length;
+    s.alert(NOTICE);
+    assert.equal(s.view.shown, false, stage);
+    assert.equal(s.view.reason, stage === "line" ? "live_camera_unreachable" : "", stage);
+    assert.equal(s.view.playing, stage === "playing", stage);
+    assert.equal(s.tick.running, false, stage);
+    assert.deepEqual(s.calls, ["aboutToHide", "aboutToShow"], stage);
+    assert.equal(s.page.pageActive, true, stage);
+    const stops = s.livecam().filter(request => request.url.endsWith("/stop"));
+    if (stage === "line") {
+        assert.equal(s.livecam().length, before, "the agent had already ended this view");
+    } else {
+        assert.equal(pending.aborted, true, stage);
+        assert.equal(s.livecam().length, before + 1, stage);
+        assert.equal(stops.length, 1, stage);
+        assert.equal(s.livecam()[before].url, "http://127.0.0.1:8090/ui/livecam/stop");
+        assert.equal(s.livecam()[before].headers["X-C300X-UI"], "1");
+        stops[0].answer(200, s.status("idle", "stopped"));
+    }
+    assert.deepEqual(s.screen.changes, RELEASED, stage);
+    s.advance(60000);
+    assert.equal(s.keyed.length, keyed, stage + ": nothing is keyed over the alert");
+    assert.equal(s.livecam().length, before + (stage === "line" ? 0 : 1), stage);
+    released(s, stage);
+}
+
+// While an alert is shown, a camera tile starts nothing; once it is read, the tile works again.
+// An alert held back (a call, another page) leaves the view alone.
+{
+    const s = station();
+    s.page.aboutToShow();
+    s.alert(NOTICE);
+    s.sent.length = 0;
+    s.view.open("camera.front");
+    assert.equal(s.view.shown, false);
+    assert.deepEqual(s.livecam(), []);
+    assert.deepEqual(s.screen.changes, []);
+    s.alert(null);
+    s.view.open("camera.front");
+    assert.equal(s.view.shown, true);
+    assert.equal(s.livecam()[0].url, "http://127.0.0.1:8090/ui/livecam/start");
+    s.alert(NOTICE, true);
+    assert.equal(s.view.shown, true, "a blocked alert is not shown");
+    s.alert(NOTICE, false);
+    assert.equal(s.view.shown, false, "shown once it is no longer blocked");
+}
+
+// A page without the overlay (a test harness, an older main page) reads no alert and throws nothing.
+if (ALERT) {
+    assert.equal(vm.runInContext(ALERT[1], vm.createContext({})), false);
+    assert.equal(ALERT[2], "if (alertShown) close()");
 }
 
 // Both lines exist in every display language, and nowhere is the alpha plane asked for.

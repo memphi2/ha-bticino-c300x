@@ -67,7 +67,6 @@ struct c300x_config {
     char stair_light_default_address[C300X_MAX_ADDRESS_LEN];
     char lock_id[C300X_MAX_LOCK_ID_LEN];
     char lock_name[C300X_MAX_LOCK_NAME_LEN];
-    char lock_address[C300X_MAX_ADDRESS_LEN];
     int lock_release_delay_ms;
     int activations_enabled;
     int activations_auto_discover;

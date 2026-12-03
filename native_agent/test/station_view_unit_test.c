@@ -61,7 +61,7 @@ static void expect(const char *what, const char *rows, const char *p_default, co
     memset(&units, 0, sizeof(units));
     c300x_station_archive_parse(&station, rows ? archive_of(rows, archive, sizeof(archive)) : NULL,
                                 p_default ? conf_of(p_default, conf, sizeof(conf)) : NULL);
-    c300x_outdoor_units_build(&units, &station, rows ? "ok" : "unreadable", configured, "20");
+    c300x_outdoor_units_build(&units, &station, rows ? "ok" : "unreadable", configured);
     if (heard) {
         write_file("heard", heard);
         c300x_outdoor_units_load_seen(&units, "heard");
@@ -150,7 +150,6 @@ int main(int argc, char **argv)
     const char *phase = argc > 1 ? argv[1] : "rule";
 
     strcpy(config.video_sip_devaddr, "20");
-    strcpy(config.lock_address, "20");
     strcpy(config.config_path, "./agent.json");
     if (!strcmp(phase, "rule")) {
         rule();

@@ -154,9 +154,12 @@ camera does not change the indoor station's camera selection.
 Use **Station ring** on the indoor station to react immediately when a
 visitor rings at any outdoor entrance. Use **Floor bell** for the
 separately wired push button at the apartment door. It appears only when
-the agent can read that input. Pressing it does not start a camera or a
-call. Both events are separate from **Stair light** and the **Station call
-state** sensor ([all entities](../reference.md#entities)).
+the agent can read that input and is disabled by default: enable it in the
+entity settings when a floor bell is wired. Pressing it does not start a
+camera or a call. HomeKit links a camera to one doorbell event of the same
+device; with the floor bell enabled, expose an outdoor unit's camera to
+HomeKit for door rings. Both events are separate from **Stair light** and
+the **Station call state** sensor ([all entities](../reference.md#entities)).
 
 ### Separate Cameras and TVCC
 

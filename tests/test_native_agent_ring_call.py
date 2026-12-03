@@ -510,7 +510,7 @@ def test_native_agent_rtsp_backchannel_transcodes_pcm_to_existing_talkback_path(
     state = (ROOT / "native_agent/src/media_bridge_state.h").read_text()
     assert "#define RTSP_AUDIO_FRAME_SAMPLES 160" in state
     assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in state
-    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 16" in state
+    assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 12" in state
     assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in state
     assert media_bridge.count('"a=control:streamid=2\\r\\n"') == 3
     assert media_bridge.count('"a=sendonly\\r\\n"') == 3

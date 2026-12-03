@@ -13,7 +13,7 @@
 #define RTSP_AUDIO_FRAME_SAMPLES 160
 #define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES
 /* Home Assistant's talk audio arrives as 128 ms packets about every 128 ms,
- * seven frames at once and up to some 30 ms late; the oldest frame goes when
+ * about 6.4 frames at once and up to some 30 ms late; the oldest frame goes when
  * a burst finds the queue full. */
 #define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 12
 #define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256

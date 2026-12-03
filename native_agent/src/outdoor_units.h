@@ -37,11 +37,10 @@ void c300x_unit_action_where(const char *where, char *out, size_t out_len);
 
 /* Pure: the units of the parsed station files. Seen units of units survive. */
 void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c300x_station_archive *station,
-                               const char *archive_state, const char *fallback_devaddr, const char *default_lock);
+                               const char *archive_state, const char *fallback_devaddr);
 /* Reads the station files; seen units stay. */
 void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *archive_path,
-                              const char *conf_path, const char *fallback_devaddr,
-                              const char *default_lock);
+                              const char *conf_path, const char *fallback_devaddr);
 int c300x_outdoor_units_find_id(const struct c300x_outdoor_units *units, const char *id);
 int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const char *address);
 int c300x_outdoor_unit_viewable(const struct c300x_outdoor_units *units, int index);

@@ -80,8 +80,9 @@ Sources, in this order:
    the default unit: one unit with the archive's name and `where` and the id
    of the default address (`20`), the same id it has without an archive, so
    Home Assistant keeps one device for that door. If no archive unit matches,
-   a unit with that `where` is added (source `default`). The default unit's lock is the agent's
-   configured lock address (`lock.address`, default `20`).
+   a unit with that `where` is added (source `default`). Its lock, as every
+   unit's, is at its own `action_where`; the station's lock `default`
+   (`POST /api/v1/locks/default/actions/unlock`) is this unit's door.
 3. Units first named by a caller frame (source `seen`). A view frame
    can also name a new entrance when the camera archive is readable and
    does not identify the address as a camera. Without a verified archive,
@@ -311,8 +312,8 @@ waits the configured release delay, sends `*8*20*<lock_where>##`.
 ```
 
 With `call_id`, the call must belong to that unit and be live or ended less
-than 60 s ago. `POST /api/v1/locks/{id}/actions/unlock` stays for configured
-locks that are not outdoor units.
+than 60 s ago. `POST /api/v1/locks/default/actions/unlock` opens the default
+unit's lock the same way, without a call.
 
 ### Video
 

@@ -26,7 +26,7 @@ static int unit_paths(const struct c300x_config *config, const struct c300x_medi
     char seen[C300X_UNIT_PATH_LEN];
     if (!units) return 0;
     c300x_outdoor_units_load(units, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH,
-                             config->video_sip_devaddr, config->lock_address);
+                             config->video_sip_devaddr);
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(units, seen);
     for (int i = 0; i < units->count; ++i) {

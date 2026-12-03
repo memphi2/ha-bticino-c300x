@@ -208,7 +208,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `POST` | `/api/v1/events/subscriptions` | API | Adds or replaces a runtime event subscription. |
 | `DELETE` | `/api/v1/events/subscriptions/{id}` | API | Removes a runtime event subscription. |
 | `POST` | `/api/v1/stair-light/actions/activate` | API | Presses the stair light and releases it 100 ms later. |
-| `POST` | `/api/v1/locks/{id}/actions/unlock` | API | Sends one configured lock command. |
+| `POST` | `/api/v1/locks/{id}/actions/unlock` | API | Sends the lock command of the station's default outdoor unit. |
 | `GET` | `/api/v1/activations` | API | None. |
 | `POST` | `/api/v1/activations/{id}/actions/run` | API | Runs one configured activation. |
 | `GET` | `/api/v1/smartphone-forwarding` | API | Reads forwarding state. |
@@ -873,10 +873,21 @@ OpenWebNet error.
 
 Authentication: normal API token.
 
-Side effects: sends the configured lock command for `{id}`.
+Side effects: sends `*8*19*<lock_where>##`, waits `locks.releaseDelayMs` and
+sends `*8*20*<lock_where>##`.
 
-`default` is the standard lock id. The path id is percent-decoded and bounded by
-`C300X_MAX_LOCK_ID_LEN`.
+The station has one lock, `default`: the door of its default outdoor unit
+(the unit `GET /api/v1/outdoor-units` names in `default_unit`), at that unit's
+`lock_where`, for example `21` on a station whose only unit is at 21. Its
+name is `locks.items.default.name`.
+
+```json
+{"ok": true, "lock_id": "default", "name": "Main door", "unit": "21", "lock_where": "21"}
+```
+
+`400 invalid_lock_id` for an id of 32 bytes or more,
+`404 unknown_lock` for any other id but `default`, `404 unknown_unit` without
+a default unit; a bus error answers `502` with the OpenWebNet error.
 
 ### `GET /api/v1/activations`
 
@@ -2180,7 +2191,8 @@ are true with configured video.
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
-  `lock_where`, `name`, `source`, `default`, `door`), `default_unit` and
+  `lock_where` (the unit's lock: its `action_where`), `name`, `source`,
+  `default`, `door`), `default_unit` and
   `archive`. The `seen` units and the full `where` that a unit without an
   archive entry took from a caller frame are kept in `outdoor-units-seen`
   next to the agent's configuration, so they survive an agent restart. `door` is `null` for a unit without a door contact, else

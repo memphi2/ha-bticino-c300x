@@ -74,10 +74,10 @@ static void load_units(struct c300x_call_hub *hub)
     hub->sink.units = &hub->units;
     if (hub->config != NULL) {
         c300x_outdoor_units_load(&hub->units, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH,
-                                 hub->config->video_sip_devaddr, hub->config->lock_address);
+                                 hub->config->video_sip_devaddr);
     } else if (!hub->units.loaded) {
         static const struct c300x_station_archive nothing;
-        c300x_outdoor_units_build(&hub->units, &nothing, "missing", "20", "20");
+        c300x_outdoor_units_build(&hub->units, &nothing, "missing", "20");
     }
     if (!hub->seen_loaded) {
         hub->seen_loaded = 1;
@@ -499,15 +499,17 @@ static void send_unit_pending(int client_fd, const struct c300x_call_hub *hub, l
     c300x_http_send_json(client_fd, 409, "Conflict", body);
 }
 
-enum unlock_scope { UNLOCK_UNIT, UNLOCK_LIVE_CALL, UNLOCK_RECORDED_PRESS };
+/* UNLOCK_STATION: the station's own lock, the door of its default unit. */
+enum unlock_scope { UNLOCK_UNIT, UNLOCK_LIVE_CALL, UNLOCK_RECORDED_PRESS, UNLOCK_STATION };
 
 /* The unit, lock and call of an unlock; zero when it was answered with an error. */
 static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struct request *request,
                           const char *unit_id, enum unlock_scope scope, struct c300x_unlock_resolved *resolved)
 {
     long long now = c300x_monotonic_ms();
-    int strict = scope != UNLOCK_UNIT, press = 0;
-    int index = strict ? c300x_outdoor_units_find_id(&hub->units, unit_id) : unit_index(hub, unit_id, now);
+    int strict = scope == UNLOCK_LIVE_CALL || scope == UNLOCK_RECORDED_PRESS, press = 0;
+    int index = scope == UNLOCK_STATION ? hub->units.default_index
+        : strict ? c300x_outdoor_units_find_id(&hub->units, unit_id) : unit_index(hub, unit_id, now);
 
     memset(resolved, 0, sizeof(*resolved));
     if (index == UNIT_PENDING) {
@@ -518,8 +520,8 @@ static int resolve_unlock(int client_fd, struct c300x_call_hub *hub, const struc
         c300x_http_send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"unknown_unit\"}\n");
         return 0;
     }
-    if (c300x_json_string_field_checked(request->body, "call_id", resolved->call_id,
-                                        sizeof(resolved->call_id)) < 0 || (strict && !resolved->call_id[0])) {
+    if (scope != UNLOCK_STATION && (c300x_json_string_field_checked(request->body, "call_id", resolved->call_id,
+                                        sizeof(resolved->call_id)) < 0 || (strict && !resolved->call_id[0]))) {
         c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_call_id\"}\n");
         return 0;
     }
@@ -554,8 +556,9 @@ static void unlock(int client_fd, const struct c300x_call_routes *routes, const 
     struct c300x_call_hub *hub = routes->hub;
     struct c300x_unlock_resolved own;
     const struct c300x_unlock_resolved *resolved = &own;
-    char press[48], release[48], error[C300X_MAX_ERROR_LEN], body[256];
+    char press[48], release[48], error[C300X_MAX_ERROR_LEN], body[768];
     char error_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ERROR_LEN)];
+    char lock_id[C300X_JSON_QUOTED_LEN(C300X_MAX_LOCK_ID_LEN)], name[C300X_JSON_QUOTED_LEN(C300X_MAX_LOCK_NAME_LEN)];
 
     /* Its command may be out already: a later pass opens the unit the first
      * one chose, whatever call is current by then. */
@@ -582,9 +585,43 @@ static void unlock(int client_fd, const struct c300x_call_routes *routes, const 
         return;
     }
     const char *call_id = resolved->call_id;
-    snprintf(body, sizeof(body), "{\"ok\":true,\"unit\":\"%s\",\"lock_where\":\"%s\",\"call_id\":%s%s%s}\n",
-             resolved->unit, resolved->lock_where, call_id[0] ? "\"" : "null", call_id, call_id[0] ? "\"" : "");
+    if (scope == UNLOCK_STATION) {
+        snprintf(body, sizeof(body), "{\"ok\":true,\"lock_id\":%s,\"name\":%s,\"unit\":\"%s\",\"lock_where\":\"%s\"}\n",
+                 c300x_json_string(hub->config->lock_id, lock_id, sizeof(lock_id)),
+                 c300x_json_string(hub->config->lock_name, name, sizeof(name)), resolved->unit, resolved->lock_where);
+    } else {
+        snprintf(body, sizeof(body), "{\"ok\":true,\"unit\":\"%s\",\"lock_where\":\"%s\",\"call_id\":%s%s%s}\n",
+                 resolved->unit, resolved->lock_where, call_id[0] ? "\"" : "null", call_id, call_id[0] ? "\"" : "");
+    }
     c300x_http_send_json(client_fd, 200, "OK", body);
+}
+
+/* POST /api/v1/locks/{id}/actions/unlock; zero for any other request. The
+ * station has one lock, config's lock_id. */
+static int station_lock(int client_fd, const struct c300x_call_routes *routes, const struct request *request)
+{
+    static const char prefix[] = "/api/v1/locks/";
+    const char *id, *suffix;
+    size_t id_len;
+
+    if (strcmp(request->method, "POST") != 0 || strncmp(request->path, prefix, sizeof(prefix) - 1) != 0) {
+        return 0;
+    }
+    id = request->path + sizeof(prefix) - 1;
+    suffix = strstr(id, "/actions/unlock");
+    if (suffix == NULL || suffix[15] != '\0') {
+        return 0;
+    }
+    id_len = (size_t)(suffix - id);
+    if (id_len >= C300X_MAX_LOCK_ID_LEN) {
+        c300x_http_send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_lock_id\"}\n");
+    } else if (strlen(routes->hub->config->lock_id) != id_len || strncmp(id, routes->hub->config->lock_id, id_len) != 0) {
+        c300x_http_send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"unknown_lock\"}\n");
+    } else {
+        if (!routes->hub->units.loaded) load_units(routes->hub);
+        unlock(client_fd, routes, request, "", UNLOCK_STATION);
+    }
+    return 1;
 }
 
 /* The station's call state is sent on changes only: once, while none was
@@ -769,6 +806,9 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
         } else {
             call_action(client_fd, routes, request, segment, answer, answer_capture || hangup_capture);
         }
+        return 1;
+    }
+    if (hub->config != NULL && station_lock(client_fd, routes, request)) {
         return 1;
     }
     enum unlock_scope scope = UNLOCK_UNIT;

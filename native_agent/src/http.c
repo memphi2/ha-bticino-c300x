@@ -5497,48 +5497,6 @@ static void send_device_error(int client_fd, const char *error)
     send_json(client_fd, 502, "Bad Gateway", body);
 }
 
-static void handle_unlock(
-    int client_fd,
-    const struct c300x_config *config,
-    const char *lock_id
-)
-{
-    char press[64];
-    char release[64];
-    char error[C300X_MAX_ERROR_LEN];
-    char body[1024];
-    char lock_id_json[C300X_JSON_QUOTED_LEN(C300X_MAX_LOCK_ID_LEN)];
-    char lock_name_json[C300X_JSON_QUOTED_LEN(C300X_MAX_LOCK_NAME_LEN)];
-
-    if (strcmp(lock_id, config->lock_id) != 0) {
-        send_json(client_fd, 404, "Not Found", "{\"ok\":false,\"error\":\"unknown_lock\"}\n");
-        return;
-    }
-    snprintf(press, sizeof(press), "*8*19*%s##", config->lock_address);
-    snprintf(release, sizeof(release), "*8*20*%s##", config->lock_address);
-    if (!c300x_openwebnet_sequence(
-        config,
-        press,
-        config->lock_release_delay_ms,
-        release,
-        error,
-        sizeof(error)
-    )) {
-        send_device_error(client_fd, error);
-        return;
-    }
-    c300x_json_string(config->lock_id, lock_id_json, sizeof(lock_id_json));
-    c300x_json_string(config->lock_name, lock_name_json, sizeof(lock_name_json));
-    snprintf(
-        body,
-        sizeof(body),
-        "{\"ok\":true,\"lock_id\":%s,\"name\":%s}\n",
-        lock_id_json,
-        lock_name_json
-    );
-    send_json(client_fd, 200, "OK", body);
-}
-
 static void handle_smartphone_get(
     int client_fd,
     const struct c300x_config *config,
@@ -7334,22 +7292,6 @@ static void handle_api_request(
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/answering-machine") == 0) {
         handle_answering_post(client_fd, config, request);
         return;
-    }
-    if (strncmp(request->path, "/api/v1/locks/", strlen("/api/v1/locks/")) == 0) {
-        const char *lock_id = request->path + strlen("/api/v1/locks/");
-        const char *suffix = strstr(lock_id, "/actions/unlock");
-        if (strcmp(request->method, "POST") == 0 && suffix != NULL && suffix[15] == '\0') {
-            char decoded_lock_id[C300X_MAX_LOCK_ID_LEN];
-            size_t id_len = (size_t)(suffix - lock_id);
-            if (id_len >= sizeof(decoded_lock_id)) {
-                send_json(client_fd, 400, "Bad Request", "{\"ok\":false,\"error\":\"invalid_lock_id\"}\n");
-                return;
-            }
-            memcpy(decoded_lock_id, lock_id, id_len);
-            decoded_lock_id[id_len] = '\0';
-            handle_unlock(client_fd, config, decoded_lock_id);
-            return;
-        }
     }
     if (strcmp(request->method, "POST") == 0 && strcmp(request->path, "/api/v1/maintenance/agent/actions/restart") == 0) {
         handle_restart_agent(client_fd, config, runtime, request);

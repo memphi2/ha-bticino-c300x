@@ -40,7 +40,6 @@
     X(S, stair_light_default_address) \
     X(S, lock_id) \
     X(S, lock_name) \
-    X(S, lock_address) \
     X(I, lock_release_delay_ms) \
     X(I, activations_enabled) \
     X(I, activations_auto_discover) \

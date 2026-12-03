@@ -233,7 +233,6 @@ static const struct field FIELDS[] = {
     BOOL("memos.watch", memos_watch, 1),
     POSITIVE("memos.maxMemos", memos_max, 64),
     TEXT("locks.items.default.name", lock_name, "Main door"),
-    TEXT("locks.items.default.address", lock_address, "20"),
     BOOL("displayBridge.enabled", display_bridge_enabled, 0),
     BOOL("displayBridge.feedbackEnabled", display_feedback_enabled, 1),
     BOOL("wifi.powerSave", wifi_power_save, 1),
@@ -941,10 +940,6 @@ int c300x_load_config(
     }
     if (config->stair_light_default_address[0] != '\0' && !address_is_valid(config->stair_light_default_address)) {
         set_error(error, error_len, "invalid default stair-light address");
-        return 0;
-    }
-    if (!address_is_valid(config->lock_address)) {
-        set_error(error, error_len, "invalid default lock address");
         return 0;
     }
     if (!config->api_no_auth && config->api_token[0] == '\0') {

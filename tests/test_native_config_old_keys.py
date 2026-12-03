@@ -2,8 +2,10 @@
 
 3.1.0 wrote eight keys the agent loaded, validated and saved but never used:
 video.av.host/port/timeoutMs, video.rtsp.rtpPortCount/keepAliveMs and
-video.sip.from/to/debug. tests/fixtures/agent_config_3_1_0.json is a file as
-3.1.0 saved it (made with its save routine).
+video.sip.from/to/debug; and locks.items.default.address, always 20, which
+the agent no longer has: the station's lock is its default outdoor unit's
+door. tests/fixtures/agent_config_3_1_0.json is a file as 3.1.0 saved it
+(made with its save routine).
 """
 
 import json
@@ -15,6 +17,7 @@ from native_build import NATIVE, agent_archive
 
 FIXTURE = Path(__file__).parent / "fixtures/agent_config_3_1_0.json"
 RETIRED = {"av": ("host", "port", "timeoutMs"), "rtsp": ("rtpPortCount", "keepAliveMs"), "sip": ("from", "to", "debug")}
+LOCK = ("locks", "items", "default")
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
@@ -37,10 +40,15 @@ def run(probe, mode, path):
     return result.returncode, result.stdout.strip()
 
 
+def _lock(config):
+    return config[LOCK[0]][LOCK[1]][LOCK[2]]
+
+
 def test_the_fixture_names_every_retired_key():
-    video = json.loads(FIXTURE.read_text())["video"]
+    config = json.loads(FIXTURE.read_text())
     for group, keys in RETIRED.items():
-        assert set(keys) <= set(video[group]), group
+        assert set(keys) <= set(config["video"][group]), group
+    assert _lock(config)["address"] == "20"
 
 
 def test_a_3_1_0_file_loads_and_is_left_alone(probe, tmp_path):
@@ -57,11 +65,15 @@ def test_a_3_1_0_file_loads_and_is_left_alone(probe, tmp_path):
     ("rtsp", "rtpPortCount", 1), ("rtsp", "rtpPortCount", "many"), ("rtsp", "keepAliveMs", -5),
     ("av", "host", 7), ("av", "port", 70000), ("av", "timeoutMs", "soon"),
     ("sip", "from", None), ("sip", "to", []), ("sip", "debug", "yes"),
+    ("lock", "address", "not an address"), ("lock", "address", 21),
 ])
 def test_a_retired_key_is_not_validated_any_more(probe, tmp_path, group, key, value):
     """The agent no longer has the key, so its value cannot stop a start."""
     config = json.loads(FIXTURE.read_text())
-    config["video"][group][key] = value
+    if group == "lock":
+        _lock(config)[key] = value
+    else:
+        config["video"][group][key] = value
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
     assert run(probe, "load", path) == (0, "ok changed=0")
@@ -75,11 +87,13 @@ def test_the_next_save_drops_the_retired_keys_and_nothing_else(probe, tmp_path):
     for group, keys in RETIRED.items():
         for key in keys:
             del expected["video"][group][key]
+    del _lock(expected)["address"]
     assert json.loads(path.read_text()) == expected
     # What is left is the fixture's text without those keys: same order, same layout.
     kept = FIXTURE.read_text()
     for cut in ('"host": "127.0.0.1","port": 30007,"timeoutMs": 5000,', '"from": "webrtc","to": "c300x",',
-                ',"debug": true', '"keepAliveMs": 9000,', ',"rtpPortCount": 100'):
+                ',"debug": true', '"keepAliveMs": 9000,', ',"rtpPortCount": 100',
+                ',\n        "address": "20"'):
         assert kept.count(cut) == 1, cut
         kept = kept.replace(cut, "")
     assert path.read_text() == kept

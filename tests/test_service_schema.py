@@ -8,7 +8,6 @@ from custom_components.bticino_c300x.service_schema import (
     boolean_service_value,
     capture_duration_seconds,
     home_call_duration_seconds,
-    lock_id,
     stair_light_address,
     text_memo_text,
     wyoming_port,
@@ -41,7 +40,6 @@ def test_boolean_service_value_rejects_unknown_values(value: object) -> None:
 
 def test_openwebnet_and_activation_id_validators_strip_valid_values() -> None:
     assert stair_light_address(" 12#34 ") == "12#34"
-    assert lock_id(" front-lock_1 ") == "front-lock_1"
     assert activation_id(" gate_1 ") == "gate_1"
 
 
@@ -50,7 +48,6 @@ def test_openwebnet_and_activation_id_validators_strip_valid_values() -> None:
     [
         (stair_light_address, "12*34", "invalid staircase light address"),
         (stair_light_address, None, "string value is None"),
-        (lock_id, "front lock", "invalid lock id"),
         (activation_id, "gate.1", "invalid activation id"),
     ],
 )

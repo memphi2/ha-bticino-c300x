@@ -39,7 +39,6 @@ from custom_components.bticino_c300x.api import (
     normalize_firewall_status,
     normalize_home_call,
     normalize_legacy_mqtt_status,
-    normalize_lock_id,
     normalize_memo_id,
     normalize_memos,
     normalize_mqtt_status,
@@ -657,12 +656,10 @@ def test_api_control_methods_normalize_payloads_before_posting() -> None:
     forwarding = asyncio.run(api.async_set_smartphone_forwarding_mode(" enabled "))
     stair_light = asyncio.run(api.async_stair_light(" 21 "))
     own_stair_light = asyncio.run(api.async_stair_light())
-    unlock = asyncio.run(api.async_unlock_door(" front_door "))
 
     assert forwarding["state"] == "enabled"
     assert stair_light == {"ok": True}
     assert own_stair_light == {"ok": True}
-    assert unlock == {"ok": True}
     assert calls == [
         (
             "POST",
@@ -679,11 +676,6 @@ def test_api_control_methods_normalize_payloads_before_posting() -> None:
             "POST",
             "/api/v1/stair-light/actions/activate",
             {"json_data": {}},
-        ),
-        (
-            "POST",
-            "/api/v1/locks/front_door/actions/unlock",
-            {},
         ),
     ]
 
@@ -3369,18 +3361,6 @@ def test_normalize_stair_light_address_accepts_address() -> None:
 def test_normalize_stair_light_address_rejects_raw_command() -> None:
     with pytest.raises(C300XAgentApiResponseError):
         normalize_stair_light_address("*8*21*10##")
-
-
-def test_normalize_lock_id_accepts_safe_ids() -> None:
-    assert normalize_lock_id("default") == "default"
-    assert normalize_lock_id("side_door-1") == "side_door-1"
-
-
-def test_normalize_lock_id_rejects_paths_or_raw_commands() -> None:
-    with pytest.raises(C300XAgentApiResponseError):
-        normalize_lock_id("../default")
-    with pytest.raises(C300XAgentApiResponseError):
-        normalize_lock_id("*8*19*20##")
 
 
 def test_normalize_activation_id_rejects_paths_or_raw_commands() -> None:

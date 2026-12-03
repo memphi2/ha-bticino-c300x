@@ -258,7 +258,7 @@ def test_every_language_has_the_label_the_help_and_both_errors():
     assert len(labels) == 5
     reference = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
     assert "**Live stream address**" in reference and "H.264" in reference
-    assert "go2rtc" not in reference
+    assert "the go2rtc add-on" in reference and "serves RTSP to Home Assistant only" in reference
 
 
 def _entry(capabilities, overrides, *, entities=("camera.door",), api=None):

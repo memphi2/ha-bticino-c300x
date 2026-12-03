@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -38,14 +39,9 @@ EVENTS = ("answering_machine.messages_changed", "memos.changed")
 
 
 @pytest.fixture(scope="module")
-def collection_binary(tmp_path_factory):
-    build = tmp_path_factory.mktemp("collection-native-build")
-    subprocess.run(
-        ["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", "-j2", "all",
-         "LDFLAGS=-pthread -ldl test/memo_led_scan_barrier.c -Wl,--wrap=eventfd_write"],
-        check=True, capture_output=True, text=True,
-    )
-    return build / "host" / "c300x-agent-native"
+def collection_binary():
+    return custom_host_agent(sources=[ROOT / "native_agent/test/memo_led_scan_barrier.c"],
+                             link=["-Wl,--wrap=eventfd_write"])
 
 
 @dataclass

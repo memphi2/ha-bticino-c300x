@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from livecam_lab import PICTURE, SLICE, Camera, interleaved, picture_packets, rtp
-from native_build import default_host_agent
+from native_build import default_host_agent, station_agent
 
 from native_agent.test.smoke import (
     HEALTH_READY_TIMEOUT,
@@ -43,25 +43,17 @@ echo end > "$LAB/player.end"
 ALPHA_TOOL = """#!/bin/sh
 echo "tool $*" >> "$LAB/plane.log"
 """
-IDENTITY = ("<?xml version='1.0'?>\n<root>\n<webserver_type>{}</webserver_type>\n"
-            "<ver_webserver>{}</ver_webserver>\n</root>\n")
 
 
-def build_for(tmp_path_factory: pytest.TempPathFactory, model: str, firmware: str) -> Path:
+def build_for(model: str, firmware: str) -> Path:
     """The agent as it finds itself on a station of this model and firmware."""
 
-    build = tmp_path_factory.mktemp("livecam-build")
-    (build / "dbfiles_ws.xml").write_text(IDENTITY.format(model, firmware))
-    flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-             f'-DC300X_DEVICE_INFO_XML=\\"{build / "dbfiles_ws.xml"}\\"')
-    subprocess.run(["make", "-C", str(NATIVE), f"BUILD_DIR={build}", f"CFLAGS={flags}", "-j2", "all"],
-                   check=True, capture_output=True, text=True, timeout=600)
-    return build / "host/c300x-agent-native"
+    return station_agent(model, firmware)
 
 
 @pytest.fixture(scope="module")
-def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return build_for(tmp_path_factory, "C300X", "1.7.19")
+def binary() -> Path:
+    return build_for("C300X", "1.7.19")
 
 
 @pytest.fixture(scope="module")
@@ -542,9 +534,9 @@ def test_a_station_without_the_pieces_does_not_offer_the_view(lab: Lab, missing:
     assert lab.ui("start", {"id": "camera.front"}, status=409)["error"] == "livecam_unsupported"
 
 
-def test_firmware_2_0_2_offers_the_view_too(tmp_path_factory: pytest.TempPathFactory, preload: Path,
+def test_firmware_2_0_2_offers_the_view_too(preload: Path,
                                             tmp_path: Path) -> None:
-    lab = start_lab(build_for(tmp_path_factory, "C300X", "2.0.2"), preload, tmp_path)
+    lab = start_lab(build_for("C300X", "2.0.2"), preload, tmp_path)
     try:
         assert capability(lab) == {"live_camera": True}
         lab.camera()
@@ -558,7 +550,7 @@ def test_firmware_2_0_2_offers_the_view_too(tmp_path_factory: pytest.TempPathFac
 def other_station(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
     if request.param is None:
         return default_host_agent(tmp_path_factory)
-    return build_for(tmp_path_factory, *request.param)
+    return build_for(*request.param)
 
 
 @pytest.mark.parametrize("other_station", [None, ("C300X", "3.0.6"), ("C300X", "1.7.18")], indirect=True,

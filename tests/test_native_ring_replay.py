@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 WRAPPED = (
@@ -91,10 +92,6 @@ def ring_register_timing() -> tuple[int, int]:
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
 def replay_binary(request, tmp_path_factory):
     reply_seconds, retry_seconds = ring_register_timing()
-    sources = sorted(
-        str(path) for path in (NATIVE / "src").glob("*.c")
-        if path.name not in {"http.c", "main.c"}
-    )
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
     binary = tmp_path_factory.mktemp("ring-replay") / "ring-replay"
     camera_station = binary.parent / "camera-station"
@@ -116,7 +113,10 @@ def replay_binary(request, tmp_path_factory):
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             f"-DAGENT_RING_REPLY_SECONDS={reply_seconds}", f"-DAGENT_RING_RETRY_SECONDS={retry_seconds}",
             *(f"-Wl,--wrap={name}" for name in WRAPPED), *flags,
-            str(NATIVE / "test/ring_replay_test.c"), *sources,
+            str(NATIVE / "test/ring_replay_test.c"),
+            *sources_naming("C300X_CAMERA_ARCHIVE_PATH", "C300X_DEVICE_INFO_XML", "C300X_ARCHIVE_XML_PATH",
+                            "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
+            str(agent_archive(sanitize=request.param, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=180,

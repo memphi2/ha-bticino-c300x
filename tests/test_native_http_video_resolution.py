@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -21,7 +22,6 @@ def route_binary(request, tmp_path_factory):
     binary = folder / "video-resolution"
     curl = os.environ.get("CURL_INCLUDE_DIR", "")
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
-    sources = sorted(str(path) for path in (NATIVE / "src").glob("*.c") if path.name not in {"http.c", "main.c"})
     build = subprocess.run(
         [
             "cc", "-std=c11", "-O1", "-g", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
@@ -31,7 +31,10 @@ def route_binary(request, tmp_path_factory):
             f"-DC300X_C100X_DISPLAY_MARKER={json.dumps(str(folder / 'BtClass100'))}",
             f"-DC300X_DEVICE_INFO_XML={json.dumps(str(folder / 'dbfiles_ws.xml'))}",
             f"-DC300X_FIRMWARE_INFO_XML={json.dumps(str(folder / 'dbfiles_ws.xml'))}",
-            *flags, str(NATIVE / "test/http_video_resolution_test.c"), *sources,
+            *flags, str(NATIVE / "test/http_video_resolution_test.c"),
+            *sources_naming("C300X_QT5_DISPLAY_MARKER", "C300X_C100X_DISPLAY_MARKER", "C300X_DEVICE_INFO_XML",
+                            "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
+            str(agent_archive(sanitize=request.param, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=300,

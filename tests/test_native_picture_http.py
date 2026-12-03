@@ -7,6 +7,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -23,14 +24,12 @@ GUI = "/ui/ringer/next?picture=1"
 
 
 @pytest.fixture(scope="module")
-def binary(tmp_path_factory):
-    build = tmp_path_factory.mktemp("picture-http")
-    ldflags = ("-pthread -ldl -Wl,--wrap=c300x_video_status,--wrap=picture_source_execute,--wrap=resolve_device_firmware,"
-               "--wrap=c300x_device_model,--wrap=picture_source_supported "
-               f"{NATIVE}/test/picture_http_fixture.c")
-    subprocess.run(["make", "-C", NATIVE, f"BUILD_DIR={build}", f"LDFLAGS={ldflags}", "-j4", "all"],
-                   check=True, capture_output=True)
-    return build / "host/c300x-agent-native"
+def binary():
+    return custom_host_agent(
+        sources=[NATIVE / "test/picture_http_fixture.c"],
+        link=["-Wl,--wrap=c300x_video_status,--wrap=picture_source_execute,--wrap=resolve_device_firmware,"
+              "--wrap=c300x_device_model,--wrap=picture_source_supported"],
+    )
 
 
 @pytest.fixture

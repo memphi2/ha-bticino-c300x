@@ -15,6 +15,10 @@ Changes:
   station cannot give is refused with a plain "not available" message
   instead of a request to update the agent; on a Classe 100X the message
   no longer names the Classe 300X.
+- **Doorbell card:** a notification link from a doorbell blueprint copy
+  older than 1.9.0 (`c300x_ring_answer=1`) no longer answers the call. The
+  integration's own blueprints are current; a copy you edited yourself
+  needs the camera entity as the link's value.
 
 ## v3.2.1 - 2026-12-03
 

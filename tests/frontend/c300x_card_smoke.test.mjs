@@ -2891,6 +2891,57 @@ test("doorbell card claims Android notification answer launches", async () => {
   }
 });
 
+test("doorbell card does not answer for the pre-1.9.0 launch marker", async () => {
+  const registry = installFakeDom();
+  const previousLocation = globalThis.location;
+  const previousHistory = globalThis.history;
+  globalThis.location = {
+    href: "https://example.test/lovelace/c300x?c300x_ring_answer=1",
+    search: "?c300x_ring_answer=1",
+  };
+  globalThis.history = { state: null, pushState() {}, replaceState() {} };
+
+  try {
+    await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?old-answer-launch-test");
+
+    const Card = registry.get("c300x-doorbell-call-card");
+    const card = new Card();
+    card.setConfig({
+      type: "custom:c300x-doorbell-call-card",
+      entity: "camera.bticino_c300x_doorbell_camera",
+    });
+    card._webrtc = { running: false, close() {} };
+    const calls = [];
+    card._startTalkback = async (options) => {
+      calls.push(options || {});
+      return true;
+    };
+    card.hass = fakeHass({
+      cameraEntity: {
+        attributes: {
+          friendly_name: "Door",
+          media_primary_action: "hangup",
+          media_state: "ring_active",
+        },
+        state: "streaming",
+      },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+
+    assert.equal(card._ringAnswerLaunchRequest({ entity_id: "camera.bticino_c300x_doorbell_camera" }), null);
+    assert.equal(card._ringAnswerLaunchPending, false);
+    assert.deepEqual(calls, []);
+  } finally {
+    if (previousLocation === undefined) {
+      delete globalThis.location;
+    } else {
+      globalThis.location = previousLocation;
+    }
+    globalThis.history = previousHistory;
+  }
+});
+
 test("mounted doorbell card handles notification answer URL changes", async () => {
   const registry = installFakeDom();
   const previousLocation = globalThis.location;

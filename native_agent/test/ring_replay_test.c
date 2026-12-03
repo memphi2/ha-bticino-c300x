@@ -3438,6 +3438,97 @@ static void scoped_join_fixed(void) {
     assert(count_events("video.view_changed") == 2);
 }
 
+/* A direct pull as ffmpeg makes it without -rtsp_transport (HomeKit): every
+ * track in SDP order, the first asked for UDP and, refused, again over TCP on
+ * the same connection; returns the PLAY status, -1 when the agent closed. */
+static int direct_pull(int fd, const char *path) {
+    char track[128];
+    if (rtsp_request(fd, "OPTIONS", path, "") != 200) return -1;
+    int code = rtsp_request(fd, "DESCRIBE", path, "Accept: application/sdp\r\n");
+    if (code != 200) return code;
+    int tracks = strstr(rtsp_response, "a=control:streamid=2") ? 3 : 2;
+    snprintf(track, sizeof(track), "%s/streamid=0", path);
+    if (rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/UDP;unicast;client_port=13452-13453\r\n") != 461) return -1;
+    for (int i = 0; i < tracks; ++i) {
+        char transport[96];
+        snprintf(track, sizeof(track), "%s/streamid=%d", path, i);
+        snprintf(transport, sizeof(transport), "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d\r\n", 2*i, 2*i+1);
+        if (rtsp_request(fd, "SETUP", track, transport) != 200) return -1;
+    }
+    char aggregate[128];
+    snprintf(aggregate, sizeof(aggregate), "%s/", path);
+    if ((code = rtsp_request(fd, "PLAY", aggregate, "Range: npt=0.000-\r\n")) == 200)
+        assert(rtsp_request(fd, "GET_PARAMETER", aggregate, "") == 200);
+    return code;
+}
+
+static void expect_video_on(int fd, int channel, unsigned char value) {
+    unsigned char frame[18];
+    assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+    assert(frame[0] == '$' && frame[1] == channel && frame[3] == 14 && frame[5] == (0x80|96) && frame[17] == value);
+}
+
+/* An app that opens a unit's stream directly starts that unit's view with
+ * its PLAY, not before; a ring ends it, and a pull meanwhile does not
+ * disturb the ring. */
+static void scoped_direct_pull(void) {
+    const char *unit = "/outdoor-units/21/video";
+    unsigned char byte;
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "OPTIONS", unit, "") == 200);
+    assert(rtsp_request(fd, "DESCRIBE", unit, "") == 200);
+    close(fd);
+    wait_clients(0);
+    assert(!atomic_load(&ondemand_invites));
+    fd = rtsp_open();
+    assert(direct_pull(fd, unit) == 200);
+    assert(atomic_load(&ondemand_invites) == 1);
+    expect_log("I21");
+    expect_view("{\"source\":\"/outdoor-units/21/video\",\"fixed\":true,\"station_joins\":false}");
+    send_video(atomic_load(&scoped_port), 98, 0x21);
+    expect_video_on(fd, 2, 0x21);
+    bus("*8*1#1#4#20*11##");
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    wait_byes(1);
+    assert(recv(fd, &byte, 1, 0) == 0);
+    close(fd);
+    wait_clients(0);
+    fd = rtsp_open();
+    assert(direct_pull(fd, unit) != 200);
+    close(fd);
+    assert(atomic_load(&ondemand_invites) == 1 && ring_code_seen(200) == 0);
+    station_send("BYE", 2, NULL);
+}
+
+/* A direct pull keeps the one view: another unit's is refused and runs on,
+ * the running unit's is joined. */
+static void scoped_direct_pull_other(void) {
+    const char *unit = "/outdoor-units/20/video";
+    bus("*8*66*21##");
+    wait_event("door.opened", 1, NULL, 0);
+    atomic_store(&station_busy, 0);
+    int owner = rtsp_open();
+    join_play(owner, unit, false);
+    int other = rtsp_open();
+    assert(direct_pull(other, "/outdoor-units/21/video") == 453);
+    close(other);
+    int joined = rtsp_open();
+    assert(direct_pull(joined, unit) == 200);
+    assert(atomic_load(&ondemand_invites) == 1);
+    expect_view("{\"source\":\"/outdoor-units/20/video\",\"fixed\":true,\"station_joins\":true}");
+    send_video_payload(atomic_load(&scoped_port), 98, 2, (const unsigned char[]){0x65, 0x21}, 2, false);
+    expect_video(owner, 0x21);
+    expect_video_on(joined, 2, 0x21);
+    close(owner);
+    wait_byes(1);
+    close(joined);
+    wait_clients(0);
+}
+
 /* The station ends a fixed view (its 30 s limit) with a BYE: the view's end
  * goes out as when its owner leaves. */
 static void scoped_view_bye(void) {
@@ -4051,6 +4142,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
+    else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();
+    else if (strcmp(argv[1], "scoped_direct_pull_other") == 0) scoped_direct_pull_other();
     else if (strcmp(argv[1], "scoped_view_bye") == 0) scoped_view_bye();
     else if (strcmp(argv[1], "scoped_station_takes_unit") == 0) scoped_station_start(0);
     else if (strcmp(argv[1], "scoped_station_takes_camera") == 0) scoped_station_start(1);

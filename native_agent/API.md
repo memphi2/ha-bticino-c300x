@@ -1416,7 +1416,9 @@ sends), the agent takes them back out of the pipe and passes the key frame on
 with the stream's parameter sets, so the decoder jumps to the present. A
 camera with key frames far apart can lag up to that distance plus 300 ms
 before the jump; the agent never holds pictures back. A full pipe (1 MiB)
-loses pictures up to the next key frame.
+loses pictures up to the next key frame. After the packet that ends a picture
+(RTP marker) the agent writes an access unit delimiter, so the decoder's
+parser passes the picture on at once instead of with the next one.
 
 How the video becomes visible: the video plane lies behind the GUI's plane
 `/dev/fb1`, which is opaque. With `plane` `alpha` (the default of a start) the

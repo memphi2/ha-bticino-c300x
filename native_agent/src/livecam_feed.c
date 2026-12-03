@@ -107,8 +107,9 @@ void c300x_livecam_player_unit(void *context, const unsigned char *nal, size_t l
     if (type == 7 || type == 8) {
         keep_set(feed, nal, len, type);
     }
-    /* Pictures that build on one the player never got would only show errors. */
-    if (player->resync && type >= 1 && type <= 4) {
+    /* Pictures that build on one the player never got would only show errors.
+     * A delimiter ends a picture that went in, and nothing else. */
+    if ((player->resync && type >= 1 && type <= 4) || (type == 9 && !feed->picture)) {
         return;
     }
     if (ioctl(player->fd, FIONREAD, &queued) != 0) {
@@ -131,6 +132,7 @@ void c300x_livecam_player_unit(void *context, const unsigned char *nal, size_t l
         player->dropped++;
         return;
     }
+    feed->picture = type >= 1 && type <= 5;
     if (type == 5) {
         player->resync = 0;
         player->key_frames++;

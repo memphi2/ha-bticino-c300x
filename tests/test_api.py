@@ -2097,7 +2097,9 @@ def test_system_metrics_requests_authenticated_metrics_endpoint() -> None:
         '"load_5m_percent": 17.0, "load_15m_percent": 28.0, '
         '"memory_total_kb": 262144, "memory_available_kb": 196608, '
         '"memory_used_kb": 65536, "memory_usage_percent": 25.0, '
-        '"temperature_c": 41.2}'
+        '"temperature_c": 41.2, "instance_id": "0123456789abcdef0123456789abcdef", '
+        '"sample_sequence": 4, "sample_age_ms": 120, "sample_interval_ms": 30000, '
+        '"sample_interval_seconds": 30, "heartbeat_seconds": 600}'
     )
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
@@ -3543,6 +3545,16 @@ def test_normalize_home_call_from_agent_status() -> None:
     }
 
 
+_METRICS_SAMPLE = {
+    "instance_id": "a" * 32,
+    "sample_sequence": 1,
+    "sample_age_ms": 0,
+    "sample_interval_ms": 30000,
+    "sample_interval_seconds": 30,
+    "heartbeat_seconds": 600,
+}
+
+
 def test_normalize_system_metrics_accepts_missing_temperature() -> None:
     assert normalize_system_metrics(
         {
@@ -3559,6 +3571,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
             "memory_used_kb": 65536,
             "memory_usage_percent": "25.0",
             "temperature_c": None,
+            **_METRICS_SAMPLE,
         }
     ) == {
         "cpu_count": 2,
@@ -3581,6 +3594,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
         "wifi_tx_bitrate_mbps": None,
         "wifi_rx_bitrate_mbps": None,
         "wifi_frequency_mhz": None,
+        **_METRICS_SAMPLE,
         "raw": {
             "cpu_count": "2",
             "cpu_usage_percent": "3.5",
@@ -3595,6 +3609,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
             "memory_used_kb": 65536,
             "memory_usage_percent": "25.0",
             "temperature_c": None,
+            **_METRICS_SAMPLE,
         },
     }
 

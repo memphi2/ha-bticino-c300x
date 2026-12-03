@@ -81,7 +81,6 @@ def test_ordering_and_agent_restart() -> None:
     assert not apply_system_metrics(entry, snapshot(11))
     assert entry.runtime_data.system_metrics["cpu_usage_percent"] is None
     assert apply_system_metrics(entry, snapshot(2, "b" * 32))
-    assert not apply_system_metrics(entry, {"cpu_usage_percent": 20.0})
     assert entry.runtime_data.diagnostics.agent_restart_count == 1
     assert apply_system_metrics(entry, snapshot(1, "c" * 32))
     assert entry.runtime_data.diagnostics.agent_restart_count == 2
@@ -123,20 +122,6 @@ def test_an_agent_restart_forgets_the_codec_the_station_ran() -> None:
     assert entry.runtime_data.event_state.audio_codec == "speex"
     assert apply_system_metrics(entry, snapshot(1, "b" * 32))
     assert entry.runtime_data.event_state.audio_codec is None
-
-
-def test_deliberate_agent_downgrade_accepts_authoritative_legacy_http() -> None:
-    entry = _FakeEntry()
-    apply_system_metrics(entry, snapshot())
-    prior = entry.runtime_data.system_metrics
-    invalidate_system_metrics(entry)
-    assert apply_system_metrics(
-        entry,
-        {"cpu_usage_percent": 2.0},
-        request_snapshot=prior,
-        request_generation=metrics_cache(entry).generation,
-    )
-    assert not apply_system_metrics(entry, snapshot(2))
 
 
 def test_expiry_does_not_poll_or_extend_for_duplicate_samples(
@@ -209,15 +194,18 @@ def test_rejects_invalid_snapshot_metadata(values: dict[str, Any]) -> None:
         snapshot(**values)
 
 
+def test_rejects_a_snapshot_without_metadata() -> None:
+    with pytest.raises(C300XAgentApiResponseError, match="instance_id"):
+        normalize_system_metrics({"cpu_count": 1, "cpu_usage_percent": 1.0})
+
+
 def test_null_startup_cpu_does_not_trigger_repeated_http_reads() -> None:
     async def run() -> None:
         entry = _FakeEntry()
         apply_system_metrics(entry, snapshot(cpu_usage_percent=None))
         results = await asyncio.gather(
             *[
-                _async_system_metrics(
-                    entry, force_refresh=True, required_key="cpu_usage_percent"
-                )
+                _async_system_metrics(entry)
                 for _ in range(4)
             ]
         )
@@ -383,12 +371,12 @@ def test_reconnect_replaces_inflight_request(disconnect_signal: bool) -> None:
 def test_http_response_cannot_overwrite_a_push_received_while_waiting() -> None:
     async def run() -> None:
         entry = _FakeEntry()
-        pushed = {"cpu_count": 1, "cpu_usage_percent": 1.0}
+        pushed = snapshot(2)
 
         async def delayed_response():
             entry.runtime_data.system_metrics = pushed
             entry.runtime_data.system_metrics_updated_at = datetime.now(UTC)
-            return {"cpu_count": 1, "cpu_usage_percent": 20.0}
+            return snapshot(1, cpu_usage_percent=20.0)
 
         entry.runtime_data.api.async_system_metrics = delayed_response
         result = await _async_system_metrics(entry)

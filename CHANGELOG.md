@@ -9,6 +9,8 @@ Changes:
   always fail as "busy": the agent could not tell on this firmware whether
   the station was using its sound. Run the agent update Repair after the
   update.
+- **Classe 100X:** support is now marked as in testing instead of
+  experimental: setup and the doorbell card run on Classe 100X stations.
 
 ## v3.2.1 - 2026-12-03
 

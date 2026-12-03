@@ -15,7 +15,8 @@
  * camera signal is there. The stream's first IDR is then a valid picture of
  * noise, several times the size of a real one, and so are the frames after
  * it. Such a first group goes to no client: the clients start at the next
- * IDR (see GOP_NOISE_BYTES_PER_MB). */
+ * IDR (see GOP_NOISE_BYTES_PER_MB). That holds for a client that takes the
+ * packets as they come as well (deliver_direct). */
 #include "media_gop_cache.h"
 
 #include "time_util.h"
@@ -70,6 +71,10 @@ struct gop_packet {
 struct gop_client {
     unsigned long id;
     bool live, anchored, skip;
+    /* direct: the client takes the packets as they come (deliver_direct);
+     * waiting: it has had nothing of the stream yet, the packets are in the
+     * cache. */
+    bool direct, waiting;
     unsigned epoch, skip_group;
     uint32_t ssrc, ts_offset, last_out_ts;
     uint16_t seq_offset, last_out_seq, next_in_seq;
@@ -475,6 +480,14 @@ static bool replay(const rtsp_send_target_t *target, struct gop_client *client, 
     return true;
 }
 
+/* The stream's first group is noise, or its IDR access unit is not judged
+ * yet: it starts no client. One whose size cannot be told starts them as
+ * before. */
+static bool first_group_withheld(void)
+{
+    return gop.held || (gop.first_au && gop.mbs >= GOP_NOISE_MIN_MBS);
+}
+
 /* *burst: the deadline of this packet's cached groups, 0 until the first. */
 static void deliver(const rtsp_send_target_t *target, const unsigned char *packet, size_t len,
                     const struct rtp_view *view, long long now, long long *burst)
@@ -501,8 +514,8 @@ static void deliver(const rtsp_send_target_t *target, const unsigned char *packe
     }
     if (!gop.group || (client->skip && client->skip_group == gop.group_serial)) return;
     /* The first group goes out when its IDR access unit is whole and is a
-     * picture; one whose size cannot be told starts the client as before. */
-    if (gop.held || (gop.first_au && gop.mbs >= GOP_NOISE_MIN_MBS)) return;
+     * picture. */
+    if (first_group_withheld()) return;
     if (*burst == 0) *burst = c300x_rtsp_deadline_in(GOP_BURST_MS);
     client->epoch = gop.epoch;
     client->live = replay(target, client, now, *burst);
@@ -510,8 +523,53 @@ static void deliver(const rtsp_send_target_t *target, const unsigned char *packe
     client->skip_group = gop.group_serial;
 }
 
+/* A client that takes every packet as it comes, numbered as the station
+ * numbers it (view NULL: the cache did not note this one). It keeps that
+ * path, but has nothing of a stream until the IDR access unit of its first
+ * group has been judged: a picture then goes out from the cache as it came
+ * in, at once when the access unit is whole; noise does not, and the client
+ * starts with a later group like the cache's other clients. The station's
+ * streams begin with that access unit. */
+static void deliver_direct(const rtsp_send_target_t *target, const unsigned char *packet, size_t len,
+                           const struct rtp_view *view, long long now, long long *burst)
+{
+    if (target->slot < 0 || target->slot >= (int)GOP_CLIENTS || !target->transport_tcp) return;
+    struct gop_client *client = &gop.clients[target->slot];
+    if (client->id != target->video_id) {
+        memset(client, 0, sizeof(*client));
+        client->id = target->video_id;
+        client->direct = true;
+    }
+    if (!client->direct) {
+        if (view != NULL) deliver(target, packet, len, view, now, burst);
+        return;
+    }
+    if (view != NULL && gop.held) {
+        /* Its numbering goes on from the station's, which it had so far. */
+        memset(client, 0, sizeof(*client));
+        client->id = target->video_id;
+        return;
+    }
+    if (view != NULL && gop.data != NULL && (gop.groups == 0 || first_group_withheld())) {
+        client->waiting = true;
+        return;
+    }
+    if (client->waiting && view == NULL) return; /* A repeat or a late packet. */
+    if (client->waiting && gop.group) {
+        /* The group so far: the first access unit, this packet last. */
+        client->waiting = false;
+        for (size_t index = 0; index < gop.count; index++) {
+            (void)c300x_rtsp_send_interleaved(target->writer, target->fd, target->channel,
+                                              gop.data + gop.packets[index].offset, gop.packets[index].length);
+        }
+        return;
+    }
+    client->waiting = false;
+    (void)c300x_rtsp_send_interleaved(target->writer, target->fd, target->channel, packet, len);
+}
+
 void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send_target_t *targets,
-                             size_t count, const unsigned char *packet, size_t packet_len)
+                             size_t count, size_t direct, const unsigned char *packet, size_t packet_len)
 {
     struct rtp_view view;
     long long now = c300x_monotonic_ms();
@@ -520,7 +578,11 @@ void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send
     bool usable = packet != NULL && rtp_view(packet, packet_len, &view)
         && follows((unsigned)source, now) && cache_note(packet, packet_len, &view, now);
     for (size_t index = 0; index < count; index++) {
-        if (usable) deliver(&targets[index], packet, packet_len, &view, now, &burst);
+        if (index < direct && packet != NULL) {
+            deliver_direct(&targets[index], packet, packet_len, usable ? &view : NULL, now, &burst);
+        } else if (usable) {
+            deliver(&targets[index], packet, packet_len, &view, now, &burst);
+        }
         close(targets[index].fd);
         c300x_rtsp_writer_release(targets[index].writer);
     }

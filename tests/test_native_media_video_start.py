@@ -48,3 +48,15 @@ def test_clients_start_at_the_newest_keyframe_from_the_first_media_command(binar
     result = subprocess.run([str(binaries / "media_video_start")],
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_fixed_view_on_low_starts_its_own_client_at_a_picture(binaries):
+    """The own client of a fixed path's view on Low takes the station's
+    packets as they come: a first keyframe of noise reaches it no more, it
+    starts at the second one; a start with a picture is byte for byte what
+    the station sent, for a client there from the start and one that plays
+    from the fifth or sixth frame."""
+
+    result = subprocess.run([str(binaries / "media_video_start"), "low_view"],
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr

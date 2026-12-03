@@ -47,6 +47,15 @@ async function prepare(page, { still = true } = {}) {
     lab.outcome = "answer";
     const subscribe = lab.now.connection.subscribeMessage;
     lab.now.connection = { ...lab.now.connection, subscribeMessage: async (callback, message) => {
+      if (message.type === "bticino_c300x/home_call/webrtc/offer") {
+        // A Home Call rings the intercom first; it never brings a picture.
+        const ringing = { media_state: "home_call_ringing", media_primary_action: "hangup", video_owner: "idle" };
+        lab.report(ringing);
+        await new Promise((done) => setTimeout(done, setup));
+        const unsubscribe = await subscribe(callback, message);
+        lab.report({ ...ringing, media_state: "home_call_active" });
+        return unsubscribe;
+      }
       if (message.type !== "camera/webrtc/offer") return subscribe(callback, message);
       // The offer reached Home Assistant: the station sets the call up.
       const station = message.entity_id === lab.camera;
@@ -63,7 +72,7 @@ async function prepare(page, { still = true } = {}) {
       return unsubscribe;
     } };
     localStorage.setItem(`c300x-picture-ratio:${lab.camera}`, "1.3333");
-    lab.start = async (config, done) => {
+    lab.start = async (config, done, button = ".row-action") => {
       const card = lab.card = lab.mount({ show_media_history: false, ...config });
       card.hass = lab.now;
       const root = card.shadowRoot;
@@ -81,7 +90,7 @@ async function prepare(page, { still = true } = {}) {
         return { still: stillShown, live, top: top === card._snapshotEl ? "still" : top ? "video" : "",
           mode: root.querySelector("c300x-media-controls").shadowRoot.querySelector(".mode").textContent,
           secondary: root.querySelector(".secondary").textContent, error: card._error || "",
-          reported: card._cameraEntity()?.attributes?.media_state || "",
+          reported: card._cameraEntity()?.attributes?.media_state || "", snapshot: !!card._snapshotUrl,
           height: Math.round(box.height * 10) / 10 };
       };
       if (still) {
@@ -94,7 +103,7 @@ async function prepare(page, { still = true } = {}) {
       let recording = true;
       const sample = () => { samples.push(shown()); if (recording) requestAnimationFrame(sample); };
       sample();
-      card._actionButtonEl.click();
+      root.querySelector(button).click();
       const deadline = performance.now() + 8000;
       while (performance.now() < deadline && !done(shown(), card)) await new Promise((next) => setTimeout(next, 25));
       for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
@@ -132,6 +141,23 @@ export async function checkStillUntilLive(page) {
   assert.ok(reported.length >= 5, "Home Assistant reported the start during the wait");
   const stationFrames = checkStart("station", station, "Live");
   assert.equal(await page.evaluate(() => lab.card._hasMicrophoneTrack()), false);
+
+  // A Home Call from the same card has no picture to wait for: the still goes
+  // as it did before the hold, and nothing names a still "Snapshot".
+  await prepare(page);
+  const homeCall = await page.evaluate(() => lab.start({ mode: "auto" },
+    (shown, card) => shown.reported === "home_call_active" && !!card._webrtc.remoteStream, ".home-action"));
+  const homeText = JSON.stringify({ before: homeCall.before, after: homeCall.after });
+  assert.deepEqual([homeCall.before.still, homeCall.before.mode], [true, "Snapshot"], `home call: starts from the still: ${homeText}`);
+  for (const reported of ["home_call_ringing", "home_call_active"]) {
+    const rows = homeCall.samples.filter((row) => row.reported === reported);
+    assert.ok(rows.length > 0, `home call: ${reported} was sampled: ${homeText}`);
+    // The toolbar follows Home Assistant's report one update later, as it did
+    // before the hold existed; from then on it must not name a still.
+    const held = rows.filter((row, index) => row.still || row.snapshot || (index > 0 && row.mode === "Snapshot"));
+    assert.equal(held.length, 0, `home call: ${held.length} of ${rows.length} ${reported} frames kept the still: ${JSON.stringify(held[0])}`);
+  }
+  assert.deepEqual([homeCall.after.still, homeCall.after.snapshot, homeCall.after.live], [false, false, false]);
 
   // An error during the start: its message, and the still is not live video.
   await prepare(page);

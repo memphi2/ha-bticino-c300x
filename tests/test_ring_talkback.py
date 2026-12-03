@@ -416,7 +416,10 @@ def test_async_wait_talkback_ready_polls_until_audio_active(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     api = _FakeRingStatusApi(
-        [{"answered": True, "audio_active": False}, {"answered": True, "audio_active": True}]
+        [
+            {"answered": True, "audio_active": False, "talkback_ready": False},
+            {"answered": True, "audio_active": True, "talkback_ready": True},
+        ]
     )
     monkeypatch.setattr(ring_talkback.asyncio, "sleep", _async_noop)
 
@@ -433,7 +436,7 @@ def test_async_wait_talkback_ready_accepts_typed_mapping_status(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     api = _FakeRingStatusApi(
-        [MappingProxyType({"answered": True, "audio_active": True})]
+        [MappingProxyType({"answered": True, "audio_active": True, "talkback_ready": True})]
     )
     monkeypatch.setattr(ring_talkback.asyncio, "sleep", _async_noop)
 

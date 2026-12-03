@@ -2471,8 +2471,8 @@ def test_doorbell_call_status_requests_authenticated_endpoint() -> None:
         '{"ok": true, "supported": true, "active": true, '
         '"early_media_active": true, "audio_active": false, '
         '"answer_requested": false, "answered": false, "can_answer": true, '
-        '"hangup_requested": true, "can_hangup": true, "media_owner": "ring", '
-        '"ring_receiver_running": true, "ring_registered": true, '
+        '"hangup_requested": true, "can_hangup": true, "talkback_ready": false, '
+        '"media_owner": "ring", "ring_receiver_running": true, "ring_registered": true, '
         '"capture_supported": false, "open_fds": 5, "active_threads": 2}'
     )
     api = C300XAgentApi(
@@ -2488,7 +2488,7 @@ def test_doorbell_call_status_requests_authenticated_endpoint() -> None:
     assert status["can_answer"] is True
     assert status["hangup_requested"] is True
     assert status["capture_supported"] is False
-    assert status["talkback_ready"] is True  # Legacy agents have no admission field.
+    assert status["talkback_ready"] is False
     assert status["open_fds"] == 5
     assert session.requests[0]["args"] == (
         "GET",

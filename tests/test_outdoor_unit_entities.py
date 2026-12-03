@@ -135,6 +135,7 @@ def _send(entities: list[Any], entry: _Entry, key: str, scheduled: list[str] | N
     hass = SimpleNamespace()
     fields = call_sync.async_apply_call_event(hass, entry, key, {  # type: ignore[arg-type]
         "call_id": data.get("call_id"), "unit": data.get("unit_id"), "attribution": data.get("attribution"),
+        "press_seq": data.get("press_seq"),
     })
     event = SimpleNamespace(data={"entry_id": entry.entry_id, "event_type": key, "event_at": "now",
                                   "call_id": data.get("call_id"), **fields})
@@ -331,15 +332,16 @@ def test_a_later_press_of_the_same_ring_rings_again() -> None:
     entry = _entry(THREE)
     entities = _setup(entry)
     station, gate, garden, garage = entities
-    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", attribution="pending")
+    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", attribution="pending", press_seq=1)
     _send(entities, entry, "call_caller_identified", call_id="0badc0de-1", unit_id="21",
-          attribution="caller_frame")
+          attribution="caller_frame", press_seq=1)
     _send(entities, entry, "call_answered", call_id="0badc0de-1")
 
     # The visitor presses again during the answered call: the agent keeps the call id.
-    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", unit_id="21", attribution="caller_frame")
+    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", unit_id="21", attribution="caller_frame",
+          press_seq=2)
     _send(entities, entry, "call_caller_identified", call_id="0badc0de-1", unit_id="21",
-          attribution="caller_frame")
+          attribution="caller_frame", press_seq=2)
     assert _fired(entities) == {
         station.unique_id: ["0badc0de-1", "0badc0de-1"], gate.unique_id: [],
         garden.unique_id: ["0badc0de-1", "0badc0de-1"], garage.unique_id: [],

@@ -816,16 +816,13 @@ def test_async_execute_dashboard_action_rejects_invalid_slider_state() -> None:
         raise AssertionError("invalid slider state should fail")
 
 
-def test_async_execute_dashboard_action_cycles_choice_without_exact_option() -> None:
+def test_async_execute_dashboard_action_does_not_cycle_a_choice() -> None:
     hass = FakeHass()
     entry = FakeEntry(options={CONF_DASHBOARD_ENTITIES: ["select.mode"]})
 
-    result = run(async_execute_dashboard_action(hass, entry, "select.mode:next"))
-
-    assert result == {"ok": True, "action_id": "select.mode"}
-    assert hass.services.calls == [
-        ("select", "select_next", {"entity_id": "select.mode", "cycle": True}, True)
-    ]
+    with pytest.raises(ValueError):
+        run(async_execute_dashboard_action(hass, entry, "select.mode:next"))
+    assert hass.services.calls == []
 
 
 def test_async_execute_dashboard_action_rejects_empty_choice_option() -> None:

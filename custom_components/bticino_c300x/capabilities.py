@@ -365,8 +365,7 @@ def locks_for_capabilities(capabilities: dict[str, Any]) -> list[dict[str, str]]
         return []
     locks = value.get("locks")
     if not isinstance(locks, list):
-        default_id = str(value.get("default_id") or "default")
-        return [{"id": default_id, "name": default_id}]
+        return []
 
     result: list[dict[str, str]] = []
     for lock in locks:
@@ -418,9 +417,7 @@ def answering_machine_messages_supported(capabilities: dict[str, Any]) -> bool:
     if not isinstance(answering_machine, dict) or not answering_machine.get("supported"):
         return False
     messages = answering_machine.get("messages")
-    if isinstance(messages, dict):
-        return bool(messages.get("supported"))
-    return bool(messages)
+    return isinstance(messages, dict) and bool(messages.get("supported"))
 
 
 def answering_machine_message_delete_supported(capabilities: dict[str, Any]) -> bool:

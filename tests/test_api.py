@@ -1816,7 +1816,7 @@ def test_reload_gui_waits_as_long_as_a_display_patch_write() -> None:
 
 
 def test_firewall_status_uses_maintenance_endpoint() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "api_port": 8091}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "api_port": 8091}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1840,7 +1840,7 @@ def test_firewall_status_uses_maintenance_endpoint() -> None:
 
 
 def test_apply_firewall_sends_maintenance_confirmation() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "changed_files": 1}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "changed_files": 1}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1858,7 +1858,7 @@ def test_apply_firewall_sends_maintenance_confirmation() -> None:
 
 
 def test_restore_firewall_sends_maintenance_confirmation() -> None:
-    session = _FakeSession('{"ok": true, "state": "original", "changed_files": 1}')
+    session = _FakeSession('{"ok": true, "state": "original", "patched": false, "changed_files": 1}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1978,7 +1978,7 @@ def test_announcement_goes_in_small_pieces_in_order_and_is_then_played() -> None
 
 
 def test_ipv6_firewall_methods_use_separate_maintenance_endpoint() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "family": "ipv6"}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "family": "ipv6"}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -2738,24 +2738,17 @@ def test_stop_home_call_requests_authenticated_endpoint() -> None:
     }
 
 
-def test_normalize_ssh_status_accepts_running_flag() -> None:
-    assert normalize_ssh_status({"running": "true"})["running"] is True
-    assert normalize_ssh_status({"enabled": False})["running"] is False
-    assert normalize_ssh_status({"running": "disabled"})["running"] is False
+def test_normalize_ssh_status_reads_the_running_flag() -> None:
+    assert normalize_ssh_status({"enabled": True, "running": True})["running"] is True
+    assert normalize_ssh_status({"enabled": False, "running": False})["enabled"] is False
     facts = {"state": None, "manager": None, "listening": None, "factory_running": None}
-    assert normalize_ssh_status({"running": "maybe"}) == {
-        "running": None,
-        "enabled": None,
-        **facts,
-        "raw": {"running": "maybe"},
-    }
-    assert normalize_ssh_status({"raw": "missing"}) == {
-        "running": None,
-        "enabled": None,
-        **facts,
-        "raw": {"raw": "missing"},
-    }
-
+    for data in ({"running": "true"}, {"enabled": True}, {}):
+        assert normalize_ssh_status(data) == {
+            "running": None,
+            "enabled": None,
+            **facts,
+            "raw": data,
+        }
 
 def test_normalize_ssh_status_names_who_keeps_ssh_running() -> None:
     data = {"ok": True, "enabled": True, "running": True, "state": "managed_externally",
@@ -2770,8 +2763,8 @@ def test_normalize_ssh_status_names_who_keeps_ssh_running() -> None:
     assert odd["state"] is None and odd["manager"] is None
 
 
-def test_normalize_qml_patch_status_derives_state() -> None:
-    assert normalize_qml_patch_status({"patched": True}) == {
+def test_normalize_qml_patch_status_reads_state_and_patched() -> None:
+    assert normalize_qml_patch_status({"state": "patched", "patched": True}) == {
         "available": True,
         "patched": True,
         "state": "patched",
@@ -2784,7 +2777,7 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         "qt5_unsupported": None,
         "home_buttons": None,
         "transaction": None,
-        "raw": {"patched": True},
+        "raw": {"state": "patched", "patched": True},
     }
     assert normalize_qml_patch_status({"patched": True, "qt5_overlay": "failed"})["qt5_overlay"] == "failed"
     assert normalize_qml_patch_status(
@@ -2794,10 +2787,9 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         assert normalize_qml_patch_status({"transaction": transaction})["transaction"] == transaction
     for malformed in ("other", 1, None, []):
         assert normalize_qml_patch_status({"transaction": malformed})["transaction"] is None
-    assert normalize_qml_patch_status({"state": "original"})["patched"] is False
-    assert normalize_qml_patch_status({"state": "applied"})["patched"] is True
-    assert normalize_qml_patch_status({"state": "restored"})["patched"] is False
-    assert normalize_qml_patch_status({"patched": False})["state"] == "original"
+    # Each field is read as the agent sends it; neither is derived from the other.
+    assert normalize_qml_patch_status({"state": "original"})["patched"] is None
+    assert normalize_qml_patch_status({"patched": False})["state"] == "unknown"
     assert normalize_qml_patch_status({})["state"] == "unknown"
     detailed = normalize_qml_patch_status(
         {
@@ -2822,8 +2814,8 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         assert normalize_qml_patch_status({"patched": True, "home_buttons": malformed})["home_buttons"] is None
 
 
-def test_normalize_firewall_status_derives_patched_state() -> None:
-    assert normalize_firewall_status({"state": "patched", "api_port": "8091"}) == {
+def test_normalize_firewall_status_reads_the_patched_flag() -> None:
+    assert normalize_firewall_status({"state": "patched", "patched": True, "api_port": "8091"}) == {
         "available": True,
         "state": "patched",
         "patched": True,
@@ -2835,10 +2827,11 @@ def test_normalize_firewall_status_derives_patched_state() -> None:
         "talkback_rtp_port": None,
         "media_ports_enabled": None,
         "changed_files": None,
-        "raw": {"state": "patched", "api_port": "8091"},
+        "raw": {"state": "patched", "patched": True, "api_port": "8091"},
     }
-    assert normalize_firewall_status({"state": "missing"})["patched"] is False
-    assert normalize_firewall_status({"state": "partial"})["patched"] is None
+    assert normalize_firewall_status({"state": "missing", "patched": False})["patched"] is False
+    assert normalize_firewall_status({"state": "partial", "patched": None})["patched"] is None
+    assert normalize_firewall_status({"state": "patched"})["patched"] is None
     assert normalize_firewall_status({"api_port": "bad"})["api_port"] is None
 
 
@@ -2846,9 +2839,8 @@ def test_normalize_auth_config_status_accepts_camel_case_no_auth() -> None:
     assert normalize_auth_config_status({"noAuth": True})["no_auth"] is True
 
 
-def test_normalize_auth_config_status_accepts_snake_case_no_auth() -> None:
-    assert normalize_auth_config_status({"no_auth": True})["no_auth"] is True
-
+def test_normalize_auth_config_status_reads_only_the_agents_no_auth_key() -> None:
+    assert normalize_auth_config_status({"no_auth": True})["no_auth"] is False
 
 def test_normalize_device_user_status_is_non_sensitive() -> None:
     raw = {
@@ -3781,16 +3773,15 @@ def test_normalize_ringer_from_command_response() -> None:
     }
 
 
-def test_normalize_ringer_accepts_string_state() -> None:
+def test_normalize_ringer_reads_only_booleans() -> None:
     assert normalize_ringer({"state": {"ringer_muted": "off"}}) == {
-        "muted": False,
+        "muted": None,
         "raw": {"state": {"ringer_muted": "off"}},
     }
     assert normalize_ringer({"muted": "muted"}) == {
-        "muted": True,
+        "muted": None,
         "raw": {"muted": "muted"},
     }
-
 
 def test_normalize_ringer_accepts_unknown_state() -> None:
     assert normalize_ringer({"muted": None, "volume": "not-a-volume", "raw": "state"}) == {
@@ -3808,13 +3799,6 @@ def test_normalize_ringer_rejects_volume_outside_device_scale() -> None:
     }
 
 
-def test_normalize_ringer_treats_unknown_string_as_boolean() -> None:
-    assert normalize_ringer({"muted": "unknown"}) == {
-        "muted": True,
-        "raw": {"muted": "unknown"},
-    }
-
-
 def test_normalize_answering_machine_from_command_response() -> None:
     assert normalize_answering_machine({"enabled": False, "raw": "*#8**40*0*0##"}) == {
         "enabled": False,
@@ -3823,7 +3807,7 @@ def test_normalize_answering_machine_from_command_response() -> None:
         "raw": "*#8**40*0*0##",
     }
     assert normalize_answering_machine({"enabled": "disabled"}) == {
-        "enabled": False,
+        "enabled": None,
         "greeting_message_enabled": None,
         "status_fields": [],
         "raw": {"enabled": "disabled"},
@@ -3852,15 +3836,6 @@ def test_normalize_answering_machine_accepts_unknown_state() -> None:
         "greeting_message_enabled": None,
         "status_fields": [],
         "raw": {"enabled": None},
-    }
-
-
-def test_normalize_answering_machine_treats_unknown_string_as_boolean() -> None:
-    assert normalize_answering_machine({"enabled": "unknown"}) == {
-        "enabled": True,
-        "greeting_message_enabled": None,
-        "status_fields": [],
-        "raw": {"enabled": "unknown"},
     }
 
 
@@ -4061,9 +4036,12 @@ def test_normalize_memos() -> None:
     }
 
 
-def test_normalize_memos_drops_invalid_entries_and_counts_remaining() -> None:
+def test_normalize_memos_drops_invalid_entries_and_keeps_the_agents_totals() -> None:
     assert normalize_memos(
         {
+            "total": 1,
+            "text_total": 1,
+            "voice_total": 0,
             "memos": [
                 [],
                 {"id": "", "kind": "text"},
@@ -4096,12 +4074,15 @@ def test_normalize_memos_drops_invalid_entries_and_counts_remaining() -> None:
             }
         ],
         "raw": {
+            "total": 1,
+            "text_total": 1,
+            "voice_total": 0,
             "memos": [
                 [],
                 {"id": "", "kind": "text"},
                 {"id": "video/memo_1", "kind": "video"},
                 {"id": "text/memo_1", "kind": "text"},
-            ]
+            ],
         },
     }
 

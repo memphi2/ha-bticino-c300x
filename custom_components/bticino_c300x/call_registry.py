@@ -256,10 +256,7 @@ class C300XCallRegistry:
         until take_waiting_rings.
         """
 
-        if event_type == "doorbell_pressed" and call.press_seq is None:
-            # A legacy press has no sequence to distinguish it from the last one.
-            self.rung.pop(call.call_id, None)
-        elif event_type not in {"doorbell_pressed", "call_caller_identified"}:
+        if event_type not in {"doorbell_pressed", "call_caller_identified"}:
             return None
         if (call.kind != "ring" or call.state not in ("ringing", "answered")
                 or call.unit is None or call.attribution == "pending"):

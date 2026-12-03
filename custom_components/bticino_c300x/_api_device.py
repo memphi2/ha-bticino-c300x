@@ -57,7 +57,7 @@ class _ApiDeviceMixin(_C300XApiCore):
         capabilities = _json_object(data.get("capabilities"))
         return CapabilityPayload(
             raw=data,
-            version=_optional_string(agent.get("version") or data.get("api_version")),
+            version=_optional_string(agent.get("version")),
             agent=agent,
             implementation=_optional_string(agent.get("implementation")),
             api_version=_optional_string(data.get("api_version")),

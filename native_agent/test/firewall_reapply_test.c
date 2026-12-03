@@ -31,8 +31,8 @@ static void put(const char *path, const char *content, int mode)
     FILE *file = fopen(path, "wb");
     assert(file != NULL);
     assert(fputs(content, file) >= 0);
+    assert(fchmod(fileno(file), (mode_t)mode) == 0);
     assert(fclose(file) == 0);
-    assert(chmod(path, mode) == 0);
 }
 
 /* 1 when the family's script holds the block for the current ports, 0 when

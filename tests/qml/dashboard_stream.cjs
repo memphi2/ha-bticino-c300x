@@ -25,7 +25,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
     function Request() { this.readyState = 0; this.status = 0; this.headers = {}; }
     Request.prototype.open = function(method, url) { this.method = method; this.url = url; this.readyState = 1; };
     Request.prototype.setRequestHeader = function(name, value) { this.headers[name] = value; };
-    Request.prototype.send = function(body) { this.body = body; sent.push(this); };
+    Request.prototype.send = function(body) { this.body = body; this.at = now; sent.push(this); };
     Request.prototype.abort = function() { this.aborted = true; this.readyState = 4; if (this.onreadystatechange) this.onreadystatechange(); };
     Request.prototype.answer = function(status, data) {
         this.status = status; this.responseText = JSON.stringify(data); this.readyState = 4; this.onreadystatechange();
@@ -61,7 +61,8 @@ function station(pages = [GARDEN, HALL, POOL]) {
         Object.defineProperty(view, name, {get() { return page[name]; }});
     }
     vm.runInContext([...source.matchAll(/^        function [\s\S]*?^        }/gm)].map(m => m[0]).join("\n"), view);
-    assert.deepEqual([...source.matchAll(/^        function (\w+)/gm)].map(m => m[1]), ["open", "close", "leave", "reveal", "gesture"]);
+    assert.deepEqual([...source.matchAll(/^        function (\w+)/gm)].map(m => m[1]),
+        ["open", "close", "leave", "reveal", "press", "drag", "moveTick", "release"]);
     function shownBy(item) {
         // The page has an item called status: the picture's own status is read by its id.
         const context = vm.createContext({streamView: view, String, Image: {Ready: 1}, [item.id]: item, status: {}, source: ""});
@@ -105,14 +106,29 @@ function station(pages = [GARDEN, HALL, POOL]) {
         }
         now = end;
     }
-    // A finger on the picture: pressed at one point, released at another after some time.
-    const area = vm.createContext({streamView: view, Api, startX: 0, startY: 0, startAt: 0});
+    // The finger on the picture, through the page's own mouse area and its 40 ms move timer.
+    const area = vm.createContext({streamView: view, Api});
+    const moveBlock = source.slice(source.indexOf("        Timer {\n            interval: 40"));
+    const moveTimer = {deadline: 0, was: false,
+        get running() { return vm.runInContext(moveBlock.match(/\n            running: (.+)\n/)[1], area); },
+        fire() { this.deadline = now + 40; vm.runInContext(moveBlock.match(/\n            onTriggered: (.+)\n/)[1], area); }};
+    assert.equal(Number(moveBlock.match(/\n            interval: (\d+)\n/)[1]), 40);
+    assert.match(moveBlock, /\n            repeat: true\n/);
+    timers.push(moveTimer);
+    function finger(name, x, y) {
+        area.mouse = {x, y};
+        vm.runInContext(mouseArea.match(new RegExp("\\n            on" + name + ": (.+)"))[1], area);
+        // Qt starts a timer whose running turns true; the first round ends one interval later.
+        if (moveTimer.running && !moveTimer.was) moveTimer.deadline = now + 40;
+        moveTimer.was = moveTimer.running;
+    }
+    const press = (x, y) => finger("Pressed", x, y);
+    const drag = (x, y) => finger("PositionChanged", x, y);
+    const lift = (x, y) => finger("Released", x, y);
     function touchScreen(x1, y1, x2, y2, ms) {
-        area.mouse = {x: x1, y: y1};
-        vm.runInContext(mouseArea.match(/\n            onPressed: \{(.+)\}\n/)[1], area);
-        now += ms;
-        area.mouse = {x: x2, y: y2};
-        vm.runInContext(mouseArea.match(/\n            onReleased: (.+)/)[1], area);
+        press(x1, y1);
+        advance(ms);
+        lift(x2, y2);
     }
     const livecam = () => sent.filter(request => request.url.includes("/ui/livecam/"));
     const touches = () => sent.filter(request => request.url === TOUCH);
@@ -121,7 +137,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: [GARDEN.stream.camera]});
     update();
     return {Api, page, view, column, sent, keyed, loads, screen, tick, set, update, advance, livecam, touches, stops, status,
-        picture, loaded, touchScreen};
+        picture, loaded, touchScreen, press, drag, lift, now: () => now};
 }
 
 function shown(pages) {
@@ -216,54 +232,101 @@ function playing(pages) {
     assert.deepEqual(s.picture(), [POOL.stream.still]);
 }
 
-// With a touch address every gesture goes to the renderer, in the 800x480 picture.
+// With a touch address the finger goes to the renderer as it moves, in the 800x480 picture:
+// down, the newest position at most every 40 ms while it moves, up.
 {
     const s = playing();
-    s.touchScreen(400.4, 240.6, 405, 236, 120);
-    s.touchScreen(100, 300, 600, 290, 350);
-    const [tap] = s.touches();
-    assert.equal(tap.method, "POST");
-    assert.equal(tap.headers["Content-Type"], "application/json");
-    assert.deepEqual(JSON.parse(tap.body), {type: "tap", x: 400, y: 241});
-    assert.equal(s.touches().length, 1, "one request at a time");
-    tap.answer(200, {});
-    assert.deepEqual(JSON.parse(s.touches()[1].body), {type: "swipe", x1: 100, y1: 300, x2: 600, y2: 290, ms: 350});
+    const body = request => JSON.parse(request.body);
+    s.press(400.4, 240.6);
+    const [down] = s.touches();
+    assert.equal(down.method, "POST");
+    assert.equal(down.headers["Content-Type"], "application/json");
+    assert.deepEqual(body(down), {type: "down", x: 400, y: 241});
+    down.answer(200, {});
+    s.drag(405, 245);
+    s.drag(410, 250);
+    assert.equal(s.touches().length, 1, "a move waits for the timer");
+    s.advance(40);
+    assert.deepEqual(body(s.touches()[1]), {type: "move", x: 410, y: 250});
     s.touches()[1].answer(204, {});
-    s.touchScreen(50, 60, 52, 61, 700);
-    assert.deepEqual(JSON.parse(s.touches()[2].body), {type: "hold", x: 50, y: 60, ms: 700});
+    s.drag(420, 260);
+    s.advance(39);
+    assert.equal(s.touches().length, 2);
+    s.advance(1);
+    assert.deepEqual(body(s.touches()[2]), {type: "move", x: 420, y: 260});
     s.touches()[2].answer(500, {});
-    s.touchScreen(-3, 900, 799.6, -1, 80);
-    assert.deepEqual(JSON.parse(s.touches()[3].body), {type: "swipe", x1: 0, y1: 479, x2: 799, y2: 0, ms: 80});
+    s.advance(400);
+    assert.equal(s.touches().length, 3, "a finger that rests sends nothing");
+    s.lift(-3, 900);
+    assert.deepEqual(body(s.touches()[3]), {type: "up", x: 0, y: 479});
     s.touches()[3].answer(200, {});
-    // Less than 16 px is a tap, 16 px a swipe; less than 600 ms a tap, 600 ms a hold.
-    for (const [x2, y2, ms, type] of [[415, 200, 599, "tap"], [416, 200, 100, "swipe"], [400, 215, 600, "hold"], [409, 211, 50, "tap"]]) {
-        s.touchScreen(400, 200, x2, y2, ms);
-        const request = s.touches()[s.touches().length - 1];
-        assert.equal(JSON.parse(request.body).type, type, JSON.stringify([x2, y2, ms]));
-        request.answer(200, {});
-    }
+    s.drag(500, 100);
+    s.advance(400);
+    assert.equal(s.touches().length, 4, "nothing after the release");
     assert.deepEqual(s.livecam().map(request => request.url.split("/").pop()).filter(name => name !== "keepalive"), ["start"],
         "a touch does nothing to the stream");
     assert.equal(s.view.shown, true);
 }
 
-// Gestures while one waits: only the last is sent, when the renderer has answered; one that
-// never answers is given up after two seconds.
+// A scroll: the finger moves every 5 ms for a second; moves go out no closer than 40 ms apart.
 {
     const s = playing();
-    s.touchScreen(10, 10, 10, 10, 50);
-    s.touchScreen(20, 20, 20, 20, 50);
-    s.touchScreen(30, 30, 30, 30, 50);
-    assert.equal(s.touches().length, 1);
-    s.touches()[0].answer(200, {});
-    assert.equal(s.touches().length, 2);
-    assert.deepEqual(JSON.parse(s.touches()[1].body), {type: "tap", x: 30, y: 30});
-    s.advance(2000);
-    s.touchScreen(40, 40, 40, 40, 50);
-    assert.equal(s.touches()[1].aborted, true);
-    assert.deepEqual(JSON.parse(s.touches()[2].body), {type: "tap", x: 40, y: 40});
-    s.touches()[1].onreadystatechange();
-    assert.equal(s.touches().length, 3, "the given-up request sends nothing more");
+    s.press(100, 400);
+    for (let step = 1; step <= 200; step++) {
+        s.drag(100, 400 - step);
+        s.advance(5);
+        s.touches().filter(request => request.readyState !== 4).forEach(request => request.answer(204, {}));
+    }
+    s.lift(100, 200);
+    const sent = s.touches();
+    const moves = sent.filter(request => JSON.parse(request.body).type === "move");
+    assert.deepEqual(sent.map(request => JSON.parse(request.body).type), ["down", ...moves.map(() => "move"), "up"]);
+    assert.ok(moves.length >= 24 && moves.length <= 25, String(moves.length));
+    for (let i = 1; i < moves.length; i++) assert.ok(moves[i].at - moves[i - 1].at >= 40, String(moves[i].at - moves[i - 1].at));
+    assert.ok(moves.every((request, i) => i === 0 || JSON.parse(request.body).y < JSON.parse(moves[i - 1].body).y));
+    assert.deepEqual(JSON.parse(sent[sent.length - 1].body), {type: "up", x: 100, y: 200});
+}
+
+// A slow renderer: one request at a time, the newest position only, the release after the move
+// that waits; one that never answers is given up after two seconds.
+{
+    const s = playing();
+    s.press(100, 400);
+    let open = 0;
+    for (let step = 1; step <= 200; step++) {
+        s.drag(100, 400 - step);
+        s.advance(5);
+        const waiting = s.touches().filter(request => request.readyState !== 4);
+        assert.ok(waiting.length <= 1, "one request at a time");
+        if (waiting.length && s.now() - waiting[0].at >= 300) waiting[0].answer(204, {});
+        open = waiting.length;
+    }
+    assert.equal(open, 1);
+    s.lift(100, 150);
+    const before = s.touches().length;
+    s.touches()[before - 1].answer(204, {});
+    const sent = s.touches();
+    assert.equal(sent.length, before + 1, "the move that waited is dropped for the release");
+    assert.deepEqual(JSON.parse(sent[sent.length - 1].body), {type: "up", x: 100, y: 150});
+    const moves = sent.filter(request => JSON.parse(request.body).type === "move");
+    assert.ok(moves.length >= 3 && moves.length <= 4, String(moves.length));
+    for (const request of moves) {
+        const y = JSON.parse(request.body).y;
+        assert.ok(y <= 400 - Math.floor((request.at - sent[0].at) / 5) + 8, "the newest position when it went out");
+    }
+    sent[sent.length - 1].answer(204, {});
+    s.press(10, 10);
+    const stuck = s.touches()[s.touches().length - 1];
+    assert.deepEqual(JSON.parse(stuck.body), {type: "down", x: 10, y: 10});
+    s.drag(20, 20);
+    s.advance(1999);
+    assert.equal(s.touches().length, sent.length + 1);
+    s.advance(41);
+    assert.equal(stuck.aborted, true);
+    assert.deepEqual(JSON.parse(s.touches()[s.touches().length - 1].body), {type: "move", x: 20, y: 20});
+    const count = s.touches().length;
+    stuck.onreadystatechange();
+    assert.equal(s.touches().length, count, "the given-up request sends nothing more");
 }
 
 // Without a touch address a gesture does nothing.
@@ -272,8 +335,10 @@ function playing(pages) {
     s.advance(100);
     const before = s.sent.length;
     s.touchScreen(400, 240, 400, 240, 100);
-    s.touchScreen(400, 10, 400, 300, 200);
-    s.touchScreen(400, 240, 400, 240, 900);
+    s.press(400, 10);
+    s.drag(400, 300);
+    s.advance(200);
+    s.lift(400, 300);
     assert.equal(s.sent.length, before);
     assert.equal(s.view.shown, true);
 }
@@ -322,7 +387,10 @@ for (const result of ["preempted", "abandoned", "stopped", "replaced"]) {
     assert.equal(s.stops(), 0, "the agent ended it");
     s.advance(60000);
     assert.equal(s.livecam().length, 3, "no start of its own");
-    s.touchScreen(400, 240, 400, 240, 100);
+    s.press(400, 240);
+    s.drag(300, 200);
+    s.advance(200);
+    s.lift(300, 200);
     assert.equal(s.livecam()[3].url, "http://127.0.0.1:8090/ui/livecam/start");
     assert.equal(s.touches().length, 0);
 }

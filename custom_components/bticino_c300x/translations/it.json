@@ -1216,7 +1216,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_3": {
@@ -1235,7 +1235,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_4": {
@@ -1254,7 +1254,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_5": {
@@ -1273,7 +1273,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_6": {
@@ -1292,7 +1292,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_7": {
@@ -1311,7 +1311,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "page_8": {
@@ -1330,7 +1330,7 @@
               "entities": "Ordine dei riquadri; trascina per riordinare",
               "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra a schermo intero.",
               "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte.",
-              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco, scorrimento e pressione prolungata sull'immagine. Vuoto: i tocchi non hanno effetto."
+              "touch_url": "Pagina dashboard HA, facoltativo: l'indirizzo del renderer via HTTP, con indirizzo IPv4 numerico, senza nome né password, che riceve in JSON ogni tocco sull'immagine mentre avviene: pressione, movimento e rilascio. Vuoto: i tocchi non hanno effetto."
             }
           },
           "agenda_page": {

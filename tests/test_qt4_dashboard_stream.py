@@ -52,15 +52,20 @@ def status(state: str, result: str = "") -> dict[str, object]:
 
 
 class Touches:
-    """Stand-in for the renderer's touch address: what the display posted, by the station's own Qt."""
+    """Stand-in for the renderer's touch address: what the display posted, by the station's own Qt,
+    and when each request came and was answered; a slow renderer answers after ``delay`` seconds."""
 
-    def __init__(self):
+    def __init__(self, delay: float = 0.0):
         posted = self.posted = []
+        times = self.times = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_POST(self) -> None:
+                came = time.monotonic()
                 body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 posted.append((self.path, self.headers.get("Content-Type"), json.loads(body)))
+                time.sleep(delay)
+                times.append((came, time.monotonic()))
                 self.send_response(204)
                 self.send_header("Connection", "close")
                 self.end_headers()
@@ -83,7 +88,7 @@ SAMPLES = ((300, 200), (400, 40), (400, 450), (10, 10))
 
 
 def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = True, gestures: int = 0, end: str = "",
-         end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24) -> dict[str, object]:
+         end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24, touch_delay: float = 0.0) -> dict[str, object]:
     """Open the page on the HA dashboard page and tell what it showed, asked for and sent.
 
     The stream plays from step ``play`` on (each step is 250 ms); before that the agent answers "starting".
@@ -181,7 +186,7 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     }
     recorded = Recorded(answers)
     agent = qt4_render.Agent(recorded)
-    touches = Touches()
+    touches = Touches(touch_delay)
     stream = {"camera": CAMERA, "still": agent.url + "/dashboard.png"}
     if touch:
         stream["touch"] = touches.url
@@ -208,7 +213,7 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     held = [line for line in output.splitlines() if "C300X_STREAM_QT4_SCREEN " in line]
     return {"stages": {report["stage"]: report for report in reports}, "keyed": keyed, "held": held, "output": output,
             "asked": [path for path in asked if path.startswith("/ui/livecam/")], "stills": asked.count("/dashboard.png"),
-            "frames": frames, "lost": lost, "touches": touches.posted, "handover": [row for row in handover if row]}
+            "frames": frames, "lost": lost, "touches": touches.posted, "touch_times": touches.times, "handover": [row for row in handover if row]}
 
 
 def pixel(data: bytes, column: int, row: int) -> bytes:
@@ -264,16 +269,43 @@ def test_no_black_between_the_still_and_the_video_on_qt4(station):
     assert any(all(sample != KEY for sample in row) for row in rows), "the still was there before"
 
 
-def test_gestures_go_to_the_touch_address_on_qt4(station):
+def moving_finger(shown: dict) -> tuple[list[dict], list[float]]:
+    """The finger as the renderer got it: pressed, moved up for a second, lifted; and when each move came."""
+
+    touches = shown["touches"]
+    assert {(path, kind.split(";")[0]) for path, kind, _ in touches} == {("/touch", "application/json")}
+    bodies = [body for _, _, body in touches]
+    assert bodies[0] == {"type": "down", "x": 100, "y": 301}
+    assert [body["type"] for body in bodies] == ["down"] + ["move"] * (len(bodies) - 2) + ["up"]
+    ys = [body["y"] for body in bodies]
+    assert all(body["x"] == 100 for body in bodies)
+    assert ys == sorted(ys, reverse=True) and len(set(ys[1:-1])) == len(ys) - 2, ys
+    came = [at for at, _ in shown["touch_times"]]
+    return bodies, came[1:-1]
+
+
+def test_a_finger_goes_to_the_touch_address_as_it_moves_on_qt4(station):
     shown = view(station, "touch", gestures=20, last=30)
-    assert [(path, kind.split(";")[0], body) for path, kind, body in shown["touches"]] == [
-        ("/touch", "application/json", {"type": "tap", "x": 400, "y": 241}),
-        ("/touch", "application/json", {"type": "swipe", "x1": 100, "y1": 300, "x2": 600, "y2": 290, "ms": 350}),
-        ("/touch", "application/json", {"type": "hold", "x": 50, "y": 60, "ms": 700}),
-    ]
+    bodies, moves = moving_finger(shown)
+    assert len(moves) >= 8, bodies
+    gaps = [later - earlier for earlier, later in itertools.pairwise(moves)]
+    # Sent at most every 40 ms (dashboard_stream.cjs checks that on the display's clock); the stand-in
+    # sees them with the jitter of the emulated station's network.
+    assert min(gaps) >= 0.015 and sorted(gaps)[len(gaps) // 2] >= 0.04, gaps
+    assert (moves[-1] - moves[0]) / (len(moves) - 1) >= 0.04, gaps
     touched = shown["stages"]["touched"]
     assert touched["shown"] and touched["playing"] and shown["asked"].count("/ui/livecam/start") == 1
     assert keyed_count(shown["frames"]["touched"]) == WIDTH * HEIGHT
+    assert warnings(shown["output"]) == []
+
+
+def test_a_slow_renderer_gets_one_request_at_a_time_and_the_newest_position_on_qt4(station):
+    shown = view(station, "touch-slow", gestures=20, last=30, touch_delay=0.3)
+    bodies, moves = moving_finger(shown)
+    times = shown["touch_times"]
+    assert all(later[0] >= earlier[1] - 0.005 for earlier, later in itertools.pairwise(times)), times
+    assert 1 <= len(moves) <= 4, bodies
+    assert bodies[-1]["type"] == "up" and bodies[-1]["y"] < bodies[-2]["y"]
     assert warnings(shown["output"]) == []
 
 

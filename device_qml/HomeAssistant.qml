@@ -1974,6 +1974,11 @@ Page {
         property bool waiting: false
         property string reason: ""
         property int front: 0
+        property bool touching: false
+        property real moveX: 0
+        property real moveY: 0
+        property real sentX: 0
+        property real sentY: 0
         property alias tick: streamTick
         onWantedChanged: wanted ? open() : leave()
         onCameraChanged: if (shown) { leave(); open() }
@@ -2007,9 +2012,41 @@ Page {
             global.clearScreenForVde(0, 0, page.width, page.height)
         }
 
-        function gesture(x1, y1, x2, y2, ms) {
-            if (!shown) open()
-            else if (touch !== "") Api.dashboardTouch(touch, Api.dashboardGesture(x1, y1, x2, y2, ms))
+        function press(x, y) {
+            touching = false
+            if (!shown) {
+                open()
+                return
+            }
+            if (touch === "") return
+            touching = true
+            moveX = x
+            moveY = y
+            sentX = x
+            sentY = y
+            Api.dashboardTouch(touch, "down", x, y)
+        }
+
+        function drag(x, y) {
+            moveX = x
+            moveY = y
+        }
+
+        function moveTick() {
+            if (!touching) return
+            if (moveX === sentX && moveY === sentY) {
+                Api.dashboardTouchPump()
+                return
+            }
+            sentX = moveX
+            sentY = moveY
+            Api.dashboardTouch(touch, "move", moveX, moveY)
+        }
+
+        function release(x, y) {
+            if (!touching) return
+            touching = false
+            Api.dashboardTouch(touch, "up", x, y)
         }
 
         Rectangle {
@@ -2054,12 +2091,19 @@ Page {
         }
 
         MouseArea {
-            property real startX: 0
-            property real startY: 0
-            property double startAt: 0
             anchors.fill: parent
-            onPressed: { startX = mouse.x; startY = mouse.y; startAt = Api.dashboardNow() }
-            onReleased: streamView.gesture(startX, startY, mouse.x, mouse.y, Api.dashboardNow() - startAt)
+            preventStealing: true
+            onPressed: streamView.press(mouse.x, mouse.y)
+            onPositionChanged: streamView.drag(mouse.x, mouse.y)
+            onReleased: streamView.release(mouse.x, mouse.y)
+            onCanceled: streamView.release(streamView.moveX, streamView.moveY)
+        }
+
+        Timer {
+            interval: 40
+            repeat: true
+            running: streamView.touching
+            onTriggered: streamView.moveTick()
         }
 
         Timer {

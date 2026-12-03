@@ -79,6 +79,12 @@ Rectangle {
             alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
     }
     Timer {
+        id: finger
+        property real y: 300
+        interval: 10; repeat: true
+        onTriggered: { y = y - 2; stream.drag(100, y) }
+    }
+    Timer {
         property int step: 0
         interval: 250; repeat: true; running: true
         onTriggered: {
@@ -92,13 +98,14 @@ Rectangle {
             }
             if (step === @PLAY@) askAgent("/probe/play")
             if (step === @SHOT@) { report("playing"); askAgent("/probe/frame/playing") }
-            if (@TOUCH@ > 0 && step === @TOUCH@) { stream.gesture(400.4, 240.6, 405, 236, 120); report("tap") }
-            if (@TOUCH@ > 0 && step === @TOUCH@ + 2) stream.gesture(100, 300, 600, 290, 350)
-            if (@TOUCH@ > 0 && step === @TOUCH@ + 4) stream.gesture(50, 60, 52, 61, 700)
+            if (@TOUCH@ > 0 && step === @TOUCH@) { stream.press(100.4, 300.6); finger.start(); report("pressed") }
+            if (@TOUCH@ > 0 && step === @TOUCH@ + 4) { finger.stop(); stream.release(100, finger.y) }
             if (@TOUCH@ > 0 && step === @TOUCH@ + 6) { report("touched"); askAgent("/probe/frame/touched") }
             if (step === @END@) askAgent("/probe/end")
             if (@END@ > 0 && step === @END@ + 6) { report("ended"); askAgent("/probe/frame/ended") }
-            if (@END@ > 0 && step === @END@ + 8) { stream.gesture(400, 240, 400, 240, 100); report("restarted") }
+            if (@END@ > 0 && step === @END@ + 8) {
+                stream.press(400, 240); stream.drag(300, 200); stream.release(300, 200); report("restarted")
+            }
             if (step === @ALERT@) { report("before alert"); askAgent("/probe/alert") }
             if (@ALERT@ > 0 && step === @ALERT@ + 12) { report("alert"); askAgent("/probe/frame/alert") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }

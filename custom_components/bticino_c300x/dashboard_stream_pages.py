@@ -6,7 +6,8 @@ picture twice: as an H.264 stream over RTSP and as a still picture over HTTP.
 The display shows the still at once and plays the stream through the agent's
 live camera view on the whole screen, so such a page needs what that view
 needs (capability display.live_camera: C300X on firmware 1.7.19 and 2.0.2).
-With a touch address the display sends every gesture on the picture there.
+With a touch address the display sends every touch on the picture there as it
+happens: press, movement and release.
 
 Each page takes one of the agent's camera places, under a name made from the
 page name. The stream address may hold a password: like the address of a

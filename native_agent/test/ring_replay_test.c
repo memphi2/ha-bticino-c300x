@@ -60,7 +60,9 @@ void __wrap_c300x_device_media_stop(const struct c300x_config *config, int quali
     atomic_store(&stop_quality, quality);
     atomic_fetch_add(&media_stops, 1);
 }
-int __wrap_c300x_audio_codec_device_is_pcmu(void) { return 1; }
+/* The station's talk codec: PCMU, or Speex (the default one) where a case asks for it. */
+static int device_pcmu = 1;
+int __wrap_c300x_audio_codec_device_is_pcmu(void) { return device_pcmu; }
 
 static atomic_llong clock_offset;
 long long __real_c300x_monotonic_ms(void);
@@ -152,6 +154,7 @@ int __real_bind(int fd, const struct sockaddr *address, socklen_t length);
 static uint16_t bound_port(int fd);
 static atomic_int talkback_port;
 static atomic_int ring_video_port, local_high_port, local_high_detached, ondemand_audio_port, relay_video_port;
+static atomic_int ring_audio_port, home_audio_port;
 int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
     int type = 0;
     socklen_t type_len = sizeof(type);
@@ -172,6 +175,10 @@ int __wrap_bind(int fd, const struct sockaddr *address, socklen_t length) {
             atomic_store(&ring_video_port, bound_port(fd));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 26986)
             atomic_store(&ondemand_audio_port, bound_port(fd));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 17030)
+            atomic_store(&ring_audio_port, bound_port(fd));
+        if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 45544)
+            atomic_store(&home_audio_port, bound_port(fd));
         if (!result && ntohs(((const struct sockaddr_in *)address)->sin_port) == 10002)
             atomic_store(&relay_video_port, bound_port(fd)); /* The station path's video relay. */
         return result;
@@ -551,6 +558,12 @@ static void *station_connection(void *arg) {
                 }
                 reply(fd, message, 200, "Ok", sdp);
                 if (!atomic_load(&withhold_video)) send_video(port, 98, 1);
+            } else if (atomic_load(&station_audio_port)) { /* A call with the home, to the stand-in's audio port. */
+                char sdp[sizeof(station_sdp) + 8];
+                const char *at = strstr(station_sdp, "7078");
+                snprintf(sdp, sizeof(sdp), "%.*s%d%s", (int)(at - station_sdp), station_sdp,
+                         atomic_load(&station_audio_port), at + 4);
+                reply(fd, message, 200, "Ok", sdp);
             } else reply(fd, message, 200, "Ok", station_sdp);
         } else if (rejecting) {
             const char *method = cleanup_step == 0 ? "ACK " : "BYE ";
@@ -3044,7 +3057,8 @@ static void scoped_ring_talkback(const char *path) {
         assert(poll(&pollfd, 1, WAIT_MS) > 0);
         unsigned char rx[1024];
         int n = recv(mic, rx, sizeof(rx), 0);
-        if (n == (int)sizeof(packet) + (real_srtp ? 10 : 0) && rx[1] == packet[1]) break;
+        /* The relayed packet, without the source's marker bit. */
+        if (n == (int)sizeof(packet) + (real_srtp ? 10 : 0) && rx[1] == (packet[1] & 0x7f)) break;
         assert(__real_c300x_monotonic_ms() < deadline);
     }
     char byte;
@@ -3324,8 +3338,14 @@ static void scoped_talk(void) {
     memset(frame + 16, 0x12, 160);
     assert(c300x_media_sip_send_all(fd, (const char *)frame, sizeof(frame)) > 0);
     long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
-    while (station_audio(station, rx, sizeof(rx)) && !(rx[1] & 0x80))
+    /* The talk frame follows the silence, numbered on and without the client's marker bit. */
+    unsigned sequence = (unsigned)rx[2] << 8 | rx[3];
+    for (bool talk = false; !talk;) {
         assert(__real_c300x_monotonic_ms() < deadline);
+        station_audio(station, rx, sizeof(rx));
+        assert(!(rx[1] & 0x80) && ((unsigned)rx[2] << 8 | rx[3]) == (++sequence & 0xffff));
+        talk = real_srtp || rx[12] == 0x12; /* Protected payloads tell nothing. */
+    }
     if (!real_srtp) for (int i = 12; i < 12 + 160; ++i) assert(rx[i] == 0x12);
     send_video(atomic_load(&scoped_port), 98, 0x21);
     expect_video(fd, 0x21);
@@ -4007,8 +4027,12 @@ static void scoped_archive_evidence(const char *test) {
     assert(!atomic_load(&ondemand_invites));
 }
 
+#include "ring_replay_talk_pace.h"
+
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    bool talk_pace = !strncmp(argv[1], "talk_pace_", 10);
+    assert(argc == (talk_pace ? 7 : 2));
+    if (talk_pace && !strcmp(argv[6], "speex")) device_pcmu = 0;
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
     if (strcmp(argv[1], "ring_leg_idle") == 0) atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
@@ -4027,7 +4051,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
-    if (!strncmp(argv[1], "scoped_", 7)) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+    if (!strncmp(argv[1], "scoped_", 7) || talk_pace) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4198,6 +4222,9 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);
     else if (strcmp(argv[1], "station_freed_after_486") == 0) station_freed_during_start(false);
+    else if (strcmp(argv[1], "talk_pace_unit") == 0) talk_pace_unit(argv);
+    else if (strcmp(argv[1], "talk_pace_ring") == 0) talk_pace_ring(argv);
+    else if (strcmp(argv[1], "talk_pace_home") == 0) talk_pace_home(argv);
     else assert(!"unknown case");
 
     printf("ondemand_invites=%d\n", atomic_load(&ondemand_invites));

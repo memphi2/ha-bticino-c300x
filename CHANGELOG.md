@@ -21,6 +21,12 @@ Changes:
 - **Outdoor unit cameras** also show their picture in apps that open the
   stream directly, such as HomeKit; until now only the card showed it. Run
   the agent update Repair after the update.
+- **Talking to the door:** speech from Home Assistant reaches the door
+  without a growing delay and without dropped words, in a live view, an
+  answered ring and a call with the home. Until now the agent sent it too
+  slowly (about 40 instead of 50 packets a second), so the speech fell
+  further behind and about a fifth of it was lost. Run the agent update
+  Repair after the update.
 
 ## v3.2.0 - 2026-12-03
 

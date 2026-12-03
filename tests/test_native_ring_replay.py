@@ -89,11 +89,11 @@ def ring_register_timing() -> tuple[int, int]:
     return int(reply[0]), int(retry[0])
 
 
-@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
-def replay_binary(request, tmp_path_factory):
+def build_replay(directory: Path, sanitize: bool) -> Path:
+    """Build the replay binary and the station files its cases read into directory."""
     reply_seconds, retry_seconds = ring_register_timing()
-    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if request.param else []
-    binary = tmp_path_factory.mktemp("ring-replay") / "ring-replay"
+    flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
+    binary = directory / "ring-replay"
     camera_station = binary.parent / "camera-station"
     camera_station.mkdir()
     archive = camera_station / "cameras.xml"
@@ -116,13 +116,18 @@ def replay_binary(request, tmp_path_factory):
             str(NATIVE / "test/ring_replay_test.c"),
             *sources_naming("C300X_CAMERA_ARCHIVE_PATH", "C300X_DEVICE_INFO_XML", "C300X_ARCHIVE_XML_PATH",
                             "C300X_CONF_XML_PATH", "C300X_FIRMWARE_INFO_XML", exclude=("http",)),
-            str(agent_archive(sanitize=request.param, exclude=("http",))),
+            str(agent_archive(sanitize=sanitize, exclude=("http",))),
             "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True, timeout=180,
     )
     assert build.returncode == 0, build.stderr
     return binary
+
+
+@pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
+def replay_binary(request, tmp_path_factory):
+    return build_replay(tmp_path_factory.mktemp("ring-replay"), request.param)
 
 
 @pytest.mark.parametrize(("case", "invites"), CASES.items())

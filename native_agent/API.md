@@ -1952,6 +1952,16 @@ carries silence, as the station path's view does. The view's dialog never
 takes the microphone of a ring call: a ring ends the view first, and a
 camera's view sends no audio.
 
+Toward the station, a view, an answered ring and a call with the home send
+the talk audio the way the vendor app does: one 20 ms frame every 20 ms on
+the monotonic clock (50 packets a second), the RTP timestamp 160 on per
+frame, consecutive sequence numbers, no marker bit; a client's marker bits
+are not passed on. The agent holds up to 12 frames (240 ms) of a client
+that sends in bursts, such as go2rtc's 1024-byte G.711 packets, and drops
+the oldest frame beyond that. A media loop that was up to 100 ms late sends
+the due frames at once; after a longer delay it sends the newest five and
+moves the timestamp over the rest.
+
 The station has one on-demand view at a time. A connection that needs the
 view already running joins it instead of starting another; the view's SIP
 dialog dials the same `a=DEVADDR` (and TVCC or not) as the new connection

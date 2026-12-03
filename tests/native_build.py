@@ -221,13 +221,16 @@ def custom_host_agent(
     return shared / "host/c300x-agent-native"
 
 
-def station_agent(model: str, firmware: str, *, markers: Iterable[str] = (), sanitize: bool = False) -> Path:
+def station_agent(
+    model: str, firmware: str, *, markers: Iterable[str] = (), sanitize: bool = False, defines: Sequence[str] = (),
+) -> Path:
     """Return the agent as it finds itself on a station of this model and firmware.
 
     Its model file (dbfiles_ws.xml) and the display program markers it looks
     for (BtClass100 of the C100X, libQt5Core.so.5 of firmware 3.0.x) lie in a
     directory of the run, read-only to the tests; `markers` names the ones
-    that exist. Built once per run and identity.
+    that exist. `defines` are further macros, as for custom_host_agent().
+    Built once per run, identity and defines.
     """
 
     present = sorted(set(markers))
@@ -250,6 +253,7 @@ def station_agent(model: str, firmware: str, *, markers: Iterable[str] = (), san
             f'C300X_DEVICE_INFO_XML="{station / "dbfiles_ws.xml"}"',
             f'C300X_C100X_DISPLAY_MARKER="{station / "BtClass100"}"',
             f'C300X_QT5_DISPLAY_MARKER="{station / "libQt5Core.so.5"}"',
+            *defines,
         ),
         sanitize=sanitize,
     )

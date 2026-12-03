@@ -8,6 +8,12 @@ Changes:
   enabled, HomeKit could link the station's doorbell camera to the floor bell
   instead of **Station ring**, so a ring at the door no longer rang in
   HomeKit. Enable it in the entity settings when a floor bell is wired.
+- **Door unlock** opens the lock of the outdoor unit at that unit's own
+  address. On a station whose default outdoor unit is not at address 20
+  (for example a single unit at 21), the door did not open from Home
+  Assistant: only the key light on the station came on, and the unit's
+  **Door** event did not fire when the door was opened. Run the agent update
+  Repair after the update.
 
 ## v3.2.0 - 2026-12-03
 

@@ -28,8 +28,7 @@
     "releaseDelayMs": 2000,
     "items": {
       "default": {
-        "name": "Main door",
-        "address": "20"
+        "name": "Main door"
       }
     }
   },

@@ -120,7 +120,7 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     struct c300x_outdoor_units units = {0};
     char seen[C300X_UNIT_PATH_LEN];
     c300x_outdoor_units_load(&units, C300X_ARCHIVE_XML_PATH, C300X_CONF_XML_PATH,
-                             config->video_sip_devaddr, config->lock_address);
+                             config->video_sip_devaddr);
     c300x_unit_state_path(config, "outdoor-units-seen", seen, sizeof(seen));
     c300x_outdoor_units_load_seen(&units, seen);
     int i = c300x_outdoor_units_find_id(&units, key);

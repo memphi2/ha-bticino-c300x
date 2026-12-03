@@ -61,7 +61,7 @@ static int add_unit(struct c300x_outdoor_units *units, const char *where, const 
 }
 
 void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c300x_station_archive *station,
-                               const char *archive_state, const char *fallback_devaddr, const char *default_lock)
+                               const char *archive_state, const char *fallback_devaddr)
 {
     struct c300x_outdoor_unit seen[C300X_MAX_OUTDOOR_UNITS];
     int seen_count = 0;
@@ -115,10 +115,6 @@ void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c
                                      sizeof(units->items[0].id));
         }
     }
-    if (units->default_index >= 0 && c300x_unit_where_valid(default_lock)) {
-        c300x_copy_string(units->items[units->default_index].lock_where,
-            sizeof(units->items[0].lock_where), default_lock);
-    }
     for (int index = 0; index < seen_count && units->count < C300X_MAX_OUTDOOR_UNITS; index++) {
         if (c300x_outdoor_units_find_id(units, seen[index].id) < 0) {
             units->items[units->count++] = seen[index];
@@ -127,8 +123,7 @@ void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c
 }
 
 void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *archive_path,
-                              const char *conf_path, const char *fallback_devaddr,
-                              const char *default_lock)
+                              const char *conf_path, const char *fallback_devaddr)
 {
     static const struct c300x_station_archive nothing;
     const char *archive_state = "unreadable";
@@ -136,12 +131,12 @@ void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *arc
 
     if (station == NULL) {
         if (!units->loaded) {
-            c300x_outdoor_units_build(units, &nothing, archive_state, fallback_devaddr, default_lock);
+            c300x_outdoor_units_build(units, &nothing, archive_state, fallback_devaddr);
         }
         return;
     }
     c300x_station_archive_load(station, archive_path, conf_path, &archive_state);
-    c300x_outdoor_units_build(units, station, archive_state, fallback_devaddr, default_lock);
+    c300x_outdoor_units_build(units, station, archive_state, fallback_devaddr);
     free(station);
 }
 

@@ -142,7 +142,7 @@ for (const line of [
     "visible: morePagesOpen && tabBar.visible",
     "visible: pageCount > 1 && !tabNavigation",
     "height: pageCount > 1 && !tabNavigation ? 38 : 0",
-    "visible: !detailOpen && !notificationsOpen && !morePagesOpen",
+    "visible: !liveView.shown && !detailOpen && !notificationsOpen && !morePagesOpen",
     "anchors.bottomMargin: tabNavigation && pageCount > 1 ? 65 : 18",
     "else if (morePagesOpen) morePagesOpen = false",
 ]) assert.ok(qml.includes(line), line);

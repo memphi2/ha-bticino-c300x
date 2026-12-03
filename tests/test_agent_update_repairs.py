@@ -2799,7 +2799,7 @@ def test_restore_external_patch_state_skips_active_patches_without_source_change
 
 def test_restore_external_patch_state_applies_only_changed_active_patches() -> None:
     api = FakePatchApi()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: True})
 
     asyncio.run(
         _async_restore_external_patch_state(
@@ -2830,7 +2830,7 @@ def test_restore_external_patch_state_applies_only_changed_active_patches() -> N
 
 def test_restore_external_patch_state_reloads_gui_after_runtime_update_when_ui_active() -> None:
     api = FakePatchApi()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: True})
 
     asyncio.run(
         _async_restore_external_patch_state(
@@ -2874,7 +2874,7 @@ def test_restore_external_patch_state_reconciles_qt5_runtime_even_without_option
     api.qml_status["qt5_overlay"] = "active"
     api.qml_status["gui_running"] = True
     api.qml_status["core_patched"] = True
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: full_patch})
     # The status the update flow read just before the update.
     entry.runtime_data.qml_patch_status = dict(api.qml_status)
     state = _ExternalPatchState(
@@ -2898,7 +2898,7 @@ def test_a_qt4_runtime_update_reads_no_display_status(full_patch) -> None:
             raise C300XAgentApiError("status read failed")
 
     api = _NoStatus()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: full_patch})
     entry.runtime_data.qml_patch_status = {"patched": full_patch, "core_patched": True}
     state = _ExternalPatchState(
         qml_patch_required=full_patch, firewall_patched=False,
@@ -2921,7 +2921,7 @@ def test_a_failed_qt5_display_followup_completes_the_update_and_stays_owed(monke
     from custom_components.bticino_c300x.agent_update_followup import clear_followup
     from custom_components.bticino_c300x.api_errors import C300XDisplayNotConfirmedError
     api = FakePatchApi()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: full_patch})
     entry.runtime_data.qml_patch_status = {"qt5_overlay": "failed"}
     hass = FakeHass(entry)
     state = _ExternalPatchState(qml_patch_required=full_patch, firewall_patched=False,
@@ -2993,7 +2993,7 @@ def test_a_display_followup_that_did_not_run_still_fails_the_update(monkeypatch,
 def test_a_display_write_the_agent_ran_and_failed_is_owed(monkeypatch):
     from custom_components.bticino_c300x import qml_patch
     from custom_components.bticino_c300x.api_errors import C300XAgentApiConnectionError
-    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(FakePatchApi()), options={CONF_DEVICE_UI_ENABLED: True})
     entry.runtime_data.qml_patch_status = {"qt5_overlay": "active"}
     async def failing(_entry, *, apply_full_patch, **_kwargs):
         raise C300XAgentApiConnectionError("device agent returned HTTP 502: reload_failed", http_status=502)
@@ -3244,7 +3244,7 @@ def test_patch_restore_after_update_waits_while_the_agent_is_busy(
 
     monkeypatch.setattr(agent_update.asyncio, "sleep", AsyncMock())
     api = BusyFirstApi()
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: True})
     state = _ExternalPatchState(
         qml_patch_required=True, firewall_patched=True,
         firewall_status_known=True, ipv6_firewall_patched=True,

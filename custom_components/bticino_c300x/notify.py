@@ -13,7 +13,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.service import async_set_service_schema
 from homeassistant.setup import async_setup_component
 
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .const import DOMAIN
 from .display_alerts import alert_options, async_send_display_alert
 from .entry_types import BticinoC300XConfigEntry
@@ -158,7 +158,7 @@ async def async_setup_notify(
     hass: HomeAssistant, entry: BticinoC300XConfigEntry
 ) -> None:
     """Register before native support is installed, but only for enabled UI."""
-    if not entry_device_ui_enabled_or_patch_active(entry):
+    if not entry_device_ui_enabled(entry):
         return
     if not await async_setup_component(hass, "notify", {}):
         raise ServiceValidationError("Could not set up Home Assistant notify")

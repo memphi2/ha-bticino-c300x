@@ -11,6 +11,10 @@ Changes:
   update.
 - **Classe 100X:** support is now marked as in testing instead of
   experimental: setup and the doorbell card run on Classe 100X stations.
+- **Notifications:** a display alert, memo LED or spoken message the
+  station cannot give is refused with a plain "not available" message
+  instead of a request to update the agent; on a Classe 100X the message
+  no longer names the Classe 300X.
 
 ## v3.2.1 - 2026-12-03
 

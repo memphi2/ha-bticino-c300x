@@ -64,8 +64,9 @@ def prepare_speech(
 
     if not supports_capability(entry, "announcements"):
         raise ServiceValidationError(
-            "The C300X agent does not report that it can speak: update the agent, "
-            "or wait until it is reachable, and reload the integration."
+            "The station does not report that it can speak: it has no announcement "
+            "support, or its agent was not reachable when the integration started. "
+            "Reload the integration once the agent is reachable."
         )
     entity_id = er.async_get(hass).async_get_entity_id(
         "media_player", DOMAIN, entry_entity_unique_id(entry, "speaker"),

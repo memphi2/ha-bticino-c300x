@@ -535,7 +535,7 @@ def test_startup_steps_go_on_when_https_only_ha_has_no_local_address(monkeypatch
     for name in ("_async_track_display_updates", "_async_refresh_self_test"):
         monkeypatch.setattr(runtime_manager, name, nothing)
     monkeypatch.setattr(runtime_manager, "entry_display_supported", lambda _entry: True)
-    monkeypatch.setattr(runtime_manager, "entry_device_ui_effective", lambda _entry: True)
+    monkeypatch.setattr(runtime_manager, "entry_device_ui_enabled", lambda _entry: True)
     monkeypatch.setattr(callback_url, "async_generate_agent_callback_url", no_address)
     monkeypatch.setattr(runtime_manager, "_async_sync_device_user", lambda *_args: step("media user"))
     monkeypatch.setattr(runtime_manager, "async_settle_display_setting", lambda *_args: step("display"))

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from .capabilities import entry_gui_function_patch_active
 from .config_audio import audio_fine_gain_db_or_default, door_audio_level_db_or_default
 from .config_flow_dashboard import (
     DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT as _DASHBOARD_DYNAMIC_HOMEPAGE_DEFAULT,
@@ -343,12 +342,7 @@ def current_feature_options(
                 CREATE_HOMEASSISTANT_USER_DEFAULT,
             )
         ),
-        # An entry from before the setting has it as its device is.
-        CONF_DEVICE_UI_ENABLED: bool(
-            _config_default(
-                config_entry, CONF_DEVICE_UI_ENABLED, entry_gui_function_patch_active(config_entry)
-            )
-        ),
+        CONF_DEVICE_UI_ENABLED: bool(_config_default(config_entry, CONF_DEVICE_UI_ENABLED, False)),
         CONF_ACTIONS: _config_default(config_entry, CONF_ACTIONS, {}),
         # An entry that never saved it shows what the display applies.
         CONF_DASHBOARD_PREVENT_RETURN: configured_dashboard_prevent_return(config_entry),

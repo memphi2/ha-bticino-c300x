@@ -18,6 +18,7 @@ from test_qml_patch_transactions import snapshot
 
 from custom_components.bticino_c300x import agent_update, repairs
 from custom_components.bticino_c300x.api import C300XAgentApiError
+from custom_components.bticino_c300x.const import CONF_DEVICE_UI_ENABLED
 from custom_components.bticino_c300x.device_installer import DISPLAY_FILES
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -201,7 +202,7 @@ def test_active_display_bootstrap_completes_before_gui_reload(tmp_path, monkeypa
 
     monkeypatch.setattr(repairs, "async_migrate_legacy_mqtt_if_available", no_mqtt)
     api = TemporaryDisplayApi(tmp_path, bootstrap_inputs, failure)
-    entry = FakeEntry(runtime_data=FakeRuntimeData(api))
+    entry = FakeEntry(runtime_data=FakeRuntimeData(api), options={CONF_DEVICE_UI_ENABLED: True})
     hass = FakeHass(entry)
     entry.runtime_data.agent_update_state = agent_update.compare_agent_bundle(
         asyncio.run(api.async_validate_setup()), bundle,

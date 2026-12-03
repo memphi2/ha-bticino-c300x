@@ -26,7 +26,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from .api import C300XAgentApiError
 from .assist_support import assist_satellite_supported
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .entry_types import BticinoC300XConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
@@ -102,7 +102,7 @@ def async_show_assist_state_on_display(
         old, new = event.data["old_state"], event.data["new_state"]
         if new is None or (old is not None and old.state == new.state):
             return
-        if not entry_device_ui_enabled_or_patch_active(entry):
+        if not entry_device_ui_enabled(entry):
             return
         entry.async_create_background_task(
             hass, async_wake_assist_display(entry), f"{entity_id} display state",

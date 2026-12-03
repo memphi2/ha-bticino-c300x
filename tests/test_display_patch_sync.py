@@ -351,16 +351,16 @@ def test_the_display_settings_submitted_reach_the_device_at_the_start_after_the_
     assert areas.hass.config_entries.async_schedule_reload.call_count == reloads + 1
 
 
-def test_an_entry_from_before_the_setting_keeps_its_display_on_an_unrelated_save():
+def test_the_options_form_shows_the_stored_display_setting_not_the_patch_status():
     from custom_components.bticino_c300x.config_flow_features import (
         current_feature_options,
     )
 
-    entry = _entry(None)
-    entry.runtime_data.qml_patch_status = {"patched": True}
-    assert current_feature_options(entry)[CONF_DEVICE_UI_ENABLED] is True
-    entry.runtime_data.qml_patch_status = {"patched": False}
-    assert current_feature_options(entry)[CONF_DEVICE_UI_ENABLED] is False
+    for setting in (False, True):
+        entry = _entry(setting)
+        for patched in (False, True):
+            entry.runtime_data.qml_patch_status = {"patched": patched}
+            assert current_feature_options(entry)[CONF_DEVICE_UI_ENABLED] is setting
 
 
 _QML_TIMEOUT = '{"ok":false,"available":true,"error":"qml_patch_timeout","rolled_back":true}'

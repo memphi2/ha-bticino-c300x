@@ -27,8 +27,7 @@ from .assist_support import ASSIST_PLATFORM, assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display_if_open
 from .capabilities import (
     capability_is_supported,
-    entry_device_ui_effective,
-    entry_device_ui_enabled_or_patch_active,
+    entry_device_ui_enabled,
     maintenance_action_is_advertised,
 )
 from .const import (
@@ -151,7 +150,6 @@ class C300XRuntimeManager:
         )
         self.platforms: tuple[str, ...] = BASE_PLATFORMS
         self._platform_gate_state_loaded = False
-        self._legacy_display_deferred = False
         self._display_setup_lock = asyncio.Lock()
         self._setup_runtime_data: BticinoC300XRuntimeData | None = None
 
@@ -209,13 +207,6 @@ class C300XRuntimeManager:
         )
         await async_setup_snapshots(self.hass, self.entry)
         await self.async_sync_platform_gate_state()
-        if (
-            self.connection_state.available
-            and entry_device_ui_effective(self.entry) is None
-            and maintenance_action_is_advertised(self.capabilities, "qml_status")
-        ):
-            # Retry a transient legacy read before services, platforms and notify decide.
-            await self.async_sync_platform_gate_state()
         # Delete services depend on the patch status loaded by the gate read.
         await async_setup_services(self.hass)
         # After the gate state, never before: the cleanup asks whether the
@@ -363,30 +354,14 @@ class C300XRuntimeManager:
         async with self._display_setup_lock:
             runtime = self.entry.runtime_data
             if startup:
-                self._legacy_display_deferred = entry_device_ui_effective(self.entry) is None
-            if startup or self._legacy_display_deferred:
-                can_probe = maintenance_action_is_advertised(runtime.capabilities, "qml_status")
-                if not self._platform_gate_state_loaded or (self._legacy_display_deferred and can_probe):
+                if not self._platform_gate_state_loaded:
                     await self.async_sync_platform_gate_state()
-                enabled = entry_device_ui_effective(self.entry)
-                if enabled is None:
-                    if self.connection_state.available and can_probe:
-                        from .events import async_notify_runtime_registration_failed
-
-                        runtime.resources.display_bridge_registration_pending = True
-                        async_notify_runtime_registration_failed(self.hass, self.entry)
-                    return
-                if enabled and self._legacy_display_deferred:
-                    from .notify import async_setup_notify
-
-                    await async_setup_notify(self.hass, self.entry)
-                if enabled:
+                if entry_device_ui_enabled(self.entry):
                     runtime.resources.unregister_display_bridge_updates = (
                         await _async_track_display_updates(self.hass, self.entry)
                     )
-                self._legacy_display_deferred = False
             if not self.connection_state.available:
-                if entry_device_ui_enabled_or_patch_active(self.entry):
+                if entry_device_ui_enabled(self.entry):
                     runtime.resources.display_bridge_registration_pending = True
                 return
             await _async_configure_display_bridge(self.hass, self.entry, api)
@@ -771,10 +746,9 @@ def _async_remove_stale_gui_dependent_entities(
     if entry_is_c100x(entry):
         # Created while the agent of a C100X entry had not named its model yet.
         _async_remove_registered_entities(hass, entry, (("button", "reload_gui"),))
-    # Only when the Display integration is known to be off, by the same
-    # predicate the button platform creates them with: an unknown state
-    # removes nothing, so the user's names, areas and hidden flags stay.
-    if entry_device_ui_effective(entry) is not False:
+    # Only when the Display integration is off, by the same predicate the
+    # button platform creates them with.
+    if entry_device_ui_enabled(entry):
         return
 
     _async_remove_registered_entities(hass, entry, _GUI_DEPENDENT_ENTITY_KEYS)
@@ -1196,10 +1170,7 @@ async def _async_configure_display_bridge(
             raise asyncio.CancelledError
 
     check_active()
-    enabled = entry_device_ui_effective(entry)
-    if enabled is None:
-        # Registration can run while the initial patch read is still pending.
-        return
+    enabled = entry_device_ui_enabled(entry)
     if resources is not None:
         resources.display_bridge_registration_pending = True
     try:
@@ -1319,7 +1290,7 @@ def _async_track_display_bridge_updates(
     """Wake visible display pages for selected HA state changes, without polling."""
 
     alarm_entity_id = _entry_config_value(entry, CONF_ALARM_ENTITY_ID, "")
-    if not entry_device_ui_enabled_or_patch_active(entry):
+    if not entry_device_ui_enabled(entry):
         return None
 
     from homeassistant.core import callback

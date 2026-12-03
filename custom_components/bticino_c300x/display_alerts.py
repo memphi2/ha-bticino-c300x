@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .api_errors import C300XAgentApiError
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .display_notifications import (
     SHOW_SCHEMA,
     display_notification_service_error,
@@ -145,7 +145,7 @@ async def async_send_display_alert(
     except vol.Invalid as err:
         raise _invalid(str(err), model) from err
 
-    if not entry_device_ui_enabled_or_patch_active(entry):
+    if not entry_device_ui_enabled(entry):
         raise ServiceValidationError(f"{model} display integration is disabled")
     runtime = entry.runtime_data
     if options["display"] and runtime.capabilities.get("display_alerts") is not True:

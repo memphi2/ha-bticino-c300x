@@ -12,7 +12,7 @@ from uuid import uuid4
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .dashboard_config import configured_actions
 from .entry_types import BticinoC300XConfigEntry
 from .exceptions import service_validation_error
@@ -232,7 +232,7 @@ def notifications_for_entry(
     """Create the store only when an automation first uses notifications."""
     from .runtime_manager import _async_schedule_display_bridge_notify
 
-    if not entry_device_ui_enabled_or_patch_active(entry):
+    if not entry_device_ui_enabled(entry):
         raise ValueError("display_disabled")
     store = getattr(entry.runtime_data, "display_notifications", None)
     if store is None:

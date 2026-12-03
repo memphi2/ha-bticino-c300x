@@ -106,6 +106,20 @@ over `https://` (an `https://` **Address of Home Assistant for the C300X**, or
 that field empty and an `https://` internal URL in Home Assistant) they are
 left out; enter a local `http://` address there to keep them.
 
+**Live camera view (firmware `1.7.19` and `2.0.2`):** tap a camera tile that
+has a **Live stream address** (options, **Display tiles**) to see the
+camera's live video on the whole display. **Back** or a touch anywhere on
+the video returns to the page. The screen stays on during the view for up to
+3 minutes from its start; after that it goes off after the display's usual
+time without a touch, which ends the view. A door call takes the display as
+usual, and a display alert ends the view so that it can be read. If the
+camera cannot be reached or sends no picture, the display says so for a few
+seconds. The station logs in to a camera with Basic login only:
+a camera that asks for Digest login shows as not reachable. For such a camera,
+enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc
+built into Home Assistant serves RTSP to Home Assistant only). On firmware
+`3.0.6` the tile stays a still picture.
+
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.
 

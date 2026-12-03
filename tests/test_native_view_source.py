@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
@@ -18,8 +19,7 @@ def test_native_view_source_names_one_fixed_path_or_none(sanitize: bool, tmp_pat
         [
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
             "-D_POSIX_C_SOURCE=200809L", *includes, *flags,
-            str(native / "src/media_view_source.c"), str(native / "src/json_util.c"), str(native / "src/json_parse.c"),
-            str(native / "test/view_source_test.c"), "-o", str(output),
+            str(native / "test/view_source_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(output),
         ],
         check=True, capture_output=True, timeout=30,
     )

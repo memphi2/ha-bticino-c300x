@@ -34,6 +34,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .error_text import compact_error_text
 from .fingerprint import fnv1a64_fingerprint
 from .identity import station_id_known, station_unique_id
+from .live_cameras import async_sync_live_cameras_safely
 from .runtime_auth import async_classify_runtime_auth_error, async_request_reauth
 from .stair_light import STAIR_LIGHT_RETRIGGER_EVENT, configured_stair_light_seconds
 from .system_metrics import invalidate_system_metrics
@@ -237,6 +238,8 @@ class _AgentEventRegistration:
             raise asyncio.CancelledError
 
     async def _register_once(self) -> None:
+        from . import call_sync
+
         self._registration_stage = "callback_url"
         runtime = getattr(self._entry, "runtime_data", None)
         prior_metrics = getattr(runtime, "system_metrics", None)
@@ -280,6 +283,7 @@ class _AgentEventRegistration:
                 events=registration_events,
             )
             self._check_active()
+            call_sync.note_subscription_confirmed(self._entry)
             self._connection_state.event_subscription_delivery_error = (
                 _callback_delivery_error(
                     subscriptions, self._subscription_id, created=registration_created
@@ -326,19 +330,24 @@ class _AgentEventRegistration:
             self._prompt_bridge_retry_used = False
         self._registration_stage = "diagnostics"
         try:
-            await async_refresh_agent_diagnostics(self._hass, self._entry)
+            # The connection signal of this pass has just rendered the
+            # listeners and synced the Repairs: the same snapshot again
+            # (every renewal of an idle station) announces nothing.
+            await async_refresh_agent_diagnostics(
+                self._hass, self._entry, announce_unchanged=False,
+            )
         except Exception as err:  # noqa: BLE001 - optional diagnostics are not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration diagnostics failed: %s", compact_error_text(err))
         self._registration_stage = "calls"
         try:
-            from . import call_sync
-
-            # A callback the agent could not deliver is never resent.
-            await call_sync.async_resync(self._hass, self._entry)
+            await call_sync.async_resync_after_registration(self._hass, self._entry)
         except Exception as err:  # noqa: BLE001 - the call mirror is not registration
             if not self._stopped:
                 _LOGGER.debug("C300X post-registration call sync failed: %s", compact_error_text(err))
+        self._registration_stage = "live_cameras"
+        # The agent keeps the camera names in memory only.
+        await async_sync_live_cameras_safely(self._hass, self._entry)
 
     async def _async_check_rejected_maintenance_key(self) -> None:
         """Raise the auth error again while a rejected maintenance key is still in place."""

@@ -89,6 +89,9 @@ class Agent(QNetworkAccessManager):
         if callable(route):
             route = route(method, url, body)
         if route is None:
+            if url.path() == "/ui/events/status":
+                # The agent itself answers this one at once; a page's event watch starts with it.
+                return Reply(self, operation, request, 200, {"ok": True, "revision": 1, "waiters": 0})
             if url.path().endswith("/next"):
                 reply = Reply(self, operation, request, 0, {})
                 self.runtime.sleeping[url.path() + ("?" + url.query() if url.query() else "")] = reply

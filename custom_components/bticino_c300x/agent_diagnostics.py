@@ -80,6 +80,24 @@ _UI_EVENT_DIAGNOSTIC_KEYS = (
     "ui_event_waiter_capacity",
     "ui_event_waiter_overflows",
 )
+# Counters, timestamps and details of the agent's last loop: they differ in
+# every snapshot. Nothing that follows the diagnostics signal (a sensor's
+# state, a Repair) may be derived from them; the download reads the stored
+# snapshot, which always is the newest.
+_VOLATILE_DIAGNOSTIC_KEYS = frozenset({
+    "raw",
+    "agent_uptime_seconds",
+    "loop_iterations",
+    "poll_wakeups",
+    "accepted_clients",
+    "last_wake_reason",
+    "last_poll_timeout_ms",
+    "last_poll_count",
+    "open_fd_count",
+    "recent_event_count",
+    "home_assistant_last_seen_at",
+    "ui_event_revision",
+})
 
 
 def publish_agent_media_facts(
@@ -380,8 +398,16 @@ def _station_idle(runtime_data: Any) -> bool:
 async def async_refresh_agent_diagnostics(
     hass: HomeAssistant,
     entry: BticinoC300XConfigEntry,
+    *,
+    announce_unchanged: bool = True,
 ) -> Mapping[str, Any] | None:
-    """Refresh safe write diagnostics once and notify interested entities."""
+    """Refresh safe write diagnostics once and notify interested entities.
+
+    Without ``announce_unchanged`` a snapshot that says what the last one
+    said is stored and not announced. Only for a caller whose listeners were
+    just rendered, as the event registration's pass does with the connection
+    signal: after a call's end the signal is what makes them render again.
+    """
 
     runtime_data = getattr(entry, "runtime_data", None)
     if (
@@ -406,6 +432,7 @@ async def async_refresh_agent_diagnostics(
         updated_by="api_refresh",
         reason="api_refresh",
         notify_if_unchanged=True,
+        announce_unchanged=announce_unchanged,
     )
     return diagnostics
 
@@ -446,6 +473,7 @@ def _store_agent_diagnostics(
     updated_by: str,
     reason: str,
     notify_if_unchanged: bool,
+    announce_unchanged: bool = True,
 ) -> bool:
     """Store diagnostics and dispatch only when the visible state should change."""
 
@@ -456,17 +484,51 @@ def _store_agent_diagnostics(
     changed = diagnostics != runtime_data.diagnostics.agent_diagnostics
     if not changed and not notify_if_unchanged:
         return False
+    announced = None if announce_unchanged else _announced_diagnostics(entry)
     runtime_data.diagnostics.agent_diagnostics = diagnostics
     runtime_data.diagnostics.agent_diagnostics_updated_at = datetime.now(UTC)
     runtime_data.diagnostics.agent_diagnostics_updated_by = updated_by
     runtime_data.diagnostics.agent_diagnostics_change_reason = (
         reason if changed else f"{reason}_unchanged"
     )
+    if not announce_unchanged and announced == _announced_diagnostics(entry):
+        # A renewal read the same again: stored, nothing to announce.
+        return False
     async_dispatcher_send(hass, SIGNAL_AGENT_DIAGNOSTICS_CHANGED, entry.entry_id)
     from .repair_issues import async_sync_entry_repair_issues
 
     async_sync_entry_repair_issues(hass, entry)
     return True
+
+
+def _announced_diagnostics(
+    entry: BticinoC300XConfigEntry,
+) -> tuple[dict[str, Any], dict[str, Any], str | None, str | None] | None:
+    """What the diagnostics signal announces: the snapshot and what is shown.
+
+    Both without the volatile keys, and who stored the snapshot why. The
+    shown half follows the newer of the snapshot and the live media facts,
+    so a snapshot with the same content still changes it when it takes over
+    from older facts. None before the first snapshot.
+    """
+
+    state = entry.runtime_data.diagnostics
+    snapshot = state.agent_diagnostics
+    if not snapshot:
+        return None
+
+    def stable(diagnostics: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            key: value for key, value in diagnostics.items()
+            if key not in _VOLATILE_DIAGNOSTIC_KEYS
+        }
+
+    return (
+        stable(snapshot),
+        stable(diagnostics_with_live_media(entry)),
+        state.agent_diagnostics_updated_by,
+        state.agent_diagnostics_change_reason,
+    )
 
 
 def _agent_diagnostics_change_reason(

@@ -12,6 +12,7 @@ from http.client import RemoteDisconnected
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 from test_native_agent_maintenance_jobs import GUI, QML, ROOT, response, wait_until
 from test_native_agent_maintenance_jobs import lab as lab
 
@@ -38,32 +39,22 @@ def binary(request, tmp_path_factory):
     wrapper = build / "bin/BtClass_qws"
     wrapper.write_text(f'#!{shell}\n./bin/gui/BtClass -c "$GUI_CLIENT" &\nwait\n')
     wrapper.chmod(0o755)
-    flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic "
-             "-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-             '-DC300X_NATIVE_AGENT_VERSION=\\\"test\\\" '
-             '-DC300X_SSH_INIT_SCRIPT=\\\"./service-test.sh\\\" '
-             '-DC300X_SSH_STATUS_COMMAND=\\\"./status-test.sh\\\" '
-             '-DC300X_REBOOT_PROGRAM=\\\"./reboot-test.sh\\\" '
-             '-DC300X_SSH_COMMAND_TIMEOUT_MS=2000 -DC300X_SSH_STATUS_TIMEOUT_MS=2000 '
-             # Listening sockets and third-party init scripts come from the lab.
-             '-DC300X_PROC_NET_DIR=\\\"./proc-net\\\" -DC300X_FOREIGN_ROOT=\\\"./foreign\\\"')
-    # The lab is a Qt4 station unless the test declares and corroborates Qt5.
-    flags += ' -DC300X_QT5_DISPLAY_MARKER=\\"./qt5-mark\\"'
-    flags += ' -DC300X_DEVICE_INFO_XML=\\"./dbfiles_ws.xml\\"'
-    flags += (f' -DC300X_GUI_HOME=\\"{build}\\" -DC300X_GUI_SHELL=\\"{shell}\\" -DC300X_GUI_INIT_PID={os.getpid()}'
-              f' -DC300X_GUI_UID={os.getuid()} -DC300X_GUI_GID={os.getgid()}')
-    if request.param:
-        flags += " -fsanitize=address,undefined -fno-omit-frame-pointer"
-    link = "-pthread -ldl " + str(ROOT / "native_agent/test/http_audio_codec_stub.c")
-    link += " -Wl,--wrap=statvfs " + str(ROOT / "native_agent/test/gui_firmware_mount_stub.c")
-    for function in ("apply", "restore", "read_status"):
-        link += " -Wl,--wrap=c300x_audio_codec_" + function
-    result = subprocess.run(
-        ["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}",
-         f"CFLAGS={flags}", f"LDFLAGS={link}", "-j2", "all"], capture_output=True, text=True, timeout=600,
+    defines = ['C300X_SSH_INIT_SCRIPT="./service-test.sh"', 'C300X_SSH_STATUS_COMMAND="./status-test.sh"',
+               'C300X_REBOOT_PROGRAM="./reboot-test.sh"',
+               "C300X_SSH_COMMAND_TIMEOUT_MS=2000", "C300X_SSH_STATUS_TIMEOUT_MS=2000",
+               # Listening sockets and third-party init scripts come from the lab.
+               'C300X_PROC_NET_DIR="./proc-net"', 'C300X_FOREIGN_ROOT="./foreign"',
+               # The lab is a Qt4 station unless the test declares and corroborates Qt5.
+               'C300X_QT5_DISPLAY_MARKER="./qt5-mark"', 'C300X_DEVICE_INFO_XML="./dbfiles_ws.xml"',
+               f'C300X_GUI_HOME="{build}"', f'C300X_GUI_SHELL="{shell}"', f"C300X_GUI_INIT_PID={os.getpid()}",
+               f"C300X_GUI_UID={os.getuid()}", f"C300X_GUI_GID={os.getgid()}"]
+    link = ["-Wl,--wrap=statvfs", *(f"-Wl,--wrap=c300x_audio_codec_{function}"
+                                    for function in ("apply", "restore", "read_status"))]
+    # The program lies in build/host: the display launcher runs from build, its GUI home.
+    return custom_host_agent(
+        defines, sanitize=request.param, link=link, directory=build,
+        sources=[ROOT / "native_agent/test/http_audio_codec_stub.c", ROOT / "native_agent/test/gui_firmware_mount_stub.c"],
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return build / "host/c300x-agent-native"
 
 
 @pytest.fixture

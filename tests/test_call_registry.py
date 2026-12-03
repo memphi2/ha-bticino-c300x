@@ -39,7 +39,6 @@ def test_unit_states_follow_ring_view_answer_and_end() -> None:
     registry.set_units(normalize_outdoor_units(UNITS))
 
     assert registry.unit_state("20_2") == ("idle", None)
-    assert registry.current_unit() == "20_2"
     registry.apply_event("call_view_started", {"call_id": "0badc0de-1", "unit": "21"})
     assert registry.unit_state("21") == ("viewing", "0badc0de-1")
     # Without a ring the view is the current call: the card hangs it up.
@@ -47,12 +46,10 @@ def test_unit_states_follow_ring_view_answer_and_end() -> None:
 
     registry.apply_event("doorbell_pressed", {"call_id": "0badc0de-2", "unit": None})
     assert registry.current_call_id == "0badc0de-2"
-    assert registry.current_unit() == "20_2"
     registry.apply_event("call_caller_identified", {"call_id": "0badc0de-2", "unit": "21"})
     # The same identification again changes nothing.
     assert registry.apply_event("call_caller_identified", {"call_id": "0badc0de-2", "unit": "21"}) is None
     assert registry.unit_state("21") == ("ringing", "0badc0de-2")
-    assert registry.current_unit() == "21"
 
     registry.apply_event("call_answered", {"call_id": "0badc0de-2", "answered_by": "ha"})
     assert registry.unit_state("21") == ("answered", "0badc0de-2")
@@ -80,7 +77,6 @@ def test_a_later_caller_frame_moves_the_call_to_its_unit() -> None:
     assert moved is not None and (moved.unit, moved.attribution, moved.state) == ("21", "caller_frame", "answered")
     assert registry.unit_state("20_2") == ("idle", None)
     assert registry.unit_state("21") == ("answered", "0badc0de-1")
-    assert registry.current_unit() == "21"
     # An identification without a unit moves nothing.
     assert registry.apply_event("call_caller_identified", {"call_id": "0badc0de-1", "unit": None}) is None
     assert registry.call("0badc0de-1").unit == "21"  # type: ignore[union-attr]
@@ -591,3 +587,105 @@ def test_a_unit_door_contact_is_parsed_and_only_its_presence_changes_the_unit() 
     assert restored is not None
     assert restored.units[0].door is not None and restored.units[0].door.state is None
     assert restored.units[1].door is None
+
+
+class _CountedApi:
+    def __init__(self) -> None:
+        self.requests: list[str] = []
+
+    async def async_outdoor_units(self) -> Any:
+        self.requests.append("units")
+        return normalize_outdoor_units({**UNITS, "units": [
+            {**unit, "door": {"state": "open"}} for unit in UNITS["units"]
+        ]})
+
+    async def async_calls(self) -> Any:
+        self.requests.append("calls")
+        return _calls(current=None)
+
+
+async def _setup_reads(hass: Any, entry: Any) -> None:
+    from custom_components.bticino_c300x.runtime_manager import C300XRuntimeManager
+
+    manager = SimpleNamespace(
+        hass=hass, entry=entry, connection_state=SimpleNamespace(available=True), setup_data={},
+    )
+    await C300XRuntimeManager.async_sync_calls(manager)  # type: ignore[arg-type]
+
+
+def _resync_lab(monkeypatch: pytest.MonkeyPatch) -> tuple[Any, Any, _CountedApi]:
+    monkeypatch.setattr(call_sync, "async_dispatcher_send", lambda *args: None)
+    monkeypatch.setattr(call_sync, "note_station_call_state", lambda *args, **kwargs: None)
+    api = _CountedApi()
+    return SimpleNamespace(config_entries=_Entries()), _entry(api), api
+
+
+def test_the_setup_read_after_the_subscription_is_not_repeated(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The event registration runs beside the setup; both read units and calls."""
+
+    hass, entry, api = _resync_lab(monkeypatch)
+
+    async def run() -> None:
+        call_sync.note_subscription_confirmed(entry)
+        await _setup_reads(hass, entry)
+        assert api.requests == ["units", "calls"]
+        # The registration pass reaches its call stage seconds later.
+        await call_sync.async_resync_after_registration(hass, entry)
+        assert api.requests == ["units", "calls"]
+        # The renewal confirms the subscription again and reads again: a
+        # callback the agent could not deliver is never resent.
+        call_sync.note_subscription_confirmed(entry)
+        await call_sync.async_resync_after_registration(hass, entry)
+        assert api.requests == ["units", "calls"] * 2
+        # A restart of the agent reads in any case.
+        await call_sync.async_resync(hass, entry)
+        assert api.requests == ["units", "calls"] * 3
+
+    asyncio.run(run())
+
+
+def test_the_registration_read_is_not_repeated_by_the_setup(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass, entry, api = _resync_lab(monkeypatch)
+
+    async def run() -> None:
+        call_sync.note_subscription_confirmed(entry)
+        await call_sync.async_resync_after_registration(hass, entry)
+        assert api.requests == ["units", "calls"]
+        await _setup_reads(hass, entry)
+        assert api.requests == ["units", "calls"]
+        # The units the station just reported stay, with their door states.
+        assert entry.runtime_data.calls.door_states() == {"20_2": "open", "21": "open"}
+
+    asyncio.run(run())
+
+
+def test_a_setup_read_before_the_subscription_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    """What happened between that read and the subscription was never pushed."""
+
+    hass, entry, api = _resync_lab(monkeypatch)
+
+    async def run() -> None:
+        await _setup_reads(hass, entry)
+        call_sync.note_subscription_confirmed(entry)
+        await call_sync.async_resync_after_registration(hass, entry)
+        assert api.requests == ["units", "calls"] * 2
+
+    asyncio.run(run())
+
+
+def test_a_failed_setup_read_is_read_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    hass, entry, api = _resync_lab(monkeypatch)
+
+    async def run() -> None:
+        async def offline() -> Any:
+            api.requests.append("calls")
+            raise C300XAgentApiConnectionError("offline")
+
+        read_calls, api.async_calls = api.async_calls, offline  # type: ignore[method-assign]
+        call_sync.note_subscription_confirmed(entry)
+        await _setup_reads(hass, entry)
+        api.async_calls = read_calls  # type: ignore[method-assign]
+        await call_sync.async_resync_after_registration(hass, entry)
+        assert api.requests == ["units", "calls"] * 2
+
+    asyncio.run(run())

@@ -272,10 +272,37 @@ static void check_initial_and_precision(struct c300x_config *config, struct agen
     previous.has_cpu_usage = 1;
     previous.cpu_usage_percent = 1.0;
     struct system_metrics_sample current = previous;
-    current.cpu_usage_percent = 1.04;
-    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    /* CPU counts like load and memory: by the configured points against the
+     * last delivered value, not by the displayed tenth. */
+    assert(config->system_metrics_change_percent == 5);
     current.cpu_usage_percent = 1.06;
+    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    current.cpu_usage_percent = 5.9;
+    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    current.cpu_usage_percent = 6.0;
     assert(c300x_system_metrics_changed(config, &previous, &current));
+    previous.cpu_usage_percent = 40.0;
+    current.cpu_usage_percent = 35.1;
+    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    current.cpu_usage_percent = 35.0;
+    assert(c300x_system_metrics_changed(config, &previous, &current));
+    config->system_metrics_change_percent = 2;
+    current.cpu_usage_percent = 38.1;
+    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    current.cpu_usage_percent = 38.0;
+    assert(c300x_system_metrics_changed(config, &previous, &current));
+    config->system_metrics_change_percent = 5;
+    /* Leaving the range in which every sample is pushed is a change, so the
+     * last high value does not stand until the heartbeat. */
+    previous.cpu_usage_percent = 91.0;
+    current.cpu_usage_percent = 89.0;
+    assert(c300x_system_metrics_changed(config, &previous, &current));
+    previous.cpu_usage_percent = 89.0;
+    current.cpu_usage_percent = 88.0;
+    assert(!c300x_system_metrics_changed(config, &previous, &current));
+    current.cpu_usage_percent = 90.0;
+    assert(c300x_system_metrics_changed(config, &previous, &current));
+    previous.cpu_usage_percent = 1.0;
     current = previous;
     current.has_cpu_usage = 0;
     assert(c300x_system_metrics_changed(config, &previous, &current));
@@ -352,7 +379,7 @@ static void check_hourly_budget(struct c300x_config *config, struct agent_runtim
         assert(test_random_reads == random_before);
         assert(c300x_recent_events_count(&runtime->recent_events) == 0);
         /* Failed heartbeats recur only on regular samples, not every loop tick. */
-        assert(dispatches == (scenario == 0 ? 6u : scenario == 1 ? 119u : scenario == 2 ? 101u : 0u));
+        assert(dispatches == (scenario == 0 ? 6u : scenario == 1 ? 6u : scenario == 2 ? 101u : 0u));
         printf("metrics audit scenario=%d samples=120 dispatches=%u metric_json_bytes=%zu\n",
             scenario, dispatches, payload_bytes);
     }

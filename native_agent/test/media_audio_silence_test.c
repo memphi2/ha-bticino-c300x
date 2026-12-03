@@ -1,5 +1,7 @@
 #define sendto capture_sendto
 #include "../src/media_bridge.c"
+#include "../src/media_ids.c"
+#include "../src/media_srtp.c"
 
 static uint32_t load_be32(const unsigned char *in) {
     return (uint32_t)in[0] << 24 | (uint32_t)in[1] << 16 | (uint32_t)in[2] << 8 | in[3];

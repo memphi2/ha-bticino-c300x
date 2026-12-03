@@ -51,8 +51,7 @@ static int write_piece(struct c300x_announce *announce, int fd, const struct req
     }
     c300x_json_string_field(request->body, "data", piece->text, sizeof(piece->text));
     ok = c300x_json_int_field(request->body, "offset", &offset)
-        && c300x_announce_plain_base64(piece->text)
-        && c300x_media_base64_decode(piece->text, piece->bytes, sizeof(piece->bytes), &len)
+        && c300x_media_base64_decode(C300X_BASE64_WHOLE, piece->text, piece->bytes, sizeof(piece->bytes), &len)
         && c300x_announce_write(announce, offset, piece->bytes, len, &error);
     free(piece);
     return ok ? reply(announce, fd, 0) : refuse_error(fd, error);

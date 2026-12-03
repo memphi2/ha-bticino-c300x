@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
@@ -18,7 +19,7 @@ def test_native_fixed_view_audio_stops_when_admission_ends(sanitize: bool, tmp_p
         [
             "cc", "-std=c11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-D_DEFAULT_SOURCE",
             "-D_POSIX_C_SOURCE=200809L", *includes, *flags,
-            str(native / "src/media_scoped_delivery.c"), str(native / "test/scoped_audio_gate_test.c"),
+            str(native / "test/scoped_audio_gate_test.c"), str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
             "-pthread", "-o", str(output),
         ],
         check=True, capture_output=True, timeout=30,

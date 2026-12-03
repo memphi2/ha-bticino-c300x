@@ -42,9 +42,9 @@ void c300x_rtsp_send_targets(const rtsp_send_target_t *targets, size_t count, co
 void c300x_rtsp_writer_retain(struct c300x_rtsp_writer *writer) { (void)writer; }
 void c300x_video_bridge_rtp_packet(struct c300x_video *video) { (void)video; }
 void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send_target_t *targets, size_t count,
-                             const unsigned char *packet, size_t len)
+                             size_t direct, const unsigned char *packet, size_t len)
 {
-    (void)source; (void)targets; (void)count; (void)packet; (void)len;
+    (void)source; (void)targets; (void)count; (void)direct; (void)packet; (void)len;
 }
 void c300x_media_gop_reset(enum c300x_media_gop_source source) { (void)source; }
 bool c300x_local_high_live_enabled(const struct c300x_config *config) { (void)config; return false; }

@@ -11,16 +11,15 @@ from custom_components.bticino_c300x.api import C300XAgentApiError
 from custom_components.bticino_c300x.const import SMARTPHONE_FORWARDING_MODES
 from custom_components.bticino_c300x.select import C300XSmartphoneForwardingModeSelect
 from custom_components.bticino_c300x.switch import (
+    AUTH_SWITCHES,
+    FIREWALL_SWITCHES,
+    MQTT_SWITCHES,
     C300XAnsweringMachineSwitch,
+    C300XAuthConfigSwitch,
     C300XFirewallPatchSwitch,
     C300XGuiFunctionPatchSwitch,
-    C300XIpv6FirewallPatchSwitch,
-    C300XLegacyMqttBridgeSwitch,
-    C300XMaintenanceNoAuthSwitch,
     C300XMaintenanceSshSwitch,
-    C300XMdnsDiscoverySwitch,
-    C300XNativeMqttBridgeSwitch,
-    C300XNoAuthSwitch,
+    C300XMqttBridgeSwitch,
 )
 
 
@@ -32,6 +31,41 @@ class _DownApi:
             raise C300XAgentApiError("agent unreachable at 192.0.2.10")
 
         return fail
+
+
+def _firewall_switch(entry: Any) -> C300XFirewallPatchSwitch:
+    return C300XFirewallPatchSwitch(entry, FIREWALL_SWITCHES["firewall_patch"])
+
+
+def _ipv6_firewall_switch(entry: Any) -> C300XFirewallPatchSwitch:
+    return C300XFirewallPatchSwitch(entry, FIREWALL_SWITCHES["ipv6_firewall_patch"])
+
+
+def _native_mqtt_switch(entry: Any) -> C300XMqttBridgeSwitch:
+    return C300XMqttBridgeSwitch(entry, MQTT_SWITCHES["native"])
+
+
+def _legacy_mqtt_switch(entry: Any) -> C300XMqttBridgeSwitch:
+    return C300XMqttBridgeSwitch(entry, MQTT_SWITCHES["legacy"])
+
+
+def _no_auth_switch(entry: Any) -> C300XAuthConfigSwitch:
+    return C300XAuthConfigSwitch(entry, AUTH_SWITCHES["maintenance_no_auth"])
+
+
+def _mdns_switch(entry: Any) -> C300XAuthConfigSwitch:
+    return C300XAuthConfigSwitch(entry, AUTH_SWITCHES["maintenance_mdns_discovery"])
+
+
+def _maintenance_no_auth_switch(entry: Any) -> C300XAuthConfigSwitch:
+    return C300XAuthConfigSwitch(entry, AUTH_SWITCHES["maintenance_no_auth_access"])
+
+
+def _is_switch(entity: Any, key: str) -> bool:
+    """Whether the entity is the described switch with this unique-id suffix."""
+
+    return getattr(getattr(entity, "entity_description", None), "key", None) == key
+
 
 
 def _entry() -> SimpleNamespace:
@@ -90,13 +124,13 @@ def test_an_unreachable_agent_is_reported_as_a_home_assistant_error(entity, call
     "switch",
     [
         C300XGuiFunctionPatchSwitch,
-        C300XFirewallPatchSwitch,
-        C300XIpv6FirewallPatchSwitch,
-        C300XNativeMqttBridgeSwitch,
-        C300XLegacyMqttBridgeSwitch,
-        C300XNoAuthSwitch,
-        C300XMdnsDiscoverySwitch,
-        C300XMaintenanceNoAuthSwitch,
+        _firewall_switch,
+        _ipv6_firewall_switch,
+        _native_mqtt_switch,
+        _legacy_mqtt_switch,
+        _no_auth_switch,
+        _mdns_switch,
+        _maintenance_no_auth_switch,
     ],
 )
 @pytest.mark.parametrize("action", ["async_turn_on", "async_turn_off"])

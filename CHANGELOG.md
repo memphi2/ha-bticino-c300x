@@ -1,5 +1,38 @@
 # Changelog
 
+## v3.2.0 - 2026-12-03
+
+New:
+
+- **Live camera on the station display** (Classe 300X with firmware 1.7.19
+  or 2.0.2): a camera tile with a **Live stream address** (options,
+  **Display tiles**) shows that camera's live picture on the whole display
+  when you tap it. The screen stays on during the view for up to 3 minutes.
+
+Changes:
+
+- **Agent status** no longer stores a new set of attributes in the Home
+  Assistant database every five minutes: the agent's uptime stays visible on
+  the sensor and is no longer recorded.
+- **Actions** show their names, descriptions and fields in German, Spanish,
+  French and Italian. Until now only four of the eighteen actions were
+  translated; the others were shown in English.
+- **Station display:** the pages do less in the background. Each page
+  reads only the events it shows, and the home page reads its counts only
+  while the screen is on.
+- **CPU usage:** the station sends its CPU value to Home Assistant only when
+  it changes by the configured threshold (5 points by default), not at every
+  30-second sample.
+- **Card:** the card keeps the last picture on screen while a view starts and
+  switches to the live picture when it arrives, instead of going black during
+  the wait.
+- A view or a ring no longer starts with a burst of picture noise, on Low
+  and on High. In some starts the station sends noise until the outdoor
+  unit's camera signal is there; the stream now begins at the next keyframe
+  instead of with the noise and the broken frames that followed it. Seen and
+  measured on a Classe 300X with firmware 1.7.19; the same check runs on
+  every station.
+
 ## v3.1.0 - 2026-12-02
 
 3.1.0 shows every outdoor unit of a station as its own device (issue #53)

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, cast
+from dataclasses import dataclass
+from typing import Any
 
-from homeassistant.components.switch import SwitchEntity
+from homeassistant.components.switch import SwitchEntity, SwitchEntityDescription
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -57,6 +58,7 @@ from .qml_patch import (
     async_refresh_qml_patch_status,
     async_restore_qml_patch_and_confirm,
 )
+from .setup_reads import AUTH_CONFIG, RINGER_STATUS, async_setup_read
 from .switch_display import C300XTouchToneSwitch
 from .switch_save_images import async_add_save_images_switches
 from .switch_wifi import C300XWifiPowerSaveSwitch
@@ -85,20 +87,19 @@ async def async_setup_entry(
         entities.append(C300XAnsweringMachineSwitch(entry))
     if entry_video_enabled(entry) and supports_capability(entry, "device_user"):
         entities.append(C300XHomeAssistantMediaUserSetupSwitch(entry))
-    entities.append(C300XNoAuthSwitch(entry))
-    entities.append(C300XMaintenanceNoAuthSwitch(entry))
-    entities.append(C300XMdnsDiscoverySwitch(entry))
+    entities.extend(C300XAuthConfigSwitch(entry, description) for description in AUTH_SWITCHES.values())
     entities.append(C300XMaintenanceSshSwitch(entry))
     if not _agent_has_no_display_patch(entry):
         entities.append(C300XGuiFunctionPatchSwitch(entry))
-    entities.append(C300XFirewallPatchSwitch(entry))
-    if not _ipv6_firewall_hook_missing(entry):
-        entities.append(C300XIpv6FirewallPatchSwitch(entry))
-    entities.append(C300XNativeMqttBridgeSwitch(entry))
-    entities.append(C300XLegacyMqttBridgeSwitch(entry))
-    if entities:
-        await _async_refresh_initial_states(entities)
-        async_add_entities(entities)
+    entities.extend(
+        C300XFirewallPatchSwitch(entry, description)
+        for description in FIREWALL_SWITCHES.values()
+        if description.family != "ipv6" or not _ipv6_firewall_hook_missing(entry)
+    )
+    entities.extend(C300XMqttBridgeSwitch(entry, description) for description in MQTT_SWITCHES.values())
+    # No read here: a switch reads the station when Home Assistant adds it,
+    # which a disabled switch never reaches.
+    async_add_entities(entities)
 
 
 @contextmanager
@@ -198,19 +199,31 @@ class C300XHomeAssistantMediaUserSetupSwitch(C300XEntity, SwitchEntity):
     async def async_update(self) -> None:
         """Refresh setup state through the agent read-only endpoint."""
 
+        await self._async_read(follow_up=True)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        # The startup sync that follows the platforms reports to the Repairs.
+        await self._async_read(follow_up=False)
+
+    async def _async_read(self, *, follow_up: bool) -> None:
         try:
             status = await self._entry.runtime_data.api.async_device_user_status()
         except C300XAgentApiError:
             self._attr_available = False
             return
-        await self._store_status(status, write_state=False)
+        await self._store_status(status, write_state=False, follow_up=follow_up)
 
-    async def _store_status(self, status: dict[str, Any], *, write_state: bool = True) -> None:
+    async def _store_status(
+        self, status: dict[str, Any], *, write_state: bool = True, follow_up: bool = True,
+    ) -> None:
         self._status = status
         self._attr_available = True
         self._entry.runtime_data.device_user_status = status
         hass = getattr(self, "hass", None)
-        if hass is None:
+        if hass is None or not follow_up:
             return
         from .repair_issues import async_sync_entry_repair_issues
 
@@ -254,9 +267,12 @@ class C300XRingerMuteSwitch(C300XEntity, SwitchEntity):
     async def async_update(self) -> None:
         """Refresh ringer mute state."""
 
+        await self._async_read(self._entry.runtime_data.api.async_ringer_status)
+
+    async def _async_read(self, read: Callable[[], Awaitable[dict[str, Any]]]) -> None:
         generation = self._state_generation
         try:
-            status = await self._entry.runtime_data.api.async_ringer_status()
+            status = await read()
         except C300XAgentApiError:
             if generation == self._state_generation:
                 self._attr_available = False
@@ -290,6 +306,12 @@ class C300XRingerMuteSwitch(C300XEntity, SwitchEntity):
                 EVENT_AGENT_EVENT_RECEIVED,
                 self._handle_agent_event,
             )
+        )
+        # After the subscriptions: a push during the read supersedes it. The
+        # volume number starts from the same answer of the station.
+        api = self._entry.runtime_data.api
+        await self._async_read(
+            lambda: async_setup_read(self._entry, RINGER_STATUS, api.async_ringer_status)
         )
 
     @callback
@@ -354,6 +376,12 @@ class C300XAnsweringMachineSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _set_enabled(self, enabled: bool) -> None:
         try:
@@ -438,6 +466,12 @@ class C300XMaintenanceSshSwitch(C300XEntity, SwitchEntity):
             self._attr_available = False
             return
         self._apply_status(status)
+
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
 
     async def _set_enabled(self, enabled: bool) -> None:
         if self._status.get("state") == "managed_externally":
@@ -597,6 +631,12 @@ class C300XGuiFunctionPatchSwitch(C300XEntity, SwitchEntity):
                 self._handle_qml_patch_changed,
             )
         )
+        if getattr(self._entry.runtime_data, "qml_patch_status_updated_at", None) is None:
+            await self.async_update()
+        else:
+            # The setup read the status before the platforms; every later
+            # read and write keeps it current in the runtime data.
+            self._apply_status(_qml_patch_status(self._entry))
 
     @callback
     def _handle_qml_patch_changed(self, entry_id: str) -> None:
@@ -614,98 +654,153 @@ class C300XGuiFunctionPatchSwitch(C300XEntity, SwitchEntity):
         self._attr_available = bool(status.get("available", True))
 
 
+@dataclass(frozen=True, kw_only=True)
+class AgentSwitchDescription(SwitchEntityDescription):
+    """A configuration switch of the agent; `key` is the unique-id suffix."""
+
+    entity_category: EntityCategory | None = EntityCategory.CONFIG
+    entity_registry_enabled_default: bool = False
+
+
+@dataclass(frozen=True, kw_only=True)
+class FirewallSwitchDescription(AgentSwitchDescription):
+    """One address family of the persistent API firewall patch."""
+
+    family: str
+    label: str
+    endpoint_key: str
+    supported: Callable[[BticinoC300XConfigEntry], bool]
+    read: Callable[[Any], Awaitable[Mapping[str, Any]]]
+    apply: Callable[[Any], Awaitable[Mapping[str, Any]]]
+    restore: Callable[[Any], Awaitable[Mapping[str, Any]]]
+    enable_endpoint: Callable[[Any], Awaitable[Mapping[str, Any]]]
+
+
+FIREWALL_SWITCHES: dict[str, FirewallSwitchDescription] = {
+    description.key: description
+    for description in (
+        FirewallSwitchDescription(
+            key="firewall_patch",
+            translation_key="firewall_patch",
+            family="ipv4",
+            label="IPv4",
+            endpoint_key="firewall_enabled",
+            supported=lambda entry: _supports_firewall_switch(entry),
+            read=lambda api: api.async_firewall_status(),
+            apply=lambda api: api.async_apply_firewall(),
+            restore=lambda api: api.async_restore_firewall(),
+            enable_endpoint=lambda api: api.async_set_firewall_enabled(True),
+        ),
+        # Not offered where the station has no IPv6 firewall start script (3.0.x).
+        FirewallSwitchDescription(
+            key="ipv6_firewall_patch",
+            translation_key="ipv6_firewall_patch",
+            family="ipv6",
+            label="IPv6",
+            endpoint_key="ipv6_firewall_enabled",
+            supported=lambda entry: _supports_ipv6_firewall_switch(entry),
+            read=lambda api: api.async_ipv6_firewall_status(),
+            apply=lambda api: api.async_apply_ipv6_firewall(),
+            restore=lambda api: api.async_restore_ipv6_firewall(),
+            enable_endpoint=lambda api: api.async_set_ipv6_firewall_enabled(True),
+        ),
+    )
+}
+_FIREWALL_ATTRIBUTES = (
+    "state", "family", "exists", "backup_available", "api_port", "rtsp_port",
+    "talkback_rtp_port", "media_ports_enabled", "changed_files",
+)
+
+
 class C300XFirewallPatchSwitch(C300XEntity, SwitchEntity):
-    """Apply or restore the persistent IPv4 API firewall patch."""
+    """Apply or restore the persistent API firewall patch of one address family."""
 
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
+    entity_description: FirewallSwitchDescription
     _attr_should_poll = False
-    _attr_translation_key = "firewall_patch"
 
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "firewall_patch")
+    def __init__(self, entry: BticinoC300XConfigEntry, description: FirewallSwitchDescription) -> None:
+        super().__init__(entry, description.key)
+        self.entity_description = description
         self._status: Mapping[str, Any] = {}
         self._attr_available = True
 
     @property
     def is_on(self) -> bool | None:
-        """Return whether the IPv4 firewall patch is fully applied."""
+        """Return whether the firewall patch is fully applied."""
 
         patched = self._status.get("patched")
         return patched if isinstance(patched, bool) else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return read-only IPv4 firewall patch metadata."""
+        """Return read-only firewall patch metadata."""
 
-        return {
-            "state": self._status.get("state"),
-            "family": self._status.get("family"),
-            "exists": self._status.get("exists"),
-            "backup_available": self._status.get("backup_available"),
-            "api_port": self._status.get("api_port"),
-            "rtsp_port": self._status.get("rtsp_port"),
-            "talkback_rtp_port": self._status.get("talkback_rtp_port"),
-            "media_ports_enabled": self._status.get("media_ports_enabled"),
-            "changed_files": self._status.get("changed_files"),
-        }
+        return {key: self._status.get(key) for key in _FIREWALL_ATTRIBUTES}
 
     @property
     def available(self) -> bool:
-        """Return true when IPv4 firewall maintenance is configurable."""
+        """Return true when firewall maintenance is configurable."""
 
-        return super().available and _supports_firewall_switch(self._entry)
+        return super().available and self.entity_description.supported(self._entry)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Apply the persistent IPv4 API firewall rule."""
+        """Apply the persistent API firewall rules."""
 
-        with _agent_action("C300X IPv4 firewall update failed"):
+        description = self.entity_description
+        with _agent_action(f"C300X {description.label} firewall update failed"):
             await self._async_enable_maintenance_endpoint()
-            status = await self._entry.runtime_data.api.async_apply_firewall()
+            status = await description.apply(self._entry.runtime_data.api)
         self._apply_status(status)
         await _async_refresh_agent_diagnostics_if_possible(self)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Restore the original IPv4 firewall script."""
+        """Restore the original firewall script."""
 
-        with _agent_action("C300X IPv4 firewall restore failed"):
-            status = await self._entry.runtime_data.api.async_restore_firewall()
+        description = self.entity_description
+        with _agent_action(f"C300X {description.label} firewall restore failed"):
+            status = await description.restore(self._entry.runtime_data.api)
         self._apply_status(status)
         await _async_refresh_agent_diagnostics_if_possible(self)
         self.async_write_ha_state()
 
     async def async_update(self) -> None:
-        """Refresh IPv4 firewall patch state through the read-only status endpoint."""
+        """Refresh firewall patch state through the read-only status endpoint."""
 
-        if not _supports_firewall_switch(self._entry):
+        description = self.entity_description
+        if not description.supported(self._entry):
             return
         try:
-            status = await self._entry.runtime_data.api.async_firewall_status()
-        except C300XAgentApiUnsupportedError:
-            if await self._async_configured_endpoint_disabled():
-                self._apply_disabled_status()
-                return
-            self._attr_available = False
-            return
+            status = await description.read(self._entry.runtime_data.api)
         except C300XAgentApiError:
             if await self._async_configured_endpoint_disabled():
-                self._apply_disabled_status()
+                self._apply_status({
+                    "available": True,
+                    "family": description.family,
+                    "patched": False,
+                    "state": "disabled",
+                })
                 return
             self._attr_available = False
             return
         self._apply_status(status)
 
+    async def async_added_to_hass(self) -> None:
+        """Read the state once Home Assistant uses the switch."""
+
+        await super().async_added_to_hass()
+        await self.async_update()
+
     async def _async_enable_maintenance_endpoint(self) -> None:
-        """Enable IPv4 firewall maintenance before applying the explicit patch."""
+        """Enable firewall maintenance before applying the explicit patch."""
 
         if not _supports_auth_config(self._entry):
             return
-        status = await self._entry.runtime_data.api.async_set_firewall_enabled(True)
+        status = await self.entity_description.enable_endpoint(self._entry.runtime_data.api)
         _dispatch_auth_config_status(self, status)
 
     async def _async_configured_endpoint_disabled(self) -> bool:
-        """Return true when config says the IPv4 firewall endpoint is disabled."""
+        """Return true when config says the firewall endpoint is disabled."""
 
         if not _supports_auth_config(self._entry):
             return False
@@ -715,165 +810,102 @@ class C300XFirewallPatchSwitch(C300XEntity, SwitchEntity):
             return False
         _dispatch_auth_config_status(self, status)
         return (
-            status.get("firewall_enabled") is False
+            status.get(self.entity_description.endpoint_key) is False
             or status.get("maintenance_enabled") is False
         )
 
-    def _apply_disabled_status(self) -> None:
-        self._apply_status(
-            {
-                "available": True,
-                "family": "ipv4",
-                "patched": False,
-                "state": "disabled",
-            }
-        )
-
     def _apply_status(self, status: Mapping[str, Any]) -> None:
-        _apply_patch_switch_status(self, status)
+        self._status = status
+        self._attr_available = bool(status.get("available", True))
 
 
-class C300XIpv6FirewallPatchSwitch(C300XEntity, SwitchEntity):
-    """Apply or restore the persistent IPv6 API firewall patch."""
+def _legacy_mqtt_enabled(status: Mapping[str, Any]) -> bool:
+    native_enabled = bool(status.get("native_enabled"))
+    exclusive = bool(status.get("exclusive", True))
+    return bool(status.get("enabled") and status.get("installed") and not (exclusive and native_enabled))
 
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
+
+def _legacy_mqtt_announced(status: Mapping[str, Any]) -> bool | None:
+    legacy_enabled = status.get("legacy_enabled")
+    legacy_installed = status.get("legacy_installed")
+    if legacy_enabled is None and legacy_installed is None:
+        return None
+    native_enabled = bool(status.get("enabled") or status.get("native_enabled"))
+    exclusive = bool(status.get("exclusive", True))
+    return bool(legacy_enabled and legacy_installed and not (exclusive and native_enabled))
+
+
+@dataclass(frozen=True, kw_only=True)
+class MqttSwitchDescription(AgentSwitchDescription):
+    """One of the two MQTT bridges; each hears what the other one reports."""
+
+    error: str
+    attributes: tuple[str, ...]
+    supported: Callable[[BticinoC300XConfigEntry], bool]
+    read: Callable[[Any], Awaitable[dict[str, Any]]]
+    write: Callable[[Any, bool], Awaitable[dict[str, Any]]]
+    # On or off from the bridge's own status.
+    enabled: Callable[[Mapping[str, Any]], Any]
+    # On or off from the other bridge's status; None when it says nothing.
+    announced: Callable[[Mapping[str, Any]], Any]
+
+
+MQTT_SWITCHES: dict[str, MqttSwitchDescription] = {
+    # The native bridge keeps the unique id of the time before the split,
+    # when it was labelled "legacy_mqtt_bridge": entity customizations stay
+    # attached to it.
+    "native": MqttSwitchDescription(
+        key="legacy_mqtt_bridge",
+        translation_key="native_mqtt_bridge",
+        error="C300X MQTT bridge update failed",
+        attributes=(
+            "configured", "connected", "subscribed", "host_configured", "username_configured",
+            "password_configured", "port", "client_id", "command_host", "command_port",
+            "command_topic", "event_topic", "json_event_topic", "status_topic",
+            "availability_topic", "qos", "keepalive_seconds", "reconnect_initial_seconds",
+            "reconnect_max_seconds", "legacy_installed", "legacy_enabled", "legacy_running",
+            "exclusive",
+        ),
+        supported=lambda entry: _supports_native_mqtt_bridge_switch(entry),
+        read=lambda api: api.async_mqtt_status(),
+        write=lambda api, enabled: api.async_set_mqtt_enabled(enabled),
+        enabled=lambda status: status.get("enabled"),
+        announced=lambda status: status.get("native_enabled"),
+    ),
+    "legacy": MqttSwitchDescription(
+        key="legacy_tcpdump2mqtt_bridge",
+        translation_key="legacy_mqtt_bridge",
+        error="C300X legacy MQTT update failed",
+        attributes=(
+            "installed", "running", "backup_available", "native_enabled", "exclusive",
+            "script_path", "init_link", "flexisip_backup_available", "flexisip_restart_marker",
+            "flexisip_reference_state", "bridge_blocked", "watchdog",
+        ),
+        supported=lambda entry: _supports_legacy_mqtt_bridge_switch(entry),
+        read=lambda api: api.async_legacy_mqtt_status(),
+        write=lambda api, enabled: api.async_set_legacy_mqtt_enabled(enabled),
+        enabled=_legacy_mqtt_enabled,
+        announced=_legacy_mqtt_announced,
+    ),
+}
+
+
+class C300XMqttBridgeSwitch(C300XEntity, SwitchEntity):
+    """Enable or disable one MQTT bridge."""
+
+    entity_description: MqttSwitchDescription
     _attr_should_poll = False
-    _attr_translation_key = "ipv6_firewall_patch"
 
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "ipv6_firewall_patch")
-        self._status: Mapping[str, Any] = {}
-        self._attr_available = True
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return whether the IPv6 firewall patch is fully applied."""
-
-        patched = self._status.get("patched")
-        return patched if isinstance(patched, bool) else None
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return read-only IPv6 firewall patch metadata."""
-
-        return {
-            "state": self._status.get("state"),
-            "family": self._status.get("family"),
-            "exists": self._status.get("exists"),
-            "backup_available": self._status.get("backup_available"),
-            "api_port": self._status.get("api_port"),
-            "rtsp_port": self._status.get("rtsp_port"),
-            "talkback_rtp_port": self._status.get("talkback_rtp_port"),
-            "media_ports_enabled": self._status.get("media_ports_enabled"),
-            "changed_files": self._status.get("changed_files"),
-        }
-
-    @property
-    def available(self) -> bool:
-        """Return true when IPv6 firewall maintenance is configurable."""
-
-        return super().available and _supports_ipv6_firewall_switch(self._entry)
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Apply the persistent IPv6 API firewall rules."""
-
-        with _agent_action("C300X IPv6 firewall update failed"):
-            await self._async_enable_maintenance_endpoint()
-            status = await self._entry.runtime_data.api.async_apply_ipv6_firewall()
-        self._apply_status(status)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Restore the original IPv6 firewall script."""
-
-        with _agent_action("C300X IPv6 firewall restore failed"):
-            status = await self._entry.runtime_data.api.async_restore_ipv6_firewall()
-        self._apply_status(status)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-
-    async def async_update(self) -> None:
-        """Refresh IPv6 firewall patch state through the read-only status endpoint."""
-
-        if not _supports_ipv6_firewall_switch(self._entry):
-            return
-        try:
-            status = await self._entry.runtime_data.api.async_ipv6_firewall_status()
-        except C300XAgentApiUnsupportedError:
-            if await self._async_configured_endpoint_disabled():
-                self._apply_disabled_status()
-                return
-            self._attr_available = False
-            return
-        except C300XAgentApiError:
-            if await self._async_configured_endpoint_disabled():
-                self._apply_disabled_status()
-                return
-            self._attr_available = False
-            return
-        self._apply_status(status)
-
-    async def _async_enable_maintenance_endpoint(self) -> None:
-        """Enable IPv6 firewall maintenance before applying the explicit patch."""
-
-        if not _supports_auth_config(self._entry):
-            return
-        status = (
-            await self._entry.runtime_data.api.async_set_ipv6_firewall_enabled(True)
-        )
-        _dispatch_auth_config_status(self, status)
-
-    async def _async_configured_endpoint_disabled(self) -> bool:
-        """Return true when config says the IPv6 firewall endpoint is disabled."""
-
-        if not _supports_auth_config(self._entry):
-            return False
-        try:
-            status = await self._entry.runtime_data.api.async_auth_config_status()
-        except C300XAgentApiError:
-            return False
-        _dispatch_auth_config_status(self, status)
-        return (
-            status.get("ipv6_firewall_enabled") is False
-            or status.get("maintenance_enabled") is False
-        )
-
-    def _apply_disabled_status(self) -> None:
-        self._apply_status(
-            {
-                "available": True,
-                "family": "ipv6",
-                "patched": False,
-                "state": "disabled",
-            }
-        )
-
-    def _apply_status(self, status: Mapping[str, Any]) -> None:
-        _apply_patch_switch_status(self, status)
-
-
-class C300XNativeMqttBridgeSwitch(C300XEntity, SwitchEntity):
-    """Enable or disable the native MQTT bridge."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_should_poll = False
-    _attr_translation_key = "native_mqtt_bridge"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        # Preserve the pre-split unique ID. Older builds mislabeled the native
-        # bridge as "legacy_mqtt_bridge"; reusing that unique ID keeps existing
-        # HA entity customizations attached to the native bridge.
-        super().__init__(entry, "legacy_mqtt_bridge")
+    def __init__(self, entry: BticinoC300XConfigEntry, description: MqttSwitchDescription) -> None:
+        super().__init__(entry, description.key)
+        self.entity_description = description
         self._enabled: bool | None = None
         self._status: dict[str, Any] = {}
         self._attr_available = True
 
     @property
     def is_on(self) -> bool | None:
-        """Return whether the native MQTT bridge is enabled."""
+        """Return whether the bridge is enabled."""
 
         if not self.available:
             return False
@@ -881,65 +913,33 @@ class C300XNativeMqttBridgeSwitch(C300XEntity, SwitchEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return non-sensitive MQTT bridge metadata."""
+        """Return non-sensitive bridge metadata."""
 
-        return {
-            "configured": self._status.get("configured"),
-            "connected": self._status.get("connected"),
-            "subscribed": self._status.get("subscribed"),
-            "host_configured": self._status.get("host_configured"),
-            "username_configured": self._status.get("username_configured"),
-            "password_configured": self._status.get("password_configured"),
-            "port": self._status.get("port"),
-            "client_id": self._status.get("client_id"),
-            "command_host": self._status.get("command_host"),
-            "command_port": self._status.get("command_port"),
-            "command_topic": self._status.get("command_topic"),
-            "event_topic": self._status.get("event_topic"),
-            "json_event_topic": self._status.get("json_event_topic"),
-            "status_topic": self._status.get("status_topic"),
-            "availability_topic": self._status.get("availability_topic"),
-            "qos": self._status.get("qos"),
-            "keepalive_seconds": self._status.get("keepalive_seconds"),
-            "reconnect_initial_seconds": self._status.get(
-                "reconnect_initial_seconds"
-            ),
-            "reconnect_max_seconds": self._status.get("reconnect_max_seconds"),
-            "legacy_installed": self._status.get("legacy_installed"),
-            "legacy_enabled": self._status.get("legacy_enabled"),
-            "legacy_running": self._status.get("legacy_running"),
-            "exclusive": self._status.get("exclusive"),
-        }
+        return {key: self._status.get(key) for key in self.entity_description.attributes}
 
     @property
     def available(self) -> bool:
-        """Return true when native MQTT maintenance endpoints are advertised."""
+        """Return true when the bridge's maintenance endpoints are advertised."""
 
-        return super().available and _supports_native_mqtt_bridge_switch(self._entry)
+        return super().available and self.entity_description.supported(self._entry)
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the native MQTT bridge."""
+        """Enable the bridge."""
 
         await self._set_enabled(True)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-        _dispatch_mqtt_status_changed(self, self._status)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the native MQTT bridge."""
+        """Disable the bridge."""
 
         await self._set_enabled(False)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-        _dispatch_mqtt_status_changed(self, self._status)
 
     async def async_update(self) -> None:
-        """Refresh MQTT bridge state through the maintenance API."""
+        """Refresh the bridge state through the maintenance API."""
 
-        if not _supports_native_mqtt_bridge_switch(self._entry):
+        if not self.entity_description.supported(self._entry):
             return
         try:
-            status = await self._entry.runtime_data.api.async_mqtt_status()
+            status = await self.entity_description.read(self._entry.runtime_data.api)
         except C300XAgentApiError:
             self._status = {}
             self._enabled = False
@@ -948,9 +948,12 @@ class C300XNativeMqttBridgeSwitch(C300XEntity, SwitchEntity):
         self._apply_status(status)
 
     async def _set_enabled(self, enabled: bool) -> None:
-        with _agent_action("C300X MQTT bridge update failed"):
-            status = await self._entry.runtime_data.api.async_set_mqtt_enabled(enabled)
+        with _agent_action(self.entity_description.error):
+            status = await self.entity_description.write(self._entry.runtime_data.api, enabled)
         self._apply_status(status)
+        await _async_refresh_agent_diagnostics_if_possible(self)
+        self.async_write_ha_state()
+        _dispatch_mqtt_status_changed(self, self._status)
 
     async def async_added_to_hass(self) -> None:
         """Subscribe to MQTT bridge state changes from the companion switch."""
@@ -963,184 +966,22 @@ class C300XNativeMqttBridgeSwitch(C300XEntity, SwitchEntity):
                 self._handle_mqtt_status,
             )
         )
+        await self.async_update()
 
     @callback
     def _handle_mqtt_status(self, entry_id: str, status: dict[str, Any]) -> None:
         if entry_id != self._entry.entry_id:
             return
-        native_enabled = status.get("native_enabled")
-        if native_enabled is not None:
-            self._enabled = native_enabled
+        announced = self.entity_description.announced(status)
+        if announced is not None:
+            self._enabled = announced
             self._status = {**self._status, **status}
             self.async_write_ha_state()
 
     def _apply_status(self, status: dict[str, Any]) -> None:
         self._status = status
-        self._enabled = status.get("enabled")
+        self._enabled = self.entity_description.enabled(status)
         self._attr_available = bool(status.get("available", True))
-
-
-class C300XLegacyMqttBridgeSwitch(C300XEntity, SwitchEntity):
-    """Enable or disable the legacy TcpDump2Mqtt autostart."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_should_poll = False
-    _attr_translation_key = "legacy_mqtt_bridge"
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "legacy_tcpdump2mqtt_bridge")
-        self._enabled: bool | None = None
-        self._status: dict[str, Any] = {}
-        self._attr_available = True
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return whether the legacy TcpDump2Mqtt autostart is enabled."""
-
-        if not self.available:
-            return False
-        return self._enabled
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        """Return non-sensitive legacy MQTT patch metadata."""
-
-        return {
-            "installed": self._status.get("installed"),
-            "running": self._status.get("running"),
-            "backup_available": self._status.get("backup_available"),
-            "native_enabled": self._status.get("native_enabled"),
-            "exclusive": self._status.get("exclusive"),
-            "script_path": self._status.get("script_path"),
-            "init_link": self._status.get("init_link"),
-            "flexisip_backup_available": self._status.get(
-                "flexisip_backup_available"
-            ),
-            "flexisip_restart_marker": self._status.get("flexisip_restart_marker"),
-            "flexisip_reference_state": self._status.get(
-                "flexisip_reference_state"
-            ),
-            "bridge_blocked": self._status.get("bridge_blocked"),
-            "watchdog": self._status.get("watchdog"),
-        }
-
-    @property
-    def available(self) -> bool:
-        """Return true when legacy MQTT maintenance endpoints are advertised."""
-
-        return super().available and _supports_legacy_mqtt_bridge_switch(self._entry)
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable the legacy TcpDump2Mqtt autostart."""
-
-        await self._set_enabled(True)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-        _dispatch_mqtt_status_changed(self, self._status)
-
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable the legacy TcpDump2Mqtt autostart and stop MQTT helpers."""
-
-        await self._set_enabled(False)
-        await _async_refresh_agent_diagnostics_if_possible(self)
-        self.async_write_ha_state()
-        _dispatch_mqtt_status_changed(self, self._status)
-
-    async def async_update(self) -> None:
-        """Refresh legacy MQTT patch state through the maintenance API."""
-
-        if not _supports_legacy_mqtt_bridge_switch(self._entry):
-            return
-        try:
-            status = await self._entry.runtime_data.api.async_legacy_mqtt_status()
-        except C300XAgentApiError:
-            self._status = {}
-            self._enabled = False
-            self._attr_available = False
-            return
-        self._apply_status(status)
-
-    async def _set_enabled(self, enabled: bool) -> None:
-        with _agent_action("C300X legacy MQTT update failed"):
-            status = await self._entry.runtime_data.api.async_set_legacy_mqtt_enabled(
-                enabled
-            )
-        self._apply_status(status)
-
-    async def async_added_to_hass(self) -> None:
-        """Subscribe to MQTT bridge state changes from the companion switch."""
-
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                SIGNAL_MQTT_CHANGED,
-                self._handle_mqtt_status,
-            )
-        )
-
-    @callback
-    def _handle_mqtt_status(self, entry_id: str, status: dict[str, Any]) -> None:
-        if entry_id != self._entry.entry_id:
-            return
-        legacy_enabled = status.get("legacy_enabled")
-        legacy_installed = status.get("legacy_installed")
-        native_enabled = bool(status.get("enabled") or status.get("native_enabled"))
-        exclusive = bool(status.get("exclusive", True))
-        if legacy_enabled is not None or legacy_installed is not None:
-            self._enabled = bool(
-                legacy_enabled and legacy_installed and not (exclusive and native_enabled)
-            )
-            self._status = {**self._status, **status}
-            self.async_write_ha_state()
-
-    def _apply_status(self, status: dict[str, Any]) -> None:
-        self._status = status
-        native_enabled = bool(status.get("native_enabled"))
-        exclusive = bool(status.get("exclusive", True))
-        self._enabled = bool(
-            status.get("enabled")
-            and status.get("installed")
-            and not (exclusive and native_enabled)
-        )
-        self._attr_available = bool(status.get("available", True))
-
-
-class _AuthConfigStatusEntity(C300XEntity):
-    """Mixin for switches backed by the shared agent auth-config endpoint."""
-
-    @property
-    def available(self) -> bool:
-        """Return true when the agent advertises auth configuration."""
-
-        return super().available and _supports_auth_config(self._entry)
-
-    async def async_added_to_hass(self) -> None:
-        """Subscribe to shared auth-config updates."""
-
-        await super().async_added_to_hass()
-        self.async_on_remove(
-            async_dispatcher_connect(
-                self.hass,
-                SIGNAL_AUTH_CONFIG_CHANGED,
-                self._handle_auth_config_status,
-            )
-        )
-
-    @callback
-    def _handle_auth_config_status(
-        self, entry_id: str, status: Mapping[str, Any]
-    ) -> None:
-        if entry_id != self._entry.entry_id:
-            return
-        self._apply_status(status)
-        self.async_write_ha_state()
-
-    def _apply_status(self, status: Mapping[str, Any]) -> None:
-        """Apply a shared auth-config status payload."""
-
-        raise NotImplementedError
 
 
 def _dispatch_auth_config_status(entity: Any, status: Mapping[str, Any]) -> None:
@@ -1165,245 +1006,152 @@ def _dispatch_mqtt_status_changed(entity: Any, status: dict[str, Any]) -> None:
         )
 
 
-class C300XNoAuthSwitch(_AuthConfigStatusEntity, SwitchEntity):
-    """Enable or disable the native agent bootstrap noAuth mode."""
+def _async_set_no_auth(entry: BticinoC300XConfigEntry, enabled: bool) -> Awaitable[Mapping[str, Any]]:
+    """Switch the bootstrap noAuth mode; leaving it hands the agent its tokens."""
 
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
+    return entry.runtime_data.api.async_set_no_auth_enabled(
+        enabled,
+        api_token=_configured_token(entry, CONF_AGENT_TOKEN) if not enabled else None,
+        maintenance_token=_configured_token(entry, CONF_MAINTENANCE_TOKEN) if not enabled else None,
+        maintenance_no_auth_allowed=False if not enabled else None,
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class AuthSwitchDescription(AgentSwitchDescription):
+    """One setting of the agent's auth configuration, which all of them share."""
+
+    error: str
+    status_key: str
+    attributes: tuple[str, ...] = ()
+    write: Callable[[BticinoC300XConfigEntry, bool], Awaitable[Mapping[str, Any]]]
+
+
+AUTH_SWITCHES: dict[str, AuthSwitchDescription] = {
+    description.key: description
+    for description in (
+        AuthSwitchDescription(
+            key="maintenance_no_auth",
+            translation_key="maintenance_no_auth",
+            error="C300X noAuth update failed",
+            status_key="no_auth",
+            attributes=("api_token_configured", "maintenance_token_configured", "maintenance_no_auth_allowed"),
+            write=_async_set_no_auth,
+        ),
+        AuthSwitchDescription(
+            key="maintenance_no_auth_access",
+            translation_key="maintenance_no_auth_access",
+            error="C300X maintenance access update failed",
+            status_key="maintenance_no_auth_allowed",
+            attributes=("no_auth",),
+            write=lambda entry, enabled: entry.runtime_data.api.async_set_maintenance_no_auth_allowed(enabled),
+        ),
+        AuthSwitchDescription(
+            key="maintenance_mdns_discovery",
+            translation_key="maintenance_mdns_discovery",
+            error="C300X mDNS discovery update failed",
+            status_key="mdns_enabled",
+            write=lambda entry, enabled: entry.runtime_data.api.async_set_mdns_enabled(enabled),
+        ),
+    )
+}
+
+
+class C300XAuthConfigSwitch(C300XEntity, SwitchEntity):
+    """Switch one setting of the shared agent auth-config endpoint."""
+
+    entity_description: AuthSwitchDescription
     _attr_should_poll = False
-    _attr_translation_key = "maintenance_no_auth"
-    _uses_auth_config_status = True
 
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "maintenance_no_auth")
-        self._enabled: bool | None = None
-        self._api_token_configured: bool | None = None
-        self._maintenance_token_configured: bool | None = None
-        self._maintenance_no_auth_allowed: bool | None = None
+    def __init__(self, entry: BticinoC300XConfigEntry, description: AuthSwitchDescription) -> None:
+        super().__init__(entry, description.key)
+        self.entity_description = description
+        self._status: Mapping[str, Any] = {}
         self._attr_available = True
 
     @property
-    def is_on(self) -> bool | None:
-        """Return whether noAuth bootstrap mode is enabled."""
+    def available(self) -> bool:
+        """Return true when the agent advertises auth configuration."""
 
-        return self._enabled
+        return super().available and _supports_auth_config(self._entry)
 
     @property
-    def extra_state_attributes(self) -> dict[str, bool | None]:
-        """Return non-sensitive auth configuration metadata."""
+    def is_on(self) -> bool | None:
+        """Return whether the setting is on."""
 
-        return {
-            "api_token_configured": self._api_token_configured,
-            "maintenance_token_configured": self._maintenance_token_configured,
-            "maintenance_no_auth_allowed": self._maintenance_no_auth_allowed,
-        }
+        return self._status.get(self.entity_description.status_key)
 
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable noAuth bootstrap mode."""
+    @property
+    def extra_state_attributes(self) -> dict[str, bool | None] | None:
+        """Return the related, non-sensitive auth settings."""
 
-        await self._set_enabled(True)
-        self.async_write_ha_state()
+        attributes = self.entity_description.attributes
+        return {key: self._status.get(key) for key in attributes} if attributes else None
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable noAuth bootstrap mode."""
+    async def async_added_to_hass(self) -> None:
+        """Subscribe to shared auth-config updates."""
 
-        await self._set_enabled(False)
-        self.async_write_ha_state()
-
-    async def async_update(self) -> None:
-        """Refresh noAuth state through the maintenance API."""
-
-        if not _supports_auth_config(self._entry):
-            return
-        try:
-            status = await self._entry.runtime_data.api.async_auth_config_status()
-        except C300XAgentApiError:
-            self._attr_available = False
-            return
-        self._apply_status(status)
-
-    async def _set_enabled(self, enabled: bool) -> None:
-        with _agent_action("C300X noAuth update failed"):
-            status = await self._entry.runtime_data.api.async_set_no_auth_enabled(
-                enabled,
-                api_token=_configured_token(self._entry, CONF_AGENT_TOKEN)
-                if not enabled
-                else None,
-                maintenance_token=_configured_token(self._entry, CONF_MAINTENANCE_TOKEN)
-                if not enabled
-                else None,
-                maintenance_no_auth_allowed=False if not enabled else None,
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_AUTH_CONFIG_CHANGED,
+                self._handle_auth_config_status,
             )
-        self._apply_status(status)
-        _dispatch_auth_config_status(self, status)
-
-    def _apply_status(self, status: Mapping[str, Any]) -> None:
-        self._enabled = status.get("no_auth")
-        self._api_token_configured = status.get("api_token_configured")
-        self._maintenance_token_configured = status.get(
-            "maintenance_token_configured"
         )
-        self._maintenance_no_auth_allowed = status.get("maintenance_no_auth_allowed")
-        self._attr_available = True
-
-
-class C300XMdnsDiscoverySwitch(_AuthConfigStatusEntity, SwitchEntity):
-    """Enable bootstrap mDNS discovery while the agent has no HA connection."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_should_poll = False
-    _attr_translation_key = "maintenance_mdns_discovery"
-    _uses_auth_config_status = True
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "maintenance_mdns_discovery")
-        self._enabled: bool | None = None
-        self._attr_available = True
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return whether bootstrap mDNS discovery is enabled."""
-
-        return self._enabled
+        # One answer serves all switches of this endpoint.
+        await self._async_read(lambda: async_setup_read(
+            self._entry, AUTH_CONFIG, self._entry.runtime_data.api.async_auth_config_status,
+        ))
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Enable bootstrap mDNS discovery."""
+        """Switch the setting on."""
 
         await self._set_enabled(True)
-        self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        """Disable bootstrap mDNS discovery."""
+        """Switch the setting off."""
 
         await self._set_enabled(False)
-        self.async_write_ha_state()
 
     async def async_update(self) -> None:
-        """Refresh mDNS discovery config through the maintenance API."""
+        """Refresh the setting through the maintenance API."""
 
+        await self._async_read(self._entry.runtime_data.api.async_auth_config_status)
+
+    async def _async_read(self, read: Callable[[], Awaitable[Mapping[str, Any]]]) -> None:
         if not _supports_auth_config(self._entry):
             return
         try:
-            status = await self._entry.runtime_data.api.async_auth_config_status()
+            status = await read()
         except C300XAgentApiError:
             self._attr_available = False
             return
         self._apply_status(status)
 
     async def _set_enabled(self, enabled: bool) -> None:
-        with _agent_action("C300X mDNS discovery update failed"):
-            status = await self._entry.runtime_data.api.async_set_mdns_enabled(enabled)
+        with _agent_action(self.entity_description.error):
+            status = await self.entity_description.write(self._entry, enabled)
         self._apply_status(status)
         _dispatch_auth_config_status(self, status)
-
-    def _apply_status(self, status: Mapping[str, Any]) -> None:
-        self._enabled = status.get("mdns_enabled")
-        self._attr_available = True
-
-
-class C300XMaintenanceNoAuthSwitch(_AuthConfigStatusEntity, SwitchEntity):
-    """Allow noAuth requests to use maintenance endpoints."""
-
-    _attr_entity_category = EntityCategory.CONFIG
-    _attr_entity_registry_enabled_default = False
-    _attr_should_poll = False
-    _attr_translation_key = "maintenance_no_auth_access"
-    _uses_auth_config_status = True
-
-    def __init__(self, entry: BticinoC300XConfigEntry) -> None:
-        super().__init__(entry, "maintenance_no_auth_access")
-        self._enabled: bool | None = None
-        self._no_auth: bool | None = None
-        self._attr_available = True
-
-    @property
-    def is_on(self) -> bool | None:
-        """Return whether noAuth maintenance access is allowed."""
-
-        return self._enabled
-
-    @property
-    def extra_state_attributes(self) -> dict[str, bool | None]:
-        """Return related auth state metadata."""
-
-        return {"no_auth": self._no_auth}
-
-    async def async_turn_on(self, **kwargs: Any) -> None:
-        """Allow noAuth maintenance access."""
-
-        await self._set_enabled(True)
         self.async_write_ha_state()
 
-    async def async_turn_off(self, **kwargs: Any) -> None:
-        """Deny noAuth maintenance access."""
-
-        await self._set_enabled(False)
+    @callback
+    def _handle_auth_config_status(
+        self, entry_id: str, status: Mapping[str, Any]
+    ) -> None:
+        if entry_id != self._entry.entry_id:
+            return
+        self._apply_status(status)
         self.async_write_ha_state()
 
-    async def async_update(self) -> None:
-        """Refresh noAuth maintenance access state."""
-
-        if not _supports_auth_config(self._entry):
-            return
-        try:
-            status = await self._entry.runtime_data.api.async_auth_config_status()
-        except C300XAgentApiError:
-            self._attr_available = False
-            return
-        self._apply_status(status)
-
-    async def _set_enabled(self, enabled: bool) -> None:
-        with _agent_action("C300X maintenance access update failed"):
-            status = await self._entry.runtime_data.api.async_set_maintenance_no_auth_allowed(
-                enabled
-            )
-        self._apply_status(status)
-        _dispatch_auth_config_status(self, status)
-
     def _apply_status(self, status: Mapping[str, Any]) -> None:
-        self._enabled = status.get("maintenance_no_auth_allowed")
-        self._no_auth = status.get("no_auth")
+        self._status = status
         self._attr_available = True
-
-
-async def _async_refresh_initial_states(entities: list[SwitchEntity]) -> None:
-    """Populate switch states once during setup without enabling periodic polling."""
-
-    auth_config_entities = [
-        entity
-        for entity in entities
-        if isinstance(entity, _AuthConfigStatusEntity)
-        and getattr(entity, "_uses_auth_config_status", False)
-        and _supports_auth_config(entity._entry)
-    ]
-    if auth_config_entities:
-        try:
-            status = (
-                await auth_config_entities[
-                    0
-                ]._entry.runtime_data.api.async_auth_config_status()
-            )
-        except C300XAgentApiError:
-            for auth_entity in auth_config_entities:
-                auth_entity._attr_available = False
-        else:
-            for auth_entity in auth_config_entities:
-                auth_entity._apply_status(status)
-
-    for switch_entity in entities:
-        if switch_entity in auth_config_entities:
-            continue
-        await cast(Any, switch_entity).async_update()
 
 
 def _supports_maintenance_actions(entry: BticinoC300XConfigEntry, *actions: str) -> bool:
     return all(entry_maintenance_action_is_advertised(entry, action) for action in actions)
-
-
-def _apply_patch_switch_status(entity: Any, status: Mapping[str, Any]) -> None:
-    entity._status = status
-    entity._attr_available = bool(status.get("available", True))
 
 
 def _supports_firewall_switch(entry: BticinoC300XConfigEntry) -> bool:

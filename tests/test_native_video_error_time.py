@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from native_build import default_host_agent
+from native_build import agent_archive, default_host_agent
 
 from native_agent.test.smoke import TOKEN, api_get, free_tcp_ports, wait_for_health
 
@@ -25,8 +25,7 @@ def test_video_status_carries_the_time_of_the_error_code(tmp_path, sanitize):
         "cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror",
         "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
         str(NATIVE / "test/video_error_time_test.c"),
-        str(NATIVE / "src/video_rtsp.c"), str(NATIVE / "src/string_util.c"),
-        str(NATIVE / "src/time_util.c"), "-lpthread",
+        str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-lpthread",
         "-o", str(binary),
     ], capture_output=True, text=True, timeout=60)
     assert build.returncode == 0, build.stderr
@@ -91,3 +90,5 @@ def test_video_status_reports_the_station_dial_and_no_failure_at_start(tmp_path_
     assert bridge["station_fallback"] is None
     assert bridge["last_start_failure"] == {"station": None, "fixed": None}
     assert bridge["last_error"] is None
+    # No stream since the agent's start.
+    assert bridge["first_keyframe"] is None

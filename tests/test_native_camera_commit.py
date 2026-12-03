@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 from test_native_camera_quality import SETTINGS, STACK
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -81,12 +82,10 @@ def commit_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     folder = tmp_path_factory.mktemp("camera-commit")
     source, output = folder / "probe.c", folder / "probe"
     source.write_text(HARNESS)
-    files = ("camera_quality", "camera_running", "camera_update", "camera_update_lock", "camera_files",
-             "camera_settings", "camera_crop", "camera_sizes", "device_file", "device_file_sync", "root_mount")
     result = subprocess.run([
         "gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
         "-D_DEFAULT_SOURCE", "-I", str(ROOT / "native_agent/src"), str(source),
-        *(str(ROOT / f"native_agent/src/{name}.c") for name in files),
+        str(agent_archive()), "-pthread", "-ldl",
         "-Wl,--wrap=c300x_camera_update", "-Wl,--wrap=c300x_camera_files_read",
         "-Wl,--wrap=c300x_device_file_remount", "-o", str(output),
     ], capture_output=True, text=True)

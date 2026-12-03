@@ -45,7 +45,7 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "\n    audio:\n" in sections["activate_doorbell_video"]
     assert "\n    call_id:\n" in sections["answer_call"]
     assert "\n    call_id:\n" in sections["hangup_call"]
-    assert "/media/c300x/" in sections["capture_doorbell_call"]
+    assert "/media/c300x/" in _texts("capture_doorbell_call")
     assert "\n    output_path:\n" in sections["capture_doorbell_call"]
     assert "\n    duration_seconds:\n" in sections["capture_doorbell_call"]
     assert "\n    include_audio:\n" in sections["capture_doorbell_call"]
@@ -54,16 +54,16 @@ def test_services_yaml_exposes_doorbell_video_activation() -> None:
     assert "run_ring_wyoming_analysis" in sections
     assert "\n    wyoming_host:\n" in sections["run_ring_wyoming_analysis"]
     assert "\n    wav_path:\n" in sections["run_ring_wyoming_analysis"]
-    assert "/config/c300x/analysis/result.json" in sections["run_ring_wyoming_analysis"]
+    assert "/config/c300x/analysis/result.json" in _texts("run_ring_wyoming_analysis")
     assert "evaluate_ring_analysis" in sections
     assert "\n    unlock_on_match:\n" in sections["evaluate_ring_analysis"]
     assert "\n    lock_id:\n" not in sections["evaluate_ring_analysis"]
     # It opens the unit the recording names; a target of another unit is refused.
-    unlock = sections["evaluate_ring_analysis"].split("\n    unlock_on_match:\n", 1)[1]
+    unlock = _strings()["evaluate_ring_analysis"]["fields"]["unlock_on_match"]["description"]
     assert "the outdoor unit that rang in the recording" in unlock
     assert "a target of another outdoor unit is refused" in unlock
     assert "otherwise the unit of the current call" not in unlock
-    assert "/config/c300x/analysis/decision.json" in sections["evaluate_ring_analysis"]
+    assert "/config/c300x/analysis/decision.json" in _texts("evaluate_ring_analysis")
 
 
 def test_services_yaml_exposes_home_call_controls() -> None:
@@ -110,12 +110,63 @@ def _services_yaml_sections() -> dict[str, str]:
     return {key: "".join(lines) for key, lines in sections.items()}
 
 
+COMPONENT = ROOT / "custom_components" / "bticino_c300x"
+TEXT_FILES = (COMPONENT / "strings.json", *sorted((COMPONENT / "translations").glob("*.json")))
+
+
+def _strings(path: Path = TEXT_FILES[0]) -> dict:
+    import json
+
+    return json.loads(path.read_text(encoding="utf-8"))["services"]
+
+
+def _texts(service: str) -> str:
+    import json
+
+    return json.dumps(_strings()[service], ensure_ascii=False)
+
+
+def _texts_of(value: object) -> list[str]:
+    if isinstance(value, dict):
+        return [text for child in value.values() for text in _texts_of(child)]
+    return [value] if isinstance(value, str) else []
+
+
 def test_service_texts_fit_both_station_models() -> None:
     """Actions are global: their names and descriptions name no station model."""
 
-    text = (ROOT / "custom_components" / "bticino_c300x" / "services.yaml").read_text(encoding="utf-8")
-    shown = [line for line in text.splitlines() if line.strip().startswith(("name:", "description:"))]
-    assert [line for line in shown if "C300X" in line or "C100X" in line] == []
+    for path in TEXT_FILES:
+        shown = _texts_of(_strings(path))
+        assert [text for text in shown if "C300X" in text or "C100X" in text] == [], path.name
+
+
+def test_every_action_is_named_and_described_in_every_language() -> None:
+    """services.yaml holds the schema; every text is in strings.json and translated."""
+
+    actions = yaml.safe_load((COMPONENT / "services.yaml").read_text(encoding="utf-8"))
+    assert len(actions) == 18
+    for name, action in actions.items():
+        assert not {"name", "description"} & set(action), name
+        for field, schema in (action.get("fields") or {}).items():
+            assert not {"name", "description"} & set(schema), (name, field)
+    explained = {
+        name: {field for field, shown in texts.get("fields", {}).items() if "description" in shown}
+        for name, texts in _strings().items()
+    }
+    for path in TEXT_FILES:
+        texts = _strings(path)
+        assert list(texts) == list(actions), path.name
+        for name, action in actions.items():
+            assert texts[name]["name"].strip() and texts[name]["description"].strip(), (path.name, name)
+            fields = texts[name].get("fields", {})
+            assert set(fields) == set(action.get("fields") or {}), (path.name, name)
+            assert all(text.strip() for text in _texts_of(fields)), (path.name, name)
+            assert all("name" in shown for shown in fields.values()), (path.name, name)
+            # The same fields are explained in every language.
+            assert {field for field, shown in fields.items() if "description" in shown} == explained[name], (
+                path.name, name)
+        # hassfest refuses HTML and unknown placeholders in a text.
+        assert [text for text in _texts_of(texts) if "<" in text or "{" in text] == [], path.name
 
 
 def test_service_icons_name_only_services_that_exist() -> None:

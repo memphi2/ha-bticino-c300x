@@ -10,6 +10,7 @@ from homeassistant.helpers import device_registry as dr
 from custom_components.bticino_c300x.const import CONF_STATION_ID, DOMAIN
 from custom_components.bticino_c300x.runtime_manager import C300XRuntimeManager
 from custom_components.bticino_c300x.service_target import resolve_service_target
+from custom_components.bticino_c300x.setup_reads import SetupReads
 from tests.test_identity_migration_registries import NEW, OLD, UNITS, _entry, _hass
 
 
@@ -29,14 +30,22 @@ def test_setup_registers_configured_hardware_not_virtual_functions(tmp_path):
                         "items": [{"type": k, "class_id": c, "name": n, "address": a} for k, c, n, a in rows]}
             read = AsyncMock(return_value=response)
             entry.runtime_data = SimpleNamespace(api=SimpleNamespace(async_station_inventory=read),
-                                                 connection_state=SimpleNamespace(available=True))
+                                                 connection_state=SimpleNamespace(available=True),
+                                                 setup_reads=SetupReads())
             manager = C300XRuntimeManager(hass, entry)
             manager.connection_state.available = True
             devices = dr.async_get(hass)
             with patch("custom_components.bticino_c300x.media.async_setup_media_view"), patch.object(
                 type(hass.config_entries), "async_forward_entry_setups", new_callable=AsyncMock
             ):
+                setup_reads, asked = entry.runtime_data.setup_reads, AsyncMock(return_value=1)
+                await setup_reads.async_read("ringer", asked)
+                await setup_reads.async_read("ringer", asked)
+                assert asked.await_count == 1
                 await manager.async_forward_platforms()
+                # The platforms are set up: an entity added later asks the station itself.
+                await setup_reads.async_read("ringer", asked)
+                assert asked.await_count == 2
                 names = {d.name: d for d in dr.async_entries_for_config_entry(devices, entry.entry_id)}
                 assert set(names) == {"Door", "Courtyard", "Gate", "Intercom"}
                 assert entry.runtime_data.outdoor_firmware_classes == {"20": "10050"}
@@ -266,7 +275,7 @@ def test_a_camera_save_switch_does_not_keep_a_removed_device(tmp_path):
                         "items": [{"type": "tvcc", "class_id": 10061, "name": "Courtyard", "address": "44"}]}
             entry.runtime_data = SimpleNamespace(
                 api=SimpleNamespace(async_station_inventory=AsyncMock(return_value=response)),
-                connection_state=SimpleNamespace(available=True))
+                connection_state=SimpleNamespace(available=True), setup_reads=SetupReads())
             manager = C300XRuntimeManager(hass, entry)
             manager.connection_state.available = True
             devices, entities = dr.async_get(hass), er.async_get(hass)

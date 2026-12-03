@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -15,8 +16,8 @@ def test_private_codec_writes(tmp_path: Path, sanitize: bool) -> None:
     subprocess.run(
         ["cc", "-std=c11", "-O2", "-g", "-Wall", "-Wextra", "-Werror",
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", *flags,
-         str(NATIVE / "test/audio_codec_write_test.c"), str(NATIVE / "src/root_mount.c"),
-         str(NATIVE / "src/device_file_sync.c"), "-o", str(binary)],
+         str(NATIVE / "test/audio_codec_write_test.c"), str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl", "-o", str(binary)],
         check=True, capture_output=True, text=True, timeout=30,
     )
     work = tmp_path / "work"

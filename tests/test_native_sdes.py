@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True])
@@ -13,6 +14,5 @@ def test_sdes_crypto_selection(tmp_path, sanitize):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else []
     subprocess.run(["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-Wall", "-Wextra", "-Werror",
                     *flags, str(native / "test/media_sdes_test.c"),
-                    str(native / "src/media_sip.c"), str(native / "src/media_base64.c"),
-                    "-o", str(binary)], check=True, capture_output=True, text=True)
+                    str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary)], check=True, capture_output=True, text=True)
     subprocess.run([str(binary)], check=True, timeout=5)

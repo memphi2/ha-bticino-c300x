@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 from test_native_audio_level import STUB, build_level_binary, render_hook
 from test_qml_patch_script import _write_original_gui
 
@@ -55,23 +56,16 @@ ROUTING_PATCHED = _patched_stand_in()
 
 
 @pytest.fixture(scope="module")
-def removal_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    build = tmp_path_factory.mktemp("removal-build")
-    patched_ranges = "".join(
-        f" -DC300X_DEVICE_PATCH_PATCHED_RANGE_SHA256_{index}="
-        f'\\"{hashlib.sha256(ROUTING_PATCHED[patch.offset:patch.offset + patch.range_len]).hexdigest()}\\"'
+def removal_binary() -> Path:
+    patched_ranges = [
+        f"C300X_DEVICE_PATCH_PATCHED_RANGE_SHA256_{index}="
+        f'"{hashlib.sha256(ROUTING_PATCHED[patch.offset:patch.offset + patch.range_len]).hexdigest()}"'
         for index, patch in enumerate(ROUTING_PATCHES)
-    )
-    result = subprocess.run(
-        ["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", "-j2", "all",
-         "CFLAGS=-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE "
-         "-D_POSIX_C_SOURCE=200809L -DC300X_DEVICE_PATCH_STOCK_SHA256="
-         f'\\"{hashlib.sha256(ROUTING_STOCK).hexdigest()}\\"'
-         f' -DSTOCK_HOOK_SHA256=\\"{hashlib.sha256(STUB).hexdigest()}\\"' + patched_ranges],
-        capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return build / "host/c300x-agent-native"
+    ]
+    return custom_host_agent((
+        f'C300X_DEVICE_PATCH_STOCK_SHA256="{hashlib.sha256(ROUTING_STOCK).hexdigest()}"',
+        f'STOCK_HOOK_SHA256="{hashlib.sha256(STUB).hexdigest()}"', *patched_ranges,
+    ))
 
 
 @pytest.fixture

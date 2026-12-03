@@ -16,6 +16,7 @@ from .callback_target import (
 from .media_timeline import C300XMediaTimeline
 from .media_watchdog import AgentCpuWatchdog
 from .qml_status_watch import QmlStatusWatch
+from .setup_reads import SetupReads
 from .system_metrics import SystemMetricsCache
 
 if TYPE_CHECKING:
@@ -347,6 +348,8 @@ class BticinoC300XRuntimeData:
     activations: dict[str, Any] = field(default_factory=dict)
     inventory_devices: set[tuple[str, str]] = field(default_factory=set)
     card_offer_sync_pending: bool = False
+    # The agent was told every live camera address since this entry loaded.
+    live_cameras_named: bool = False
     saved_inventory_bindings: set[tuple[str, str, str]] = field(default_factory=set)
     absent_inventory_identifiers: set[tuple[str, str]] = field(default_factory=set)
     # (kind, address) of the accessory devices a named camera was placed on.
@@ -365,6 +368,10 @@ class BticinoC300XRuntimeData:
     display_bridge_alarm_notify_pending: bool = False
     display_bridge_notify_dirty: bool = False
     display_bridge_notify_messages: bool = False
+    # The station said no page waits for dashboard changes; its next display
+    # request (counted, so an answer older than a request is void) ends that.
+    display_bridge_alarm_unheard: bool = False
+    display_bridge_requests: int = 0
     display_unread_claim_possible: bool = False
     display_notifications: DisplayNotifications | None = None
     # The station's speaker, where the agent can play sound.
@@ -377,6 +384,8 @@ class BticinoC300XRuntimeData:
     # A failed door-level write was logged as a warning; repeats log at debug.
     doorstation_audio_level_failed: bool = False
     resources: C300XRuntimeResources = field(default_factory=C300XRuntimeResources)
+    # Station answers the entities of one setup share.
+    setup_reads: SetupReads = field(default_factory=SetupReads)
     diagnostics: C300XRuntimeDiagnostics = field(
         default_factory=C300XRuntimeDiagnostics
     )

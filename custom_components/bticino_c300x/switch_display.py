@@ -73,7 +73,7 @@ class C300XTouchToneSwitch(C300XEntity, SwitchEntity):
         self.async_on_remove(async_dispatcher_connect(
             self.hass, SIGNAL_SETTING_STATE, self._handle_snapshot,
         ))
-        # Initial platform reads precede subscription; recover changes in that gap.
+        # After the subscriptions: a push during the read supersedes it.
         await self.async_update()
 
     @callback

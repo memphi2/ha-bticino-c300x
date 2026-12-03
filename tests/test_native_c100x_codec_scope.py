@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 STACK = (
@@ -32,17 +33,6 @@ def codec_probe(request, tmp_path_factory):
         if request.param
         else []
     )
-    sources = [
-        "audio_codec",
-        "device_file",
-        "device_file_sync",
-        "device_detect",
-        "http_audio_codec",
-        "http_auth",
-        "json_util",
-        "json_parse",
-        "string_util",
-    ]
     result = subprocess.run(
         [
             "cc",
@@ -63,7 +53,10 @@ def codec_probe(request, tmp_path_factory):
             "-Wl,--wrap=c300x_device_file_remount",
             "-Wl,--wrap=c300x_device_file_write",
             str(NATIVE / "test/audio_codec_scope_test.c"),
-            *(str(NATIVE / f"src/{source}.c") for source in sources),
+            *sources_naming("C300X_C100X_DISPLAY_MARKER", "C300X_DEVICE_INFO_XML"),
+            str(agent_archive(sanitize=request.param, exclude=("http_util", "http_service_commands"))),
+            "-pthread",
+            "-ldl",
             "-o",
             str(binary),
         ],

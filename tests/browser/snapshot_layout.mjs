@@ -32,7 +32,11 @@ export async function checkSnapshotLayout(page, artifacts) {
           const url = URL.createObjectURL(await new Promise((done) => canvas.toBlob(done, "image/jpeg")));
           lab.hass.states[lab.camera].attributes.stream_snapshots = true;
           card.hass = { ...lab.hass };
+          // The card takes the still's shape from its load event, which can
+          // come after decode() has resolved and a frame was painted.
+          const loaded = new Promise((done) => card._snapshotEl.addEventListener("load", done, { once: true }));
           card._snapshots.showPreview(url, 1800000000);
+          await loaded;
           await card._snapshotEl.decode();
           const tick = () => new Promise(requestAnimationFrame);
           const bounds = () => {

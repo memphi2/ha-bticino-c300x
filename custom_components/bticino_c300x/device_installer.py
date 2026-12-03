@@ -1304,12 +1304,6 @@ def _device_profile(client: _DeviceSshClient) -> DeviceProfile:
 
 
 
-def _device_display_kind(client: _DeviceSshClient) -> str:
-    """Return the display kind; an unreadable answer counts as the Qt 4 display."""
-
-    return _device_profile(client).display
-
-
 def _apply_qt5_low_res_video_default(
     kind: str, config_bytes: bytes
 ) -> bytes:

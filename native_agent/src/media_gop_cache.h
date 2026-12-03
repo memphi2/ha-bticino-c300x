@@ -23,15 +23,25 @@ enum c300x_media_gop_source {
 /* Sends one RTP packet of the station's H.264 video to the RTSP targets.
  * A target that has not had video yet starts with the cached group (SPS, PPS
  * and IDR first) or waits for the next IDR; each one gets its own sequence
- * numbers and timestamps. The cache and the targets follow one source at a
+ * numbers and timestamps. The first `direct` targets instead take every
+ * packet as it comes, as the station numbers it (a fixed view's own client on
+ * Low). A stream's first group that is noise instead of a picture starts no
+ * target of either kind. The cache and the targets follow one source at a
  * time: the other one's packets go nowhere until the first has been reset or
- * idle for a second. Consumes the targets' descriptors and writer
- * references, also for a packet it drops. Call without the bridge lock. */
+ * idle for a second; a direct target gets them as they come. Consumes the
+ * targets' descriptors and writer references, also for a packet it drops.
+ * Call without the bridge lock. */
 void c300x_media_gop_forward(enum c300x_media_gop_source source, const rtsp_send_target_t *targets,
-                             size_t count, const unsigned char *packet, size_t packet_len);
+                             size_t count, size_t direct, const unsigned char *packet, size_t packet_len);
 
 /* That source's session ended: forget its stream and free the cache. A
  * cache that follows the other source stays. */
 void c300x_media_gop_reset(enum c300x_media_gop_source source);
+
+/* The video status' "first_keyframe": the first keyframe of the last stream
+ * whose first keyframe came whole, and whether its group was kept from the
+ * clients as noise; null before the first one. Kept in memory. */
+#define C300X_MEDIA_GOP_START_JSON_SIZE 192
+void c300x_media_gop_start_json(char *out, size_t out_len);
 
 #endif

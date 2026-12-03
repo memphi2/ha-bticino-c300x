@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -15,7 +16,7 @@ def test_spawned_scripts_get_default_sigpipe(tmp_path, sanitize):
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L", "-g", "-Wall", "-Wextra",
          "-Werror", *flags, str(NATIVE / "test/spawn_sigpipe_test.c"),
-         *(str(NATIVE / "src" / name) for name in ("command_job.c", "time_util.c")),
+         str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl",
          "-o", str(binary)],
         capture_output=True, text=True, timeout=60,
     )

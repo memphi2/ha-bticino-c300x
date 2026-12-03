@@ -11,7 +11,8 @@ function library(name) {
     return ctx;
 }
 const Api = library("c300x_ha.js");
-Api.startEventWatch = () => {};
+// The watch reports its start at once here; on the station after one local request.
+Api.startEventWatch = callback => callback({topic: "watch.sync", changed: {}});
 const I18n = library("c300x_i18n.js");
 const qml = fs.readFileSync(path.join(root, "device_qml/HomeAssistant.qml"), "utf8");
 const detailQml = fs.readFileSync(path.join(root, "device_qml/C300XDetailControl.qml"), "utf8");
@@ -21,7 +22,9 @@ const p = vm.createContext({Api, I18n, Math, uiLanguage: "en", decimalComma: fal
     dashboardLoading: false, dashboardOnline: false, dashboardRefreshAgain: false,
     interactionActive: false, armedCommand: "", listScrolling: false, controlInFlight: false, pendingEntity: "", pageActive: true,
     commandGeneration: 0, controlFeedback: [],
-    currentPageIndex: 0, dashboardPages: [], items: [], selectedItem: null, status: {}});
+    currentPageIndex: 0, dashboardPages: [], items: [], selectedItem: null, status: {},
+    // No live camera view is shown in these runs; tests/qml/live_camera.cjs runs the view itself.
+    liveView: {shown: false, leave() {}, close() {}}});
 p.page = p;
 vm.runInContext(methods, p);
 const queue = [];
@@ -171,9 +174,9 @@ Api.dashboardControl(normalized, normalized.controls[0], "green", p.status, p);
 assert.equal(queue.length, 1, "a swatch sends one atomic color command");
 assert.match(queue.shift().url, /light.room%3Acolor&option=green$/);
 p.aboutToHide();
-assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 4, "recovery, command watchdog, feedback expiry and the error-line hold only");
+assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 6, "recovery, command watchdog, feedback expiry, the error-line hold, the live camera view's keepalive and its screen hold only");
 assert.ok(qml.includes("Timer { interval: 30000; running: status.held; onTriggered: status.held = false }"), "the hold timer runs once and reads nothing");
-assert.equal((qml.match(/repeat: false/g) || []).length, 3, "all dashboard timers are one-shot");
+assert.equal((qml.match(/repeat: false/g) || []).length, 5, "all dashboard timers are one-shot");
 assert.match(qml, /anchors.top: entitySummary.bottom/);
 console.log("Entity detail controls and translations passed");
 

@@ -43,7 +43,15 @@ def test_device_homeassistant_page_has_no_refresh_timer() -> None:
     helper = (ROOT / "device_qml" / "js" / "c300x_ha.js").read_text(encoding="utf-8")
 
     # The fourth timer runs once: it releases a held error line after 30 seconds and reads nothing.
-    assert text.count("Timer {") == 4
+    # The fifth belongs to the live camera view and runs only while one is shown: the agent ends a
+    # view whose page stops saying that it shows it. It is one-shot too, set again by each answer.
+    # The sixth keeps the screen on during a view, started once per view; it reads nothing.
+    assert text.count("Timer {") == 6
+    live = text[text.index("id: liveTick"):].split("}", 1)[0]
+    assert "repeat: false" in live and "running:" not in live
+    hold = text[text.index("id: liveHold"):]
+    hold = hold[:hold.index("\n        }\n")]
+    assert "repeat: false" in hold and "running:" not in hold and "Api." not in hold and "onTriggered" not in hold
     assert "Timer { interval: 30000; running: status.held; onTriggered: status.held = false }" in text
     assert "repeat: true" not in text
     assert "running: pageActive && watchFailed" in text
@@ -88,16 +96,17 @@ def test_device_home_page_buttons_do_not_poll() -> None:
     assert 'source: control.pressed ? \\"images/" icon "_p.svg\\" : \\"images/" icon ".svg\\""' in text
     assert "HAConfig.homeButtons" in text
     assert "function startMessageNotificationWatch()" in text
-    assert "MemoSync.startEventWatch(handleMessageNotificationEvent)" in text
+    assert "HAConfig.startEventWatch(handleMessageNotificationEvent, page," in text
     assert "function homeButtons(callback, owner, wanted)" in helper
     # The page owns a one-shot notification reconnect timer for Qt 4 safety;
     # it must never become a periodic status poll.
     assert "id: memoRetryTimer" in text
     assert "repeat: false" in text
-    assert "onTriggered: MemoSync.retryEventWatch()" in text
+    assert "onTriggered: HAConfig.retryEventWatch()" in text
     assert "repeat: true" not in text
     assert "setInterval" not in text
-    assert "Timer" not in helper
+    # The helper has no timer of its own: it only restarts the page's one-shot.
+    assert helper.replace("eventRetryTimer", "").count("Timer") == 0
     assert "setInterval" not in helper
     assert "setInterval" not in helper
 

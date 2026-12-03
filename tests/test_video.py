@@ -6,16 +6,10 @@ from custom_components.bticino_c300x import video as video_module
 from custom_components.bticino_c300x.const import DEFAULT_VIDEO_STREAM_PATH
 from custom_components.bticino_c300x.value_parsing import optional_string
 from custom_components.bticino_c300x.video import (
-    TRANSPARENT_CAMERA_PROXY_IMAGE,
     doorbell_camera_unique_id,
     resolve_doorbell_camera_entity_id,
     safe_stream_path,
 )
-
-
-def test_transparent_camera_proxy_image_is_png() -> None:
-    assert TRANSPARENT_CAMERA_PROXY_IMAGE.startswith(b"\x89PNG\r\n\x1a\n")
-
 
 _ENTRY_DATA = {
     "station_id": "c300x-0123456789ab",

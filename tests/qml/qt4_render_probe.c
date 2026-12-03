@@ -66,6 +66,19 @@ int main(int argc, char **argv)
     ((void (*)(void *, void *))sym(qml, "_ZN16QDeclarativeViewC1EP7QWidget"))(view, NULL);
     ((void (*)(void *, const char *, int))sym(core, "_ZN7QString8fromUtf8EPKci"))(path, argv[1], -1);
     ((void (*)(void *, const void *))sym(core, "_ZN4QUrl13fromLocalFileERK7QString"))(url, path);
+    /* PROBE_CONTEXT_NAME/_VALUE: a root context property, the value a QML expression
+     * (stands in for names a firmware plugin gives that the emulator cannot load). */
+    const char *name = getenv("PROBE_CONTEXT_NAME"), *value = getenv("PROBE_CONTEXT_VALUE");
+    if (name && value) {
+        void *context = ((void *(*)(void *))sym(qml, "_ZNK16QDeclarativeView11rootContextEv"))(view);
+        void *key = storage(), *source = storage(), *expression = storage(), *result = storage();
+        ((void (*)(void *, const char *, int))sym(core, "_ZN7QString8fromUtf8EPKci"))(key, name, -1);
+        ((void (*)(void *, const char *, int))sym(core, "_ZN7QString8fromUtf8EPKci"))(source, value, -1);
+        ((void (*)(void *, void *, void *, const void *, void *))sym(qml, "_ZN22QDeclarativeExpressionC1EP19QDeclarativeContextP7QObjectRK7QStringS3_"))(expression, context, NULL, source, NULL);
+        ((void (*)(void *, void *, int *))sym(qml, "_ZN22QDeclarativeExpression8evaluateEPb"))(result, expression, NULL);
+        ((void (*)(void *, const void *, const void *))sym(qml, "_ZN19QDeclarativeContext18setContextPropertyERK7QStringRK8QVariant"))(context, key, result);
+        printf("PROBE_CONTEXT %s\n", name);
+    }
     ((void (*)(void *, const void *))sym(qml, "_ZN16QDeclarativeView9setSourceERK4QUrl"))(view, url);
     puts("STAGE source");
     int rect[4] = {0, 0, W - 1, H - 1};

@@ -126,21 +126,15 @@
   "video": {
     "enabled": false,
     "av": {
-      "host": "127.0.0.1",
-      "port": 30007,
-      "timeoutMs": 5000,
       "highResolution": true,
       "ringHighResolution": true
     },
     "sip": {
-      "from": "webrtc",
-      "to": "c300x",
       "domain": "",
       "devaddr": "20",
       "localIp": "127.0.0.1",
       "localPort": 5060,
-      "useTcp": true,
-      "debug": false
+      "useTcp": true
     },
     "rtsp": {
       "port": 6554,
@@ -149,9 +143,7 @@
       "recorderPath": "/doorbell-recorder",
       "username": "",
       "password": "",
-      "keepAliveMs": 7500,
-      "rtpPortStart": 10000,
-      "rtpPortCount": 100
+      "rtpPortStart": 10000
     }
   },
   "displayBridge": {

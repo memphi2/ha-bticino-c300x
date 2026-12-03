@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
 from zeroconf import DNSIncoming, DNSText
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -61,7 +62,7 @@ def test_mdns_restart_changes_only_service_txt(tmp_path: Path) -> None:
     binary = tmp_path / "mdns-packet"
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-I", str(src), "-x", "c", "-",
-         str(src / "string_util.c"), str(src / "device_detect.c"), str(src / "time_util.c"),
+         "-x", "none", str(agent_archive(exclude=("mdns",))), "-pthread", "-ldl",
          "-o", str(binary)],
         input="""
 #include "mdns.c"
@@ -105,8 +106,9 @@ def test_mdns_advertises_home_assistant_zeroconf_shape() -> None:
     ipv4_body = _function_body(text, "static struct in_addr", "mdns_local_ipv4")
 
     assert 'C300X_MDNS_ENUMERATION "_services._dns-sd._udp.local"' in text
-    assert 'C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"' in text
-    assert '"BTicino C300X"' in text
+    profile = ROOT / "native_agent" / "src"
+    assert 'C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"' in (profile / "device_profile.h").read_text(encoding="utf-8")
+    assert '"BTicino C300X"' in (profile / "device_profile.c").read_text(encoding="utf-8")
     assert "config->station_id, buffer, sizeof(buffer), ttl)" in text
     assert "const char *device_id," in build_body
     http_text = (ROOT / "native_agent" / "src" / "http.c").read_text(
@@ -292,8 +294,8 @@ def test_mqtt_poll_handles_peer_half_close_events() -> None:
 
 
 def test_native_base64_decoder_bounds_unsigned_accumulator() -> None:
-    text = (ROOT / "native_agent" / "src" / "http.c").read_text(encoding="utf-8")
-    body = _function_body(text, "static int", "base64_decode_bytes")
+    text = (ROOT / "native_agent" / "src" / "media_base64.c").read_text(encoding="utf-8")
+    body = _function_body(text, "bool", "c300x_media_base64_decode")
 
     assert "unsigned int value = 0;" in body
     assert "& 0x00ffffffU" in body

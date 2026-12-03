@@ -17,7 +17,7 @@ from http.client import HTTPConnection, HTTPException, HTTPResponse
 from pathlib import Path
 
 import pytest
-from native_build import default_host_agent
+from native_build import default_host_agent, station_agent
 from test_native_announce import AMIXER, wav
 
 from native_agent.test.smoke import (
@@ -129,34 +129,20 @@ def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return default_host_agent(tmp_path_factory)
 
 
-def model_binary(tmp_path_factory: pytest.TempPathFactory, model: str, firmware: str) -> Path:
+def model_binary(model: str, firmware: str) -> Path:
     """The agent as it finds itself on another station: its model file and display program."""
 
-    build = tmp_path_factory.mktemp(f"mic-{model.lower()}-build")
-    identity = build / "dbfiles_ws.xml"
-    identity.write_text(
-        f"<root><webserver_type>{model}</webserver_type><ver_webserver>{firmware}</ver_webserver></root>")
-    c100x = build / "BtClass100"
-    qt5 = build / "libQt5Core.so.5"
-    (c100x if model == "C100X" else qt5).touch()
-    flags = (
-        "-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-        f'-DC300X_C100X_DISPLAY_MARKER=\\"{c100x}\\" -DC300X_QT5_DISPLAY_MARKER=\\"{qt5}\\" '
-        f'-DC300X_DEVICE_INFO_XML=\\"{identity}\\"'
-    )
-    subprocess.run(["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", f"CFLAGS={flags}", "-j2", "all"],
-                   check=True, capture_output=True, text=True, timeout=600)
-    return build / "host/c300x-agent-native"
+    return station_agent(model, firmware, markers=("BtClass100" if model == "C100X" else "libQt5Core.so.5",))
 
 
 @pytest.fixture(scope="module")
-def fw306_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return model_binary(tmp_path_factory, "C300X", "3.0.6")
+def fw306_binary() -> Path:
+    return model_binary("C300X", "3.0.6")
 
 
 @pytest.fixture(scope="module")
-def c100x_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    return model_binary(tmp_path_factory, "C100X", "1.5.8")
+def c100x_binary() -> Path:
+    return model_binary("C100X", "1.5.8")
 
 
 @dataclass

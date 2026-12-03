@@ -10,6 +10,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from native_build import default_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -71,21 +72,7 @@ class ForwardingDevice(socketserver.ThreadingTCPServer):
 
 @pytest.fixture(scope="module")
 def forwarding_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    build_dir = tmp_path_factory.mktemp("forwarding-build")
-    subprocess.run(
-        [
-            "make",
-            "-C",
-            str(ROOT / "native_agent"),
-            f"BUILD_DIR={build_dir}",
-            "-j2",
-            "all",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return build_dir / "host" / "c300x-agent-native"
+    return default_host_agent(tmp_path_factory)
 
 
 @pytest.fixture

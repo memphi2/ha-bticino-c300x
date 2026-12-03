@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -151,7 +152,8 @@ def _build(directory: Path, ca: Path, library: str | None = None) -> Path:
     command.extend(
         [
             str(ROOT / "native_agent/test/https_client_test.c"),
-            str(ROOT / "native_agent/src/https_client.c"),
+            *sources_naming("C300X_CALLBACK_CA_FILE", "C300X_CURL_LIBRARY"),
+            str(agent_archive()),
             "-o",
             str(binary),
         ]
@@ -339,17 +341,13 @@ def test_native_https_uses_arm_pthread_compatibility(tmp_path):
 
 def test_native_https_opt_in_no_load_no_repeated_writes_and_busy_guard(tmp_path):
     native = ROOT / "native_agent"
-    sources = sorted(
-        str(path) for path in (native / "src").glob("*.c")
-        if path.name not in {"http.c", "main.c"}
-    )
     binary = tmp_path / "opt-in"
     result = subprocess.run(
         [
             "cc", "-std=c11", "-O2", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
             "-Wl,--wrap=dlopen", str(native / "test/https_opt_in_test.c"),
-            *sources, "-pthread", "-ldl", "-o", str(binary),
+            str(agent_archive(exclude=("http",))), "-pthread", "-ldl", "-o", str(binary),
         ],
         capture_output=True, text=True,
     )

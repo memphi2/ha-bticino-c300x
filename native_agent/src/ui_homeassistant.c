@@ -1,6 +1,7 @@
 #include "ui_homeassistant.h"
 
 #include "http_util.h"
+#include "json_util.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -22,46 +23,6 @@ static int validate_dashboard_action_id(const char *value)
         && strspn(value, allowed) == len;
 }
 
-static int json_escape_string(const char *value, char *out, size_t out_len)
-{
-    size_t used = 0;
-
-    if (out_len == 0) {
-        return 0;
-    }
-    for (size_t index = 0; value[index] != '\0'; index++) {
-        unsigned char ch = (unsigned char)value[index];
-
-        if (ch == '\\' || ch == '"') {
-            if (used + 2 >= out_len) {
-                return 0;
-            }
-            out[used++] = '\\';
-            out[used++] = (char)ch;
-            continue;
-        }
-        if (ch < 0x20) {
-            int written;
-
-            if (used + 6 >= out_len) {
-                return 0;
-            }
-            written = snprintf(out + used, out_len - used, "\\u%04x", ch);
-            if (written != 6) {
-                return 0;
-            }
-            used += 6;
-            continue;
-        }
-        if (used + 1 >= out_len) {
-            return 0;
-        }
-        out[used++] = (char)ch;
-    }
-    out[used] = '\0';
-    return 1;
-}
-
 static int json_string(const char *value, char *out, size_t out_len)
 {
     size_t value_len;
@@ -70,7 +31,7 @@ static int json_string(const char *value, char *out, size_t out_len)
         return 0;
     }
     out[0] = '"';
-    if (!json_escape_string(value != NULL ? value : "", out + 1, out_len - 2)) {
+    if (!c300x_json_escape_string_checked(value, out + 1, out_len - 2)) {
         return 0;
     }
     value_len = strlen(out + 1);

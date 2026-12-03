@@ -1,8 +1,5 @@
 #include "system_metrics_watchdog.h"
 
-#include <stdio.h>
-#include <string.h>
-
 #include "video_rtsp.h"
 
 #define C300X_SYSTEM_METRICS_CPU_WATCHDOG_PERCENT 90.0
@@ -45,15 +42,23 @@ int c300x_system_metrics_changed(
     const struct system_metrics_sample *current
 )
 {
-    char previous_cpu[32];
-    char current_cpu[32];
-    snprintf(previous_cpu, sizeof(previous_cpu), "%.1f", previous->cpu_usage_percent);
-    snprintf(current_cpu, sizeof(current_cpu), "%.1f", current->cpu_usage_percent);
+    /* CPU usage moves by a tenth between any two samples: compared at the
+     * displayed precision it was a push per sample. It counts as changed like
+     * load and memory, by the configured points, and when it enters or leaves
+     * the range in which every sample is pushed. */
     if (
         previous->has_cpu_usage != current->has_cpu_usage
         || (
             current->has_cpu_usage
-            && strcmp(previous_cpu, current_cpu) != 0
+            && (
+                metric_changed_points(
+                    previous->cpu_usage_percent,
+                    current->cpu_usage_percent,
+                    config->system_metrics_change_percent
+                )
+                || (previous->cpu_usage_percent >= C300X_SYSTEM_METRICS_CPU_WATCHDOG_PERCENT)
+                    != (current->cpu_usage_percent >= C300X_SYSTEM_METRICS_CPU_WATCHDOG_PERCENT)
+            )
         )
     ) {
         return 1;

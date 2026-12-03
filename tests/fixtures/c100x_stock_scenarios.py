@@ -405,6 +405,21 @@ def alarmo_page(work, skin):
     assert not page_warnings(runtime), page_warnings(runtime)
 
 
+def page_screen_state(work, skin, entry):
+    """The vendor screen state changes under an open page: C100XPage alone owns the page's lifecycle."""
+    runtime = open_dashboard(work, skin, pin=True)
+    runtime.keys(entry, settle=2400)
+    page = Page(runtime)
+    assert runtime.js("mainStackView.depth") == 2 and page.js("lifecycleActive")
+    before = len(runtime.requests)
+    for state in (1, 2):
+        runtime.js(f"global.screenState.stateChangedInt({state})")
+        runtime.wait(400)
+    assert not page_warnings(runtime), page_warnings(runtime)
+    assert page.js("typeof screenStateChanged") == "undefined"
+    assert len(runtime.requests) == before, runtime.requests[before:]
+
+
 def alert_runtime(work, skin):
     """The dashboard agent; its notice request sleeps until send_alert answers it."""
     from c100x_dashboard_data import build

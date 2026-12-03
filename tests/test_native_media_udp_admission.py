@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -19,7 +20,7 @@ def udp_binary(request, tmp_path_factory):
          "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections,--wrap=bind,--wrap=sendto", *flags,
          str(NATIVE / "test/media_udp_admission_test.c"),
-         str(NATIVE / "src/time_util.c"), "-pthread", "-ldl", "-o", str(binary)],
+         str(agent_archive(sanitize=request.param)), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

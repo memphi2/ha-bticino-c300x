@@ -122,12 +122,12 @@ def test_the_installer_admits_the_station_and_offers_its_display_patch(
     client = _LocalStation()
     profile = installer._device_profile(client)  # type: ignore[arg-type]
     if qt5 and case != "named":
-        assert profile.display == "qt4_ondisk" and not profile.has_display_patch
+        assert profile.display == "qt4_ondisk" and not profile.model_confirmed
         with pytest.raises(installer.C300XDeviceInstallError, match="device_model_incompatible"):
             installer._admit_station_sync(client, None, "/agent", confirmed)  # type: ignore[arg-type]
         return
     assert profile == (C300X_QT5 if qt5 else C300X_QT4)
-    assert profile.model_confirmed and profile.has_display_patch
+    assert profile.model_confirmed
     # A C300X needs neither the package's C100X marks nor a confirmation: no package is read.
     kind = installer._admit_station_sync(client, None, "/agent", confirmed)  # type: ignore[arg-type]
     assert kind == ("qt5_rcc" if qt5 else "qt4_ondisk")
@@ -160,11 +160,11 @@ def test_the_agent_and_home_assistant_take_the_station_as_a_c300x(station, case:
     assert answer["firmware"] == ("1.7.19" if case == "no-field" else "")
     profile = device_profile.setup_profile({"model": "C300X", "display_kind": kind, "model_check": check})
     assert profile.display == C300X_QT4.display
-    assert profile.model_confirmed is profile.has_display_patch is not qt5
+    assert profile.model_confirmed is not qt5
 
 
 def test_the_updater_decides_by_the_model_alone() -> None:
-    """The update's model question is c300x_device_model(): the name check is not part of it."""
+    """The update asks the profile for the display adapter, which is the model alone: no name check."""
 
     for name in ("agent_update.c", "agent_update.h", "agent_update_paths.h", "agent_update_firewall.c"):
         path = ROOT / "native_agent/src" / name
@@ -174,4 +174,6 @@ def test_the_updater_decides_by_the_model_alone() -> None:
         assert "model_check" not in source and "c300x_device_profile" not in source, name
         assert "MODEL_CHECK" not in source, name
     updater = (ROOT / "native_agent/src/agent_update.c").read_text(encoding="utf-8")
-    assert updater.count("c300x_device_model() != C300X_DEVICE_MODEL_C100X") == 3
+    assert updater.count("!c300x_device_display_adapter()") == 3
+    profile = (ROOT / "native_agent/src/device_profile.h").read_text(encoding="utf-8")
+    assert "c300x_device_display_adapter(void)\n{\n    return c300x_device_model() == C300X_DEVICE_MODEL_C100X;\n}" in profile

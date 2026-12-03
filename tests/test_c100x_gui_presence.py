@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -17,9 +18,7 @@ def test_native_presence_policy_and_socket_lifetime(tmp_path, sanitize):
         "-D_POSIX_C_SOURCE=200809L", "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
         "-Wl,--wrap=c300x_http_send_json", "-Wl,--wrap=close_agent_socket", *flags,
         str(ROOT / "tests/fixtures/c100x_presence.c"),
-        *(str(ROOT / "native_agent/src" / name) for name in
-          ("c100x_gui_presence.c", "c100x_gui_response.c", "http_auth.c", "http_util.c", "string_util.c", "json_util.c", "json_parse.c")),
-        "-o", str(binary),
+        str(agent_archive(sanitize=sanitize)), "-pthread", "-ldl", "-o", str(binary),
     ], check=True, capture_output=True, text=True, timeout=30)
     subprocess.run([str(binary)], check=True, capture_output=True, text=True, timeout=10)
 

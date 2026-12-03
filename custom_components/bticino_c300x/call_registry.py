@@ -44,6 +44,8 @@ class RefreshRevision:
     event: int = 0
     worker_active: bool = False
     pending: bool = False
+    # Monotonic start of the last read whose answer was taken.
+    read_at: float | None = None
 
 
 @dataclass(slots=True)
@@ -65,6 +67,8 @@ class C300XCallRegistry:
     station_state: StationCallState | None = None
     call_revision: RefreshRevision = field(default_factory=RefreshRevision)
     unit_revision: RefreshRevision = field(default_factory=RefreshRevision)
+    # Monotonic time the event registration last confirmed the subscription.
+    subscribed_at: float | None = None
     # What the display showed during each call since its start (see
     # call_evidence); newest last. Calls whose record was dropped, newest last.
     evidence: dict[str, CallEvidence] = field(default_factory=dict)
@@ -83,6 +87,18 @@ class C300XCallRegistry:
         self.default_unit = payload.default_unit
         self.loaded = True
         return changed
+
+    def read_since_subscription(self) -> bool:
+        """Units and calls were both read after the subscription was confirmed.
+
+        Such a read holds everything up to its start, and the subscription
+        delivers what follows: another read right after it learns nothing.
+        """
+
+        return self.subscribed_at is not None and all(
+            revision.read_at is not None and revision.read_at >= self.subscribed_at
+            for revision in (self.unit_revision, self.call_revision)
+        )
 
     def unit(self, unit_id: str | None) -> OutdoorUnit | None:
         return self.units.get(unit_id) if unit_id is not None else None
@@ -163,14 +179,6 @@ class C300XCallRegistry:
 
         call = self.unit_call(unit_id)
         return ("idle", None) if call is None else (call.state, call.call_id)
-
-    def current_unit(self) -> str | None:
-        """The unit of the current call, else the default unit."""
-
-        call = self.current_call
-        if call is not None and call.unit is not None:
-            return call.unit
-        return self.default_unit
 
     def apply_event(self, event_type: str, data: dict[str, Any]) -> Call | None:
         """Mirror one agent event; returns the call it changed."""

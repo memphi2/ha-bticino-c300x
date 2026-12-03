@@ -1,5 +1,6 @@
 #define _LARGEFILE64_SOURCE 1
 #include "station_archive.h"
+#include "file_stat.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -8,9 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #include "archive_xml.h"
@@ -240,6 +238,8 @@ static void parse_conf(struct c300x_station_archive *archive, const char *xml)
 
     block_address(block, block_end, archive->default_where, sizeof(archive->default_where));
     conf_own_where(xml, archive->own_where, sizeof(archive->own_where));
+    /* Whole: the station writes the file while it boots. */
+    archive->conf_read = strstr(xml, "</configuratore>") != NULL;
 }
 
 void c300x_station_archive_parse(struct c300x_station_archive *archive, const char *archive_xml,
@@ -270,22 +270,14 @@ char *c300x_station_file_read(const char *path, size_t limit, const char **state
     return text;
 }
 
-#ifdef __arm__
-typedef struct stat64 file_stat;
-static int fd_stat(int fd, file_stat *st) { return (int)syscall(SYS_fstat64, fd, st); }
-#else
-typedef struct stat file_stat;
-static int fd_stat(int fd, file_stat *st) { return fstat(fd, st); }
-#endif
-
 char *c300x_station_verified_text(const char *path, size_t limit, size_t *length, const char **state)
 {
-    file_stat st, after;
+    c300x_file_stat st, after;
     char *xml = NULL;
     *state = "unreadable";
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
     if (fd < 0) { if (errno == ENOENT) *state = "missing"; return NULL; }
-    if (fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto done;
+    if (c300x_fd_stat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < 0) goto done;
     if ((unsigned long long)st.st_size > limit) { *state = "too_large"; goto done; }
     size_t size = (size_t)st.st_size, used = 0;
     xml = malloc(size + 1);
@@ -297,7 +289,7 @@ char *c300x_station_verified_text(const char *path, size_t limit, size_t *length
         used += (size_t)n;
     }
     xml[used] = 0;
-    if (used == size && !fd_stat(fd, &after) && st.st_size == after.st_size &&
+    if (used == size && !c300x_fd_stat(fd, &after) && st.st_size == after.st_size &&
             st.st_ctim.tv_sec == after.st_ctim.tv_sec && st.st_ctim.tv_nsec == after.st_ctim.tv_nsec) {
         *length = size;
         *state = "ok";

@@ -2253,9 +2253,11 @@ def _test_port_lock_dir() -> Path:
 
 
 def _port_is_unbound(port: int, kind: int) -> bool:
+    # A loopback bind fails for a port held on loopback or on every interface,
+    # which is where the tests and the agent under test listen.
     with socket.socket(socket.AF_INET, kind) as probe:
         try:
-            probe.bind(("0.0.0.0", port))
+            probe.bind(("127.0.0.1", port))
         except OSError:
             return False
     return True
@@ -2394,7 +2396,9 @@ def assert_ui_event_topic(waiter: tuple[threading.Thread, dict[str, Any]], topic
     if not isinstance(event, dict):
         raise AssertionError("UI event response missing")
     assert_json_field(event, "changed", True)
-    assert_json_field(event, "topic", topic)
+    topics = event.get("topics")
+    if not isinstance(topics, list) or topic not in topics:
+        raise AssertionError(f"topics={topics!r}, expected {topic!r} among them")
 
 
 def assert_aborted_clients_do_not_leak_fds(

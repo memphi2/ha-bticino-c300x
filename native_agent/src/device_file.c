@@ -8,32 +8,14 @@
 #include "root_mount.h"
 
 #include "c300x_agent.h"
+#include "file_stat.h"
 
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
-
-/* The target's old glibc (2.26) has no plain `stat` symbol; mirror the
- * device_routing.c portable stat64 syscall shim used across this agent. */
-#ifdef __arm__
-#define C300X_DEVICE_FILE_STAT struct stat64
-#else
-#define C300X_DEVICE_FILE_STAT struct stat
-#endif
-
-static int stat_path(const char *path, C300X_DEVICE_FILE_STAT *status) {
-#ifdef __arm__
-    return (int)syscall(SYS_stat64, path, status);
-#else
-    return stat(path, status);
-#endif
-}
 
 static int no_remount(void) {
     const char *p = getenv("C300X_AUDIO_NO_REMOUNT");
@@ -48,12 +30,12 @@ int c300x_device_file_remount(const char *mode) {
 }
 
 int c300x_device_file_read(const char *path, char **data, size_t *len, mode_t *mode) {
-    C300X_DEVICE_FILE_STAT st;
+    c300x_file_stat st;
     FILE *fp;
     char *buffer;
     size_t got;
 
-    if (stat_path(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0
+    if (c300x_path_stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < 0
         || (size_t)st.st_size > C300X_DEVICE_FILE_MAX) {
         return 0;
     }
@@ -89,8 +71,8 @@ int c300x_device_file_read(const char *path, char **data, size_t *len, mode_t *m
  * gets new_mode on the temp. final_mode, when given, is then set on the temp
  * as well, so nothing is chmodded by name after the rename. */
 static int write_file(const char *path, const char *data, size_t len, mode_t new_mode, const mode_t *final_mode) {
-    C300X_DEVICE_FILE_STAT st;
-    int have_meta = stat_path(path, &st) == 0 && S_ISREG(st.st_mode);
+    c300x_file_stat st;
+    int have_meta = c300x_path_stat(path, &st) == 0 && S_ISREG(st.st_mode);
     char tmp[C300X_MAX_PATH_LEN];
     FILE *fp;
     int fd;

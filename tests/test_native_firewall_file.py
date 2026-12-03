@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 
 @pytest.mark.parametrize("sanitize", [False, True], ids=["host", "asan-ubsan"])
@@ -15,12 +16,11 @@ def test_firewall_write_sets_the_mode_before_the_rename(tmp_path: Path, sanitize
     include = os.environ.get("CURL_INCLUDE_DIR")
     if include:
         flags += ["-idirafter", include]
-    sources = sorted(str(path) for path in (native / "src").glob("*.c")
-                     if path.name not in {"http.c", "main.c"})
     build = subprocess.run(
         ["cc", "-std=c11", "-O1", "-g", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
          "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-Wl,--wrap=rename", *flags,
-         str(native / "test/firewall_file_test.c"), *sources, "-pthread", "-ldl", "-o", str(binary)],
+         str(native / "test/firewall_file_test.c"),
+         str(agent_archive(sanitize=sanitize, exclude=("http",))), "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=120,
     )
     assert build.returncode == 0, build.stderr

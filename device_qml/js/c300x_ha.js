@@ -179,6 +179,10 @@ var eventRevision = 0
 var eventRequest = null
 var eventWatching = false
 var eventCallback = null
+var eventOwner = null
+var eventRetryDelay = 1000
+var eventFailed = false
+var eventTopics = []
 
 function status(statusItem, pageItem, alarmStateItem, activeSinceItem) {
     var generation = pageItem.runtimeGeneration
@@ -1486,6 +1490,7 @@ function dashboardImages(source) {
             "width": positiveNumber(source[i].width, 220),
             "height": positiveNumber(source[i].height, 120)
         })
+        if (source[i].live_camera) images[images.length - 1].live_camera = String(source[i].live_camera)
     }
     return images
 }
@@ -1525,18 +1530,36 @@ function uiText(pageItem, key) {
     return key
 }
 
-function startEventWatch(callback) {
-    eventCallback = callback
-    if (eventWatching === true) {
+function startEventWatch(callback, owner, topics) {
+    if (owner && owner.uiBaseUrl) useBaseUrl(owner.uiBaseUrl)
+    if (eventWatching === true && eventOwner === (owner || null)) {
+        eventCallback = callback
         return
     }
+    stopEventWatch()
+    eventCallback = callback
+    eventTopics = topics
+    eventOwner = owner || null
+    eventRetryDelay = 1000
+    eventFailed = false
     eventWatching = true
-    requestNextEvent()
+    requestNextEvent(true)
 }
 
-function stopEventWatch() {
+function eventWatchActive(owner) {
+    return eventWatching === true && eventOwner === (owner || null)
+}
+
+function stopEventWatch(owner) {
+    if (owner && eventOwner !== owner) return
     eventWatching = false
     eventCallback = null
+    if (eventOwner && eventOwner.eventRetryTimer) eventOwner.eventRetryTimer.stop()
+    eventOwner = null
+    dropEventRequest()
+}
+
+function dropEventRequest() {
     var request = eventRequest
     eventRequest = null
     if (request) {
@@ -1544,6 +1567,28 @@ function stopEventWatch() {
         removeConnection(request)
         if (request.readyState < 4) request.abort()
     }
+}
+
+function eventWatchFailed() {
+    dropEventRequest()
+    eventFailed = true
+    var timer = eventOwner ? eventOwner.eventRetryTimer : null
+    if (!timer) {
+        eventWatching = false
+    } else if (!timer.running) {
+        timer.interval = eventRetryDelay
+        eventRetryDelay = Math.min(eventRetryDelay * 2, 30000)
+        timer.restart()
+    }
+    if (eventCallback) eventCallback({topic: "connection.error", changed: {}})
+}
+
+function failEventWatch(owner) {
+    if (eventWatchActive(owner)) eventWatchFailed()
+}
+
+function retryEventWatch() {
+    if (eventWatching === true && eventRequest === null) requestNextEvent(true)
 }
 
 function stopDashboardRuntime() {
@@ -1560,7 +1605,7 @@ function stopDashboardRuntime() {
     }
 }
 
-function requestNextEvent() {
+function requestNextEvent(sync) {
     cleanupConnections()
     if (eventWatching !== true || eventRequest !== null) {
         return
@@ -1569,36 +1614,46 @@ function requestNextEvent() {
     var xhr = new XMLHttpRequest()
     eventRequest = xhr
     xhr.startTime = Date.now()
-    xhr.longPoll = true
+    xhr.longPoll = !sync
     connections.push(xhr)
     xhr.onreadystatechange = function() {
         if (xhr.readyState !== 4) {
             return
         }
         removeConnection(xhr)
-        if (eventRequest !== xhr) return
+        if (eventRequest !== xhr || eventWatching !== true) return
         eventRequest = null
-        if (xhr.status === 200 && eventWatching === true) {
-            try {
-                var data = JSON.parse(xhr.responseText)
-                if (data && data.revision !== undefined) {
-                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1
-                    eventRevision = Number(data.revision)
-                }
-                if (data && data.changed === true && eventCallback) {
-                    eventCallback(data)
-                }
-                requestNextEvent()
-            } catch (error) {
-                eventWatching = false
-                if (eventCallback) eventCallback({topic: "connection.error"})
-            }
-        } else if (eventWatching === true) {
-            eventWatching = false
-            if (eventCallback) eventCallback({topic: "connection.error"})
+        var data = null
+        if (xhr.status === 200) {
+            try { data = JSON.parse(xhr.responseText) } catch (error) {}
         }
+        if (!data || typeof data.revision !== "number") {
+            eventWatchFailed()
+            return
+        }
+        var event = null
+        if (sync) {
+            event = {topic: "watch.sync", recovered: eventFailed, changed: {}}
+            eventFailed = false
+        } else {
+            eventRetryDelay = 1000
+            if (data.changed === true) {
+                var named = data.reset === true || !data.topics ? eventTopics : data.topics
+                event = {topic: "watch.change", changed: {}}
+                for (var index = 0; index < named.length; index++) event.changed[named[index]] = true
+            }
+        }
+        eventRevision = data.revision
+        try {
+            if (event && eventCallback) eventCallback(event)
+        } catch (error) {
+            eventWatchFailed()
+            return
+        }
+        requestNextEvent(false)
     }
-    xhr.open("GET", BASE_URL + "/ui/events/next?since=" + eventRevision)
+    xhr.open("GET", BASE_URL + (sync ? "/ui/events/status"
+        : "/ui/events/next?since=" + eventRevision + "&topics=" + eventTopics.join(",")))
     xhr.send()
 }
 
@@ -1820,4 +1875,117 @@ function cleanupConnections() {
             removeConnection(request)
         }
     }
+}
+
+var LIVE_CAMERA_QUIET = ["", "stopped", "replaced", "preempted", "abandoned", "device_busy"]
+var LIVE_CAMERA_SCREEN_HOLD = 180000
+var LIVE_CAMERA_UNREACHABLE = ["unreachable", "unknown_camera", "timeout", "refused", "closed", "stalled", "auth_failed", "not_found", "send_failed", "invalid_response"]
+var liveCameraRequest = null
+var liveCameraStopRequest = null
+var liveCameraViewing = false
+
+function liveCameraReason(result) {
+    result = String(result || "").replace(/^livecam_/, "")
+    if (contains(LIVE_CAMERA_QUIET, result)) return ""
+    return contains(LIVE_CAMERA_UNREACHABLE, result) ? "live_camera_unreachable" : "live_camera_no_picture"
+}
+
+function liveCameraPost(action, body, callback) {
+    var request = new XMLHttpRequest()
+    request.onreadystatechange = function() {
+        if (request.readyState !== 4) return
+        var data = null
+        try { data = JSON.parse(request.responseText) } catch (error) {}
+        callback(request, request.status, data)
+    }
+    try {
+        request.open("POST", BASE_URL + "/ui/livecam/" + action, true)
+        request.setRequestHeader("X-C300X-UI", "1")
+        request.setRequestHeader("Content-Type", "application/json")
+        request.send(body)
+    } catch (error) {
+        request.onreadystatechange = function() {}
+        return null
+    }
+    return request
+}
+
+function liveCameraDrop() {
+    var request = liveCameraRequest
+    liveCameraRequest = null
+    if (request) {
+        request.onreadystatechange = function() {}
+        if (request.readyState < 4) request.abort()
+    }
+}
+
+function liveCameraAsk(owner, action, body) {
+    liveCameraDrop()
+    owner.waiting = true
+    owner.tick.interval = 5000
+    owner.tick.restart()
+    liveCameraRequest = liveCameraPost(action, body, function(request, status, data) {
+        if (liveCameraRequest !== request) return
+        liveCameraRequest = null
+        liveCameraAnswer(owner, status, data)
+    })
+    if (!liveCameraRequest) liveCameraAnswer(owner, 0, null)
+}
+
+function liveCameraStart(owner, camera) {
+    liveCameraViewing = true
+    owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
+    owner.hold.start()
+    liveCameraAsk(owner, "start", JSON.stringify({id: String(camera), plane: "page"}))
+}
+
+function liveCameraAnswer(owner, status, data) {
+    if (!owner.shown) return
+    owner.waiting = false
+    if (status !== 200 || !data || data.ok !== true) {
+        if (data && data.error) liveCameraViewing = false
+        liveCameraEnd(owner, data && data.error ? data.error : "no_picture")
+    } else if (data.state !== "starting" && data.state !== "playing") {
+        liveCameraViewing = false
+        liveCameraEnd(owner, data.result)
+    } else {
+        owner.tick.interval = data.state !== "playing" ? 500 : owner.playing ? 3000 : 100
+        if (data.state === "playing") owner.playing = true
+        owner.tick.restart()
+    }
+}
+
+function liveCameraTick(owner) {
+    if (!owner.shown) return
+    if (owner.reason !== "") {
+        owner.close()
+    } else if (owner.waiting) {
+        liveCameraEnd(owner, "no_picture")
+    } else {
+        if (owner.playing) owner.reveal()
+        liveCameraAsk(owner, "keepalive", "{}")
+    }
+}
+
+function liveCameraEnd(owner, result) {
+    var reason = liveCameraReason(result)
+    liveCameraStop(owner)
+    if (reason === "") {
+        owner.close()
+        return
+    }
+    owner.reason = reason
+    owner.playing = false
+    owner.tick.interval = 5000
+    owner.tick.restart()
+}
+
+function liveCameraStop(owner) {
+    liveCameraDrop()
+    owner.waiting = false
+    owner.tick.stop()
+    owner.hold.stop()
+    if (!liveCameraViewing) return
+    liveCameraViewing = false
+    liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null })
 }

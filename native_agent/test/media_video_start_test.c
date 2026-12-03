@@ -2,7 +2,9 @@
  * media command on, while the takeover waits for it, with a large first IDR.
  * The first client must get that IDR whole, a later one the newest IDR from
  * the cache, both with their own continuous numbering. Real RTSP handlers;
- * SIP and the device media service are faked. */
+ * SIP and the device media service are faked.
+ * With "low_view": a fixed path's view on Low, whose own client takes the
+ * station's packets as they come, from recorded starts. */
 #include <assert.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -127,7 +129,9 @@ static void *station_video(void *arg) {
     uint16_t seq = 1281;
     uint32_t ts = 1308642029;
     unsigned char aud[2] = {0x09, 0xf0};
-    unsigned char sps[10] = {0x67, 0x42, 0x80, 0x1f, 0xda, 0x02, 0x80, 0xf6, 0x80, 0x6d};
+    /* The station's SPS for 960x576: the first keyframe is a picture for
+     * that size, and noise, which starts no client, for a smaller one. */
+    unsigned char sps[9] = {0x67, 0x42, 0x40, 0x1f, 0xa6, 0x80, 0xf0, 0x12, 0x64};
     unsigned char pps[4] = {0x68, 0xce, 0x06, 0xe2};
     unsigned char part[1276];
     for (int frame = 0; !atomic_load(&station_stop); frame++) {
@@ -305,7 +309,150 @@ static void assert_clean_start(const struct client *client, uint32_t first_ts, i
 
 static struct client first, second;
 
-int main(void) {
+/* ---- a fixed path's view on Low: its own client takes the packets as they come ---- */
+
+#define LOW_PART 1286
+#define LOW_OUT (4 << 20)
+
+/* Slice bytes of the first frames of recorded starts (firmware 1.7.19), an
+ * IDR negative: noise at once, and a picture at once, at the Low stream's
+ * 400x288, and a picture at 960x576. */
+static const int low_noise[] = {-94420, 12, 31888, 22950, 14394, 12, 7444, 2033, 1137, -1511, 33, 31, 3640, 1988};
+static const int low_clean[] = {
+    -36882, 8, 5041, 3001, 1256, 425, 339, 363, 315, -1788, 1144, 2014, 756, 1036, 830, 891, 835, 786, 820,
+};
+static const int high_clean[] = {-62500, 1701, 7649, 19635, 15728, 12331, 11478, 13322, 14637, 115538, 640, 90, 19};
+static const unsigned char sps_400[] = {0x67, 0x42, 0x40, 0x1e, 0xa6, 0x81, 0x90, 0x96, 0x40};
+static const unsigned char sps_960[] = {0x67, 0x42, 0x40, 0x1f, 0xa6, 0x80, 0xf0, 0x12, 0x64};
+/* With scaling lists: no size the cache can read. */
+static const unsigned char sps_unknown[] = {0x67, 0x64, 0x00, 0x16, 0xaf, 0xff, 0xff, 0xff, 0xff};
+
+struct low_view {
+    int pair[2];
+    struct c300x_rtsp_writer *writer;
+    uint16_t seq;
+    uint32_t ts;
+    /* What the client received, and what the station sent while it played,
+     * each as interleaved frames. */
+    unsigned char *got, *sent;
+    size_t got_len, sent_len;
+};
+
+static void low_drain(struct low_view *view) {
+    for (;;) {
+        ssize_t n = recv(view->pair[1], view->got + view->got_len, LOW_OUT - view->got_len, MSG_DONTWAIT);
+        if (n <= 0) break;
+        view->got_len += (size_t)n;
+    }
+}
+
+static void low_packet(struct low_view *view, bool marker, const unsigned char *payload, size_t len) {
+    unsigned char packet[1600];
+    packet[0] = 0x80;
+    packet[1] = (unsigned char)((marker ? 0x80 : 0) | 98);
+    store_be16(packet + 2, view->seq++);
+    store_be32(packet + 4, view->ts);
+    store_be32(packet + 8, 0x5ca1ab1e);
+    memcpy(packet + 12, payload, len);
+    if (g_bridge.rtsp_clients[0].played) {
+        unsigned char *out = view->sent + view->sent_len;
+        out[0] = '$';
+        out[1] = 0;
+        store_be16(out + 2, (uint16_t)(len + 12));
+        memcpy(out + 4, packet, len + 12);
+        out[5] = (unsigned char)((marker ? 0x80 : 0) | 96);
+        view->sent_len += 16 + len;
+        assert(view->sent_len < LOW_OUT);
+    }
+    scoped_video_packet(&g_bridge, g_bridge.scoped_owner, 3, packet, (int)(len + 12), false);
+    low_drain(view);
+}
+
+/* A frame as the station sends it: AUD, for an IDR also SPS and PPS, then the
+ * slice in FU-A parts, the marker on the last. */
+static void low_frame(struct low_view *view, const unsigned char *sps, int bytes) {
+    static const unsigned char aud[] = {0x09, 0xf0}, pps[] = {0x68, 0xce, 0x3c, 0x80};
+    bool idr = bytes < 0;
+    size_t left = (size_t)(idr ? -bytes : bytes) - 1;
+    unsigned char part[2 + LOW_PART];
+    low_packet(view, false, aud, sizeof(aud));
+    if (idr) {
+        low_packet(view, false, sps, 9);
+        low_packet(view, false, pps, sizeof(pps));
+    }
+    for (bool begin = true; begin || left > 0; begin = false) {
+        size_t size = left < LOW_PART ? left : LOW_PART;
+        left -= size;
+        part[0] = 0x7c;
+        part[1] = (unsigned char)((idr ? 5 : 1) | (begin ? 0x80 : 0) | (left == 0 ? 0x40 : 0));
+        memset(part + 2, (int)(view->seq & 0xff), size);
+        low_packet(view, left == 0, part, 2 + size);
+    }
+    view->ts += 9000;
+}
+
+/* The view's own client plays from frame `play` on; with `noise` the first
+ * keyframe is noise. Returns after the frames: the client got nothing of the
+ * first group, then from the second keyframe on what the station sent; or,
+ * for a picture, what the station sent while it played, byte for byte. */
+static void low_case(const unsigned char *sps, const int *frames, size_t count, size_t play, bool noise) {
+    static struct low_view view;
+    static unsigned long owner = 100;
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    memset(&view, 0, sizeof(view));
+    view.got = malloc(LOW_OUT);
+    view.sent = malloc(LOW_OUT);
+    assert(view.got && view.sent);
+    view.seq = (uint16_t)(65530 - play);
+    view.ts = 4000000000u;
+    assert(socketpair(AF_UNIX, SOCK_STREAM, 0, view.pair) == 0);
+    int size = 4 << 20;
+    (void)setsockopt(view.pair[0], SOL_SOCKET, SO_SNDBUF, &size, sizeof(size));
+    (void)setsockopt(view.pair[1], SOL_SOCKET, SO_RCVBUF, &size, sizeof(size));
+    view.writer = c300x_rtsp_writer_create();
+    assert(view.writer);
+    g_bridge.scoped_owner = ++owner;
+    g_bridge.media_generation = 3;
+    g_bridge.rtsp_clients[0] = (rtsp_client_slot_t){.active = true, .source_bound = true, .fd = view.pair[0],
+        .writer = view.writer, .video_id = owner, .transport_tcp = true, .video_interleaved_channel = 0};
+    size_t second = 0;
+    for (size_t index = 0; index < count; index++) {
+        if (index == play) g_bridge.rtsp_clients[0].played = true;
+        if (index > 0 && frames[index] < 0 && second == 0) {
+            second = index;
+            if (noise) {
+                assert(view.got_len == 0);
+                view.sent_len = 0;
+            }
+        }
+        low_frame(&view, sps, frames[index]);
+    }
+    assert(view.got_len == view.sent_len && memcmp(view.got, view.sent, view.sent_len) == 0);
+    memset(&g_bridge.rtsp_clients[0], 0, sizeof(g_bridge.rtsp_clients[0]));
+    g_bridge.scoped_owner = 0;
+    c300x_media_gop_reset(C300X_MEDIA_GOP_ONDEMAND);
+    c300x_rtsp_writer_release(view.writer);
+    close(view.pair[0]);
+    close(view.pair[1]);
+    free(view.got);
+    free(view.sent);
+}
+
+#define LOW_FRAMES(list) list, sizeof(list) / sizeof((list)[0])
+
+static int low_view(void) {
+    for (size_t play = 0; play < 5; play += 4) low_case(sps_400, LOW_FRAMES(low_noise), play, true);
+    for (size_t play = 0; play < 6; play += 5) {
+        low_case(sps_400, LOW_FRAMES(low_clean), play, false);
+        low_case(sps_960, LOW_FRAMES(high_clean), play, false);
+    }
+    /* A stream whose picture size cannot be read is not judged: as before. */
+    low_case(sps_unknown, LOW_FRAMES(low_noise), 0, false);
+    puts("ok");
+    return 0;
+}
+
+int main(int argc, char **argv) {
     alarm(30);
     struct c300x_config config;
     c300x_default_config(&config);
@@ -313,6 +460,12 @@ int main(void) {
     g_bridge.config = &config;
     g_bridge.video = c300x_video_create(&config, NULL, 0);
     assert(g_bridge.video);
+    if (argc == 2 && strcmp(argv[1], "low_view") == 0) {
+        int result = low_view();
+        c300x_video_destroy(g_bridge.video);
+        return result;
+    }
+    assert(argc == 1);
     g_bridge.running = true;
     g_srtp_api = (c300x_srtp_api_t){
         .initialized = 1, .available = 1, .srtp_init = fake_ok, .srtp_create = fake_create,

@@ -6,6 +6,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -31,11 +32,8 @@ def test_native_http_transport(tmp_path: Path, harness: str, sanitize: bool) -> 
             "-o",
             str(binary),
             str(ROOT / "native_agent/test" / harness),
-            str(ROOT / "native_agent/src/system_metrics.c"),
-            str(ROOT / "native_agent/src/http_request.c"),
-            str(ROOT / "native_agent/src/http_response.c"),
-            str(ROOT / "native_agent/src/http_clients.c"),
-            str(ROOT / "native_agent/src/http_client_input.c"),
+            str(agent_archive(sanitize=sanitize)),
+            "-ldl",
         ],
         check=True,
         capture_output=True,
@@ -51,8 +49,7 @@ def test_display_callback_http_status_and_response_validation(tmp_path: Path) ->
             "cc", "-std=c11", "-O2", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L",
             "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections", "-pthread",
             str(ROOT / "native_agent/test/display_http_test.c"),
-            str(ROOT / "native_agent/src/http_util.c"),
-            str(ROOT / "native_agent/src/time_util.c"),
+            str(agent_archive()), "-ldl",
             "-o", str(binary),
         ],
         capture_output=True, text=True,

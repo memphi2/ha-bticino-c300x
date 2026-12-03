@@ -7,11 +7,12 @@
 #include "agent_update.h"
 #include "agent_update_paths.h"
 #include "c300x_agent.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "file_io.h"
 #include "json_util.h"
 #include "sha256.h"
 #include "string_util.h"
+#include "file_stat.h"
 #include <errno.h>
 #include <ctype.h>
 #include <limits.h>
@@ -20,29 +21,11 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #ifndef C300X_AGENT_GUI_WRAPPER
 #define C300X_AGENT_GUI_WRAPPER "/home/bticino/bin/BtClass_qws"
 #endif
-
-#ifdef __arm__
-#define C300X_UPDATE_STAT_STRUCT struct stat64
-#else
-#define C300X_UPDATE_STAT_STRUCT struct stat
-#endif
-
-static int update_lstat(const char *path, C300X_UPDATE_STAT_STRUCT *status)
-{
-#ifdef __arm__
-    return (int)syscall(SYS_lstat64, path, status);
-#else
-    return lstat(path, status);
-#endif
-}
 
 static int safe_agent_update_path(const char *path);
 static int agent_update_target_path(
@@ -89,7 +72,7 @@ static int validate_agent_update_files(const struct c300x_config *config, const 
 /* The C100X display adapter on any other station: never installed there. */
 static int update_file_not_for_station(const struct c300x_agent_update_file *file)
 {
-    return file->optional == C300X_UPDATE_FILE_C100X && c300x_device_model() != C300X_DEVICE_MODEL_C100X;
+    return file->optional == C300X_UPDATE_FILE_C100X && !c300x_device_display_adapter();
 }
 
 /* A patch script may always be left out; the C100X adapter on a C300X. */
@@ -105,8 +88,8 @@ int agent_update_model_compatible(const char *manifest)
     if (manifest == NULL || !c300x_json_object_valid(manifest)) return 0;
     if (c300x_json_find_member(manifest, manifest + strlen(manifest), "c100x_only", &value)
         && (!c300x_json_bool_field(manifest, "c100x_only", &only)
-            || (only && c300x_device_model() != C300X_DEVICE_MODEL_C100X))) return 0;
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C100X) {
+            || (only && !c300x_device_display_adapter()))) return 0;
+    if (!c300x_device_display_adapter()) {
         return 1;
     }
     return c300x_json_bool_field(manifest, "c100x_compatible", &compatible)
@@ -158,7 +141,7 @@ static int update_remount(int writable, struct agent_update_change_summary *summ
 
 static int update_backup_target(struct update_transaction *transaction, const char *target)
 {
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     struct update_backup *file = &transaction->files[transaction->count];
     if (transaction->count >= sizeof(transaction->files) / sizeof(transaction->files[0])
         || snprintf(file->target, sizeof(file->target), "%s", target) >= (int)sizeof(file->target)
@@ -166,10 +149,10 @@ static int update_backup_target(struct update_transaction *transaction, const ch
         return 0;
     }
     /* Never overwrite recovery material left by an interrupted update. */
-    if (update_lstat(file->backup, &info) == 0 || errno != ENOENT) {
+    if (c300x_link_stat(file->backup, &info) == 0 || errno != ENOENT) {
         return 0;
     }
-    if (update_lstat(target, &info) == 0) {
+    if (c300x_link_stat(target, &info) == 0) {
         if ((!S_ISREG(info.st_mode) && !S_ISLNK(info.st_mode)) || link(target, file->backup) != 0) {
             return 0;
         }
@@ -191,9 +174,9 @@ static int update_finish_transaction(struct update_transaction *transaction, int
     }
     for (size_t index = transaction->count; index > 0; index--) {
         struct update_backup *file = &transaction->files[index - 1];
-        C300X_UPDATE_STAT_STRUCT target_info, backup_info;
+        c300x_file_stat target_info, backup_info;
         int unchanged = rollback && file->existed
-            && update_lstat(file->target, &target_info) == 0 && update_lstat(file->backup, &backup_info) == 0
+            && c300x_link_stat(file->target, &target_info) == 0 && c300x_link_stat(file->backup, &backup_info) == 0
             && target_info.st_dev == backup_info.st_dev && target_info.st_ino == backup_info.st_ino;
         int result = rollback && file->existed && !unchanged
             ? rename(file->backup, file->target)
@@ -219,20 +202,20 @@ static int update_remove_obsolete_display_source(
 {
     char base[C300X_MAX_PATH_LEN], directory[C300X_MAX_PATH_LEN];
     char target[C300X_MAX_PATH_LEN], backup[C300X_MAX_PATH_LEN + 24];
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     if (!agent_base_dir(config, base, sizeof(base))
         || !c300x_join_path(directory, sizeof(directory), base, "qml")
         || !c300x_join_path(target, sizeof(target), directory, "C300XEnergyDistribution.qml")
         || snprintf(backup, sizeof(backup), "%s.update-backup", target) >= (int)sizeof(backup)) {
         return 0;
     }
-    if (update_lstat(directory, &info) != 0) {
+    if (c300x_link_stat(directory, &info) != 0) {
         return errno == ENOENT;
     }
-    if (!S_ISDIR(info.st_mode) || update_lstat(backup, &info) == 0 || errno != ENOENT) {
+    if (!S_ISDIR(info.st_mode) || c300x_link_stat(backup, &info) == 0 || errno != ENOENT) {
         return 0;
     }
-    if (update_lstat(target, &info) != 0) {
+    if (c300x_link_stat(target, &info) != 0) {
         return errno == ENOENT;
     }
     /* Only this retired project file is owned here; never follow a symlink. */
@@ -284,7 +267,7 @@ static int update_recover_interrupted(const struct c300x_config *config, const c
 {
     struct update_transaction *stale = calloc(1, sizeof(*stale));
     char base[C300X_MAX_PATH_LEN], target[C300X_MAX_PATH_LEN];
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     int ok = stale != NULL && agent_base_dir(config, base, sizeof(base));
     for (size_t index = 0; ok && index < C300X_AGENT_UPDATE_FILE_COUNT + 2; index++) {
         struct update_backup *file = &stale->files[stale->count];
@@ -298,7 +281,7 @@ static int update_recover_interrupted(const struct c300x_config *config, const c
         if (!ok || snprintf(file->target, sizeof(file->target), "%s", target) >= (int)sizeof(file->target)
             || snprintf(file->backup, sizeof(file->backup), "%s.update-backup", target) >= (int)sizeof(file->backup)) {
             ok = 0;
-        } else if (update_lstat(file->backup, &info) != 0) {
+        } else if (c300x_link_stat(file->backup, &info) != 0) {
             ok = errno == ENOENT;
         } else {
             ok = S_ISREG(info.st_mode) || S_ISLNK(info.st_mode);
@@ -323,7 +306,7 @@ static int update_prepare_transaction(const struct c300x_config *config, struct 
 {
     char target[C300X_MAX_PATH_LEN], stage[C300X_MAX_PATH_LEN];
     char backup[C300X_MAX_PATH_LEN + 24];
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     for (size_t index = 0; index < C300X_AGENT_UPDATE_FILE_COUNT; index++) {
         const char *name = C300X_AGENT_UPDATE_FILES[index].path;
         if (!agent_update_target_path(config, name, target, sizeof(target))
@@ -331,7 +314,7 @@ static int update_prepare_transaction(const struct c300x_config *config, struct 
             return 0;
         }
         if (snprintf(backup, sizeof(backup), "%s.update-backup", target) >= (int)sizeof(backup)
-            || update_lstat(backup, &info) == 0 || errno != ENOENT) {
+            || c300x_link_stat(backup, &info) == 0 || errno != ENOENT) {
             return 0;
         }
         if (access(stage, F_OK) != 0 || file_content_matches(stage, target)
@@ -349,7 +332,7 @@ static int update_prepare_transaction(const struct c300x_config *config, struct 
         }
     }
     if (snprintf(backup, sizeof(backup), "%s.update-backup", C300X_AGENT_INIT_LINK) >= (int)sizeof(backup)
-        || update_lstat(backup, &info) == 0 || errno != ENOENT) {
+        || c300x_link_stat(backup, &info) == 0 || errno != ENOENT) {
         return 0;
     }
     if (!agent_init_link_matches()) {
@@ -513,23 +496,23 @@ static int update_display_recovery_safe(const struct c300x_config *config, const
     };
     static const char *const overrides[] = {"C300X_QML_QT5_RCC", "C300X_QML_QT5_OVERLAY_LIB"};
     char base[C300X_MAX_PATH_LEN], path[C300X_MAX_PATH_LEN];
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     /* Capability describes the complete target bundle (runtime and scripts),
      * not a device model. A capable update retains recovery even if state is
      * unknown or quarantined. Older bundles require verified full removal. */
     if (update_has_qt5_recovery(manifest)) return 1;
     if (!agent_base_dir(config, base, sizeof(base))
-        || update_lstat(base, &info) != 0 || !S_ISDIR(info.st_mode)
+        || c300x_link_stat(base, &info) != 0 || !S_ISDIR(info.st_mode)
         || !update_path_matches_environment("C300X_AGENT_DIR", base)
         || !update_path_matches_environment("C300X_QML_GUI_WRAPPER", C300X_AGENT_GUI_WRAPPER)) return 0;
     for (size_t i = 0; i < sizeof(artifacts) / sizeof(artifacts[0]); i++) {
         if (!c300x_join_path(path, sizeof(path), base, artifacts[i])
             || (i < 2 && !update_path_matches_environment(overrides[i], path))
-            || update_lstat(path, &info) == 0 || errno != ENOENT) return 0;
+            || c300x_link_stat(path, &info) == 0 || errno != ENOENT) return 0;
     }
     /* Missing, nonregular, unreadable or modified wrapper is not proof of
      * removal. These are original artifact hashes, never model detection. */
-    if (update_lstat(C300X_AGENT_GUI_WRAPPER, &info) != 0
+    if (c300x_link_stat(C300X_AGENT_GUI_WRAPPER, &info) != 0
         || !S_ISREG(info.st_mode) || !(info.st_mode & 0111)
         || info.st_size <= 0 || info.st_size > 16384) return 0;
     return sha256_hex_matches(C300X_AGENT_GUI_WRAPPER,
@@ -956,12 +939,12 @@ static int render_agent_init_script(
 
 static int ensure_agent_init_link(void)
 {
-    C300X_UPDATE_STAT_STRUCT info;
+    c300x_file_stat info;
     if (agent_init_link_matches()) {
         return 1;
     }
     /* The update transaction has backed up any invalid regular file or link. */
-    if (update_lstat(C300X_AGENT_INIT_LINK, &info) == 0) {
+    if (c300x_link_stat(C300X_AGENT_INIT_LINK, &info) == 0) {
         if ((!S_ISREG(info.st_mode) && !S_ISLNK(info.st_mode))
             || unlink(C300X_AGENT_INIT_LINK) != 0) {
             return 0;

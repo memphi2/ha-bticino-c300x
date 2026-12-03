@@ -60,7 +60,6 @@ def test_ssh_guard_before_first_write_and_successful_retry(tmp_path, monkeypatch
     c100x = DeviceProfile("C100X", "qt5_ondisk", "fixed")
     monkeypatch.setattr(device_installer, "is_bticino_station", lambda *_: True)
     monkeypatch.setattr(device_installer, "_device_profile", lambda _: c100x)
-    monkeypatch.setattr(device_installer, "_device_display_kind", lambda _: "qt5_ondisk")
     request = device_installer.C300XDeviceInstallRequest(
         host="unused.invalid", ssh_username="unused", ssh_password="unused", remote_dir=remote_dir,
         c100x_confirmed=True,

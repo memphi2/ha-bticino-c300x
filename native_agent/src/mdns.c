@@ -1,5 +1,5 @@
 #include "mdns.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "string_util.h"
 #include "time_util.h"
 
@@ -23,21 +23,19 @@
 #define C300X_MDNS_GROUP "224.0.0.251"
 #define C300X_MDNS_PORT 5353
 #define C300X_MDNS_ENUMERATION "_services._dns-sd._udp.local"
-#define C300X_MDNS_SERVICE "_bticino-c300x-agent._tcp.local"
-#define C100X_MDNS_SERVICE "_bticino-c100x-agent._tcp.local"
 #define C300X_MDNS_ANNOUNCE_SECONDS 60
 #define C300X_MDNS_CLASS_IN 0x0001
 #define C300X_MDNS_CLASS_FLUSH_IN 0x8001
 
 static const char *mdns_default_name(void)
 {
-    return c300x_device_model() == C300X_DEVICE_MODEL_C100X ? "BTicino C100X" : "BTicino C300X";
+    return c300x_device_names()->mdns_name;
 }
 
 /* Each model has its own service type, so HA tells them apart before setup. */
 static const char *mdns_service(void)
 {
-    return c300x_device_model() == C300X_DEVICE_MODEL_C100X ? C100X_MDNS_SERVICE : C300X_MDNS_SERVICE;
+    return c300x_device_names()->mdns_service;
 }
 
 static const char *mdns_display_name(const struct c300x_config *config)
@@ -552,7 +550,7 @@ static int mdns_build_response(
         || !mdns_put_txt_item(rdata, sizeof(rdata), &rdata_len, txt_version)
         || !mdns_put_txt_item(rdata, sizeof(rdata), &rdata_len, txt_instance)
         || !mdns_put_txt_item(rdata, sizeof(rdata), &rdata_len,
-            c300x_device_model() == C300X_DEVICE_MODEL_C100X ? "model=C100X" : "model=C300X")
+            c300x_device_names()->mdns_model)
     ) {
         return 0;
     }

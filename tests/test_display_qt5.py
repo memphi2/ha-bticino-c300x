@@ -11,10 +11,18 @@ import zlib
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive, sources_naming
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
-SOURCES = ("test/display_qt5_test.c", "src/display_qt5.c", "src/device_patch_io.c", "src/root_mount.c", "src/sha256.c", "src/string_util.c")
 FLAGS = ["-std=c11", "-Wall", "-Wextra", "-Werror", "-pedantic", "-D_DEFAULT_SOURCE", "-D_POSIX_C_SOURCE=200809L"]
+
+
+def sources() -> list[str]:
+    """The test program, the module that reads the test's layout macro, and the rest of the agent."""
+    return [str(NATIVE / "test/display_qt5_test.c"), *sources_naming("C300X_DISPLAY_QT5_TEST"),
+            str(agent_archive(exclude=("qrc_overlay_blob",))), "-pthread"]
+
+
 VENDOR = {
     "MainApp.qml": b"import QtQuick 2.7\nItem { id: mainApp }\n",
     "HomePage.qml": b"import QtQuick 2.7\nItem {\n    Connections {\n        function onX () {\n        }\n    }\n}\n",
@@ -97,7 +105,7 @@ def cli(tmp_path_factory: pytest.TempPathFactory, vendor_program: Path) -> Path:
     out = tmp_path_factory.mktemp("cli")
     binary = out / "display-qt5"
     subprocess.run(
-        ["gcc", *FLAGS, f"-DC300X_DISPLAY_QT5_TEST_LAYOUT={layout}", *(str(NATIVE / s) for s in SOURCES),
+        ["gcc", *FLAGS, f"-DC300X_DISPLAY_QT5_TEST_LAYOUT={layout}", *sources(),
          str(overlay_blob(out)), "-o", str(binary), "-ldl"],
         check=True, capture_output=True, text=True,
     )
@@ -290,7 +298,7 @@ def test_a_compression_qt_has_but_the_device_lacks_is_refused(tmp_path: Path) ->
     layout = f'{{"{hashlib.sha256(body).hexdigest()}", {tree}u, {names}u, {data}u}}'
     binary = tmp_path / "display-qt5"
     subprocess.run(
-        ["gcc", *FLAGS, f"-DC300X_DISPLAY_QT5_TEST_LAYOUT={layout}", *(str(NATIVE / s) for s in SOURCES),
+        ["gcc", *FLAGS, f"-DC300X_DISPLAY_QT5_TEST_LAYOUT={layout}", *sources(),
          "-o", str(binary), "-ldl"],
         check=True, capture_output=True, text=True,
     )
@@ -312,7 +320,7 @@ def test_overlay_writes_the_library_it_carries(cli: Path, tmp_path: Path) -> Non
 
 def test_a_build_without_the_library_says_so(tmp_path: Path) -> None:
     binary = tmp_path / "display-qt5"
-    subprocess.run(["gcc", *FLAGS, *(str(NATIVE / s) for s in SOURCES), "-o", str(binary), "-ldl"],
+    subprocess.run(["gcc", *FLAGS, *sources(), "-o", str(binary), "-ldl"],
                    check=True, capture_output=True, text=True)
     assert _run(binary, "overlay", tmp_path / "lib.so") == (1, {"ok": False, "error": "overlay_missing"})
     assert not (tmp_path / "lib.so").exists()

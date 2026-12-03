@@ -3,7 +3,8 @@
 ## Supported Models
 
 - **Classe 300X (C300X):** the release lines below.
-- **Classe 100X (C100X), firmware 1.5.8:** experimental, in test in
+- **Classe 100X (C100X), firmware 1.5.8:** in testing: setup and the doorbell card run on
+  Classe 100X stations; testing continues in
   [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). Setup
   asks for a confirmation first. Features per model:
   [Models and features](docs/reference.md#models-and-features); setup:

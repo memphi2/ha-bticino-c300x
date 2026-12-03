@@ -44,10 +44,10 @@
         }
       },
       "c100x_experimental": {
-        "title": "Classe 100X: experimentelle Unterstützung",
-        "description": "Diese Station ist eine Classe 100X. Ihre Unterstützung ist experimentell: Sie ist für Firmware 1.5.8 gebaut und bisher nur ohne Gerät geprüft, noch nicht auf einer Classe 100X bestätigt, und nicht jede Funktion der Classe 300X ist verfügbar. Vor deiner Bestätigung wird an der Station nichts geändert; schließe diesen Dialog, um sie zu lassen, wie sie ist.",
+        "title": "Classe 100X: im Test",
+        "description": "Diese Station ist eine Classe 100X. Ihre Unterstützung für Firmware 1.5.8 ist im Test: Einrichtung und Türklingel-Karte laufen auf Classe-100X-Stationen, aber noch nicht jede Funktion ist auf einer Station bestätigt, und nicht jede Funktion der Classe 300X ist verfügbar. Vor deiner Bestätigung wird an der Station nichts geändert; schließe diesen Dialog, um sie zu lassen, wie sie ist.",
         "data": {
-          "c100x_experimental": "Experimentelle Unterstützung der Classe 100X einrichten"
+          "c100x_experimental": "Unterstützung der Classe 100X (im Test) einrichten"
         }
       },
       "agent_auth": {

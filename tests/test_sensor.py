@@ -88,6 +88,12 @@ class _FakeApi:
             "memory_usage_percent": 25.0,
             "temperature_c": 40.0,
             "temperature_source": "sysfs",
+            "instance_id": "f" * 32,
+            "sample_sequence": self.metrics_calls,
+            "sample_age_ms": 0,
+            "sample_interval_ms": 30000,
+            "sample_interval_seconds": 30,
+            "heartbeat_seconds": 600,
             "raw": {},
         }
 
@@ -1800,30 +1806,28 @@ def test_system_metrics_refresh_coalesces_concurrent_sensor_requests() -> None:
                 "memory_usage_percent": 25.0,
                 "temperature_c": 40.0,
                 "temperature_source": "sysfs",
+                "instance_id": "f" * 32,
+                "sample_sequence": 1,
+                "sample_age_ms": 0,
+                "sample_interval_ms": 30000,
+                "sample_interval_seconds": 30,
+                "heartbeat_seconds": 600,
                 "raw": {},
             }
 
         api.async_system_metrics = _slow_system_metrics  # type: ignore[method-assign]
         tasks = [
             asyncio.create_task(
-                _async_system_metrics(
-                    entry, force_refresh=True, required_key="cpu_usage_percent"
-                )
+                _async_system_metrics(entry)
             ),
             asyncio.create_task(
-                _async_system_metrics(
-                    entry, force_refresh=True, required_key="load_1m_percent"
-                )
+                _async_system_metrics(entry)
             ),
             asyncio.create_task(
-                _async_system_metrics(
-                    entry, force_refresh=True, required_key="memory_usage_percent"
-                )
+                _async_system_metrics(entry)
             ),
             asyncio.create_task(
-                _async_system_metrics(
-                    entry, force_refresh=True, required_key="temperature_c"
-                )
+                _async_system_metrics(entry)
             ),
         ]
 

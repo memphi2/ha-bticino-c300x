@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.2.0 - Unreleased
+## v3.2.0 - 2026-12-03
 
 New:
 
@@ -17,6 +17,9 @@ Changes:
 - **Actions** show their names, descriptions and fields in German, Spanish,
   French and Italian. Until now only four of the eighteen actions were
   translated; the others were shown in English.
+- **Station display:** the pages do less in the background. Each page
+  reads only the events it shows, and the home page reads its counts only
+  while the screen is on.
 - **CPU usage:** the station sends its CPU value to Home Assistant only when
   it changes by the configured threshold (5 points by default), not at every
   30-second sample.

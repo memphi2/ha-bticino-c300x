@@ -47,7 +47,21 @@ def test_device_homeassistant_page_has_no_refresh_timer() -> None:
     # view whose page stops saying that it shows it. It is one-shot too, set again by each answer.
     # The sixth keeps the screen on during a view, started once per view; it reads nothing.
     # The seventh is the live camera keepalive of an HA dashboard page, one-shot like the fifth.
-    assert text.count("Timer {") == 7
+    # The eighth sends the finger to the dashboard renderer every 40 ms, only while it is down;
+    # it reads nothing.
+    assert text.count("Timer {") == 8
+    touch = (
+        "        Timer {\n"
+        "            interval: 40\n"
+        "            repeat: true\n"
+        "            running: streamView.touching\n"
+        "            onTriggered: streamView.moveTick()\n"
+        "        }\n"
+    )
+    assert text.count(touch) == 1
+    move = text[text.index("function moveTick()"):text.index("function release(")]
+    assert "Api.dashboardTouch(" in move and "getJson" not in move and "XMLHttpRequest" not in move
+    text = text.replace(touch, "")
     for name in ("liveTick", "streamTick"):
         live = text[text.index(f"id: {name}"):].split("}", 1)[0]
         assert "repeat: false" in live and "running:" not in live

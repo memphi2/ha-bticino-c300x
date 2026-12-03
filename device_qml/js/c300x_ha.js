@@ -1998,12 +1998,13 @@ function dashboardStream(pages, index, key) {
     return stream && typeof stream[key] === "string" ? stream[key] : ""
 }
 
-var DASHBOARD_TOUCH_MOVE = 16
-var DASHBOARD_TOUCH_HOLD = 600
+var DASHBOARD_TOUCH_MOVE = 40
 var DASHBOARD_TOUCH_WAIT = 2000
+var DASHBOARD_TOUCH_QUEUE = 16
 var dashboardTouchRequest = null
 var dashboardTouchSent = 0
-var dashboardTouchNext = null
+var dashboardTouchMoved = 0
+var dashboardTouchQueue = []
 
 function dashboardNow() {
     return Date.now()
@@ -2013,22 +2014,21 @@ function dashboardPoint(value, size) {
     return Math.max(0, Math.min(size - 1, Math.round(Number(value) || 0)))
 }
 
-function dashboardGesture(x1, y1, x2, y2, ms) {
-    var dx = x2 - x1
-    var dy = y2 - y1
-    var x = dashboardPoint(x1, 800)
-    var y = dashboardPoint(y1, 480)
-    var time = Math.max(0, Math.round(Number(ms) || 0))
-    if (dx * dx + dy * dy >= DASHBOARD_TOUCH_MOVE * DASHBOARD_TOUCH_MOVE) {
-        return {type: "swipe", x1: x, y1: y, x2: dashboardPoint(x2, 800), y2: dashboardPoint(y2, 480), ms: time}
+function dashboardTouch(url, type, x, y) {
+    var queue = []
+    for (var i = 0; i < dashboardTouchQueue.length; i++) {
+        if (type === "down" || dashboardTouchQueue[i].type !== "move") queue.push(dashboardTouchQueue[i])
     }
-    if (time >= DASHBOARD_TOUCH_HOLD) return {type: "hold", x: x, y: y, ms: time}
-    return {type: "tap", x: x, y: y}
+    queue.push({url: url, type: type, body: JSON.stringify({type: type, x: dashboardPoint(x, 800), y: dashboardPoint(y, 480)})})
+    dashboardTouchQueue = queue.slice(-DASHBOARD_TOUCH_QUEUE)
+    dashboardTouchPump()
 }
 
-function dashboardTouch(url, gesture) {
-    dashboardTouchNext = {url: url, body: JSON.stringify(gesture)}
-    if (dashboardTouchRequest && dashboardNow() - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
+function dashboardTouchPump() {
+    var now = dashboardNow()
+    if (dashboardTouchQueue.length === 0) return
+    if (dashboardTouchRequest && now - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
+    if (dashboardTouchQueue[0].type === "move" && now - dashboardTouchMoved < DASHBOARD_TOUCH_MOVE) return
     dashboardTouchSend()
 }
 
@@ -2036,16 +2036,16 @@ function dashboardTouchSend() {
     var old = dashboardTouchRequest
     dashboardTouchRequest = null
     if (old) old.abort()
-    var next = dashboardTouchNext
-    dashboardTouchNext = null
-    if (!next) return
+    var next = dashboardTouchQueue[0]
+    dashboardTouchQueue = dashboardTouchQueue.slice(1)
     var request = new XMLHttpRequest()
     dashboardTouchRequest = request
     dashboardTouchSent = dashboardNow()
+    if (next.type === "move") dashboardTouchMoved = dashboardTouchSent
     request.onreadystatechange = function() {
         if (request.readyState !== 4 || dashboardTouchRequest !== request) return
         dashboardTouchRequest = null
-        if (dashboardTouchNext) dashboardTouchSend()
+        dashboardTouchPump()
     }
     request.open("POST", next.url)
     request.setRequestHeader("Content-Type", "application/json")

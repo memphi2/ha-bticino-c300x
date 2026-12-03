@@ -1216,7 +1216,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_3": {
@@ -1235,7 +1235,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_4": {
@@ -1254,7 +1254,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_5": {
@@ -1273,7 +1273,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_6": {
@@ -1292,7 +1292,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_7": {
@@ -1311,7 +1311,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "page_8": {
@@ -1330,7 +1330,7 @@
               "entities": "Ordre des tuiles ; faites glisser pour réordonner",
               "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
               "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher, balayage et appui long sur l'image. Vide : les touchers n'ont aucun effet."
+              "touch_url": "Page de tableau de bord HA, facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
             }
           },
           "agenda_page": {

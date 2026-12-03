@@ -1216,7 +1216,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_3": {
@@ -1235,7 +1235,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_4": {
@@ -1254,7 +1254,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_5": {
@@ -1273,7 +1273,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_6": {
@@ -1292,7 +1292,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_7": {
@@ -1311,7 +1311,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "page_8": {
@@ -1330,7 +1330,7 @@
               "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
               "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
               "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jedes Tippen, Wischen und lange Drücken auf dem Bild als JSON erhält. Leer: Berührungen bewirken nichts."
+              "touch_url": "HA-Dashboard-Seite, optional: die Adresse des Renderers über HTTP, mit numerischer IPv4-Adresse, ohne Name und Passwort, die jede Berührung auf dem Bild als JSON erhält, während sie geschieht: Aufsetzen, Bewegen und Loslassen. Leer: Berührungen bewirken nichts."
             }
           },
           "agenda_page": {

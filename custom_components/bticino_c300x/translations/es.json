@@ -1216,7 +1216,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_3": {
@@ -1235,7 +1235,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_4": {
@@ -1254,7 +1254,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_5": {
@@ -1273,7 +1273,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_6": {
@@ -1292,7 +1292,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_7": {
@@ -1311,7 +1311,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "page_8": {
@@ -1330,7 +1330,7 @@
               "entities": "Orden de los mosaicos; arrastra para reordenar",
               "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
               "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque, deslizamiento y pulsación larga sobre la imagen. Vacía: los toques no hacen nada."
+              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
             }
           },
           "agenda_page": {

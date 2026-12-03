@@ -85,18 +85,19 @@ name or password).
 - The page shows the still picture at once on the whole screen and the
   stream as soon as it plays.
 - With a **Touch address** (`http://a.b.c.d[:port]/path`, no name or
-  password) the display sends every touch on the picture there as an HTTP
-  POST with a JSON body, in the coordinates of the 800x480 picture:
-  - `{"type": "tap", "x": X, "y": Y}`: moved less than 16 px and released
-    within 600 ms;
-  - `{"type": "hold", "x": X, "y": Y, "ms": M}`: moved less than 16 px and
-    held 600 ms or longer, sent on release;
-  - `{"type": "swipe", "x1": X1, "y1": Y1, "x2": X2, "y2": Y2, "ms": M}`:
-    moved 16 px or more, sent on release.
+  password) the display sends every touch on the picture there while it
+  happens, as HTTP POSTs with a JSON body in the coordinates of the 800x480
+  picture, so the renderer can pass it to the browser as a real touch:
+  - `{"type": "down", "x": X, "y": Y}` when the finger touches the screen;
+  - `{"type": "move", "x": X, "y": Y}` while it moves, at most every 40 ms;
+  - `{"type": "up", "x": X, "y": Y}` when it is lifted.
 
-  The display reads no answer and ignores its status. It sends one request
-  at a time; of the touches made while one waits, only the last follows.
-  Without a touch address, touches do nothing.
+  The browser decides itself what a touch is: tap, long press, scroll or
+  swipe. The display reads no answer and ignores its status. It sends one
+  request at a time and gives one up after 2 seconds; while one waits, only
+  the newest position of a move follows, and none after the release.
+  Without a touch address, touches do nothing. A touch after the stream
+  ended starts it again and is not sent.
 - In this test version the page has no way back by touch.
 - The screen going off, a door call and a display alert end the stream.
   With **Keep the page open on screen standby** the display shows the page

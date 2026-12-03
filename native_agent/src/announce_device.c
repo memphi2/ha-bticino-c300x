@@ -7,52 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TOOLS \
-    "A=${C300X_AMIXER:-/usr/bin/amixer}\n" \
-    "S=${C300X_PCM_STATUS:-/proc/asound/card0/pcm0p/sub0/status}\n" \
-    "put() { \"$A\" -q cset \"name='$1'\" \"$2\"; }\n" \
-    "val() { \"$A\" cget \"name='$1'\" 2>/dev/null | sed -n 's/.*: values=//p'; }\n"
-
-/* The device plays sound only in a sound state with the audio chip's
- * configuration for it loaded (to RAM, never saved), the speaker unmuted and
- * the amplifier on; the device's own software does the same for a voice
- * memo. The gain before, and that the speaker is on, are told to the agent. The script has no signal
- * handling: a stop or a door call ends its whole process group at once. */
-const char C300X_ANNOUNCE_PLAY_SCRIPT[] =
-    TOOLS
-    "P=${C300X_APLAY:-/usr/bin/aplay}\n"
-    "Z=${C300X_ZL_TOOL:-/bin/zl38005_ioctl-v2}\n"
-    "C=${C300X_ZL_PLAY_CONFIG:-/home/bticino/microsemi/MEMO_AM_PLAY.cr}\n"
-    "case \"$(val Zia_Aud_St)\" in 0|9) grep -q closed \"$S\" || exit 3;; *) exit 3;; esac\n"
-    "echo \"gain=$(val 'ZL0 Rout Gain Volume')\"\n"
-    "put Zia_Aud_St 9 || exit 4\n"
-    "LD_LIBRARY_PATH=/home/bticino/lib \"$Z\" DOWNLOAD_CR \"$C\" NOT_SAVE NOT_FORCE >/dev/null 2>&1 || exit 4\n"
-    "put 'ZL0 Mute Rout' off && put 'ZL0 Rout Gain Volume' \"$2\" && put 'TPA2028D1 Volume' 9 || exit 4\n"
-    "echo speaker=on\n"
-    "\"$P\" -q -D plughw:0,0 -d \"$3\" \"$1\" || exit 5\n";
-
-/* After every sound the speaker is muted, the amplifier off and the gain as
- * before. While the device's software has a state of its own or plays itself,
- * the speaker is its: switching off waits until the device is idle again, ten
- * minutes at a time, and says so when it gave up. Its sound driver sets the
- * state to off by itself when a playing ends. */
-const char C300X_ANNOUNCE_CLEAN_SCRIPT[] =
-    TOOLS
-    "sleep \"$2\"\n"
-    "n=0\n"
-    "until case \"$(val Zia_Aud_St)\" in 0|9) grep -q closed \"$S\";; *) false;; esac; do\n"
-    "n=$((n + 1)); [ \"$n\" -lt \"${C300X_ANNOUNCE_IDLE_CHECKS:-300}\" ] || exit 6\n"
-    "sleep \"${C300X_ANNOUNCE_IDLE_POLL:-2}\"\n"
-    "done\n"
-    "put 'ZL0 Mute Rout' on; put 'TPA2028D1 Volume' 0\n"
-    "[ -z \"$3\" ] || put 'ZL0 Rout Gain Volume' \"$3\"\n"
-    "[ \"$(val Zia_Aud_St)\" != 9 ] || put Zia_Aud_St 0\n"
-    "exit 0\n";
-
 int c300x_announce_start_play(struct c300x_command_job *job, int gain, int seconds, int timeout_ms)
 {
     char gain_text[16], seconds_text[16];
-    char *argv[] = {"/bin/sh", "-c", (char *)C300X_ANNOUNCE_PLAY_SCRIPT, "c300x-announce", (char *)c300x_announce_file(),
+    char *argv[] = {"/bin/sh", "-c", (char *)c300x_announce_play_script(), "c300x-announce", (char *)c300x_announce_file(),
         gain_text, seconds_text, NULL};
 
     snprintf(gain_text, sizeof(gain_text), "%d", gain);

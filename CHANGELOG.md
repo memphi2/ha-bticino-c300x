@@ -1,5 +1,15 @@
 # Changelog
 
+## v3.2.2 - Unreleased
+
+Changes:
+
+- **Classe 300X with firmware 3.0.6:** Assist and spoken announcements
+  (`tts.speak` to the station's **Speaker**, spoken notifications) no longer
+  always fail as "busy": the agent could not tell on this firmware whether
+  the station was using its sound. Run the agent update Repair after the
+  update.
+
 ## v3.2.1 - 2026-12-03
 
 Changes:

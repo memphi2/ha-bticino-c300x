@@ -16,6 +16,14 @@ static inline int c300x_device_sound_path_writable(void)
     return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes();
 }
 
+/* Firmware 3.0.x: the device's software shares the sound card through
+ * /etc/asound.conf ("default": dmix and dsnoop over hw:0,0), and whether the
+ * card is in use shows only in who has its device nodes open (sound_idle.h). */
+static inline int c300x_device_sound_card_shared(void)
+{
+    return c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC;
+}
+
 /* The firmware's call audio can be switched between Speex and PCMU. Not on
  * the C100X: its device PCM runs at 16 kHz and rtppcmupay takes only 8 kHz. */
 static inline int c300x_device_codec_switchable(void)

@@ -28,7 +28,7 @@
  * switching off of its own when the card is closed. */
 static int shared_sound_device(void)
 {
-    return c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC;
+    return c300x_device_sound_card_shared();
 }
 
 int c300x_mic_capture_known_device(void)
@@ -92,12 +92,13 @@ static void device_arguments(const char **sound_device, const char **library_pat
 int c300x_mic_capture_start_script(struct c300x_command_job *job, int client_fd, int cue)
 {
     const char *sound_device, *library_path;
-    char *argv[] = {"/bin/sh", "-c", (char *)C300X_MIC_CAPTURE_SCRIPT, C300X_MIC_CAPTURE_NAME,
+    char *argv[] = {"/bin/sh", "-c", NULL, C300X_MIC_CAPTURE_NAME,
         (char *)c300x_mic_capture_state_dir(), STR(C300X_MIC_CAPTURE_SECONDS), NULL, NULL, cue ? "1" : "", NULL};
     int flags = fcntl(client_fd, F_GETFL);
     int one = 1, null_fd;
 
     device_arguments(&sound_device, &library_path);
+    argv[2] = (char *)(shared_sound_device() ? C300X_MIC_CAPTURE_SCRIPT_SHARED : C300X_MIC_CAPTURE_SCRIPT);
     argv[6] = (char *)sound_device;
     argv[7] = (char *)library_path;
     /* The recorder writes at the pace of the sound and waits for a slow client. */
@@ -130,10 +131,11 @@ int c300x_mic_capture_start_restore(struct c300x_command_job *job, int delay_sec
 {
     const char *sound_device, *library_path;
     char delay_text[16];
-    char *argv[] = {"/bin/sh", "-c", (char *)C300X_MIC_RESTORE_SCRIPT, C300X_MIC_RESTORE_NAME,
+    char *argv[] = {"/bin/sh", "-c", NULL, C300X_MIC_RESTORE_NAME,
         (char *)c300x_mic_capture_state_dir(), delay_text, NULL, NULL, cue ? "1" : "", NULL};
 
     device_arguments(&sound_device, &library_path);
+    argv[2] = (char *)(shared_sound_device() ? C300X_MIC_RESTORE_SCRIPT_SHARED : C300X_MIC_RESTORE_SCRIPT);
     argv[6] = (char *)sound_device;
     argv[7] = (char *)library_path;
     snprintf(delay_text, sizeof(delay_text), "%d", delay_seconds);

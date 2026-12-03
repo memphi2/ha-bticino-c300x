@@ -202,7 +202,8 @@ Use the same setup steps as for `1.7.x` and `2.0.2`. On this firmware:
 - The display pages load when the station's display starts
   ([details](3-display.md#firmware-306)).
 - There is no **IPv6 firewall patch** switch.
-- [Assist](2-use.md#assist) has not run on a `3.0.6` station.
+- [Assist](2-use.md#assist) is built from the station's own route for
+  recording a voice memo and not yet confirmed on a `3.0.6` station.
 
 On a `3.0.6` station, Ring Call, the camera at its factory size, the door and
 activations ran with earlier releases, and the display pages loaded at start.

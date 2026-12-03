@@ -1139,6 +1139,12 @@ switches the amplifier off and sets the gain back. While the device's software
 has set a state of its own or plays itself, the speaker is its: switching off
 waits until the device is idle again, at most ten minutes.
 
+Whether the device plays itself: on firmware 1.7.x and 2.0.x its sound driver
+writes `closed` into `/proc/asound/card0/pcm0p/sub0/status`. The kernel of
+firmware 3.0.x has no such file; there the device plays when a process has
+`/dev/snd/pcmC0D0p` open, as the station's busybox `fuser` finds. A missing
+`fuser` or device node, or any answer other than "nobody", counts as playing.
+
 `POST /api/v1/announcements/actions/stop` ends the sound at once.
 
 A door call has priority: a call being set up or answered (`*8*1#…`,
@@ -1236,7 +1242,9 @@ without one. The client ends a capture by closing the connection or with
 `POST /api/v1/mic/actions/stop`, which answers like `GET /api/v1/mic`.
 
 The agent waits up to about 1.5 s for an idle station: sound state off and the
-sound device closed for playing and recording. It then notes what it will set
+sound device closed for playing and recording (as for
+[announcements](#announcements): on firmware 3.0.x nobody has
+`/dev/snd/pcmC0D0p` or `/dev/snd/pcmC0D0c` open). It then notes what it will set
 back in a file under `/run/c300x-mic`: the vendor configuration of the audio
 chip closest to the one the chip has (at most 16 of its registers differ, else
 nothing is switched) and seven controls (`ZL0 Mute Rout`, `ZL0 Mute Sout`,
@@ -1269,8 +1277,9 @@ station's own software records through the shared capture of
 `/etc/asound.conf`, and so does the agent (`default`, never the card itself);
 the stream is the same 8000 Hz stereo. Its sound driver leaves the sound
 state as it is, so the agent switches the recording state off itself before
-it sets the audio chip back. The 3.0.x path follows the firmware's files and
-kernel and has not run on a station yet. Announcements and the microphone share the sound path: while
+it sets the audio chip back. The 3.0.x path is built from the station's own
+route for recording a voice memo (its files, programs and kernel) and is not
+yet confirmed on a 3.0.6 station. Announcements and the microphone share the sound path: while
 `busy` is true `POST /api/v1/announcements/actions/play` answers
 `409 announcement_busy`.
 

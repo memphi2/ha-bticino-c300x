@@ -11,6 +11,9 @@ struct c300x_mic_capture;
 extern const char C300X_MIC_CAPTURE_SCRIPT[];
 /* Arguments: state directory, seconds to wait first, then as above: the tone before the setting back. */
 extern const char C300X_MIC_RESTORE_SCRIPT[];
+/* The same for firmware 3.0.x, which tells only by its device nodes whether the card is in use. */
+extern const char C300X_MIC_CAPTURE_SCRIPT_SHARED[];
+extern const char C300X_MIC_RESTORE_SCRIPT_SHARED[];
 /* Where the sound driver tells whether its capture side is open. */
 #define C300X_MIC_CAPTURE_PCM_STATUS "/proc/asound/card0/pcm0c/sub0/status"
 /* The names the two scripts run under: a later agent finds them by these. */

@@ -702,41 +702,15 @@ def normalize_smartphone_forwarding(data: Any) -> ForwardingStatus:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("smartphone-forwarding returned non-object JSON")
-    if "state" in data and isinstance(data["state"], dict):
-        raw_value = data["state"].get("smartphone_forwarding")
-        if raw_value is None:
-            return ForwardingStatus(raw=data, mode=None, state="unknown")
-        return _normalized_smartphone_forwarding(raw_value, raw_value, raw=data)
     # The agent's answer when the device's reply names no mode.
     if data.get("mode") is None and data.get("status") == "unknown":
         return ForwardingStatus(raw=data, mode=None, state="unknown")
-    if "enabled" in data:
-        return _normalized_smartphone_forwarding(
-            data["enabled"],
-            data["enabled"],
-            raw=data.get("raw"),
-        )
     normalized = coerce_forwarding_mode_state(data.get("mode"), data.get("state"))
     if normalized["mode"] is None:
         raise C300XAgentApiResponseError("smartphone-forwarding mode is missing")
     mode_value = normalized["mode"]
     return ForwardingStatus(
         raw=data.get("raw"),
-        mode=mode_value if isinstance(mode_value, int) else None,
-        state=str(normalized["state"]),
-    )
-
-
-def _normalized_smartphone_forwarding(
-    mode: Any,
-    state: Any,
-    *,
-    raw: Any,
-) -> ForwardingStatus:
-    normalized = coerce_forwarding_mode_state(mode, state)
-    mode_value = normalized["mode"]
-    return ForwardingStatus(
-        raw=raw,
         mode=mode_value if isinstance(mode_value, int) else None,
         state=str(normalized["state"]),
     )
@@ -795,13 +769,8 @@ def normalize_answering_machine(data: Any) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("answering-machine returned non-object JSON")
-    raw_value: Any
-    if "state" in data and isinstance(data["state"], dict):
-        raw_value = data["state"].get("answering_machine_enabled")
-        raw = data
-    else:
-        raw_value = data.get("enabled")
-        raw = data.get("raw", data)
+    raw_value = data.get("enabled")
+    raw = data.get("raw", data)
     result: dict[str, Any] = {
         "enabled": None,
         "greeting_message_enabled": _optional_bool(data.get("greeting_message_enabled")),

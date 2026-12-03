@@ -23,6 +23,7 @@ from custom_components.bticino_c300x.agent_contracts import (
 from custom_components.bticino_c300x.api import (
     C300XAgentApi,
     C300XAgentApiConnectionError,
+    C300XAgentApiError,
     C300XAgentApiResponseError,
     C300XAgentApiUnsupportedError,
     build_agent_base_url,
@@ -369,25 +370,18 @@ def test_unknown_agent_route_501_reports_unsupported_endpoint(call: Any) -> None
         asyncio.run(call(api))
 
 
-def test_smartphone_forwarding_falls_back_to_state_on_501() -> None:
-    session = _QueuedSession(
-        [
-            (501, '{"ok": false, "error": "not_implemented"}'),
-            (200, '{"state": {}}'),
-        ]
-    )
+def test_smartphone_forwarding_status_does_not_read_the_state_route() -> None:
+    session = _QueuedSession([(501, '{"ok": false, "error": "not_implemented"}')])
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
         "agent-token",
     )
 
-    status = asyncio.run(api.async_smartphone_forwarding_status())
-
-    assert status.state == "unknown"
+    with pytest.raises(C300XAgentApiUnsupportedError):
+        asyncio.run(api.async_smartphone_forwarding_status())
     assert [request["args"] for request in session.requests] == [
         ("GET", "http://agent.local:8080/api/v1/smartphone-forwarding"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
     ]
 
 
@@ -3252,27 +3246,6 @@ def test_normalize_smartphone_forwarding_mode_accepts_known_values() -> None:
     assert normalize_smartphone_forwarding_mode(" Enabled ") == "enabled"
 
 
-def test_smartphone_forwarding_status_falls_back_to_state_endpoint() -> None:
-    session = _QueuedSession(
-        [
-            (404, '{"error": "not_found"}'),
-            (200, '{"state": {"smartphone_forwarding": "enabled"}}'),
-        ]
-    )
-    api = C300XAgentApi(
-        session,  # type: ignore[arg-type]
-        "http://agent.local:8080",
-        "agent-token",
-    )
-
-    assert asyncio.run(api.async_smartphone_forwarding_status())["state"] == "enabled"
-    assert [request["args"] for request in session.requests] == [
-        ("GET", "http://agent.local:8080/api/v1/smartphone-forwarding"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
-    ]
-
-
-
 @pytest.mark.parametrize("http_status,error", [(500, "ringer_unavailable"), (409, "ringer_gui_busy")])
 def test_ringer_status_falls_back_to_state_endpoint(http_status: int, error: str) -> None:
     session = _QueuedSession(
@@ -3296,23 +3269,18 @@ def test_ringer_status_falls_back_to_state_endpoint(http_status: int, error: str
     ]
 
 
-def test_answering_machine_status_falls_back_to_state_endpoint() -> None:
-    session = _QueuedSession(
-        [
-            (500, '{"error": "answering_machine_unavailable"}'),
-            (200, '{"state": {"answering_machine_enabled": false}}'),
-        ]
-    )
+def test_answering_machine_status_reports_agent_errors() -> None:
+    session = _QueuedSession([(500, '{"error": "answering_machine_unavailable"}')])
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
         "agent-token",
     )
 
-    assert asyncio.run(api.async_answering_machine_status())["enabled"] is False
+    with pytest.raises(C300XAgentApiError):
+        asyncio.run(api.async_answering_machine_status())
     assert [request["args"] for request in session.requests] == [
         ("GET", "http://agent.local:8080/api/v1/answering-machine"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
     ]
 
 
@@ -3735,48 +3703,6 @@ def test_normalize_smartphone_forwarding() -> None:
     }
 
 
-def test_normalize_smartphone_forwarding_from_agent_state() -> None:
-    assert normalize_smartphone_forwarding(
-        {"state": {"smartphone_forwarding": "homeassistant"}}
-    ) == {
-        "mode": 1,
-        "state": "homeassistant",
-        "raw": {"state": {"smartphone_forwarding": "homeassistant"}},
-    }
-
-
-def test_normalize_smartphone_forwarding_from_numeric_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {"smartphone_forwarding": 2}}) == {
-        "mode": 2,
-        "state": "blocked",
-        "raw": {"state": {"smartphone_forwarding": 2}},
-    }
-
-
-def test_normalize_smartphone_forwarding_from_unprovisioned_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {"smartphone_forwarding": 3}}) == {
-        "mode": 3,
-        "state": "unprovisioned",
-        "raw": {"state": {"smartphone_forwarding": 3}},
-    }
-
-
-def test_normalize_smartphone_forwarding_handles_missing_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {}}) == {
-        "mode": None,
-        "state": "unknown",
-        "raw": {"state": {}},
-    }
-
-
-def test_normalize_smartphone_forwarding_accepts_legacy_enabled_flag() -> None:
-    assert normalize_smartphone_forwarding({"enabled": False, "raw": "legacy"}) == {
-        "mode": 2,
-        "state": "blocked",
-        "raw": "legacy",
-    }
-
-
 def test_normalize_smartphone_forwarding_from_agent_command_response() -> None:
     assert normalize_smartphone_forwarding({"mode": "blocked", "raw": "*x##"}) == {
         "mode": 2,
@@ -3799,16 +3725,6 @@ def test_normalize_smartphone_forwarding_accepts_the_agents_own_unknown_answer()
     body = {"ok": True, "mode": None, "status": "unknown", "raw": "*#*0##"}
 
     assert normalize_smartphone_forwarding(body) == {"mode": None, "state": "unknown", "raw": body}
-
-
-def test_normalize_smartphone_forwarding_accepts_boolean_agent_state() -> None:
-    assert normalize_smartphone_forwarding(
-        {"state": {"smartphone_forwarding": True}}
-    ) == {
-        "mode": 0,
-        "state": "enabled",
-        "raw": {"state": {"smartphone_forwarding": True}},
-    }
 
 
 def test_normalize_smartphone_forwarding_mode_rejects_unknown_mode() -> None:
@@ -3872,17 +3788,6 @@ def test_normalize_ringer_treats_unknown_string_as_boolean() -> None:
     assert normalize_ringer({"muted": "unknown"}) == {
         "muted": True,
         "raw": {"muted": "unknown"},
-    }
-
-
-def test_normalize_answering_machine_from_agent_state() -> None:
-    assert normalize_answering_machine(
-        {"state": {"answering_machine_enabled": "on"}}
-    ) == {
-        "enabled": True,
-        "greeting_message_enabled": None,
-        "status_fields": [],
-        "raw": {"state": {"answering_machine_enabled": "on"}},
     }
 
 

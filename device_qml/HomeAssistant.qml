@@ -1967,30 +1967,27 @@ Page {
         id: streamView
         property string camera: Api.dashboardStream(dashboardPages, currentPageIndex, "camera")
         property string still: Api.dashboardStream(dashboardPages, currentPageIndex, "still")
+        property string touch: Api.dashboardStream(dashboardPages, currentPageIndex, "touch")
         property bool wanted: camera !== "" && pageActive && page.visible && scroll.parent.visible && !liveView.alertShown
         property bool shown: false
         property bool playing: false
         property bool waiting: false
         property string reason: ""
-        property bool fresh: false
+        property int front: 0
         property alias tick: streamTick
         onWantedChanged: wanted ? open() : leave()
-        onYChanged: rekey()
-        onHeightChanged: rekey()
-        x: 0
-        y: scroll.parent.y + scroll.y
-        width: page.width
-        height: scroll.height
+        onCameraChanged: if (shown) { leave(); open() }
+        anchors.fill: parent
         z: 2
-        clip: true
         visible: camera !== "" && scroll.parent.visible
 
         function open() {
-            if (shown || !wanted) return
+            if (shown || !wanted || camera === "") return
             playing = false
             reason = ""
-            fresh = false
-            fresh = true
+            var back = front === 0 ? stillB : stillA
+            back.source = ""
+            back.source = Api.dashboardStream(dashboardPages, currentPageIndex, "still")
             shown = true
             Api.liveCameraStart(streamView, camera)
         }
@@ -2007,15 +2004,12 @@ Page {
         }
 
         function reveal() {
-            var top = Math.max(0, Math.floor(y))
-            var bottom = Math.min(page.height, Math.ceil(y + height))
-            if (bottom > top) global.clearScreenForVde(0, top, page.width, bottom - top)
+            global.clearScreenForVde(0, 0, page.width, page.height)
         }
 
-        function rekey() {
-            if (!playing || waiting) return
-            tick.interval = 100
-            tick.restart()
+        function gesture(x1, y1, x2, y2, ms) {
+            if (!shown) open()
+            else if (touch !== "") Api.dashboardTouch(touch, Api.dashboardGesture(x1, y1, x2, y2, ms))
         }
 
         Rectangle {
@@ -2024,13 +2018,27 @@ Page {
         }
 
         Image {
-            y: -streamView.y
-            width: page.width
-            height: page.height
-            source: streamView.fresh ? streamView.still : ""
+            id: stillA
+            anchors.fill: parent
             cache: false
             fillMode: Image.Stretch
-            visible: !streamView.playing
+            visible: streamView.front === 0 && stillA.status === Image.Ready && String(stillA.source) === streamView.still
+            onStatusChanged: if (stillA.status === Image.Ready) streamView.front = 0
+        }
+
+        Image {
+            id: stillB
+            anchors.fill: parent
+            cache: false
+            fillMode: Image.Stretch
+            visible: streamView.front === 1 && stillB.status === Image.Ready && String(stillB.source) === streamView.still
+            onStatusChanged: if (stillB.status === Image.Ready) streamView.front = 1
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "transparent"
+            visible: streamView.playing
         }
 
         UbuntuLightText {
@@ -2046,8 +2054,12 @@ Page {
         }
 
         MouseArea {
+            property real startX: 0
+            property real startY: 0
+            property double startAt: 0
             anchors.fill: parent
-            onClicked: streamView.open()
+            onPressed: { startX = mouse.x; startY = mouse.y; startAt = Api.dashboardNow() }
+            onReleased: streamView.gesture(startX, startY, mouse.x, mouse.y, Api.dashboardNow() - startAt)
         }
 
         Timer {

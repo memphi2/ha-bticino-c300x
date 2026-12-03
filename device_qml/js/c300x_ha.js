@@ -1997,3 +1997,57 @@ function dashboardStream(pages, index, key) {
     var stream = index >= 0 && index < pages.length && pages[index] ? pages[index].stream : null
     return stream && typeof stream[key] === "string" ? stream[key] : ""
 }
+
+var DASHBOARD_TOUCH_MOVE = 16
+var DASHBOARD_TOUCH_HOLD = 600
+var DASHBOARD_TOUCH_WAIT = 2000
+var dashboardTouchRequest = null
+var dashboardTouchSent = 0
+var dashboardTouchNext = null
+
+function dashboardNow() {
+    return Date.now()
+}
+
+function dashboardPoint(value, size) {
+    return Math.max(0, Math.min(size - 1, Math.round(Number(value) || 0)))
+}
+
+function dashboardGesture(x1, y1, x2, y2, ms) {
+    var dx = x2 - x1
+    var dy = y2 - y1
+    var x = dashboardPoint(x1, 800)
+    var y = dashboardPoint(y1, 480)
+    var time = Math.max(0, Math.round(Number(ms) || 0))
+    if (dx * dx + dy * dy >= DASHBOARD_TOUCH_MOVE * DASHBOARD_TOUCH_MOVE) {
+        return {type: "swipe", x1: x, y1: y, x2: dashboardPoint(x2, 800), y2: dashboardPoint(y2, 480), ms: time}
+    }
+    if (time >= DASHBOARD_TOUCH_HOLD) return {type: "hold", x: x, y: y, ms: time}
+    return {type: "tap", x: x, y: y}
+}
+
+function dashboardTouch(url, gesture) {
+    dashboardTouchNext = {url: url, body: JSON.stringify(gesture)}
+    if (dashboardTouchRequest && dashboardNow() - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
+    dashboardTouchSend()
+}
+
+function dashboardTouchSend() {
+    var old = dashboardTouchRequest
+    dashboardTouchRequest = null
+    if (old) old.abort()
+    var next = dashboardTouchNext
+    dashboardTouchNext = null
+    if (!next) return
+    var request = new XMLHttpRequest()
+    dashboardTouchRequest = request
+    dashboardTouchSent = dashboardNow()
+    request.onreadystatechange = function() {
+        if (request.readyState !== 4 || dashboardTouchRequest !== request) return
+        dashboardTouchRequest = null
+        if (dashboardTouchNext) dashboardTouchSend()
+    }
+    request.open("POST", next.url)
+    request.setRequestHeader("Content-Type", "application/json")
+    request.send(next.body)
+}

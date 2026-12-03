@@ -1134,7 +1134,11 @@ ends. A play that is refused keeps it.
 file and starts playing; the reply carries `duration_ms`. The volume follows
 the device's own table for playing and ringing. The agent switches the device
 to its state for local playing, loads the audio chip's configuration for it
-(to RAM only), unmutes the speaker and plays. Afterwards it mutes the speaker,
+(to RAM only), unmutes the speaker and plays: on firmware 1.7.x and 2.0.x on
+the sound card itself (`plughw:0,0`), as the station's own software does; on
+firmware 3.0.x through `default`, the shared device of `/etc/asound.conf` that
+the station's own software plays its ring and key tones on, so that an
+announcement never locks the station's own sounds out. Afterwards it mutes the speaker,
 switches the amplifier off and sets the gain back. While the device's software
 has set a state of its own or plays itself, the speaker is its: switching off
 waits until the device is idle again, at most ten minutes.

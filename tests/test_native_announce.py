@@ -907,6 +907,7 @@ def test_without_door_events_nothing_is_offered(lab: Lab) -> None:
 
 
 def test_firmware_3_0_plays_when_nobody_has_the_sound_card_open(fw306_lab: Lab) -> None:
+    # On the shared device of the station's own software, never the card itself.
     lab = fw306_lab
     assert lab.call()["supported"] is True
     lab.upload(wav())
@@ -914,7 +915,7 @@ def test_firmware_3_0_plays_when_nobody_has_the_sound_card_open(fw306_lab: Lab) 
     lab.call("/actions/play", {"volume": 50})
 
     assert lab.result() == "played"
-    assert lab.log() == [*switch_on(lab, 47), f"aplay -q -D plughw:0,0 -d 2 {lab.dir / 'announce.wav'}", *SWITCH_OFF]
+    assert lab.log() == [*switch_on(lab, 47), f"aplay -q -D default -d 2 {lab.dir / 'announce.wav'}", *SWITCH_OFF]
 
 
 @pytest.mark.parametrize("busy", FW306_BUSY)

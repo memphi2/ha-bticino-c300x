@@ -378,7 +378,7 @@ async def _async_talkback_codec_is_pcmu(
             ) from err
         if isinstance(refreshed, Mapping):
             codec = _normalized_audio_codec(
-                refreshed.get("running_state", refreshed.get("state"))
+                refreshed.get("running_state")
             )
     if codec is None:
         raise HomeAssistantError("C300X talkback codec is unknown")

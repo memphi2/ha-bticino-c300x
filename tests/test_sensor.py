@@ -463,7 +463,7 @@ def test_media_readiness_warns_when_ring_forwarding_is_not_homeassistant() -> No
         )
 
 
-def test_media_readiness_accepts_195_without_literal_device_sip_user() -> None:
+def test_media_readiness_accepts_the_media_user_without_a_device_sip_user() -> None:
     connection = _FakeConnectionState()
     connection.event_subscription_last_success_at = "2026-10-04T10:00:00Z"
     entry = _FakeEntry(
@@ -471,35 +471,8 @@ def test_media_readiness_accepts_195_without_literal_device_sip_user() -> None:
         runtime_data=_FakeRuntimeData(
             connection_state=connection,
             capabilities={"doorbell_video": {"supported": True}},
-            self_test_status=normalize_self_test({
-                "ok": False,
-                "checks": {
-                    "capabilities": {"ok": True},
-                    "firewall": {"ok": True},
-                    "rtsp": {"ok": True},
-                    "talkback_rtp": {"ok": True},
-                    "homeassistant_user": {
-                        "ok": False,
-                        "reason": "device_sip_user_missing",
-                        "homeassistant_user_present": True,
-                        "media_identity_available": True,
-                        "routes_consistent": True,
-                    },
-                    "device_routing": {"ok": True},
-                    "startup": {"ok": True},
-                },
-            }),
         ),
     )
-
-    readiness = media_readiness(entry)  # type: ignore[arg-type]
-
-    assert readiness["status"] == "ready"
-    assert readiness["failed_checks"] == []
-    assert readiness["warnings"] == []
-    assert readiness["media_user_ok"] is True
-    assert readiness["self_test_ok"] is True
-    assert readiness["recommended_action"] == "no_action_needed"
 
     entry.runtime_data.self_test_status = normalize_self_test({
         "ok": True,

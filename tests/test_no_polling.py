@@ -46,9 +46,11 @@ def test_device_homeassistant_page_has_no_refresh_timer() -> None:
     # The fifth belongs to the live camera view and runs only while one is shown: the agent ends a
     # view whose page stops saying that it shows it. It is one-shot too, set again by each answer.
     # The sixth keeps the screen on during a view, started once per view; it reads nothing.
-    assert text.count("Timer {") == 6
-    live = text[text.index("id: liveTick"):].split("}", 1)[0]
-    assert "repeat: false" in live and "running:" not in live
+    # The seventh is the live camera keepalive of an HA dashboard page, one-shot like the fifth.
+    assert text.count("Timer {") == 7
+    for name in ("liveTick", "streamTick"):
+        live = text[text.index(f"id: {name}"):].split("}", 1)[0]
+        assert "repeat: false" in live and "running:" not in live
     hold = text[text.index("id: liveHold"):]
     hold = hold[:hold.index("\n        }\n")]
     assert "repeat: false" in hold and "running:" not in hold and "Api." not in hold and "onTriggered" not in hold

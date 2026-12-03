@@ -2,17 +2,6 @@
 
 var BASE_URL = "http://127.0.0.1:8090"
 var connections = []
-var eventRevision = 0
-var eventRequest = null
-var eventWatching = false
-var eventCallback = null
-var eventOwner = null
-var eventRetryTimer = null
-var eventRetryDelay = 1000
-var eventRecovering = false
-var eventConnected = false
-var eventRefreshInFlight = false
-var eventGeneration = 0
 var notificationGeneration = 0
 
 function useBaseUrl(url) {
@@ -39,22 +28,18 @@ function syncMemoObjectModel(model, textMemoType, callback) {
 
 function syncHomeNotifications(pageItem, callback) {
     if (pageItem) useBaseUrl(pageItem.uiBaseUrl)
-    prepareEventRetry(pageItem)
     var generation = ++notificationGeneration
-    var watchGeneration = eventGeneration
     var pending = 2
     var success = true
+
+    function current() {
+        return pageItem && generation === notificationGeneration
+    }
 
     function done(ok) {
         success = success && ok
         pending--
-        if (pending === 0 && callback) {
-            callback(success && generation === notificationGeneration && watchGeneration === eventGeneration)
-        }
-    }
-
-    function current() {
-        return pageItem && generation === notificationGeneration && watchGeneration === eventGeneration
+        if (pending === 0 && callback && current()) callback(success)
     }
 
     getJson("/ui/answering-machine/messages", function(data) {
@@ -73,86 +58,8 @@ function syncHomeNotifications(pageItem, callback) {
     })
 }
 
-function startEventWatch(callback) {
-    eventCallback = callback
-    if (eventWatching === true) {
-        return
-    }
-    if (eventRetryTimer) eventRetryTimer.stop()
-    eventRetryDelay = 1000
-    eventWatching = true
-    requestNextEvent()
-}
-
-function stopEventWatch() {
-    eventWatching = false
-    eventCallback = null
-    eventGeneration += 1
-    eventRecovering = false
-    eventConnected = false
-    eventRefreshInFlight = false
-    if (eventRetryTimer) eventRetryTimer.stop()
-    var request = eventRequest
-    eventRequest = null
-    if (request) {
-        request.onreadystatechange = function() {}
-        removeConnection(request)
-        if (request.readyState < 4) request.abort()
-    }
-}
-
-function prepareEventRetry(pageItem) {
-    if (!pageItem) return
-    var timer = pageItem.memoEventRetryTimer || null
-    if (eventOwner === pageItem && eventRetryTimer === timer) return
-    if (eventOwner) stopEventWatch()
-    eventOwner = pageItem
-    // Qt 4 crashes when a shared script dynamically creates a QML object.
-    // The page owns the declarative timer and its triggered handler instead.
-    eventRetryTimer = timer
-}
-
-function scheduleEventRetry() {
-    if (!eventWatching || !eventRetryTimer || eventRetryTimer.running) return
-    eventRetryTimer.interval = eventRetryDelay
-    eventRetryDelay = Math.min(eventRetryDelay * 2, 30000)
-    eventRetryTimer.restart()
-}
-
-function retryEventWatch() {
-    if (!eventWatching) return
-    if (!eventRequest) requestNextEvent()
-    else if (eventConnected && eventRecovering) refreshAfterReconnect()
-}
-
-function eventWatchFailed() {
-    eventConnected = false
-    if (eventOwner && eventOwner.externalUnreadMemos !== undefined) {
-        eventOwner.externalUnreadMessages = -1
-        eventOwner.externalUnreadMemos = -1
-    }
-    eventRecovering = true
-    scheduleEventRetry()
-}
-
-function refreshAfterReconnect() {
-    if (!eventOwner || eventRefreshInFlight || !eventWatching) return
-    eventRefreshInFlight = true
-    var generation = eventGeneration
-    // Events missed during an outage need a full unread-count snapshot, even
-    // when the first successful long poll reports changed=false.
-    syncHomeNotifications(eventOwner, function(ok) {
-        if (generation !== eventGeneration || !eventWatching) return
-        eventRefreshInFlight = false
-        if (!ok || !eventConnected) {
-            scheduleEventRetry()
-            return
-        }
-        eventRecovering = false
-        eventRetryDelay = 1000
-        if (eventRetryTimer) eventRetryTimer.stop()
-        if (eventCallback) eventCallback({topic: "notifications"})
-    })
+function cancelHomeNotifications() {
+    notificationGeneration += 1
 }
 
 function unreadCountFromData(data) {
@@ -234,49 +141,6 @@ function getJson(path, callback, errorCallback) {
     xhr.send()
 }
 
-function requestNextEvent() {
-    cleanupConnections()
-    if (eventWatching !== true || eventRequest !== null) {
-        return
-    }
-
-    var xhr = new XMLHttpRequest()
-    eventRequest = xhr
-    xhr.startTime = Date.now()
-    xhr.longPoll = true
-    connections.push(xhr)
-    xhr.onreadystatechange = function() {
-        if (xhr.readyState !== 4) {
-            return
-        }
-        removeConnection(xhr)
-        if (eventRequest !== xhr || !eventWatching) return
-        eventRequest = null
-        if (xhr.status === 200 && eventWatching === true) {
-            try {
-                var data = JSON.parse(xhr.responseText)
-                if (data && data.revision !== undefined) {
-                    // The agent retains only the last topic, not a revision history.
-                    data.missedRevisions = data.changed === true && Number(data.revision) !== eventRevision + 1
-                    eventRevision = Number(data.revision)
-                }
-                eventConnected = true
-                if (eventRecovering && (!eventRetryTimer || !eventRetryTimer.running)) refreshAfterReconnect()
-                if (data && data.changed === true && eventCallback) {
-                    eventCallback(data)
-                }
-                requestNextEvent()
-            } catch (error) {
-                eventWatchFailed()
-            }
-        } else if (eventWatching === true) {
-            eventWatchFailed()
-        }
-    }
-    xhr.open("GET", BASE_URL + "/ui/events/next?since=" + eventRevision)
-    xhr.send()
-}
-
 function removeConnection(xhr) {
     var index = connections.length
     while (index--) {
@@ -292,9 +156,6 @@ function cleanupConnections() {
     var index = pending.length
     while (index--) {
         var request = pending[index]
-        if (request.longPoll === true && request === eventRequest && eventWatching === true) {
-            continue
-        }
         if (Date.now() - request.startTime > 3000) {
             if (request.readyState < 4) request.abort()
             removeConnection(request)

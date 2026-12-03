@@ -155,21 +155,37 @@ int main(int argc, char **argv)
     if (!strcmp(phase, "rule")) {
         rule();
     } else if (!strcmp(phase, "learn")) {
-        /* Only 21 is listed and the default 20 is dialed until it does not answer. */
-        expect_dial("no files", &config, "20", "");
+        /* The agent starts while the station boots: conf.xml is not there
+         * yet, or not whole. The configured address is dialed, nothing is
+         * learned and what is stored stays; each use reads again. */
         write_file(C300X_ARCHIVE_XML_PATH, "<archive><obj id=\"10050\" cid=\"10050\" dev=\"2\"><ist where=\"1\"/></obj></archive>");
+        write_file(STORE, "21 22\n");
+        snprintf(quiet[0], sizeof(quiet[0]), "20");
+        for (int cut = 0; cut < 2; cut++) {
+            expect_dial(cut ? "a cut conf.xml" : "no conf.xml", &config, "20", "");
+            c300x_station_view_no_answer(&config, "20", quiet, 1);
+            c300x_station_view_heard(&config, "20");
+            c300x_station_view_answered("20");
+            expect_dial("nothing learned before the files were read", &config, "20", "");
+            check(stored(text, sizeof(text)) != 0 && !strcmp(text, "21 22\n")
+                  && stored_in(KNOWN, text, sizeof(text)) == 0, "the stored state is left alone");
+            write_file(C300X_CONF_XML_PATH, "<configuratore><setup><vdes><communication><dev>1</dev>");
+        }
+        /* conf.xml is there: read now, and from here on kept. The stored
+         * fallback is for another default address: none. */
         write_file(C300X_CONF_XML_PATH, conf_of("0", conf, sizeof(conf)));
         expect_dial("the default", &config, "20", "");
+        check(stored(text, sizeof(text)) == 0, "a fallback of another default address is removed");
+        /* Only 21 is listed and the default 20 is dialed until it does not answer. */
         c300x_station_view_answered("21");
         c300x_station_view_heard(&config, "21");
         c300x_station_view_no_answer(&config, "22", none, 0);
         expect_dial("another unit's silence says nothing", &config, "20", "");
         check(stored(text, sizeof(text)) == 0, "nothing stored before a fallback");
-        snprintf(quiet[0], sizeof(quiet[0]), "20");
         c300x_station_view_no_answer(&config, "20", quiet, 1);
         expect_dial("the default did not answer", &config, "21", "21");
         unsigned long long written = stored(text, sizeof(text));
-        check(written != 0 && !strcmp(text, "20 21 21\n"), "the fallback is stored with what it was learned against");
+        check(written != 0 && !strcmp(text, "20 21\n"), "the fallback is stored with its default address");
         /* Starts that work, and the default's repeated silence, write nothing. */
         for (int i = 0; i < 5; i++) {
             expect_dial("kept", &config, "21", "21");
@@ -196,20 +212,42 @@ int main(int argc, char **argv)
         expect_dial("learned again", &config, "21", "21");
         check(stored(text, sizeof(text)) != 0, "stored for the next phase");
         check(stored_in(KNOWN, text, sizeof(text)) == 0, "nothing showed a unit at 20");
-    } else if (!strcmp(phase, "default_changed")) {
-        /* conf.xml now names 22: what was learned against 20 is not used. */
+    } else if (!strcmp(phase, "old_file")) {
+        /* A file of the format before: none, and removed. */
+        check(stored(text, sizeof(text)) != 0 && !strcmp(text, "20 21 21\n"), "the old file is there");
+        expect_dial("an old file", &config, "20", "");
+        check(stored(text, sizeof(text)) == 0, "the old file is removed");
+        snprintf(quiet[0], sizeof(quiet[0]), "20");
+        c300x_station_view_no_answer(&config, "20", quiet, 1);
+        expect_dial("learned again", &config, "21", "21");
+    } else if (!strcmp(phase, "restart_other_default")) {
+        /* The installation was changed and the agent restarted: conf.xml
+         * names 22, and what stood in for 20 is not dialed. */
         check(stored(text, sizeof(text)) != 0, "a fallback was stored");
         expect_dial("another default", &config, "22", "");
-        check(stored(text, sizeof(text)) == 0, "the stale fallback is removed");
-        /* Changed while the agent runs: the same. */
+        check(stored(text, sizeof(text)) == 0, "the fallback of another default address is removed");
         snprintf(quiet[0], sizeof(quiet[0]), "22");
         c300x_station_view_no_answer(&config, "22", quiet, 1);
-        expect_dial("learned against 22", &config, "21", "21");
+        expect_dial("learned for 22", &config, "21", "21");
+        /* The station's files are read once: rewritten while the agent
+         * runs, they change nothing. */
+        write_file(C300X_CONF_XML_PATH, conf_of("0", conf, sizeof(conf)));
         write_file(C300X_ARCHIVE_XML_PATH, "<archive><obj id=\"10050\" cid=\"10050\" dev=\"2\"><ist where=\"1\"/>"
-                   "<ist where=\"3\"/></obj></archive>");
-        expect_dial("another unit list", &config, "22", "");
-        check(stored(text, sizeof(text)) == 0, "the fallback of the old list is removed");
-        expect_dial("no configuration", NULL, "22", "");
+                   "<ist where=\"2\"/><ist where=\"3\"/></obj></archive>");
+        expect_dial("the files as read at the first use", &config, "21", "21");
+        c300x_station_view_default(&config, text, sizeof(text));
+        check(!strcmp(text, "22"), "the default address as read");
+        /* 22 is not listed and 23 is not known, as read. */
+        snprintf(quiet[1], sizeof(quiet[1]), "21");
+        c300x_station_view_no_answer(&config, "21", quiet, 2);
+        c300x_station_view_no_answer(&config, "22", quiet, 2);
+        expect_dial("no unit that was not read", &config, "22", "");
+        c300x_station_view_no_answer(&config, "22", quiet, 1);
+        unlink(C300X_CONF_XML_PATH);
+        unlink(C300X_ARCHIVE_XML_PATH);
+        expect_dial("kept without the files", &config, "21", "21");
+        check(stored(text, sizeof(text)) != 0 && !strcmp(text, "22 21\n"), "stored for 22");
+        expect_dial("no configuration", NULL, "21", "21");
     } else if (!strcmp(phase, "rang") || !strcmp(phase, "viewed")) {
         /* Only 21 is listed, 20 is the default and 21 stands in for it. Then
          * 20 rings, or a view of it starts: it is there. The fallback ends,

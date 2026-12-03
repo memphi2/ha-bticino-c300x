@@ -49,11 +49,6 @@ MIC_RESULTS = frozenset({
     "completed", "closed", "stopped", MIC_RESULT_YIELDED, "device_busy",
     "sound_path_failed", "capture_failed", "timeout", "failed",
 })
-# The `error` of a refused start.
-MIC_REFUSALS = frozenset({
-    "mic_unsupported", "mic_busy", "mic_announcement_busy", "mic_ring_busy",
-    "mic_media_busy", "mic_device_busy", "mic_start_failed", "mic_sound_path_failed",
-})
 # The stream has no end time of its own, but the sound comes without a pause:
 # an agent that sends nothing for this long is gone. The answer's first line
 # comes after up to about three seconds, once the station let the microphone go.
@@ -158,7 +153,7 @@ class _ApiMicMixin(_C300XApiCore):
         microphone opens and after it closes.
 
         A refusal raises C300XAgentApiConnectionError with the HTTP status
-        and the agent's error code, one of MIC_REFUSALS, in ``agent_state``;
+        and the agent's error code (``mic_...``) in ``agent_state``;
         a connection the agent closed without an answer raises
         C300XMicNoAnswerError. The caller closes the capture it got.
         """

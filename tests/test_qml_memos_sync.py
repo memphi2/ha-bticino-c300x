@@ -60,3 +60,15 @@ def test_ui_port_with_firmware_qt4() -> None:
     run = subprocess.run(probe_command(paths, ROOT / "tests/qml/ui_port_qt4.qml"),
                          capture_output=True, text=True, timeout=60, check=False)
     assert "QT4_UI_PORT_PASS" in run.stdout + run.stderr, run.stdout + run.stderr
+
+
+def test_event_watch_owner_and_retry_timer_with_firmware_qt4() -> None:
+    """The one event watch tells pages apart by identity and uses the page's Timer: on Qt 4.8 as well."""
+    from scripts.setup_qt4_runtime import probe_command, runtime_paths
+
+    paths = runtime_paths()
+    if paths is None:
+        pytest.skip("Local firmware Qt 4 runtime not configured")
+    run = subprocess.run(probe_command(paths, ROOT / "tests/qml/event_watch_qt4.qml"),
+                         capture_output=True, text=True, timeout=60, check=False)
+    assert "QT4_EVENT_WATCH_PASS" in run.stdout + run.stderr, run.stdout + run.stderr

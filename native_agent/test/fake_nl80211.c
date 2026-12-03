@@ -60,9 +60,8 @@ static int flag(const char *name, int remove_it)
     const char *dir = getenv("TEST_NL80211_DIR");
     if (dir == NULL) return 0;
     snprintf(path, sizeof(path), "%s/%s", dir, name);
-    if (access(path, F_OK) != 0) return 0;
-    if (remove_it) unlink(path);
-    return 1;
+    if (remove_it) return unlink(path) == 0;
+    return access(path, F_OK) == 0;
 }
 
 static void record_set(int value)

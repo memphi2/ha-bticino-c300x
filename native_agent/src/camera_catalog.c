@@ -1,5 +1,6 @@
 #define _LARGEFILE64_SOURCE 1
 #include "camera_catalog.h"
+#include "file_stat.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -7,13 +8,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 #include "archive_xml.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "firmware_version.h"
 
 #ifndef C300X_CAMERA_ARCHIVE_PATH
@@ -86,13 +84,8 @@ static int parse(struct c300x_camera_catalog *catalog, const char *xml, int len)
 
 static int archive_file(int fd, struct c300x_camera_archive_file *file)
 {
-#ifdef __arm__
-    struct stat64 st;
-    if (syscall(SYS_fstat64, fd, &st) != 0) return 0;
-#else
-    struct stat st;
-    if (fstat(fd, &st) != 0) return 0;
-#endif
+    c300x_file_stat st;
+    if (c300x_fd_stat(fd, &st) != 0) return 0;
     if (!S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > XML_LIMIT) return 0;
     *file = (struct c300x_camera_archive_file){st.st_dev, st.st_ino, (size_t)st.st_size, st.st_mtim, st.st_ctim};
     return 1;
@@ -146,6 +139,5 @@ int c300x_camera_firmware_supported(void)
     char version[C300X_MAX_VERSION_LEN];
     if (profile.model_check != C300X_MODEL_CHECK_OK) return 0;
     resolve_device_firmware(NULL, version, sizeof(version));
-    if (profile.model == C300X_DEVICE_MODEL_C100X) return strcmp(version, "1.5.8") == 0;
-    return strcmp(version, "1.7.19") == 0 || strcmp(version, "2.0.2") == 0 || strcmp(version, "3.0.6") == 0;
+    return (c300x_device_firmware_features(version) & C300X_STATION_CAMERA_CATALOG) != 0;
 }

@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=c9745395ac2144b4";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=c9745395ac2144b4";
-import { mediaLocalize } from "./c300x-media-translations.js?v=c9745395ac2144b4";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=c9745395ac2144b4";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=c9745395ac2144b4";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=8dd46f5ca45f390e";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=8dd46f5ca45f390e";
+import { mediaLocalize } from "./c300x-media-translations.js?v=8dd46f5ca45f390e";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=8dd46f5ca45f390e";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=8dd46f5ca45f390e";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -103,7 +103,10 @@ export function renderSource(card, view) {
   const browsing = card._cardMedia?.browsing;
   card._emptyEl.style.display = view.picture || view.playback || browsing ? "none" : "";
   card._mediaEl.style.display = view.showMedia === false ? "none" : "";
-  card._snapshotEl.hidden = !view.picture || !!view.playback || !!browsing;
+  // A started view keeps the still until its player shows a picture; a ring
+  // preview replaces it at once, as before.
+  const playerShows = !!view.playback && (view.playback === "live" || !!card._unitPlayer?.ring);
+  card._snapshotEl.hidden = !view.picture || playerShows || !!browsing;
   if (view.picture) {
     if (card._sourcePicture !== view.picture) card._snapshotEl.src = view.picture;
   } else card._snapshotEl.removeAttribute("src");

@@ -279,6 +279,7 @@ class C300XAgentStatusSensor(C300XConnectionDiagnosticSensor):
     _attr_device_class = SensorDeviceClass.ENUM
     _attr_options = ["ok", "warning", "error"]
     _attr_translation_key = "agent_status"
+    _unrecorded_attributes = frozenset({"agent_uptime_seconds"})
 
     def __init__(self, entry: BticinoC300XConfigEntry) -> None:
         super().__init__(entry, "agent_status")

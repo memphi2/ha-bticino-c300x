@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = r"""
@@ -43,8 +44,7 @@ def probe(tmp_path_factory):
     work = tmp_path_factory.mktemp("ui-status")
     (work / "main.c").write_text(MAIN)
     subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "native_agent/src"),
-                    str(work / "main.c"), str(ROOT / "native_agent/src/ui_status.c"),
-                    str(ROOT / "native_agent/src/json_util.c"), "-ffunction-sections", "-Wl,--gc-sections",
+                    str(work / "main.c"), str(agent_archive()), "-pthread", "-ldl", "-ffunction-sections", "-Wl,--gc-sections",
                     "-o", str(work / "probe")],
                    check=True, capture_output=True, text=True, timeout=60)
 

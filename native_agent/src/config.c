@@ -8,17 +8,17 @@
 #include "device_detect.h"
 #include "json_util.h"
 #include "string_util.h"
+#include "file_stat.h"
 
 #include <ctype.h>
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -104,129 +104,216 @@ static int openwebnet_command_is_valid(const char *value)
     return 1;
 }
 
+/* One row per key of config.json. The loader reads the rows from first to
+ * last, so of several wrong keys the first row's is the one reported. The
+ * defaults, the comparison of two configs and the save routine walk the same
+ * rows; a key is added here and nowhere else. */
+enum field_type {
+    FIELD_TEXT,
+    FIELD_BOOL,
+    FIELD_PORT,          /* 1..65535 */
+    FIELD_POSITIVE,      /* 1..60000 */
+    FIELD_ZERO,          /* mqtt.qos: the agent publishes with QoS 0 only */
+    FIELD_API_TOKEN,     /* the file's token, kept apart from the environment's */
+    FIELD_STATION_ID,    /* c300x-<mac>; not written while empty */
+    FIELD_BOOL_IF_FALSE, /* written only when false */
+    FIELD_OLD_PORT,      /* the former name of the row before it: read when
+                          * that one is absent, never written */
+    FIELD_ITEMS,         /* activations.items: read, compared and written by hand */
+    FIELD_STEP,          /* no key: runs at this place of the load */
+};
+
+struct field {
+    const char *path;
+    uint8_t type;
+    uint16_t offset;
+    uint16_t size;
+    int number;       /* the default of a number or a switch */
+    const char *text; /* the default of a text */
+    void (*step)(struct c300x_config *config, const char *document, const char *document_end);
+};
+
+static void drop_installer_stair_light_address(
+    struct c300x_config *config, const char *document, const char *document_end);
+static void keep_fixed_camera_resolution(
+    struct c300x_config *config, const char *document, const char *document_end);
+
+/* The member's place and size; a member of another C type does not compile. */
+#define MEMBER(member, c_type) \
+    (uint16_t)(offsetof(struct c300x_config, member) \
+        + 0 * sizeof(_Generic(((struct c300x_config *)0)->member, c_type: 0))), \
+    (uint16_t)sizeof(((struct c300x_config *)0)->member)
+#define TEXT_AS(type, path, member, value) {path, type, MEMBER(member, char *), 0, value, NULL}
+#define NUMBER_AS(type, path, member, value) {path, type, MEMBER(member, int), value, NULL, NULL}
+#define TEXT(path, member, value) TEXT_AS(FIELD_TEXT, path, member, value)
+#define BOOL(path, member, value) NUMBER_AS(FIELD_BOOL, path, member, value)
+#define POSITIVE(path, member, value) NUMBER_AS(FIELD_POSITIVE, path, member, value)
+#define PORT_AS(type, path, member, value) {path, type, MEMBER(member, uint16_t), value, NULL, NULL}
+#define PORT(path, member, value) PORT_AS(FIELD_PORT, path, member, value)
+#define STEP(function) {NULL, FIELD_STEP, 0, 0, 0, NULL, function}
+
+static const struct field FIELDS[] = {
+    TEXT("listen.host", listen_host, "127.0.0.1"),
+    PORT("listen.apiPort", api_port, 8091),
+    PORT_AS(FIELD_OLD_PORT, "listen.port", api_port, 0),
+    PORT("listen.uiPort", ui_port, 8090),
+    BOOL("listen.allowLan", allow_lan, 0),
+    TEXT_AS(FIELD_API_TOKEN, "api.token", api_token, ""),
+    BOOL("api.noAuth", api_no_auth, 0),
+    TEXT_AS(FIELD_STATION_ID, "device.stationId", station_id, ""),
+    TEXT("device.model", device_model, "C300X"),
+    TEXT("device.firmware", device_firmware, ""),
+    /* Empty: the stair light is at the station's own address (conf.xml). */
+    TEXT("device.stairLightDefaultAddress", stair_light_default_address, ""),
+    TEXT("openwebnet.host", openwebnet_host, "127.0.0.1"),
+    PORT("openwebnet.port", openwebnet_port, 20000),
+    POSITIVE("openwebnet.timeoutMs", openwebnet_timeout_ms, 3000),
+    BOOL("activations.enabled", activations_enabled, 0),
+    BOOL("activations.autoDiscover", activations_auto_discover, 1),
+    {"activations.items", FIELD_ITEMS, 0, 0, 0, NULL, NULL},
+    STEP(drop_installer_stair_light_address),
+    POSITIVE("locks.releaseDelayMs", lock_release_delay_ms, 2000),
+    BOOL("maintenance.enabled", maintenance_enabled, 0),
+    TEXT("maintenance.adminToken", maintenance_admin_token, ""),
+    BOOL("maintenance.sshStart.enabled", maintenance_ssh_start_enabled, 0),
+    BOOL("maintenance.reboot.enabled", maintenance_reboot_enabled, 0),
+    POSITIVE("maintenance.reboot.delayMs", maintenance_reboot_delay_ms, 500),
+    BOOL("maintenance.agentRemove.enabled", maintenance_agent_remove_enabled, 0),
+    TEXT("maintenance.agentRemove.script", maintenance_agent_remove_script, ""),
+    BOOL("maintenance.guiReload.enabled", maintenance_gui_reload_enabled, 0),
+    TEXT("maintenance.guiReload.script", maintenance_gui_reload_script, ""),
+    BOOL("maintenance.qmlPatch.enabled", maintenance_qml_patch_enabled, 0),
+    TEXT("maintenance.qmlPatch.script", maintenance_qml_patch_script, ""),
+    BOOL("maintenance.firewall.enabled", maintenance_firewall_enabled, 0),
+    TEXT("maintenance.firewall.path", maintenance_firewall_path, "/etc/network/if-pre-up.d/iptables"),
+    TEXT("maintenance.firewall.backupPath", maintenance_firewall_backup_path,
+        "/home/bticino/cfg/extra/c300x-device-file-backups/original/etc/network/if-pre-up.d/iptables"),
+    BOOL("maintenance.ipv6Firewall.enabled", maintenance_ipv6_firewall_enabled, 0),
+    TEXT("maintenance.ipv6Firewall.path", maintenance_ipv6_firewall_path, "/etc/network/if-pre-up.d/iptables6"),
+    TEXT("maintenance.ipv6Firewall.backupPath", maintenance_ipv6_firewall_backup_path,
+        "/home/bticino/cfg/extra/c300x-device-file-backups/original/etc/network/if-pre-up.d/iptables6"),
+    BOOL("maintenance.allowNoAuth", maintenance_no_auth_allowed, 0),
+    BOOL("mdns.enabled", mdns_enabled, 1),
+    TEXT("mdns.name", mdns_name, "BTicino C300X"),
+    BOOL("callbacks.httpsEnabled", https_callbacks_enabled, 0),
+    POSITIVE("events.callbackTimeoutMs", callback_timeout_ms, 2500),
+    BOOL("events.udp.enabled", events_enabled, 1),
+    TEXT("events.udp.group", events_group, "239.255.76.67"),
+    PORT("events.udp.port", events_port, 7667),
+    BOOL("mqtt.enabled", mqtt_enabled, 0),
+    TEXT("mqtt.host", mqtt_host, ""),
+    PORT("mqtt.port", mqtt_port, 1883),
+    TEXT("mqtt.username", mqtt_username, ""),
+    TEXT("mqtt.password", mqtt_password, ""),
+    TEXT("mqtt.clientId", mqtt_client_id, "c300x-native-agent"),
+    TEXT("mqtt.commandHost", mqtt_command_host, "127.0.0.1"),
+    PORT("mqtt.commandPort", mqtt_command_port, 30006),
+    TEXT("mqtt.topics.command", mqtt_command_topic, "Bticino/rx"),
+    TEXT("mqtt.topics.event", mqtt_event_topic, "Bticino/tx"),
+    TEXT("mqtt.topics.jsonEvent", mqtt_json_event_topic, ""),
+    TEXT("mqtt.topics.status", mqtt_status_topic, "Bticino/start_date"),
+    TEXT("mqtt.topics.availability", mqtt_availability_topic, "Bticino/LastWillT"),
+    NUMBER_AS(FIELD_ZERO, "mqtt.qos", mqtt_qos, 0),
+    POSITIVE("mqtt.keepaliveSeconds", mqtt_keepalive_seconds, 120),
+    POSITIVE("mqtt.reconnectInitialSeconds", mqtt_reconnect_initial_seconds, 30),
+    POSITIVE("mqtt.reconnectMaxSeconds", mqtt_reconnect_max_seconds, 600),
+    BOOL("answeringMachine.messages.enabled", answering_machine_messages_enabled, 1),
+    TEXT("answeringMachine.messages.root", answering_machine_messages_root, "/home/bticino/cfg/extra/47/messages"),
+    BOOL("answeringMachine.messages.watch", answering_machine_messages_watch, 1),
+    POSITIVE("answeringMachine.messages.maxMessages", answering_machine_messages_max, 64),
+    BOOL("systemMetrics.enabled", system_metrics_enabled, 1),
+    BOOL("systemMetrics.watch", system_metrics_watch, 1),
+    POSITIVE("systemMetrics.sampleIntervalSeconds", system_metrics_sample_interval_seconds, 30),
+    POSITIVE("systemMetrics.heartbeatSeconds", system_metrics_heartbeat_seconds, 600),
+    POSITIVE("systemMetrics.changePercent", system_metrics_change_percent, 5),
+    BOOL("memos.enabled", memos_enabled, 1),
+    TEXT("memos.textRoot", memos_text_root, "/home/bticino/cfg/extra/47/memos_text"),
+    TEXT("memos.voiceRoot", memos_voice_root, "/home/bticino/cfg/extra/47/memos_voice"),
+    TEXT("memos.recordsDir", memos_records_dir, "/var/tmp/records"),
+    BOOL("memos.watch", memos_watch, 1),
+    POSITIVE("memos.maxMemos", memos_max, 64),
+    TEXT("locks.items.default.name", lock_name, "Main door"),
+    TEXT("locks.items.default.address", lock_address, "20"),
+    BOOL("displayBridge.enabled", display_bridge_enabled, 0),
+    BOOL("displayBridge.feedbackEnabled", display_feedback_enabled, 1),
+    BOOL("wifi.powerSave", wifi_power_save, 1),
+    POSITIVE("displayBridge.homeAssistant.requestTimeoutMs", home_assistant_request_timeout_ms, 3000),
+    BOOL("video.enabled", video_enabled, 0),
+    BOOL("video.av.highResolution", video_av_high_resolution, 1),
+    NUMBER_AS(FIELD_BOOL_IF_FALSE, "video.av.ringHighResolution", video_av_ring_high_resolution, 1),
+    STEP(keep_fixed_camera_resolution),
+    PORT("video.rtsp.port", video_rtsp_port, 6554),
+    PORT("video.rtsp.rtpPortStart", video_rtp_port_start, 10000),
+    TEXT("video.rtsp.path", video_rtsp_path, "/doorbell"),
+    TEXT("video.rtsp.videoPath", video_rtsp_video_path, "/doorbell-video"),
+    TEXT("video.rtsp.recorderPath", video_rtsp_recorder_path, "/doorbell-recorder"),
+    TEXT("video.rtsp.username", video_rtsp_username, ""),
+    TEXT("video.rtsp.password", video_rtsp_password, ""),
+    TEXT("video.sip.domain", video_sip_domain, ""),
+    TEXT("video.sip.devaddr", video_sip_devaddr, "20"),
+    TEXT("video.sip.localIp", video_sip_local_ip, "127.0.0.1"),
+    PORT("video.sip.localPort", video_sip_local_port, 5060),
+    BOOL("video.sip.useTcp", video_sip_use_tcp, 1),
+};
+#define FIELDS_END (FIELDS + sizeof(FIELDS) / sizeof(FIELDS[0]))
+
+/* The file's layout is older than the table and stays as it is: the keys in
+ * this order (a name stands for every row below it, in the table's order) and
+ * these objects on one line. */
+static const char *const SAVE_ORDER[] = {
+    "listen", "api", "device", "openwebnet", "activations", "locks", "maintenance", "mdns", "callbacks",
+    "events", "mqtt", "answeringMachine", "memos", "systemMetrics", "video.enabled", "video.av", "video.sip",
+    "video.rtsp.port", "video.rtsp.path", "video.rtsp.videoPath", "video.rtsp.recorderPath",
+    "video.rtsp.username", "video.rtsp.password", "video.rtsp.rtpPortStart", "wifi", "displayBridge",
+};
+static const char *const ONE_LINE_OBJECTS[] = {
+    "maintenance.sshStart", "maintenance.reboot", "maintenance.agentRemove", "maintenance.guiReload",
+    "maintenance.qmlPatch", "maintenance.firewall", "maintenance.ipv6Firewall", "mdns", "callbacks",
+    "events.udp", "mqtt.topics", "answeringMachine.messages", "systemMetrics", "video.av", "video.sip",
+    "video.rtsp", "wifi", "displayBridge.homeAssistant",
+};
+
+/* The row's member. The comparison and the save routine only read through it. */
+static char *field_text(const struct c300x_config *config, const struct field *field)
+{
+    return (char *)(uintptr_t)config + field->offset;
+}
+
+static int *field_number(const struct c300x_config *config, const struct field *field)
+{
+    return (int *)(void *)field_text(config, field);
+}
+
+static uint16_t *field_port(const struct c300x_config *config, const struct field *field)
+{
+    return (uint16_t *)(void *)field_text(config, field);
+}
+
 void c300x_default_config(struct c300x_config *config)
 {
     memset(config, 0, sizeof(*config));
-    safe_copy(config->listen_host, sizeof(config->listen_host), "127.0.0.1");
     safe_copy(config->config_path, sizeof(config->config_path), "config.json");
-    config->api_port = 8091;
-    config->ui_port = 8090;
-    config->allow_lan = 0;
-    config->display_bridge_enabled = 0;
-    config->display_feedback_enabled = 1;
-    config->wifi_power_save = 1;
-    safe_copy(config->device_model, sizeof(config->device_model), "C300X");
-    safe_copy(config->device_firmware, sizeof(config->device_firmware), "");
-    safe_copy(config->openwebnet_host, sizeof(config->openwebnet_host), "127.0.0.1");
-    config->openwebnet_port = 20000;
-    config->openwebnet_timeout_ms = 3000;
-    /* Empty: the stair light is at the station's own address (conf.xml). */
-    config->stair_light_default_address[0] = '\0';
     safe_copy(config->lock_id, sizeof(config->lock_id), "default");
-    safe_copy(config->lock_name, sizeof(config->lock_name), "Main door");
-    safe_copy(config->lock_address, sizeof(config->lock_address), "20");
-    config->lock_release_delay_ms = 2000;
-    config->activations_auto_discover = 1;
-    config->maintenance_reboot_delay_ms = 500;
-    config->maintenance_agent_remove_script[0] = '\0';
-    config->maintenance_gui_reload_script[0] = '\0';
-    config->maintenance_qml_patch_script[0] = '\0';
-    safe_copy(
-        config->maintenance_firewall_path,
-        sizeof(config->maintenance_firewall_path),
-        "/etc/network/if-pre-up.d/iptables"
-    );
-    safe_copy(
-        config->maintenance_firewall_backup_path,
-        sizeof(config->maintenance_firewall_backup_path),
-        "/home/bticino/cfg/extra/c300x-device-file-backups/original/etc/network/if-pre-up.d/iptables"
-    );
-    safe_copy(
-        config->maintenance_ipv6_firewall_path,
-        sizeof(config->maintenance_ipv6_firewall_path),
-        "/etc/network/if-pre-up.d/iptables6"
-    );
-    safe_copy(
-        config->maintenance_ipv6_firewall_backup_path,
-        sizeof(config->maintenance_ipv6_firewall_backup_path),
-        "/home/bticino/cfg/extra/c300x-device-file-backups/original/etc/network/if-pre-up.d/iptables6"
-    );
-    config->maintenance_no_auth_allowed = 0;
-    config->mdns_enabled = 1;
-    safe_copy(config->mdns_name, sizeof(config->mdns_name), "BTicino C300X");
-    config->events_enabled = 1;
-    safe_copy(config->events_group, sizeof(config->events_group), "239.255.76.67");
-    config->events_port = 7667;
-    config->callback_timeout_ms = 2500;
-    config->mqtt_enabled = 0;
-    config->mqtt_host[0] = '\0';
-    config->mqtt_port = 1883;
-    config->mqtt_username[0] = '\0';
-    config->mqtt_password[0] = '\0';
-    safe_copy(config->mqtt_client_id, sizeof(config->mqtt_client_id), "c300x-native-agent");
-    safe_copy(config->mqtt_command_host, sizeof(config->mqtt_command_host), "127.0.0.1");
-    config->mqtt_command_port = 30006;
-    safe_copy(config->mqtt_command_topic, sizeof(config->mqtt_command_topic), "Bticino/rx");
-    safe_copy(config->mqtt_event_topic, sizeof(config->mqtt_event_topic), "Bticino/tx");
-    config->mqtt_json_event_topic[0] = '\0';
-    safe_copy(config->mqtt_status_topic, sizeof(config->mqtt_status_topic), "Bticino/start_date");
-    safe_copy(config->mqtt_availability_topic, sizeof(config->mqtt_availability_topic), "Bticino/LastWillT");
-    config->mqtt_qos = 0;
-    config->mqtt_keepalive_seconds = 120;
-    config->mqtt_reconnect_initial_seconds = 30;
-    config->mqtt_reconnect_max_seconds = 600;
-    config->home_assistant_request_timeout_ms = 3000;
-    config->api_no_auth = 0;
-    config->video_enabled = 0;
-    safe_copy(config->video_av_host, sizeof(config->video_av_host), "127.0.0.1");
-    config->video_av_port = 30007;
-    config->video_av_timeout_ms = 5000;
-    config->video_av_high_resolution = 1;
-    config->video_av_ring_high_resolution = 1;
-    config->video_rtsp_port = 6554;
-    config->video_rtp_port_start = 10000;
-    config->video_rtp_port_count = 100;
-    config->video_rtsp_keep_alive_ms = 7500;
-    safe_copy(config->video_rtsp_path, sizeof(config->video_rtsp_path), "/doorbell");
-    safe_copy(config->video_rtsp_video_path, sizeof(config->video_rtsp_video_path), "/doorbell-video");
-    safe_copy(config->video_rtsp_recorder_path, sizeof(config->video_rtsp_recorder_path), "/doorbell-recorder");
-    safe_copy(config->video_rtsp_username, sizeof(config->video_rtsp_username), "");
-    safe_copy(config->video_rtsp_password, sizeof(config->video_rtsp_password), "");
-    safe_copy(config->video_sip_from, sizeof(config->video_sip_from), "webrtc");
-    safe_copy(config->video_sip_to, sizeof(config->video_sip_to), "c300x");
-    safe_copy(config->video_sip_domain, sizeof(config->video_sip_domain), "");
-    safe_copy(config->video_sip_devaddr, sizeof(config->video_sip_devaddr), "20");
-    safe_copy(config->video_sip_local_ip, sizeof(config->video_sip_local_ip), "127.0.0.1");
-    config->video_sip_local_port = 5060;
-    config->video_sip_use_tcp = 1;
-    config->video_sip_debug = 0;
-    config->answering_machine_messages_enabled = 1;
-    safe_copy(
-        config->answering_machine_messages_root,
-        sizeof(config->answering_machine_messages_root),
-        "/home/bticino/cfg/extra/47/messages"
-    );
-    config->answering_machine_messages_watch = 1;
-    config->answering_machine_messages_max = 64;
-    config->system_metrics_enabled = 1;
-    config->system_metrics_watch = 1;
-    config->system_metrics_sample_interval_seconds = 30;
-    config->system_metrics_heartbeat_seconds = 600;
-    config->system_metrics_change_percent = 5;
-    config->memos_enabled = 1;
-    safe_copy(
-        config->memos_text_root,
-        sizeof(config->memos_text_root),
-        "/home/bticino/cfg/extra/47/memos_text"
-    );
-    safe_copy(
-        config->memos_voice_root,
-        sizeof(config->memos_voice_root),
-        "/home/bticino/cfg/extra/47/memos_voice"
-    );
-    safe_copy(config->memos_records_dir, sizeof(config->memos_records_dir), "/var/tmp/records");
-    config->memos_watch = 1;
-    config->memos_max = 64;
+    for (const struct field *field = FIELDS; field < FIELDS_END; field++) {
+        switch (field->type) {
+        case FIELD_OLD_PORT:
+        case FIELD_ITEMS:
+        case FIELD_STEP:
+            break;
+        case FIELD_PORT:
+            *field_port(config, field) = (uint16_t)field->number;
+            break;
+        case FIELD_BOOL:
+        case FIELD_BOOL_IF_FALSE:
+        case FIELD_POSITIVE:
+        case FIELD_ZERO:
+            *field_number(config, field) = field->number;
+            break;
+        default:
+            safe_copy(field_text(config, field), field->size, field->text);
+            break;
+        }
+    }
 }
 
 static char *read_file(const char *path, char *error, size_t error_len)
@@ -330,76 +417,6 @@ static int array_bounds(const char *value, const char *document_end, const char 
     }
     *end = after;
     return 1;
-}
-
-static int nested_member(
-    const char *document,
-    const char *document_end,
-    const char *object_key,
-    const char *member_key,
-    const char **value
-)
-{
-    const char *object_value;
-    const char *object_end;
-
-    if (!find_member(document, document_end, object_key, &object_value)) {
-        return 0;
-    }
-    if (!object_bounds(object_value, document_end, &object_end)) {
-        return 0;
-    }
-    return find_member(object_value, object_end, member_key, value);
-}
-
-static int nested_member3(
-    const char *document,
-    const char *document_end,
-    const char *first_key,
-    const char *second_key,
-    const char *member_key,
-    const char **value
-)
-{
-    const char *object_value;
-    const char *object_end;
-
-    if (!nested_member(document, document_end, first_key, second_key, &object_value)) {
-        return 0;
-    }
-    if (!object_bounds(object_value, document_end, &object_end)) {
-        return 0;
-    }
-    return find_member(object_value, object_end, member_key, value);
-}
-
-static int nested_member4(
-    const char *document,
-    const char *document_end,
-    const char *first_key,
-    const char *second_key,
-    const char *third_key,
-    const char *member_key,
-    const char **value
-)
-{
-    const char *object_value;
-    const char *object_end;
-
-    if (!nested_member3(
-        document,
-        document_end,
-        first_key,
-        second_key,
-        third_key,
-        &object_value
-    )) {
-        return 0;
-    }
-    if (!object_bounds(object_value, document_end, &object_end)) {
-        return 0;
-    }
-    return find_member(object_value, object_end, member_key, value);
 }
 
 static int string_value(const char *value, const char *document_end, char *out, size_t out_len)
@@ -737,6 +754,126 @@ int c300x_device_display_is_qt5(void)
     return c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC;
 }
 
+/* The value at "object.object.key"; 0 when a part is absent or no object. */
+static int member_at(const char *document, const char *document_end, const char *path, const char **value)
+{
+    const char *object = document;
+    const char *object_end = document_end;
+
+    for (;;) {
+        char key[32];
+        size_t len = strcspn(path, ".");
+
+        if (len >= sizeof(key)) {
+            return 0;
+        }
+        memcpy(key, path, len);
+        key[len] = '\0';
+        if (!find_member(object, object_end, key, value)) {
+            return 0;
+        }
+        if (path[len] == '\0') {
+            return 1;
+        }
+        object = *value;
+        if (!object_bounds(object, document_end, &object_end)) {
+            return 0;
+        }
+        path += len + 1;
+    }
+}
+
+/* Before 3.1 the installer always wrote the stair-light address "10",
+ * never the user's choice, and every saved file had
+ * activations.discoveryRoots, which 3.1 no longer writes. In such a file
+ * "10" gives way to the station's own address (conf.xml); a "10" set
+ * since then stays. */
+static void drop_installer_stair_light_address(
+    struct c300x_config *config, const char *document, const char *document_end)
+{
+    const char *value;
+
+    if (member_at(document, document_end, "activations.discoveryRoots", &value)
+        && strcmp(config->stair_light_default_address, "10") == 0) {
+        config->stair_light_default_address[0] = '\0';
+        config->config_migrated = 1;
+    }
+}
+
+/* C300X 3.0.x and the C100X: bt_av_media only fans out the low-res
+ * video branch (multiudp_low_res); the high-res branch (#0) has no
+ * multiudpsink there, so its stream never reaches the agent. Low-res
+ * is fixed, whatever the config says. */
+static void keep_fixed_camera_resolution(
+    struct c300x_config *config, const char *document, const char *document_end)
+{
+    (void)document;
+    (void)document_end;
+    if (c300x_device_camera_resolution_fixed()) {
+        config->video_av_high_resolution = 0;
+    }
+}
+
+/* Reads one key into its member; a refused value names the key and what it
+ * has to be. */
+static int read_field(
+    const struct field *field,
+    const char *value,
+    const char *document_end,
+    struct c300x_config *config,
+    char *error,
+    size_t error_len
+)
+{
+    static const char *const must_be[] = {
+        [FIELD_TEXT] = "a string",
+        [FIELD_BOOL] = "a boolean",
+        [FIELD_PORT] = "a valid port",
+        [FIELD_POSITIVE] = "positive",
+        [FIELD_ZERO] = "0",
+        [FIELD_API_TOKEN] = "a string",
+        [FIELD_STATION_ID] = "c300x- followed by a lowercase MAC",
+        [FIELD_BOOL_IF_FALSE] = "a boolean",
+        [FIELD_OLD_PORT] = "a valid port",
+    };
+    char message[128];
+    int ok;
+
+    switch (field->type) {
+    case FIELD_ITEMS:
+        return parse_activation_items_value(value, document_end, config, 1, error, error_len);
+    case FIELD_BOOL:
+    case FIELD_BOOL_IF_FALSE:
+        ok = bool_value(value, document_end, field_number(config, field));
+        break;
+    case FIELD_PORT:
+    case FIELD_OLD_PORT:
+        ok = uint16_value(value, document_end, field_port(config, field));
+        break;
+    case FIELD_POSITIVE:
+        ok = int_value(value, document_end, field_number(config, field));
+        break;
+    case FIELD_ZERO:
+        ok = int_range_value(value, document_end, 0, 0, field_number(config, field));
+        break;
+    default:
+        ok = string_value(value, document_end, field_text(config, field), field->size);
+        if (ok && field->type == FIELD_API_TOKEN) {
+            safe_copy(config->api_file_token, sizeof(config->api_file_token), config->api_token);
+        }
+        if (field->type == FIELD_STATION_ID) {
+            ok = ok && strncmp(config->station_id, "c300x-", 6) == 0
+                && strspn(config->station_id + 6, "0123456789abcdef") == 12;
+        }
+        break;
+    }
+    if (!ok) {
+        snprintf(message, sizeof(message), "%s must be %s", field->path, must_be[field->type]);
+        set_error(error, error_len, message);
+    }
+    return ok;
+}
+
 int c300x_load_config(
     const char *config_path,
     struct c300x_config *config,
@@ -748,6 +885,7 @@ int c300x_load_config(
     char *document = NULL;
     const char *document_end;
     const char *value;
+    int found = 0;
 
     c300x_default_config(config);
     env_token = getenv("C300X_AGENT_TOKEN");
@@ -774,832 +912,16 @@ int c300x_load_config(
         return 0;
     }
 
-    if (nested_member(document, document_end, "listen", "host", &value)) {
-        if (!string_value(value, document_end, config->listen_host, sizeof(config->listen_host))) {
-            set_error(error, error_len, "listen.host must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "listen", "apiPort", &value)) {
-        if (!uint16_value(value, document_end, &config->api_port)) {
-            set_error(error, error_len, "listen.apiPort must be a valid port");
-            free(document);
-            return 0;
-        }
-    } else if (nested_member(document, document_end, "listen", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->api_port)) {
-            set_error(error, error_len, "listen.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "listen", "uiPort", &value)) {
-        if (!uint16_value(value, document_end, &config->ui_port)) {
-            set_error(error, error_len, "listen.uiPort must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "listen", "allowLan", &value)) {
-        if (!bool_value(value, document_end, &config->allow_lan)) {
-            set_error(error, error_len, "listen.allowLan must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "api", "token", &value)) {
-        if (!string_value(value, document_end, config->api_token, sizeof(config->api_token))) {
-            set_error(error, error_len, "api.token must be a string");
-            free(document);
-            return 0;
-        }
-        safe_copy(config->api_file_token, sizeof(config->api_file_token), config->api_token);
-    }
-    if (nested_member(document, document_end, "api", "noAuth", &value)) {
-        if (!bool_value(value, document_end, &config->api_no_auth)) {
-            set_error(error, error_len, "api.noAuth must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "device", "stationId", &value)
-        && (!string_value(value, document_end, config->station_id, sizeof(config->station_id))
-            || strncmp(config->station_id, "c300x-", 6) != 0
-            || strspn(config->station_id + 6, "0123456789abcdef") != 12)) {
-        set_error(error, error_len, "device.stationId must be c300x- followed by a lowercase MAC");
-        free(document);
-        return 0;
-    }
-    if (nested_member(document, document_end, "device", "model", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->device_model,
-            sizeof(config->device_model)
-        )) {
-            set_error(error, error_len, "device.model must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "device", "firmware", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->device_firmware,
-            sizeof(config->device_firmware)
-        )) {
-            set_error(error, error_len, "device.firmware must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "device", "stairLightDefaultAddress", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->stair_light_default_address,
-            sizeof(config->stair_light_default_address)
-        )) {
-            set_error(error, error_len, "device.stairLightDefaultAddress must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "openwebnet", "host", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->openwebnet_host,
-            sizeof(config->openwebnet_host)
-        )) {
-            set_error(error, error_len, "openwebnet.host must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "openwebnet", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->openwebnet_port)) {
-            set_error(error, error_len, "openwebnet.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "openwebnet", "timeoutMs", &value)) {
-        if (!int_value(value, document_end, &config->openwebnet_timeout_ms)) {
-            set_error(error, error_len, "openwebnet.timeoutMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "activations", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->activations_enabled)) {
-            set_error(error, error_len, "activations.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "activations", "autoDiscover", &value)) {
-        if (!bool_value(value, document_end, &config->activations_auto_discover)) {
-            set_error(error, error_len, "activations.autoDiscover must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "activations", "items", &value)) {
-        if (!parse_activation_items_value(
-            value,
-            document_end,
-            config,
-            1,
-            error,
-            error_len
-        )) {
-            free(document);
-            return 0;
-        }
-    }
-    /* Before 3.1 the installer always wrote the stair-light address "10",
-     * never the user's choice, and every saved file had
-     * activations.discoveryRoots, which 3.1 no longer writes. In such a file
-     * "10" gives way to the station's own address (conf.xml); a "10" set
-     * since then stays. */
-    if (nested_member(document, document_end, "activations", "discoveryRoots", &value)
-        && strcmp(config->stair_light_default_address, "10") == 0) {
-        config->stair_light_default_address[0] = '\0';
-        config->config_migrated = 1;
-    }
-    if (nested_member(document, document_end, "locks", "releaseDelayMs", &value)) {
-        if (!int_value(value, document_end, &config->lock_release_delay_ms)) {
-            set_error(error, error_len, "locks.releaseDelayMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "maintenance", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_enabled)) {
-            set_error(error, error_len, "maintenance.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "maintenance", "adminToken", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_admin_token,
-            sizeof(config->maintenance_admin_token)
-        )) {
-            set_error(error, error_len, "maintenance.adminToken must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "sshStart", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_ssh_start_enabled)) {
-            set_error(error, error_len, "maintenance.sshStart.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "reboot", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_reboot_enabled)) {
-            set_error(error, error_len, "maintenance.reboot.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "reboot", "delayMs", &value)) {
-        if (!int_value(value, document_end, &config->maintenance_reboot_delay_ms)) {
-            set_error(error, error_len, "maintenance.reboot.delayMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "agentRemove", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_agent_remove_enabled)) {
-            set_error(error, error_len, "maintenance.agentRemove.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "agentRemove", "script", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_agent_remove_script,
-            sizeof(config->maintenance_agent_remove_script)
-        )) {
-            set_error(error, error_len, "maintenance.agentRemove.script must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "guiReload", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_gui_reload_enabled)) {
-            set_error(error, error_len, "maintenance.guiReload.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "guiReload", "script", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_gui_reload_script,
-            sizeof(config->maintenance_gui_reload_script)
-        )) {
-            set_error(error, error_len, "maintenance.guiReload.script must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "qmlPatch", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_qml_patch_enabled)) {
-            set_error(error, error_len, "maintenance.qmlPatch.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "qmlPatch", "script", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_qml_patch_script,
-            sizeof(config->maintenance_qml_patch_script)
-        )) {
-            set_error(error, error_len, "maintenance.qmlPatch.script must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "firewall", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_firewall_enabled)) {
-            set_error(error, error_len, "maintenance.firewall.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "firewall", "path", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_firewall_path,
-            sizeof(config->maintenance_firewall_path)
-        )) {
-            set_error(error, error_len, "maintenance.firewall.path must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "firewall", "backupPath", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_firewall_backup_path,
-            sizeof(config->maintenance_firewall_backup_path)
-        )) {
-            set_error(error, error_len, "maintenance.firewall.backupPath must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "ipv6Firewall", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_ipv6_firewall_enabled)) {
-            set_error(error, error_len, "maintenance.ipv6Firewall.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "ipv6Firewall", "path", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_ipv6_firewall_path,
-            sizeof(config->maintenance_ipv6_firewall_path)
-        )) {
-            set_error(error, error_len, "maintenance.ipv6Firewall.path must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "maintenance", "ipv6Firewall", "backupPath", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->maintenance_ipv6_firewall_backup_path,
-            sizeof(config->maintenance_ipv6_firewall_backup_path)
-        )) {
-            set_error(error, error_len, "maintenance.ipv6Firewall.backupPath must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "maintenance", "allowNoAuth", &value)) {
-        if (!bool_value(value, document_end, &config->maintenance_no_auth_allowed)) {
-            set_error(error, error_len, "maintenance.allowNoAuth must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mdns", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->mdns_enabled)) {
-            set_error(error, error_len, "mdns.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mdns", "name", &value)) {
-        if (!string_value(value, document_end, config->mdns_name, sizeof(config->mdns_name))) {
-            set_error(error, error_len, "mdns.name must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "callbacks", "httpsEnabled", &value)) {
-        if (!bool_value(value, document_end, &config->https_callbacks_enabled)) {
-            set_error(error, error_len, "callbacks.httpsEnabled must be a boolean");
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "events", "callbackTimeoutMs", &value)) {
-        if (!int_value(value, document_end, &config->callback_timeout_ms)) {
-            set_error(error, error_len, "events.callbackTimeoutMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "events", "udp", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->events_enabled)) {
-            set_error(error, error_len, "events.udp.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "events", "udp", "group", &value)) {
-        if (!string_value(value, document_end, config->events_group, sizeof(config->events_group))) {
-            set_error(error, error_len, "events.udp.group must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "events", "udp", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->events_port)) {
-            set_error(error, error_len, "events.udp.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->mqtt_enabled)) {
-            set_error(error, error_len, "mqtt.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "host", &value)) {
-        if (!string_value(value, document_end, config->mqtt_host, sizeof(config->mqtt_host))) {
-            set_error(error, error_len, "mqtt.host must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->mqtt_port)) {
-            set_error(error, error_len, "mqtt.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "username", &value)) {
-        if (!string_value(value, document_end, config->mqtt_username, sizeof(config->mqtt_username))) {
-            set_error(error, error_len, "mqtt.username must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "password", &value)) {
-        if (!string_value(value, document_end, config->mqtt_password, sizeof(config->mqtt_password))) {
-            set_error(error, error_len, "mqtt.password must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "clientId", &value)) {
-        if (!string_value(value, document_end, config->mqtt_client_id, sizeof(config->mqtt_client_id))) {
-            set_error(error, error_len, "mqtt.clientId must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "commandHost", &value)) {
-        if (!string_value(value, document_end, config->mqtt_command_host, sizeof(config->mqtt_command_host))) {
-            set_error(error, error_len, "mqtt.commandHost must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "commandPort", &value)) {
-        if (!uint16_value(value, document_end, &config->mqtt_command_port)) {
-            set_error(error, error_len, "mqtt.commandPort must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "mqtt", "topics", "command", &value)) {
-        if (!string_value(value, document_end, config->mqtt_command_topic, sizeof(config->mqtt_command_topic))) {
-            set_error(error, error_len, "mqtt.topics.command must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "mqtt", "topics", "event", &value)) {
-        if (!string_value(value, document_end, config->mqtt_event_topic, sizeof(config->mqtt_event_topic))) {
-            set_error(error, error_len, "mqtt.topics.event must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "mqtt", "topics", "jsonEvent", &value)) {
-        if (!string_value(value, document_end, config->mqtt_json_event_topic, sizeof(config->mqtt_json_event_topic))) {
-            set_error(error, error_len, "mqtt.topics.jsonEvent must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "mqtt", "topics", "status", &value)) {
-        if (!string_value(value, document_end, config->mqtt_status_topic, sizeof(config->mqtt_status_topic))) {
-            set_error(error, error_len, "mqtt.topics.status must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "mqtt", "topics", "availability", &value)) {
-        if (!string_value(value, document_end, config->mqtt_availability_topic, sizeof(config->mqtt_availability_topic))) {
-            set_error(error, error_len, "mqtt.topics.availability must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "qos", &value)) {
-        if (!int_range_value(value, document_end, 0, 0, &config->mqtt_qos)) {
-            set_error(error, error_len, "mqtt.qos must be 0");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "keepaliveSeconds", &value)) {
-        if (!int_value(value, document_end, &config->mqtt_keepalive_seconds)) {
-            set_error(error, error_len, "mqtt.keepaliveSeconds must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "reconnectInitialSeconds", &value)) {
-        if (!int_value(value, document_end, &config->mqtt_reconnect_initial_seconds)) {
-            set_error(error, error_len, "mqtt.reconnectInitialSeconds must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "mqtt", "reconnectMaxSeconds", &value)) {
-        if (!int_value(value, document_end, &config->mqtt_reconnect_max_seconds)) {
-            set_error(error, error_len, "mqtt.reconnectMaxSeconds must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "answeringMachine", "messages", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->answering_machine_messages_enabled)) {
-            set_error(error, error_len, "answeringMachine.messages.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "answeringMachine", "messages", "root", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->answering_machine_messages_root,
-            sizeof(config->answering_machine_messages_root)
-        )) {
-            set_error(error, error_len, "answeringMachine.messages.root must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "answeringMachine", "messages", "watch", &value)) {
-        if (!bool_value(value, document_end, &config->answering_machine_messages_watch)) {
-            set_error(error, error_len, "answeringMachine.messages.watch must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "answeringMachine", "messages", "maxMessages", &value)) {
-        if (!int_value(value, document_end, &config->answering_machine_messages_max)) {
-            set_error(error, error_len, "answeringMachine.messages.maxMessages must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "systemMetrics", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->system_metrics_enabled)) {
-            set_error(error, error_len, "systemMetrics.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "systemMetrics", "watch", &value)) {
-        if (!bool_value(value, document_end, &config->system_metrics_watch)) {
-            set_error(error, error_len, "systemMetrics.watch must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "systemMetrics", "sampleIntervalSeconds", &value)) {
-        if (!int_value(value, document_end, &config->system_metrics_sample_interval_seconds)) {
-            set_error(error, error_len, "systemMetrics.sampleIntervalSeconds must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "systemMetrics", "heartbeatSeconds", &value)) {
-        if (!int_value(value, document_end, &config->system_metrics_heartbeat_seconds)) {
-            set_error(error, error_len, "systemMetrics.heartbeatSeconds must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "systemMetrics", "changePercent", &value)) {
-        if (!int_value(value, document_end, &config->system_metrics_change_percent)) {
-            set_error(error, error_len, "systemMetrics.changePercent must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->memos_enabled)) {
-            set_error(error, error_len, "memos.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "textRoot", &value)) {
-        if (!string_value(value, document_end, config->memos_text_root, sizeof(config->memos_text_root))) {
-            set_error(error, error_len, "memos.textRoot must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "voiceRoot", &value)) {
-        if (!string_value(value, document_end, config->memos_voice_root, sizeof(config->memos_voice_root))) {
-            set_error(error, error_len, "memos.voiceRoot must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "recordsDir", &value)) {
-        if (!string_value(value, document_end, config->memos_records_dir, sizeof(config->memos_records_dir))) {
-            set_error(error, error_len, "memos.recordsDir must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "watch", &value)) {
-        if (!bool_value(value, document_end, &config->memos_watch)) {
-            set_error(error, error_len, "memos.watch must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "memos", "maxMemos", &value)) {
-        if (!int_value(value, document_end, &config->memos_max)) {
-            set_error(error, error_len, "memos.maxMemos must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member4(document, document_end, "locks", "items", "default", "name", &value)) {
-        if (!string_value(value, document_end, config->lock_name, sizeof(config->lock_name))) {
-            set_error(error, error_len, "locks.items.default.name must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member4(document, document_end, "locks", "items", "default", "address", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->lock_address,
-            sizeof(config->lock_address)
-        )) {
-            set_error(error, error_len, "locks.items.default.address must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "displayBridge", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->display_bridge_enabled)) {
-            set_error(error, error_len, "displayBridge.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "displayBridge", "feedbackEnabled", &value)) {
-        if (!bool_value(value, document_end, &config->display_feedback_enabled)) {
-            set_error(error, error_len, "displayBridge.feedbackEnabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "wifi", "powerSave", &value)) {
-        if (!bool_value(value, document_end, &config->wifi_power_save)) {
-            set_error(error, error_len, "wifi.powerSave must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "displayBridge", "homeAssistant", "requestTimeoutMs", &value)) {
-        if (!int_value(value, document_end, &config->home_assistant_request_timeout_ms)) {
-            set_error(error, error_len, "displayBridge.homeAssistant.requestTimeoutMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member(document, document_end, "video", "enabled", &value)) {
-        if (!bool_value(value, document_end, &config->video_enabled)) {
-            set_error(error, error_len, "video.enabled must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "host", &value)) {
-        if (!string_value(value, document_end, config->video_av_host, sizeof(config->video_av_host))) {
-            set_error(error, error_len, "video.av.host must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->video_av_port)) {
-            set_error(error, error_len, "video.av.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "timeoutMs", &value)) {
-        if (!int_value(value, document_end, &config->video_av_timeout_ms)) {
-            set_error(error, error_len, "video.av.timeoutMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "highResolution", &value)) {
-        if (!bool_value(value, document_end, &config->video_av_high_resolution)) {
-            set_error(error, error_len, "video.av.highResolution must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "av", "ringHighResolution", &value)
-        && !bool_value(value, document_end, &config->video_av_ring_high_resolution)) {
-        set_error(error, error_len, "video.av.ringHighResolution must be a boolean");
-        free(document);
-        return 0;
-    }
-    if (c300x_device_camera_resolution_fixed()) {
-        /* C300X 3.0.x and the C100X: bt_av_media only fans out the low-res
-         * video branch (multiudp_low_res); the high-res branch (#0) has no
-         * multiudpsink there, so its stream never reaches the agent. Low-res
-         * is fixed, whatever the config says. */
-        config->video_av_high_resolution = 0;
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "port", &value)) {
-        if (!uint16_value(value, document_end, &config->video_rtsp_port)) {
-            set_error(error, error_len, "video.rtsp.port must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "rtpPortStart", &value)) {
-        if (!uint16_value(value, document_end, &config->video_rtp_port_start)) {
-            set_error(error, error_len, "video.rtsp.rtpPortStart must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "rtpPortCount", &value)) {
-        if (!int_value(value, document_end, &config->video_rtp_port_count)) {
-            set_error(error, error_len, "video.rtsp.rtpPortCount must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "keepAliveMs", &value)) {
-        if (!int_value(value, document_end, &config->video_rtsp_keep_alive_ms)) {
-            set_error(error, error_len, "video.rtsp.keepAliveMs must be positive");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "path", &value)) {
-        if (!string_value(value, document_end, config->video_rtsp_path, sizeof(config->video_rtsp_path))) {
-            set_error(error, error_len, "video.rtsp.path must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "videoPath", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->video_rtsp_video_path,
-            sizeof(config->video_rtsp_video_path)
-        )) {
-            set_error(error, error_len, "video.rtsp.videoPath must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "recorderPath", &value)) {
-        if (!string_value(
-            value,
-            document_end,
-            config->video_rtsp_recorder_path,
-            sizeof(config->video_rtsp_recorder_path)
-        )) {
-            set_error(error, error_len, "video.rtsp.recorderPath must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "username", &value)) {
-        if (!string_value(value, document_end, config->video_rtsp_username, sizeof(config->video_rtsp_username))) {
-            set_error(error, error_len, "video.rtsp.username must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "rtsp", "password", &value)) {
-        if (!string_value(value, document_end, config->video_rtsp_password, sizeof(config->video_rtsp_password))) {
-            set_error(error, error_len, "video.rtsp.password must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "from", &value)) {
-        if (!string_value(value, document_end, config->video_sip_from, sizeof(config->video_sip_from))) {
-            set_error(error, error_len, "video.sip.from must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "to", &value)) {
-        if (!string_value(value, document_end, config->video_sip_to, sizeof(config->video_sip_to))) {
-            set_error(error, error_len, "video.sip.to must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "domain", &value)) {
-        if (!string_value(value, document_end, config->video_sip_domain, sizeof(config->video_sip_domain))) {
-            set_error(error, error_len, "video.sip.domain must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "devaddr", &value)) {
-        if (!string_value(value, document_end, config->video_sip_devaddr, sizeof(config->video_sip_devaddr))) {
-            set_error(error, error_len, "video.sip.devaddr must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "localIp", &value)) {
-        if (!string_value(value, document_end, config->video_sip_local_ip, sizeof(config->video_sip_local_ip))) {
-            set_error(error, error_len, "video.sip.localIp must be a string");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "localPort", &value)) {
-        if (!uint16_value(value, document_end, &config->video_sip_local_port)) {
-            set_error(error, error_len, "video.sip.localPort must be a valid port");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "useTcp", &value)) {
-        if (!bool_value(value, document_end, &config->video_sip_use_tcp)) {
-            set_error(error, error_len, "video.sip.useTcp must be a boolean");
-            free(document);
-            return 0;
-        }
-    }
-    if (nested_member3(document, document_end, "video", "sip", "debug", &value)) {
-        if (!bool_value(value, document_end, &config->video_sip_debug)) {
-            set_error(error, error_len, "video.sip.debug must be a boolean");
+    for (const struct field *field = FIELDS; field < FIELDS_END; field++) {
+        if (field->type == FIELD_STEP) {
+            field->step(config, document, document_end);
+            continue;
+        }
+        if (field->type == FIELD_OLD_PORT && found) {
+            continue;
+        }
+        found = member_at(document, document_end, field->path, &value);
+        if (found && !read_field(field, value, document_end, config, error, error_len)) {
             free(document);
             return 0;
         }
@@ -1623,10 +945,6 @@ int c300x_load_config(
     }
     if (!address_is_valid(config->lock_address)) {
         set_error(error, error_len, "invalid default lock address");
-        return 0;
-    }
-    if (config->video_rtp_port_count < 4) {
-        set_error(error, error_len, "video.rtsp.rtpPortCount must be >= 4");
         return 0;
     }
     if (!config->api_no_auth && config->api_token[0] == '\0') {
@@ -1804,13 +1122,6 @@ static void write_json_string(FILE *file, const char *value)
     fputc('"', file);
 }
 
-static void write_json_string_field(FILE *file, const char *name, const char *value, const char *suffix)
-{
-    fprintf(file, "    \"%s\": ", name);
-    write_json_string(file, value);
-    fprintf(file, "%s\n", suffix);
-}
-
 static void write_activation_item(
     FILE *file,
     const struct c300x_activation *activation,
@@ -1878,112 +1189,180 @@ int c300x_config_persisted_equal(
     const struct c300x_config *right
 )
 {
-#define C300X_EQ_INT(field) (left->field == right->field)
-#define C300X_EQ_STR(field) (strcmp(left->field, right->field) == 0)
-    return C300X_EQ_STR(listen_host)
-        && C300X_EQ_INT(api_port)
-        && C300X_EQ_INT(ui_port)
-        && C300X_EQ_INT(allow_lan)
-        && C300X_EQ_INT(display_bridge_enabled)
-        && C300X_EQ_INT(display_feedback_enabled)
-        && C300X_EQ_INT(wifi_power_save)
-        && C300X_EQ_STR(device_model)
-        && C300X_EQ_STR(station_id)
-        && C300X_EQ_STR(device_firmware)
-        && C300X_EQ_INT(home_assistant_request_timeout_ms)
-        && strcmp(persisted_api_token(left), persisted_api_token(right)) == 0
-        && C300X_EQ_INT(api_no_auth)
-        && C300X_EQ_STR(openwebnet_host)
-        && C300X_EQ_INT(openwebnet_port)
-        && C300X_EQ_INT(openwebnet_timeout_ms)
-        && C300X_EQ_STR(stair_light_default_address)
-        && C300X_EQ_STR(lock_name)
-        && C300X_EQ_STR(lock_address)
-        && C300X_EQ_INT(lock_release_delay_ms)
-        && activation_lists_equal(left, right)
-        && C300X_EQ_INT(activations_auto_discover)
-        && C300X_EQ_INT(maintenance_enabled)
-        && C300X_EQ_INT(maintenance_ssh_start_enabled)
-        && C300X_EQ_INT(maintenance_reboot_enabled)
-        && C300X_EQ_INT(maintenance_reboot_delay_ms)
-        && C300X_EQ_INT(maintenance_agent_remove_enabled)
-        && C300X_EQ_STR(maintenance_agent_remove_script)
-        && C300X_EQ_INT(maintenance_gui_reload_enabled)
-        && C300X_EQ_STR(maintenance_gui_reload_script)
-        && C300X_EQ_INT(maintenance_qml_patch_enabled)
-        && C300X_EQ_STR(maintenance_qml_patch_script)
-        && C300X_EQ_INT(maintenance_firewall_enabled)
-        && C300X_EQ_INT(maintenance_ipv6_firewall_enabled)
-        && C300X_EQ_STR(maintenance_firewall_path)
-        && C300X_EQ_STR(maintenance_firewall_backup_path)
-        && C300X_EQ_STR(maintenance_ipv6_firewall_path)
-        && C300X_EQ_STR(maintenance_ipv6_firewall_backup_path)
-        && C300X_EQ_STR(maintenance_admin_token)
-        && C300X_EQ_INT(maintenance_no_auth_allowed)
-        && C300X_EQ_INT(mdns_enabled)
-        && C300X_EQ_STR(mdns_name)
-        && C300X_EQ_INT(events_enabled)
-        && C300X_EQ_STR(events_group)
-        && C300X_EQ_INT(events_port)
-        && C300X_EQ_INT(callback_timeout_ms)
-        && C300X_EQ_INT(https_callbacks_enabled)
-        && C300X_EQ_INT(mqtt_enabled)
-        && C300X_EQ_STR(mqtt_host)
-        && C300X_EQ_INT(mqtt_port)
-        && C300X_EQ_STR(mqtt_username)
-        && C300X_EQ_STR(mqtt_password)
-        && C300X_EQ_STR(mqtt_client_id)
-        && C300X_EQ_STR(mqtt_command_host)
-        && C300X_EQ_INT(mqtt_command_port)
-        && C300X_EQ_STR(mqtt_command_topic)
-        && C300X_EQ_STR(mqtt_event_topic)
-        && C300X_EQ_STR(mqtt_json_event_topic)
-        && C300X_EQ_STR(mqtt_status_topic)
-        && C300X_EQ_STR(mqtt_availability_topic)
-        && C300X_EQ_INT(mqtt_qos)
-        && C300X_EQ_INT(mqtt_keepalive_seconds)
-        && C300X_EQ_INT(mqtt_reconnect_initial_seconds)
-        && C300X_EQ_INT(mqtt_reconnect_max_seconds)
-        && C300X_EQ_INT(video_enabled)
-        && C300X_EQ_STR(video_av_host)
-        && C300X_EQ_INT(video_av_port)
-        && C300X_EQ_INT(video_av_timeout_ms)
-        && C300X_EQ_INT(video_av_high_resolution)
-        && C300X_EQ_INT(video_av_ring_high_resolution)
-        && C300X_EQ_INT(video_rtsp_port)
-        && C300X_EQ_INT(video_rtp_port_start)
-        && C300X_EQ_INT(video_rtp_port_count)
-        && C300X_EQ_INT(video_rtsp_keep_alive_ms)
-        && C300X_EQ_STR(video_rtsp_path)
-        && C300X_EQ_STR(video_rtsp_video_path)
-        && C300X_EQ_STR(video_rtsp_recorder_path)
-        && C300X_EQ_STR(video_rtsp_username)
-        && C300X_EQ_STR(video_rtsp_password)
-        && C300X_EQ_STR(video_sip_from)
-        && C300X_EQ_STR(video_sip_to)
-        && C300X_EQ_STR(video_sip_domain)
-        && C300X_EQ_STR(video_sip_devaddr)
-        && C300X_EQ_STR(video_sip_local_ip)
-        && C300X_EQ_INT(video_sip_local_port)
-        && C300X_EQ_INT(video_sip_use_tcp)
-        && C300X_EQ_INT(video_sip_debug)
-        && C300X_EQ_INT(answering_machine_messages_enabled)
-        && C300X_EQ_STR(answering_machine_messages_root)
-        && C300X_EQ_INT(answering_machine_messages_watch)
-        && C300X_EQ_INT(answering_machine_messages_max)
-        && C300X_EQ_INT(system_metrics_enabled)
-        && C300X_EQ_INT(system_metrics_watch)
-        && C300X_EQ_INT(system_metrics_sample_interval_seconds)
-        && C300X_EQ_INT(system_metrics_heartbeat_seconds)
-        && C300X_EQ_INT(system_metrics_change_percent)
-        && C300X_EQ_INT(memos_enabled)
-        && C300X_EQ_STR(memos_text_root)
-        && C300X_EQ_STR(memos_voice_root)
-        && C300X_EQ_STR(memos_records_dir)
-        && C300X_EQ_INT(memos_watch)
-        && C300X_EQ_INT(memos_max);
-#undef C300X_EQ_INT
-#undef C300X_EQ_STR
+    for (const struct field *field = FIELDS; field < FIELDS_END; field++) {
+        int equal;
+
+        switch (field->type) {
+        case FIELD_OLD_PORT:
+        case FIELD_STEP:
+            continue;
+        case FIELD_ITEMS:
+            equal = activation_lists_equal(left, right);
+            break;
+        case FIELD_PORT:
+            equal = *field_port(left, field) == *field_port(right, field);
+            break;
+        case FIELD_BOOL:
+        case FIELD_BOOL_IF_FALSE:
+        case FIELD_POSITIVE:
+        case FIELD_ZERO:
+            equal = *field_number(left, field) == *field_number(right, field);
+            break;
+        case FIELD_API_TOKEN:
+            equal = strcmp(persisted_api_token(left), persisted_api_token(right)) == 0;
+            break;
+        default:
+            equal = strcmp(field_text(left, field), field_text(right, field)) == 0;
+            break;
+        }
+        if (!equal) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void write_field_value(FILE *file, const struct field *field, const struct c300x_config *config)
+{
+    switch (field->type) {
+    case FIELD_ITEMS:
+        fputs("[\n", file);
+        for (int index = 0; index < config->activations_count; index++) {
+            write_activation_item(
+                file,
+                &config->activations[index],
+                index + 1 < config->activations_count ? "," : ""
+            );
+        }
+        fputs("    ]", file);
+        break;
+    case FIELD_BOOL:
+    case FIELD_BOOL_IF_FALSE:
+        fputs(*field_number(config, field) ? "true" : "false", file);
+        break;
+    case FIELD_PORT:
+        fprintf(file, "%u", *field_port(config, field));
+        break;
+    case FIELD_POSITIVE:
+    case FIELD_ZERO:
+        fprintf(file, "%d", *field_number(config, field));
+        break;
+    case FIELD_API_TOKEN:
+        write_json_string(file, persisted_api_token(config));
+        break;
+    default:
+        write_json_string(file, field_text(config, field));
+        break;
+    }
+}
+
+static int field_written(const struct field *field, const struct c300x_config *config)
+{
+    if (field->type == FIELD_STATION_ID) {
+        return field_text(config, field)[0] != '\0';
+    }
+    if (field->type == FIELD_BOOL_IF_FALSE) {
+        return !__atomic_load_n(field_number(config, field), __ATOMIC_RELAXED);
+    }
+    return field->type != FIELD_STEP && field->type != FIELD_OLD_PORT;
+}
+
+/* path is object, or a key below it. */
+static int path_below(const char *path, const char *object)
+{
+    size_t len = strlen(object);
+    return strncmp(path, object, len) == 0 && (path[len] == '.' || path[len] == '\0');
+}
+
+static int objects_around(const char *path)
+{
+    int count = 0;
+    for (; *path != '\0'; path++) {
+        count += *path == '.';
+    }
+    return count;
+}
+
+/* The key's own object is written on one line. */
+static int on_one_line(const struct field *field)
+{
+    size_t object_len = (size_t)(strrchr(field->path, '.') - field->path);
+
+    for (size_t index = 0; index < sizeof(ONE_LINE_OBJECTS) / sizeof(ONE_LINE_OBJECTS[0]); index++) {
+        if (strlen(ONE_LINE_OBJECTS[index]) == object_len
+            && strncmp(field->path, ONE_LINE_OBJECTS[index], object_len) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Closes the objects around the key last written, down to the outer keep. */
+static void close_objects(FILE *file, const struct field *field, int keep)
+{
+    int around = objects_around(field->path);
+
+    for (int level = around; level > keep; level--) {
+        if (level == around && on_one_line(field)) {
+            fputc('}', file);
+        } else {
+            fprintf(file, "\n%*s}", 2 * level, "");
+        }
+    }
+}
+
+/* Writes one key after the one written before it: closes the objects the two
+ * do not share, opens the ones this key needs, two spaces per level. */
+static void write_field(
+    FILE *file,
+    const struct field *previous,
+    const struct field *field,
+    const struct c300x_config *config
+)
+{
+    const char *name = field->path;
+    int around = objects_around(name);
+    int one_line = on_one_line(field);
+    int shared = 0;
+
+    if (previous != NULL) {
+        for (size_t index = 0; name[index] != '\0' && name[index] == previous->path[index]; index++) {
+            shared += name[index] == '.';
+        }
+        close_objects(file, previous, shared);
+        fputs(one_line && shared == around ? "," : ",\n", file);
+    }
+    for (int level = 0; level <= around; level++) {
+        size_t len = strcspn(name, ".");
+        if (level >= shared) {
+            if (!(one_line && level == around)) {
+                fprintf(file, "%*s", 2 * (level + 1), "");
+            }
+            fprintf(file, "\"%.*s\": ", (int)len, name);
+            if (level < around) {
+                fputs(one_line && level == around - 1 ? "{" : "{\n", file);
+            }
+        }
+        name += len + (level < around);
+    }
+    write_field_value(file, field, config);
+}
+
+static void write_config(FILE *file, const struct c300x_config *config)
+{
+    const struct field *previous = NULL;
+
+    fputs("{\n", file);
+    for (size_t index = 0; index < sizeof(SAVE_ORDER) / sizeof(SAVE_ORDER[0]); index++) {
+        for (const struct field *field = FIELDS; field < FIELDS_END; field++) {
+            if (field_written(field, config) && path_below(field->path, SAVE_ORDER[index])) {
+                write_field(file, previous, field, config);
+                previous = field;
+            }
+        }
+    }
+    close_objects(file, previous, 0);
+    fputs("\n}\n", file);
 }
 
 static int files_equal(const char *left_path, const char *right_path)
@@ -2032,19 +1411,11 @@ static int read_config_file_metadata(
     gid_t *gid
 )
 {
-#ifdef __arm__
-    struct stat64 status;
+    c300x_file_stat status;
 
-    if (syscall(SYS_stat64, path, &status) != 0) {
+    if (c300x_path_stat(path, &status) != 0) {
         return 0;
     }
-#else
-    struct stat status;
-
-    if (stat(path, &status) != 0) {
-        return 0;
-    }
-#endif
     if (mode != NULL) {
         *mode = status.st_mode;
     }
@@ -2064,11 +1435,7 @@ static int ensure_config_mode(
     int *changed
 )
 {
-#ifdef __arm__
-    struct stat64 status;
-#else
-    struct stat status;
-#endif
+    c300x_file_stat status;
     /* The mode is read and set on one descriptor, so both are the same file. */
     int fd = open(path, O_RDONLY | O_NONBLOCK | O_NOCTTY | O_CLOEXEC);
     int ok;
@@ -2076,11 +1443,7 @@ static int ensure_config_mode(
     if (fd < 0) {
         return 1;
     }
-#ifdef __arm__
-    if (syscall(SYS_fstat64, fd, &status) != 0) {
-#else
-    if (fstat(fd, &status) != 0) {
-#endif
+    if (c300x_fd_stat(fd, &status) != 0) {
         close(fd);
         return 1;
     }
@@ -2157,164 +1520,7 @@ static int save_config_internal(
         return 0;
     }
 
-    fprintf(file, "{\n");
-    fprintf(file, "  \"listen\": {\n");
-    write_json_string_field(file, "host", config->listen_host, ",");
-    fprintf(file, "    \"apiPort\": %u,\n", config->api_port);
-    fprintf(file, "    \"uiPort\": %u,\n", config->ui_port);
-    fprintf(file, "    \"allowLan\": %s\n", config->allow_lan ? "true" : "false");
-    fprintf(file, "  },\n");
-    fprintf(file, "  \"api\": {\n");
-    write_json_string_field(
-        file,
-        "token",
-        config->api_token_from_env ? config->api_file_token : config->api_token,
-        ","
-    );
-    fprintf(file, "    \"noAuth\": %s\n", config->api_no_auth ? "true" : "false");
-    fprintf(file, "  },\n");
-    fprintf(file, "  \"device\": {\n");
-    if (config->station_id[0]) write_json_string_field(file, "stationId", config->station_id, ",");
-    write_json_string_field(file, "model", config->device_model, ",");
-    write_json_string_field(file, "firmware", config->device_firmware, ",");
-    write_json_string_field(file, "stairLightDefaultAddress", config->stair_light_default_address, "");
-    fprintf(file, "  },\n");
-    fprintf(file, "  \"openwebnet\": {\n");
-    write_json_string_field(file, "host", config->openwebnet_host, ",");
-    fprintf(file, "    \"port\": %u,\n", config->openwebnet_port);
-    fprintf(file, "    \"timeoutMs\": %d\n", config->openwebnet_timeout_ms);
-    fprintf(file, "  },\n");
-    fprintf(file, "  \"activations\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->activations_enabled ? "true" : "false");
-    fprintf(file, "    \"autoDiscover\": %s,\n", config->activations_auto_discover ? "true" : "false");
-    fprintf(file, "    \"items\": [\n");
-    for (int index = 0; index < config->activations_count; index++) {
-        write_activation_item(
-            file,
-            &config->activations[index],
-            index + 1 < config->activations_count ? "," : ""
-        );
-    }
-    fprintf(file, "    ]\n");
-    fprintf(file, "  },\n");
-    fprintf(file, "  \"locks\": {\n");
-    fprintf(file, "    \"releaseDelayMs\": %d,\n", config->lock_release_delay_ms);
-    fprintf(file, "    \"items\": {\n");
-    fprintf(file, "      \"default\": {\n");
-    fprintf(file, "        \"name\": ");
-    write_json_string(file, config->lock_name);
-    fprintf(file, ",\n        \"address\": ");
-    write_json_string(file, config->lock_address);
-    fprintf(file, "\n      }\n    }\n  },\n");
-    fprintf(file, "  \"maintenance\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->maintenance_enabled ? "true" : "false");
-    write_json_string_field(file, "adminToken", config->maintenance_admin_token, ",");
-    fprintf(file, "    \"sshStart\": {\"enabled\": %s},\n", config->maintenance_ssh_start_enabled ? "true" : "false");
-    fprintf(file, "    \"reboot\": {\"enabled\": %s,\"delayMs\": %d},\n", config->maintenance_reboot_enabled ? "true" : "false", config->maintenance_reboot_delay_ms);
-    fprintf(file, "    \"agentRemove\": {\"enabled\": %s,\"script\": ", config->maintenance_agent_remove_enabled ? "true" : "false");
-    write_json_string(file, config->maintenance_agent_remove_script);
-    fprintf(file, "},\n");
-    fprintf(file, "    \"guiReload\": {\"enabled\": %s,\"script\": ", config->maintenance_gui_reload_enabled ? "true" : "false");
-    write_json_string(file, config->maintenance_gui_reload_script);
-    fprintf(file, "},\n");
-    fprintf(file, "    \"qmlPatch\": {\"enabled\": %s,\"script\": ", config->maintenance_qml_patch_enabled ? "true" : "false");
-    write_json_string(file, config->maintenance_qml_patch_script);
-    fprintf(file, "},\n");
-    fprintf(file, "    \"firewall\": {\"enabled\": %s,\"path\": ", config->maintenance_firewall_enabled ? "true" : "false");
-    write_json_string(file, config->maintenance_firewall_path);
-    fprintf(file, ",\"backupPath\": ");
-    write_json_string(file, config->maintenance_firewall_backup_path);
-    fprintf(file, "},\n");
-    fprintf(file, "    \"ipv6Firewall\": {\"enabled\": %s,\"path\": ", config->maintenance_ipv6_firewall_enabled ? "true" : "false");
-    write_json_string(file, config->maintenance_ipv6_firewall_path);
-    fprintf(file, ",\"backupPath\": ");
-    write_json_string(file, config->maintenance_ipv6_firewall_backup_path);
-    fprintf(file, "},\n");
-    fprintf(file, "    \"allowNoAuth\": %s\n  },\n", config->maintenance_no_auth_allowed ? "true" : "false");
-    fprintf(file, "  \"mdns\": {\"enabled\": %s,\"name\": ", config->mdns_enabled ? "true" : "false");
-    write_json_string(file, config->mdns_name);
-    fprintf(file, "},\n");
-    fprintf(file, "  \"callbacks\": {\"httpsEnabled\": %s},\n", config->https_callbacks_enabled ? "true" : "false");
-    fprintf(file, "  \"events\": {\n");
-    fprintf(file, "    \"callbackTimeoutMs\": %d,\n", config->callback_timeout_ms);
-    fprintf(file, "    \"udp\": {\"enabled\": %s,\"group\": ", config->events_enabled ? "true" : "false");
-    write_json_string(file, config->events_group);
-    fprintf(file, ",\"port\": %u}\n  },\n", config->events_port);
-    fprintf(file, "  \"mqtt\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->mqtt_enabled ? "true" : "false");
-    write_json_string_field(file, "host", config->mqtt_host, ",");
-    fprintf(file, "    \"port\": %u,\n", config->mqtt_port);
-    write_json_string_field(file, "username", config->mqtt_username, ",");
-    write_json_string_field(file, "password", config->mqtt_password, ",");
-    write_json_string_field(file, "clientId", config->mqtt_client_id, ",");
-    write_json_string_field(file, "commandHost", config->mqtt_command_host, ",");
-    fprintf(file, "    \"commandPort\": %u,\n", config->mqtt_command_port);
-    fprintf(file, "    \"topics\": {\"command\": ");
-    write_json_string(file, config->mqtt_command_topic);
-    fprintf(file, ",\"event\": ");
-    write_json_string(file, config->mqtt_event_topic);
-    fprintf(file, ",\"jsonEvent\": ");
-    write_json_string(file, config->mqtt_json_event_topic);
-    fprintf(file, ",\"status\": ");
-    write_json_string(file, config->mqtt_status_topic);
-    fprintf(file, ",\"availability\": ");
-    write_json_string(file, config->mqtt_availability_topic);
-    fprintf(file, "},\n");
-    fprintf(
-        file,
-        "    \"qos\": %d,\n    \"keepaliveSeconds\": %d,\n    \"reconnectInitialSeconds\": %d,\n    \"reconnectMaxSeconds\": %d\n  },\n",
-        config->mqtt_qos,
-        config->mqtt_keepalive_seconds,
-        config->mqtt_reconnect_initial_seconds,
-        config->mqtt_reconnect_max_seconds
-    );
-    fprintf(file, "  \"answeringMachine\": {\n");
-    fprintf(file, "    \"messages\": {\"enabled\": %s,\"root\": ", config->answering_machine_messages_enabled ? "true" : "false");
-    write_json_string(file, config->answering_machine_messages_root);
-    fprintf(file, ",\"watch\": %s,\"maxMessages\": %d}\n  },\n", config->answering_machine_messages_watch ? "true" : "false", config->answering_machine_messages_max);
-    fprintf(file, "  \"memos\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->memos_enabled ? "true" : "false");
-    write_json_string_field(file, "textRoot", config->memos_text_root, ",");
-    write_json_string_field(file, "voiceRoot", config->memos_voice_root, ",");
-    write_json_string_field(file, "recordsDir", config->memos_records_dir, ",");
-    fprintf(file, "    \"watch\": %s,\n", config->memos_watch ? "true" : "false");
-    fprintf(file, "    \"maxMemos\": %d\n  },\n", config->memos_max);
-    fprintf(file, "  \"systemMetrics\": {\"enabled\": %s,\"watch\": %s,\"sampleIntervalSeconds\": %d,\"heartbeatSeconds\": %d,\"changePercent\": %d},\n", config->system_metrics_enabled ? "true" : "false", config->system_metrics_watch ? "true" : "false", config->system_metrics_sample_interval_seconds, config->system_metrics_heartbeat_seconds, config->system_metrics_change_percent);
-    fprintf(file, "  \"video\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->video_enabled ? "true" : "false");
-    fprintf(file, "    \"av\": {\"host\": ");
-    write_json_string(file, config->video_av_host);
-    fprintf(file, ",\"port\": %u,\"timeoutMs\": %d,\"highResolution\": %s", config->video_av_port, config->video_av_timeout_ms, config->video_av_high_resolution ? "true" : "false");
-    if (!__atomic_load_n(&config->video_av_ring_high_resolution, __ATOMIC_RELAXED))
-        fputs(",\"ringHighResolution\": false", file);
-    fputs("},\n", file);
-    fprintf(file, "    \"sip\": {\"from\": ");
-    write_json_string(file, config->video_sip_from);
-    fprintf(file, ",\"to\": ");
-    write_json_string(file, config->video_sip_to);
-    fprintf(file, ",\"domain\": ");
-    write_json_string(file, config->video_sip_domain);
-    fprintf(file, ",\"devaddr\": ");
-    write_json_string(file, config->video_sip_devaddr);
-    fprintf(file, ",\"localIp\": ");
-    write_json_string(file, config->video_sip_local_ip);
-    fprintf(file, ",\"localPort\": %u,\"useTcp\": %s,\"debug\": %s},\n", config->video_sip_local_port, config->video_sip_use_tcp ? "true" : "false", config->video_sip_debug ? "true" : "false");
-    fprintf(file, "    \"rtsp\": {\"port\": %u,\"path\": ", config->video_rtsp_port);
-    write_json_string(file, config->video_rtsp_path);
-    fprintf(file, ",\"videoPath\": ");
-    write_json_string(file, config->video_rtsp_video_path);
-    fprintf(file, ",\"recorderPath\": ");
-    write_json_string(file, config->video_rtsp_recorder_path);
-    fprintf(file, ",\"username\": ");
-    write_json_string(file, config->video_rtsp_username);
-    fprintf(file, ",\"password\": ");
-    write_json_string(file, config->video_rtsp_password);
-    fprintf(file, ",\"keepAliveMs\": %d,\"rtpPortStart\": %u,\"rtpPortCount\": %d}\n  },\n", config->video_rtsp_keep_alive_ms, config->video_rtp_port_start, config->video_rtp_port_count);
-    fprintf(file, "  \"wifi\": {\"powerSave\": %s},\n", config->wifi_power_save ? "true" : "false");
-    fprintf(file, "  \"displayBridge\": {\n");
-    fprintf(file, "    \"enabled\": %s,\n", config->display_bridge_enabled ? "true" : "false");
-    fprintf(file, "    \"feedbackEnabled\": %s,\n", config->display_feedback_enabled ? "true" : "false");
-    fprintf(file, "    \"homeAssistant\": {\"requestTimeoutMs\": %d}\n  }\n}\n", config->home_assistant_request_timeout_ms);
+    write_config(file, config);
 
     if (ferror(file)) {
         (void)fclose(file);

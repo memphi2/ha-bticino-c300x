@@ -82,7 +82,6 @@
 #define MEDIA_VIDEO_RELAY_DRAIN_BURST 64
 #define MEDIA_RENEW_SECONDS 20
 #define MEDIA_SIP_KEEPALIVE_SECONDS 10
-#define MEDIA_INSTANCE_UUID_NAMESPACE "ha-bticino-c300x:sip-instance:"
 #define HOME_CALL_AUDIO_RTP_PORT 45544
 #define HOME_CALL_AUDIO_RTCP_PORT 45545
 #define HOME_CALL_DEFAULT_RING_TIMEOUT_SECONDS 60
@@ -94,7 +93,6 @@
 #define RTSP_BACKCHANNEL_STREAM_ID 2
 #define RTSP_BACKCHANNEL_PCMA_PAYLOAD_TYPE 8
 #define RTSP_BACKCHANNEL_PCMU_PAYLOAD_TYPE 0
-#define RTSP_BACKCHANNEL_SPEEX_BITS_STORAGE 2048
 #define RING_REGISTER_EXPIRES_SECONDS 300
 #define RING_REGISTER_RENEW_SECONDS 240
 #define RING_RETRY_SECONDS 5
@@ -108,8 +106,6 @@ static bool read_sip_domain(char *domain, size_t domain_len);
 static int bind_udp_port(int port);
 static int bind_udp_loopback_port(int port);
 static void set_socket_receive_buffer(int fd, int size_bytes);
-static void fill_random_bytes(unsigned char *out, size_t len);
-static void secure_zero(void *ptr, size_t len);
 static void store_be16(unsigned char *out, uint16_t value);
 static uint16_t load_be16(const unsigned char *in);
 static void store_be32(unsigned char *out, uint32_t value);
@@ -139,7 +135,6 @@ static media_bridge_t g_bridge = {
     .ready_cond = PTHREAD_COND_INITIALIZER,
     .listen_fd = -1,
     .scoped_register_fd = -1,
-    .client_fd = -1,
     .rtp_fd = -1,
     .audio_rtp_fd = -1,
     .ondemand_audio_rtp_fd = -1,
@@ -156,8 +151,6 @@ static media_bridge_t g_bridge = {
     .ring_video_rtcp_fd = -1,
     .home_call_audio_rtp_fd = -1,
     .home_call_audio_rtcp_fd = -1,
-    .video_interleaved_channel = 2,
-    .audio_interleaved_channel = 0,
 };
 
 #define rtsp_physical_client_count_locked(bridge) \
@@ -228,27 +221,15 @@ static bool rtsp_client_sharing_allowed_locked(const media_bridge_t *bridge) {
     );
 }
 
-static void sync_legacy_rtsp_client_locked(media_bridge_t *bridge) {
-    bridge->client_fd = -1;
-    bridge->transport_tcp = true;
+static void sync_rtsp_audio_enabled_locked(media_bridge_t *bridge) {
     bridge->rtsp_audio_enabled = false;
-    bridge->video_interleaved_channel = 2;
-    bridge->audio_interleaved_channel = 0;
-    memset(&bridge->udp_client, 0, sizeof(bridge->udp_client));
-    bridge->session_id[0] = '\0';
 
     for (size_t index = 0; index < C300X_VIDEO_RING_PREVIEW_MAX_RTSP_CLIENTS; index++) {
         rtsp_client_slot_t *slot = &bridge->rtsp_clients[index];
         if (!slot->active || slot->fd < 0 || slot->parked) {
             continue;
         }
-        bridge->client_fd = slot->fd;
-        bridge->transport_tcp = slot->transport_tcp;
         bridge->rtsp_audio_enabled = slot->audio_enabled;
-        bridge->video_interleaved_channel = slot->video_interleaved_channel;
-        bridge->audio_interleaved_channel = slot->audio_interleaved_channel;
-        bridge->udp_client = slot->udp_client;
-        snprintf(bridge->session_id, sizeof(bridge->session_id), "%s", slot->session_id);
         return;
     }
 }
@@ -299,7 +280,7 @@ static bool register_rtsp_client_locked(
         if (slot_index != NULL) {
             *slot_index = (int)index;
         }
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         return true;
     }
     return false;
@@ -342,7 +323,7 @@ static bool unregister_rtsp_client_locked(
     }
     slot->active = false;
     slot->fd = -1;
-    sync_legacy_rtsp_client_locked(bridge);
+    sync_rtsp_audio_enabled_locked(bridge);
     pthread_cond_broadcast(&bridge->ready_cond);
     return true;
 }
@@ -392,7 +373,7 @@ static int park_rtsp_clients_locked(media_bridge_t *bridge) {
         parked++;
     }
     if (parked > 0) {
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         pthread_cond_broadcast(&bridge->ready_cond);
     }
     return parked;
@@ -414,7 +395,7 @@ static bool unpark_played_rtsp_clients_locked(media_bridge_t *bridge) {
         unparked = true;
     }
     if (unparked) {
-        sync_legacy_rtsp_client_locked(bridge);
+        sync_rtsp_audio_enabled_locked(bridge);
         pthread_cond_broadcast(&bridge->ready_cond);
     }
     return unparked;
@@ -429,459 +410,11 @@ static void close_all_rtsp_clients_locked(media_bridge_t *bridge) {
         memset(slot, 0, sizeof(*slot));
         slot->fd = -1;
     }
-    sync_legacy_rtsp_client_locked(bridge);
+    sync_rtsp_audio_enabled_locked(bridge);
 }
 
-#include "media_srtp_abi.h"
-
-typedef struct {
-    void *handle;
-    int initialized;
-    int available;
-    int (*srtp_init)(void);
-    int (*srtp_create)(c300x_srtp_t *session, const c300x_srtp_policy_t *policy);
-    int (*srtp_dealloc)(c300x_srtp_t session);
-    int (*srtp_protect)(c300x_srtp_t session, void *packet, int *len);
-    int (*srtp_protect_rtcp)(c300x_srtp_t session, void *packet, int *len);
-    int (*srtp_unprotect)(c300x_srtp_t session, void *packet, int *len);
-    int (*srtp_unprotect_rtcp)(c300x_srtp_t session, void *packet, int *len);
-    void (*crypto_policy_set_rtp_default)(c300x_srtp_crypto_policy_t *policy);
-    void (*crypto_policy_set_rtcp_default)(c300x_srtp_crypto_policy_t *policy);
-} c300x_srtp_api_t;
-
-typedef struct {
-    c300x_srtp_t audio;
-    c300x_srtp_t video;
-    c300x_srtp_t audio_in;
-    c300x_srtp_t video_in;
-    uint16_t audio_seq;
-    uint32_t audio_timestamp;
-    uint32_t audio_ssrc;
-    uint32_t rtcp_sender_ssrc;
-    int available;
-} media_srtp_state_t;
-
-static pthread_mutex_t g_srtp_mutex = PTHREAD_MUTEX_INITIALIZER;
-static c300x_srtp_api_t g_srtp_api;
-
-typedef struct {
-    void *handle;
-    int initialized;
-    int available;
-    const void *(*speex_lib_get_mode)(int mode);
-    void *(*speex_encoder_init)(const void *mode);
-    void (*speex_encoder_destroy)(void *state);
-    void (*speex_bits_init)(void *bits);
-    void (*speex_bits_destroy)(void *bits);
-    void (*speex_bits_reset)(void *bits);
-    void (*speex_bits_read_from)(void *bits, char *bytes, int len);
-    int (*speex_bits_write)(void *bits, char *bytes, int max_len);
-    int (*speex_encode_int)(void *state, const int16_t *in, void *bits);
-    void *(*speex_decoder_init)(const void *mode);
-    void (*speex_decoder_destroy)(void *state);
-    int (*speex_decode_int)(void *state, void *bits, int16_t *out);
-} c300x_speex_api_t;
-
-typedef union {
-    long double align;
-    unsigned char bytes[RTSP_BACKCHANNEL_SPEEX_BITS_STORAGE];
-} c300x_speex_bits_storage_t;
-
-typedef struct {
-    void *state;
-    c300x_speex_bits_storage_t bits;
-    int initialized;
-} c300x_speex_state_t;
-
-static pthread_mutex_t g_speex_mutex = PTHREAD_MUTEX_INITIALIZER;
-static c300x_speex_api_t g_speex_api;
-static c300x_speex_state_t g_speex_encoder;
-static c300x_speex_state_t g_speex_decoder;
-
-static int srtp_load_symbol(void *handle, const char *name, void *out, size_t out_len) {
-    void *symbol = dlsym(handle, name);
-    if (symbol == NULL || out == NULL || out_len != sizeof(symbol)) {
-        return 0;
-    }
-    memcpy(out, &symbol, out_len);
-    return 1;
-}
-
-static c300x_srtp_api_t *srtp_api(void) {
-    pthread_mutex_lock(&g_srtp_mutex);
-    if (!g_srtp_api.initialized) {
-        void *handle = dlopen("libsrtp.so.1", RTLD_NOW | RTLD_LOCAL);
-        g_srtp_api.initialized = 1;
-        if (handle != NULL
-            && srtp_load_symbol(handle, "srtp_init", &g_srtp_api.srtp_init, sizeof(g_srtp_api.srtp_init))
-            && srtp_load_symbol(handle, "srtp_create", &g_srtp_api.srtp_create, sizeof(g_srtp_api.srtp_create))
-            && srtp_load_symbol(handle, "srtp_dealloc", &g_srtp_api.srtp_dealloc, sizeof(g_srtp_api.srtp_dealloc))
-            && srtp_load_symbol(handle, "srtp_protect", &g_srtp_api.srtp_protect, sizeof(g_srtp_api.srtp_protect))
-            && srtp_load_symbol(
-                handle,
-                "srtp_protect_rtcp",
-                &g_srtp_api.srtp_protect_rtcp,
-                sizeof(g_srtp_api.srtp_protect_rtcp)
-            )
-            && srtp_load_symbol(
-                handle,
-                "srtp_unprotect",
-                &g_srtp_api.srtp_unprotect,
-                sizeof(g_srtp_api.srtp_unprotect)
-            )
-            && srtp_load_symbol(
-                handle,
-                "srtp_unprotect_rtcp",
-                &g_srtp_api.srtp_unprotect_rtcp,
-                sizeof(g_srtp_api.srtp_unprotect_rtcp)
-            )
-            && srtp_load_symbol(
-                handle,
-                "crypto_policy_set_rtp_default",
-                &g_srtp_api.crypto_policy_set_rtp_default,
-                sizeof(g_srtp_api.crypto_policy_set_rtp_default)
-            )
-            && srtp_load_symbol(
-                handle,
-                "crypto_policy_set_rtcp_default",
-                &g_srtp_api.crypto_policy_set_rtcp_default,
-                sizeof(g_srtp_api.crypto_policy_set_rtcp_default)
-            )
-            && g_srtp_api.srtp_init() == 0) {
-            g_srtp_api.handle = handle;
-            g_srtp_api.available = 1;
-        } else {
-            if (handle != NULL) {
-                dlclose(handle);
-            }
-            memset(&g_srtp_api, 0, sizeof(g_srtp_api));
-            g_srtp_api.initialized = 1;
-        }
-    }
-    c300x_srtp_api_t *api = g_srtp_api.available ? &g_srtp_api : NULL;
-    pthread_mutex_unlock(&g_srtp_mutex);
-    return api;
-}
-
-static c300x_speex_api_t *speex_api(void) {
-    pthread_mutex_lock(&g_speex_mutex);
-    if (!g_speex_api.initialized) {
-        void *handle = dlopen("libspeex.so.1", RTLD_NOW | RTLD_LOCAL);
-        g_speex_api.initialized = 1;
-        if (handle != NULL
-            && srtp_load_symbol(
-                handle,
-                "speex_lib_get_mode",
-                &g_speex_api.speex_lib_get_mode,
-                sizeof(g_speex_api.speex_lib_get_mode)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_encoder_init",
-                &g_speex_api.speex_encoder_init,
-                sizeof(g_speex_api.speex_encoder_init)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_encoder_destroy",
-                &g_speex_api.speex_encoder_destroy,
-                sizeof(g_speex_api.speex_encoder_destroy)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_bits_init",
-                &g_speex_api.speex_bits_init,
-                sizeof(g_speex_api.speex_bits_init)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_bits_destroy",
-                &g_speex_api.speex_bits_destroy,
-                sizeof(g_speex_api.speex_bits_destroy)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_bits_reset",
-                &g_speex_api.speex_bits_reset,
-                sizeof(g_speex_api.speex_bits_reset)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_bits_write",
-                &g_speex_api.speex_bits_write,
-                sizeof(g_speex_api.speex_bits_write)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_bits_read_from",
-                &g_speex_api.speex_bits_read_from,
-                sizeof(g_speex_api.speex_bits_read_from)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_encode_int",
-                &g_speex_api.speex_encode_int,
-                sizeof(g_speex_api.speex_encode_int)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_decoder_init",
-                &g_speex_api.speex_decoder_init,
-                sizeof(g_speex_api.speex_decoder_init)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_decoder_destroy",
-                &g_speex_api.speex_decoder_destroy,
-                sizeof(g_speex_api.speex_decoder_destroy)
-            )
-            && srtp_load_symbol(
-                handle,
-                "speex_decode_int",
-                &g_speex_api.speex_decode_int,
-                sizeof(g_speex_api.speex_decode_int)
-            )) {
-            g_speex_api.handle = handle;
-            g_speex_api.available = 1;
-        } else {
-            if (handle != NULL) {
-                dlclose(handle);
-            }
-            memset(&g_speex_api, 0, sizeof(g_speex_api));
-            g_speex_api.initialized = 1;
-        }
-    }
-    c300x_speex_api_t *api = g_speex_api.available ? &g_speex_api : NULL;
-    pthread_mutex_unlock(&g_speex_mutex);
-    return api;
-}
-
-static bool speex_encode_pcm_frame(
-    const int16_t *samples,
-    unsigned char *out,
-    size_t out_len,
-    size_t *encoded_len
-) {
-    bool ok = false;
-    c300x_speex_api_t *api = speex_api();
-
-    if (api == NULL || samples == NULL || out == NULL || encoded_len == NULL) {
-        return false;
-    }
-    pthread_mutex_lock(&g_speex_mutex);
-    if (!g_speex_encoder.initialized) {
-        const void *mode = api->speex_lib_get_mode(0);
-        g_speex_encoder.state = mode != NULL ? api->speex_encoder_init(mode) : NULL;
-        if (g_speex_encoder.state != NULL) {
-            api->speex_bits_init(g_speex_encoder.bits.bytes);
-            g_speex_encoder.initialized = 1;
-        }
-    }
-    if (g_speex_encoder.initialized && g_speex_encoder.state != NULL) {
-        int written;
-        api->speex_bits_reset(g_speex_encoder.bits.bytes);
-        (void)api->speex_encode_int(
-            g_speex_encoder.state,
-            samples,
-            g_speex_encoder.bits.bytes
-        );
-        written = api->speex_bits_write(
-            g_speex_encoder.bits.bytes,
-            (char *)out,
-            (int)out_len
-        );
-        if (written > 0 && (size_t)written <= out_len) {
-            *encoded_len = (size_t)written;
-            ok = true;
-        }
-    }
-    pthread_mutex_unlock(&g_speex_mutex);
-    return ok;
-}
-
-static bool speex_decode_audio_frame(
-    const unsigned char *payload,
-    size_t payload_len,
-    int16_t *samples,
-    size_t sample_count
-) {
-    bool ok = false;
-    c300x_speex_api_t *api = speex_api();
-
-    if (
-        api == NULL
-        || payload == NULL
-        || payload_len == 0
-        || samples == NULL
-        || sample_count < RTSP_AUDIO_FRAME_SAMPLES
-    ) {
-        return false;
-    }
-    pthread_mutex_lock(&g_speex_mutex);
-    if (!g_speex_decoder.initialized) {
-        const void *mode = api->speex_lib_get_mode(0);
-        g_speex_decoder.state = mode != NULL ? api->speex_decoder_init(mode) : NULL;
-        if (g_speex_decoder.state != NULL) {
-            api->speex_bits_init(g_speex_decoder.bits.bytes);
-            g_speex_decoder.initialized = 1;
-        }
-    }
-    if (g_speex_decoder.initialized && g_speex_decoder.state != NULL) {
-        api->speex_bits_reset(g_speex_decoder.bits.bytes);
-        api->speex_bits_read_from(
-            g_speex_decoder.bits.bytes,
-            (char *)payload,
-            (int)payload_len
-        );
-        ok = api->speex_decode_int(
-            g_speex_decoder.state,
-            g_speex_decoder.bits.bytes,
-            samples
-        ) == 0;
-    }
-    pthread_mutex_unlock(&g_speex_mutex);
-    return ok;
-}
-
-static int create_srtp_session(c300x_srtp_api_t *api, const unsigned char *key, c300x_srtp_t *session) {
-    c300x_srtp_policy_t policy;
-
-    if (api == NULL || key == NULL || session == NULL) {
-        return 0;
-    }
-    memset(&policy, 0, sizeof(policy));
-    policy.ssrc.type = 3; /* ssrc_any_outbound in libsrtp 1.x. */
-    api->crypto_policy_set_rtp_default(&policy.rtp);
-    api->crypto_policy_set_rtcp_default(&policy.rtcp);
-    policy.key = (unsigned char *)key;
-    policy.window_size = 128;
-    policy.allow_repeat_tx = 1;
-    return api->srtp_create(session, &policy) == 0;
-}
-
-static int create_srtp_inbound_session(c300x_srtp_api_t *api, const unsigned char *key, c300x_srtp_t *session) {
-    c300x_srtp_policy_t policy;
-
-    if (api == NULL || key == NULL || session == NULL) {
-        return 0;
-    }
-    memset(&policy, 0, sizeof(policy));
-    policy.ssrc.type = 2; /* ssrc_any_inbound in libsrtp 1.x. */
-    api->crypto_policy_set_rtp_default(&policy.rtp);
-    api->crypto_policy_set_rtcp_default(&policy.rtcp);
-    policy.key = (unsigned char *)key;
-    policy.window_size = 128;
-    policy.allow_repeat_tx = 1;
-    return api->srtp_create(session, &policy) == 0;
-}
-
-static int media_srtp_init_state(
-    media_srtp_state_t *state,
-    const unsigned char *audio_key,
-    const unsigned char *video_key
-) {
-    c300x_srtp_api_t *api = srtp_api();
-
-    if (api == NULL || state == NULL) {
-        return 0;
-    }
-    memset(state, 0, sizeof(*state));
-    if (!create_srtp_session(api, audio_key, &state->audio)) {
-        return 0;
-    }
-    if (!create_srtp_session(api, video_key, &state->video)) {
-        api->srtp_dealloc(state->audio);
-        memset(state, 0, sizeof(*state));
-        return 0;
-    }
-    fill_random_bytes((unsigned char *)&state->audio_ssrc, sizeof(state->audio_ssrc));
-    fill_random_bytes((unsigned char *)&state->rtcp_sender_ssrc, sizeof(state->rtcp_sender_ssrc));
-    fill_random_bytes((unsigned char *)&state->audio_seq, sizeof(state->audio_seq));
-    fill_random_bytes((unsigned char *)&state->audio_timestamp, sizeof(state->audio_timestamp));
-    if (state->audio_ssrc == 0) {
-        state->audio_ssrc = 0x48414341U;
-    }
-    if (state->rtcp_sender_ssrc == 0) {
-        state->rtcp_sender_ssrc = 0x48414352U;
-    }
-    state->available = 1;
-    return 1;
-}
-
-static int media_srtp_init_audio_state(media_srtp_state_t *state, const unsigned char *audio_key) {
-    c300x_srtp_api_t *api = srtp_api();
-
-    if (api == NULL || state == NULL) {
-        return 0;
-    }
-    memset(state, 0, sizeof(*state));
-    if (!create_srtp_session(api, audio_key, &state->audio)) {
-        return 0;
-    }
-    fill_random_bytes((unsigned char *)&state->audio_ssrc, sizeof(state->audio_ssrc));
-    fill_random_bytes((unsigned char *)&state->rtcp_sender_ssrc, sizeof(state->rtcp_sender_ssrc));
-    fill_random_bytes((unsigned char *)&state->audio_seq, sizeof(state->audio_seq));
-    fill_random_bytes((unsigned char *)&state->audio_timestamp, sizeof(state->audio_timestamp));
-    if (state->audio_ssrc == 0) {
-        state->audio_ssrc = 0x48414341U;
-    }
-    if (state->rtcp_sender_ssrc == 0) {
-        state->rtcp_sender_ssrc = 0x48414352U;
-    }
-    state->available = 1;
-    return 1;
-}
-
-static void media_srtp_deinit_state(media_srtp_state_t *state) {
-    c300x_srtp_api_t *api = srtp_api();
-
-    if (api == NULL || state == NULL) {
-        return;
-    }
-    if (state->audio != NULL) {
-        api->srtp_dealloc(state->audio);
-    }
-    if (state->video != NULL) {
-        api->srtp_dealloc(state->video);
-    }
-    if (state->audio_in != NULL) {
-        api->srtp_dealloc(state->audio_in);
-    }
-    if (state->video_in != NULL) {
-        api->srtp_dealloc(state->video_in);
-    }
-    memset(state, 0, sizeof(*state));
-}
-
-static int media_srtp_init_inbound(
-    media_srtp_state_t *state,
-    const unsigned char *audio_key,
-    const unsigned char *video_key
-) {
-    c300x_srtp_api_t *api = srtp_api();
-
-    if (api == NULL || state == NULL) {
-        return 0;
-    }
-    if (!create_srtp_inbound_session(api, audio_key, &state->audio_in)) {
-        return 0;
-    }
-    if (!create_srtp_inbound_session(api, video_key, &state->video_in)) {
-        api->srtp_dealloc(state->audio_in);
-        state->audio_in = NULL;
-        return 0;
-    }
-    return 1;
-}
-
-static int media_srtp_init_audio_inbound(media_srtp_state_t *state, const unsigned char *audio_key) {
-    c300x_srtp_api_t *api = srtp_api();
-
-    if (api == NULL || state == NULL) {
-        return 0;
-    }
-    return create_srtp_inbound_session(api, audio_key, &state->audio_in);
-}
+#include "media_ids.h"
+#include "media_srtp.h"
 
 static void send_stun_binding_request(int fd, int port);
 static void send_media_audio_silence_payload_type(
@@ -1180,164 +713,6 @@ static bool media_identity_from_flexisip(
         && copy_checked(to_aor, to_aor_len, identity.to_aor);
 }
 
-static void fill_random_bytes(unsigned char *out, size_t len) {
-    FILE *fp = fopen("/dev/urandom", "rb");
-    size_t done = 0;
-
-    if (fp != NULL) {
-        done = fread(out, 1, len, fp);
-        fclose(fp);
-    }
-    if (done < len) {
-        unsigned int seed = (unsigned int)time(NULL) ^ (unsigned int)getpid() ^ (unsigned int)(uintptr_t)out;
-        for (size_t index = done; index < len; index++) {
-            seed = seed * 1103515245U + 12345U;
-            out[index] = (unsigned char)((seed >> 16) & 0xff);
-        }
-    }
-}
-
-/* Call-ID, tags and branches must not be guessable from the clock and pid:
- * whoever knows them can end or take over the dialog. */
-static long random_sip_id(void) {
-    unsigned long value = 0;
-    fill_random_bytes((unsigned char *)&value, sizeof(value));
-    return (long)(value & (unsigned long)LONG_MAX);
-}
-
-static bool format_uuid_bytes(const unsigned char *bytes, char *out, size_t out_len) {
-    if (bytes == NULL || out == NULL || out_len < MEDIA_INSTANCE_UUID_LEN) {
-        return false;
-    }
-    return snprintf(
-        out,
-        out_len,
-        "%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
-        bytes[0],
-        bytes[1],
-        bytes[2],
-        bytes[3],
-        bytes[4],
-        bytes[5],
-        bytes[6],
-        bytes[7],
-        bytes[8],
-        bytes[9],
-        bytes[10],
-        bytes[11],
-        bytes[12],
-        bytes[13],
-        bytes[14],
-        bytes[15]
-    ) == MEDIA_INSTANCE_UUID_LEN - 1;
-}
-
-static bool random_uuid_string(char *out, size_t out_len) {
-    unsigned char bytes[16];
-
-    if (out == NULL || out_len < MEDIA_INSTANCE_UUID_LEN) {
-        return false;
-    }
-    fill_random_bytes(bytes, sizeof(bytes));
-    bytes[6] = (unsigned char)((bytes[6] & 0x0f) | 0x40);
-    bytes[8] = (unsigned char)((bytes[8] & 0x3f) | 0x80);
-    return format_uuid_bytes(bytes, out, out_len);
-}
-
-static const char *media_instance_seed(const struct c300x_config *config) {
-    if (config == NULL) {
-        return NULL;
-    }
-    if (config->api_token[0] != '\0') {
-        return config->api_token;
-    }
-    if (config->api_file_token[0] != '\0') {
-        return config->api_file_token;
-    }
-    if (config->maintenance_admin_token[0] != '\0') {
-        return config->maintenance_admin_token;
-    }
-    return NULL;
-}
-
-static bool derived_uuid_string(
-    const struct c300x_config *config,
-    const char *mode,
-    char *out,
-    size_t out_len
-) {
-    unsigned char digest[C300X_SHA256_DIGEST_LEN];
-    const char *seed = media_instance_seed(config);
-    bool ok;
-
-    if (seed == NULL || mode == NULL || out == NULL || out_len < MEDIA_INSTANCE_UUID_LEN) {
-        return false;
-    }
-    ok = c300x_sha256_strings3(MEDIA_INSTANCE_UUID_NAMESPACE, mode, seed, digest);
-    if (!ok) {
-        return false;
-    }
-    digest[6] = (unsigned char)((digest[6] & 0x0f) | 0x40);
-    digest[8] = (unsigned char)((digest[8] & 0x3f) | 0x80);
-    ok = format_uuid_bytes(digest, out, out_len);
-    secure_zero(digest, sizeof(digest));
-    return ok;
-}
-
-static bool bridge_instance_uuid(
-    media_bridge_t *bridge,
-    char *stored,
-    const char *mode,
-    char *out,
-    size_t out_len
-) {
-    bool ok = true;
-
-    if (bridge == NULL || stored == NULL || out == NULL || out_len == 0) {
-        return false;
-    }
-    pthread_mutex_lock(&bridge->mutex);
-    if (stored[0] == '\0') {
-        ok = derived_uuid_string(bridge->config, mode, stored, MEDIA_INSTANCE_UUID_LEN)
-            || random_uuid_string(stored, MEDIA_INSTANCE_UUID_LEN);
-    }
-    if (ok) {
-        snprintf(out, out_len, "%s", stored);
-    }
-    pthread_mutex_unlock(&bridge->mutex);
-    return ok;
-}
-
-static bool generate_sdes_key(unsigned char *key, size_t key_len, char *out, size_t out_len) {
-    if (key == NULL || key_len != C300X_MEDIA_SRTP_MASTER_KEY_LEN) {
-        return false;
-    }
-    fill_random_bytes(key, key_len);
-    return c300x_media_base64_encode(key, key_len, out, out_len);
-}
-
-static bool generate_random_sdes_key(size_t key_len, char *out, size_t out_len) {
-    unsigned char key[64];
-    bool ok;
-
-    if (key_len > sizeof(key)) {
-        return false;
-    }
-    fill_random_bytes(key, key_len);
-    ok = c300x_media_base64_encode(key, key_len, out, out_len);
-    secure_zero(key, sizeof(key));
-    return ok;
-}
-
-static void secure_zero(void *ptr, size_t len) {
-    volatile unsigned char *p = ptr;
-
-    while (len > 0) {
-        *p++ = 0;
-        len--;
-    }
-}
-
 static bool build_ring_sdp(
     char *out,
     size_t out_len,
@@ -1597,7 +972,7 @@ static void forward_rtsp_video_packet(media_bridge_t *bridge, enum c300x_media_g
     if (target_count > 0) {
         c300x_video_bridge_rtp_packet(bridge->video);
     }
-    c300x_media_gop_forward(source, targets, target_count, packet, (size_t)packet_len);
+    c300x_media_gop_forward(source, targets, target_count, 0, packet, (size_t)packet_len);
 }
 
 static bool rtsp_audio_payload_is_speex_8khz(unsigned char payload_type) {
@@ -2371,7 +1746,15 @@ static void *ring_receiver_thread(void *arg) {
             if (stop) {
                 break;
             }
-            int n = read_message_poll(fd, message, SIP_BUFFER_SIZE, 1);
+            /* Nothing to do until the station speaks or the next keepalive or
+             * REGISTER is due: a stop shuts the socket down, which ends the wait. */
+            long long wait_ms = (next_keepalive < next_register ? next_keepalive : next_register) - c300x_monotonic_ms();
+            if (wait_ms < 1) {
+                wait_ms = 1;
+            } else if (wait_ms > (long long)MEDIA_SIP_KEEPALIVE_SECONDS * 1000LL) {
+                wait_ms = (long long)MEDIA_SIP_KEEPALIVE_SECONDS * 1000LL;
+            }
+            int n = c300x_media_sip_poll_message(fd, message, SIP_BUFFER_SIZE, (int)wait_ms);
             if (n < 0) {
                 break;
             }
@@ -3330,7 +2713,9 @@ static void *ondemand_media_thread(void *arg) {
     return NULL;
 }
 
-static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
+static bool send_sip_setup(
+    media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc, char *response
+) {
     const bool scoped = bridge->scoped_owner != 0; /* Session lifecycle is held by caller. */
     int video_port = MEDIA_VIDEO_RTP_PORT;
     char domain[128];
@@ -3454,7 +2839,6 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
     }
 
     char request[8192];
-    char response[SIP_BUFFER_SIZE];
     snprintf(
         request,
         sizeof(request),
@@ -3484,8 +2868,8 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
         transport,
         instance_uuid
     );
-    if (scoped ? !scoped_register(bridge, generation, fd, request, response, sizeof(response))
-               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, sizeof(response), 3) <= 0)) {
+    if (scoped ? !scoped_register(bridge, generation, fd, request, response, SIP_BUFFER_SIZE)
+               : (c300x_media_sip_send_all(fd, request, strlen(request)) <= 0 || read_message(fd, response, SIP_BUFFER_SIZE, 3) <= 0)) {
         snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "register_io");
         secure_zero(audio_key_raw, sizeof(audio_key_raw));
         secure_zero(video_key_raw, sizeof(video_key_raw));
@@ -3642,7 +3026,7 @@ static bool send_sip_setup(media_bridge_t *bridge, unsigned long generation, con
 
     int status = 0;
     for (int i = 0; i < 8; i++) {
-        if (read_message(fd, response, sizeof(response), 5) <= 0) {
+        if (read_message(fd, response, SIP_BUFFER_SIZE, 5) <= 0) {
             break;
         }
         status = c300x_media_sip_status_code(response);
@@ -3744,6 +3128,24 @@ discard_setup:
     close(ondemand_video_rtp_fd);
     close(ondemand_video_rtcp_fd);
     return false;
+}
+
+/* The replies carry the station's SDES keys and, at SIP_BUFFER_SIZE, are too
+ * large for this thread's stack next to the request: they live on the heap
+ * for the set-up and are wiped before the memory goes back. */
+static bool ondemand_sip_setup(media_bridge_t *bridge, unsigned long generation, const char *devaddr, int tvcc) {
+    char *response = malloc(SIP_BUFFER_SIZE);
+    bool started;
+
+    if (response == NULL) {
+        snprintf(bridge->ondemand_sip_fail, sizeof(bridge->ondemand_sip_fail), "setup");
+        return false;
+    }
+    response[0] = '\0';
+    started = send_sip_setup(bridge, generation, devaddr, tvcc, response);
+    secure_zero(response, SIP_BUFFER_SIZE);
+    free(response);
+    return started;
 }
 
 static void close_home_call_fds_locked(media_bridge_t *bridge) {
@@ -4815,7 +4217,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 
-    if (tvcc < 0 || !send_sip_setup(bridge, generation, devaddr, tvcc)) {
+    if (tvcc < 0 || !ondemand_sip_setup(bridge, generation, devaddr, tvcc)) {
         c300x_view_start_sip_failed(bridge->video, bridge->ondemand_sip_fail, target);
         goto failed;
     }
@@ -5612,7 +5014,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 slot->audio_interleaved_channel = 0;
                 slot->backchannel_enabled = false;
                 slot->backchannel_interleaved_channel = -1;
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
             }
             pthread_mutex_unlock(&g_bridge.mutex);
             if (!allow_shared_path) {
@@ -5758,7 +5160,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             }
             memset(&slot->udp_client, 0, sizeof(slot->udp_client));
             snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
-            sync_legacy_rtsp_client_locked(&g_bridge);
+            sync_rtsp_audio_enabled_locked(&g_bridge);
             pthread_mutex_unlock(&g_bridge.mutex);
 
             char headers[512];
@@ -5785,7 +5187,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 slot->played = false;
                 if (!c300x_rtsp_writer_retired(writer)) slot->parked = false;
                 snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
             } else {
                 session_id[0] = '\0';
             }
@@ -5866,7 +5268,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                     resume_view = !g_bridge.media_active && !g_bridge.media_starting;
                     if (!resume_view) slot->parked = false;
                 }
-                sync_legacy_rtsp_client_locked(&g_bridge);
+                sync_rtsp_audio_enabled_locked(&g_bridge);
                 pthread_cond_broadcast(&g_bridge.ready_cond);
             }
             pthread_mutex_unlock(&g_bridge.mutex);

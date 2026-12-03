@@ -27,8 +27,11 @@ struct c300x_outdoor_units;
  * unit known at the default address an unanswered request means busy or
  * out of reach: the guard, no fallback. The fallback is stored
  * (station_view_store.h). It ends when it does not answer itself, when the
- * default unit rings or a view of it starts, and when archive.xml, conf.xml
- * or the configured address change. */
+ * default unit rings or a view of it starts.
+ *
+ * The station's files are read once, at the first use after the station
+ * wrote conf.xml, and kept as read while the agent runs: an installation
+ * that was changed takes an agent restart. */
 
 /* Pure: the default address of the loaded units. */
 void c300x_station_view_standard(const struct c300x_outdoor_units *units, const char *configured, char *out,
@@ -38,11 +41,7 @@ void c300x_station_view_standard(const struct c300x_outdoor_units *units, const 
 int c300x_station_view_candidate(const struct c300x_outdoor_units *units, const char *standard,
                                  char silent[][C300X_MEDIA_TARGET_LEN], int count, char *out, size_t out_len);
 
-/* Pure: archive.xml's unit addresses, comma separated, "-" without one: what
- * a fallback was learned against besides the default address. */
-void c300x_station_view_units_key(const struct c300x_outdoor_units *units, char *out, size_t out_len);
-
-/* The default address, from the station's files, read again when they change. */
+/* The default address, from the station's files. */
 void c300x_station_view_default(const struct c300x_config *config, char *out, size_t out_len);
 /* What an unnamed station-path start dials now: the fallback, else the default. */
 void c300x_station_view_unit(const struct c300x_config *config, char *out, size_t out_len);
@@ -56,8 +55,10 @@ void c300x_station_view_answered(const char *address);
 /* The unit at where rang or reported its door: a frame no view request causes. */
 void c300x_station_view_heard(const struct c300x_config *config, const char *where);
 
-/* The station's units with the heard ones, NULL without memory; free(). */
-struct c300x_outdoor_units *c300x_station_view_units(const struct c300x_config *config);
+/* A copy of station, the units of the station's files, with the heard
+ * ones added; NULL without memory; free(). */
+struct c300x_outdoor_units *c300x_station_view_units(const struct c300x_config *config,
+                                                     const struct c300x_outdoor_units *station);
 /* Pure: the loaded units show a unit at the default address: archive.xml
  * lists it or a frame of its own gave it its full address. */
 int c300x_station_view_evidence(const struct c300x_outdoor_units *units, const char *standard);

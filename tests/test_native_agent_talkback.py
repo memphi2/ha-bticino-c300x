@@ -392,6 +392,8 @@ def test_native_agent_sip_uses_media_identity_from_local_flexisip() -> None:
     assert "MEDIA_RENEW_SECONDS" in media_bridge
     assert '"sip:webrtc@' not in media_bridge
     assert "dummykey" not in media_bridge
+    for moved in ("media_srtp.c", "media_ids.c"):
+        assert "dummykey" not in (ROOT / "native_agent" / "src" / moved).read_text(encoding="utf-8")
     assert '"sip:c300x@127.0.0.1"' not in media_bridge
 
 
@@ -400,10 +402,13 @@ def test_native_agent_device_user_uses_arm_stat64_syscalls() -> None:
         encoding="utf-8"
     )
 
-    assert "SYS_stat64" in device_user
-    assert "SYS_lstat64" in device_user
-    assert "device_user_stat_path(path, &st)" in device_user
-    assert "device_user_lstat_path(FLEXISIP_ROUTE_ACTIVE_FILE, &lst)" in device_user
+    shim = (ROOT / "native_agent" / "src" / "file_stat.h").read_text(encoding="utf-8")
+
+    assert "syscall(SYS_stat64, path, status)" in shim
+    assert "syscall(SYS_lstat64, path, status)" in shim
+    assert '#include "file_stat.h"' in device_user
+    assert "c300x_path_stat(path, &st)" in device_user
+    assert "c300x_link_stat(FLEXISIP_ROUTE_ACTIVE_FILE, &lst)" in device_user
 
 
 def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
@@ -426,15 +431,16 @@ def test_native_agent_app_stream_uses_authenticated_reverse_media() -> None:
         media_bridge.index("static void close_home_call_fds_locked")
     ]
 
-    assert 'dlopen("libsrtp.so.1", RTLD_NOW | RTLD_LOCAL)' in media_bridge
-    assert 'srtp_load_symbol(handle, "srtp_protect"' in media_bridge
-    assert '"srtp_protect_rtcp"' in media_bridge
-    assert '"srtp_unprotect"' in media_bridge
-    assert '"srtp_unprotect_rtcp"' in media_bridge
-    assert '"crypto_policy_set_rtp_default"' in media_bridge
-    assert '"crypto_policy_set_rtcp_default"' in media_bridge
-    assert "crypto_policy_set_aes_cm_128_hmac_sha1_80" not in media_bridge
-    assert "policy.ssrc.type = 3" in media_bridge
+    media_srtp = (ROOT / "native_agent" / "src" / "media_srtp.c").read_text(encoding="utf-8")
+    assert 'dlopen("libsrtp.so.1", RTLD_NOW | RTLD_LOCAL)' in media_srtp
+    assert 'srtp_load_symbol(handle, "srtp_protect"' in media_srtp
+    assert '"srtp_protect_rtcp"' in media_srtp
+    assert '"srtp_unprotect"' in media_srtp
+    assert '"srtp_unprotect_rtcp"' in media_srtp
+    assert '"crypto_policy_set_rtp_default"' in media_srtp
+    assert '"crypto_policy_set_rtcp_default"' in media_srtp
+    assert "crypto_policy_set_aes_cm_128_hmac_sha1_80" not in media_bridge + media_srtp
+    assert "policy.ssrc.type = 3" in media_srtp
     assert "MEDIA_AUDIO_PACKET_MS 20" in media_bridge
     assert "MEDIA_AUDIO_PAYLOAD_TYPE 98" in media_bridge
     assert "#define MEDIA_TALKBACK_SILENCE_GRACE_MS (MEDIA_AUDIO_PACKET_MS * 2)" in media_bridge

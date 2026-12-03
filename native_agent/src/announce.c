@@ -1,7 +1,7 @@
 #include "announce.h"
 #include "announce_device.h"
 #include "announce_file.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "time_util.h"
 
 #include <signal.h>
@@ -39,7 +39,7 @@ void c300x_announce_take_over(struct c300x_announce *announce)
 
     announce->serving = 1;
     /* This backend never owned C100X playback or its worker descendants. */
-    if (c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
+    if (c300x_device_sound_path_writable()
         && (c300x_announce_end_leftover(&announce->gain) || unplayed)) {
         /* As after a door frame: what the old agent knew about the device is gone. */
         announce->ring_until_ms = c300x_monotonic_ms() + announce->ring_hold_ms;
@@ -89,7 +89,7 @@ static void start_clean(struct c300x_announce *announce)
 
     /* Recovery bypasses the HTTP capability check. C100X has different
      * mixer controls and no compatible speaker backend yet. */
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C300X || !c300x_device_identity_allows_writes()) {
+    if (!c300x_device_sound_path_writable()) {
         announce->clean_delay = -1;
         announce->gain = -1;
         return;
@@ -112,7 +112,7 @@ int c300x_announce_play(struct c300x_announce *announce, int volume_percent,
     int *duration_ms, const char **error)
 {
     *error = "unsupported";
-    if (c300x_device_model() != C300X_DEVICE_MODEL_C300X || !c300x_device_identity_allows_writes()) {
+    if (!c300x_device_sound_path_writable()) {
         return 0;
     }
     if ((*error = refusal(announce)) != NULL) {

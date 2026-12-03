@@ -82,8 +82,13 @@ class Station:
         if not (self.work / "backup").exists():
             assert _run_qml_patch(self.work, self.gui, self.work / "backup", "apply")["state"] == "patched"
 
-    def show(self, name: str, source: str, milliseconds: int = 2000, picture: Path | None = None) -> str:
-        """Show QML source as a file of the skin; return what Qt and the page printed."""
+    def show(self, name: str, source: str, milliseconds: int = 2000, picture: Path | None = None,
+             context: tuple[str, str] | None = None) -> str:
+        """Show QML source as a file of the skin; return what Qt and the page printed.
+
+        context names a root context property and the QML expression of its value,
+        without a comma: the emulator splits its variables at commas.
+        """
         page = self.gui / f"{name}.qml"
         page.write_text(source)
         frame = self.work / "frame.fb"
@@ -95,6 +100,9 @@ class Station:
             "QT_PLUGIN_PATH": "/usr/lib/qtopia/plugins", "QT_QWS_FONTDIR": "/usr/lib/fonts",
             "PROBE_DEPTH": "32", "HOME": str(self.work),
         }
+        if context is not None:
+            assert "," not in "".join(context), context
+            variables["PROBE_CONTEXT_NAME"], variables["PROBE_CONTEXT_VALUE"] = context
         command = [self.qemu, "-L", str(self.root)]
         for key, value in variables.items():
             command += ["-E", f"{key}={value}"]
@@ -108,13 +116,15 @@ class Station:
 class Agent:
     """Stand-in for the agent's display listener: fixed answers by path, on the loopback."""
 
-    def __init__(self, answers: dict[str, tuple[int, dict[str, object]]], missing: int = 404):
+    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 status, body = answers.get(self.path.split("?")[0], (missing, {"ok": False}))
-                data = json.dumps(body).encode()
+                # Bytes are a PNG picture, anything else the agent's JSON.
+                picture = isinstance(body, bytes)
+                data = body if picture else json.dumps(body).encode()
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", "image/png" if picture else "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Connection", "close")
                 self.end_headers()

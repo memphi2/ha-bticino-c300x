@@ -64,9 +64,16 @@ function runtime(name = "c300x_ha.js") {
     return {Api, sent, timers, timer, advance, request, clock};
 }
 
+// The agent's answer to the request a watch starts with.
+function started(r, revision = 0) {
+    r.request("/ui/events/status").finish(200, {ok: true, revision});
+}
+
 function methods(qml, values) {
     values.feedbackColorsEnabled = true;
     values.c300xDisplayPreferences = {load() {}};
+    // No live camera view is shown in these runs; tests/qml/live_camera.cjs runs the view itself.
+    values.liveView = {shown: false, leave() {}, close() {}};
     const p = vm.createContext(values);
     p.page = p;
     vm.runInContext([...qml.matchAll(/^    function [\s\S]*?^    }/gm)]
@@ -210,13 +217,13 @@ for (const cancellation of ["pause", "generation", "quick-timeout"]) {
 {
     const r = runtime(), p = alarm(r);
     p.refreshAlarmStatus(true);
-    for (let i = 0; i < 5; i++) p.handleStatusEvent({topic: "alarm"});
+    for (let i = 0; i < 5; i++) p.handleStatusEvent({topic: "watch.change", changed: {alarm: true}});
     assert.equal(r.sent.length, 1);
     assert.equal(r.Api.forwardQueue.length, 1);
     r.sent[0].finish(200, payload(p, "armed_home"));
     assert.equal(p.alarmRawState, "disarmed", "invalidated snapshot ignored");
     assert.equal(r.sent.length, 2);
-    p.handleStatusEvent({topic: "alarm"});
+    p.handleStatusEvent({topic: "watch.change", changed: {alarm: true}});
     r.sent[1].finish(200, payload(p, "pending"));
     assert.equal(p.alarmRawState, "disarmed", "an event during the trailing read invalidates it too");
     r.sent[2].finish(200, payload(p, "triggered"));
@@ -225,18 +232,24 @@ for (const cancellation of ["pause", "generation", "quick-timeout"]) {
     r.advance(60000);
     assert.equal(r.sent.length, 3, "no idle status polling");
 }
-// The native watcher keeps only the newest topic, including after a restart.
+// The agent names the page's topics that changed; after a restart it cannot,
+// and the page reads then as well.
 {
     const r = runtime(), p = alarm(r);
     p.startStatusWatch();
-    const notify = (revision, topic) =>
-        r.request("/ui/events/next").finish(200, {revision, changed: true, topic});
-    notify(1, "media.closed");
-    assert.equal(r.sent.filter(req => req.url.includes("/ui/state")).length, 0);
-    notify(3, "media.closed");
+    assert.equal(r.sent.length, 1, "the page reads nothing before the watch stands");
+    started(r);
+    r.request("/ui/state").finish(200, payload(p, "disarmed"));
+    assert.ok(r.request("/ui/events/next").url.endsWith("?since=0&topics=alarm,notifications,display_bridge.state"));
+    const notify = (revision, topics, reset = false) =>
+        r.request("/ui/events/next").finish(200, {revision, changed: topics !== null, topics: topics || [], reset});
+    notify(40, null);
+    assert.equal(r.sent.filter(req => req.url.includes("/ui/state")).length, 1, "one read for the start");
+    assert.ok(r.request("/ui/events/next").url.includes("?since=40&"), "the waiter follows the agent's revision");
+    notify(43, ["alarm"]);
     r.request("/ui/state").finish(200, payload(p, "triggered"));
     assert.equal(p.alarmRawState, "triggered");
-    notify(0, null);
+    notify(0, [], true);
     r.request("/ui/state").finish(200, payload(p, "disarmed"));
     assert.equal(p.alarmRawState, "disarmed");
     p.pausePage();
@@ -252,6 +265,7 @@ for (const destination of ["homePage", "videocallPage"]) {
         dashboardLoading: false, dashboardRefreshAgain: false, listScrolling: false,
         pageActive: false, armedCommand: "", interactionActive: false});
     p.aboutToShow();
+    started(r);
     r.Api.dashboardControl({entity_id: "cover.shade", domain: "c300x"},
         {command: "close_cover"}, null, p.status, p);
     assert.equal(r.Api.forwardQueue.length, 1);
@@ -297,14 +311,17 @@ for (const destination of ["homePage", "videocallPage"]) {
     assert.equal(r.Api.eventRequest, null);
     assert.equal(r.Api.forwardQueue.length, 0);
     assert.equal(r.Api.forwardActive, null);
-    assert.ok(requests.every(request => request.aborted));
+    assert.ok(requests.every(request => request.aborted || request.url.endsWith("/ui/events/status")));
     for (const callback of lateCallbacks) callback();
     r.advance(60000);
     assert.equal(r.sent.length, requests.length, "hidden dashboard sends no further requests");
     assert.equal(p.pageActive, false);
     p.aboutToShow();
     assert.equal(p.pageActive, true);
-    assert.equal(r.sent.length, requests.length + 2, "reopening starts one read and one event watch");
+    assert.equal(r.sent.length, requests.length + 1, "reopening starts the event watch");
+    started(r);
+    assert.deepEqual(r.sent.slice(requests.length).map(request => request.url.replace(/^.*:8090/, "")),
+        ["/ui/events/status", "/homeassistant", "/ui/events/next?since=0&topics=alarm,notifications,display_bridge.state,media.closed"], "and reads the dashboard once");
     assert.equal(r.Api.eventWatching, true);
 }
 console.log("Dashboard stock hidden lifecycle passed");
@@ -404,156 +421,142 @@ console.log("Alarm and dashboard resume after screen standby passed");
 }
 console.log("Demand-driven feedback binding expiry passed");
 
-function memoPage(r) {
-    const p = {externalUnreadMessages: -1, externalUnreadMemos: -1};
-    p.memoEventRetryTimer = r.timer(() => r.Api.retryEventWatch());
-    r.Api.syncHomeNotifications(p);
-    r.request("/ui/answering-machine/messages").finish(200, {unread: 1});
-    r.request("/ui/memos").finish(200, {unread: 2});
+// The home page: an owner with a QML-owned retry timer. Its counts are read
+// when the watch reports its start, as the generated page does it.
+function homePage(r, events) {
+    const p = {externalUnreadMessages: -1, externalUnreadMemos: -1, visible: true};
+    p.eventRetryTimer = r.timer(() => r.Api.retryEventWatch());
+    p.onEvent = event => { if (events) events.push([event.topic, Object.keys(event.changed).join(), event.recovered]); };
     return p;
 }
 
+// One local request tells the watch where the agent stands; the page then
+// reads its state once, and the long poll starts from that revision.
 {
-    const r = runtime("c300x_memos.js"), events = [];
-    memoPage(r);
-    r.Api.startEventWatch(event => events.push([event.topic, event.missedRevisions]));
-    for (const revision of [1, 3, 0]) {
-        r.request("/ui/events/next").finish(200, {revision, changed: true, topic: "memos"});
-    }
-    assert.deepEqual(events, [["memos", false], ["memos", true], ["memos", true]]);
-    r.Api.stopEventWatch();
+    const r = runtime(), events = [], p = homePage(r, events);
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
+    assert.equal(r.sent.length, 1, "nothing but the start request until the agent answers");
+    started(r, 7);
+    assert.deepEqual(events, [["watch.sync", "", false]]);
+    assert.ok(r.request("/ui/events/next").url.endsWith("/ui/events/next?since=7&topics=memos,notifications"));
+    // The agent names what changed; when it cannot, every topic of the page counts.
+    r.request("/ui/events/next").finish(200, {revision: 8, changed: true, topics: ["memos"], reset: false});
+    r.request("/ui/events/next").finish(200, {revision: 12, changed: true, topics: ["notifications", "memos"], reset: false});
+    r.request("/ui/events/next").finish(200, {revision: 2, changed: true, topics: [], reset: true});
+    r.request("/ui/events/next").finish(200, {revision: 2, changed: false, topics: [], reset: false});
+    assert.deepEqual(events.slice(1), [["watch.change", "memos", undefined],
+        ["watch.change", "notifications,memos", undefined], ["watch.change", "memos,notifications", undefined]]);
+    assert.ok(r.request("/ui/events/next").url.endsWith("/ui/events/next?since=2&topics=memos,notifications"));
+    // Starting a running watch again changes its callback, nothing else.
+    const sent = r.sent.length;
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
+    assert.equal(r.sent.length, sent);
+    assert.equal(r.Api.eventWatchActive(p), true);
+    assert.equal(r.Api.eventWatchActive({}), false);
+    r.Api.stopEventWatch({});
+    assert.equal(r.Api.eventWatching, true, "another page cannot stop the watch of the page shown");
+    r.Api.stopEventWatch(p);
+    assert.equal(r.Api.eventWatching, false);
 }
 
 {
-    const r = runtime("c300x_memos.js"), p = memoPage(r), events = [];
-    r.Api.startEventWatch(event => events.push(event.topic));
+    const r = runtime(), events = [], p = homePage(r, events);
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
     assert.equal(r.timers.length, 1, "one lifetime-owned retry timer");
     const retry = r.timers[0];
     for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
-        r.request("/ui/events/next").finish(503, "");
+        r.request("/ui/events/").finish(503, "");
         assert.equal(retry.interval, delay, "bounded backoff");
         const before = r.sent.length;
         r.advance(delay - 1);
         assert.equal(r.sent.length, before, "no immediate retry loop");
         r.advance(1);
         assert.equal(r.sent.length, before + 1);
+        assert.ok(r.sent[before].url.endsWith("/ui/events/status"), "a retry starts over");
     }
-    r.request("/ui/events/next").finish(200, {revision: 0, changed: false});
-    r.request("/ui/answering-machine/messages").finish(200, {unread: 5});
-    r.request("/ui/memos").finish(200, {unread: 7});
-    assert.equal(p.externalUnreadMessages, 5);
-    assert.equal(p.externalUnreadMemos, 7, "outage recovery resyncs even with no changed event");
-    assert.deepEqual(events, ["notifications"], "home button availability is refreshed too");
+    assert.deepEqual(events.map(event => event[0]), Array(7).fill("connection.error"));
+    started(r, 3);
+    assert.deepEqual(events[7], ["watch.sync", "", true], "the page reads everything again after an outage");
     assert.equal(retry.running, false);
-    assert.equal(r.Api.eventRetryDelay, 1000);
     const healthyCount = r.sent.length;
     r.advance(60000);
     assert.equal(r.sent.length, healthyCount, "no timer-driven idle polling");
-    r.request("/ui/events/next").finish(200, {revision: 0, changed: false});
+    r.request("/ui/events/next").finish(200, {revision: 3, changed: false});
+    assert.equal(r.Api.eventRetryDelay, 1000, "an answered long poll ends the backoff");
     assert.equal(r.sent.length, healthyCount + 1, "healthy watch only renews its long poll");
     r.request("/ui/events/next").finish(200, "invalid JSON");
     assert.equal(retry.interval, 1000);
-    r.Api.stopEventWatch();
+    assert.equal(retry.running, true);
+    r.Api.stopEventWatch(p);
+    assert.equal(retry.running, false);
     const stoppedCount = r.sent.length;
     r.advance(60000);
     assert.equal(r.sent.length, stoppedCount, "stop cancels scheduled retry");
 }
 
-// Retry a failed recovery snapshot without opening a second event long poll.
+// A page whose state read failed asks for a new start; that is one backoff,
+// not a second long poll.
 {
-    const r = runtime("c300x_memos.js"), p = memoPage(r);
-    r.Api.startEventWatch(() => {});
-    r.request("/ui/events/next").finish(0, "");
-    r.advance(1000);
-    r.request("/ui/events/next").finish(200, {revision: 3, changed: false});
-    r.request("/ui/answering-machine/messages").finish(503, "");
-    r.request("/ui/memos").finish(200, {unread: 4});
-    let poll = r.request("/ui/events/next");
+    const r = runtime(), events = [], p = homePage(r, events);
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
+    started(r, 3);
+    const poll = r.request("/ui/events/next");
+    r.Api.failEventWatch({});
+    assert.equal(r.Api.eventRequest, poll, "only the page that watches can fail the watch");
+    r.Api.failEventWatch(p);
+    assert.equal(poll.aborted, true);
     assert.equal(r.timers[0].running, true);
-    const before = r.sent.length;
-    poll.finish(200, {revision: 3, changed: false});
-    assert.equal(r.sent.length, before + 1, "event traffic cannot bypass snapshot backoff");
-    poll = r.request("/ui/events/next");
-    r.advance(r.timers[0].interval);
-    assert.equal(r.request("/ui/events/next"), poll);
-    r.request("/ui/answering-machine/messages").finish(200, {unread: 8});
-    r.request("/ui/memos").finish(200, {unread: 9});
-    assert.equal(p.externalUnreadMessages, 8);
-    assert.equal(p.externalUnreadMemos, 9);
-    assert.equal(r.timers[0].running, false);
-    assert.equal(r.Api.eventRecovering, false);
-}
-
-// A newer snapshot supersedes an in-flight recovery read, not vice versa.
-{
-    const r = runtime("c300x_memos.js"), p = memoPage(r);
-    r.Api.startEventWatch(() => {});
-    r.request("/ui/events/next").finish(0, "");
+    assert.equal(r.sent.filter(request => request.readyState !== 4).length, 0);
     r.advance(1000);
-    r.request("/ui/events/next").finish(200, {revision: 1, changed: false});
-    const oldMessages = r.request("/ui/answering-machine/messages");
-    const oldMemos = r.request("/ui/memos");
-    r.Api.syncHomeNotifications(p);
-    oldMessages.finish(200, {unread: 99});
-    oldMemos.finish(200, {unread: 99});
-    assert.equal(p.externalUnreadMessages, -1, "outage: stock count until a current read");
-    assert.equal(p.externalUnreadMemos, -1);
-    assert.equal(r.Api.eventRecovering, true, "superseded results cannot finish recovery");
-    r.request("/ui/answering-machine/messages").finish(200, {unread: 8});
-    r.request("/ui/memos").finish(200, {unread: 9});
-    assert.equal(p.externalUnreadMessages, 8);
-    assert.equal(p.externalUnreadMemos, 9);
-    r.Api.stopEventWatch();
-    assert.equal(r.timers[0].running, false);
+    started(r, 3);
+    assert.deepEqual(events.map(event => event[0]), ["watch.sync", "connection.error", "watch.sync"]);
+    assert.equal(events[2][2], true);
+    r.Api.stopEventWatch(p);
 }
 
-// Stopped or superseded responses cannot clear a new watch or update its page.
+// Stopped or superseded responses cannot clear a new watch or reach its page.
 {
-    const r = runtime("c300x_memos.js"), p = memoPage(r);
-    r.Api.startEventWatch(() => {});
+    const r = runtime(), events = [], p = homePage(r, events);
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
+    started(r, 0);
     const old = r.request("/ui/events/next"), lateHandler = old.onreadystatechange;
-    r.Api.stopEventWatch();
+    r.Api.stopEventWatch(p);
     assert.equal(old.aborted, true);
-    r.Api.startEventWatch(() => {});
-    const current = r.request("/ui/events/next");
+    r.Api.startEventWatch(p.onEvent, p, ["memos", "notifications"]);
+    const current = r.request("/ui/events/status");
     old.status = 200;
     old.responseText = JSON.stringify({revision: 999, changed: true});
     lateHandler();
     assert.equal(r.Api.eventRequest, current);
     assert.equal(r.Api.eventRevision, 0);
-    current.finish(0, "");
-    r.advance(1000);
-    r.request("/ui/events/next").finish(200, {revision: 1, changed: false});
-    r.Api.stopEventWatch();
-    r.request("/ui/answering-machine/messages").finish(200, {unread: 99});
-    r.request("/ui/memos").finish(200, {unread: 99});
-    assert.equal(p.externalUnreadMessages, -1);
-    assert.equal(p.externalUnreadMemos, -1);
+    assert.equal(events.length, 1);
+    r.Api.stopEventWatch(p);
     assert.equal(r.timers[0].running, false);
     assert.equal(r.Api.connections.length, 0);
 }
-console.log("Memo watch backoff, resync and cancellation passed");
+console.log("Event watch start, backoff, restart and cancellation passed");
 
 // Switching owners stops the old QML-owned timer; JS must never destroy it.
 {
-    const r = runtime("c300x_memos.js"), oldPage = memoPage(r);
-    oldPage.memoEventRetryTimer.destroy = () => assert.fail("QML owns the timer");
-    r.Api.startEventWatch(() => {});
-    r.request("/ui/events/next").finish(0, "");
-    const newPage = memoPage(r);
-    assert.equal(oldPage.memoEventRetryTimer.running, false);
-    assert.equal(r.Api.eventRetryTimer, newPage.memoEventRetryTimer);
-    assert.equal(r.Api.eventWatching, false);
-    r.Api.startEventWatch(() => {});
-    r.request("/ui/events/next").finish(0, "");
-    assert.equal(newPage.memoEventRetryTimer.running, true);
+    const r = runtime(), oldPage = homePage(r), newPage = homePage(r);
+    oldPage.eventRetryTimer.destroy = () => assert.fail("QML owns the timer");
+    r.Api.startEventWatch(oldPage.onEvent, oldPage, ["memos", "notifications"]);
+    r.request("/ui/events/status").finish(0, "");
+    assert.equal(oldPage.eventRetryTimer.running, true);
+    r.Api.startEventWatch(newPage.onEvent, newPage, ["memos", "notifications"]);
+    assert.equal(oldPage.eventRetryTimer.running, false);
+    r.request("/ui/events/status").finish(0, "");
+    assert.equal(newPage.eventRetryTimer.running, true);
+    r.Api.stopEventWatch(newPage);
 }
 
-// An older HomePage without the alias must not crash during an update.
+// A page without a retry timer (dashboard, alarm) is told and restarts itself.
 {
-    const r = runtime("c300x_memos.js");
-    r.Api.syncHomeNotifications({externalUnreadMessages: -1, externalUnreadMemos: -1});
-    assert.equal(r.Api.eventRetryTimer, null);
+    const r = runtime(), events = [], page = {};
+    r.Api.startEventWatch(event => events.push(event.topic), page, ["alarm"]);
+    r.request("/ui/events/status").finish(0, "");
+    assert.deepEqual(events, ["connection.error"]);
+    assert.equal(r.Api.eventWatching, false);
+    assert.equal(r.Api.eventWatchActive(page), false);
     assert.equal(r.timers.length, 0);
-    assert.equal(r.sent.length, 2);
 }

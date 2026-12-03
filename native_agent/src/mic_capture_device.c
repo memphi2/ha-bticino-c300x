@@ -1,10 +1,11 @@
 #include "mic_capture_device.h"
 #include "announce_file.h"
 #include "command_job.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "http_util.h"
 #include "mic_capture.h"
 #include "mic_cue.h"
+#include "json_util.h"
 
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -33,7 +34,7 @@ static int shared_sound_device(void)
 int c300x_mic_capture_known_device(void)
 {
     /* The C100X has another audio chip and no proven microphone path. */
-    return c300x_device_model() == C300X_DEVICE_MODEL_C300X && c300x_device_identity_allows_writes()
+    return c300x_device_sound_path_writable()
         && (c300x_device_display_kind() == C300X_DISPLAY_QT4_ONDISK || shared_sound_device());
 }
 
@@ -174,8 +175,6 @@ void c300x_mic_capture_wait_closed(void)
         (void)usleep(10000);
     }
 }
-
-#define JSON_BOOL(value) ((value) ? "true" : "false")
 
 void c300x_mic_capture_status_json(const struct c300x_mic_capture *mic, char *body, size_t size)
 {

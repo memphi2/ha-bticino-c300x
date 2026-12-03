@@ -1,4 +1,4 @@
-import { mediaLocalize } from "./c300x-media-translations.js?v=c9745395ac2144b4";
+import { mediaLocalize } from "./c300x-media-translations.js?v=8dd46f5ca45f390e";
 
 const keys = ["brightness", "contrast", "saturation"];
 
@@ -40,12 +40,18 @@ export class C300XPictureControls extends HTMLElement {
   configure(hass, cameraId, session) {
     if (cameraId !== this.cameraId || session !== this.session) this.close();
     this.session = session;
-    this.hidden = !session;
     this.hass = hass;
     this.cameraId = cameraId;
-    this.button.title = mediaLocalize(hass, "picture");
-    this.button.setAttribute("aria-label", this.button.title);
-    for (const input of this.inputs) input.parentElement.firstElementChild.textContent = mediaLocalize(hass, input.dataset.key);
+    // Called on every Home Assistant update: touch the DOM only for a change.
+    if (this.hidden !== !session) this.hidden = !session;
+    const title = mediaLocalize(hass, "picture");
+    if (this.button.title !== title) this.button.title = title;
+    if (this.button.getAttribute("aria-label") !== title) this.button.setAttribute("aria-label", title);
+    for (const input of this.inputs) {
+      const label = input.parentElement.firstElementChild;
+      const text = mediaLocalize(hass, input.dataset.key);
+      if (label.textContent !== text) label.textContent = text;
+    }
   }
 
   disconnectedCallback() { this.close(); }

@@ -1,5 +1,5 @@
 #include "floor_bell.h"
-#include "device_detect.h"
+#include "device_profile.h"
 #include "firmware_version.h"
 
 #include <errno.h>
@@ -46,15 +46,16 @@ void c300x_floor_bell_open(struct c300x_floor_bell *bell)
 {
     struct c300x_device_profile profile = c300x_device_profile();
     char version[C300X_MAX_VERSION_LEN];
+    unsigned features;
     *bell = (struct c300x_floor_bell){.fd = -1};
     if (profile.model_check != C300X_MODEL_CHECK_OK) return;
     resolve_device_firmware(NULL, version, sizeof(version));
     /* Stock Zia DT: gpio-keys/ch_piano. BtClass uses event2 for external keys. */
-    if (profile.model == C300X_DEVICE_MODEL_C300X && (!strcmp(version, "1.7.19")
-        || !strcmp(version, "2.0.2") || !strcmp(version, "3.0.6"))) {
+    features = c300x_device_firmware_features(version);
+    if (features & C300X_STATION_FLOOR_BELL_ZIA) {
         bell->key = 6;
         bell->fd = open_gpio(C300X_FLOOR_INPUT_DIR "/event2", bell->key, &bell->down);
-    } else if (profile.model == C300X_DEVICE_MODEL_C100X && !strcmp(version, "1.5.8")) {
+    } else if (features & C300X_STATION_FLOOR_BELL_SHARK) {
         /* Shark DT: gpio-keys/floor_call. Qt's keymap spans event0 and event1. */
         bell->key = 213;
         bell->fd = open_gpio(C300X_FLOOR_INPUT_DIR "/event0", bell->key, &bell->down);

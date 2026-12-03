@@ -26,7 +26,7 @@ int main(int argc, char **argv)
     c300x_ui_events_init(&events);
     for (int i = 0; i < C300X_UI_EVENT_MAX_WAITERS; i++) {
         assert(socketpair(AF_UNIX, SOCK_STREAM, 0, old[i]) == 0);
-        c300x_ui_events_store_waiter(&events, old[i][0], 0, respond, NULL, &overflowed);
+        assert(c300x_ui_events_next(&events, old[i][0], 0, "", respond, NULL, &overflowed) == 0);
         assert(!overflowed);
     }
     /* Waiter deadlines follow the loop's monotonic clock, not the wall
@@ -44,7 +44,7 @@ int main(int argc, char **argv)
     /* HTTP request handling precedes UI waiter poll-result processing. It
      * can notify old waiters or replace the oldest one when all slots are full. */
     if (notify) c300x_ui_events_notify(&events, "ringer.muted", respond, NULL);
-    c300x_ui_events_store_waiter(&events, replacement[0], events.revision, respond, NULL, &overflowed);
+    assert(c300x_ui_events_next(&events, replacement[0], events.revision, "", respond, NULL, &overflowed) == 0);
     assert(overflowed == !notify);
     assert(events.waiters[0].fd == replacement[0]);
     c300x_ui_events_handle_pollfds(&events, fds, slots, count, respond, NULL);

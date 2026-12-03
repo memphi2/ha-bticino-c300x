@@ -1,6 +1,8 @@
 #define _LARGEFILE64_SOURCE 1
 #include "picture_source.h"
+#include "device_profile.h"
 #include "time_util.h"
+#include "file_stat.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -14,9 +16,6 @@
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
 
 static const unsigned ids[3] = {V4L2_CID_BRIGHTNESS, V4L2_CID_CONTRAST, V4L2_CID_SATURATION};
@@ -55,27 +54,21 @@ static int decoder_bound(const char *driver)
 
 int picture_source_supported(const char *model, const char *firmware)
 {
-    if (!model || !firmware) return PICTURE_PROFILE_NONE;
+    unsigned features = c300x_station_features(model, firmware);
     /* C100X 1.5.8: the HW rev 4 capture path, tvp5150 only. */
-    if (!strcmp(model, "C100X"))
-        return !strcmp(firmware, "1.5.8") && decoder_bound("tvp5150") ? PICTURE_PROFILE_C100X : PICTURE_PROFILE_NONE;
-    if (strcmp(model, "C300X")) return PICTURE_PROFILE_NONE;
+    if (features & C300X_STATION_PICTURE_TVP5150)
+        return decoder_bound("tvp5150") ? PICTURE_PROFILE_C100X : PICTURE_PROFILE_NONE;
     /* 1.7.19 has only the adv7180 driver. 2.0.2 and 3.0.6: adv7180 on HW rev 2/3,
      * tvp5150 (plain brightness) on rev 1/4. */
-    if (!strcmp(firmware, "1.7.19")) return PICTURE_PROFILE_C300X;
-    return (!strcmp(firmware, "2.0.2") || !strcmp(firmware, "3.0.6")) &&
+    if (features & C300X_STATION_PICTURE_ADV7180) return PICTURE_PROFILE_C300X;
+    return (features & C300X_STATION_PICTURE_EITHER) &&
            (decoder_bound("adv7180") || decoder_bound("tvp5150")) ? PICTURE_PROFILE_C300X : PICTURE_PROFILE_NONE;
 }
 
 static int capture_source(int fd)
 {
-#ifdef __arm__
-    struct stat64 st;
-    if (syscall(SYS_fstat64, fd, &st)) return 0;
-#else
-    struct stat st;
-    if (fstat(fd, &st)) return 0;
-#endif
+    c300x_file_stat st;
+    if (c300x_fd_stat(fd, &st)) return 0;
     if (!S_ISCHR(st.st_mode) || major(st.st_rdev) != 81 || minor(st.st_rdev) != 0) return 0;
     char driver[256];
     static const char suffix[] = "/bus/platform/drivers/mxc_v4l2_capture";

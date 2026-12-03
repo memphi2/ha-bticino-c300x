@@ -100,6 +100,8 @@ export const C300X_DOORBELL_CARD_TEMPLATE = `
           height: 100%;
           object-fit: contain;
           pointer-events: none;
+          /* Over a player that still connects, under the controls that follow. */
+          z-index: 1;
         }
         /* Ring video can have a different shape from the saved picture. */
         ha-card:not(:fullscreen) .media:has(> .snapshot-preview:not([hidden])) {

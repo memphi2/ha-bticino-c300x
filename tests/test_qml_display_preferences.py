@@ -88,14 +88,20 @@ for (const previous of [false, true]) {
     home.refreshDisplayBridgeButtons();
     home.refreshDisplayBridgeButtons();
     assert.equal(requests.length, 1);
+    // What the watch hands over: the topics that changed; all of the page's
+    // topics when the agent cannot tell (`missed`).
+    const change = (...topics) => ({topic: 'watch.change', changed: Object.fromEntries(topics.map(t => [t, true]))});
     home.handleMessageNotificationEvent(process.argv[2] === 'missed'
-        ? {topic: 'media.closed', missedRevisions: true} : {topic: process.argv[2]});
+        ? change('notifications', 'assist', 'display_bridge.state', 'memos', 'answering_machine.messages')
+        : change(process.argv[2]));
     assert.equal(api.forwardQueue.length, 1, 'each availability event invalidates the pre-event read');
-    home.handleMessageNotificationEvent({topic: 'notifications'});
-    home.handleMessageNotificationEvent({topic: 'display_bridge.state'});
-    home.handleMessageNotificationEvent({topic: 'memos'});
-    home.handleMessageNotificationEvent({topic: 'answering_machine.messages'});
-    assert.equal(unreadRefreshes, 2, 'memo and answering-machine refreshes are preserved');
+    home.handleMessageNotificationEvent(change('notifications'));
+    home.handleMessageNotificationEvent(change('display_bridge.state'));
+    home.handleMessageNotificationEvent(change('memos'));
+    home.handleMessageNotificationEvent(change('answering_machine.messages'));
+    // Skipped revisions may hide a memo or message event: the counts are read as well.
+    const skipped = process.argv[2] === 'missed' ? 1 : 0;
+    assert.equal(unreadRefreshes, 2 + skipped, 'memo and answering-machine refreshes are preserved');
     assert.equal(requests.length, 1, 'forwarded requests remain serialized');
     // Both initial callers share the boot-time failure. Only the newer,
     // queued post-registration snapshot may change buttons or schedule retries.
@@ -108,15 +114,15 @@ for (const previous of [false, true]) {
     assert.equal(page.alarmButtonVisible, !previous);
     assert.equal(page.haButtonVisible, !previous);
     home.handleMessageNotificationEvent(null);
-    home.handleMessageNotificationEvent({topic: 'unrelated'});
+    home.handleMessageNotificationEvent(change());
     assert.equal(requests.length, 2, 'back-to-back availability events share the fresh queued read');
-    assert.equal(unreadRefreshes, 2);
+    assert.equal(unreadRefreshes, 2 + skipped);
     assert.equal(api.forwardActive, null);
     assert.equal(api.forwardQueue.length, 0);
     // Hide while a post-event refresh is queued. A HomePage-only read drops,
     // but a shared caller from another page must still receive its answer.
     home.refreshDisplayBridgeButtons();
-    home.handleMessageNotificationEvent({topic: 'notifications'});
+    home.handleMessageNotificationEvent(change('notifications'));
     let answered = false;
     if (previous) api.getJsonShared('/ui/state', () => { answered = true; });
     page.visible = false;
@@ -144,7 +150,7 @@ def test_home_buttons_qt4_retry_without_navigation(tmp_path, layout):
     # loading the hardware GUI. Only the forwarded HA request is substituted.
     controls = re.search(r"    property bool alarmButtonVisible:.*?function refreshDisplayBridgeButtons\(\).*?^    }",
                          source, re.S | re.M).group()
-    visibility = re.search(r"    onVisibleChanged: \{.*?^    }", source, re.S | re.M).group()
+    visibility = re.search(r"    property bool screenOff: false.*?^    onWatchingChanged: \{.*?^    }", source, re.S | re.M).group()
     event_handler = re.search(r"    function handleMessageNotificationEvent\(event\).*?^    }",
                               source, re.S | re.M).group()
     with tempfile.TemporaryDirectory(dir="/var/tmp") as folder:
@@ -194,7 +200,7 @@ def test_home_buttons_qt4_retry_without_navigation(tmp_path, layout):
         respond(false, false, false)
         check(buttonRetryTimer.running && buttonRetryTimer.interval === 300000 && problem === "bridge_unreachable")
         var beforeRegistration = HAConfig.requests
-        handleMessageNotificationEvent({topic: "display_bridge.state"})
+        handleMessageNotificationEvent({topic: "watch.change", changed: {"display_bridge.state": true}})
         check(HAConfig.requests === beforeRegistration + 1)
         respond(false, false, false)
         check(buttonRetryTimer.running && buttonRetryTimer.interval === 1000 && problem === "bridge_unreachable")
@@ -414,14 +420,14 @@ requests.pop().finish(200, {ok: true, assist: 'listening'});
 
 // Home Assistant wakes the page at each change; it reads the state again.
 for (const state of ['processing', 'responding']) {
-    home.handleMessageNotificationEvent({topic: 'assist'});
+    home.handleMessageNotificationEvent({topic: 'watch.change', changed: {assist: true}});
     assert.match(requests.at(-1).url, /\/ui\/state$/);
     requests.pop().finish(200, {dashboard_available: true, assist: state});
     assert.deepEqual([page.assistState, shown.runInContext(home), colour.runInContext(home)], [state, true, '#c7d0d9']);
     home.tap();
     assert.deepEqual([requests.length, integration()], [0, [false, []]], 'a tap while it is busy is ignored');
 }
-home.handleMessageNotificationEvent({topic: 'assist'});
+home.handleMessageNotificationEvent({topic: 'watch.change', changed: {assist: true}});
 requests.pop().finish(200, {dashboard_available: true, assist: 'idle'});
 assert.deepEqual([page.assistState, shown.runInContext(home)], ['idle', false]);
 

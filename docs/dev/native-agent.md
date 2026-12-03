@@ -521,3 +521,16 @@ is replaced, never written back. Firmware `2.0.2` ships the `1.7.19` routing
 target rebuilt with shifted offsets, so its table has the same writes at other
 positions. The optional high-video patch has its own exact executable identity
 and is never inferred from general agent compatibility.
+
+Every model or firmware question in the agent goes through the device profile.
+`device_detect.c` finds the model, the display kind and the camera's streams
+from the station's files; `device_profile.[ch]` turns them into predicates
+named after what the caller needs (`c300x_device_sound_path_writable()`,
+`c300x_device_codec_switchable()`, ...) and holds the one list of proven
+firmwares per model with what each has (`c300x_device_firmware_features()`).
+Other modules ask these and never compare the model or name a firmware; work
+for a new model or firmware goes behind an existing predicate or a new one.
+`tests/test_native_device_questions.py` enforces this: it pins every answer for
+each station and fails when a file other than `device_detect.[ch]` and
+`device_profile.[ch]` calls `c300x_device_model()`, names the model enum or
+names a firmware.

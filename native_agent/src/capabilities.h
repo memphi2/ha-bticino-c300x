@@ -35,7 +35,7 @@ struct c300x_capabilities_context {
     int ringer_min_volume;
     int ringer_max_volume;
     int ringer_volume_step;
-    /* C100X only: ,"c100x_display":{...}; NULL elsewhere. */
+    /* More members, each after a comma; NULL for none. */
     const char *c100x;
 };
 

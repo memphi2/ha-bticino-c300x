@@ -803,6 +803,8 @@
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_action_map": "The action allowlist JSON is invalid.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -1041,7 +1043,7 @@
       },
       "dashboard_entity_display": {
         "title": "Display tiles",
-        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
+        "description": "Each tile has its own section, in the order the display shows them: first the page, then the entity. Open a section to change its tile.\n\n- **Width** and **Height**: half or full. Automatic uses the usual size of the entity type. At full height the tile carries the entity's own buttons.\n- **Name**: type a name of your own. Left empty, the tile shows the name from Home Assistant.\n- **Secondary line**: the second line below the name.\n- **Live stream address** (camera tiles, only where the station can show live video): the address of the camera's H.264 stream over RTSP, with a numeric IPv4 address instead of a host name, ideally 800x480, usually the camera's sub stream. Only a camera without a login or with Basic login works directly; for a camera that asks for Digest login, enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc built into Home Assistant serves RTSP to Home Assistant only). Left empty, the tile shows the picture only.\n\nThe Alarmo quick action is on no page; it has a name and a secondary line only."
       },
       "init": {
         "title": "C300X settings",
@@ -1420,6 +1422,8 @@
       "invalid_dashboard_entities": "An entity cannot be shown on the display.",
       "invalid_device_activation_mode": "Choose automatic or manual for the activation address mode.",
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
+      "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
+      "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
@@ -1893,9 +1897,6 @@
     "invalid_alarm_command": {
       "message": "The alarm command is invalid."
     },
-    "maintenance_action_not_supported": {
-      "message": "The {model} device-agent maintenance action is not supported, not enabled, or no maintenance token is configured."
-    },
     "video_message_not_available": {
       "message": "No {model} video message is available."
     },
@@ -2281,6 +2282,7 @@
         "height": "Height",
         "name": "Name",
         "secondary": "Secondary line",
+        "live": "Live stream address",
         "status_page": "Status page",
         "untitled_page": "Page without title",
         "alarm_page": "Alarm page"
@@ -2466,9 +2468,96 @@
     }
   },
   "services": {
+    "show_display_notification": {
+      "name": "Show display notification",
+      "description": "Create or replace a temporary native-display notification. Messages are cleared on HA restart or integration reload; this does not wake the display.",
+      "fields": {
+        "notification_id": {
+          "name": "Notification ID"
+        },
+        "title": {
+          "name": "Title"
+        },
+        "message": {
+          "name": "Message"
+        },
+        "icon": {
+          "name": "Symbol"
+        },
+        "priority": {
+          "name": "Priority"
+        },
+        "expires_in": {
+          "name": "Expires after"
+        },
+        "actions": {
+          "name": "Actions",
+          "description": "At most two configured action_id and label pairs. Only existing allowlisted actions can be run."
+        }
+      }
+    },
+    "dismiss_display_notification": {
+      "name": "Dismiss display notification",
+      "description": "Remove a notification by its stable ID. This does not resolve the underlying physical condition.",
+      "fields": {
+        "notification_id": {
+          "name": "Notification ID"
+        }
+      }
+    },
+    "run_action": {
+      "name": "Run action",
+      "description": "Run one configured action by its allowlisted action id.",
+      "fields": {
+        "action_id": {
+          "name": "Action ID",
+          "description": "Configured action id to run."
+        }
+      }
+    },
+    "alarm_command": {
+      "name": "Send alarm command",
+      "description": "Send an alarm command to the configured alarm control panel entity.",
+      "fields": {
+        "command": {
+          "name": "Command",
+          "description": "Alarm command to execute."
+        },
+        "code": {
+          "name": "Code",
+          "description": "Optional alarm code. The integration never stores this value."
+        },
+        "force": {
+          "name": "Bypass open sensors",
+          "description": "Force arming through Alarmo when open sensors block the selected arm mode."
+        }
+      }
+    },
     "list_video_sources": {
       "name": "List configured cameras",
       "description": "List the station's named cameras without starting video."
+    },
+    "camera_picture": {
+      "name": "Adjust camera picture",
+      "description": "Read all three live picture settings, or supply a control and a value (0 to 100% in steps of 10) to change one. Requires the updated device agent and an active Ring Call video or on-demand video with verified source values and ranges. Saved media is unchanged.",
+      "fields": {
+        "control": {
+          "name": "Control"
+        },
+        "value": {
+          "name": "Value"
+        }
+      }
+    },
+    "activate_doorbell_video": {
+      "name": "Activate doorbell video",
+      "description": "Start or renew the doorbell video session through the local device agent. Use this from automations to pre-warm the camera when the doorbell rings.",
+      "fields": {
+        "audio": {
+          "name": "Enable audio",
+          "description": "Request the station audio path together with video. Required for browser or Home Assistant mobile frontend talkback."
+        }
+      }
     },
     "unlock_call": {
       "name": "Unlock calling door",
@@ -2485,15 +2574,23 @@
         }
       }
     },
-    "camera_picture": {
-      "name": "Adjust camera picture",
-      "description": "Read all three live picture settings, or supply a control and a value (0 to 100% in steps of 10) to change one. Requires the updated device agent and an active Ring Call video or on-demand video with verified source values and ranges. Saved media is unchanged.",
+    "answer_call": {
+      "name": "Answer call",
+      "description": "Answer a call at the station through the local device agent. Without a call ID it answers the current call. Media playback still needs a browser, recorder or other media consumer.",
       "fields": {
-        "control": {
-          "name": "Control"
-        },
-        "value": {
-          "name": "Value"
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to answer, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current."
+        }
+      }
+    },
+    "hangup_call": {
+      "name": "Hang up call",
+      "description": "Hang up a call at the station through the local device agent. Without a call ID it hangs up the current call.",
+      "fields": {
+        "call_id": {
+          "name": "Call ID",
+          "description": "The call to hang up, from the call_id attribute of a ring event or call sensor. Fails when that call is no longer current."
         }
       }
     },
@@ -2504,6 +2601,142 @@
         "capture_mode": {
           "name": "Capture mode",
           "description": "Ring records an incoming call. On-demand records without ringing when no other media session is active."
+        },
+        "call_id": {
+          "name": "Call ID",
+          "description": "Optional ring call ID from the triggering event. The recording is rejected if the call is no longer current."
+        },
+        "press_seq": {
+          "name": "Press sequence",
+          "description": "Optional sequence from the triggering ring event. Requires the call ID and rejects a later press in the same call."
+        },
+        "output_path": {
+          "name": "Output path",
+          "description": "Absolute MP4 path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to a unique timestamped file below /media/c300x/. Concurrent writes to the same explicit path are rejected."
+        },
+        "duration_seconds": {
+          "name": "Duration",
+          "description": "Capture duration in seconds."
+        },
+        "include_audio": {
+          "name": "Include audio",
+          "description": "Include the station audio track when available."
+        },
+        "wav_output_dir": {
+          "name": "Capture file directory",
+          "description": "Base directory below /media/c300x/, /config/c300x/, or /config/www/c300x/. Each capture has isolated WAV, frames and metadata below captures/, in a folder named after its capture ID. Defaults to /config/c300x/. Latest paths remain compatibility pointers; use response_variable for exact paths."
+        },
+        "announcement_path": {
+          "name": "Announcement path",
+          "description": "Optional HA-local audio file below /media/c300x/, /config/c300x/, or /config/www/c300x/ to play through the station talkback while capturing. Available only in ring mode."
+        }
+      }
+    },
+    "run_ring_wyoming_analysis": {
+      "name": "Transcribe ring audio with Wyoming Whisper",
+      "description": "Transcribe an existing ring raw WAV file with a local Wyoming Whisper service and write a JSON result. Defaults to /config/c300x/latest.capture.json and its latest.raw.wav; without capture metadata it falls back to the newest *.raw.wav directly below /config/c300x/.",
+      "fields": {
+        "wyoming_host": {
+          "name": "Wyoming host",
+          "description": "Hostname or IP address of the Wyoming Whisper service, for example core-whisper."
+        },
+        "wyoming_port": {
+          "name": "Wyoming port",
+          "description": "Wyoming Whisper TCP port."
+        },
+        "capture_path": {
+          "name": "Capture metadata path",
+          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/latest.capture.json when present."
+        },
+        "wav_path": {
+          "name": "WAV path",
+          "description": "Optional mono WAV path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture metadata raw WAV, normally /config/c300x/latest.raw.wav."
+        },
+        "result_path": {
+          "name": "Result path",
+          "description": "Optional JSON path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Empty selects analysis/result.json beside the capture metadata, or /config/c300x/analysis/result.json for standalone WAV input. Do not share custom paths between devices."
+        },
+        "language": {
+          "name": "Language",
+          "description": "Optional language hint for Whisper, for example de or en."
+        },
+        "expected_phrase": {
+          "name": "Expected phrase",
+          "description": "Optional phrase to compare exactly against the transcript."
+        }
+      }
+    },
+    "evaluate_ring_analysis": {
+      "name": "Evaluate ring analysis",
+      "description": "Evaluate a local ring transcription JSON result and optionally open the door only on a strict phrase match. This service does not run AI itself.",
+      "fields": {
+        "result_path": {
+          "name": "Result path",
+          "description": "JSON result path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/result.json."
+        },
+        "decision_path": {
+          "name": "Decision path",
+          "description": "JSON decision path below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to /config/c300x/analysis/decision.json."
+        },
+        "capture_path": {
+          "name": "Capture metadata path",
+          "description": "Optional capture metadata JSON below /media/c300x/, /config/c300x/, or /config/www/c300x/. Defaults to the capture_path recorded in the result JSON."
+        },
+        "expected_phrase": {
+          "name": "Expected phrase",
+          "description": "Exact spoken phrase to match when the result JSON does not provide phrase_match."
+        },
+        "unlock_on_match": {
+          "name": "Unlock on match",
+          "description": "Open the door only when the phrase matches, and only the door of the outdoor unit that rang in the recording; a target of another outdoor unit is refused. Defaults to false."
+        }
+      }
+    },
+    "start_home_call": {
+      "name": "Start home call",
+      "description": "Start a local audio Home Call to the station through the local device agent.",
+      "fields": {
+        "duration_seconds": {
+          "name": "Duration seconds",
+          "description": "Optional maximum call duration. Set 0 or leave empty to keep the call active until stopped or ended remotely."
+        }
+      }
+    },
+    "stop_home_call": {
+      "name": "Stop home call",
+      "description": "Stop the active local Home Call through the local device agent."
+    },
+    "play_latest_video_message": {
+      "name": "Play latest video message",
+      "description": "Play the latest stored answering-machine video message on a media player.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Media player",
+          "description": "Media player entity that should play the latest video message."
+        }
+      }
+    },
+    "play_latest_voice_memo": {
+      "name": "Play latest voice memo",
+      "description": "Play the latest stored manual voice memo on a media player.",
+      "fields": {
+        "media_player_entity_id": {
+          "name": "Media player",
+          "description": "Media player entity that should play the latest voice memo."
+        }
+      }
+    },
+    "write_text_memo": {
+      "name": "Write text memo",
+      "description": "Create a local manual text memo on the station. The memo is written only when this service is called.",
+      "fields": {
+        "text": {
+          "name": "Text",
+          "description": "Memo text to store on the station. Maximum 512 UTF-8 bytes."
+        },
+        "read": {
+          "name": "Mark as read",
+          "description": "Store the memo as already read. Leave disabled for a normal unread memo."
         }
       }
     }

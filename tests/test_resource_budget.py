@@ -21,9 +21,10 @@ def test_native_agent_http_module_stays_within_interim_budget() -> None:
 
     path = ROOT / "native_agent" / "src" / "http.c"
 
-    # Ratchet down after transport, auth, command-backed maintenance routes and the setup page.
-    assert path.stat().st_size <= 365_000
-    assert path.read_text(encoding="utf-8").count("\n") <= 10_450
+    # Ratchet down after transport, auth, command-backed maintenance routes, the setup page
+    # and the firewall routes.
+    assert path.stat().st_size <= 320_000
+    assert path.read_text(encoding="utf-8").count("\n") <= 8_450
 
 
 def test_extracted_http_modules_have_separate_budgets() -> None:
@@ -40,6 +41,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "http_device_user.c": (13_000, 340),
         "http_service_commands.c": (10_000, 285),
         "http_audio_codec.c": (4_500, 110),
+        # Status, apply and restore of the IPv4 and the IPv6 firewall block, one implementation.
+        "firewall_routes.c": (27_500, 850),
         "http_camera_quality.c": (3_500, 85),
         "camera_quality.c": (7_500, 230),
         "camera_settings.c": (3_000, 100),
@@ -80,9 +83,26 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "station_view_rule.c": (3_000, 70),
         "station_view_store.c": (2_500, 70),
         "station_view_status.c": (1_800, 35),
-        "station_file_mark.c": (1_200, 40),
         "station_view_learn.c": (2_800, 70),
         "station_view_evidence.c": (3_000, 85),
+        "media_srtp.c": (15_500, 470),
+        "media_ids.c": (5_500, 200),
+        "file_atomic.c": (1_600, 60),
+    }
+    for name, (size, lines) in limits.items():
+        path = ROOT / "native_agent" / "src" / name
+        assert path.stat().st_size <= size, name
+        assert path.read_text(encoding="utf-8").count("\n") <= lines, name
+
+
+def test_live_camera_modules_have_separate_budgets() -> None:
+    limits = {
+        "livecam_rtsp.c": (17_000, 480),
+        "livecam_rtp.c": (4_000, 125),
+        "livecam_player.c": (5_500, 150),
+        "livecam_plane.c": (6_500, 215),
+        "livecam.c": (9_500, 240),
+        "http_livecam.c": (7_000, 160),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name
@@ -96,6 +116,14 @@ def test_native_agent_capabilities_module_stays_small() -> None:
     assert source.stat().st_size <= 11_000
     assert source.read_text(encoding="utf-8").count("\n") <= 200
     assert header.stat().st_size <= 1_500
+
+
+def test_native_agent_device_profile_module_stays_small() -> None:
+    source = ROOT / "native_agent" / "src" / "device_profile.c"
+    header = ROOT / "native_agent" / "src" / "device_profile.h"
+    assert source.stat().st_size <= 3_500
+    assert source.read_text(encoding="utf-8").count("\n") <= 90
+    assert header.stat().st_size <= 4_000
 
 
 def test_native_mqtt_output_modules_stay_bounded() -> None:
@@ -193,11 +221,16 @@ def test_large_python_modules_stay_within_interim_budget() -> None:
     ]
 
     assert oversized == []
+    # camera.py keeps headroom: the Home Call of the station camera lives in
+    # its own module, which stays a small one.
+    home_call = ROOT / "custom_components" / "bticino_c300x" / "camera_media" / "home_call.py"
+    assert home_call.stat().st_size <= 10_000
 
-    # api.py was refactored down from ~76.5k; keep it small so the client class
-    # does not grow back into a god-object.
+    # api.py only assembles the client from its _api_*.py parts and re-exports
+    # their names; keep it that small so the client class does not grow back
+    # into a god-object.
     api_py = ROOT / "custom_components" / "bticino_c300x" / "api.py"
-    assert api_py.stat().st_size <= 45_000
+    assert api_py.stat().st_size <= 5_000
 
 
 def test_tracked_runtime_payload_budget_excludes_generated_archives() -> None:

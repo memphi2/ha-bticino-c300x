@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +40,46 @@ def test_parity_inventory_is_complete_and_sources_are_separate(tmp_path):
             assert not (tmp_path / "js" / path.name).exists()
         else:
             assert (tmp_path / "js" / path.name).read_text() == strip_device_source(path.read_text())
+
+
+def test_pages_keep_no_c300x_screen_state_code(tmp_path):
+    """C100XPage owns the lifecycle; ScreenState is a type of the C300X's BtObjects 2.0 only."""
+    source = ROOT / "device_qml"
+    for name in ("Alarm.qml", "HomeAssistant.qml"):
+        shared = (source / name).read_text()
+        assert "target: global.screenState" in shared and "ScreenState.ScreenOff" in shared, name
+    builder.build(tmp_path)
+    for name in builder.PAGES:
+        if name == "C300XAlerts.qml":
+            continue
+        page = (tmp_path / name).read_text()
+        for vendor in ("global.", "ScreenState", "screenStateChanged", "onStateChangedInt"):
+            assert vendor not in page, (name, vendor)
+    with pytest.raises(ValueError, match="Unadapted C300X vendor dependency"):
+        builder.adapt_page("C300XChecks.qml", "import QtQuick 1.1\nItem { property int s: ScreenState.Normal }\n")
+
+
+def test_the_home_assistant_page_has_no_live_camera_view(tmp_path):
+    """The live view runs on the C300X video plane with the vendor screen state; the C100X has neither."""
+    shared = (ROOT / "device_qml" / "HomeAssistant.qml").read_text()
+    assert "id: liveView" in shared and "liveView.open(imageTile.tileItem.live_camera)" in shared
+    builder.build(tmp_path)
+    page = (tmp_path / "HomeAssistant.qml").read_text()
+    assert "liveView" not in page and "live_camera" not in page and "clearScreenForVde" not in page
+    assert page.endswith("\n}\n") and "Timer { interval: 30000; running: status.held" in page
+
+
+def test_every_delivered_script_is_imported_and_every_import_is_delivered(tmp_path):
+    builder.build(tmp_path)
+    delivered = {path.name for path in (tmp_path / "js").glob("*.js")}
+    imported = set()
+    for path in tmp_path.rglob("*"):
+        if path.is_file() and path.suffix in {".qml", ".js", ".inc"}:
+            imported.update(re.findall(r'"(?:\.\./)?js/([A-Za-z0-9_]+\.js)"', path.read_text()))
+            imported.update(re.findall(r'\.import "([A-Za-z0-9_]+\.js)"', path.read_text()))
+    assert imported == delivered
+    assert not builder.C300X_ONLY_SCRIPTS & delivered
+    assert {"c300x_maintenance.js", "c300x_ringer.js", "c300x_memos.js"} == set(builder.C300X_ONLY_SCRIPTS)
 
 
 def test_c300x_popup_look_and_scroll_bars_are_not_taken_over(tmp_path):

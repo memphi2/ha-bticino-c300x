@@ -1,6 +1,7 @@
 #include "c300x_agent.h"
 #include "openwebnet_call.h"
 #include "string_util.h"
+#include "time_util.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -171,18 +172,6 @@ static int expect_ack(int fd, const char *stage, char *error, size_t error_len)
     return 1;
 }
 
-static void sleep_ms(int delay_ms)
-{
-    struct timespec requested;
-    struct timespec remaining;
-
-    requested.tv_sec = delay_ms / 1000;
-    requested.tv_nsec = (long)(delay_ms % 1000) * 1000000L;
-    while (nanosleep(&requested, &remaining) != 0 && errno == EINTR) {
-        requested = remaining;
-    }
-}
-
 static int handshake(int fd, char *error, size_t error_len)
 {
     if (!expect_ack(fd, "openwebnet_greeting", error, error_len)) {
@@ -252,7 +241,7 @@ static int sequence_now(
         return 0;
     }
     if (delay_ms > 0) {
-        sleep_ms(delay_ms);
+        c300x_sleep_ms(delay_ms);
     }
     if (!write_all(fd, second_command) || !expect_ack(fd, "openwebnet_second_command", error, error_len)) {
         close(fd);
@@ -298,7 +287,7 @@ static int write_readback_now(
     snprintf(write_reply, write_reply_len, "%s", frame);
     drain_openwebnet_frames(fd);
     if (delay_ms > 0) {
-        sleep_ms(delay_ms);
+        c300x_sleep_ms(delay_ms);
     }
     if (!write_all(fd, readback_command)) {
         set_error(error, error_len, "openwebnet_readback_write_failed");

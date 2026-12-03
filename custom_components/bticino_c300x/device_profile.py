@@ -80,19 +80,6 @@ class DeviceProfile:
         return self.display == QT5_RCC
 
     @property
-    def has_display_patch(self) -> bool:
-        """The Display patch exists on every C300X; the C100X has its own activation.
-
-        A station whose own model name and display program disagree gets neither.
-        """
-
-        return self.supported and self.display != QT5_ONDISK and self.model_confirmed
-
-    @property
-    def camera_fixed(self) -> bool:
-        return self.camera == CAMERA_FIXED
-
-    @property
     def has_codec_choice(self) -> bool:
         """The station's own audio codec can be set to Speex or PCMU.
 

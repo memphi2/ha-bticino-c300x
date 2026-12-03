@@ -98,6 +98,7 @@ from .dashboard_weather import async_dashboard_weather_payload
 from .display_notifications import notification_payload
 from .display_settings import display_status_details
 from .entry_types import BticinoC300XConfigEntry
+from .live_cameras import live_camera_tile_id
 from .stair_light import STAIR_LIGHT_ON
 
 _LOGGER = logging.getLogger(__name__)
@@ -259,6 +260,8 @@ async def async_dashboard_payload(
             if picture is None:
                 continue
             dashboard_item.update(picture)
+            if live_camera := live_camera_tile_id(entry, entity_id):
+                dashboard_item["live_camera"] = live_camera
         if "page" in layout:
             dashboard_item["_page"] = layout["page"]
         if "order" in layout:

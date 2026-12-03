@@ -320,7 +320,7 @@ class _Device:
 
 def test_the_installer_names_the_display_like_the_agent():
     device = _Device(qt5=True)
-    assert installer._device_display_kind(device) == "qt5_rcc"
+    assert installer._device_profile(device).display == "qt5_rcc"
     assert device.commands == [
         "test -e /usr/lib/libQt5Core.so.5 && echo qt5 || echo qt4; "
         "test -e /home/bticino/bin/gui/BtClass100 && echo c100x || echo c300x; "
@@ -331,8 +331,8 @@ def test_the_installer_names_the_display_like_the_agent():
         "/home/bticino/sp/dbfiles_ws.xml 2>/dev/null | sed -n 1p; "
         "echo machine-$(uname -m 2>/dev/null)"
     ]
-    assert installer._device_display_kind(_Device(qt5=False)) == "qt4_ondisk"
-    assert installer._device_display_kind(_Device(qt5=True, c100x=True)) == "qt5_ondisk"
+    assert installer._device_profile(_Device(qt5=False)).display == "qt4_ondisk"
+    assert installer._device_profile(_Device(qt5=True, c100x=True)).display == "qt5_ondisk"
 
 
 class _Mute(_Device):
@@ -342,13 +342,13 @@ class _Mute(_Device):
 
 
 def test_an_unreadable_display_answer_counts_as_the_qt4_display():
-    assert installer._device_display_kind(_Mute(qt5=True)) == "qt4_ondisk"
+    assert installer._device_profile(_Mute(qt5=True)).display == "qt4_ondisk"
 
 
 @pytest.mark.parametrize("qt5", [False, True])
 def test_a_c100x_gets_no_display_patch_and_the_low_stream_for_now(qt5):
     c100x = _Device(qt5=qt5, c100x=True)
-    kind = installer._device_display_kind(c100x)
+    kind = installer._device_profile(c100x).display
     assert installer._display_actions(kind, True) == installer._display_actions(kind, False) == ()
     # Every C300X keeps the steps of 2.10.0.
     for c300x in ("qt4_ondisk", "qt5_rcc"):
@@ -357,7 +357,7 @@ def test_a_c100x_gets_no_display_patch_and_the_low_stream_for_now(qt5):
     source = Path(installer.__file__).read_text(encoding="utf-8")
     assert "for action in _display_actions(kind, request.apply_gui_patch):" in source
     unset = json.dumps({"video": {"av": {}}}).encode()
-    low = json.loads(installer._apply_qt5_low_res_video_default(installer._device_display_kind(c100x), unset))
+    low = json.loads(installer._apply_qt5_low_res_video_default(installer._device_profile(c100x).display, unset))
     assert low["video"]["av"]["highResolution"] is False
 
 

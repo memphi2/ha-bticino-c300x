@@ -3,6 +3,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 
 def test_slow_callbacks_are_bounded_and_do_not_block_submit(tmp_path):
     root = Path(__file__).resolve().parents[1] / "native_agent"
@@ -18,11 +20,8 @@ def test_slow_callbacks_are_bounded_and_do_not_block_submit(tmp_path):
             "-o",
             str(binary),
             str(root / "test/callback_queue_test.c"),
-            str(root / "src/callback_queue.c"),
-            str(root / "src/http_util.c"),
-            str(root / "src/system_metrics.c"),
-            str(root / "src/wifi_nl80211.c"),
-            str(root / "src/string_util.c"),
+            str(agent_archive()),
+            "-ldl",
         ],
         capture_output=True,
         text=True,

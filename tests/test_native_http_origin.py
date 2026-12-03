@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from native_build import agent_archive
 
 NATIVE = Path(__file__).resolve().parents[1] / "native_agent"
 
@@ -14,7 +15,8 @@ def test_cross_site_requests(tmp_path, sanitize):
     flags = ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"] if sanitize else ["-O2"]
     result = subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-g", "-Wall", "-Wextra", "-Werror", *flags,
-         str(NATIVE / "test/http_origin_test.c"), str(NATIVE / "src/http_origin.c"), "-o", str(binary)],
+         str(NATIVE / "test/http_origin_test.c"), str(agent_archive(sanitize=sanitize)),
+         "-pthread", "-ldl", "-o", str(binary)],
         capture_output=True, text=True, timeout=60,
     )
     assert result.returncode == 0, result.stderr

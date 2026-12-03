@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.1.0`
+- Current agent version: `3.2.0`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -224,6 +224,9 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/mic` | API | Reads whether the microphone is captured and how the last capture ended. |
 | `POST` | `/api/v1/mic/actions/start` | API | Switches the station's microphone on; the answer is its sound. |
 | `POST` | `/api/v1/mic/actions/stop` | API | Ends the capture. |
+| `GET` | `/api/v1/display/live-cameras` | API | Reads the cameras named for the live view on the station display and the view's state. |
+| `POST` | `/api/v1/display/live-cameras` | API | Names a camera with its RTSP address, changes it, or forgets it. |
+| `POST` | `/api/v1/display/live-cameras/actions/stop` | API | Ends the view that is shown. |
 | `GET`, `POST` | `/api/v1/display/touch-tone` | API | Reads GUI-confirmed touch tone; POST `{"enabled":true}` waits up to five seconds for GUI acknowledgement. Requires the Display patch. |
 | `GET` | `/api/v1/answering-machine` | API | Reads answering-machine state. |
 | `POST` | `/api/v1/answering-machine` | API | Changes answering-machine enabled state. |
@@ -392,6 +395,9 @@ Important top-level fields:
   `mic_capture` is `{"supported":true,"cue":true}` where the agent can send
   the station's microphone to a client; `cue` tells whether it can play a
   tone on the station before and after, see [Microphone](#microphone).
+  `display` is `{"live_camera":true}` where the station can show a camera's
+  live video (see [Live camera view](#live-camera-view)): a C300X that
+  declares firmware 1.7.19 or 2.0.2, and `false` on every other station.
 
 ### `GET /api/v1/state`
 
@@ -448,8 +454,13 @@ HTTP and event payloads carry snapshot metadata:
 - `heartbeat_seconds`: configured maximum interval between successful pushes
   when values are unchanged, normally 600 seconds.
 
-CPU changes at the displayed precision (one decimal place) trigger a push at the
-next regular sample. Other metrics retain their configured thresholds. Failed
+A regular sample is pushed when CPU usage, a load value or memory usage differs
+from the last delivered snapshot by `systemMetrics.changePercent` percentage
+points or more (default 5), when the temperature differs by that percentage,
+when a value appears or disappears, or when the Wi-Fi connection or power-save
+state changes. CPU usage of 90 % or more is pushed at every sample, and so is
+the first sample below 90 % after one. Smaller movements are carried by the
+heartbeat. Failed
 deliveries remain pending until a subsequent regular sample is acknowledged;
 only the newest snapshot is sent. Home Assistant rejects out-of-order snapshots
 and expires the cache after the heartbeat plus two sample intervals. No periodic
@@ -649,7 +660,7 @@ Request fields:
 {
   "callback_url": "https://ha.example.invalid/api/webhook/...",
   "token": "not-returned-by-status-endpoints",
-  "events": ["doorbell", "memos", "system_metrics"]
+  "events": ["doorbell.pressed", "memos.changed", "system.metrics_changed"]
 }
 ```
 
@@ -658,6 +669,9 @@ Validation:
 - `callback_url` is required.
 - `events` must contain at least one event and at most 32; more are refused
   with `too_many_events`, never cut.
+- Each entry is a full event type and is compared as a whole: `doorbell`
+  matches no event, `doorbell.pressed` matches that one. There are no
+  prefixes, groups or wildcards.
 - Subscribe to `stair_light.retriggered` alongside `stair_light.activated`
   to receive same-address press frames suppressed by the normal one-second
   deduplication window. Both carry the OpenWebNet `data.address` and
@@ -735,7 +749,9 @@ certificate checks as event subscriptions and requires `https_callbacks`.
 
 Authentication: normal API token.
 
-Side effects: wakes local long-poll QML listeners for one topic.
+Side effects: advances the display event revision and wakes the local
+long-poll listeners that asked for the topic (see
+[`GET /ui/events/next`](#loopback-ui-api)).
 
 Request fields:
 
@@ -752,7 +768,19 @@ ownership across agent crashes, not device reboots. Releasing the claim
 respects the firmware LED trigger and any unread native memos. An accepted
 event is not a hardware delivery receipt.
 
-Response status: `202 Accepted` on success. `400 invalid_unread` when the body
+Response: `202 Accepted` with
+
+```json
+{"ok":true,"revision":41,"topic":"alarm","listening":false}
+```
+
+`listening` is true when at least one sleeping display listener was woken for
+the topic. With `false` no page that shows this topic is waiting right now: a
+page that is between two long polls learns the event from its next one, and it
+then asks Home Assistant for the new state. Home Assistant uses this to stop
+reporting `alarm` until the station sends its next display request.
+
+`400 invalid_unread` when the body
 carries `unread` and the topic is another one, the value is not a boolean, or
 the body is not a valid JSON object; nothing is woken then. A body without
 `unread` is not checked for it.
@@ -1277,6 +1305,106 @@ capture without tones.
 The tones follow the station's files and programs and have not run on a
 station yet.
 
+### Live camera view
+
+The station display shows the live video of a camera that Home Assistant
+names. Capability `display.live_camera` is true on a C300X that declares
+firmware 1.7.19 or 2.0.2 with a confirmed model, where the agent has joined
+the multicast group of the door entry events (without which a view could not
+give way to a door call) and finds the pieces it needs: `gst-launch-1.0`, both
+framebuffers and the station's `global_alpha` tool. It is false on firmware
+3.0.x, on the C100X and on a station whose firmware the agent cannot read;
+nothing is touched there.
+
+Home Assistant names the cameras; the display page starts, keeps and ends a
+view over the [loopback UI routes](#loopback-ui-api). From a view's start the
+page keeps the screen on with the GUI's own screen state `ForcedNormal`, as
+the station's memo playback does, for at most three minutes. After that, or
+when the view ends earlier, the page gives that state up and the screen goes
+off after the station's usual time without a touch, counted from then; the
+screen going off ends the view (`stopped`). The agent does not touch the
+backlight.
+
+The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
+and feeds the station's own decoder, which draws on the video plane
+`/dev/fb0`.
+
+`GET /api/v1/display/live-cameras` returns
+
+```json
+{"ok": true, "supported": true, "state": "idle", "camera": null, "plane": null,
+ "result": "", "max_cameras": 8, "cameras": ["camera.front_door"]}
+```
+
+`state` is `idle`, `starting` (the camera is being reached, no picture yet) or
+`playing` (a picture is on the video plane and visible). `camera` and `plane`
+name the view while there is one. `result` tells how the last view ended and
+is empty during a view and before the first end: `stopped`, `replaced` (the
+page started another camera, whose start did not come about), `preempted` (a door call or a
+video of the station itself took the display), `abandoned` (the display page
+stopped saying that it shows the view), `no_picture` (no key frame within ten
+seconds), `player_failed`, `plane_failed`, or what the camera's connection
+ended with: `unreachable`, `timeout`, `auth_failed`, `not_found`, `refused`,
+`no_h264_video`, `invalid_response`, `send_failed`, `closed`, `stalled` (no
+packet for six seconds), `out_of_memory`. `cameras` lists the names only; an
+address is never sent back, on no route, because it may hold a password.
+
+`POST /api/v1/display/live-cameras` with
+`{"id": "camera.front_door", "url": "rtsp://192.0.2.10:8554/front_door"}`
+names a camera or gives a known one a new address; an empty `url` forgets it.
+The reply is the status above. `id` is 1 to 63 characters of `A-Z a-z 0-9 _ .
+-`. `url` is `rtsp://[name:password@]a.b.c.d[:port]/path`, at most 255
+characters, with an IPv4 address (the agent looks no names up, which could
+hold its loop), port 554 unless given, and no blank, quote, backslash or
+control character. A name and password are sent as a Basic header and never
+in a request line; Digest is not spoken. At most `max_cameras` are kept, in
+memory only: after an agent start `cameras` is empty and Home Assistant names
+them again. A new address for the camera that is shown ends its view as
+`stopped`.
+
+`POST /api/v1/display/live-cameras/actions/stop` ends the view at once and
+returns the status.
+
+The stream must be H.264 that the station's hardware decoder takes; the
+display has 800x480 pixels and the picture is stretched to it. A stream
+description without H.264 video ends the view as `no_h264_video`. Pictures
+are passed on from the first key frame; a decoder that falls behind loses
+pictures up to the next key frame.
+
+How the video becomes visible: the video plane lies behind the GUI's plane
+`/dev/fb1`, which is opaque. With `plane` `alpha` (the default of a start) the
+agent makes the GUI's plane transparent (`MXCFB_SET_GBL_ALPHA`, alpha 0) once
+a picture is on the video plane, at the latest two seconds after the first
+key frame went to the decoder, and opaque again (255) at the view's end,
+whatever ended it, before anything else. During that time nothing of the GUI
+is visible; touches still reach the page that is shown. With `plane` `page`
+the agent leaves the GUI's plane alone and the page makes the video visible
+itself through the station's colour key (`global.clearScreenForVde`).
+
+The GUI never stays invisible:
+
+- A door call being set up or answered (`*8*1#…`, `*8*2#…`) ends the view at
+  once as `preempted`; so does a video of the station itself, which the agent
+  sees in `/var/tmp/lcdsink`. While that file reads `1` a start is refused
+  with `409 livecam_device_busy`.
+- The page says at least every ten seconds that it still shows the view;
+  otherwise the view ends as `abandoned`.
+- A view ends when its camera, the decoder or the guard ends.
+- A guard process runs from a view's start. It waits for the end of a pipe
+  only the agent writes to and then calls the station's own
+  `global_alpha 1 1 255`: that covers an agent that crashed or was killed.
+  The plane is made transparent only while the guard runs.
+- `/var/tmp/c300x-livecam-gui-hidden` exists exactly while the agent has the
+  plane transparent. An agent that starts and finds it makes the plane opaque
+  and removes it.
+- The station's boot script sets alpha 255.
+
+After a view the video plane is black, as the station leaves it after its own
+videos, unless the station has started one by then.
+
+Errors: `409 livecam_unsupported`, `400 livecam_invalid_id`, `400
+livecam_invalid_url`, `409 livecam_full`.
+
 ### `POST /api/v1/ringer`
 
 Authentication: normal API token.
@@ -1462,8 +1590,8 @@ Request fields:
 
 RTSP video (`/doorbell`, `/doorbell-video`, `/doorbell-recorder`) starts at
 a keyframe for every client: a client that starts playing first gets the
-newest keyframe group (SPS, PPS, IDR and the frames since, at most 1.5 s and
-512 KiB), sent at once with timestamps 1 ms apart, then the live frames. Without
+newest keyframe group (SPS, PPS, IDR and the frames since, at most 3 s and
+1 MiB), sent at once with timestamps 1 ms apart, then the live frames. Without
 a complete group it gets no video until the next keyframe; audio starts at
 once. A client whose connection cannot take the group within 200 ms (all
 clients starting at the same moment share that time) starts at the next
@@ -1474,6 +1602,31 @@ ends or it pauses for a second, then start at the other's next keyframe; the
 end of one session never drops the other's keyframe group. Each client has its own continuous RTP sequence numbers and timestamps,
 also when the station's stream restarts. The agent reads the station's stream
 from the first media command of an on-demand start.
+
+In some starts the station encodes analog noise until the outdoor unit's
+camera signal is there: the stream's first keyframe is then a picture of
+noise, several times as large as a real one, and so are the frames after it.
+The agent sends such a first keyframe group to no client, on every station
+model and firmware (the bound was measured on a Classe 300X with firmware
+1.7.19). It judges the first keyframe of every stream, of a view on Low and
+on High and of a ring's call, when it has come whole: with more than 94 bytes
+of RTP payload per macroblock of the picture (the size is read from the
+stream's SPS) it is noise, and the clients start at the stream's second
+keyframe, about a second later, with that group from its start. The client
+that started a fixed path's view on Low (`/outdoor-units/<id>/video`,
+`/cameras/<id>/video`) takes the station's packets as they come, with the
+station's numbering: it gets nothing of a stream until that stream's first
+keyframe has been judged; a picture then goes out at once, from the start of
+the keyframe, and every packet after it as it comes; after noise the client
+starts at the second keyframe like the other clients. Only the first group of a stream is ever kept back,
+and for 2.5 s at most: a camera whose keyframes are all that large starts its
+clients at its second keyframe, or after 2.5 s with the first group when no
+second one came. A stream whose SPS cannot be read, or whose picture is
+smaller than 352x288, is never kept back: its clients start as before.
+`bridge.first_keyframe` of the video status names the last stream's first
+keyframe and whether it was kept back. The still of
+`/api/v1/video/doorbell/snapshot/high` and the snapshots of the fixed paths
+do not come from this group cache and are not changed by it.
 
 ### `GET /api/v1/video/doorbell`
 
@@ -1553,6 +1706,20 @@ the same kind succeeds, also the fallback's; a refused start (`station_busy`,
 `view_unit_retry_wait`, `external_session_active`), a start that lost its
 view to a ring or a stop, and the agent's restart leave or reset it: it is
 kept in memory.
+
+`bridge.first_keyframe` tells how the last video stream started (see Media
+and Calls): `null` until a stream's first keyframe has come whole since the
+agent's start, else `{"bytes": <int>, "macroblocks": <int or null>,
+"bytes_per_macroblock": <int or null>, "skipped": <bool>, "streams": <int>,
+"skipped_streams": <int>}`. `bytes` is the RTP payload of the stream's first
+keyframe access unit (AUD, SPS, PPS and the IDR), `macroblocks` the picture
+size from its SPS (2160 for 960x576, 1290 for 688x480, 450 for 400x288;
+`null` with `bytes_per_macroblock` when the SPS could not be read), and
+`skipped` is true when that first keyframe group was noise and went to no
+client. `streams` counts the streams whose first keyframe came whole since
+the agent's start, of views and of rings alike, also those whose SPS could
+not be read or whose picture is smaller than 352x288 (these are never
+skipped); `skipped_streams` counts the noise starts among them. The values are kept in memory and stay after the stream has ended.
 
 `video.view_changed` (subscribe with `doorbell_video`) goes out when a view
 starts and when one whose start went out ends, of the station path or a
@@ -2124,7 +2291,11 @@ are true with configured video.
   `video.sip.devaddr`, without that `20`; by the default address itself
   (`20` for a default unit `20#2`) and whether or not `archive.xml` lists a
   unit there, because the archive only has the units someone added on the
-  display. The files are read again when they change.
+  display. For this rule the agent reads `conf.xml` and `archive.xml` once,
+  at the first use at which the station's `conf.xml` is there and whole (the
+  station writes it while it boots), and keeps what it read while it runs:
+  an installation that was changed takes an agent restart. Before that read
+  the configured address is dialed and nothing is learned or stored.
   Only after the default address did not answer a view request
   (`view_unit_no_answer`) and while nothing shows a unit there, the next
   station-path start dials another unit the station knows, the fallback,
@@ -2144,12 +2315,12 @@ are true with configured video.
   already. Without such a unit the default address stays. The fallback is
   kept while it works, also across agent restarts and reboots, in
   `station-view-fallback` next to the agent's configuration (one line: the
-  default address, the fallback and the archive's unit addresses it was
-  learned against; written when the fallback changes, never per start). It
-  ends when the fallback itself does not answer, when the default unit
+  default address and the fallback; written when the fallback changes,
+  never per start). A file for another default address, or with any other
+  content, counts as none and is removed when the agent starts. The
+  fallback ends when it does not answer itself and when the default unit
   rings, reports its door or a view of it starts (its fixed path, or an
-  activation that names the default unit), and when the default address or
-  the archive's units change.
+  activation that names the default unit).
   An activation that names a unit always dials that unit, also the default
   unit.
   A running view of another unit ends first
@@ -2475,7 +2646,11 @@ At start the agent runs `qml_patch.sh recover` once when QML maintenance is
 enabled and the script exists: a job without a client, with the QML write
 deadline and grace period. It finishes a transaction that a power loss, a
 crash or a killed write left behind (see QML Patch) and returns at once when
-there is none. Meanwhile other maintenance requests get `409
+there is none. Nothing reads the job's answer: on firmware 1.7.19 and 2.0.2
+the script prints only `{"ok":true,"available":true}`, with `transaction`
+when it found a leftover, and computes no status; on 3.0.6 it prints the full
+status, because the status read there also takes up a waiting display
+restart. Meanwhile other maintenance requests get `409
 maintenance_busy`, like during any other job. The device-user label writes
 (ensure, restore) are QML write jobs with the same deadline and grace period.
 The deadline's `SIGTERM` does
@@ -3168,7 +3343,7 @@ or `"audio_codec_restore_failed"`.
 ## Loopback UI API
 
 The UI listener is intended for local QML pages. Routes accept only GET, except
-the guarded POST routes for preferences, touch-tone reports and station maintenance. Routes forwarding
+the guarded POST routes for preferences, touch-tone reports, station maintenance and the live camera view. Routes forwarding
 requests to Home Assistant require an active display bridge.
 
 | Method | Path | Purpose |
@@ -3176,8 +3351,8 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/health` | UI listener health. |
 | `GET` | `/ui/memos` | Memo metadata for QML pages. |
 | `GET` | `/ui/answering-machine/messages` | Video-message metadata for QML pages. |
-| `GET` | `/ui/events/status` | Long-poll state for QML event bridge. |
-| `GET` | `/ui/events/next` | Long-poll next QML event. |
+| `GET` | `/ui/events/status` | Event revision and listener counters; answered at once. |
+| `GET` | `/ui/events/next` | Long poll for the next event of the named topics. |
 | `GET` | `/ui/media-closed` | Display call-end hook: only wakes the display pages; does not publish `doorbell.media.closed` (the hook also fires when HA answers a ring). |
 | `GET` | `/ui/ringer/next` | Core GUI ringer command/acknowledgment channel. |
 | `GET` | `/ui/alerts/next` | One sleeping GUI alert delivery connection; no acknowledgement or queue. |
@@ -3189,6 +3364,10 @@ requests to Home Assistant require an active display bridge.
 | `POST` | `/ui/maintenance/remove` | Schedule the existing agent removal and restoration script with `{"confirm":"remove_agent"}`. |
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
+| `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
+| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. |
+| `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
+| `POST` | `/ui/livecam/stop` | Ends the view. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3199,6 +3378,44 @@ requests to Home Assistant require an active display bridge.
 Home Assistant proxy endpoints use the display bridge and shared secret
 configured through the API listener. Local metadata, preferences and core GUI
 hooks do not require that registration. No route exposes configured token values.
+
+Display events have one revision counter for all topics; it starts at zero
+with the agent. `GET /ui/events/status` returns it at once:
+
+```json
+{"ok":true,"revision":41,"waiters":1,"max_waiters":4,"waiter_overflows":0,"waiters_woken":7}
+```
+
+`waiters` is the number of sleeping long polls, `waiters_woken` counts the
+long polls that an event has answered since the agent started. A page starts
+its watch with this request, reads what it shows, and then waits with
+
+`GET /ui/events/next?since=<revision>&topics=<a>,<b>`
+
+`topics` is a comma separated list of event names (lowercase letters, digits
+and `_.-`, at most 189 characters in all; anything else is `400`
+`invalid_topics`). Without it every topic counts. The request is answered at
+once when one of these topics had an event after `since`, otherwise when the
+next such event arrives. Events of other topics advance the revision and leave
+the listener asleep. After 60 seconds without one it is answered with
+`"changed":false` and the current revision, which the page uses for its next
+request.
+
+```json
+{"ok":true,"changed":true,"revision":44,"topics":["notifications","memos"],"reset":false}
+```
+
+`topics` names the listener's topics that changed after `since`. `reset` is
+true when the agent cannot tell: `since` is larger than its revision (a number
+from before an agent restart), or an event had a topic the agent keeps no
+record for (it remembers the last revision of 12 topics). The page then treats
+all its topics as changed. The topics in use are `alarm`, `notifications`,
+`display_bridge.state` and `assist` from Home Assistant, and `memos`,
+`answering_machine.messages` and `media.closed` from the station. The home
+page asks for `notifications`, `assist`, `display_bridge.state`, `memos` and
+`answering_machine.messages`, only while it is shown and the screen is on; the
+alarm page for `alarm`, `notifications` and `display_bridge.state`; the
+dashboard for these three and `media.closed`.
 
 `GET /ui/status` is answered by the agent alone, so it also works while Home
 Assistant cannot be reached. It requires a loopback client and returns
@@ -3291,6 +3508,31 @@ pending configuration. Reads and unchanged values cause no filesystem writes.
 A failed save leaves the live preference unchanged and returns HTTP 500. QML
 only updates the switch after confirmation; an ambiguous timeout requires a
 fresh read before another write.
+
+The `/ui/livecam/` routes are the display page's side of the
+[live camera view](#live-camera-view) and independent of display-bridge
+registration. All of them require loopback (`403 loopback_required`); the
+POST routes also require `X-C300X-UI: 1` and no `Origin` header (`403
+ui_header_required`); another method answers `405 method_not_allowed`, another
+action `404 not_found`. Every successful answer is the status of
+`GET /api/v1/display/live-cameras`: camera names and state, never an address,
+path or token.
+
+`POST /ui/livecam/start` with `{"id": "camera.front_door"}` starts the view of
+a camera Home Assistant has named and answers at once with `state`
+`starting`; a view that is shown is ended first (`replaced`). `"plane"` is
+`"alpha"` (the default: the agent makes the video visible and the whole GUI
+invisible) or `"page"` (the page does it). The page then calls
+`POST /ui/livecam/keepalive` every few seconds, at least every ten: the
+answer's `state` tells it when the picture is there (`playing`) and when the
+view has ended (`idle`, with `result`). A keepalive without a view starts
+nothing. The page calls `POST /ui/livecam/stop` when it is left, on a touch
+and when the screen goes off. Errors of a start: `400 livecam_invalid_id`,
+`400 livecam_invalid_plane`, `404 livecam_unknown_camera`, `409
+livecam_unsupported`, `409 livecam_device_busy` (the station shows a video of
+its own), `502 livecam_plane_failed`, `502 livecam_player_failed`, `502
+livecam_unreachable`, `502 livecam_out_of_memory`. A camera that cannot be
+reached is otherwise told by the view's `result`, not by the start.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

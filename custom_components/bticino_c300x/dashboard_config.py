@@ -61,9 +61,6 @@ _DASHBOARD_SLIDER_ENTITY_DOMAINS = {"input_number", "number"}
 _DASHBOARD_CHOICE_ENTITY_DOMAINS = {"input_select", "select"}
 
 
-_DASHBOARD_READ_ONLY_ENTITY_DOMAINS = {"binary_sensor", "device_tracker", "person", "sensor"}
-
-
 _DASHBOARD_SUPPORTED_ENTITY_DOMAINS = DASHBOARD_ENTITY_DOMAIN_SET
 
 

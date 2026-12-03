@@ -7,6 +7,7 @@
 #include "c300x_agent.h"
 #include "camera_files.h"
 #include "media_geometry_patch.h"
+#include "file_stat.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -16,20 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
-#ifdef __arm__
-#include <sys/syscall.h>
-#endif
 #include <unistd.h>
-
-#ifdef __arm__
-typedef struct stat64 file_stat;
-static int path_stat(const char *path, file_stat *st) { return (int)syscall(SYS_stat64, path, st); }
-static int fd_stat(int fd, file_stat *st) { return (int)syscall(SYS_fstat64, fd, st); }
-#else
-typedef struct stat file_stat;
-static int path_stat(const char *path, file_stat *st) { return stat(path, st); }
-static int fd_stat(int fd, file_stat *st) { return fstat(fd, st); }
-#endif
 
 struct media_process {
     long pid;
@@ -84,10 +72,10 @@ static struct media_process process_now(void)
     const char *override = getenv("C300X_MEDIA_GEOMETRY_RUNNING_TARGET");
     if (override != NULL && override[0] != '\0') {
         /* The existing offline executable fixture uses its inode as generation. */
-        file_stat before, after;
-        if (path_stat(override, &before) != 0) return result;
+        c300x_file_stat before, after;
+        if (c300x_path_stat(override, &before) != 0) return result;
         int geometry = c300x_media_geometry_state(override);
-        if (path_stat(override, &after) == 0 && before.st_dev == after.st_dev && before.st_ino == after.st_ino) {
+        if (c300x_path_stat(override, &after) == 0 && before.st_dev == after.st_dev && before.st_ino == after.st_ino) {
             result.pid = 1;
             result.start = (unsigned long long)before.st_ino;
             result.geometry = geometry;
@@ -177,10 +165,10 @@ static FILE *read_note(const char *note)
 {
     int fd = open(note, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) return NULL;
-    file_stat st;
+    c300x_file_stat st;
     /* Earlier notes were 0644. Accept those, but never another user's data or
      * a shared writable inode. Newly written notes are private (mkstemp 0600). */
-    if (fd_stat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_nlink != 1
+    if (c300x_fd_stat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_nlink != 1
         || st.st_uid != geteuid() || (st.st_mode & 0022)) {
         close(fd);
         return NULL;

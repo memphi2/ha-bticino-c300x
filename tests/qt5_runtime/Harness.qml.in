@@ -66,11 +66,14 @@ Item {
     Loader {
         id: loader
         anchors.fill: parent
+        // As the vendor PageLoader and TabView: hidden, aboutToShow(), then visible.
+        visible: false
         onLoaded: if (String(source).indexOf("HomePage") >= 0) { item.intercomPageModel = intercomPageModel; item.cameraPageModel = cameraPageModel; item.actuatorPageModel = actuatorPageModel }
         source: "@PAGE@"
         onStatusChanged: if (status === Loader.Error || status === Loader.Ready) {
             console.log("CHECK loaded " + (status === Loader.Ready))
             if (status === Loader.Ready && item.aboutToShow) item.aboutToShow()
+            visible = true
             ticker.start()
         }
     }

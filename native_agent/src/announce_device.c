@@ -1,6 +1,7 @@
 #include "announce_device.h"
 #include "announce.h"
 #include "announce_file.h"
+#include "json_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -86,8 +87,6 @@ int c300x_announce_started(const struct c300x_announce *announce)
 {
     return c300x_announce_playing(announce) && strstr(announce->job.output, "speaker=on") != NULL;
 }
-
-#define JSON_BOOL(value) ((value) ? "true" : "false")
 
 void c300x_announce_status_json(const struct c300x_announce *announce, int duration_ms, char *body, size_t size)
 {

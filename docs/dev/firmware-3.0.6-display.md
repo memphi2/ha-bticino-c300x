@@ -654,7 +654,8 @@ unchanged recovery artifacts on failed restoration, not merely a diagnostic.
 1.7.19 and 2.0.2 the shared code must behave as it did before. Every wait or
 tolerance the Qt 5 restart needs is therefore behind the firmware check: in
 the agent `c300x_device_display_is_qt5()` (display kind `qt5_rcc` of the
-device profile in `device_detect.c`), and in Home Assistant `entry_profile()`
+device profile: `device_detect.c` finds it, `device_profile.[ch]` hold the
+model and firmware predicates), and in Home Assistant `entry_profile()`
 of `device_profile.py`. That takes the agent's own answer
 (`device.display_kind`) first and falls back to the cached display status
 (`qt5_overlay`, sent by `qml_patch.sh` only on the Qt 5 display) for an agent
@@ -699,7 +700,8 @@ only, in `camera_quality.c`, `camera_restore.c`, the capability
 files on disk). The C100X also ships Qt 5 (5.10), but with QML files on disk,
 so the one marker would have sent it down both 3.0.x paths.
 
-The split is done. The device profile (`device_detect.c`, mirrored by the
+The split is done. The device profile (detection in `device_detect.c`, the
+predicates and the firmware table in `device_profile.[ch]`, mirrored by the
 profile block of `qml_patch.sh` and `remove_agent.sh` and by
 `device_profile.py` in Home Assistant) holds two separate facts: the display
 kind (`qt4_ondisk`, `qt5_rcc`, `qt5_ondisk`) and whether the camera is fixed to

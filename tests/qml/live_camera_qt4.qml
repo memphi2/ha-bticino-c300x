@@ -26,18 +26,28 @@ Rectangle {
         property string device_id: "probe"
         property QtObject screenState: QtObject {
             property int state: ScreenState.Normal
+            property int screensaverInterval: 60000
+            function simulateClick() {}
             signal stateChangedInt(int new_state)
             function enableState(s) { console.log("C300X_LIVE_QT4_SCREEN " + JSON.stringify(["enable", s])) }
             function disableState(s) { console.log("C300X_LIVE_QT4_SCREEN " + JSON.stringify(["disable", s])) }
         }
-        property QtObject audioState: QtObject { property int state: 0; function isStateEnabled(s) { return false } function enableState(s) {} function disableState(s) {} }
+        property QtObject audioState: QtObject { property int state: 0; property bool audioAccess: false; function isStateEnabled(s) { return false } function enableState(s) {} function disableState(s) {} }
         function beep() {}
         function clearScreenForVde(x, y, w, h) { console.log("C300X_LIVE_QT4_KEY " + JSON.stringify([x, y, w, h])) }
     }
     HomeAssistant { id: page; _pageName: "HomeAssistant" }
+    C300XAlerts { id: c300xAlerts; anchors.fill: parent; z: 1000; blocked: false }
     Component.onCompleted: ProbeApi.useBaseUrl("@BASE@")
 
     property Item live: null
+    property Item tapArea: null
+    property int alertStep: 0
+    function askAgent(path) {
+        var request = new XMLHttpRequest()
+        request.open("GET", "@BASE@" + path, true)
+        request.send()
+    }
     function find(item, test) {
         if (test(item)) return item
         var kids = item.children
@@ -54,20 +64,21 @@ Rectangle {
             reason: live.reason, z: live.z, holding: live.hold ? live.hold.running : false, holdInterval: live.hold ? live.hold.interval : 0, spinner: page.waitIcon.visible, spinnerZ: page.waitIcon.z, buttonZ: button.z,
             button: [button.x, button.y, button.width, button.height], active: page.pageActive, online: page.dashboardOnline,
             tiles: page.items.length, text: line.text, textWidth: line.paintedWidth, textLines: line.lineCount,
-            textShown: line.visible && line.parent.visible}))
+            textShown: line.visible && line.parent.visible, alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
     }
     Timer {
         property int step: 0
         interval: 250; repeat: true; running: true
         onTriggered: {
             step++
-            if (step === 1) page.aboutToShow()
+            if (step === 1) { page.aboutToShow(); c300xAlerts.preempt() }
             if (step === 6) {
                 live = find(page, function(item) { return typeof item.reveal === "function" })
                 var tap = find(page, function(item) {
                     return typeof item.singleClick === "function" && item.parent && item.parent.pictureHeight !== undefined
                 })
                 if (!live || !tap) { console.log("C300X_LIVE_QT4_MISSING"); running = false; return }
+                tapArea = tap
                 report("page")
                 console.log("C300X_LIVE_QT4_TAP " + tap.visible)
                 if (@TAP@ && tap.visible) tap.clicked(null)
@@ -76,6 +87,9 @@ Rectangle {
             }
             if (step === @BACK@) { report("before back"); page.backClicked(); report("back") }
             if (step === @CLOSE@) { report("before touch"); live.close(); report("touch") }
+            if (step === @ALERT@) { report("before alert"); askAgent("/probe/alert") }
+            if (alertStep > 0 && step === alertStep + @RETAP@) { tapArea.clicked(null); report("tap during alert") }
+            if (@ALERT@ > 0 && step > @ALERT@ && alertStep === 0 && c300xAlerts.notice) { alertStep = step; report("alert") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }
             if (step === @LAST@) { report("last"); console.log("C300X_LIVE_QT4_DONE"); running = false }
         }

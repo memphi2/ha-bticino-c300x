@@ -14,8 +14,13 @@
  * configuration for it loaded (to RAM, never saved), the speaker unmuted and
  * the amplifier on; the device's own software does the same for a voice
  * memo. The gain before, and that the speaker is on, are told to the agent. The script has no signal
- * handling: a stop or a door call ends its whole process group at once. */
-#define PLAY(NODES, PLAYBACK_CLOSED) \
+ * handling: a stop or a door call ends its whole process group at once.
+ * DEVICE: the sound device the station's own software plays on. Firmware
+ * 1.7.x and 2.0.x open the card itself (hw:0), which one program at a time
+ * can; firmware 3.0.x plays through "default" of /etc/asound.conf (dmix over
+ * hw:0,0), where a player on the card itself would lock the station's ring
+ * and key tones out while it plays. */
+#define PLAY(NODES, PLAYBACK_CLOSED, DEVICE) \
     TOOLS(NODES) \
     "P=${C300X_APLAY:-/usr/bin/aplay}\n" \
     "Z=${C300X_ZL_TOOL:-/bin/zl38005_ioctl-v2}\n" \
@@ -26,7 +31,7 @@
     "LD_LIBRARY_PATH=/home/bticino/lib \"$Z\" DOWNLOAD_CR \"$C\" NOT_SAVE NOT_FORCE >/dev/null 2>&1 || exit 4\n" \
     "put 'ZL0 Mute Rout' off && put 'ZL0 Rout Gain Volume' \"$2\" && put 'TPA2028D1 Volume' 9 || exit 4\n" \
     "echo speaker=on\n" \
-    "\"$P\" -q -D plughw:0,0 -d \"$3\" \"$1\" || exit 5\n"
+    "\"$P\" -q -D " DEVICE " -d \"$3\" \"$1\" || exit 5\n"
 
 /* After every sound the speaker is muted, the amplifier off and the gain as
  * before. While the device's software has a state of its own or plays itself,
@@ -46,9 +51,9 @@
     "[ \"$(val Zia_Aud_St)\" != 9 ] || put Zia_Aud_St 0\n" \
     "exit 0\n"
 
-static const char PLAY_SCRIPT[] = PLAY("", C300X_PLAYBACK_CLOSED_PROC);
+static const char PLAY_SCRIPT[] = PLAY("", C300X_PLAYBACK_CLOSED_PROC, "plughw:0,0");
 static const char CLEAN_SCRIPT[] = CLEAN("", C300X_PLAYBACK_CLOSED_PROC);
-static const char PLAY_SCRIPT_SHARED[] = PLAY(C300X_SOUND_NODES_SHELL, C300X_PLAYBACK_CLOSED_NODES);
+static const char PLAY_SCRIPT_SHARED[] = PLAY(C300X_SOUND_NODES_SHELL, C300X_PLAYBACK_CLOSED_NODES, "default");
 static const char CLEAN_SCRIPT_SHARED[] = CLEAN(C300X_SOUND_NODES_SHELL, C300X_PLAYBACK_CLOSED_NODES);
 
 const char *c300x_announce_play_script(void)

@@ -125,20 +125,12 @@ def test_partial_posts_do_not_add_unselected_views(posted):
     }
 
 
-@pytest.mark.parametrize("views", [[], ["now", "today", "balance"], ["power"], ["consumers"]])
-def test_legacy_posted_list_is_accepted_without_a_storage_migration(views):
-    saved, errors = dashboard_pages_input({}, {"energy_page": {"enabled": True, "views": views}})
-
-    assert not errors
-    assert saved["energy_page"]["views"] == views
-    retry = dashboard_pages_schema({}, {"energy_page": {"enabled": True, "views": views}})
-    assert _defaults(retry) == {"enabled": True, **{f"view_{view}": view in views for view in VIEWS}}
-
-
-def test_explicit_toggle_overrides_legacy_list():
-    saved, errors = dashboard_pages_input({}, {"energy_page": {
-        "enabled": True, "views": ["now", "today"], "view_now": False, "view_power": True,
-    }})
+def test_a_posted_view_list_is_not_read():
+    # The form posts one switch per view since 2.4.0; a list is not a field.
+    saved, errors = dashboard_pages_input(
+        {"energy_page": {"enabled": True, "views": ["today"]}},
+        {"energy_page": {"enabled": True, "views": ["now", "power"], "view_power": True}},
+    )
     assert not errors
     assert saved["energy_page"]["views"] == ["today", "power"]
 

@@ -965,18 +965,6 @@ def test_configure_display_bridge_skips_matching_registration(
     assert entry.runtime_data.diagnostics.display_bridge_diagnostics.last_error is None
 
 
-def test_unsupported_display_configuration_event_is_nonfatal() -> None:
-    class Api:
-        async def async_notify_display_bridge_event(self, topic, *, unread):
-            assert topic == "display_bridge.state"
-            assert unread is False
-            raise api_errors.C300XAgentApiUnsupportedError("unsupported")
-
-    entry = _entry()
-    entry.runtime_data = SimpleNamespace()
-    asyncio.run(runtime_manager._async_notify_display_configuration(entry, Api()))
-
-
 def test_configure_display_bridge_records_agent_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -986,10 +974,7 @@ def test_configure_display_bridge_records_agent_failures(
         return f"https://ha.local/{webhook_id}"
 
     monkeypatch.setattr(callback_url, "async_generate_agent_callback_url", generate_callback_url)
-    for error in (
-        api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        api_errors.C300XAgentApiError("failed"),
-    ):
+    for error in (api_errors.C300XAgentApiError("failed"),):
         entry = _entry(
             data={
                 CONF_WEBHOOK_ID: "webhook-id",
@@ -1211,10 +1196,7 @@ def test_sync_device_user_refreshes_existing_status_without_repair() -> None:
 
 
 def test_sync_device_user_ignores_agent_failures() -> None:
-    for error in (
-        api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        api_errors.C300XAgentApiError("failed"),
-    ):
+    for error in (api_errors.C300XAgentApiError("failed"),):
         entry = _entry(
             options={
                 CONF_VIDEO_ENABLED: True,
@@ -1266,7 +1248,7 @@ def test_sync_device_user_does_not_repair_unavailable_status() -> None:
     assert updates == []
 
 
-def test_refresh_self_test_updates_or_clears_status() -> None:
+def test_refresh_self_test_updates_and_keeps_status_on_failure() -> None:
     async def _run() -> None:
         entry = _entry()
         entry.runtime_data = SimpleNamespace(
@@ -1285,21 +1267,15 @@ def test_refresh_self_test_updates_or_clears_status() -> None:
 
         entry.runtime_data.api = _SelfTestApi(
             {},
-            error=api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        )
-        await runtime_manager._async_refresh_self_test(entry)
-
-        assert entry.runtime_data.self_test_status == {}
-        assert entry.runtime_data.self_test_status_updated_at is None
-
-        entry.runtime_data.api = _SelfTestApi(
-            {},
             error=api_errors.C300XAgentApiError("failed"),
         )
         await runtime_manager._async_refresh_self_test(entry)
 
-        assert entry.runtime_data.self_test_status == {}
-        assert entry.runtime_data.self_test_status_updated_at is None
+        assert entry.runtime_data.self_test_status == {
+            "ok": True,
+            "checks": {"firewall": {"ok": True}},
+        }
+        assert entry.runtime_data.self_test_status_updated_at is not None
 
     asyncio.run(_run())
 

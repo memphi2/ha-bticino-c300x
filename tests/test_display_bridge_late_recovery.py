@@ -27,7 +27,6 @@ from custom_components.bticino_c300x import (
 )
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiConnectionError,
-    C300XAgentApiUnsupportedError,
 )
 
 _REAL_ACTIVE_EVENTS = events._active_events_for_capabilities
@@ -159,15 +158,12 @@ def test_startup_failure_overlapping_subscription_owns_one_renewal(monkeypatch, 
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("unsupported", [False, True])
-def test_healthy_or_unsupported_startup_has_no_idle_poll(monkeypatch, unsupported):
+def test_healthy_startup_has_no_idle_poll(monkeypatch):
     async def run():
         hass, entry, api, worker = setup_idle(monkeypatch)
         worker.start()
         try:
             await _drain_hass_tasks(hass)
-            if unsupported:
-                api.async_display_bridge_status.side_effect = C300XAgentApiUnsupportedError("unsupported")
             await runtime_manager._async_configure_display_bridge(hass, entry, api)
             assert not entry.runtime_data.resources.display_bridge_registration_pending
             assert _active_scheduled_delays() == []

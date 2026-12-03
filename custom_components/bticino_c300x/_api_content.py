@@ -14,7 +14,6 @@ from ._api_normalize import (
     normalize_memos,
 )
 from .api_errors import (
-    C300XAgentApiError,
     C300XAgentApiResponseError,
 )
 from .api_validation import (
@@ -30,10 +29,7 @@ class _ApiContentMixin(_C300XApiCore):
     async def async_answering_machine_status(self) -> dict[str, Any]:
         """Return answering-machine status."""
 
-        try:
-            data = await self._request_json("GET", "/api/v1/answering-machine")
-        except C300XAgentApiError:
-            data = await self._request_json("GET", "/api/v1/state")
+        data = await self._request_json("GET", "/api/v1/answering-machine")
         return normalize_answering_machine(data)
 
     async def async_answering_machine_messages(self) -> dict[str, Any]:

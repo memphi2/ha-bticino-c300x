@@ -146,7 +146,7 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     const char *path = c300x_scoped_path(uri);
     char headers[768] = "", target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN];
     const char *sdp = NULL;
-    int code = 404, done = 0;
+    int code = 404, done = 0, retry = 0;
     if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial)) {
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
@@ -170,6 +170,8 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
                 *channels[track >> 1] = channel;
                 code = 200;
             }
+            /* ffmpeg (HomeKit) asks for UDP first and, refused, again over TCP on this connection. */
+            retry = !strstr(transport, "RTP/AVP/TCP");
         } else if (aggregate && v->setup) {
             snprintf(headers, sizeof(headers), "Session: u%lu\r\n", v->owner);
             if (!strcmp(method, "PLAY") && !v->playing && (v->setup & 1)) {
@@ -186,7 +188,7 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     }
     if (code != 200 && !strcmp(method, "PLAY")) rtsp_note_play_failure(bridge, reason);
     send_rtsp_response(writer, fd, code, cseq, headers, sdp);
-    return code == 200 && !done;
+    return (code == 200 || retry) && !done;
 }
 
 bool c300x_scoped_mark_played(const struct c300x_scoped_view *v, media_bridge_t *b, int slot_index, int fd)

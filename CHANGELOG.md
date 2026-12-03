@@ -14,6 +14,9 @@ Changes:
   Assistant: only the key light on the station came on, and the unit's
   **Door** event did not fire when the door was opened. Run the agent update
   Repair after the update.
+- **Outdoor unit cameras** also show their picture in apps that open the
+  stream directly, such as HomeKit; until now only the card showed it. Run
+  the agent update Repair after the update.
 
 ## v3.2.0 - 2026-12-03
 

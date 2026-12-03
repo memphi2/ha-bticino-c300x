@@ -63,35 +63,20 @@ Rectangle {
         var at = item.mapToItem(page, 0, 0)
         return [at.x, at.y, item.width, item.height]
     }
-    function tabBar() {
-        return find(page, function(item) { return item.bar === true && item.links !== undefined })
-    }
-    function pager() {
-        var next = find(page, function(item) { return item.text === ">" && item.paintedWidth !== undefined })
-        return next ? next.parent.parent : null
-    }
-    function clickable(item) {
-        return find(item, function(kid) { return typeof kid.singleClick === "function" })
-    }
-    function go(index) {
-        var bar = tabBar()
-        if (bar && bar.visible) {
-            clickable(find(bar, function(item) { return item.link !== undefined && item.link.index === index })).clicked(null)
-        } else {
-            clickable(pager().children[index > page.currentPageIndex ? 2 : 0]).clicked(null)
-        }
-    }
     function report(stage) {
-        var bar = tabBar()
-        var row = pager()
-        var picture = find(stream, function(item) { return item.sourceSize !== undefined })
+        var pictures = 0
+        var picture = null
+        for (var i = 0; i < stream.children.length; i++) {
+            var kid = stream.children[i]
+            if (kid.sourceSize !== undefined && kid.visible) { pictures++; picture = kid }
+        }
         var line = find(stream, function(item) { return item.paintedWidth !== undefined && item.text !== undefined })
         console.log("C300X_STREAM_QT4 " + JSON.stringify({stage: stage, shown: stream.shown, visible: stream.visible,
-            playing: stream.playing, wanted: stream.wanted, reason: stream.reason, camera: stream.camera,
-            area: box(stream), picture: picture.status, pictureShown: picture.visible, pictureSource: String(picture.source),
-            textShown: line.visible, button: box(page.backButton), title: page.headerLabel, index: page.currentPageIndex,
-            pages: page.pageCount, tabs: bar && bar.visible ? box(bar) : [], pager: row && row.visible ? box(row) : [],
-            active: page.pageActive, online: page.dashboardOnline, alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
+            playing: stream.playing, wanted: stream.wanted, reason: stream.reason, camera: stream.camera, touch: stream.touch,
+            area: box(stream), z: stream.z, pictures: pictures, picture: picture ? picture.status : -1,
+            pictureSource: picture ? String(picture.source) : "", textShown: line.visible, title: page.headerLabel,
+            index: page.currentPageIndex, pages: page.pageCount, active: page.pageActive, online: page.dashboardOnline,
+            alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
     }
     Timer {
         property int step: 0
@@ -100,20 +85,24 @@ Rectangle {
             step++
             if (step === 1) { page.aboutToShow(); c300xAlerts.preempt() }
             if (step === 8) {
-                stream = find(page, function(item) { return typeof item.rekey === "function" })
+                stream = find(page, function(item) { return typeof item.reveal === "function" && item.hold === undefined })
                 if (!stream) { console.log("C300X_STREAM_QT4_MISSING"); running = false; return }
                 report("page")
                 askAgent("/probe/frame/page")
             }
             if (step === @PLAY@) askAgent("/probe/play")
             if (step === @SHOT@) { report("playing"); askAgent("/probe/frame/playing") }
-            if (step === @TAP@) { report("before tap"); find(stream, function(item) { return item.hoverEnabled !== undefined }).clicked(null); report("tap") }
-            if (step === @NEXT@) { report("before next"); go(1); report("next") }
-            if (@NEXT@ > 0 && step === @NEXT@ + 4) { askAgent("/probe/frame/next"); go(0); report("back") }
-            if (@NEXT@ > 0 && step === @NEXT@ + 6) { report("back again"); askAgent("/probe/frame/back") }
+            if (@TOUCH@ > 0 && step === @TOUCH@) { stream.gesture(400.4, 240.6, 405, 236, 120); report("tap") }
+            if (@TOUCH@ > 0 && step === @TOUCH@ + 2) stream.gesture(100, 300, 600, 290, 350)
+            if (@TOUCH@ > 0 && step === @TOUCH@ + 4) stream.gesture(50, 60, 52, 61, 700)
+            if (@TOUCH@ > 0 && step === @TOUCH@ + 6) { report("touched"); askAgent("/probe/frame/touched") }
+            if (step === @END@) askAgent("/probe/end")
+            if (@END@ > 0 && step === @END@ + 6) { report("ended"); askAgent("/probe/frame/ended") }
+            if (@END@ > 0 && step === @END@ + 8) { stream.gesture(400, 240, 400, 240, 100); report("restarted") }
             if (step === @ALERT@) { report("before alert"); askAgent("/probe/alert") }
             if (@ALERT@ > 0 && step === @ALERT@ + 12) { report("alert"); askAgent("/probe/frame/alert") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }
+            if (@OFF@ > 0 && step === @OFF@ + 4) { page.screenStateChanged(ScreenState.Normal); askAgent("/probe/frame/wake"); report("wake") }
             if (step === @LAST@) { report("last"); askAgent("/probe/frame/last"); console.log("C300X_STREAM_QT4_DONE"); running = false }
         }
     }

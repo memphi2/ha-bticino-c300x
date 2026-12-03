@@ -1887,9 +1887,12 @@ def _audio_codec_api(body: str) -> tuple[C300XAgentApi, _FakeSession]:
 
 
 def test_audio_codec_status_uses_maintenance_endpoint() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "speex", "supported": true}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "supported": true, "state": "speex",'
+        ' "configured_state": "speex", "running_state": "speex"}'
+    )
 
-    assert asyncio.run(api.async_audio_codec_status())["state"] == "speex"
+    assert asyncio.run(api.async_audio_codec_status())["running_state"] == "speex"
     assert session.requests[0]["args"] == (
         "GET",
         "http://agent.local:8080/api/v1/maintenance/audio-codec",
@@ -1897,9 +1900,12 @@ def test_audio_codec_status_uses_maintenance_endpoint() -> None:
 
 
 def test_apply_audio_codec_sends_confirmation_and_reboot() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "pcmu", "rebooting": true}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "state": "pcmu", "configured_state": "pcmu",'
+        ' "running_state": "speex", "rebooting": true}'
+    )
 
-    assert asyncio.run(api.async_apply_audio_codec())["state"] == "pcmu"
+    assert asyncio.run(api.async_apply_audio_codec())["configured_state"] == "pcmu"
     request = session.requests[0]
     assert request["args"] == (
         "POST",
@@ -1912,9 +1918,12 @@ def test_apply_audio_codec_sends_confirmation_and_reboot() -> None:
 
 
 def test_restore_audio_codec_can_defer_reboot() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "speex", "rebooting": false}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "state": "speex", "configured_state": "speex",'
+        ' "running_state": "pcmu", "rebooting": false}'
+    )
 
-    assert asyncio.run(api.async_restore_audio_codec(reboot=False))["state"] == "speex"
+    assert asyncio.run(api.async_restore_audio_codec(reboot=False))["configured_state"] == "speex"
     request = session.requests[0]
     assert request["args"] == (
         "POST",

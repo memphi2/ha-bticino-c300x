@@ -1440,7 +1440,6 @@ def test_bootstrap_firewall_uses_final_device_video_config(monkeypatch, kind, ex
     monkeypatch.setattr(device_installer, "_render_startup_script", lambda *_: b"")
     monkeypatch.setattr(device_installer, "_verify_startup_sync", lambda *_: None)
     monkeypatch.setattr(device_installer, "_apply_qml_patch_sync", lambda *_: None)
-    monkeypatch.setattr(device_installer, "_remove_obsolete_display_source_sync", lambda *_: None)
     request = C300XDeviceInstallRequest(host="unused", ssh_username="unused", ssh_password="unused",
                                         apply_gui_patch=False, apply_firewall_patch=True)
     template = device_installer._device_config_json(

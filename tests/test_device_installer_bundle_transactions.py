@@ -35,7 +35,6 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     remote_dir = "/synthetic/custom-agent"
     bundle = installer._resolve_bundle(remote_dir)
     manifest_path = f"{remote_dir}/bundle.json"
-    obsolete_path = f"{remote_dir}/qml/C300XEnergyDistribution.qml"
 
     class Client(installer._DeviceSshClient):
         failure: str | None = None
@@ -43,7 +42,7 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         qt5 = False
 
         def __init__(self) -> None:
-            self.files = {manifest_path: old_manifest, obsolete_path: b"old distribution"}
+            self.files = {manifest_path: old_manifest}
             self.operations: list[str] = []
             self.writes: list[str] = []
             # The display steps run as display writes (SIGTERM and grace at the deadline).
@@ -78,10 +77,7 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             if "libQt5Core" in command:
                 # By default a device with the Qt 4 display, which the Display patch edits.
                 return "qt5\nc300x\n" if self.qt5 else "qt4\nc300x\n"
-            if command.startswith("if [ -L ") and obsolete_path in command:
-                self.stage("cleanup-source")
-                self.files.pop(obsolete_path, None)
-            elif command.endswith(" restart"):
+            if command.endswith(" restart"):
                 self.stage("restart")
             elif command.startswith("sha256sum "):
                 # After a failed configuration write: is the file there?
@@ -148,7 +144,7 @@ def transaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     return SimpleNamespace(
         client=client, install=install, update_required=update_required,
         manifest_path=manifest_path, old_manifest=old_manifest,
-        obsolete_path=obsolete_path, firewall_configs=firewall_configs,
+        firewall_configs=firewall_configs,
     )
 
 
@@ -165,7 +161,6 @@ def test_failed_install_preserves_manifest_and_retry_is_idempotent(
         transaction.install(apply_gui_patch=apply_gui_patch)
     assert client.closed
     assert client.files[transaction.manifest_path] == transaction.old_manifest
-    assert client.files[transaction.obsolete_path] == b"old distribution"
     assert transaction.update_required()
     if failure != "manifest":
         assert "manifest" not in client.operations
@@ -176,8 +171,7 @@ def test_failed_install_preserves_manifest_and_retry_is_idempotent(
     changed = transaction.install(apply_gui_patch=apply_gui_patch)
     assert client.closed
     assert changed[-1] == transaction.manifest_path
-    assert client.operations[-2:] == ["manifest", "cleanup-source"]
-    assert transaction.obsolete_path not in client.files
+    assert client.operations[-1] == "manifest"
     assert ("apply" in client.operations) is apply_gui_patch
     assert not transaction.update_required()
     writes = client.writes.copy()
@@ -209,7 +203,6 @@ def test_a_failed_qt5_install_preserves_the_manifest_and_its_retry_is_idempotent
         transaction.install(apply_gui_patch=False)
     assert client.closed
     assert client.files[transaction.manifest_path] == transaction.old_manifest
-    assert client.files[transaction.obsolete_path] == b"old distribution"
     assert transaction.update_required()
     if failure != "manifest":
         assert "manifest" not in client.operations
@@ -220,7 +213,7 @@ def test_a_failed_qt5_install_preserves_the_manifest_and_its_retry_is_idempotent
     display = installer._DisplaySteps()
     changed = transaction.install(apply_gui_patch=False, display=display)
     assert changed[-1] == transaction.manifest_path
-    assert client.operations[-2:] == ["manifest", "cleanup-source"]
+    assert client.operations[-1] == "manifest"
     assert ("core-apply" in client.operations) is (kind == "qt5_rcc")
     assert (display.kind, display.pending) == (kind, False)
     assert not transaction.update_required()
@@ -317,7 +310,6 @@ def test_full_patch_failure_does_not_publish_manifest(transaction) -> None:
         transaction.install(apply_gui_patch=True)
     assert transaction.client.closed
     assert transaction.client.files[transaction.manifest_path] == transaction.old_manifest
-    assert transaction.client.files[transaction.obsolete_path] == b"old distribution"
     assert "manifest" not in transaction.client.operations
     assert transaction.update_required()
     transaction.client.failure = None
@@ -332,18 +324,8 @@ def test_failed_qml_json_retains_manifest(transaction, action) -> None:
         transaction.install(apply_gui_patch=True)
     assert transaction.client.closed
     assert transaction.client.files[transaction.manifest_path] == transaction.old_manifest
-    assert transaction.client.files[transaction.obsolete_path] == b"old distribution"
     assert "manifest" not in transaction.client.operations
     assert transaction.update_required()
-
-
-def test_source_cleanup_failure_is_not_install_success(transaction) -> None:
-    transaction.client.failure = "cleanup-source"
-    with pytest.raises(installer.C300XDeviceInstallError):
-        transaction.install(apply_gui_patch=False)
-    assert transaction.client.closed
-    assert transaction.client.files[transaction.obsolete_path] == b"old distribution"
-    assert transaction.client.operations[-2:] == ["manifest", "cleanup-source"]
 
 
 @pytest.mark.parametrize("qt5", [False, True])

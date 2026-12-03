@@ -334,7 +334,7 @@ PATCH_OUTPUT_SHA256 = {
     "MemoPage.qml": "f7fe6279108429389bc607e6c92df065d75dbbce2d9cdfc6ec1280f30f893e0f",
     "EventManager.qml": "cf68c96d9b702ce9501e70f8a511658483e1bcd5f2c9fcdff2ae214af79e3a6a",
     "Alarm.qml": "670c743516377fa0d1c41ca6ee3de8701befcf4da9b25417f2d8788eac704ada",
-    "HomeAssistant.qml": "ebae053da7f13c3162e125e9eabd35f35eb7bfd823c2b47ddc145e08df3e31a0",
+    "HomeAssistant.qml": "9acce07651095710440f5498d507e4fd77861a4247c4aaac5ce0f7d608602396",
     "C300XEnergy.qml": "abad8ce4ee25c49e000a44758d320afeff62d4b0964e14322a4a0cab7c90fd74",
     "C300XEnergyConsumers.qml": "def84fa2328a4d310efc1173706d513fa51e4423c825242d703a688b4768a918",
     "C300XAgenda.qml": "0853c9658d39414bb539712761052c0a08ec1c5522507ee02e749814e0e9ab3e",

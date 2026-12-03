@@ -2,7 +2,9 @@
 
 Optional and local (see tests/qt4_render.py). The video itself is not there:
 the station's colour key function is a stand-in that reports what it was asked
-to key. C300X_LIVE_SHOTS names a folder for the pictures of each state.
+to key and writes key pixels into the framebuffer file, where Qt can paint over
+them as it does on the station. C300X_LIVE_SHOTS names a folder for the pictures
+of each state and of the screen as the station shows it before the second key.
 """
 
 from __future__ import annotations
@@ -10,8 +12,10 @@ from __future__ import annotations
 import itertools
 import json
 import os
+import struct
 import threading
 import time
+import zlib
 from pathlib import Path
 
 import pytest
@@ -26,6 +30,22 @@ VENDOR_SPINNER = 'Page.qml:94:9: QML RotationAnimation: Cannot animate non-exist
 # emulator cannot load that plugin, so they stand in under the same name.
 SCREEN_STATE = ("ScreenState", "(function() { var s = {}; s.Invalid = -1; s.ScreenOff = 0; s.Screensaver = 1; s.Normal = 2;"
                 " s.Freeze = 3; s.ForcedNormal = 4; s.PasswordCheck = 5; s.Calibration = 6; return s })()")
+
+
+# What the stand-in for the station's colour key writes into the framebuffer file: a pixel Qt never paints.
+KEY = b"\x11\x22\x33\x44"
+
+
+def png(width: int, height: int, rgb: bytes = b"") -> bytes:
+    """A picture of these RGB pixels; without any, a plain one as a camera tile gets it."""
+    rgb = rgb or b"\x40\x80\x40" * width * height
+    rows = b"".join(b"\x00" + rgb[row * width * 3:(row + 1) * width * 3] for row in range(height))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
 def warnings(output: str) -> list[str]:
@@ -59,8 +79,14 @@ def notice() -> dict[str, object]:
 
 def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, object]] | None = None,
          keepalive: dict[str, object] | None = None, language: str = "de", tap: bool = True, back: int = 0, off: int = 0,
-         close: int = 0, hold: int = 0, alert: int = 0, retap: int = 0, last: int = 14) -> dict[str, object]:
-    """Open the page, tap the camera tile and tell what the page showed and asked for."""
+         close: int = 0, hold: int = 0, alert: int = 0, retap: int = 0, last: int = 14,
+         picture: str = "") -> dict[str, object]:
+    """Open the page, tap the camera tile and tell what the page showed and asked for.
+
+    picture "loaded" gives the camera tile a picture from the agent before the tap, "late" one that
+    arrives only after the view was keyed. The key stand-in writes its pixels into the framebuffer
+    file; "lost" tells which of them Qt painted over before the view keyed again.
+    """
     tile: dict[str, object] = {"kind": "image", "source": "images/homepage_bar.svg", "caption": "Haustür",
                                "width": 380, "height": 120}
     if live:
@@ -77,8 +103,16 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
         "/ui/livecam/stop": (200, status("idle", "stopped")),
     }
 
+    if picture:
+        answers["/tile.png"] = (200, png(380, 120))
+    frame = station.work / "frame.fb"
+    keys: list[tuple[int, int, int, int]] = []
+    lost: list[list[int]] = []
+    key_lock = threading.Lock()
+    shots = os.environ.get("C300X_LIVE_SHOTS")
     ended = threading.Event()
     alerted = threading.Event()
+    keyed_once = threading.Event()
     polls = itertools.count(1)
     latest = [0]
 
@@ -89,6 +123,27 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
                 # The agent's event watch sleeps until something changes.
                 ended.wait(60)
                 return 200, {"ok": True, "changed": False, "revision": 0}
+            if key == "/tile.png" and picture == "late":
+                keyed_once.wait(30)
+                time.sleep(0.3)
+            if key.startswith("/probe/key/"):
+                with key_lock, frame.open("r+b") as screen:
+                    if len(keys) == 4:
+                        data = screen.read(800 * 480 * 4)
+                        lost.append(unkeyed(data, keys))
+                        if shots:
+                            # What the station shows: the video (light blue) where the key still is.
+                            pixels = b"".join(b"\x60\xb0\xe0" if data[at:at + 4] == KEY else data[at:at + 3][::-1]
+                                              for at in range(0, len(data), 4))
+                            (Path(shots) / f"{name}-screen.png").write_bytes(png(800, 480, pixels))
+                    left, top, wide, high = (int(float(value)) for value in key.rsplit("/", 1)[1].split(","))
+                    keys.append((left, top, wide, high))
+                    for row in range(top, top + high):
+                        screen.seek((row * 800 + left) * 4)
+                        screen.write(KEY * wide)
+                    if len(keys) == 4:
+                        keyed_once.set()
+                return 200, {"ok": True}
             if key == "/probe/alert":
                 alerted.set()
                 return 200, {"ok": True}
@@ -104,15 +159,16 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
             return super().get(key, default)
 
     agent = qt4_render.Agent(Recorded(answers))
+    if picture:
+        tile["source"] = agent.url + "/tile.png"
     try:
         source = (ROOT / "tests/qml/live_camera_qt4.qml").read_text()
         values = {"LANGUAGE": language, "BASE": agent.url, "TAP": json.dumps(tap), "BACK": str(back), "OFF": str(off),
                   "CLOSE": str(close), "HOLD": str(hold), "ALERT": str(alert), "RETAP": str(retap), "LAST": str(last)}
         for key, value in values.items():
             source = source.replace(f"@{key}@", value)
-        shots = os.environ.get("C300X_LIVE_SHOTS")
-        picture = Path(shots) / f"{name}.png" if shots else None
-        output = station.show("ProbeLiveCamera", source, 250 * last + 400, picture, SCREEN_STATE)
+        shot = Path(shots) / f"{name}.png" if shots else None
+        output = station.show("ProbeLiveCamera", source, 250 * last + 400, shot, SCREEN_STATE)
     finally:
         ended.set()
         agent.close()
@@ -121,11 +177,21 @@ def view(station, name: str, *, live: bool = True, start: tuple[int, dict[str, o
     keyed = [json.loads(line.split("C300X_LIVE_QT4_KEY ", 1)[1]) for line in output.splitlines() if "C300X_LIVE_QT4_KEY " in line]
     screen = [json.loads(line.split("C300X_LIVE_QT4_SCREEN ", 1)[1]) for line in output.splitlines()
               if "C300X_LIVE_QT4_SCREEN " in line]
-    if picture is not None:
-        (picture.with_suffix(".json")).write_text(json.dumps(keyed))
+    if shot is not None:
+        (shot.with_suffix(".json")).write_text(json.dumps(keyed))
     return {"stages": {report["stage"]: report for report in reports}, "keyed": keyed, "screen": screen, "output": output,
-            "asked": [path for path in asked if path.startswith("/ui/livecam/")],
+            "asked": [path for path in asked if path.startswith("/ui/livecam/")], "lost": lost,
             "tap": "C300X_LIVE_QT4_TAP true" in output}
+
+
+def unkeyed(data: bytes, keys: list[tuple[int, int, int, int]]) -> list[int]:
+    """The bounds and number of the keyed pixels that no longer hold the key, or [] when all do."""
+    points = [(column, row) for left, top, wide, high in keys for row in range(top, top + high)
+              for column in range(left, left + wide) if data[(row * 800 + column) * 4:(row * 800 + column + 1) * 4] != KEY]
+    if not points:
+        return []
+    columns, rows = [point[0] for point in points], [point[1] for point in points]
+    return [min(columns), min(rows), max(columns) + 1, max(rows) + 1, len(points)]
 
 
 def test_a_picture_tile_without_a_camera_takes_no_tap_on_qt4(station):
@@ -282,4 +348,14 @@ def test_an_alert_ends_the_view_and_stays_readable_on_qt4(station):
     ended = next(index for index, line in enumerate(lines) if '"stage":"alert"' in line)
     assert any("C300X_LIVE_QT4_KEY " in line for line in lines[:ended]), "the view was keyed before the alert"
     assert not any("C300X_LIVE_QT4_KEY " in line for line in lines[ended:]), "nothing is keyed over the alert"
+    assert warnings(shown["output"]) == []
+
+
+@pytest.mark.parametrize("picture", ["loaded", "late"])
+def test_a_tile_picture_that_arrives_under_the_view_leaves_the_video_keyed_on_qt4(station, picture):
+    shown = view(station, f"picture-{picture}", keepalive=status("playing"), picture=picture, last=26)
+    last = shown["stages"]["last"]
+    assert last["shown"] and last["playing"] and last["picture"] == 1, "the tile picture is there"
+    assert len(shown["keyed"]) >= 8, "keyed at the first picture and again with a keepalive"
+    assert shown["lost"] == [[]], "nothing painted over the video between two keys"
     assert warnings(shown["output"]) == []

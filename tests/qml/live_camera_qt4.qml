@@ -34,7 +34,10 @@ Rectangle {
         }
         property QtObject audioState: QtObject { property int state: 0; property bool audioAccess: false; function isStateEnabled(s) { return false } function enableState(s) {} function disableState(s) {} }
         function beep() {}
-        function clearScreenForVde(x, y, w, h) { console.log("C300X_LIVE_QT4_KEY " + JSON.stringify([x, y, w, h])) }
+        function clearScreenForVde(x, y, w, h) {
+            console.log("C300X_LIVE_QT4_KEY " + JSON.stringify([x, y, w, h]))
+            probeRoot.askAgent("/probe/key/" + [x, y, w, h].join(","))
+        }
     }
     HomeAssistant { id: page; _pageName: "HomeAssistant" }
     C300XAlerts { id: c300xAlerts; anchors.fill: parent; z: 1000; blocked: false }
@@ -60,11 +63,12 @@ Rectangle {
     function report(stage) {
         var button = page.backButton
         var line = find(live, function(item) { return item.paintedWidth !== undefined && item.text !== undefined })
+        var picture = find(page, function(item) { return item.sourceSize !== undefined && String(item.source).indexOf("/tile.png") >= 0 })
         console.log("C300X_LIVE_QT4 " + JSON.stringify({stage: stage, shown: live.shown, visible: live.visible, playing: live.playing,
             reason: live.reason, z: live.z, holding: live.hold ? live.hold.running : false, holdInterval: live.hold ? live.hold.interval : 0, spinner: page.waitIcon.visible, spinnerZ: page.waitIcon.z, buttonZ: button.z,
             button: [button.x, button.y, button.width, button.height], active: page.pageActive, online: page.dashboardOnline,
             tiles: page.items.length, text: line.text, textWidth: line.paintedWidth, textLines: line.lineCount,
-            textShown: line.visible && line.parent.visible, alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
+            textShown: line.visible && line.parent.visible, alert: c300xAlerts.notice ? c300xAlerts.notice.title : "", picture: picture ? picture.status : -1}))
     }
     Timer {
         property int step: 0

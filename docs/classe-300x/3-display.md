@@ -113,7 +113,11 @@ the video returns to the page. The screen stays on during the view for up to
 3 minutes from its start; after that it goes off after the display's usual
 time without a touch, which ends the view. A door call takes the display as
 usual. If the camera cannot be reached or sends no picture, the display says
-so for a few seconds. On firmware `3.0.6` the tile stays a still picture.
+so for a few seconds. The station logs in to a camera with Basic login only:
+a camera that asks for Digest login shows as not reachable. For such a camera,
+enter the RTSP address of a restream such as the go2rtc add-on (the go2rtc
+built into Home Assistant serves RTSP to Home Assistant only). On firmware
+`3.0.6` the tile stays a still picture.
 
 During a connection outage the tiles keep their last state, marked as stale,
 and their buttons are off.

@@ -71,7 +71,7 @@ class FakeAgent:
                     "device": {"model": "C300X", "firmware": "synthetic"},
                     "capabilities": {
                         "doorbell_events": True,
-                        "ringer": True,
+                        "ringer": {"supported": True, "mute": True, "volume": True},
                         "stair_light": True,
                         "locks": {"supported": True, "default_id": "default"},
                         "calls": True,

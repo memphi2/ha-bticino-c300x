@@ -573,7 +573,7 @@ def _add_to_hass(*entities: Any) -> None:
 
 
 _ALL_CAPABILITIES: dict[str, Any] = {
-    "ringer": {"supported": True},
+    "ringer": {"supported": True, "mute": True},
     "answering_machine": {"supported": True},
     "device_user": {"supported": True},
     "doorbell_video": {"supported": True},
@@ -705,7 +705,7 @@ def test_setup_entry_adds_capability_backed_switches(monkeypatch) -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
             capabilities={
-                "ringer": {"supported": True},
+                "ringer": {"supported": True, "mute": True},
                 "answering_machine": {"supported": True},
                 "device_user": {"supported": True},
                 "doorbell_video": {"supported": True},

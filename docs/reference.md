@@ -194,7 +194,7 @@ Station entities:
 | Listening tone | switch | Configuration, on by default. The station plays a tone right before its microphone opens and right after it closes. | No |
 | Doorbell camera | camera | Follows the ringing entrance. Starting live video without a ring shows the default entrance; the idle preview is the station's latest saved preview. | In test |
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
-| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input. | In test |
+| Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input; disabled by default, enable it when a floor bell is wired. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
 | Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `conversation`, `answering_machine`, `greeting`, `recording`; attribute `code`. | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |

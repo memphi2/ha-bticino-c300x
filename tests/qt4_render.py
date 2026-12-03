@@ -116,13 +116,15 @@ class Station:
 class Agent:
     """Stand-in for the agent's display listener: fixed answers by path, on the loopback."""
 
-    def __init__(self, answers: dict[str, tuple[int, dict[str, object]]], missing: int = 404):
+    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 status, body = answers.get(self.path.split("?")[0], (missing, {"ok": False}))
-                data = json.dumps(body).encode()
+                # Bytes are a PNG picture, anything else the agent's JSON.
+                picture = isinstance(body, bytes)
+                data = body if picture else json.dumps(body).encode()
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", "image/png" if picture else "application/json")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Connection", "close")
                 self.end_headers()

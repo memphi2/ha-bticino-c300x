@@ -156,6 +156,7 @@ LIVE_CAMERA_INSERTIONS = {
         b"if (liveView.shown) liveView.close()\n        else ",
         b"        liveView.leave()\n",
         b" && !liveView.shown",
+        b"!liveView.shown && ",
         b"                            BeepingMouseArea {\n"
         b"                                anchors.fill: parent\n"
         b"                                visible: imageTile.tileItem.live_camera ? true : false\n"
@@ -272,11 +273,13 @@ def test_only_the_live_camera_additions_are_taken_out() -> None:
     page = (b"    onBackClicked: {\n        if (liveView.shown) liveView.close()\n        else if (a) b\n    }\n"
             b"    function aboutToHide() {\n        liveView.leave()\n        x = 1\n    }\n"
             b"    function f() {\n        if (p && !liveView.shown) g()\n    }\n"
-            + LIVE_CAMERA_INSERTIONS["HomeAssistant.qml"][3] +
+            b"    Column {\n        visible: !liveView.shown && !detailOpen\n    }\n"
+            + LIVE_CAMERA_INSERTIONS["HomeAssistant.qml"][4] +
             b"    Item {\n    }\n\n    backButton.z: liveView.shown ? 21 : 0\n\n    Item {\n        id: liveView\n    }\n}\n")
     assert _without_live_camera("HomeAssistant.qml", page) == (
         b"    onBackClicked: {\n        if (a) b\n    }\n    function aboutToHide() {\n        x = 1\n    }\n"
-        b"    function f() {\n        if (p) g()\n    }\n    Item {\n    }\n}\n")
+        b"    function f() {\n        if (p) g()\n    }\n    Column {\n        visible: !detailOpen\n    }\n"
+        b"    Item {\n    }\n}\n")
     helper = b"function a() {\n}\n" + LIVE_CAMERA_INSERTIONS["js/c300x_ha.js"][0] + b"\nvar LIVE_CAMERA_QUIET = [1]\nfunction b() {}\n"
     assert _without_live_camera("js/c300x_ha.js", helper) == b"function a() {\n}\n"
     assert _without_live_camera("Alarm.qml", page) == page

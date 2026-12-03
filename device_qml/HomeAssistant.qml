@@ -1077,7 +1077,7 @@ Page {
     }
 
     Column {
-        visible: !detailOpen && !notificationsOpen && !morePagesOpen
+        visible: !liveView.shown && !detailOpen && !notificationsOpen && !morePagesOpen
         anchors.top: header.bottom
         anchors.left: parent.left
         anchors.right: parent.right

@@ -7,7 +7,7 @@ from typing import Any
 from .api import C300XAgentApiResponseError, normalize_text_memo_text
 from .const import MAX_HOME_CALL_DURATION_SECONDS
 from .schema_compat import vol
-from .validation_patterns import ACTIVATION_ID_RE, LOCK_ID_RE, STAIR_LIGHT_ADDRESS_RE
+from .validation_patterns import ACTIVATION_ID_RE, STAIR_LIGHT_ADDRESS_RE
 
 ATTR_ACTION_ID = "action_id"
 ATTR_AUDIO = "audio"
@@ -56,15 +56,6 @@ def stair_light_address(value: str) -> str:
     if not STAIR_LIGHT_ADDRESS_RE.fullmatch(address):
         raise vol.Invalid("invalid staircase light address")
     return address
-
-
-def lock_id(value: str) -> str:
-    """Validate service-level C300X lock id input."""
-
-    value = _service_string(value).strip()
-    if not LOCK_ID_RE.fullmatch(value):
-        raise vol.Invalid("invalid lock id")
-    return value
 
 
 def activation_id(value: str) -> str:

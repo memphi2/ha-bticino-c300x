@@ -93,9 +93,6 @@ from .api_validation import (
     normalize_activation_id as normalize_activation_id,
 )
 from .api_validation import (
-    normalize_lock_id as normalize_lock_id,
-)
-from .api_validation import (
     normalize_memo_id as normalize_memo_id,
 )
 from .api_validation import (

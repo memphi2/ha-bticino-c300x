@@ -7,7 +7,6 @@ from typing import Any
 from .api_errors import C300XAgentApiResponseError
 from .validation_patterns import (
     ACTIVATION_ID_RE,
-    LOCK_ID_RE,
     MEMO_ID_RE,
     STAIR_LIGHT_ADDRESS_RE,
     VIDEO_MESSAGE_ID_RE,
@@ -24,12 +23,6 @@ def normalize_stair_light_address(address: Any) -> str:
         STAIR_LIGHT_ADDRESS_RE,
         error="invalid staircase light address",
     )
-
-
-def normalize_lock_id(lock_id: Any) -> str:
-    """Validate and normalize a configured C300X lock id."""
-
-    return _normalize_pattern_value(lock_id, LOCK_ID_RE, default="default", error="invalid lock id")
 
 
 def normalize_activation_id(activation_id: Any) -> str:

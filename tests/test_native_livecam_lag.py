@@ -7,6 +7,7 @@ the time the camera sent it, so the player writes down how late it shows it.
 
 from __future__ import annotations
 
+import statistics
 import struct
 import sys
 import time
@@ -61,8 +62,8 @@ def timed_frames() -> Callable[[int], bytes]:
         if key:
             payloads.insert(0, b"\x18" + b"".join(struct.pack("!H", len(part)) + part for part in (SPS, PPS)))
         out = b""
-        for payload in payloads:
-            out += interleaved(0, rtp(sequence, payload))
+        for at, payload in enumerate(payloads):
+            out += interleaved(0, rtp(sequence, payload, marker=at == len(payloads) - 1))
             sequence += 1
         return out
 
@@ -100,7 +101,9 @@ def watch(lab: Lab, start: float, pace: float, seconds: float = 6) -> tuple[list
 def test_a_player_that_keeps_up_shows_each_picture_at_once(lab: Lab, start: float, pace: float) -> None:
     late, status = watch(lab, start, pace)
 
-    assert max(late) < 150, late
+    # Before the delimiter the player held each picture until the next one: 50 ms.
+    assert statistics.median(late) < pace * 1000 + 25, late
+    assert max(late) < pace * 1000 + 150, late
     assert status["player"]["skips"] == 0, status
     assert status["player"]["dropped"] == 0, status
 

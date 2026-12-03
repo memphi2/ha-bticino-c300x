@@ -17,6 +17,7 @@ struct c300x_livecam_feed {
     unsigned head, count;
     unsigned char sps[C300X_LIVECAM_FEED_SET_MAX], pps[C300X_LIVECAM_FEED_SET_MAX];
     size_t sps_len, pps_len;
+    int picture;                  /* the last unit in the pipe was part of a picture */
     int queued_max;               /* the most bytes the pipe held */
     long long lag_max_ms;         /* the oldest unread unit's greatest age */
     unsigned long skips;          /* times the unread units were taken out for a key frame */

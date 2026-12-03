@@ -22,9 +22,10 @@ START = b"\0\0\0\1"
 
 
 def rtp(sequence: int, payload: bytes, *, payload_type: int = 96, padding: int = 0,
-        extension: bytes = b"") -> bytes:
+        extension: bytes = b"", marker: bool = False) -> bytes:
     first = 0x80 | (0x20 if padding else 0) | (0x10 if extension else 0)
-    header = struct.pack("!BBHII", first, payload_type, sequence & 0xFFFF, 1234, 0x1020)
+    second = payload_type | (0x80 if marker else 0)
+    header = struct.pack("!BBHII", first, second, sequence & 0xFFFF, 1234, 0x1020)
     if extension:
         header += struct.pack("!HH", 0xBEDE, len(extension) // 4) + extension
     tail = b"\0" * (padding - 1) + bytes([padding]) if padding else b""

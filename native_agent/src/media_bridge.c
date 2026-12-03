@@ -972,7 +972,7 @@ static void forward_rtsp_video_packet(media_bridge_t *bridge, enum c300x_media_g
     if (target_count > 0) {
         c300x_video_bridge_rtp_packet(bridge->video);
     }
-    c300x_media_gop_forward(source, targets, target_count, packet, (size_t)packet_len);
+    c300x_media_gop_forward(source, targets, target_count, 0, packet, (size_t)packet_len);
 }
 
 static bool rtsp_audio_payload_is_speex_8khz(unsigned char payload_type) {

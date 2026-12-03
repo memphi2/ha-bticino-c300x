@@ -5,14 +5,16 @@ through the unmodified host agent over HTTP for each state a station can be
 in and each refusal. The recording in tests/fixtures holds, per request, the
 HTTP status, the body as sent, the bytes and mode of the four files (script
 and backup of both families) and the iptables/ip6tables commands the agent
-ran. A change to the firewall code must leave all of it as it is.
+ran. A change to the firewall code must leave all of it as it is. Each agent
+setting is a case of its own, compared with its part of the recording.
 
-`C300X_FIREWALL_GOLDEN_RECORD=1` writes the recording instead of comparing;
-that is only right when the routes are meant to change.
+`C300X_FIREWALL_GOLDEN_RECORD=1` writes each case's part of the recording
+instead of comparing; that is only right when the routes are meant to change.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -323,24 +325,25 @@ def _run(lab: Lab, family: str, scenario: dict) -> list[dict]:
     return records
 
 
-def _record(binary: Path, base: Path) -> dict:
+def _record(binary: Path, base: Path, agent: str) -> dict:
+    """Every scenario of both families against one agent setting."""
+
     result: dict = {}
-    for agent in AGENTS:
-        root = base / agent
-        root.mkdir()
-        lab = Lab(root, binary, agent)
-        try:
-            for family in FAMILIES:
-                for scenario in _scenarios(family):
-                    if agent not in {"video_off", "video_on"} and scenario["name"] not in {
-                        "round_trip", "missing_file", "unauthorized", "confirmation", "methods_and_paths",
-                        "begin_without_end",
-                    }:
-                        continue
-                    result[f"{agent}/{family}/{scenario['name']}"] = _run(lab, family, scenario)
-        finally:
-            lab.close()
-        assert lab.process.returncode == 0, (root / "agent.log").read_text()
+    root = base / agent
+    root.mkdir()
+    lab = Lab(root, binary, agent)
+    try:
+        for family in FAMILIES:
+            for scenario in _scenarios(family):
+                if agent not in {"video_off", "video_on"} and scenario["name"] not in {
+                    "round_trip", "missing_file", "unauthorized", "confirmation", "methods_and_paths",
+                    "begin_without_end",
+                }:
+                    continue
+                result[f"{agent}/{family}/{scenario['name']}"] = _run(lab, family, scenario)
+    finally:
+        lab.close()
+    assert lab.process.returncode == 0, (root / "agent.log").read_text()
     return result
 
 
@@ -363,12 +366,61 @@ def _compact(recorded: dict) -> str:
     return "\n".join(["VALUES", *values, "REQUESTS", *lines]) + "\n"
 
 
-def test_firewall_routes_answer_and_write_what_was_recorded(tmp_path_factory, tmp_path: Path) -> None:
-    text = _compact(_record(default_host_agent(tmp_path_factory), tmp_path))
-    if os.environ.get("C300X_FIREWALL_GOLDEN_RECORD") == "1":
-        GOLDEN.write_text(text, encoding="utf-8")
-        pytest.fail("recorded; run again without C300X_FIREWALL_GOLDEN_RECORD")
+def _expand(text: str) -> dict[str, list[str]]:
+    """The recording's requests per run, each one line with its values written out."""
+
+    lines = text.splitlines()
+    assert lines[0] == "VALUES"
+    split = lines.index("REQUESTS")
+    values = [json.loads(value) for value in lines[1:split]]
+    runs: dict[str, list[str]] = {}
+    for line in lines[split + 1:]:
+        request = json.loads(line)
+        for key in ("answer", "script", "backup", "commands"):
+            request[key] = values[request[key]]
+        steps = runs.setdefault(request["run"], [])
+        assert request["step"] == len(steps), line
+        steps.append(json.dumps(request, sort_keys=True))
+    return runs
+
+
+def _agent(run: str) -> str:
+    return run.split("/", 1)[0]
+
+
+def test_the_recording_is_whole_and_compact() -> None:
+    """The six cases below each compare their own agent's part of one file."""
+
     golden = GOLDEN.read_text(encoding="utf-8")
-    for got, want in zip(text.splitlines(), golden.splitlines(), strict=False):
-        assert got == want
-    assert text == golden
+    runs = _expand(golden)
+    assert {_agent(run) for run in runs} == set(AGENTS)
+    assert sum(map(len, runs.values())) == 1392
+    # Written by _compact: decoded and written again, the file stays byte for byte.
+    recorded = {run: [json.loads(line) for line in steps] for run, steps in runs.items()}
+    for steps in recorded.values():
+        for step in steps:
+            del step["run"], step["step"]
+    assert _compact(recorded) == golden
+
+
+@pytest.mark.parametrize("agent", AGENTS)
+def test_firewall_routes_answer_and_write_what_was_recorded(tmp_path_factory, tmp_path: Path, agent: str) -> None:
+    recorded = _record(default_host_agent(tmp_path_factory), tmp_path, agent)
+    if os.environ.get("C300X_FIREWALL_GOLDEN_RECORD") == "1":
+        # Each agent setting replaces its own runs; the lock keeps parallel cases from losing one.
+        with open(GOLDEN, "a", encoding="utf-8") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            kept = {}
+            if GOLDEN.stat().st_size:
+                for run, steps in _expand(GOLDEN.read_text(encoding="utf-8")).items():
+                    if _agent(run) != agent:
+                        kept[run] = [{key: value for key, value in json.loads(line).items()
+                                      if key not in {"run", "step"}} for line in steps]
+            GOLDEN.write_text(_compact(kept | recorded), encoding="utf-8")
+        pytest.fail("recorded; run again without C300X_FIREWALL_GOLDEN_RECORD")
+    want = {run: steps for run, steps in _expand(GOLDEN.read_text(encoding="utf-8")).items() if _agent(run) == agent}
+    got = _expand(_compact(recorded))
+    for run in sorted(want.keys() | got.keys()):
+        for got_line, want_line in zip(got.get(run, []), want.get(run, []), strict=False):
+            assert got_line == want_line
+    assert got == want

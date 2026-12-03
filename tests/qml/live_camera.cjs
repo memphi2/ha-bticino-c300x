@@ -474,6 +474,18 @@ for (const stage of ["starting", "playing", "line"]) {
     assert.equal(s.view.shown, false, "shown once it is no longer blocked");
 }
 
+// Nothing of the dashboard is drawn under the view: Qt repaints a tile whose picture arrives during
+// the view, with the view's black over it, until the next key (tests/test_qt4_live_camera.py).
+{
+    const dashboard = qml.match(/\n    Column \{\n        visible: (.+)\n        anchors\.top: header\.bottom\n/);
+    assert.ok(dashboard, "the dashboard column");
+    const shown = (view, open) => vm.runInContext(dashboard[1], vm.createContext({liveView: {shown: view},
+        detailOpen: open, notificationsOpen: false, morePagesOpen: false}));
+    assert.equal(shown(false, false), true);
+    assert.equal(shown(true, false), false);
+    assert.equal(shown(false, true), false);
+}
+
 // A page without the overlay (a test harness, an older main page) reads no alert and throws nothing.
 if (ALERT) {
     assert.equal(vm.runInContext(ALERT[1], vm.createContext({})), false);

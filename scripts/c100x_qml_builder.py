@@ -137,7 +137,7 @@ def adapt_page(name: str, source: str) -> str:
         # The live camera view is C300X 1.7.19 and 2.0.2 only (vendor screen state and video plane);
         # the C100X agent offers no live camera, so its page leaves the view out.
         for insertion in ("if (liveView.shown) liveView.close()\n        else ", "        liveView.leave()\n",
-                          " && !liveView.shown", """                            BeepingMouseArea {
+                          " && !liveView.shown", "!liveView.shown && ", """                            BeepingMouseArea {
                                 anchors.fill: parent
                                 visible: imageTile.tileItem.live_camera ? true : false
                                 onClicked: liveView.open(imageTile.tileItem.live_camera)

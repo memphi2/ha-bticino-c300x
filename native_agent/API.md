@@ -1590,8 +1590,8 @@ Request fields:
 
 RTSP video (`/doorbell`, `/doorbell-video`, `/doorbell-recorder`) starts at
 a keyframe for every client: a client that starts playing first gets the
-newest keyframe group (SPS, PPS, IDR and the frames since, at most 1.5 s and
-512 KiB), sent at once with timestamps 1 ms apart, then the live frames. Without
+newest keyframe group (SPS, PPS, IDR and the frames since, at most 3 s and
+1 MiB), sent at once with timestamps 1 ms apart, then the live frames. Without
 a complete group it gets no video until the next keyframe; audio starts at
 once. A client whose connection cannot take the group within 200 ms (all
 clients starting at the same moment share that time) starts at the next

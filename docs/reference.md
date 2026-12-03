@@ -35,7 +35,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Text memos | Yes | No |
 | Delete latest message or memo | With the Display patch | No |
 | Speaker, `tts.speak`, spoken notices | Yes; tested on `1.7.19` | No |
-| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; tested on `1.7.19`, not on `2.0.2`, and on `3.0.6` the microphone path has not run at all | No |
+| [Assist satellite](#assist-satellite) (push-to-talk) | Where the agent reports the station's microphone and the Speaker; tested on `1.7.19`, not on `2.0.2`; on `3.0.6` built from the station's own route for recording a voice memo and not yet confirmed on a station | No |
 | Display pages | Display patch | In test; activation by reboot, keys only |
 | Display notices (Notify `display`) | With the display pages | In test; after the activation, without a tone |
 | Touch tone switch | With the Display patch | In test; after the activation |

@@ -82,7 +82,7 @@ int c300x_announce_write(const struct c300x_announce *announce, long offset,
 static void start_clean(struct c300x_announce *announce)
 {
     char delay_text[16], gain_text[16] = "";
-    char *argv[] = {"/bin/sh", "-c", (char *)C300X_ANNOUNCE_CLEAN_SCRIPT, "c300x-announce-off",
+    char *argv[] = {"/bin/sh", "-c", (char *)c300x_announce_clean_script(), "c300x-announce-off",
         (char *)c300x_announce_file(), delay_text, gain_text, NULL};
     long long ring_left = announce->ring_until_ms - c300x_monotonic_ms();
     int delay = announce->clean_delay;

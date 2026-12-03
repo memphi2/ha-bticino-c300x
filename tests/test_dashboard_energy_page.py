@@ -371,7 +371,12 @@ def _post(energy: dict[str, Any] | None, **positions: int) -> dict[str, Any]:
         "page_2": {"name": "Wohnen", "entities": ["sensor.b"], "position": positions.get("second", 2)},
     }
     if energy is not None:
-        post["energy_page"] = energy
+        # The form posts one switch per view, as Home Assistant sends it.
+        views = energy.get("views")
+        post["energy_page"] = {
+            **{key: value for key, value in energy.items() if key != "views"},
+            **({f"view_{view}": view in views for view in ENERGY_VIEWS} if views is not None else {}),
+        }
     return post
 
 

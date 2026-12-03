@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 import pytest
+from native_build import host_build
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -25,17 +26,16 @@ TOPIC = "floor_bell.pressed"
 
 
 @pytest.fixture(scope="module")
-def binary(tmp_path_factory):
-    build = tmp_path_factory.mktemp("floor-build")
+def binary():
     paths = {"C300X_DEVICE_INFO_XML": "identity", "C300X_FIRMWARE_INFO_XML": "identity",
              "C300X_QT5_DISPLAY_MARKER": "qt5", "C300X_C100X_DISPLAY_MARKER": "c100x",
              "C300X_FLOOR_INPUT_DIR": "input"}
     defs = " ".join(f'-D{k}=\\"{v}\\"' for k, v in paths.items())
-    subprocess.run(["make", "-C", NATIVE, "-j2", f"BUILD_DIR={build}",
-                    "--eval", f"{build}/host/%.o: CFLAGS += {defs}",
-                    "--eval", f"{build}/host/floor_bell.o: CFLAGS += -Dioctl=floor_test_ioctl",
-                    "LDFLAGS=-pthread -ldl test/floor_bell_evdev.c", "all"],
-                   check=True, capture_output=True, timeout=180)
+    # One module's own flags: a make build of the run, BUILD_DIR set by host_build.
+    build = host_build("floor-bell",
+                       "--eval", f"$(BUILD_DIR)/host/%.o: CFLAGS += {defs}",
+                       "--eval", "$(BUILD_DIR)/host/floor_bell.o: CFLAGS += -Dioctl=floor_test_ioctl",
+                       "LDFLAGS=-pthread -ldl test/floor_bell_evdev.c")
     return build / "host/c300x-agent-native"
 
 

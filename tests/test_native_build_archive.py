@@ -8,7 +8,12 @@ eight new modules. tests/native_build.py builds every module once per run.
 import subprocess
 
 import pytest
-from native_build import NATIVE, agent_archive, sources_naming
+from native_build import (
+    NATIVE,
+    agent_archive,
+    custom_host_agent,
+    sources_naming,
+)
 
 
 def members(archive) -> set[str]:
@@ -53,3 +58,17 @@ def test_the_readers_of_an_overridden_macro_are_found():
     assert str(NATIVE / "src/main.c") not in sources_naming("C300X_NATIVE_AGENT_VERSION")
     with pytest.raises(AssertionError, match="no agent source reads"):
         sources_naming("C300X_NO_SUCH_MACRO")
+
+
+def test_a_custom_agent_compiles_every_reader_of_its_macro(tmp_path):
+    """main.c and the archive's readers of the macro: none keeps the sources' value."""
+    defines = ('C300X_NATIVE_AGENT_VERSION="custom-probe"',)
+    shared = custom_host_agent(defines)
+    assert custom_host_agent(defines) == shared, "built once per run and argument set"
+    own = custom_host_agent(defines, directory=tmp_path)
+    assert own == tmp_path / "host/c300x-agent-native"
+    for program in (shared, own):
+        version = subprocess.run([str(program), "--version"], check=True, capture_output=True, text=True, timeout=10)
+        assert version.stdout == "custom-probe\n"
+        assert b"0.0.0-dev" not in program.read_bytes()
+

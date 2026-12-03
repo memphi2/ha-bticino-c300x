@@ -1349,6 +1349,12 @@ off after the station's usual time without a touch, counted from then; the
 screen going off ends the view (`stopped`). The agent does not touch the
 backlight.
 
+An HA dashboard page of the display plays its stream as such a view. Home
+Assistant names it among the cameras, before the camera tiles, as
+`ha_dashboard.` and 16 hex digits made from the page name. That page keys
+only its content area, between its heading and its navigation, and does not
+hold the screen on.
+
 The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
 and feeds the station's own decoder, which draws on the video plane
 `/dev/fb0`.

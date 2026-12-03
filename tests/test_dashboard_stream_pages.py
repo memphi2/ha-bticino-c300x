@@ -3,7 +3,8 @@
 A page of your own can show the stream of a renderer outside the station
 instead of tiles. Home Assistant offers the page where the agent can play a
 live stream, names the stream to the agent like a camera tile's stream and
-gives the display only the name and the still picture address.
+gives the display only the name, the still picture address and the optional
+touch address.
 """
 
 from __future__ import annotations
@@ -57,6 +58,7 @@ from tests.test_config_flow_helpers import _options_flow
 ROOT = Path(__file__).resolve().parents[1]
 STREAM = "rtsp://viewer:s3cr3t-pass@192.0.2.30:8554/dashboard"
 STILL = "http://192.0.2.30:8080/dashboard.png"
+TOUCH = "http://192.0.2.30:8080/touch"
 LIVE = {"display": {"live_camera": True}}
 GARDEN = {"name": "Garden", "stream_url": STREAM, "still_url": STILL}
 
@@ -95,14 +97,24 @@ def test_a_page_keeps_both_addresses_or_none():
         {"name": "Garden", "order": 2, "stream_url": f" {STREAM}", "still_url": STILL},
         {"name": "Half", "order": 3, "stream_url": STREAM},
         {"name": "Bad", "order": 4, "stream_url": "rtsp://renderer.local/x", "still_url": STILL},
+        {"name": "Touch", "order": 5, "stream_url": STREAM, "still_url": STILL, "touch_url": f"{TOUCH} "},
+        {"name": "Empty touch", "order": 6, "stream_url": STREAM, "still_url": STILL, "touch_url": ""},
+        {"name": "Bad touch", "order": 7, "stream_url": STREAM, "still_url": STILL, "touch_url": "http://pad.local/t"},
+        {"name": "Touch only", "order": 8, "touch_url": TOUCH},
     ])
     assert pages == (
         {"name": "Garden", "order": 2, "stream_url": STREAM, "still_url": STILL},
         {"name": "Half", "order": 3},
         {"name": "Bad", "order": 4},
+        {"name": "Touch", "order": 5, "stream_url": STREAM, "still_url": STILL, "touch_url": TOUCH},
+        {"name": "Empty touch", "order": 6, "stream_url": STREAM, "still_url": STILL},
+        {"name": "Bad touch", "order": 7},
+        {"name": "Touch only", "order": 8},
     )
     with pytest.raises(ValueError):
         normalize_dashboard_pages([{"name": "Half", "stream_url": STREAM}], strict=True)
+    with pytest.raises(ValueError):
+        normalize_dashboard_pages([{**GARDEN, "touch_url": "http://u:p@192.0.2.30/t"}], strict=True)
 
 
 def _entry(capabilities: Any = None, **options: Any) -> SimpleNamespace:
@@ -153,7 +165,7 @@ def test_the_page_list_offers_an_ha_dashboard_page_where_the_agent_plays_a_strea
 def test_an_ha_dashboard_page_has_its_addresses_and_a_page_of_tiles_its_entities():
     flow = _options_flow(_entry())
     _step(flow, "dashboard_page_list")
-    assert _fields(_step(flow, "page_new_stream")) == {"page_3": ["name", "position", "stream_url", "still_url"]}
+    assert _fields(_step(flow, "page_new_stream")) == {"page_3": ["name", "position", "stream_url", "still_url", "touch_url"]}
     assert _fields(_step(flow, "page_new")) == {"page_3": ["name", "position", "entities"]}
     assert _fields(_step(flow, "page_2")) == {"page_2": ["name", "position", "entities"]}
     # Where the agent cannot play the stream, a page is the page it always was.
@@ -177,10 +189,12 @@ def test_an_added_ha_dashboard_page_is_saved_and_opens_with_its_addresses():
     flow = _options_flow(entry)
     _step(flow, "dashboard_page_list")
     form = _step(flow, "page_2")
-    assert _fields(form) == {"page_2": ["name", "position", "stream_url", "still_url"]}
+    assert _fields(form) == {"page_2": ["name", "position", "stream_url", "still_url", "touch_url"]}
     shown = {str(field): (field.description or {}).get("suggested_value")
              for field in form["data_schema"].schema["page_2"].schema.schema}
-    assert shown == {"name": "Garden", "position": 1, "stream_url": STREAM, "still_url": STILL}
+    assert shown == {"name": "Garden", "position": 1, "stream_url": STREAM, "still_url": STILL, "touch_url": None}
+    # Home Assistant leaves an empty field out of what it sends.
+    shown.pop("touch_url")
     # Sent as it opens, it changes nothing; another page saved keeps it.
     before = dict(entry.options)
     _step(flow, "dashboard_pages", {"page_2": shown})
@@ -199,6 +213,9 @@ def test_an_added_ha_dashboard_page_is_saved_and_opens_with_its_addresses():
      "invalid_dashboard_still_address"),
     ({"name": "Garden", "stream_url": STREAM}, "invalid_dashboard_still_address"),
     ({"stream_url": STREAM, "still_url": STILL}, "dashboard_stream_page_name_missing"),
+    ({**GARDEN, "touch_url": "http://user:pw@192.0.2.30/t"}, "invalid_dashboard_touch_address"),
+    ({**GARDEN, "touch_url": "https://192.0.2.30/t"}, "invalid_dashboard_touch_address"),
+    ({"name": "Garden", "touch_url": TOUCH}, "invalid_live_camera_address"),
 ])
 def test_an_ha_dashboard_page_needs_a_name_and_both_addresses(values, error):
     entry = _entry()
@@ -278,6 +295,10 @@ def test_the_display_gets_the_streams_name_and_the_still_but_never_the_stream_ad
     assert shown[1] == {"title": "Garden", "stream": {"camera": stream_page_camera_id("Garden"), "still": STILL}}
     assert stream_page_camera_id("Garden").startswith("ha_dashboard.")
     assert "s3cr3t-pass" not in payload and "rtsp" not in payload and "viewer" not in payload
+    # A touch address goes to the display: it is where the display sends the touches.
+    touched = [pages[0], {**GARDEN, "order": 2, "touch_url": TOUCH}]
+    shown, _payload = _pages(_entry(**{CONF_DASHBOARD_PAGES: touched}))
+    assert shown[1]["stream"] == {"camera": stream_page_camera_id("Garden"), "still": STILL, "touch": TOUCH}
     # Where the agent cannot play it, the page is not there at all.
     for capabilities in ({}, {"display": {"live_camera": False}}):
         shown, payload = _pages(_entry(capabilities, **{CONF_DASHBOARD_PAGES: pages}))
@@ -350,11 +371,33 @@ def test_every_language_has_the_page_entry_the_fields_and_the_errors():
         assert steps["dashboard_page_list"]["menu_option_descriptions"]["page_new_stream"], path.name
         for slot in range(2, 9):
             section = steps["dashboard_pages"]["sections"][f"page_{slot}"]
-            assert {"stream_url", "still_url"} <= set(section["data"]) & set(section["data_description"]), path.name
+            assert {"stream_url", "still_url", "touch_url"} <= set(section["data"]) & set(section["data_description"]), path.name
+            assert "JSON" in section["data_description"]["touch_url"], path.name
             assert "RTSP" in section["data_description"]["stream_url"] and "HTTP" in section["data_description"]["still_url"]
         for flow in ("config", "options"):
             errors = texts[flow]["error"]
             assert "`http:`" in errors["invalid_dashboard_still_address"], path.name
+            assert "`http:`" in errors["invalid_dashboard_touch_address"], path.name
             assert "2" in errors["too_many_dashboard_stream_pages"] and "8" in errors["too_many_live_streams"], path.name
             assert errors["dashboard_stream_page_name_missing"], path.name
     assert len(labels) == 5
+
+
+def test_a_touch_address_is_saved_shown_again_and_removed_when_emptied():
+    entry = _entry()
+    _added(entry, {**GARDEN, "position": 1, "touch_url": f" {TOUCH}"})
+    assert entry.options[CONF_DASHBOARD_PAGES][0] == {**GARDEN, "order": 1, "touch_url": TOUCH}
+    flow = _options_flow(entry)
+    _step(flow, "dashboard_page_list")
+    form = _step(flow, "page_2")
+    shown = {str(field): (field.description or {}).get("suggested_value")
+             for field in form["data_schema"].schema["page_2"].schema.schema}
+    assert shown["touch_url"] == TOUCH
+    shown.pop("touch_url")
+    _step(flow, "dashboard_pages", {"page_2": shown})
+    assert entry.options[CONF_DASHBOARD_PAGES][0] == {**GARDEN, "order": 1}
+    # The forms without the fields keep it.
+    saved = {CONF_DASHBOARD_PAGES: [{"name": DASHBOARD_STATUS_PAGE, "order": 1}, {**GARDEN, "order": 2, "touch_url": TOUCH}]}
+    result, errors = dashboard_pages_input(saved, {"page_1": {}, "page_2": {"name": "Garden", "position": 2}})
+    assert errors == {}
+    assert result[CONF_DASHBOARD_PAGES][1] == {**GARDEN, "order": 2, "touch_url": TOUCH}

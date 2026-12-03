@@ -12,8 +12,8 @@ and the page name of each entity in its display overrides. The page list
 stores each page's name and its position, numbered from 1 in display order.
 
 Where the agent can play a live stream, a page of your own can instead be an
-HA dashboard page: a stream address and a still picture address in place of
-its entities (dashboard_stream_pages.py). Forms without those fields keep the
+HA dashboard page: a stream address, a still picture address and an optional
+touch address in place of its entities (dashboard_stream_pages.py). Forms without those fields keep the
 saved addresses of each page.
 
 Energy, Agenda, Leave home and Situations are independently enabled extra pages. They
@@ -85,6 +85,7 @@ from .dashboard_stream_pages import (
     STILL_URL_KEY,
     STREAM_PAGES_MAX,
     STREAM_URL_KEY,
+    TOUCH_URL_KEY,
     still_picture_url,
 )
 from .live_cameras import LIVE_CAMERAS_MAX, live_camera_addresses, live_camera_url
@@ -95,7 +96,7 @@ PAGE_POSITION_FIELD = "position"
 PAGE_ENTITIES_FIELD = "entities"
 PAGE_WEATHER_FIELD = CONF_WEATHER_ENTITY_ID
 PAGE_ENABLED_FIELD = "enabled"
-PAGE_STREAM_FIELDS = (STREAM_URL_KEY, STILL_URL_KEY)
+PAGE_STREAM_FIELDS = (STREAM_URL_KEY, STILL_URL_KEY, TOUCH_URL_KEY)
 ENERGY_ENABLED_FIELD = "enabled"
 
 
@@ -332,7 +333,7 @@ def dashboard_pages_input(
     with the same position keep the order of their sections. The weather of
     the status page is stored with the pages; a post without that section
     keeps the saved weather. With ``live_pages`` a page's posted addresses
-    make it an HA dashboard page, which needs a name and both addresses;
+    make it an HA dashboard page, which needs a name, a stream and a still address;
     without, each section keeps the addresses its page has saved. Returns the
     settings and the form errors.
     """
@@ -369,6 +370,9 @@ def dashboard_pages_input(
             continue
         if stream and not _valid(still_picture_url, stream[STILL_URL_KEY]):
             errors[key] = "invalid_dashboard_still_address"
+            continue
+        if TOUCH_URL_KEY in stream and not _valid(still_picture_url, stream[TOUCH_URL_KEY]):
+            errors[key] = "invalid_dashboard_touch_address"
             continue
         if slot > 1 and not name and not entities and not stream:
             continue
@@ -474,6 +478,8 @@ def _page_stream_fields(
         saved = layout[slot - 1] if slot <= len(layout) else {}
         return {field: saved[field] for field in PAGE_STREAM_FIELDS if field in saved}
     stream = {field: str(values.get(field) or "").strip() for field in PAGE_STREAM_FIELDS}
+    if not stream[TOUCH_URL_KEY]:
+        del stream[TOUCH_URL_KEY]
     return stream if any(stream.values()) else {}
 
 

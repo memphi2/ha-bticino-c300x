@@ -4,14 +4,15 @@ A page of your own can show a Home Assistant dashboard instead of tiles. A
 renderer outside the station draws the dashboard and offers the same 800x480
 picture twice: as an H.264 stream over RTSP and as a still picture over HTTP.
 The display shows the still at once and plays the stream through the agent's
-live camera view, so such a page needs what that view needs (capability
-display.live_camera: C300X on firmware 1.7.19 and 2.0.2).
+live camera view on the whole screen, so such a page needs what that view
+needs (capability display.live_camera: C300X on firmware 1.7.19 and 2.0.2).
+With a touch address the display sends every gesture on the picture there.
 
 Each page takes one of the agent's camera places, under a name made from the
 page name. The stream address may hold a password: like the address of a
 camera tile it is only sent to the agent, never to the display, the log or the
-diagnostics. The display gets the name and the still picture address, which
-holds no password.
+diagnostics. The display gets the name, the still picture address and the
+touch address, which hold no password.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from .live_cameras import (
 
 STREAM_URL_KEY = "stream_url"
 STILL_URL_KEY = "still_url"
+TOUCH_URL_KEY = "touch_url"
 # Each page takes one of the agent's eight camera places; two pages leave six
 # for camera tiles.
 STREAM_PAGES_MAX = 2
@@ -36,7 +38,7 @@ _STILL_SCHEME = "http://"
 
 
 def still_picture_url(value: Any) -> str:
-    """Return a still picture address the display can load, or raise ValueError.
+    """Return a still picture or touch address the display can use, or raise ValueError.
 
     ``http://a.b.c.d[:port]/path``: no name and password, because the address
     goes to the display, and no host name, as for the stream.
@@ -61,18 +63,23 @@ def still_picture_url(value: Any) -> str:
 
 
 def stream_page_fields(page: Mapping[str, Any], *, strict: bool = False) -> dict[str, str]:
-    """Return the two addresses of an HA dashboard page, empty for a page of tiles.
+    """Return the addresses of an HA dashboard page, empty for a page of tiles.
 
-    A page needs both; a page with one or an invalid one is a page of tiles,
-    or an error with ``strict``.
+    A page needs a stream and a still address, the touch address is optional;
+    a page with an address missing or invalid is a page of tiles, or an error
+    with ``strict``.
     """
 
     stream = str(page.get(STREAM_URL_KEY) or "").strip()
     still = str(page.get(STILL_URL_KEY) or "").strip()
-    if not stream and not still:
+    touch = str(page.get(TOUCH_URL_KEY) or "").strip()
+    if not stream and not still and not touch:
         return {}
     try:
-        return {STREAM_URL_KEY: live_camera_url(stream), STILL_URL_KEY: still_picture_url(still)}
+        fields = {STREAM_URL_KEY: live_camera_url(stream), STILL_URL_KEY: still_picture_url(still)}
+        if touch:
+            fields[TOUCH_URL_KEY] = still_picture_url(touch)
+        return fields
     except ValueError:
         if strict:
             raise ValueError("invalid dashboard stream page") from None
@@ -107,6 +114,9 @@ def configured_stream_pages(entry: Any) -> list[dict[str, str]]:
 
 
 def stream_page_display_data(page: Mapping[str, str]) -> dict[str, str]:
-    """Return what the display gets of a page: the camera name and the still, no stream address."""
+    """Return what the display gets of a page: camera name, still and touch address, no stream address."""
 
-    return {"camera": page["camera"], "still": page[STILL_URL_KEY]}
+    data = {"camera": page["camera"], "still": page[STILL_URL_KEY]}
+    if TOUCH_URL_KEY in page:
+        data["touch"] = page[TOUCH_URL_KEY]
+    return data

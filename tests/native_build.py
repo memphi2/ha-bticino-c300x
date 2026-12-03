@@ -11,7 +11,8 @@ The C tests link their own file against `agent_archive()`, the objects of such
 a build without main, instead of naming the agent sources they reach. A test
 that runs the whole agent with a macro of its own takes `custom_host_agent()`:
 main and the modules that read the macro compiled with it, the rest from the
-archive.
+archive. `station_agent()` is the agent as it finds itself on one station
+model and firmware.
 """
 
 from __future__ import annotations
@@ -219,3 +220,36 @@ def custom_host_agent(
             complete.touch()
     return shared / "host/c300x-agent-native"
 
+
+def station_agent(model: str, firmware: str, *, markers: Iterable[str] = (), sanitize: bool = False) -> Path:
+    """Return the agent as it finds itself on a station of this model and firmware.
+
+    Its model file (dbfiles_ws.xml) and the display program markers it looks
+    for (BtClass100 of the C100X, libQt5Core.so.5 of firmware 3.0.x) lie in a
+    directory of the run, read-only to the tests; `markers` names the ones
+    that exist. Built once per run and identity.
+    """
+
+    present = sorted(set(markers))
+    assert set(present) <= {"BtClass100", "libQt5Core.so.5"}, present
+    key = hashlib.sha256(json.dumps([model, firmware, present]).encode()).hexdigest()[:12]
+    station = _run_directory(_factory()) / f"native-station-{key}"
+    with open(f"{station}.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (station / ".complete").exists():
+            station.mkdir(exist_ok=True)
+            (station / "dbfiles_ws.xml").write_text(
+                f"<root><webserver_type>{model}</webserver_type><ver_webserver>{firmware}</ver_webserver></root>\n",
+                encoding="utf-8",
+            )
+            for marker in present:
+                (station / marker).touch()
+            (station / ".complete").touch()
+    return custom_host_agent(
+        (
+            f'C300X_DEVICE_INFO_XML="{station / "dbfiles_ws.xml"}"',
+            f'C300X_C100X_DISPLAY_MARKER="{station / "BtClass100"}"',
+            f'C300X_QT5_DISPLAY_MARKER="{station / "libQt5Core.so.5"}"',
+        ),
+        sanitize=sanitize,
+    )

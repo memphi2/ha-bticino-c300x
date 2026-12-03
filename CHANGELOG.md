@@ -7,13 +7,17 @@ Changes:
 - **Floor bell** is disabled by default on new installations. With it
   enabled, HomeKit could link the station's doorbell camera to the floor bell
   instead of **Station ring**, so a ring at the door no longer rang in
-  HomeKit. Enable it in the entity settings when a floor bell is wired.
+  HomeKit. On an existing installation without a floor bell, disable the
+  **Floor bell** entity and reload the HomeKit Bridge. Enable it in the
+  entity settings when a floor bell is wired.
 - **Door unlock** opens the lock of the outdoor unit at that unit's own
   address. On a station whose default outdoor unit is not at address 20
   (for example a single unit at 21), the door did not open from Home
   Assistant: only the key light on the station came on, and the unit's
-  **Door** event did not fire when the door was opened. Run the agent update
-  Repair after the update.
+  **Door** event did not fire when the door was opened. On such a station a
+  separate lock button on the station device for that address goes away;
+  use the unit's **Door unlock** in automations and dashboards. Run the
+  agent update Repair after the update.
 - **Outdoor unit cameras** also show their picture in apps that open the
   stream directly, such as HomeKit; until now only the card showed it. Run
   the agent update Repair after the update.

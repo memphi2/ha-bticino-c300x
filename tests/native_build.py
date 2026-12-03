@@ -8,7 +8,11 @@ lock and reuses that tree. Callers only read it: anything they compile or
 write goes into a directory of their own.
 
 The C tests link their own file against `agent_archive()`, the objects of such
-a build without main, instead of naming the agent sources they reach.
+a build without main, instead of naming the agent sources they reach. A test
+that runs the whole agent with a macro of its own takes `custom_host_agent()`:
+main and the modules that read the macro compiled with it, the rest from the
+archive. `station_agent()` is the agent as it finds itself on one station
+model and firmware.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ import hashlib
 import json
 import os
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import pytest
@@ -95,6 +99,28 @@ def default_host_agent(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return default_host_build(tmp_path_factory) / "host/c300x-agent-native"
 
 
+def _factory() -> pytest.TempPathFactory:
+    assert _run_factory is not None, "tests/conftest.py passes the run's temporary directories"
+    return _run_factory
+
+
+def host_build(name: str, *arguments: str) -> Path:
+    """Return a build directory of `make all` with these make arguments, built once per run.
+
+    For a test that changes the build in a way no macro covers (one module's
+    flags); `custom_host_agent()` costs less where a macro does.
+    """
+
+    return _host_build(_factory(), name, arguments)
+
+
+def _archive_build(sanitize: bool) -> Path:
+    return _host_build(
+        _factory(), "sanitized" if sanitize else "archive",
+        (f"CFLAGS={_ARCHIVE_CFLAGS}{_SANITIZERS if sanitize else ''}",),
+    )
+
+
 def agent_archive(*, sanitize: bool = False, exclude: Iterable[str] = ()) -> Path:
     """Return a static library of every agent module but main.
 
@@ -106,11 +132,7 @@ def agent_archive(*, sanitize: bool = False, exclude: Iterable[str] = ()) -> Pat
     -Wl,--gc-sections. Give the archive after the test's sources.
     """
 
-    assert _run_factory is not None, "tests/conftest.py passes the run's temporary directories"
-    build = _host_build(
-        _run_factory, "sanitized" if sanitize else "archive",
-        (f"CFLAGS={_ARCHIVE_CFLAGS}{_SANITIZERS if sanitize else ''}",),
-    )
+    build = _archive_build(sanitize)
     left_out = sorted({"main", *exclude})
     objects = sorted(path for path in (build / "host").glob("*.o") if path.stem not in left_out)
     missing = set(left_out) - {path.stem for path in (build / "host").glob("*.o")}
@@ -145,3 +167,89 @@ def sources_naming(*macros: str, exclude: Iterable[str] = ()) -> list[str]:
     ]
     assert found, f"no agent source reads {macros}"
     return found
+
+
+def custom_host_agent(
+    defines: Sequence[str] = (), *, sanitize: bool = False, sources: Sequence[str | Path] = (),
+    link: Sequence[str] = (), directory: Path | None = None,
+) -> Path:
+    """Return the agent program built with the test's own macros, stand-ins and linker options.
+
+    `defines` are what follows -D (NAME=value). main.c and every module that
+    reads one of these macros are compiled with them, with the archive's flags;
+    every other module comes from agent_archive(sanitize=...), and the Qt 5
+    overlay is linked in as `make all` does. `sources` are test files compiled
+    alongside (stand-ins), `link` linker options such as -Wl,--wrap=send.
+
+    The program is <directory>/host/c300x-agent-native, where `make all` puts
+    it. Without `directory` it is built once per run and argument set, below
+    the run's shared directory; a test whose values differ per process (its
+    pid, a directory of its own) gives a directory of its own.
+    """
+
+    build = _archive_build(sanitize)
+    archive = agent_archive(sanitize=sanitize)
+    macros = [define.split("=", 1)[0] for define in defines]
+    readers = sources_naming(*macros) if macros else []
+    command = [
+        "cc", *_ARCHIVE_CFLAGS.split(), *(_SANITIZERS.split() if sanitize else ()),
+        *(["-idirafter", os.environ["CURL_INCLUDE_DIR"]] if os.environ.get("CURL_INCLUDE_DIR") else []),
+        *(f"-D{define}" for define in defines),
+        str(NATIVE / "src/main.c"), *readers, *map(str, sources),
+        str(build / "host/qrc_overlay_blob.o"), str(archive), "-pthread", "-ldl", *link,
+    ]
+
+    def compile_into(target: Path) -> Path:
+        program = target / "host/c300x-agent-native"
+        program.parent.mkdir(parents=True, exist_ok=True)
+        result = subprocess.run(
+            [*command, "-o", str(program)], capture_output=True, text=True, timeout=600, check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        return program
+
+    if directory is not None:
+        return compile_into(directory)
+    key = hashlib.sha256(json.dumps(command).encode()).hexdigest()[:12]
+    shared = _run_directory(_factory()) / f"native-agent-{key}"
+    with open(f"{shared}.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        complete = shared / ".complete"
+        if not complete.exists():
+            compile_into(shared)
+            complete.touch()
+    return shared / "host/c300x-agent-native"
+
+
+def station_agent(model: str, firmware: str, *, markers: Iterable[str] = (), sanitize: bool = False) -> Path:
+    """Return the agent as it finds itself on a station of this model and firmware.
+
+    Its model file (dbfiles_ws.xml) and the display program markers it looks
+    for (BtClass100 of the C100X, libQt5Core.so.5 of firmware 3.0.x) lie in a
+    directory of the run, read-only to the tests; `markers` names the ones
+    that exist. Built once per run and identity.
+    """
+
+    present = sorted(set(markers))
+    assert set(present) <= {"BtClass100", "libQt5Core.so.5"}, present
+    key = hashlib.sha256(json.dumps([model, firmware, present]).encode()).hexdigest()[:12]
+    station = _run_directory(_factory()) / f"native-station-{key}"
+    with open(f"{station}.lock", "w", encoding="utf-8") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not (station / ".complete").exists():
+            station.mkdir(exist_ok=True)
+            (station / "dbfiles_ws.xml").write_text(
+                f"<root><webserver_type>{model}</webserver_type><ver_webserver>{firmware}</ver_webserver></root>\n",
+                encoding="utf-8",
+            )
+            for marker in present:
+                (station / marker).touch()
+            (station / ".complete").touch()
+    return custom_host_agent(
+        (
+            f'C300X_DEVICE_INFO_XML="{station / "dbfiles_ws.xml"}"',
+            f'C300X_C100X_DISPLAY_MARKER="{station / "BtClass100"}"',
+            f'C300X_QT5_DISPLAY_MARKER="{station / "libQt5Core.so.5"}"',
+        ),
+        sanitize=sanitize,
+    )

@@ -13,6 +13,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 
 from native_agent.test.smoke import TOKEN, free_tcp_ports, wait_for_health
 
@@ -40,18 +41,13 @@ WHOLE_PICTURE = STACK.replace("<left>16</left>\n<top>48</top>\n<width>688</width
 
 
 @pytest.fixture(scope="module")
-def binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    build = tmp_path_factory.mktemp("camera-quality-build")
+def binary() -> Path:
     # Restarts and the Qt 5 mark stay inside the test directory.
-    flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-             '-DC300X_NATIVE_AGENT_VERSION=\\"test\\" -DC300X_REBOOT_PROGRAM=\\"./reboot-test.sh\\" '
-             '-DC300X_QT5_DISPLAY_MARKER=\\"./qt5-mark\\" '
-             '-DC300X_C100X_DISPLAY_MARKER=\\"./c100x-mark\\" '
-             '-DC300X_DEVICE_INFO_XML=\\"./dbfiles_ws.xml\\" '
-             f'-DC300X_DEVICE_PATCH_STOCK_SHA256=\\"{hashlib.sha256(ROUTING_STOCK).hexdigest()}\\"')
-    subprocess.run(["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", f"CFLAGS={flags}",
-                    "-j2", "all"], check=True, capture_output=True, text=True)
-    return build / "host/c300x-agent-native"
+    return custom_host_agent((
+        'C300X_REBOOT_PROGRAM="./reboot-test.sh"', 'C300X_QT5_DISPLAY_MARKER="./qt5-mark"',
+        'C300X_C100X_DISPLAY_MARKER="./c100x-mark"', 'C300X_DEVICE_INFO_XML="./dbfiles_ws.xml"',
+        f'C300X_DEVICE_PATCH_STOCK_SHA256="{hashlib.sha256(ROUTING_STOCK).hexdigest()}"',
+    ))
 
 
 @dataclass

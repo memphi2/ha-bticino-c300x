@@ -8,6 +8,7 @@ import subprocess
 import time
 
 import pytest
+from native_build import custom_host_agent
 from test_native_agent_maintenance_jobs import (
     HEADERS,
     QML,
@@ -21,22 +22,11 @@ from native_agent.test.smoke import api_get, free_tcp_port, wait_for_health
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
-def binary(request, tmp_path_factory):
-    build = tmp_path_factory.mktemp("mqtt-http-build")
-    flags = ("-std=c11 -O2 -g -Wall -Wextra -Werror -pedantic "
-             "-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-             '-DC300X_NATIVE_AGENT_VERSION=\\\"test\\\"')
-    if request.param:
-        flags += " -fsanitize=address,undefined -fno-omit-frame-pointer"
-    link = ("-pthread -ldl " + str(ROOT / "native_agent/test/mqtt_backpressure_stub.c")
-            + " -Wl,--wrap=send -Wl,--wrap=connect -Wl,--wrap=poll -Wl,--wrap=__poll_chk"
-            + " -Wl,--wrap=c300x_mqtt_output_timeout")
-    result = subprocess.run(
-        ["make", "-C", str(ROOT / "native_agent"), f"BUILD_DIR={build}", f"CFLAGS={flags}",
-         f"LDFLAGS={link}", "-j2", "all"], capture_output=True, text=True, timeout=600,
+def binary(request):
+    return custom_host_agent(
+        sanitize=request.param, sources=[ROOT / "native_agent/test/mqtt_backpressure_stub.c"],
+        link=[f"-Wl,--wrap={name}" for name in ("send", "connect", "poll", "__poll_chk", "c300x_mqtt_output_timeout")],
     )
-    assert result.returncode == 0, result.stdout + result.stderr
-    return build / "host/c300x-agent-native"
 
 
 @pytest.fixture

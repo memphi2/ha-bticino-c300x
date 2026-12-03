@@ -7,6 +7,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
+from native_build import custom_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -21,11 +22,8 @@ INVENTORY = "/api/v1/station/inventory"
 
 
 @pytest.fixture(scope="module")
-def binary(tmp_path_factory):
-    build = tmp_path_factory.mktemp("inventory-build")
-    subprocess.run(["make", "-s", "-j4", "-C", NATIVE, f"BUILD_DIR={build}",
-                    'CURL_CPPFLAGS=-DC300X_INVENTORY_ARCHIVE=\\"archive.xml\\"', "all"], check=True)
-    return build / "host/c300x-agent-native"
+def binary():
+    return custom_host_agent(('C300X_INVENTORY_ARCHIVE="archive.xml"',))
 
 
 @pytest.fixture

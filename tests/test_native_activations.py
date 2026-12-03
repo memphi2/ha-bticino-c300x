@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from native_build import NATIVE, default_host_agent
+from native_build import custom_host_agent, default_host_agent
 
 from native_agent.test.smoke import (
     TOKEN,
@@ -215,16 +215,10 @@ def test_without_a_configured_address_the_stair_light_is_not_at_a_fixed_one(lab:
 
 
 @pytest.fixture(scope="module")
-def station_binary(tmp_path_factory: pytest.TempPathFactory) -> Path:
+def station_binary() -> Path:
     """The agent reading the station's conf.xml from its working directory."""
 
-    build = tmp_path_factory.mktemp("station-conf-build")
-    flags = ("-std=c11 -O2 -Wall -Wextra -Werror -pedantic -D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L "
-             '-DC300X_NATIVE_AGENT_VERSION=\\"test\\" -DC300X_CONF_XML_PATH=\\"./conf.xml\\"')
-    result = subprocess.run(["make", "-C", str(NATIVE), f"BUILD_DIR={build}", f"CFLAGS={flags}", "-j2", "all"],
-                            capture_output=True, text=True, timeout=600, check=False)
-    assert result.returncode == 0, result.stdout + result.stderr
-    return build / "host/c300x-agent-native"
+    return custom_host_agent(('C300X_CONF_XML_PATH="./conf.xml"',))
 
 
 # The station at 1, 1 (address 11), its default outdoor unit at 2, 0.

@@ -524,7 +524,7 @@ def test_available_service_requires_boolean_capability_before_storage(tmp_path, 
     async def run():
         async with notify_context(tmp_path, monkeypatch, capability=capability) as (hass, entry):
             assert hass.services.has_service("notify", "bticino_c300x_front_door")
-            with pytest.raises(ServiceValidationError, match="require an update"):
+            with pytest.raises(ServiceValidationError, match="display alerts are not available"):
                 await send(hass, entry)
             assert entry.runtime_data.display_notifications is None
             entry.runtime_data.api.async_send_display_alert.assert_not_awaited()
@@ -791,7 +791,7 @@ def test_led_requires_advertised_support_before_storage(tmp_path, monkeypatch, c
     async def run():
         async with notify_context(tmp_path, monkeypatch) as (hass, entry):
             entry.runtime_data.capabilities.update(capabilities)
-            with pytest.raises(ServiceValidationError, match="memo LED support"):
+            with pytest.raises(ServiceValidationError, match="reports no memo LED"):
                 await send(hass, entry, data={"led": True})
             assert entry.runtime_data.display_notifications is None
             entry.runtime_data.api.async_send_display_alert.assert_not_awaited()
@@ -821,12 +821,12 @@ def test_display_and_tts_show_the_message_without_tone_and_speak_it(tmp_path, mo
 
 @pytest.mark.parametrize("options", [
     {"announcements": False}, {"speaker": None}, {"speaker_state": "unavailable"},
-], ids=["old agent", "no speaker entity", "speaker unavailable"])
+], ids=["no announcements", "no speaker entity", "speaker unavailable"])
 @pytest.mark.parametrize("mode", [{"tts": True}, {"display": True, "tts": True}], ids=["tts", "display and tts"])
 def test_nothing_is_shown_when_the_speaker_cannot_be_used(tmp_path, monkeypatch, options, mode):
     async def run():
         async with speech_context(tmp_path, monkeypatch, **options) as (hass, entry, spoken):
-            with pytest.raises(ServiceValidationError, match="agent|speaker"):
+            with pytest.raises(ServiceValidationError, match="can speak|speaker"):
                 await send(hass, entry, data=mode)
             entry.runtime_data.api.async_send_display_alert.assert_not_awaited()
             assert notification_payload(entry) == [] and spoken == []

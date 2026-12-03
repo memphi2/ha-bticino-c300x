@@ -157,14 +157,13 @@ async def async_send_display_alert(
                 "reload the integration before sending."
             )
         raise ServiceValidationError(
-            f"{model} display alerts require an update of the device agent and "
-            "Display patch. Update both and reload the integration before sending."
+            f"{model} display alerts are not available: the agent does not report "
+            "them. Reload the integration once the agent is reachable."
         )
     if options["led_required"] and runtime.capabilities.get("memo_led") is not True:
         raise ServiceValidationError(
-            f"{model} led requires a device agent that reports memo LED support. "
-            "Update the agent and reload the integration, or leave led off "
-            "if the device has no memo LED."
+            f"{model} led is not available: the station reports no memo LED. "
+            "Leave led off, or reload the integration once the agent is reachable."
         )
     # The C100X display has no alert tone it could stop for a call.
     c100x = runtime.capabilities.get("c100x_display")

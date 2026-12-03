@@ -805,11 +805,15 @@
       "invalid_dashboard_entity_display_overrides": "Un'impostazione del display non è valida. Controlla i nomi personalizzati e i nomi delle pagine (al massimo 60 caratteri).",
       "invalid_live_camera_address": "Un indirizzo del flusso dal vivo non è valido. Inizia con `rtsp:` e due barre, poi facoltativamente `nome:password@`, l'indirizzo IPv4 numerico della telecamera, facoltativamente `:porta` e un percorso che inizia con una barra. Ha al massimo 255 caratteri e non contiene spazi, virgolette o barre rovesciate.",
       "too_many_live_cameras": "Al massimo 8 riquadri di telecamera possono avere un indirizzo del flusso dal vivo.",
+      "too_many_live_streams": "I riquadri delle telecamere con indirizzo del flusso dal vivo e le pagine dashboard HA sono al massimo 8 insieme.",
+      "too_many_dashboard_stream_pages": "Al massimo 2 pagine possono essere pagine dashboard HA.",
+      "invalid_dashboard_still_address": "Un indirizzo dell'immagine fissa non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",
       "invalid_dashboard_pages": "Le pagine salvate del display non sono valide; imposta di nuovo le pagine.",
       "dashboard_page_name_missing": "Una pagina con entità ha bisogno di un nome; il display lo mostra come titolo della pagina.",
+      "dashboard_stream_page_name_missing": "Una pagina dashboard HA ha bisogno di un nome; il display lo mostra come titolo della pagina.",
       "invalid_snapshot_option": "Inserisci numeri interi: 1-300 secondi, 1-365 giorni, larghezza 64-800 e altezza 64-480. L'immagine viene letta dal display 800×480.",
       "invalid_auth": "Il {model} ha rifiutato la chiave di accesso. Inserisci la chiave attuale.",
       "wrong_device": "Questo indirizzo appartiene a un altro {model}. Il dispositivo esistente non è stato modificato.",
@@ -1142,10 +1146,12 @@
           "energy_page": "Pagina{energy_page_position}: Energia",
           "situations_page": "Pagina{situations_page_position}: Situazioni",
           "page_new": "Aggiungi una pagina",
+          "page_new_stream": "Aggiungi una pagina dashboard HA",
           "display": "Indietro"
         },
         "menu_option_descriptions": {
           "page_new": "Fino a sette pagine personali.",
+          "page_new_stream": "Una dashboard di Home Assistant come immagine dal vivo di un renderer separato; fino a due pagine di questo tipo.",
           "display": "Torna al menu Display."
         }
       },
@@ -1198,12 +1204,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_3": {
@@ -1211,12 +1221,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_4": {
@@ -1224,12 +1238,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_5": {
@@ -1237,12 +1255,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_6": {
@@ -1250,12 +1272,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_7": {
@@ -1263,12 +1289,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "page_8": {
@@ -1276,12 +1306,16 @@
             "data": {
               "name": "Nome",
               "position": "Posizione",
-              "entities": "Entità"
+              "entities": "Entità",
+              "stream_url": "Indirizzo del flusso",
+              "still_url": "Indirizzo dell'immagine fissa"
             },
             "data_description": {
               "name": "Titolo di questa pagina sul display",
               "position": "1 = prima pagina",
-              "entities": "Ordine dei riquadri; trascina per riordinare"
+              "entities": "Ordine dei riquadri; trascina per riordinare",
+              "stream_url": "Pagina dashboard HA: il flusso H.264 della dashboard dal renderer, via RTSP, 800x480, con indirizzo IPv4 numerico. Il display lo mostra tra il titolo della pagina e la navigazione.",
+              "still_url": "Pagina dashboard HA: l'immagine fissa della stessa dashboard dal renderer, via HTTP (PNG o JPEG), con indirizzo IPv4 numerico, senza nome né password. Il display la mostra finché il flusso non parte."
             }
           },
           "agenda_page": {
@@ -1424,11 +1458,15 @@
       "invalid_dashboard_entity_display_overrides": "Un'impostazione del display non è valida. Controlla i nomi personalizzati e i nomi delle pagine (al massimo 60 caratteri).",
       "invalid_live_camera_address": "Un indirizzo del flusso dal vivo non è valido. Inizia con `rtsp:` e due barre, poi facoltativamente `nome:password@`, l'indirizzo IPv4 numerico della telecamera, facoltativamente `:porta` e un percorso che inizia con una barra. Ha al massimo 255 caratteri e non contiene spazi, virgolette o barre rovesciate.",
       "too_many_live_cameras": "Al massimo 8 riquadri di telecamera possono avere un indirizzo del flusso dal vivo.",
+      "too_many_live_streams": "I riquadri delle telecamere con indirizzo del flusso dal vivo e le pagine dashboard HA sono al massimo 8 insieme.",
+      "too_many_dashboard_stream_pages": "Al massimo 2 pagine possono essere pagine dashboard HA.",
+      "invalid_dashboard_still_address": "Un indirizzo dell'immagine fissa non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
       "dashboard_page_name_reserved": "C300X è il nome interno della pagina di stato; scegli un altro nome di pagina.",
       "dashboard_page_name_duplicate": "Due pagine hanno lo stesso nome; dai a ogni pagina il suo.",
       "dashboard_entity_on_several_pages": "Un'entità è scelta su più pagine; lasciala su una sola pagina.",
       "invalid_dashboard_pages": "Le pagine salvate del display non sono valide; imposta di nuovo le pagine.",
       "dashboard_page_name_missing": "Una pagina con entità ha bisogno di un nome; il display lo mostra come titolo della pagina.",
+      "dashboard_stream_page_name_missing": "Una pagina dashboard HA ha bisogno di un nome; il display lo mostra come titolo della pagina.",
       "required": "Questo campo è obbligatorio.",
       "invalid_snapshot_option": "Inserisci numeri interi: 1-300 secondi, 1-365 giorni, larghezza 64-800 e altezza 64-480. L'immagine viene letta dal display 800×480.",
       "invalid_auth": "Il {model} ha rifiutato la chiave di accesso. Inserisci la chiave attuale.",

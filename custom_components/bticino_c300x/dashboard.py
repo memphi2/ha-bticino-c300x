@@ -94,6 +94,7 @@ from .dashboard_response import (
 )
 from .dashboard_select_texts import apply_select_texts
 from .dashboard_situations import situations_dashboard_page
+from .dashboard_stream_pages import configured_stream_pages, stream_page_display_data
 from .dashboard_weather import async_dashboard_weather_payload
 from .display_notifications import notification_payload
 from .display_settings import display_status_details
@@ -180,6 +181,7 @@ async def async_status(
             or configured_agenda_page(entry)["enabled"]
             or configured_leave_home_page(entry)["enabled"]
             or configured_situations_page(entry)["enabled"]
+            or bool(configured_stream_pages(entry))
             or bool(notification_payload(entry))
         ),
         **display_status_details(hass, entry),
@@ -285,6 +287,10 @@ async def async_dashboard_payload(
             continue
         page = _dashboard_page(pages, dashboard_item.get("_page"))
         page["items"].append(dashboard_item)
+
+    for stream_page in configured_stream_pages(entry):
+        # The renderer's picture of a Home Assistant dashboard fills the page.
+        _dashboard_page(pages, stream_page["name"])["stream"] = stream_page_display_data(stream_page)
 
     if weather is not None:
         # The card heads the status page, wherever that page is placed.
@@ -1078,7 +1084,7 @@ def _finalize_dashboard_page(page: dict[str, Any]) -> dict[str, Any]:
         finalized["items"] = items
     if isinstance(page.get("weather"), dict):
         finalized["weather"] = page["weather"]
-    for key in ("energy", "agenda", "leave_home", "situations"):
+    for key in ("energy", "agenda", "leave_home", "situations", "stream"):
         if isinstance(page.get(key), dict):
             finalized[key] = page[key]
     return finalized
@@ -1122,7 +1128,7 @@ def _dashboard_page_has_content(page: dict[str, Any]) -> bool:
     """Return whether a page has something to show.
 
     The caller handles the independently enabled status page separately;
-    other pages need weather, tiles or energy content.
+    other pages need weather, tiles, a stream or the content of a built-in page.
     """
 
-    return any(bool(page.get(key)) for key in ("items", "weather", "energy", "agenda", "leave_home", "situations"))
+    return any(bool(page.get(key)) for key in ("items", "weather", "energy", "agenda", "leave_home", "situations", "stream"))

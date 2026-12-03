@@ -580,6 +580,7 @@ _ALL_CAPABILITIES: dict[str, Any] = {
     "touch_tone": {"supported": True},
     "wifi": {"supported": True},
     "auth": {"supported": True, "configurable": True},
+    "ipv6_firewall_hook": True,
     "maintenance": {
         "supported": True,
         **dict.fromkeys(
@@ -1328,6 +1329,7 @@ def test_ipv6_firewall_patch_switch_uses_read_only_status() -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
             capabilities={
+                "ipv6_firewall_hook": True,
                 "maintenance": {
                     "supported": True,
                     "ipv6_firewall_status": True,
@@ -1374,7 +1376,10 @@ def test_ipv6_firewall_patch_switch_applies_and_restores_patch() -> None:
 def test_ipv6_firewall_patch_switch_exists_before_endpoint_is_enabled() -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
-            capabilities={"auth": {"supported": True, "configurable": True}},
+            capabilities={
+                "auth": {"supported": True, "configurable": True},
+                "ipv6_firewall_hook": True,
+            },
         )
     )
     entry.runtime_data.api.ipv6_firewall_supported = False
@@ -1410,14 +1415,17 @@ def test_ipv6_firewall_patch_switch_only_where_the_station_has_the_hook(hook: bo
     asyncio.run(async_setup_entry(None, entry, entities.extend))  # type: ignore[arg-type]
 
     offered = [item for item in entities if _is_switch(item, "ipv6_firewall_patch")]
-    assert len(offered) == (0 if hook is False else 1)
+    assert len(offered) == (1 if hook is True else 0)
     assert any(_is_switch(item, "firewall_patch") for item in entities)
 
 
 def test_ipv6_firewall_patch_switch_recovers_when_maintenance_is_disabled() -> None:
     entry = _FakeEntry(
         runtime_data=_FakeRuntimeData(
-            capabilities={"auth": {"supported": True, "configurable": True}},
+            capabilities={
+                "auth": {"supported": True, "configurable": True},
+                "ipv6_firewall_hook": True,
+            },
         )
     )
     entry.runtime_data.api.maintenance_config_enabled = False

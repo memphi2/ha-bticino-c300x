@@ -3,14 +3,11 @@
 import subprocess
 from pathlib import Path
 
+from native_build import agent_archive
+
 
 def test_native_metrics_snapshot_and_delivery(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[1] / "native_agent"
-    sources = sorted(
-        str(path)
-        for path in (root / "src").glob("*.c")
-        if path.name not in {"http.c", "main.c", "system_metrics.c"}
-    )
     binary = tmp_path / "metrics-test"
     subprocess.run(
         [
@@ -23,7 +20,7 @@ def test_native_metrics_snapshot_and_delivery(tmp_path: Path) -> None:
             "-fdata-sections",
             "-Wl,--gc-sections",
             str(root / "test" / "metrics_test.c"),
-            *sources,
+            str(agent_archive(exclude=("http", "system_metrics"))),
             "-pthread",
             "-ldl",
             "-o",

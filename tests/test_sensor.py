@@ -685,7 +685,7 @@ def test_media_readiness_treats_optional_ipv6_self_test_as_warning() -> None:
                     "capabilities": {"ok": True},
                     "firewall": {
                         "ok": False,
-                        "reason": "ipv6_media_ports_missing",
+                        "reason": "media_ports_open_ipv6_optional_missing",
                     },
                     "rtsp": {"ok": True},
                     "talkback_rtp": {

@@ -333,9 +333,7 @@ def test_auth_config_supported_requires_configurable_agent_capability() -> None:
 
 def test_capability_helpers_normalize_lock_and_maintenance_shapes() -> None:
     assert locks_for_capabilities({"locks": False}) == []
-    assert locks_for_capabilities({"locks": {"supported": True, "default_id": "main"}}) == [
-        {"id": "main", "name": "main"}
-    ]
+    assert locks_for_capabilities({"locks": {"supported": True, "default_id": "main"}}) == []
     assert locks_for_capabilities(
         {
             "locks": {

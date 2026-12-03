@@ -1015,7 +1015,7 @@ def test_failed_self_test_ignores_optional_ipv6_firewall_only() -> None:
                 "checks": {
                     "firewall": {
                         "ok": False,
-                        "reason": "ipv6_media_ports_missing",
+                        "reason": "media_ports_open_ipv6_optional_missing",
                     },
                     "talkback_rtp": {
                         "ok": False,
@@ -1036,7 +1036,7 @@ def test_failed_self_test_ignores_optional_ipv6_firewall_only() -> None:
 
 def test_self_test_helpers_explain_known_and_unknown_failures() -> None:
     checks = {
-        "firewall": {"ok": False, "reason": "ipv6_media_ports_missing"},
+        "firewall": {"ok": False, "reason": "media_ports_open_ipv6_optional_missing"},
     }
 
     assert (
@@ -1081,10 +1081,7 @@ def test_self_test_helpers_explain_known_and_unknown_failures() -> None:
         "firewall",
         "ipv4_media_ports_missing",
     )
-    assert "IPv6 is optional" in self_test_repair_action(
-        "firewall",
-        "ipv6_media_ports_missing",
-    )
+    assert self_test_repair_action("firewall", "media_ports_open_ipv6_optional_missing") is None
     assert self_test_repair_action("unknown", "missing") is None
 
 

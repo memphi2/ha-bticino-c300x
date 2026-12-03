@@ -29,7 +29,6 @@ from .const import (
     DASHBOARD_ENTITY_STAIR_LIGHT,
 )
 from .dashboard_config import (
-    _DASHBOARD_CHOICE_ACTIONS,
     _DASHBOARD_CHOICE_ENTITY_DOMAINS,
     _DASHBOARD_SLIDER_ACTIONS,
     _DASHBOARD_SLIDER_ENTITY_DOMAINS,
@@ -348,14 +347,9 @@ async def _async_execute_dashboard_entity(
     """Execute the default action for a directly selected dashboard entity."""
 
     domain = entity_id.split(".", 1)[0]
-    legacy_actions = (
-        _DASHBOARD_SLIDER_ACTIONS if domain in _DASHBOARD_SLIDER_ENTITY_DOMAINS
-        else _DASHBOARD_CHOICE_ACTIONS if domain in _DASHBOARD_CHOICE_ENTITY_DOMAINS
-        else set()
-    )
-    if action in {"increment", "decrement", "next", "previous"} and action not in legacy_actions:
+    if action in _DASHBOARD_SLIDER_ACTIONS and domain not in _DASHBOARD_SLIDER_ENTITY_DOMAINS:
         raise ValueError("unsupported_dashboard_control")
-    if action and action not in {"increment", "decrement", "next", "previous"}:
+    if action and action not in _DASHBOARD_SLIDER_ACTIONS:
         await async_execute_control(hass, entity_id, action, option)
     elif domain in _DASHBOARD_TOGGLE_ENTITY_DOMAINS:
         await hass.services.async_call(
@@ -388,7 +382,7 @@ async def _async_execute_dashboard_entity(
     elif domain in _DASHBOARD_SLIDER_ENTITY_DOMAINS:
         await _async_adjust_dashboard_slider(hass, entity_id, action)
     elif domain in _DASHBOARD_CHOICE_ENTITY_DOMAINS:
-        await _async_adjust_dashboard_choice(hass, entity_id, action, option=option)
+        await _async_adjust_dashboard_choice(hass, entity_id, option)
     else:
         raise ValueError("read_only_dashboard_entity")
 
@@ -458,32 +452,16 @@ async def _async_adjust_dashboard_slider(
 async def _async_adjust_dashboard_choice(
     hass: HomeAssistant,
     entity_id: str,
-    action: str | None,
-    *,
-    option: str | None = None,
+    option: str | None,
 ) -> None:
-    """Select an option or cycle a select/input_select entity."""
+    """Select an option of a select/input_select entity."""
 
-    if option is not None:
-        if not option:
-            raise ValueError("invalid_dashboard_choice_action")
-        domain = entity_id.split(".", 1)[0]
-        await hass.services.async_call(
-            domain,
-            "select_option",
-            {"entity_id": entity_id, "option": option},
-            blocking=True,
-        )
-        return
-    if not action:
-        raise ValueError("invalid_dashboard_choice_action")
-    domain = entity_id.split(".", 1)[0]
-    if action not in _DASHBOARD_CHOICE_ACTIONS:
+    if not option:
         raise ValueError("invalid_dashboard_choice_action")
     await hass.services.async_call(
-        domain,
-        f"select_{action}",
-        {"entity_id": entity_id, "cycle": True},
+        entity_id.split(".", 1)[0],
+        "select_option",
+        {"entity_id": entity_id, "option": option},
         blocking=True,
     )
 

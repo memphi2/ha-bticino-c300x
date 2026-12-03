@@ -1711,6 +1711,39 @@ test("snapshot preview has an accessible timestamp without an overlay and hides 
   }
 });
 
+test("a Home Call from a station card's still never holds the still", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?snapshot-home-call");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const hass = fakeHass();
+  const attrs = hass.states["camera.bticino_c300x_doorbell_camera"].attributes;
+  attrs.stream_snapshots = true;
+  hass.language = "en";
+  card.setConfig({ entity: "camera.bticino_c300x_doorbell_camera", mode: "auto" });
+  try {
+    card.hass = hass;
+    const updates = [];
+    card._snapshots.update = (args) => updates.push(args);
+    card._snapshots.showPreview("blob:archive", 1800000000);
+    assert.equal(card._snapshotEl.hidden, false);
+    // The Home Call button starts an intercom call: audio only, no picture ever.
+    card._lifecycle.activeHomeCallSession = true;
+    card._webrtc = { remoteStream: { getVideoTracks: () => [], getAudioTracks: () => [{}] }, running: true, close() {} };
+    for (const mediaState of ["home_call_ringing", "home_call_active"]) {
+      attrs.media_state = mediaState;
+      const before = updates.length;
+      card._updateState();
+      assert.equal(card._holdsStillForStart(), false, mediaState);
+      assert.equal(card._snapshotEl.hidden, true, mediaState);
+      assert.equal(card._cardMedia.controls.configuration.still, false, mediaState);
+      // The snapshot loader learns that the camera left idle.
+      assert.ok(updates.length > before, mediaState);
+    }
+  } finally {
+    card.disconnectedCallback();
+  }
+});
+
 test("reattaching an idle station card reloads its cancelled preview without starting video", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?snapshot-reattach");

@@ -805,11 +805,15 @@
       "invalid_dashboard_entity_display_overrides": "Un reglage de l'ecran n'est pas valide. Verifiez les noms personnalises et les noms de page (60 caracteres au plus).",
       "invalid_live_camera_address": "Une adresse de flux en direct n'est pas valide. Elle commence par `rtsp:` et deux barres obliques, puis éventuellement `nom:motdepasse@`, l'adresse IPv4 numérique de la caméra, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle compte au plus 255 caractères et ne contient ni espace, ni guillemet, ni barre oblique inverse.",
       "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
+      "too_many_live_streams": "Les tuiles de caméra avec une adresse de flux en direct et les pages de tableau de bord HA sont limitées à 8 ensemble.",
+      "too_many_dashboard_stream_pages": "Au plus 2 pages peuvent être des pages de tableau de bord HA.",
+      "invalid_dashboard_still_address": "Une adresse d'image fixe n'est pas valide. Elle commence par `http:` et deux barres obliques, puis l'adresse IPv4 numérique du moteur de rendu, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle ne contient ni nom ni mot de passe, ni espace, ni guillemet, ni barre oblique inverse, et compte au plus 255 caractères.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",
       "dashboard_page_name_duplicate": "Deux pages ont le même nom ; donnez à chaque page le sien.",
       "dashboard_entity_on_several_pages": "Une entité est choisie sur plusieurs pages ; gardez-la sur une seule page.",
       "invalid_dashboard_pages": "Les pages enregistrées de l'écran ne sont pas valides ; configurez les pages à nouveau.",
       "dashboard_page_name_missing": "Une page avec des entités a besoin d'un nom ; l'écran l'affiche comme titre de la page.",
+      "dashboard_stream_page_name_missing": "Une page de tableau de bord HA a besoin d'un nom ; l'écran l'affiche comme titre de la page.",
       "invalid_snapshot_option": "Saisissez des entiers : 1-300 secondes, 1-365 jours, largeur 64-800 et hauteur 64-480. L'image est lue sur l'écran 800×480.",
       "invalid_auth": "Le {model} a refusé la clé d'accès. Saisissez la clé actuelle.",
       "wrong_device": "Cette adresse appartient à un autre {model}. L'appareil existant n'a pas été modifié.",
@@ -1142,10 +1146,12 @@
           "energy_page": "Page{energy_page_position} : Énergie",
           "situations_page": "Page{situations_page_position} : Situations",
           "page_new": "Ajouter une page",
+          "page_new_stream": "Ajouter une page de tableau de bord HA",
           "display": "Retour"
         },
         "menu_option_descriptions": {
           "page_new": "Jusqu'à sept pages personnelles.",
+          "page_new_stream": "Un tableau de bord Home Assistant en image en direct, venant d'un moteur de rendu séparé ; jusqu'à deux pages de ce type.",
           "display": "Retour au menu Écran."
         }
       },
@@ -1198,12 +1204,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_3": {
@@ -1211,12 +1221,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_4": {
@@ -1224,12 +1238,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_5": {
@@ -1237,12 +1255,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_6": {
@@ -1250,12 +1272,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_7": {
@@ -1263,12 +1289,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "page_8": {
@@ -1276,12 +1306,16 @@
             "data": {
               "name": "Nom",
               "position": "Position",
-              "entities": "Entités"
+              "entities": "Entités",
+              "stream_url": "Adresse du flux",
+              "still_url": "Adresse de l'image fixe"
             },
             "data_description": {
               "name": "Titre de cette page sur l'écran",
               "position": "1 = première page",
-              "entities": "Ordre des tuiles ; faites glisser pour réordonner"
+              "entities": "Ordre des tuiles ; faites glisser pour réordonner",
+              "stream_url": "Page de tableau de bord HA : le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche entre le titre de la page et la navigation.",
+              "still_url": "Page de tableau de bord HA : l'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu."
             }
           },
           "agenda_page": {
@@ -1424,11 +1458,15 @@
       "invalid_dashboard_entity_display_overrides": "Un reglage de l'ecran n'est pas valide. Verifiez les noms personnalises et les noms de page (60 caracteres au plus).",
       "invalid_live_camera_address": "Une adresse de flux en direct n'est pas valide. Elle commence par `rtsp:` et deux barres obliques, puis éventuellement `nom:motdepasse@`, l'adresse IPv4 numérique de la caméra, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle compte au plus 255 caractères et ne contient ni espace, ni guillemet, ni barre oblique inverse.",
       "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
+      "too_many_live_streams": "Les tuiles de caméra avec une adresse de flux en direct et les pages de tableau de bord HA sont limitées à 8 ensemble.",
+      "too_many_dashboard_stream_pages": "Au plus 2 pages peuvent être des pages de tableau de bord HA.",
+      "invalid_dashboard_still_address": "Une adresse d'image fixe n'est pas valide. Elle commence par `http:` et deux barres obliques, puis l'adresse IPv4 numérique du moteur de rendu, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle ne contient ni nom ni mot de passe, ni espace, ni guillemet, ni barre oblique inverse, et compte au plus 255 caractères.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",
       "dashboard_page_name_duplicate": "Deux pages ont le même nom ; donnez à chaque page le sien.",
       "dashboard_entity_on_several_pages": "Une entité est choisie sur plusieurs pages ; gardez-la sur une seule page.",
       "invalid_dashboard_pages": "Les pages enregistrées de l'écran ne sont pas valides ; configurez les pages à nouveau.",
       "dashboard_page_name_missing": "Une page avec des entités a besoin d'un nom ; l'écran l'affiche comme titre de la page.",
+      "dashboard_stream_page_name_missing": "Une page de tableau de bord HA a besoin d'un nom ; l'écran l'affiche comme titre de la page.",
       "required": "Ce champ est obligatoire.",
       "invalid_snapshot_option": "Saisissez des entiers : 1-300 secondes, 1-365 jours, largeur 64-800 et hauteur 64-480. L'image est lue sur l'écran 800×480.",
       "invalid_auth": "Le {model} a refusé la clé d'accès. Saisissez la clé actuelle.",

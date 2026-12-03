@@ -601,7 +601,7 @@ def test_the_page_list_names_every_page_like_its_form_section() -> None:
         assert page_list["title"] == steps["dashboard_pages"]["title"], path.name
         assert page_list["description"], path.name
         labels = dict(page_list["menu_options"])
-        assert labels.pop("page_new") and labels.pop("display"), path.name
+        assert labels.pop("page_new") and labels.pop("page_new_stream") and labels.pop("display"), path.name
         assert labels == {key: section["name"] for key, section in sections.items()}, path.name
         # The texts of the pages are short enough to be read above a form.
         assert len(steps["dashboard_pages"]["description"]) < 320, path.name

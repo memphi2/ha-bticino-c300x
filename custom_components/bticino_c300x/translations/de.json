@@ -805,11 +805,15 @@
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
       "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
       "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
+      "too_many_live_streams": "Kamera-Kacheln mit Adresse eines Live-Streams und HA-Dashboard-Seiten sind zusammen auf 8 begrenzt.",
+      "too_many_dashboard_stream_pages": "Höchstens 2 Seiten können HA-Dashboard-Seiten sein.",
+      "invalid_dashboard_still_address": "Eine Standbild-Adresse ist ungültig. Sie beginnt mit `http:` und zwei Schrägstrichen, dann die numerische IPv4-Adresse des Renderers, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie enthält keinen Namen und kein Passwort, kein Leerzeichen, Anführungszeichen oder Backslash und hat höchstens 255 Zeichen.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
       "invalid_dashboard_pages": "Die gespeicherten Display-Seiten sind ungültig; richte die Seiten neu ein.",
       "dashboard_page_name_missing": "Eine Seite mit Entitäten braucht einen Namen; das Display zeigt ihn als Überschrift.",
+      "dashboard_stream_page_name_missing": "Eine HA-Dashboard-Seite braucht einen Namen; das Display zeigt ihn als Überschrift.",
       "invalid_snapshot_option": "Ganze Zahlen eingeben: 1-300 Sekunden, 1-365 Tage, Breite 64-800 und Höhe 64-480. Das Bild wird vom 800×480-Display gelesen.",
       "invalid_auth": "Der {model} hat den Zugriffsschlüssel abgelehnt. Gib den aktuellen Schlüssel ein.",
       "wrong_device": "Diese Adresse gehört zu einem anderen {model}. Das bestehende Gerät wurde nicht geändert.",
@@ -1142,10 +1146,12 @@
           "energy_page": "Seite{energy_page_position}: Energie",
           "situations_page": "Seite{situations_page_position}: Situationen",
           "page_new": "Seite hinzufügen",
+          "page_new_stream": "HA-Dashboard-Seite hinzufügen",
           "display": "Zurück"
         },
         "menu_option_descriptions": {
           "page_new": "Bis zu sieben eigene Seiten.",
+          "page_new_stream": "Ein Home-Assistant-Dashboard als Livebild eines separaten Renderers; bis zu zwei solche Seiten.",
           "display": "Zurück zum Display-Menü."
         }
       },
@@ -1198,12 +1204,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_3": {
@@ -1211,12 +1221,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_4": {
@@ -1224,12 +1238,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_5": {
@@ -1237,12 +1255,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_6": {
@@ -1250,12 +1272,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_7": {
@@ -1263,12 +1289,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "page_8": {
@@ -1276,12 +1306,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entitäten"
+              "entities": "Entitäten",
+              "stream_url": "Stream-Adresse",
+              "still_url": "Standbild-Adresse"
             },
             "data_description": {
               "name": "Überschrift dieser Seite auf dem Display",
               "position": "1 = erste Seite",
-              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen"
+              "entities": "Reihenfolge der Kacheln; zum Umsortieren ziehen",
+              "stream_url": "HA-Dashboard-Seite: der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn zwischen Seitenüberschrift und Seitennavigation.",
+              "still_url": "HA-Dashboard-Seite: das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft."
             }
           },
           "agenda_page": {
@@ -1424,11 +1458,15 @@
       "invalid_dashboard_entity_display_overrides": "Eine Display-Einstellung ist ungueltig. Pruefe die eigenen Namen und die Seitennamen (hoechstens 60 Zeichen).",
       "invalid_live_camera_address": "Eine Adresse eines Live-Streams ist ungültig. Sie beginnt mit `rtsp:` und zwei Schrägstrichen, dann wahlweise `Name:Passwort@`, die numerische IPv4-Adresse der Kamera, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie hat höchstens 255 Zeichen und enthält kein Leerzeichen, Anführungszeichen oder Backslash.",
       "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
+      "too_many_live_streams": "Kamera-Kacheln mit Adresse eines Live-Streams und HA-Dashboard-Seiten sind zusammen auf 8 begrenzt.",
+      "too_many_dashboard_stream_pages": "Höchstens 2 Seiten können HA-Dashboard-Seiten sein.",
+      "invalid_dashboard_still_address": "Eine Standbild-Adresse ist ungültig. Sie beginnt mit `http:` und zwei Schrägstrichen, dann die numerische IPv4-Adresse des Renderers, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie enthält keinen Namen und kein Passwort, kein Leerzeichen, Anführungszeichen oder Backslash und hat höchstens 255 Zeichen.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",
       "dashboard_page_name_duplicate": "Zwei Seiten haben denselben Namen; gib jeder Seite einen eigenen.",
       "dashboard_entity_on_several_pages": "Eine Entität ist auf mehreren Seiten gewählt; lass sie auf einer Seite.",
       "invalid_dashboard_pages": "Die gespeicherten Display-Seiten sind ungültig; richte die Seiten neu ein.",
       "dashboard_page_name_missing": "Eine Seite mit Entitäten braucht einen Namen; das Display zeigt ihn als Überschrift.",
+      "dashboard_stream_page_name_missing": "Eine HA-Dashboard-Seite braucht einen Namen; das Display zeigt ihn als Überschrift.",
       "required": "Dieses Feld ist erforderlich.",
       "invalid_snapshot_option": "Ganze Zahlen eingeben: 1-300 Sekunden, 1-365 Tage, Breite 64-800 und Höhe 64-480. Das Bild wird vom 800×480-Display gelesen.",
       "invalid_auth": "Der {model} hat den Zugriffsschlüssel abgelehnt. Gib den aktuellen Schlüssel ein.",

@@ -13,6 +13,7 @@ from .const import (
     DASHBOARD_ENTITY_SECONDARY_INFO_OPTIONS,
     DASHBOARD_ENTITY_SECONDARY_INFO_STATE,
 )
+from .dashboard_stream_pages import stream_page_fields
 from .live_cameras import LIVE_CAMERA_DOMAIN, LIVE_URL_KEY, live_camera_url
 from .validation_patterns import ENTITY_OBJECT_ID_RE
 
@@ -95,6 +96,7 @@ def normalize_dashboard_pages(value: Any, *, strict: bool = False) -> tuple[Dash
 
     Each page has a name and a position; the status page is named
     ``DASHBOARD_STATUS_PAGE`` and an empty name is the page without a title.
+    An HA dashboard page also has its stream and still picture addresses.
     Pages sort by position, then by the order they were stored in. A name
     appears once and there are at most ``DASHBOARD_PAGE_MAX_COUNT`` pages.
     """
@@ -126,8 +128,9 @@ def normalize_dashboard_pages(value: Any, *, strict: bool = False) -> tuple[Dash
                 raise ValueError("invalid dashboard page order") from None
             order = 0.0
         position = int(min(float(DASHBOARD_POSITION_MAX), max(0.0, order)) + 0.5)
+        stream = stream_page_fields(raw_page, strict=strict)
         seen.add(name)
-        pages.append((position, index, {"name": name, "order": position}))
+        pages.append((position, index, {"name": name, "order": position, **stream}))
     if len(pages) > DASHBOARD_PAGE_MAX_COUNT:
         if strict:
             raise ValueError("too many dashboard pages")

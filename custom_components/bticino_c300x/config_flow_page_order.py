@@ -21,6 +21,7 @@ from .dashboard_page_order import (
     page_layout_slots,
     page_position,
 )
+from .dashboard_stream_pages import STREAM_URL_KEY
 
 _NOT_SHOWN_ORDER = ("page_1", *SPECIAL_PAGE_ORDER)
 
@@ -90,8 +91,8 @@ def page_form_numbers(
     """Return the page number each section title shows, or None for no number.
 
     The numbers count the pages the display shows, from 1 in display order.
-    A status page that is switched off and a page without entities have a
-    place in the stored order but no number. Two pages sent with the same
+    A status page that is switched off and a page without entities or stream
+    have a place in the stored order but no number. Two pages sent with the same
     position are numbered the way they will be saved: Energy, Agenda, Leave
     home, Situations, then the regular pages.
     """
@@ -107,8 +108,8 @@ def page_form_numbers(
             enabled = saved.get(CONF_DASHBOARD_STATUS_PAGE_ENABLED, True)
             return values.get("enabled", enabled) is True
         if posted is not None:
-            return bool(values.get("entities"))
-        return slot <= len(layout) and bool(layout[slot - 1]["entities"])
+            return bool(values.get("entities") or values.get(STREAM_URL_KEY))
+        return slot <= len(layout) and bool(layout[slot - 1]["entities"] or layout[slot - 1].get(STREAM_URL_KEY))
 
     numbers: dict[str, int | None] = dict.fromkeys(positions)
     listed = sorted(

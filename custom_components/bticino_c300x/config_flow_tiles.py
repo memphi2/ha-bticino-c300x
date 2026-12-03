@@ -52,6 +52,7 @@ from .dashboard_entities import (
     normalize_dashboard_entity_display_overrides,
     normalize_dashboard_entity_ids,
 )
+from .dashboard_stream_pages import STREAM_URL_KEY
 from .live_cameras import (
     LIVE_CAMERA_DOMAIN,
     LIVE_CAMERAS_MAX,
@@ -309,6 +310,10 @@ def tile_field_errors(flow: Any, entity_fields: dict[str, Any]) -> dict[str, str
         return {"base": "invalid_live_camera_address"}
     if len(addresses) > LIVE_CAMERAS_MAX:
         return {"base": "too_many_live_cameras"}
+    # The HA dashboard pages take places of the agent too.
+    stream_pages = sum(STREAM_URL_KEY in page for page in dashboard_page_layout(getattr(flow, "_dashboard_options", {})))
+    if addresses and len(addresses) + stream_pages > LIVE_CAMERAS_MAX:
+        return {"base": "too_many_live_streams"}
     return {}
 
 

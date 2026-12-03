@@ -805,11 +805,15 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and HA dashboard pages together are limited to 8.",
+      "too_many_dashboard_stream_pages": "At most 2 pages can be HA dashboard pages.",
+      "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
       "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
+      "dashboard_stream_page_name_missing": "An HA dashboard page needs a name; the display shows it as the page heading.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",
       "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
@@ -1142,10 +1146,12 @@
           "energy_page": "Page{energy_page_position}: Energy",
           "situations_page": "Page{situations_page_position}: Situations",
           "page_new": "Add a page",
+          "page_new_stream": "Add an HA dashboard page",
           "display": "Back"
         },
         "menu_option_descriptions": {
           "page_new": "Up to seven pages of your own.",
+          "page_new_stream": "A Home Assistant dashboard as a live picture from a separate renderer; up to two such pages.",
           "display": "Back to the Display menu."
         }
       },
@@ -1198,12 +1204,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_3": {
@@ -1211,12 +1221,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_4": {
@@ -1224,12 +1238,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_5": {
@@ -1237,12 +1255,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_6": {
@@ -1250,12 +1272,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_7": {
@@ -1263,12 +1289,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "page_8": {
@@ -1276,12 +1306,16 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities"
+              "entities": "Entities",
+              "stream_url": "Stream address",
+              "still_url": "Still picture address"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder"
+              "entities": "Order of the tiles; drag to reorder",
+              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it between the page heading and the page navigation.",
+              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays."
             }
           },
           "agenda_page": {
@@ -1424,11 +1458,15 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
+      "too_many_live_streams": "Camera tiles with a live stream address and HA dashboard pages together are limited to 8.",
+      "too_many_dashboard_stream_pages": "At most 2 pages can be HA dashboard pages.",
+      "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
       "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
+      "dashboard_stream_page_name_missing": "An HA dashboard page needs a name; the display shows it as the page heading.",
       "required": "This field is required.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",

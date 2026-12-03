@@ -1521,11 +1521,12 @@ class BticinoC300XOptionsFlow(
             return self.async_abort(reason="unsupported_display")
         feature_defaults = self._load_saved()
         errors: dict[str, str] = {}
+        live = self._live_pages()
         if user_input is not None:
             posted = user_input
             if self._page_key is not None:
-                posted = single_page_post(self._dashboard_options, self._page_key, user_input)
-            dashboard_input, errors = _dashboard_pages_input(self._dashboard_options, posted)
+                posted = single_page_post(self._dashboard_options, self._page_key, user_input, live_pages=live)
+            dashboard_input, errors = _dashboard_pages_input(self._dashboard_options, posted, live_pages=live)
             if errors:
                 return self._async_show_options_dashboard_pages_form(user_input, errors)
             self._dashboard_options = dashboard_input
@@ -1540,12 +1541,15 @@ class BticinoC300XOptionsFlow(
         """Show the pages form, or the one page opened from the page list."""
 
         posted = user_input
-        schema = _dashboard_pages_schema(self._dashboard_options, user_input)
+        live = self._live_pages()
+        schema = _dashboard_pages_schema(self._dashboard_options, user_input, live_pages=live)
         if self._page_key is not None:
-            schema = single_page_schema(self._dashboard_options, self._page_key, user_input)
-            errors = single_page_errors(self._dashboard_options, self._page_key, errors)
+            schema = single_page_schema(
+                self._dashboard_options, self._page_key, user_input, live_pages=live, stream=self._page_stream,
+            )
+            errors = single_page_errors(self._dashboard_options, self._page_key, errors, live_pages=live)
             if user_input is not None:
-                posted = single_page_post(self._dashboard_options, self._page_key, user_input)
+                posted = single_page_post(self._dashboard_options, self._page_key, user_input, live_pages=live)
         return self.async_show_form(
             step_id="dashboard_pages",
             data_schema=schema,

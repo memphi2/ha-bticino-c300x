@@ -1934,8 +1934,10 @@ function liveCameraAsk(owner, action, body) {
 
 function liveCameraStart(owner, camera) {
     liveCameraViewing = true
-    owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
-    owner.hold.start()
+    if (owner.hold) {
+        owner.hold.interval = LIVE_CAMERA_SCREEN_HOLD
+        owner.hold.start()
+    }
     liveCameraAsk(owner, "start", JSON.stringify({id: String(camera), plane: "page"}))
 }
 
@@ -1984,8 +1986,14 @@ function liveCameraStop(owner) {
     liveCameraDrop()
     owner.waiting = false
     owner.tick.stop()
-    owner.hold.stop()
+    if (owner.hold) owner.hold.stop()
     if (!liveCameraViewing) return
     liveCameraViewing = false
     liveCameraStopRequest = liveCameraPost("stop", "{}", function() { liveCameraStopRequest = null })
+}
+
+function dashboardStream(pages, index, key) {
+    pages = listOrEmpty(pages)
+    var stream = index >= 0 && index < pages.length && pages[index] ? pages[index].stream : null
+    return stream && typeof stream[key] === "string" ? stream[key] : ""
 }

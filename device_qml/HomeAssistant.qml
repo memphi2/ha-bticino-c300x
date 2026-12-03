@@ -1964,6 +1964,102 @@ Page {
     waitIcon.visible: liveView.shown && !liveView.playing && liveView.reason === ""
 
     Item {
+        id: streamView
+        property string camera: Api.dashboardStream(dashboardPages, currentPageIndex, "camera")
+        property string still: Api.dashboardStream(dashboardPages, currentPageIndex, "still")
+        property bool wanted: camera !== "" && pageActive && page.visible && scroll.parent.visible && !liveView.alertShown
+        property bool shown: false
+        property bool playing: false
+        property bool waiting: false
+        property string reason: ""
+        property bool fresh: false
+        property alias tick: streamTick
+        onWantedChanged: wanted ? open() : leave()
+        onYChanged: rekey()
+        onHeightChanged: rekey()
+        x: 0
+        y: scroll.parent.y + scroll.y
+        width: page.width
+        height: scroll.height
+        z: 2
+        clip: true
+        visible: camera !== "" && scroll.parent.visible
+
+        function open() {
+            if (shown || !wanted) return
+            playing = false
+            reason = ""
+            fresh = false
+            fresh = true
+            shown = true
+            Api.liveCameraStart(streamView, camera)
+        }
+
+        function close() {
+            leave()
+        }
+
+        function leave() {
+            if (!shown) return
+            shown = false
+            playing = false
+            Api.liveCameraStop(streamView)
+        }
+
+        function reveal() {
+            var top = Math.max(0, Math.floor(y))
+            var bottom = Math.min(page.height, Math.ceil(y + height))
+            if (bottom > top) global.clearScreenForVde(0, top, page.width, bottom - top)
+        }
+
+        function rekey() {
+            if (!playing || waiting) return
+            tick.interval = 100
+            tick.restart()
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "black"
+        }
+
+        Image {
+            y: -streamView.y
+            width: page.width
+            height: page.height
+            source: streamView.fresh ? streamView.still : ""
+            cache: false
+            fillMode: Image.Stretch
+            visible: !streamView.playing
+        }
+
+        UbuntuLightText {
+            anchors.centerIn: parent
+            width: 640
+            visible: !streamView.playing && streamView.reason !== ""
+            text: streamView.reason === "" ? "" : uiText(streamView.reason) + trsl.empty
+            textFormat: Text.PlainText
+            color: "#f1c40f"
+            font.pixelSize: 22
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: streamView.open()
+        }
+
+        Timer {
+            id: streamTick
+            repeat: false
+            property bool due: false
+            onTriggered: due = true
+            onRunningChanged: if (!running && due) { due = false; Api.liveCameraTick(streamView) }
+        }
+    }
+
+    Item {
         id: liveView
         property bool shown: false
         property bool playing: false

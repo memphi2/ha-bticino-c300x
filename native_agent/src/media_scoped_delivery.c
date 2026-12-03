@@ -181,13 +181,15 @@ void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long g
     }
     pthread_mutex_unlock(&b->mutex);
     bool own = targets[0].fd >= 0;
-    if (own || guests || (high && accepted)) {
+    if (accepted) {
         packet[1] = (packet[1] & 128) | 96;
-        if (own && !high) c300x_rtsp_send_targets(targets, 1, packet, (size_t)len);
         /* A joined client starts at a keyframe and has its own numbering; on
-         * High the view's own client too, and High is cached before its PLAY. */
-        size_t first = own && high ? 0 : 1, count = guests + (own && high);
-        if (count || high) c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + first, count, packet, (size_t)len);
+         * High the view's own client too. On Low that one takes the packets
+         * as they come. The cache follows the view from its first packet, to
+         * judge the stream's first keyframe for both. */
+        size_t first = own ? 0 : 1;
+        c300x_media_gop_forward(C300X_MEDIA_GOP_ONDEMAND, targets + first, guests + own, own && !high, packet,
+                                (size_t)len);
         if (own || guests) c300x_video_bridge_rtp_packet(b->video);
     }
 }

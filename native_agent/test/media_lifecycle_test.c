@@ -614,6 +614,7 @@ static void scoped_delivery_test(void) {
     assert(g_bridge.ondemand_video_seen);
     assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) < 0 && errno == EAGAIN);
     slot->played = true;
+    pkt[1] = 98; /* Made 96 in place, also before PLAY. */
     pkt[13] = 21;
     scoped_video_packet(&g_bridge, 9, 3, pkt, sizeof(pkt), false);
     assert(recv(pair[1], out, sizeof(out), MSG_DONTWAIT) == 18 && out[17] == 21);

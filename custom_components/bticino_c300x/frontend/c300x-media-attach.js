@@ -22,6 +22,14 @@ export class C300XMediaAttachment {
     this._attached = true;
   }
 
+  // The element renders another stream of the same connection from now on.
+  show(stream) {
+    if (stream === this._stream) return;
+    this._stream = stream;
+    this._attached = false;
+    this.play();
+  }
+
   play() {
     if (!this._mediaElement) {
       return;

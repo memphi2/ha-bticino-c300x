@@ -534,6 +534,7 @@ test("a unit without a camera is a call with audio only, also when the station t
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-unit");
   const card = new (registry.get("c300x-doorbell-call-card"))();
   const {h, peers} = pinFixture();
+  trackStreams();
   const microphones = fakeMicrophones({granted: true});
   let audioPackets = 0;
   const stats = () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: audioPackets}],
@@ -566,6 +567,10 @@ test("a unit without a camera is a call with audio only, also when the station t
     await card._actionButtonEl.dispatch("click");
     const peer = peers.at(-1);
     assert.deepEqual(peer.tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+    const video = {kind: "video", id: "v", stop() {}}, audio = {kind: "audio", id: "a", stop() {}};
+    peer.ontrack({track: video, streams: [new MediaStream([video, audio])]});
+    const unitPlayer = card._mediaEl.lastChild;
+    assert.deepEqual(unitPlayer.srcObject.getTracks(), [video, audio]);
     peer.getStats = async () => stats();
     await new Promise(resolve => setTimeout(resolve, 600));
     assert.equal(card._secondaryEl.textContent, "Connecting", "no audio yet");
@@ -574,7 +579,9 @@ test("a unit without a camera is a call with audio only, also when the station t
     await new Promise(resolve => setTimeout(resolve, 600));
     assert.equal(card._secondaryEl.textContent, "Connected, audio only");
     assert.equal(peers.at(-1), peer, "the first start goes on, nothing starts again");
-    assert.equal(card._mediaEl.lastChild.hidden, true);
+    assert.equal(unitPlayer.hidden, true);
+    // Chromium never starts an element whose video track stays without a picture.
+    assert.deepEqual(unitPlayer.srcObject.getTracks(), [audio], "the element plays the door audio alone");
     await card._actionButtonEl.dispatch("click");
   } finally {
     delete h.states["camera.front_camera"].attributes.video;

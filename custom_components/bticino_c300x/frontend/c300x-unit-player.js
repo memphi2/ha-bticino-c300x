@@ -1,6 +1,6 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js?v=8117860196cddc42";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=8117860196cddc42";
-import { joinsRunningView } from "./c300x-unit-route.js?v=8117860196cddc42";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=f195da7c74fdad03";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=f195da7c74fdad03";
+import { joinsRunningView } from "./c300x-unit-route.js?v=f195da7c74fdad03";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -63,19 +63,29 @@ export async function startUnitPlayer(card, stream) {
   const settle = (status) => {
     if (!current() || session.status === status) return;
     clearTimeout(session.timer);
-    clearInterval(session.probe);
+    if (status === "live" || session.audioOnly || noCamera()) clearInterval(session.probe);
     session.status = status;
     player.hidden = status === "audio_live";
+    // The first view of a unit not known yet asked for video: Chromium plays
+    // its audio only once the element holds no video track that stays empty.
+    session.client.playAudioOnly(status === "audio_live");
     card._updateState();
   };
   // Live on the door audio alone: at once for a unit without a camera, when Home
   // Assistant learns meanwhile that it has none, or after 4 s of audio without
   // a picture (the agent answers a view with video only after its first frame).
+  // A picture that comes after that makes it live as well.
   let silent = 0;
   if (!session.ring) session.probe = setInterval(async () => {
-    if (!current() || session.status !== "connecting") return;
+    if (!current() || !["connecting", "audio_live"].includes(session.status)) return;
     const media = await session.client.receivedMedia();
-    if (!current() || session.status !== "connecting" || !media.audio || media.video) return;
+    if (!current()) return;
+    if (session.status === "audio_live") {
+      if (media.video) settle("live");
+      else if (noCamera()) clearInterval(session.probe);
+      return;
+    }
+    if (session.status !== "connecting" || !media.audio || media.video) return;
     if (session.audioOnly || noCamera() || ++silent >= 8) settle("audio_live");
   }, 500);
   card._error = "";
@@ -86,15 +96,11 @@ export async function startUnitPlayer(card, stream) {
   };
   player.addEventListener("loadedmetadata", resize);
   player.addEventListener("resize", resize);
-  // With a video track the browser plays from the first picture on; a picture
-  // that comes after it went live on audio alone makes it live as well.
+  // With a video track the browser plays from the first picture on.
   player.addEventListener("playing", () => {
     if (!current()) return;
     resize();
-    settle(session.audioOnly ? "audio_live" : "live");
-  });
-  player.addEventListener("resize", () => {
-    if (current() && !session.audioOnly && session.status === "audio_live" && player.videoWidth > 0) settle("live");
+    if (session.status !== "audio_live") settle(session.audioOnly ? "audio_live" : "live");
   });
   player.addEventListener("error", () => fail());
   card._mediaEl.append(player);

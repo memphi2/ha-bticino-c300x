@@ -11,6 +11,7 @@
 #include "c300x_agent.h"
 #include "http_media_actions.h"
 #include "station_view_unit.h"
+#include "unit_media.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "openwebnet_async.h"
@@ -60,6 +61,7 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
     hub->sink = (struct c300x_call_sink){hub_emit, hub, &hub->units, c300x_camera_view_frame};
     c300x_unit_state_path(config, "outdoor-units-seen", hub->seen_path, sizeof(hub->seen_path));
     c300x_unit_state_path(config, "outdoor-units-doors", hub->doors_path, sizeof(hub->doors_path));
+    c300x_unit_state_path(config, C300X_UNIT_MEDIA_FILE, hub->media_path, sizeof(hub->media_path));
 }
 
 void c300x_call_hub_bind(struct c300x_call_hub *hub, struct c300x_video *const *video,
@@ -84,6 +86,7 @@ static void load_units(struct c300x_call_hub *hub)
         c300x_outdoor_units_load_seen(&hub->units, hub->seen_path);
         c300x_door_contacts_load(&hub->doors, hub->doors_path);
     }
+    c300x_unit_media_apply(&hub->units, hub->media_path);
 }
 
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub)
@@ -136,6 +139,24 @@ static void door_frame(struct c300x_call_hub *hub, const char *frame, const char
     }
 }
 
+/* A frame that tells whether its unit has a camera (unit_media.h). */
+static void media_frame(struct c300x_call_hub *hub, const char *frame)
+{
+    char where[C300X_UNIT_WHERE_LEN], data[32];
+    int video, changed = 0;
+    int index = c300x_unit_media_frame(frame, &video, where, sizeof(where))
+        ? c300x_outdoor_units_note_caller(&hub->units, where, &changed) : -1;
+
+    if (index >= 0 && c300x_unit_media_learn(hub->media_path, hub->units.items[index].id, video)) {
+        hub->units.items[index].video = video;
+        changed = 1;
+    }
+    if (changed) {
+        snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
+        hub_emit(hub, "outdoor_units.changed", data);
+    }
+}
+
 void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
 {
     struct c300x_call_media media;
@@ -163,6 +184,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
     scoped_call_state(hub);
+    media_frame(hub, frame);
 }
 
 /* data with fields added before its closing brace; 1 when it does not fit. */

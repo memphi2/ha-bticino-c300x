@@ -22,6 +22,7 @@ struct c300x_outdoor_unit {
     char lock_where[C300X_UNIT_WHERE_LEN];
     char name[C300X_UNIT_NAME_LEN];
     char source[8]; /* archive, default, seen */
+    int video;      /* 1 a camera, 0 audio only, -1 unknown: unit_media.h */
 };
 
 struct c300x_outdoor_units {
@@ -54,7 +55,7 @@ int c300x_outdoor_units_save_seen(const struct c300x_outdoor_units *units, const
 void c300x_outdoor_units_load_seen(struct c300x_outdoor_units *units, const char *path);
 const struct c300x_outdoor_unit *c300x_outdoor_units_default(const struct c300x_outdoor_units *units);
 /* Worst case: every unit with a name of escaped characters and a door. */
-#define C300X_OUTDOOR_UNITS_JSON_SIZE (C300X_MAX_OUTDOOR_UNITS * 640 + 128)
+#define C300X_OUTDOOR_UNITS_JSON_SIZE (C300X_MAX_OUTDOOR_UNITS * 720 + 128)
 /* doors may be NULL: no unit has a door contact. */
 int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const struct c300x_door_contacts *doors,
                              long long now, int video_enabled, int default_stream_allowed, char *out, size_t out_len);

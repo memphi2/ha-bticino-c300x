@@ -590,6 +590,52 @@ test("a unit without a camera is a call with audio only, also when the station t
   }
 });
 
+test("a camera unit whose first picture comes after 4 s of audio goes back to its picture", async (t) => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-picture");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  t.mock.timers.enable({apis: ["setInterval"]});
+  let frames = 0;
+  const probe = async () => {
+    t.mock.timers.tick(500);
+    for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
+  };
+  try {
+    // Not known yet: the start asks for video, the audio comes first.
+    card.setConfig({entity: "camera.front_camera", unit_id: "20"});
+    card.hass = h;
+    await card._actionButtonEl.dispatch("click");
+    const peer = peers.at(-1);
+    assert.deepEqual(peer.tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+    const video = {kind: "video", id: "v", stop() {}}, audio = {kind: "audio", id: "a", stop() {}};
+    peer.ontrack({track: video, streams: [new MediaStream([video, audio])]});
+    const player = card._mediaEl.lastChild;
+    peer.getStats = async () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: 25}],
+      ["v", {type: "inbound-rtp", kind: "video", framesDecoded: frames}]]);
+    for (let i = 0; i < 7; i++) await probe();
+    assert.equal(card._secondaryEl.textContent, "Connecting");
+    await probe();
+    assert.equal(card._secondaryEl.textContent, "Connected, audio only", "4 s of audio without a picture");
+    assert.equal(player.hidden, true);
+    assert.deepEqual(player.srcObject.getTracks(), [audio]);
+    // The unit has a camera after all: its first picture makes the view live.
+    frames = 1;
+    await probe();
+    assert.equal(card._secondaryEl.textContent, "Live");
+    assert.equal(player.hidden, false);
+    assert.deepEqual(player.srcObject.getTracks(), [video, audio], "the player gets the full stream again");
+    assert.equal(peers.at(-1), peer, "the same start goes on");
+    await card._actionButtonEl.dispatch("click");
+  } finally {
+    t.mock.timers.reset();
+    card.disconnectedCallback();
+    microphones.restore();
+  }
+});
+
 function trackStreams() {
   globalThis.MediaStream = class {
     constructor(tracks = []) { this.tracks = [...tracks]; }

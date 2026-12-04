@@ -169,7 +169,7 @@ Outdoor unit entities:
 | --- | --- | --- | --- |
 | Doorbell ring event | event | Fires `ring` when a visitor rang at this unit, as soon as the station names the caller (about 0.3 s, at most 1 s). | In test |
 | Door | event | Fires `opened` when the station reports this unit's lock opened, whatever opened it. | In test |
-| Camera | camera | Requests this entrance's video and sound and, like the station camera, talks through your microphone; shows only its saved still. It can exist on the default unit even when it is the only entrance. It uses the stream **Live view** sets on `1.7.19` and `2.0.2`, else Low. | In test |
+| Camera | camera | Requests this entrance's video and sound and, like the station camera, talks through your microphone; shows only its saved still. It can exist on the default unit even when it is the only entrance. It uses the stream **Live view** sets on `1.7.19` and `2.0.2`, else Low. Attribute `video`: `false` for a unit without a camera, whose view is sound and talk only, `true` with a camera, empty while not learned yet. | In test |
 | Door unlock | button | Opens this unit's door lock. Its name is that of the lock activation you added at the lock's address, else the station's name for the lock, as on its display (for example **Gartentor**); without a name, or with the unit's own name, **Door unlock**. Attributes `lock_address` (for example `20`) and `lock_name`. | In test |
 | Call | sensor | `idle`, `ringing`, `answered` or `viewing`; attributes `call_id`, `attribution`, `answered_by`. | In test |
 | Door contact | binary sensor | Only on a unit wired with a door contact; appears with the unit's first door message. Unknown after an agent restart until the door opens or closes again. | In test |

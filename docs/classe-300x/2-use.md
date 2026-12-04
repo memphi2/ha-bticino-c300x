@@ -123,6 +123,19 @@ Each outdoor unit has:
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message.
 
+An outdoor unit without a camera (audio only) works like on the station.
+Its card shows **Audio only: this outdoor unit has no camera** in place of
+a picture; the call button shows a phone and starts a call with sound and
+your microphone (**Connected, audio only**). Its ring is answered like any
+ring, with sound and your microphone. The station does not store which
+units have a camera; the integration learns it from the unit's first ring
+or call, and its **Camera** shows it in the `video` attribute (`true`,
+`false`, or empty while unknown). The first call of a unit not learned yet
+also works: the station answers it without video and the call goes on with
+sound. A unit without a camera saves no pictures. Start its call from the
+unit's own card or **Camera**: the station's **Doorbell camera** starts a
+view with video only.
+
 The indoor station is the wall monitor inside your home, not another
 outdoor camera. In Home Assistant, the device you open determines which
 picture you request:

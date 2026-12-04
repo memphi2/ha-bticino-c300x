@@ -19,6 +19,12 @@ Changes:
   older than 1.9.0 (`c300x_ring_answer=1`) no longer answers the call. The
   integration's own blueprints are current; a copy you edited yourself
   needs the camera entity as the link's value.
+- **Outdoor units without a camera (audio only):** the call button on the
+  unit's card starts a call with sound and your microphone, as on the
+  station, instead of staying at "Connecting", and the card shows that the
+  unit has no camera. The ring of such a unit can be answered from the card.
+  The unit's **Camera** shows it in its `video` attribute. Run the agent
+  update Repair after the update.
 
 ## v3.2.1 - 2026-12-03
 

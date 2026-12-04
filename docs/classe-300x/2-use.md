@@ -124,15 +124,20 @@ Each outdoor unit has:
   with the first door message.
 
 An outdoor unit without a camera (audio only) works like on the station.
-Its card shows **Audio only: this outdoor unit has no camera** in place of
-a picture; the call button shows a phone and starts a call with sound and
-your microphone (**Connected, audio only**). Its ring is answered like any
-ring, with sound and your microphone. The station does not store which
-units have a camera; the integration learns it from the unit's first ring
-or call, and its **Camera** shows it in the `video` attribute (`true`,
-`false`, or empty while unknown). The first call of a unit not learned yet
-also works: the station answers it without video and the call goes on with
-sound. A unit without a camera saves no pictures. Start its call from the
+For its card, choose the card type **Outdoor unit without camera (audio
+only)** and the unit under **Device**. The card shows **Audio only: this
+outdoor unit has no camera** in place of a picture; the call button shows
+a phone and starts a call with sound and your microphone (**Connected,
+audio only**). Its ring is answered from the card with sound and your
+microphone, and **Open door** works as on the **Outdoor entrance** card.
+The station does not store which units have a camera; the integration
+learns it from the unit's first ring or call, and its **Camera** shows it
+in the `video` attribute (`true`, `false`, or empty while unknown). An
+**Outdoor entrance** card goes by that attribute: once it is `false`, it
+looks and calls like the audio-only card, and the first call of a unit not
+learned yet also works there, because the station answers it without video
+and the call goes on with sound. A unit without a camera saves no
+pictures. Start its call from the
 unit's own card or **Camera**: a view of such a unit from the station's
 **Doorbell camera**, for example of the default unit, is not supported.
 

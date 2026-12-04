@@ -122,7 +122,8 @@ from all entrances.
 
 For manual setup, add the **BTicino Doorbell Call Card** and select the
 **Doorbell camera** on the indoor station (the wall monitor). For a separate
-entrance, select **Card type** > **Outdoor entrance**, then its name under
+entrance, select **Card type** > **Outdoor entrance**, or **Outdoor unit
+without camera (audio only)** for one without a camera, then its name under
 **Device**. Cameras, intercoms and actuators have their own card types;
 no second camera selection is needed. Ring at each entrance before setup:
 an entrance that has not been used yet may not be listed. The repair does

@@ -43,7 +43,7 @@ CASES = {
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
-    "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_audio_unit": 2, "scoped_tvcc": 1, "scoped_vde": 1,
+    "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_audio_unit": 2, "ring_audio_unit": 0, "scoped_tvcc": 1, "scoped_vde": 1,
     "scoped_join_fixed": 1, "scoped_view_bye": 1, "scoped_direct_pull": 1, "scoped_direct_pull_other": 1,
     "scoped_station_takes_unit": 2, "scoped_station_takes_camera": 2, "scoped_station_joins_default": 1, "scoped_join_shared": 1,
     "scoped_takeover_parked": 2, "scoped_join_video_only": 1, "scoped_join_starting": 1,
@@ -144,7 +144,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
-    if case == "scoped_audio_unit":
+    if case in {"scoped_audio_unit", "ring_audio_unit"}:
         # A tester's C300X 1.7.x: three units, "Scala A" at 23 without a camera.
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'
                                        '<ist where="1" descr="Atrio"/><ist where="3" descr="Scala A"/></obj></archive>')

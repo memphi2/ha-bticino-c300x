@@ -713,6 +713,8 @@ static bool media_identity_from_flexisip(
         && copy_checked(to_aor, to_aor_len, identity.to_aor);
 }
 
+/* video_key NULL: the station's INVITE has no video (a unit without a
+ * camera), and the answer has none either. */
 static bool build_ring_sdp(
     char *out,
     size_t out_len,
@@ -724,7 +726,7 @@ static bool build_ring_sdp(
 ) {
     int session_id = (int)(time(NULL) % 10000);
 
-    return snprintf(
+    int length = snprintf(
         out,
         out_len,
         "v=0\r\n"
@@ -740,16 +742,7 @@ static bool build_ring_sdp(
         "%s"
         "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
         "a=rtcp-fb:* trr-int 5000\r\n"
-        "a=rtcp-fb:* ccm tmmbr\r\n"
-        "m=video %d RTP/SAVP 96\r\n"
-        "a=rtpmap:96 H264/90000\r\n"
-        "a=fmtp:96 profile-level-id=42801F\r\n"
-        "a=recvonly\r\n"
-        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
-        "a=rtcp-fb:* trr-int 5000\r\n"
-        "a=rtcp-fb:* ccm tmmbr\r\n"
-        "a=rtcp-fb:96 nack pli\r\n"
-        "a=rtcp-fb:96 ccm fir\r\n",
+        "a=rtcp-fb:* ccm tmmbr\r\n",
         from_user,
         session_id,
         audio_active ? 2 : 1,
@@ -759,10 +752,24 @@ static bool build_ring_sdp(
             ? "a=rtpmap:0 PCMU/8000\r\n"
             : "a=rtpmap:96 speex/8000\r\na=fmtp:96 vbr=on\r\n",
         audio_active ? "" : "a=inactive\r\n",
-        audio_key,
+        audio_key
+    );
+    if (length < 0 || length >= (int)out_len) return false;
+    return video_key == NULL || snprintf(
+        out + length,
+        out_len - (size_t)length,
+        "m=video %d RTP/SAVP 96\r\n"
+        "a=rtpmap:96 H264/90000\r\n"
+        "a=fmtp:96 profile-level-id=42801F\r\n"
+        "a=recvonly\r\n"
+        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:%s\r\n"
+        "a=rtcp-fb:* trr-int 5000\r\n"
+        "a=rtcp-fb:* ccm tmmbr\r\n"
+        "a=rtcp-fb:96 nack pli\r\n"
+        "a=rtcp-fb:96 ccm fir\r\n",
         RING_VIDEO_RTP_PORT,
         video_key
-    ) < (int)out_len;
+    ) < (int)(out_len - (size_t)length);
 }
 
 static bool send_ring_response(
@@ -1317,8 +1324,9 @@ static void ring_media_loop(
     char message[SIP_BUFFER_SIZE];
     bool remote_ended = false;
     struct c300x_local_high high = C300X_LOCAL_HIGH_INIT;
-    bool local_high = c300x_local_high_ring_enabled(bridge->config);
     pthread_mutex_lock(&bridge->mutex);
+    /* No High branch for a unit without a camera. */
+    bool local_high = c300x_local_high_ring_enabled(bridge->config) && !bridge->ring_audio_only;
     bridge->ring_high_choice = local_high ? 2 : 1;
     pthread_mutex_unlock(&bridge->mutex);
 
@@ -1534,28 +1542,39 @@ static void handle_ring_invite(
     media_srtp_state_t srtp;
     bool srtp_ready = false;
 
+    /* A unit without a camera rings in mode 2: bt_answering_machine invites
+     * with audio only, no m=video. The leg then has no video, and its SRTP is
+     * set up for audio alone as a Home Call's is. */
+    bool audio_only = strstr(invite, "\r\nm=video ") == NULL;
     memset(&srtp, 0, sizeof(srtp));
     audio_fd = bind_udp_loopback_port(RING_AUDIO_RTP_PORT);
     audio_rtcp_fd = bind_udp_loopback_port(RING_AUDIO_RTCP_PORT);
-    video_fd = bind_udp_loopback_port(RING_VIDEO_RTP_PORT);
-    video_rtcp_fd = bind_udp_loopback_port(RING_VIDEO_RTCP_PORT);
-    if (audio_fd < 0 || audio_rtcp_fd < 0 || video_fd < 0 || video_rtcp_fd < 0) {
+    if (!audio_only) {
+        video_fd = bind_udp_loopback_port(RING_VIDEO_RTP_PORT);
+        video_rtcp_fd = bind_udp_loopback_port(RING_VIDEO_RTCP_PORT);
+    }
+    if (audio_fd < 0 || audio_rtcp_fd < 0 || (!audio_only && (video_fd < 0 || video_rtcp_fd < 0))) {
         goto cleanup;
     }
     if (
         !c300x_media_sip_parse_sdp_sdes_key(invite, "\r\nm=audio ", offer_audio_key_raw, sizeof(offer_audio_key_raw))
-        || !c300x_media_sip_parse_sdp_sdes_key(invite, "\r\nm=video ", offer_video_key_raw, sizeof(offer_video_key_raw))
         || !generate_sdes_key(answer_audio_key_raw, sizeof(answer_audio_key_raw), answer_audio_key, sizeof(answer_audio_key))
-        || !generate_sdes_key(answer_video_key_raw, sizeof(answer_video_key_raw), answer_video_key, sizeof(answer_video_key))
-        || !media_srtp_init_state(&srtp, answer_audio_key_raw, answer_video_key_raw)
-        || !media_srtp_init_inbound(&srtp, offer_audio_key_raw, offer_video_key_raw)
+        || (audio_only
+            ? !media_srtp_init_audio_state(&srtp, answer_audio_key_raw)
+                || !media_srtp_init_audio_inbound(&srtp, offer_audio_key_raw)
+            : !c300x_media_sip_parse_sdp_sdes_key(invite, "\r\nm=video ", offer_video_key_raw, sizeof(offer_video_key_raw))
+                || !generate_sdes_key(answer_video_key_raw, sizeof(answer_video_key_raw), answer_video_key,
+                                      sizeof(answer_video_key))
+                || !media_srtp_init_state(&srtp, answer_audio_key_raw, answer_video_key_raw)
+                || !media_srtp_init_inbound(&srtp, offer_audio_key_raw, offer_video_key_raw))
     ) {
         goto cleanup;
     }
     srtp_ready = true;
+    const char *video_key = audio_only ? NULL : answer_video_key;
     if (
-        !build_ring_sdp(sdp_early, sizeof(sdp_early), from_user, answer_audio_key, answer_video_key, false, bridge_audio_codec_is_pcmu(bridge))
-        || !build_ring_sdp(sdp_answer, sizeof(sdp_answer), from_user, answer_audio_key, answer_video_key, true, bridge_audio_codec_is_pcmu(bridge))
+        !build_ring_sdp(sdp_early, sizeof(sdp_early), from_user, answer_audio_key, video_key, false, bridge_audio_codec_is_pcmu(bridge))
+        || !build_ring_sdp(sdp_answer, sizeof(sdp_answer), from_user, answer_audio_key, video_key, true, bridge_audio_codec_is_pcmu(bridge))
     ) {
         goto cleanup;
     }
@@ -1574,7 +1593,8 @@ static void handle_ring_invite(
     bridge->ring_video_rtp_fd = video_fd;
     bridge->ring_video_rtcp_fd = video_rtcp_fd;
     bridge->ring_target_audio_port = c300x_media_sip_parse_sdp_media_port(invite, "\r\nm=audio ", 7078);
-    bridge->ring_target_video_port = c300x_media_sip_parse_sdp_media_port(invite, "\r\nm=video ", 9078);
+    bridge->ring_target_video_port = audio_only ? 0 : c300x_media_sip_parse_sdp_media_port(invite, "\r\nm=video ", 9078);
+    bridge->ring_audio_only = audio_only;
     bridge->picture_session++;
     bridge->ring_call_active = true;
     bridge->ring_high_snapshot_revoked = bridge->ring_high_press > 1;

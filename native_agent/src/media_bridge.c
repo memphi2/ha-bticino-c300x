@@ -5012,6 +5012,8 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             pthread_mutex_lock(&g_bridge.mutex);
             bool wants_audio = view_wants_audio_locked(&g_bridge, joined, uri);
             bool ring_audio = ring_call_active_locked(&g_bridge);
+            /* The ring of a unit without a camera: no video track to wait for. */
+            bool ring_no_video = ring_audio && g_bridge.ring_audio_only;
             bool home_call_audio = home_call_active_locked(&g_bridge);
             bool shared_client = rtsp_client_count_locked(&g_bridge) > 1;
             rtsp_client_slot_t *slot = rtsp_client_slot_for_fd_locked(
@@ -5135,6 +5137,20 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 "a=rtpmap:0 PCMU/8000\r\n"
                 "a=control:streamid=2\r\n"
                 "a=sendonly\r\n";
+            const char *sdp_ring_audio =
+                "v=0\r\n"
+                "o=- 0 0 IN IP4 127.0.0.1\r\n"
+                "s=BTicino Doorbell\r\n"
+                "c=IN IP4 0.0.0.0\r\n"
+                "t=0 0\r\n"
+                "m=audio 0 RTP/AVP 0\r\n"
+                "a=rtpmap:0 PCMU/8000\r\n"
+                "a=control:streamid=0\r\n"
+                "m=audio 0 RTP/AVP 8 0\r\n"
+                "a=rtpmap:8 PCMA/8000\r\n"
+                "a=rtpmap:0 PCMU/8000\r\n"
+                "a=control:streamid=2\r\n"
+                "a=sendonly\r\n";
             const char *sdp_home_call_audio =
                 "v=0\r\n"
                 "o=- 0 0 IN IP4 127.0.0.1\r\n"
@@ -5167,9 +5183,9 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             if (wants_audio && joined) {
                 sdp = C300X_SCOPED_SDP; /* Listen only: no backchannel track. */
             } else if (wants_audio) {
-                sdp = home_call_audio
-                    ? sdp_home_call_audio
-                    : (ring_audio ? sdp_ring_audio_video : sdp_audio_video);
+                sdp = home_call_audio ? sdp_home_call_audio
+                    : ring_no_video ? sdp_ring_audio
+                    : ring_audio ? sdp_ring_audio_video : sdp_audio_video;
             }
             char headers[512];
             snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);

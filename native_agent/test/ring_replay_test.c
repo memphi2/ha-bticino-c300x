@@ -3165,6 +3165,16 @@ static void ring_audio_unit(void) {
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     const char *unit = strstr(data, "\"id\":\"23\"");
     assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+    /* The answered ring's stream lists no video track: a WebRTC player that is
+     * offered one waits for its first picture and never plays the door audio. */
+    int answer = rtsp_open();
+    assert(rtsp_request(answer, "DESCRIBE", "/doorbell", "Accept: application/sdp\r\n") == 200);
+    assert(!strstr(rtsp_response, "m=video") && strstr(rtsp_response, "a=control:streamid=0\r\n")
+           && strstr(rtsp_response, "a=control:streamid=2\r\na=sendonly\r\n"));
+    assert(rtsp_request(answer, "SETUP", "/doorbell/streamid=0", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(answer, "SETUP", "/doorbell/streamid=2", "Transport: RTP/AVP/TCP;unicast;interleaved=2-3\r\n") == 200);
+    assert(rtsp_request(answer, "PLAY", "/doorbell", "") == 200);
+    close(answer);
     station_send("BYE", 2, NULL);
     wait_event("doorbell.media.closed", 1, NULL, 0);
     close(station);

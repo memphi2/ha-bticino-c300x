@@ -1942,13 +1942,20 @@ The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 
 DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
-(`streamid=1`). For `/outdoor-units/<id>/video`, and when
+(`streamid=1`); for a unit whose `video` is `false` it lists no video track,
+and PLAY then needs the audio track. A unit whose `video` is `true` or
+`null` is offered with video: the station's SIP answer decides. When it
+declines the video (`m=video 0`, or no `m=video`), PLAY goes on with the
+door audio and the backchannel, the video track stays without packets and
+the unit's `video` becomes `false`. For `/outdoor-units/<id>/video`, and when
 `capabilities.unit_stream_talk` is true, it also lists the station path's
 backchannel track (`streamid=2`, `a=sendonly`, PCMA or PCMU 8000 Hz). A
 camera path (`/cameras/<id>/video`) has none: the station does not take
 audio into a TVCC view, and a camera has no speaker. SETUP uses
 interleaved TCP, once per track; the channel pairs must not overlap
-(`461`). The video track is required, the audio tracks are optional. Any
+(`461`). The video track is required (the audio track for a unit without
+a camera, which has no video track to set up), the other tracks are
+optional. Any
 other track or a refused SETUP ends the connection. PLAY rechecks the
 target and starts a view on an idle station: the door audio of that dialog
 goes to the client. It does not answer a ring or open a lock. The client
@@ -2227,8 +2234,18 @@ are true with configured video.
   (bt_vct: `*8*66*<where>##` opened, `*8*65*<where>##` closed, `<where>`
   the plain unit address such as `20`; a frame of a unit not known yet adds
   it as `seen`); the agent keeps that in `outdoor-units-doors` next to its
-  configuration. The station has no query for the state. `500
-  out_of_memory` when the agent cannot allocate the answer.
+  configuration. The station has no query for the state. `video` is
+  `true` for a unit with a camera, `false` for an audio-only unit and `null`
+  while the agent has not learned it: the station stores this nowhere and
+  takes it per call from the mode of the bus frames (`4` audio and video,
+  `2` audio only; the view, answer and end frames of such a unit carry `2`
+  too, for example `*8*1#5#2#23*112##` and `*8*3#5#2*4112##`). The agent
+  learns `false` from a mode `2` caller or view frame of the unit
+  (`*8*9#1#2*<where>##`, `*8*9#5#2*<where>##`, `*8*1#5#2#<where>*…##`) and
+  from a view the station answers without video,
+  `true` from a ring's caller frame in mode `4` and from a view's first video
+  packet, and keeps it in `outdoor-units-media` next to its configuration.
+  `500 out_of_memory` when the agent cannot allocate the answer.
 - `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,
   `caller_frames_ignored`, `station_state` and live calls plus calls ended in
   the last 60 s. Each call carries `can_hangup`: `true` while a hang-up of it
@@ -2284,6 +2301,10 @@ are true with configured video.
   forwarding) gets `409 ring_call_not_active`, as its answer does. Nothing
   reaches the station then, the call goes on and stays current, and a
   running on-demand view goes on: a ring call's hang-up never stops a view.
+  The ring leg of an outdoor unit without a camera has audio only: the
+  station invites with one `m=audio` and no `m=video` (its ring in mode
+  `2`), and the agent's `183` and `200` carry audio only; answering and
+  talking work as for any ring.
   A call id
   that is unknown, ended or not current gets `409 call_not_current` with
   `current_call_id`; nothing reaches the station. Success bodies are those of
@@ -2382,7 +2403,8 @@ Other events are
 `station.call_state` (`code`, `state` as above, on every change),
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
-`outdoor_units.changed`) and `outdoor_units.changed`; `door_unlock.*` and `doorbell.view_requested`
+`outdoor_units.changed`) and `outdoor_units.changed` (also when a unit's
+`video` changes); `door_unlock.*` and `doorbell.view_requested`
 carry `unit` and `call_id` when they belong to a unit. The
 `doorbell.view_requested` of a view frame (`*8*1#5#…`) also carries `shows`:
 what the display shows, as the agent resolved that frame (the camera archive,

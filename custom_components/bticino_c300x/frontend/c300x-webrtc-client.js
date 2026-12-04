@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=8117860196cddc42";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=f195da7c74fdad03";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=8117860196cddc42";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=f195da7c74fdad03";
 
 export class C300XWebrtcClient {
   constructor({
@@ -178,6 +178,17 @@ export class C300XWebrtcClient {
     await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
     ensureActive();
     this._flushRemoteCandidates();
+  }
+
+  // Play the received audio alone (audioOnly) or everything received again.
+  // Chromium starts no element whose stream holds a video track that never
+  // gets a picture: the view of an outdoor unit without a camera.
+  playAudioOnly(audioOnly = true) {
+    const stream = this._remoteStream;
+    if (stream) {
+      const split = audioOnly && stream.getVideoTracks().length > 0;
+      this._mediaAttachment?.show(split ? new MediaStream(stream.getAudioTracks()) : stream);
+    }
   }
 
   // What has arrived so far: door audio packets, decoded video frames.

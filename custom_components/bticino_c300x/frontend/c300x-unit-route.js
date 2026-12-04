@@ -1,11 +1,16 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=6e763fb0bf591348";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=6e763fb0bf591348";
+} from "./c300x-entity-resolver.js?v=757297b373f56859";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=757297b373f56859";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
 const validCall = id => typeof id === "string" && /^[a-f0-9]{8}-[0-9]{1,10}$/.test(id);
+// The one place that decides an outdoor unit has no camera: Home Assistant
+// learned it (its camera says video: false), or the card shows it as an outdoor
+// unit without a camera (card type audio_unit). config: that unit card's own.
+const audioCard = config => config?.card_type === "audio_unit";
+const noCamera = (state, config) => state?.attributes?.video === false || audioCard(config);
 const idleViewEcho = a => a.media_state === "idle" && a.media_primary_action === "start_stream"
   && a.video_owner === "idle" && a.call_kind === "view" && a.call_state === "viewing"
   && a.call_attribution === "caller_frame" && validCall(a.call_id) && validUnit(a.call_unit);
@@ -75,7 +80,8 @@ export function archiveScope(card, role, route) {
   const entity = card._cameraEntity();
   if (!available(entity)) return null;
   if (role === "unit") {
-    return route && available(card._entitySnapshot(route.fixedId)) ? {unit_id: route.unit} : null;
+    // A card of a unit without a camera has no pictures to show or browse.
+    return route && !audioCard(config) && available(card._entitySnapshot(route.fixedId)) ? {unit_id: route.unit} : null;
   }
   if (role !== "media") return null;
   const a = entity.attributes || {};
@@ -165,19 +171,30 @@ export function unitRoute(card, config = card._config) {
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;
+  const audioOnly = noCamera(state, config);
   // A unit without a camera has no picture to preview.
   const ringPreview = action && attrs.call_state === "ringing" && state.attributes?.ring_preview_call_id === attrs.call_id
-    && state.attributes?.video !== false
+    && !audioOnly
     && c300xIsRingPreviewAvailable(media) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: action.station, entry: entryId, callId: attrs.call_id} : null;
   const otherRing = ready && attrs.call_kind === "ring" && attrs.call_attribution === "caller_frame"
     && validUnit(attrs.call_unit) && attrs.call_unit !== u.unit;
-  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, ringPreview, title: u.name,
+  return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, ringPreview, title: u.name, audioOnly,
     status: idle || otherRing ? "idle" : ready ? "busy" : "unavailable"};
 }
 
+// Whether the unit of camera id has no camera, for this card: an audio unit
+// card says so for its own unit, also while it answers that unit's ring as
+// the station; elsewhere only what Home Assistant learned counts.
+export function unitAudioOnly(card, id) {
+  const handoff = card._handoff;
+  if (handoff) return noCamera(card._entitySnapshot(id), handoff.route.cameraId === id ? handoff.original : null);
+  const route = card._sourceRole() === "unit" ? card._unitRoute() : null;
+  return route?.fixedId === id ? route.audioOnly : noCamera(card._entitySnapshot(id), null);
+}
+
 // The station camera's current ring or view is of an outdoor unit without a
-// camera: Home Assistant's unit camera of that unit says video: false.
+// camera (unitAudioOnly).
 export function callUnitAudioOnly(card) {
   const a = card._cameraEntity()?.attributes || {};
   if (!validCall(a.call_id) || !validUnit(a.call_unit) || !["ringing", "answered", "viewing"].includes(a.call_state)) {
@@ -185,5 +202,5 @@ export function callUnitAudioOnly(card) {
   }
   const cameras = stationCameras(card._hass, {...card._config, entity: card._resolvedCameraEntityId()});
   const unit = cameras && fixedUnits(cameras.fixed, id => card._entitySnapshot(id)).find(u => u.unit === a.call_unit);
-  return !!unit && card._entitySnapshot(unit.id)?.attributes?.video === false;
+  return !!unit && unitAudioOnly(card, unit.id);
 }

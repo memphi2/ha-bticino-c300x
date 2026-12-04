@@ -8,6 +8,8 @@ export const C300X_MEDIA_READINESS_KEY = "media_readiness";
 export const C300X_STOP_VIDEO_KEY = "stop_doorbell_video";
 export const C300X_DOCUMENTATION_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/main/docs/classe-300x/2-use.md#doorbell-card";
 export const C100X_DOCUMENTATION_URL = "https://github.com/memphi2/ha-bticino-c300x/blob/main/docs/classe-100x/2-use.md#what-works";
+// The card types of one outdoor unit: audio_unit is a unit without a camera.
+export const C300X_UNIT_CARD_TYPES = ["outdoor_unit", "audio_unit"];
 export const C300X_DEFAULT_CONFIG = {
   mode: "auto",
   ringback_tone: true,
@@ -88,7 +90,7 @@ export function c300xCameraRole(hass, config) {
   if (config?.card_type) {
     if (["camera","intercom","actuator"].includes(config.card_type)) return "equipment";
     const id = c300xResolveEntity(hass, config, "camera", C300X_CAMERA_KEY);
-    const key = config.card_type === "station" ? C300X_CAMERA_KEY : config.card_type === "outdoor_unit" ? "unit_camera" : "";
+    const key = config.card_type === "station" ? C300X_CAMERA_KEY : C300X_UNIT_CARD_TYPES.includes(config.card_type) ? "unit_camera" : "";
     return key && c300xRegistryEntityMatches(id, hass?.entities?.[id], "camera", key) && c300xEntryId(hass, config, id)
       ? key === C300X_CAMERA_KEY ? "media" : "unit" : "missing";
   }

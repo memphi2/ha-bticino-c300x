@@ -416,6 +416,10 @@ def _cards_for_view(view: dict[str, Any]) -> list[dict[str, Any]]:
     raise _LovelaceCardSetupError("lovelace_config_invalid")
 
 
+# The card types of one outdoor unit; audio_unit is a unit without a camera.
+_UNIT_CARD_TYPES = ("outdoor_unit", "audio_unit")
+
+
 def _missing_cards(
     hass: HomeAssistant, entry: Any, config: dict[str, Any], camera: str, units: tuple[str, ...],
 ) -> list[dict[str, Any]]:
@@ -429,7 +433,7 @@ def _missing_cards(
         if card.get("type") != _DOORBELL_CALL_CARD_TYPE or card.get("source_id") is not None:
             continue
         role = card.get("card_type")
-        if role not in (None, "station", "outdoor_unit"):
+        if role not in (None, "station", *_UNIT_CARD_TYPES):
             continue
         owner = card.get("entry_id")
         if owner and owner != getattr(entry, "entry_id", None):
@@ -444,7 +448,7 @@ def _missing_cards(
                 continue
         if entity == camera or not entity:
             if ((isinstance(pin, str) and role != "station") or (
-                pin is None and role != "outdoor_unit" and (card.get("mode") or "auto") in ("auto", "doorbell_call", "home_call")
+                pin is None and role not in _UNIT_CARD_TYPES and (card.get("mode") or "auto") in ("auto", "doorbell_call", "home_call")
             )):
                 covered.add(pin)
         elif role != "station" and isinstance(entity, str) and entity in unit_cameras and pin in (None, unit_cameras[entity]):

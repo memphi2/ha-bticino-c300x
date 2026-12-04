@@ -43,8 +43,12 @@ STATUS = {
     "ok": True, "power_save_setting": True, "connected": True, "power_save": True,
     "signal_dbm": -61, "tx_bitrate_mbps": 86.6, "rx_bitrate_mbps": 65.0, "frequency_mhz": 2437,
 }
+SAMPLE = {
+    "instance_id": "a" * 32, "sample_sequence": 1, "sample_age_ms": 0,
+    "sample_interval_ms": 30000, "sample_interval_seconds": 30, "heartbeat_seconds": 600,
+}
 METRICS = {
-    "cpu_count": 1, "wifi_connected": True, "wifi_power_save": False, "wifi_signal_dbm": -67,
+    **SAMPLE, "cpu_count": 1, "wifi_connected": True, "wifi_power_save": False, "wifi_signal_dbm": -67,
     "wifi_tx_bitrate_mbps": 72.2, "wifi_rx_bitrate_mbps": 65.0, "wifi_frequency_mhz": 5180,
 }
 CAPABILITIES = {
@@ -62,7 +66,7 @@ def test_normalizers_keep_link_facts_and_reject_a_missing_setting() -> None:
     metrics = normalize_system_metrics({**METRICS, "wifi_signal_dbm": "x", "wifi_power_save": 1})
     assert metrics["wifi_signal_dbm"] is None and metrics["wifi_power_save"] is None
     assert normalize_system_metrics(METRICS)["wifi_frequency_mhz"] == 5180
-    assert normalize_system_metrics({"cpu_count": 1})["wifi_connected"] is None
+    assert normalize_system_metrics({**SAMPLE, "cpu_count": 1})["wifi_connected"] is None
 
 
 def test_api_reads_and_writes_the_power_save_setting() -> None:
@@ -100,9 +104,8 @@ def test_sensors_follow_the_capability_and_read_the_metrics_snapshot() -> None:
     assert rate.native_value == 72.2
     assert rate.entity_registry_enabled_default is False
     assert "receive_rate_mbps" in rate._unrecorded_attributes
-    entry.runtime_data.system_metrics = normalize_system_metrics({"cpu_count": 1})
+    entry.runtime_data.system_metrics = normalize_system_metrics({**SAMPLE, "cpu_count": 1})
     assert signal.native_value is None and rate.native_value is None
-    assert signal._metric_needs_refresh() is False
 
 
 def test_power_save_is_shown_by_the_switch_alone() -> None:

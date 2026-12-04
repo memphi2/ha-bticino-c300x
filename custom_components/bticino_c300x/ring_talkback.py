@@ -60,7 +60,7 @@ async def _async_wait_talkback_ready(entry: Any) -> None:
             last_status is not None
             and last_status.get("answered") is True
             and last_status.get("audio_active") is True
-            and last_status.get("talkback_ready", True) is True
+            and last_status.get("talkback_ready") is True
         ):
             return
         await asyncio.sleep(0.2)

@@ -721,7 +721,8 @@ def test_bundled_card_starts_ring_preview_without_answer_audio() -> None:
     webrtc_source = CARD_WEBRTC_SOURCE.read_text(encoding="utf-8")
 
     assert "async _ensureDoorbellPreview()" in source
-    assert "if (view.shouldAutoPreview) {" in source
+    # A unit without a camera has no picture to preview.
+    assert "if (view.shouldAutoPreview && !audioOnly) {" in source
     assert 'shouldAutoPreview: action === "answer" && c300xShouldAutoPreviewRing(cameraEntity)' in state_source
     assert "function c300xShouldAutoPreviewRing(cameraEntity)" in state_source
     assert "return c300xIsRingCallPending(cameraEntity);" in state_source
@@ -1247,7 +1248,8 @@ def test_bundled_card_consumes_notification_answer_marker_per_ring_lifecycle() -
     assert "if (started)" in start_block
     assert "this._completeRingAnswerLaunchRequest();" in start_block
     assert "this._failRingAnswerLaunchRequest();" in start_block
-    assert 'target !== "1" && target !== entityId' in request_block
+    assert "if (target && target !== entityId)" in request_block
+    assert '"1"' not in request_block
     assert "C300X_RING_ANSWER_LAUNCH_LEGACY_CLAIM" in request_block
     assert "if (this._isHomeCallMode())" in sync_block
     assert "this._claimRingAnswerLaunchRequest(entity);" in sync_block

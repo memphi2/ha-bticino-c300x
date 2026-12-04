@@ -62,20 +62,16 @@ def clear_followup(hass: HomeAssistant, entry: Any) -> None:
 async def async_full_patch_due(entry: Any, *, display_seen_active: bool) -> bool:
     """Return whether the follow-up re-applies the full Display patch, as of now.
 
-    The Display setting of this moment decides. Where the user never chose
-    one, an older entry, the patch seen active before the update counts. A
-    setting that is off wins over what was seen or stored earlier; only a
-    station that reports the patch active right now is still refreshed.
+    The Display setting of this moment decides. A setting that is off wins
+    over what was seen or stored earlier; only a station that reports the
+    patch active right now is still refreshed.
     """
 
-    configured = entry_device_ui_configured(entry)
-    if configured:
+    if entry_device_ui_configured(entry):
         return True
     seen = display_seen_active or entry.data.get(CONF_AGENT_UPDATE_QML_PENDING) is True
     if not seen:
         return False
-    if configured is None:
-        return True
     return qml_patch_status_is_active(
         await async_refresh_qml_patch_status(entry, wait_busy=True)
     )

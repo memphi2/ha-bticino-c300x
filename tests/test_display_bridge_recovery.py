@@ -27,7 +27,6 @@ from custom_components.bticino_c300x import (
 from custom_components.bticino_c300x.api import C300XAgentApi
 from custom_components.bticino_c300x.api_errors import (
     C300XAgentApiConnectionError,
-    C300XAgentApiUnsupportedError,
 )
 from custom_components.bticino_c300x.data import (
     BticinoC300XRuntimeData,
@@ -86,13 +85,12 @@ def setup(monkeypatch, *, no_events=False):
     return hass, entry, api, worker
 
 
-@pytest.mark.parametrize("setting", [None, False, True])
+@pytest.mark.parametrize("setting", [False, True])
 def test_patched_entry_registration_matches_led_notify(monkeypatch, setting):
     async def run():
         hass, entry, api, _ = setup(monkeypatch)
         del entry.data["device_ui_enabled"]
-        if setting is not None:
-            entry.options["device_ui_enabled"] = setting
+        entry.options["device_ui_enabled"] = setting
         runtime = entry.runtime_data
         runtime.qml_patch_status = {"patched": True}
         runtime.capabilities["memo_led"] = True
@@ -114,51 +112,6 @@ def test_patched_entry_registration_matches_led_notify(monkeypatch, setting):
                 await notify
                 await _drain_hass_tasks(hass)
                 api.async_notify_display_bridge_event.assert_awaited_with("notifications", unread=True)
-        finally:
-            runtime.resources.close()
-    asyncio.run(run())
-
-
-@pytest.mark.parametrize("patched", [True, False])
-def test_legacy_display_waits_for_confirmed_status(monkeypatch, patched):
-    from custom_components.bticino_c300x import notify
-
-    async def run():
-        hass, entry, api, _ = setup(monkeypatch)
-        del entry.data["device_ui_enabled"]
-        runtime = entry.runtime_data
-        runtime.capabilities["maintenance"] = {"supported": True, "qml_status": True}
-        manager = runtime_manager.C300XRuntimeManager(hass, entry)
-        manager.connection_state = runtime.connection_state
-        runtime.connection_state.available = True
-        runtime.qml_patch_status = {"patched": None}
-        api.async_display_bridge_status.return_value = {"configured": True}
-        api.async_qml_patch_status = AsyncMock(side_effect=[
-            C300XAgentApiConnectionError("temporary"), {"patched": patched},
-        ])
-        listeners = AsyncMock(return_value=Mock())
-        setup_notify = AsyncMock()
-        monkeypatch.setattr(runtime_manager, "_async_track_display_updates", listeners)
-        monkeypatch.setattr(notify, "async_setup_notify", setup_notify)
-        try:
-            # A registration worker may run before startup has read the gate.
-            await manager._async_refresh_display_registration(api)
-            await manager._async_refresh_display_registration(api, startup=True)
-            assert runtime.resources.display_bridge_registration_pending
-            api.async_display_bridge_status.assert_not_called()
-            api.async_configure_display_bridge.assert_not_called()
-            listeners.assert_not_called()
-            setup_notify.assert_not_called()
-
-            await manager._async_refresh_display_registration(api)
-            assert not runtime.resources.display_bridge_registration_pending
-            assert api.async_configure_display_bridge.await_args.kwargs["enabled"] is patched
-            assert setup_notify.await_count == int(patched)
-            assert api.async_qml_patch_status.await_count == 2
-            await manager._async_refresh_display_registration(api)
-            assert listeners.await_count == int(patched)
-            assert setup_notify.await_count == int(patched)
-            assert api.async_qml_patch_status.await_count == 2
         finally:
             runtime.resources.close()
     asyncio.run(run())
@@ -349,8 +302,7 @@ def test_pending_startup_bridge_without_events_keeps_one_recovery_timer(monkeypa
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("error, retry", [("display_bridge_disabled", True), ("not_found", False)])
-def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
+def test_event_404_reconciles_lost_registration(monkeypatch):
     async def run():
         hass, entry, api, worker = setup(monkeypatch, no_events=True)
         runtime = entry.runtime_data
@@ -360,7 +312,8 @@ def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
             api.async_configure_display_bridge.reset_mock()
             send = api.async_notify_display_bridge_event
             send.reset_mock()
-            session = _FakeSession(json.dumps({"ok": False, "error": error}), response_status=404)
+            body = json.dumps({"ok": False, "error": "display_bridge_disabled"})
+            session = _FakeSession(body, response_status=404)
             send.side_effect = C300XAgentApi(session, "http://agent", "token").async_notify_display_bridge_event
             store = notifications_for_entry(hass, entry)
             store.show(SHOW_SCHEMA({
@@ -368,16 +321,13 @@ def test_event_404_only_reconciles_lost_registration(monkeypatch, error, retry):
             }))
             await _drain_hass_tasks(hass)
             send.assert_awaited_once_with("notifications", unread=True)
-            assert runtime.resources.display_bridge_registration_pending is retry
-            if retry:
-                timer, = _active_scheduled_calls(0)
-                send.side_effect = None
-                await timer.callback()
-                api.async_configure_display_bridge.assert_awaited_once()
-                send.assert_awaited_with("display_bridge.state", unread=True)
-                assert send.await_count == 2
-            else:
-                api.async_configure_display_bridge.assert_not_awaited()
+            assert runtime.resources.display_bridge_registration_pending is True
+            timer, = _active_scheduled_calls(0)
+            send.side_effect = None
+            await timer.callback()
+            api.async_configure_display_bridge.assert_awaited_once()
+            send.assert_awaited_with("display_bridge.state", unread=True)
+            assert send.await_count == 2
             assert not _active_scheduled_delays()
             assert not runtime.resources.display_bridge_registration_pending
         finally:
@@ -428,21 +378,6 @@ def test_missing_bridge_advances_one_renewal_then_backs_off(monkeypatch):
         finally:
             runtime.resources.close()
         assert not _active_scheduled_delays()
-    asyncio.run(run())
-
-
-def test_unsupported_bridge_does_not_retry_on_healthy_renewals(monkeypatch):
-    async def run():
-        _, entry, api, worker = setup(monkeypatch)
-        api.async_display_bridge_status.side_effect = C300XAgentApiUnsupportedError("unsupported")
-        try:
-            await worker._register()
-            await worker._register()
-            api.async_display_bridge_status.assert_awaited_once()
-            assert not entry.runtime_data.resources.display_bridge_registration_pending
-        finally:
-            entry.runtime_data.resources.close()
-
     asyncio.run(run())
 
 

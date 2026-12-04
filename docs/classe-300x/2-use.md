@@ -123,6 +123,19 @@ Each outdoor unit has:
 - a **Door contact** sensor, only when the unit is wired with one; it appears
   with the first door message.
 
+An outdoor unit without a camera (audio only) works like on the station.
+Its card shows **Audio only: this outdoor unit has no camera** in place of
+a picture; the call button shows a phone and starts a call with sound and
+your microphone (**Connected, audio only**). Its ring is answered like any
+ring, with sound and your microphone. The station does not store which
+units have a camera; the integration learns it from the unit's first ring
+or call, and its **Camera** shows it in the `video` attribute (`true`,
+`false`, or empty while unknown). The first call of a unit not learned yet
+also works: the station answers it without video and the call goes on with
+sound. A unit without a camera saves no pictures. Start its call from the
+unit's own card or **Camera**: a view of such a unit from the station's
+**Doorbell camera**, for example of the default unit, is not supported.
+
 The indoor station is the wall monitor inside your home, not another
 outdoor camera. In Home Assistant, the device you open determines which
 picture you request:
@@ -477,8 +490,9 @@ Assistant's assistant answers over the station's speaker. Home Assistant
 offers it where the station's agent reports the microphone and the
 **Speaker** exists; a Classe 100X has none. It needs an assistant under
 **Settings > Voice assistants** in Home Assistant. Assist is tested on
-firmware `1.7.19`, not on `2.0.2`; on `3.0.6` its microphone path has not
-run at all.
+firmware `1.7.19`, not on `2.0.2`; on `3.0.6` its microphone path is built
+from the station's own route for recording a voice memo and not yet confirmed
+on a station.
 
 The station has no wake word. It listens only:
 

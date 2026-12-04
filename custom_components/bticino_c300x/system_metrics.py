@@ -104,13 +104,13 @@ def apply_system_metrics(
     current = runtime.system_metrics
     if request_generation is not None and request_generation != state.generation:
         return False
-    instance = metrics.get("instance_id")
+    instance = metrics["instance_id"]
     old_instance = current.get("instance_id")
-    sequence = cast(int, metrics.get("sample_sequence", 0))
+    sequence = cast(int, metrics["sample_sequence"])
     old_sequence = cast(int, current.get("sample_sequence", 0))
-    if instance and instance in state.retired_instances:
+    if instance in state.retired_instances:
         return False
-    same_instance = bool(instance and instance == old_instance)
+    same_instance = instance == old_instance
     if same_instance and sequence < old_sequence:
         return False
     if (
@@ -119,27 +119,19 @@ def apply_system_metrics(
         and (not same_instance or sequence <= old_sequence)
     ):
         return False
-    if (
-        old_instance
-        and not instance
-        and not (request_generation is not None and state.needs_refresh)
-    ):
-        return False
+    restarted = False
     if old_instance and instance != old_instance:
+        restarted = True
         state.retired_instances.append(old_instance)
-    restarted = bool(old_instance and instance and instance != old_instance)
-    if restarted:
         runtime.diagnostics.agent_restart_count = (
             getattr(runtime.diagnostics, "agent_restart_count", 0) + 1
         )
         forget_audio_codec(entry)
 
     now = monotonic()
-    interval = metrics.get("sample_interval_seconds") or 30
-    heartbeat = metrics.get("heartbeat_seconds") or 600
-    expires_at = (
-        now + heartbeat + 2 * interval - (metrics.get("sample_age_ms") or 0) / 1000
-    )
+    interval = metrics["sample_interval_seconds"]
+    heartbeat = metrics["heartbeat_seconds"]
+    expires_at = now + heartbeat + 2 * interval - metrics["sample_age_ms"] / 1000
     # Repeated delivery of one sample is not evidence of a newer measurement.
     if same_instance and sequence == old_sequence and state.expires_at is not None:
         expires_at = min(expires_at, state.expires_at)
@@ -183,8 +175,6 @@ async def async_system_metrics(
     entry: BticinoC300XConfigEntry,
     *,
     hass: HomeAssistant | None = None,
-    force_refresh: bool = False,
-    required_key: str | None = None,
 ) -> dict[str, Any]:
     """Share one recovery request, including its failure, across all sensors."""
 
@@ -195,11 +185,6 @@ async def async_system_metrics(
         metrics_are_fresh(entry)
         and updated_at is not None
         and (datetime.now(UTC) - updated_at).total_seconds() < 10
-        and not (
-            force_refresh
-            and not metrics.get("instance_id")
-            and (required_key is None or metrics.get(required_key) is None)
-        )
     ):
         return metrics
     state = metrics_cache(entry)

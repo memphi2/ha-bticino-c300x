@@ -23,6 +23,7 @@ from custom_components.bticino_c300x.agent_contracts import (
 from custom_components.bticino_c300x.api import (
     C300XAgentApi,
     C300XAgentApiConnectionError,
+    C300XAgentApiError,
     C300XAgentApiResponseError,
     C300XAgentApiUnsupportedError,
     build_agent_base_url,
@@ -369,25 +370,18 @@ def test_unknown_agent_route_501_reports_unsupported_endpoint(call: Any) -> None
         asyncio.run(call(api))
 
 
-def test_smartphone_forwarding_falls_back_to_state_on_501() -> None:
-    session = _QueuedSession(
-        [
-            (501, '{"ok": false, "error": "not_implemented"}'),
-            (200, '{"state": {}}'),
-        ]
-    )
+def test_smartphone_forwarding_status_does_not_read_the_state_route() -> None:
+    session = _QueuedSession([(501, '{"ok": false, "error": "not_implemented"}')])
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
         "agent-token",
     )
 
-    status = asyncio.run(api.async_smartphone_forwarding_status())
-
-    assert status.state == "unknown"
+    with pytest.raises(C300XAgentApiUnsupportedError):
+        asyncio.run(api.async_smartphone_forwarding_status())
     assert [request["args"] for request in session.requests] == [
         ("GET", "http://agent.local:8080/api/v1/smartphone-forwarding"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
     ]
 
 
@@ -1822,7 +1816,7 @@ def test_reload_gui_waits_as_long_as_a_display_patch_write() -> None:
 
 
 def test_firewall_status_uses_maintenance_endpoint() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "api_port": 8091}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "api_port": 8091}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1846,7 +1840,7 @@ def test_firewall_status_uses_maintenance_endpoint() -> None:
 
 
 def test_apply_firewall_sends_maintenance_confirmation() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "changed_files": 1}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "changed_files": 1}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1864,7 +1858,7 @@ def test_apply_firewall_sends_maintenance_confirmation() -> None:
 
 
 def test_restore_firewall_sends_maintenance_confirmation() -> None:
-    session = _FakeSession('{"ok": true, "state": "original", "changed_files": 1}')
+    session = _FakeSession('{"ok": true, "state": "original", "patched": false, "changed_files": 1}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -1893,9 +1887,12 @@ def _audio_codec_api(body: str) -> tuple[C300XAgentApi, _FakeSession]:
 
 
 def test_audio_codec_status_uses_maintenance_endpoint() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "speex", "supported": true}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "supported": true, "state": "speex",'
+        ' "configured_state": "speex", "running_state": "speex"}'
+    )
 
-    assert asyncio.run(api.async_audio_codec_status())["state"] == "speex"
+    assert asyncio.run(api.async_audio_codec_status())["running_state"] == "speex"
     assert session.requests[0]["args"] == (
         "GET",
         "http://agent.local:8080/api/v1/maintenance/audio-codec",
@@ -1903,9 +1900,12 @@ def test_audio_codec_status_uses_maintenance_endpoint() -> None:
 
 
 def test_apply_audio_codec_sends_confirmation_and_reboot() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "pcmu", "rebooting": true}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "state": "pcmu", "configured_state": "pcmu",'
+        ' "running_state": "speex", "rebooting": true}'
+    )
 
-    assert asyncio.run(api.async_apply_audio_codec())["state"] == "pcmu"
+    assert asyncio.run(api.async_apply_audio_codec())["configured_state"] == "pcmu"
     request = session.requests[0]
     assert request["args"] == (
         "POST",
@@ -1918,9 +1918,12 @@ def test_apply_audio_codec_sends_confirmation_and_reboot() -> None:
 
 
 def test_restore_audio_codec_can_defer_reboot() -> None:
-    api, session = _audio_codec_api('{"ok": true, "state": "speex", "rebooting": false}')
+    api, session = _audio_codec_api(
+        '{"ok": true, "state": "speex", "configured_state": "speex",'
+        ' "running_state": "pcmu", "rebooting": false}'
+    )
 
-    assert asyncio.run(api.async_restore_audio_codec(reboot=False))["state"] == "speex"
+    assert asyncio.run(api.async_restore_audio_codec(reboot=False))["configured_state"] == "speex"
     request = session.requests[0]
     assert request["args"] == (
         "POST",
@@ -1975,7 +1978,7 @@ def test_announcement_goes_in_small_pieces_in_order_and_is_then_played() -> None
 
 
 def test_ipv6_firewall_methods_use_separate_maintenance_endpoint() -> None:
-    session = _FakeSession('{"ok": true, "state": "patched", "family": "ipv6"}')
+    session = _FakeSession('{"ok": true, "state": "patched", "patched": true, "family": "ipv6"}')
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
@@ -2094,7 +2097,9 @@ def test_system_metrics_requests_authenticated_metrics_endpoint() -> None:
         '"load_5m_percent": 17.0, "load_15m_percent": 28.0, '
         '"memory_total_kb": 262144, "memory_available_kb": 196608, '
         '"memory_used_kb": 65536, "memory_usage_percent": 25.0, '
-        '"temperature_c": 41.2}'
+        '"temperature_c": 41.2, "instance_id": "0123456789abcdef0123456789abcdef", '
+        '"sample_sequence": 4, "sample_age_ms": 120, "sample_interval_ms": 30000, '
+        '"sample_interval_seconds": 30, "heartbeat_seconds": 600}'
     )
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
@@ -2466,8 +2471,8 @@ def test_doorbell_call_status_requests_authenticated_endpoint() -> None:
         '{"ok": true, "supported": true, "active": true, '
         '"early_media_active": true, "audio_active": false, '
         '"answer_requested": false, "answered": false, "can_answer": true, '
-        '"hangup_requested": true, "can_hangup": true, "media_owner": "ring", '
-        '"ring_receiver_running": true, "ring_registered": true, '
+        '"hangup_requested": true, "can_hangup": true, "talkback_ready": false, '
+        '"media_owner": "ring", "ring_receiver_running": true, "ring_registered": true, '
         '"capture_supported": false, "open_fds": 5, "active_threads": 2}'
     )
     api = C300XAgentApi(
@@ -2483,7 +2488,7 @@ def test_doorbell_call_status_requests_authenticated_endpoint() -> None:
     assert status["can_answer"] is True
     assert status["hangup_requested"] is True
     assert status["capture_supported"] is False
-    assert status["talkback_ready"] is True  # Legacy agents have no admission field.
+    assert status["talkback_ready"] is False
     assert status["open_fds"] == 5
     assert session.requests[0]["args"] == (
         "GET",
@@ -2733,24 +2738,17 @@ def test_stop_home_call_requests_authenticated_endpoint() -> None:
     }
 
 
-def test_normalize_ssh_status_accepts_running_flag() -> None:
-    assert normalize_ssh_status({"running": "true"})["running"] is True
-    assert normalize_ssh_status({"enabled": False})["running"] is False
-    assert normalize_ssh_status({"running": "disabled"})["running"] is False
+def test_normalize_ssh_status_reads_the_running_flag() -> None:
+    assert normalize_ssh_status({"enabled": True, "running": True})["running"] is True
+    assert normalize_ssh_status({"enabled": False, "running": False})["enabled"] is False
     facts = {"state": None, "manager": None, "listening": None, "factory_running": None}
-    assert normalize_ssh_status({"running": "maybe"}) == {
-        "running": None,
-        "enabled": None,
-        **facts,
-        "raw": {"running": "maybe"},
-    }
-    assert normalize_ssh_status({"raw": "missing"}) == {
-        "running": None,
-        "enabled": None,
-        **facts,
-        "raw": {"raw": "missing"},
-    }
-
+    for data in ({"running": "true"}, {"enabled": True}, {}):
+        assert normalize_ssh_status(data) == {
+            "running": None,
+            "enabled": None,
+            **facts,
+            "raw": data,
+        }
 
 def test_normalize_ssh_status_names_who_keeps_ssh_running() -> None:
     data = {"ok": True, "enabled": True, "running": True, "state": "managed_externally",
@@ -2765,8 +2763,8 @@ def test_normalize_ssh_status_names_who_keeps_ssh_running() -> None:
     assert odd["state"] is None and odd["manager"] is None
 
 
-def test_normalize_qml_patch_status_derives_state() -> None:
-    assert normalize_qml_patch_status({"patched": True}) == {
+def test_normalize_qml_patch_status_reads_state_and_patched() -> None:
+    assert normalize_qml_patch_status({"state": "patched", "patched": True}) == {
         "available": True,
         "patched": True,
         "state": "patched",
@@ -2779,7 +2777,7 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         "qt5_unsupported": None,
         "home_buttons": None,
         "transaction": None,
-        "raw": {"patched": True},
+        "raw": {"state": "patched", "patched": True},
     }
     assert normalize_qml_patch_status({"patched": True, "qt5_overlay": "failed"})["qt5_overlay"] == "failed"
     assert normalize_qml_patch_status(
@@ -2789,10 +2787,9 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         assert normalize_qml_patch_status({"transaction": transaction})["transaction"] == transaction
     for malformed in ("other", 1, None, []):
         assert normalize_qml_patch_status({"transaction": malformed})["transaction"] is None
-    assert normalize_qml_patch_status({"state": "original"})["patched"] is False
-    assert normalize_qml_patch_status({"state": "applied"})["patched"] is True
-    assert normalize_qml_patch_status({"state": "restored"})["patched"] is False
-    assert normalize_qml_patch_status({"patched": False})["state"] == "original"
+    # Each field is read as the agent sends it; neither is derived from the other.
+    assert normalize_qml_patch_status({"state": "original"})["patched"] is None
+    assert normalize_qml_patch_status({"patched": False})["state"] == "unknown"
     assert normalize_qml_patch_status({})["state"] == "unknown"
     detailed = normalize_qml_patch_status(
         {
@@ -2817,8 +2814,8 @@ def test_normalize_qml_patch_status_derives_state() -> None:
         assert normalize_qml_patch_status({"patched": True, "home_buttons": malformed})["home_buttons"] is None
 
 
-def test_normalize_firewall_status_derives_patched_state() -> None:
-    assert normalize_firewall_status({"state": "patched", "api_port": "8091"}) == {
+def test_normalize_firewall_status_reads_the_patched_flag() -> None:
+    assert normalize_firewall_status({"state": "patched", "patched": True, "api_port": "8091"}) == {
         "available": True,
         "state": "patched",
         "patched": True,
@@ -2830,10 +2827,11 @@ def test_normalize_firewall_status_derives_patched_state() -> None:
         "talkback_rtp_port": None,
         "media_ports_enabled": None,
         "changed_files": None,
-        "raw": {"state": "patched", "api_port": "8091"},
+        "raw": {"state": "patched", "patched": True, "api_port": "8091"},
     }
-    assert normalize_firewall_status({"state": "missing"})["patched"] is False
-    assert normalize_firewall_status({"state": "partial"})["patched"] is None
+    assert normalize_firewall_status({"state": "missing", "patched": False})["patched"] is False
+    assert normalize_firewall_status({"state": "partial", "patched": None})["patched"] is None
+    assert normalize_firewall_status({"state": "patched"})["patched"] is None
     assert normalize_firewall_status({"api_port": "bad"})["api_port"] is None
 
 
@@ -2841,9 +2839,8 @@ def test_normalize_auth_config_status_accepts_camel_case_no_auth() -> None:
     assert normalize_auth_config_status({"noAuth": True})["no_auth"] is True
 
 
-def test_normalize_auth_config_status_accepts_snake_case_no_auth() -> None:
-    assert normalize_auth_config_status({"no_auth": True})["no_auth"] is True
-
+def test_normalize_auth_config_status_reads_only_the_agents_no_auth_key() -> None:
+    assert normalize_auth_config_status({"no_auth": True})["no_auth"] is False
 
 def test_normalize_device_user_status_is_non_sensitive() -> None:
     raw = {
@@ -3252,27 +3249,6 @@ def test_normalize_smartphone_forwarding_mode_accepts_known_values() -> None:
     assert normalize_smartphone_forwarding_mode(" Enabled ") == "enabled"
 
 
-def test_smartphone_forwarding_status_falls_back_to_state_endpoint() -> None:
-    session = _QueuedSession(
-        [
-            (404, '{"error": "not_found"}'),
-            (200, '{"state": {"smartphone_forwarding": "enabled"}}'),
-        ]
-    )
-    api = C300XAgentApi(
-        session,  # type: ignore[arg-type]
-        "http://agent.local:8080",
-        "agent-token",
-    )
-
-    assert asyncio.run(api.async_smartphone_forwarding_status())["state"] == "enabled"
-    assert [request["args"] for request in session.requests] == [
-        ("GET", "http://agent.local:8080/api/v1/smartphone-forwarding"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
-    ]
-
-
-
 @pytest.mark.parametrize("http_status,error", [(500, "ringer_unavailable"), (409, "ringer_gui_busy")])
 def test_ringer_status_falls_back_to_state_endpoint(http_status: int, error: str) -> None:
     session = _QueuedSession(
@@ -3296,23 +3272,18 @@ def test_ringer_status_falls_back_to_state_endpoint(http_status: int, error: str
     ]
 
 
-def test_answering_machine_status_falls_back_to_state_endpoint() -> None:
-    session = _QueuedSession(
-        [
-            (500, '{"error": "answering_machine_unavailable"}'),
-            (200, '{"state": {"answering_machine_enabled": false}}'),
-        ]
-    )
+def test_answering_machine_status_reports_agent_errors() -> None:
+    session = _QueuedSession([(500, '{"error": "answering_machine_unavailable"}')])
     api = C300XAgentApi(
         session,  # type: ignore[arg-type]
         "http://agent.local:8080",
         "agent-token",
     )
 
-    assert asyncio.run(api.async_answering_machine_status())["enabled"] is False
+    with pytest.raises(C300XAgentApiError):
+        asyncio.run(api.async_answering_machine_status())
     assert [request["args"] for request in session.requests] == [
         ("GET", "http://agent.local:8080/api/v1/answering-machine"),
-        ("GET", "http://agent.local:8080/api/v1/state"),
     ]
 
 
@@ -3566,6 +3537,16 @@ def test_normalize_home_call_from_agent_status() -> None:
     }
 
 
+_METRICS_SAMPLE = {
+    "instance_id": "a" * 32,
+    "sample_sequence": 1,
+    "sample_age_ms": 0,
+    "sample_interval_ms": 30000,
+    "sample_interval_seconds": 30,
+    "heartbeat_seconds": 600,
+}
+
+
 def test_normalize_system_metrics_accepts_missing_temperature() -> None:
     assert normalize_system_metrics(
         {
@@ -3582,6 +3563,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
             "memory_used_kb": 65536,
             "memory_usage_percent": "25.0",
             "temperature_c": None,
+            **_METRICS_SAMPLE,
         }
     ) == {
         "cpu_count": 2,
@@ -3604,6 +3586,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
         "wifi_tx_bitrate_mbps": None,
         "wifi_rx_bitrate_mbps": None,
         "wifi_frequency_mhz": None,
+        **_METRICS_SAMPLE,
         "raw": {
             "cpu_count": "2",
             "cpu_usage_percent": "3.5",
@@ -3618,6 +3601,7 @@ def test_normalize_system_metrics_accepts_missing_temperature() -> None:
             "memory_used_kb": 65536,
             "memory_usage_percent": "25.0",
             "temperature_c": None,
+            **_METRICS_SAMPLE,
         },
     }
 
@@ -3735,48 +3719,6 @@ def test_normalize_smartphone_forwarding() -> None:
     }
 
 
-def test_normalize_smartphone_forwarding_from_agent_state() -> None:
-    assert normalize_smartphone_forwarding(
-        {"state": {"smartphone_forwarding": "homeassistant"}}
-    ) == {
-        "mode": 1,
-        "state": "homeassistant",
-        "raw": {"state": {"smartphone_forwarding": "homeassistant"}},
-    }
-
-
-def test_normalize_smartphone_forwarding_from_numeric_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {"smartphone_forwarding": 2}}) == {
-        "mode": 2,
-        "state": "blocked",
-        "raw": {"state": {"smartphone_forwarding": 2}},
-    }
-
-
-def test_normalize_smartphone_forwarding_from_unprovisioned_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {"smartphone_forwarding": 3}}) == {
-        "mode": 3,
-        "state": "unprovisioned",
-        "raw": {"state": {"smartphone_forwarding": 3}},
-    }
-
-
-def test_normalize_smartphone_forwarding_handles_missing_agent_state() -> None:
-    assert normalize_smartphone_forwarding({"state": {}}) == {
-        "mode": None,
-        "state": "unknown",
-        "raw": {"state": {}},
-    }
-
-
-def test_normalize_smartphone_forwarding_accepts_legacy_enabled_flag() -> None:
-    assert normalize_smartphone_forwarding({"enabled": False, "raw": "legacy"}) == {
-        "mode": 2,
-        "state": "blocked",
-        "raw": "legacy",
-    }
-
-
 def test_normalize_smartphone_forwarding_from_agent_command_response() -> None:
     assert normalize_smartphone_forwarding({"mode": "blocked", "raw": "*x##"}) == {
         "mode": 2,
@@ -3799,16 +3741,6 @@ def test_normalize_smartphone_forwarding_accepts_the_agents_own_unknown_answer()
     body = {"ok": True, "mode": None, "status": "unknown", "raw": "*#*0##"}
 
     assert normalize_smartphone_forwarding(body) == {"mode": None, "state": "unknown", "raw": body}
-
-
-def test_normalize_smartphone_forwarding_accepts_boolean_agent_state() -> None:
-    assert normalize_smartphone_forwarding(
-        {"state": {"smartphone_forwarding": True}}
-    ) == {
-        "mode": 0,
-        "state": "enabled",
-        "raw": {"state": {"smartphone_forwarding": True}},
-    }
 
 
 def test_normalize_smartphone_forwarding_mode_rejects_unknown_mode() -> None:
@@ -3841,16 +3773,15 @@ def test_normalize_ringer_from_command_response() -> None:
     }
 
 
-def test_normalize_ringer_accepts_string_state() -> None:
+def test_normalize_ringer_reads_only_booleans() -> None:
     assert normalize_ringer({"state": {"ringer_muted": "off"}}) == {
-        "muted": False,
+        "muted": None,
         "raw": {"state": {"ringer_muted": "off"}},
     }
     assert normalize_ringer({"muted": "muted"}) == {
-        "muted": True,
+        "muted": None,
         "raw": {"muted": "muted"},
     }
-
 
 def test_normalize_ringer_accepts_unknown_state() -> None:
     assert normalize_ringer({"muted": None, "volume": "not-a-volume", "raw": "state"}) == {
@@ -3868,24 +3799,6 @@ def test_normalize_ringer_rejects_volume_outside_device_scale() -> None:
     }
 
 
-def test_normalize_ringer_treats_unknown_string_as_boolean() -> None:
-    assert normalize_ringer({"muted": "unknown"}) == {
-        "muted": True,
-        "raw": {"muted": "unknown"},
-    }
-
-
-def test_normalize_answering_machine_from_agent_state() -> None:
-    assert normalize_answering_machine(
-        {"state": {"answering_machine_enabled": "on"}}
-    ) == {
-        "enabled": True,
-        "greeting_message_enabled": None,
-        "status_fields": [],
-        "raw": {"state": {"answering_machine_enabled": "on"}},
-    }
-
-
 def test_normalize_answering_machine_from_command_response() -> None:
     assert normalize_answering_machine({"enabled": False, "raw": "*#8**40*0*0##"}) == {
         "enabled": False,
@@ -3894,7 +3807,7 @@ def test_normalize_answering_machine_from_command_response() -> None:
         "raw": "*#8**40*0*0##",
     }
     assert normalize_answering_machine({"enabled": "disabled"}) == {
-        "enabled": False,
+        "enabled": None,
         "greeting_message_enabled": None,
         "status_fields": [],
         "raw": {"enabled": "disabled"},
@@ -3923,15 +3836,6 @@ def test_normalize_answering_machine_accepts_unknown_state() -> None:
         "greeting_message_enabled": None,
         "status_fields": [],
         "raw": {"enabled": None},
-    }
-
-
-def test_normalize_answering_machine_treats_unknown_string_as_boolean() -> None:
-    assert normalize_answering_machine({"enabled": "unknown"}) == {
-        "enabled": True,
-        "greeting_message_enabled": None,
-        "status_fields": [],
-        "raw": {"enabled": "unknown"},
     }
 
 
@@ -4132,9 +4036,12 @@ def test_normalize_memos() -> None:
     }
 
 
-def test_normalize_memos_drops_invalid_entries_and_counts_remaining() -> None:
+def test_normalize_memos_drops_invalid_entries_and_keeps_the_agents_totals() -> None:
     assert normalize_memos(
         {
+            "total": 1,
+            "text_total": 1,
+            "voice_total": 0,
             "memos": [
                 [],
                 {"id": "", "kind": "text"},
@@ -4167,12 +4074,15 @@ def test_normalize_memos_drops_invalid_entries_and_counts_remaining() -> None:
             }
         ],
         "raw": {
+            "total": 1,
+            "text_total": 1,
+            "voice_total": 0,
             "memos": [
                 [],
                 {"id": "", "kind": "text"},
                 {"id": "video/memo_1", "kind": "video"},
                 {"id": "text/memo_1", "kind": "text"},
-            ]
+            ],
         },
     }
 

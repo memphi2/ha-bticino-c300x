@@ -378,7 +378,7 @@ async def _async_talkback_codec_is_pcmu(
             ) from err
         if isinstance(refreshed, Mapping):
             codec = _normalized_audio_codec(
-                refreshed.get("running_state", refreshed.get("state"))
+                refreshed.get("running_state")
             )
     if codec is None:
         raise HomeAssistantError("C300X talkback codec is unknown")
@@ -424,14 +424,9 @@ def _capture_metadata_payload(
         "include_audio": include_audio,
         "announcement_used": announcement_used,
         "rtsp_path": urlsplit(rtsp_url).path,
-        "video_owner": status.get("video_owner") or bridge_status.get("media_owner"),
-        "media_state": status.get("media_state"),
-        "ring_call_active": bool(
-            status.get("ring_call_active") or bridge_status.get("ring_call_active")
-        ),
-        "ring_media_active": bool(
-            status.get("ring_media_active") or bridge_status.get("ring_media_active")
-        ),
+        "video_owner": bridge_status.get("media_owner"),
+        "ring_call_active": bool(bridge_status.get("ring_call_active")),
+        "ring_media_active": bool(bridge_status.get("ring_media_active")),
         "frames": [
             str(_capture_frame_path(work_dir, index))
             for index in range(1, _CAPTURE_FRAME_COUNT + 1)

@@ -2,7 +2,7 @@
 
 [![Validate](https://img.shields.io/badge/checks-local%20%2B%20CI-2ea44f?style=flat-square)](.github/workflows/validate.yml)
 [![Quality](https://img.shields.io/badge/HA%20Quality%20Scale-Self%20assessment-0366d6?style=flat-square)](docs/dev/quality-scale.md)
-[![Release](https://img.shields.io/badge/release-v3.2.1-0366d6?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/release-v3.2.2-0366d6?style=flat-square)](CHANGELOG.md)
 [![Marketplace](https://img.shields.io/badge/Home_Assistant-Marketplace-41BDF5?style=flat-square)](https://contributors.home-assistant.io/marketplace/)
 [![License Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 
@@ -25,7 +25,7 @@ card with a generated sample still while idle.
 | Model | Firmware | Status |
 | --- | --- | --- |
 | Classe 300X (C300X, `344642` or `344643`) | `1.7.x`, `2.0.2`, `3.0.6` | Supported. Every release is tested on `1.7.19`; on `2.0.2` and `3.0.6` most of it is checked offline only. |
-| Classe 100X (C100X) | `1.5.8` | Experimental, in test in [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). |
+| Classe 100X (C100X) | `1.5.8` | In testing: setup and the doorbell card run on Classe 100X stations; testing continues in [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). |
 
 You need:
 
@@ -101,7 +101,7 @@ All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |
 [Security](SECURITY.md) | [Privacy](PRIVACY.md) | [Legal](docs/legal.md) |
-[What's new in 3.2.1](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
+[What's new in 3.2.2](CHANGELOG.md) | [Developer docs](docs/dev/architecture.md)
 
 ## Status and Legal
 

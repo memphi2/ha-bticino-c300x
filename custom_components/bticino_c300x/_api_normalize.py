@@ -138,7 +138,7 @@ def _doorbell_video_has_ring_call(data: Mapping[str, Any]) -> bool:
     """Return true while the native bridge owns a doorbell ring call."""
 
     bridge = _json_object(data.get("bridge"))
-    owner = str(data.get("media_owner") or bridge.get("media_owner") or "").lower()
+    owner = str(bridge.get("media_owner") or "").lower()
     return owner == "ring" or bool(
         bridge.get("ring_call_active") or bridge.get("ring_media_active")
     )
@@ -155,7 +155,7 @@ def normalize_doorbell_call(data: Any) -> RingCallStatus:
         active=bool(data.get("active")),
         early_media_active=bool(data.get("early_media_active")),
         audio_active=bool(data.get("audio_active")),
-        talkback_ready=data.get("talkback_ready", True) is True,
+        talkback_ready=data.get("talkback_ready") is True,
         answer_requested=bool(data.get("answer_requested")),
         answered=bool(data.get("answered")),
         hangup_requested=bool(data.get("hangup_requested")),
@@ -280,26 +280,25 @@ def normalize_system_metrics(data: Any) -> dict[str, Any]:
         "sample_interval_seconds",
         "heartbeat_seconds",
     )
-    if "instance_id" in data or any(key in data for key in metadata_keys):
-        instance = data.get("instance_id")
-        if (
-            not isinstance(instance, str)
-            or len(instance) != 32
-            or any(char not in "0123456789abcdef" for char in instance)
-        ):
-            raise C300XAgentApiResponseError("system metrics invalid instance_id")
-        result["instance_id"] = instance
-        for key in metadata_keys:
-            value = data.get(key)
-            if type(value) is not int or value < 0:
-                raise C300XAgentApiResponseError(f"system metrics invalid {key}")
-            result[key] = value
-        if (
-            result["sample_sequence"] < 1
-            or result["sample_interval_seconds"] < 5
-            or result["heartbeat_seconds"] < result["sample_interval_seconds"]
-        ):
-            raise C300XAgentApiResponseError("system metrics invalid sample timing")
+    instance = data.get("instance_id")
+    if (
+        not isinstance(instance, str)
+        or len(instance) != 32
+        or any(char not in "0123456789abcdef" for char in instance)
+    ):
+        raise C300XAgentApiResponseError("system metrics invalid instance_id")
+    result["instance_id"] = instance
+    for key in metadata_keys:
+        value = data.get(key)
+        if type(value) is not int or value < 0:
+            raise C300XAgentApiResponseError(f"system metrics invalid {key}")
+        result[key] = value
+    if (
+        result["sample_sequence"] < 1
+        or result["sample_interval_seconds"] < 5
+        or result["heartbeat_seconds"] < result["sample_interval_seconds"]
+    ):
+        raise C300XAgentApiResponseError("system metrics invalid sample timing")
     return result
 
 
@@ -481,12 +480,9 @@ def normalize_auth_config_status(data: Any) -> AuthConfigStatus:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("auth config returned non-object JSON")
-    no_auth = _optional_bool(data.get("noAuth"))
-    if no_auth is None:
-        no_auth = _optional_bool(data.get("no_auth"))
     return AuthConfigStatus(
         raw=data,
-        no_auth=bool(no_auth),
+        no_auth=_optional_bool(data.get("noAuth")) is True,
         restart_required=_optional_bool(data.get("restart_required")) is True,
         api_token_configured=bool(data.get("api_token_configured")),
         maintenance_token_configured=bool(data.get("maintenance_token_configured")),
@@ -515,7 +511,9 @@ def normalize_ssh_status(data: Any) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("SSH status returned non-object JSON")
-    raw_value = data.get("running", data.get("enabled"))
+    running = data.get("running")
+    if not isinstance(running, bool):
+        running = None
     # Who keeps SSH listening besides the factory dropbear: a short name only.
     manager = data.get("manager")
     facts = {
@@ -524,24 +522,7 @@ def normalize_ssh_status(data: Any) -> dict[str, Any]:
         "listening": _optional_bool(data.get("listening")),
         "factory_running": _optional_bool(data.get("factory_running")),
     }
-    if raw_value is None:
-        return {"running": None, "enabled": None, **facts, "raw": data}
-    if isinstance(raw_value, str):
-        normalized = raw_value.strip().lower()
-        if normalized in {"true", "1", "on", "running", "enabled"}:
-            running = True
-        elif normalized in {"false", "0", "off", "stopped", "disabled"}:
-            running = False
-        else:
-            running = None
-    else:
-        running = bool(raw_value)
-    return {
-        "running": running,
-        "enabled": running,
-        **facts,
-        "raw": data.get("raw", data),
-    }
+    return {"running": running, "enabled": running, **facts, "raw": data}
 
 
 def normalize_qml_patch_status(data: Any) -> dict[str, Any]:
@@ -549,20 +530,8 @@ def normalize_qml_patch_status(data: Any) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("Display patch status returned non-object JSON")
-    state = str(data.get("state") or "").strip().lower()
+    state = str(data.get("state") or "").strip().lower() or "unknown"
     patched = _optional_bool(data.get("patched"))
-    if patched is None:
-        if state in {"patched", "applied"}:
-            patched = True
-        elif state in {"original", "restored", "not_patched"}:
-            patched = False
-    if not state:
-        if patched is True:
-            state = "patched"
-        elif patched is False:
-            state = "original"
-        else:
-            state = "unknown"
     home_buttons = data.get("home_buttons")
     transaction = data.get("transaction")
     return {
@@ -602,10 +571,6 @@ def normalize_firewall_status(data: Any) -> FirewallStatus:
         raise C300XAgentApiResponseError("firewall status returned non-object JSON")
     state = _optional_string(data.get("state")) or "unknown"
     patched = _optional_bool(data.get("patched"))
-    if patched is None and state == "patched":
-        patched = True
-    elif patched is None and state in {"original", "missing"}:
-        patched = False
     return FirewallStatus(
         raw=data,
         available=data.get("available", True) is not False,
@@ -702,41 +667,15 @@ def normalize_smartphone_forwarding(data: Any) -> ForwardingStatus:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("smartphone-forwarding returned non-object JSON")
-    if "state" in data and isinstance(data["state"], dict):
-        raw_value = data["state"].get("smartphone_forwarding")
-        if raw_value is None:
-            return ForwardingStatus(raw=data, mode=None, state="unknown")
-        return _normalized_smartphone_forwarding(raw_value, raw_value, raw=data)
     # The agent's answer when the device's reply names no mode.
     if data.get("mode") is None and data.get("status") == "unknown":
         return ForwardingStatus(raw=data, mode=None, state="unknown")
-    if "enabled" in data:
-        return _normalized_smartphone_forwarding(
-            data["enabled"],
-            data["enabled"],
-            raw=data.get("raw"),
-        )
     normalized = coerce_forwarding_mode_state(data.get("mode"), data.get("state"))
     if normalized["mode"] is None:
         raise C300XAgentApiResponseError("smartphone-forwarding mode is missing")
     mode_value = normalized["mode"]
     return ForwardingStatus(
         raw=data.get("raw"),
-        mode=mode_value if isinstance(mode_value, int) else None,
-        state=str(normalized["state"]),
-    )
-
-
-def _normalized_smartphone_forwarding(
-    mode: Any,
-    state: Any,
-    *,
-    raw: Any,
-) -> ForwardingStatus:
-    normalized = coerce_forwarding_mode_state(mode, state)
-    mode_value = normalized["mode"]
-    return ForwardingStatus(
-        raw=raw,
         mode=mode_value if isinstance(mode_value, int) else None,
         state=str(normalized["state"]),
     )
@@ -758,19 +697,10 @@ def normalize_ringer(data: Any) -> dict[str, Any]:
         volume_value = data.get("volume")
         has_volume = "volume" in data
         raw = data.get("raw", data)
-    result: dict[str, Any] = {"muted": None, "raw": raw}
-    if raw_value is None:
-        result["muted"] = None
-    elif isinstance(raw_value, str):
-        normalized = raw_value.strip().lower()
-        if normalized in {"true", "1", "on", "muted"}:
-            result["muted"] = True
-        elif normalized in {"false", "0", "off", "unmuted"}:
-            result["muted"] = False
-        else:
-            result["muted"] = bool(raw_value)
-    else:
-        result["muted"] = bool(raw_value)
+    result: dict[str, Any] = {
+        "muted": raw_value if isinstance(raw_value, bool) else None,
+        "raw": raw,
+    }
     if has_volume:
         result["volume"] = _normalize_ringer_volume(volume_value)
     return result
@@ -795,13 +725,8 @@ def normalize_answering_machine(data: Any) -> dict[str, Any]:
 
     if not isinstance(data, dict):
         raise C300XAgentApiResponseError("answering-machine returned non-object JSON")
-    raw_value: Any
-    if "state" in data and isinstance(data["state"], dict):
-        raw_value = data["state"].get("answering_machine_enabled")
-        raw = data
-    else:
-        raw_value = data.get("enabled")
-        raw = data.get("raw", data)
+    raw_value = data.get("enabled")
+    raw = data.get("raw", data)
     result: dict[str, Any] = {
         "enabled": None,
         "greeting_message_enabled": _optional_bool(data.get("greeting_message_enabled")),
@@ -812,17 +737,8 @@ def normalize_answering_machine(data: Any) -> dict[str, Any]:
         ),
         "raw": raw,
     }
-    if raw_value is None:
-        return result
-    if isinstance(raw_value, str):
-        normalized = raw_value.strip().lower()
-        if normalized in {"true", "1", "on", "enabled"}:
-            result["enabled"] = True
-            return result
-        if normalized in {"false", "0", "off", "disabled"}:
-            result["enabled"] = False
-            return result
-    result["enabled"] = bool(raw_value)
+    if isinstance(raw_value, bool):
+        result["enabled"] = raw_value
     return result
 
 
@@ -861,17 +777,11 @@ def normalize_memos(data: Any) -> dict[str, Any]:
         for memo in (_normalize_memo(item) for item in memos)
         if memo is not None
     ]
-    text_total = _optional_int(data.get("text_total"), None)
-    voice_total = _optional_int(data.get("voice_total"), None)
-    if text_total is None:
-        text_total = sum(1 for memo in normalized_memos if memo["kind"] == "text")
-    if voice_total is None:
-        voice_total = sum(1 for memo in normalized_memos if memo["kind"] == "voice")
     return {
         "available": bool(data.get("available", True)),
-        "total": _optional_int(data.get("total"), text_total + voice_total),
-        "text_total": text_total,
-        "voice_total": voice_total,
+        "total": _optional_int(data.get("total"), 0),
+        "text_total": _optional_int(data.get("text_total"), 0),
+        "voice_total": _optional_int(data.get("voice_total"), 0),
         "unread": _optional_int(data.get("unread"), 0),
         "read": _optional_int(data.get("read"), 0),
         "newest_at": data.get("newest_at"),

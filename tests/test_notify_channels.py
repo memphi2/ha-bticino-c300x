@@ -106,7 +106,7 @@ def test_no_switches_light_the_led_without_asking_for_it(tmp_path, monkeypatch):
             await send(hass, entry, data={"display": True, "notification_id": "switch"})
             store = entry.runtime_data.display_notifications
             assert [item["led"] for item in store._items.values()] == [True, False]
-            with pytest.raises(ServiceValidationError, match="memo LED support"):
+            with pytest.raises(ServiceValidationError, match="reports no memo LED"):
                 await send(hass, entry, data={"display": True, "led": True})
     asyncio.run(run())
 
@@ -192,7 +192,7 @@ def test_led_needs_an_agent_that_reports_it(tmp_path, monkeypatch, switches, cap
             if capability is not None:
                 entry.runtime_data.capabilities["memo_led"] = capability
             with pytest.raises(ServiceValidationError, match=(
-                "^C300X led requires a device agent that reports memo LED support.*leave led off"
+                "^C300X led is not available: the station reports no memo LED. Leave led off"
             )):
                 await send(hass, entry, data=switches)
             nothing_happened(entry, spoken)
@@ -210,7 +210,7 @@ def test_led_and_tts_do_not_need_display_alerts(tmp_path, monkeypatch):
             entry.runtime_data.capabilities.update(display_alerts=False, memo_led=True)
             for switches in ({"display": True}, {"display": True, "led": True},
                              {"display": True, "tts": True, "led": True}):
-                with pytest.raises(ServiceValidationError, match="require an update"):
+                with pytest.raises(ServiceValidationError, match="display alerts are not available"):
                     await send(hass, entry, data=switches)
                 nothing_happened(entry, spoken)
             await send(hass, entry, data={"tts": True, "led": True})

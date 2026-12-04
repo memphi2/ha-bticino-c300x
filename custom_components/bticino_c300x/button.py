@@ -25,7 +25,7 @@ from .assist_support import ASSIST_LISTEN_KEY, entry_assist_satellite_supported
 from .c100x_display_activation import async_follow_c100x_display, c100x_display_status
 from .capabilities import (
     answering_machine_message_delete_supported,
-    entry_device_ui_enabled_or_patch_active,
+    entry_device_ui_enabled,
     entry_gui_function_patch_active,
     entry_maintenance_action_is_advertised,
     memo_delete_supported,
@@ -94,7 +94,7 @@ async def async_setup_entry(
     if c100x_display_status(capabilities) is not None:
         entities.append(C300XActivateDisplayPagesButton(entry))
         entities.append(C300XRestoreDisplayPagesButton(entry))
-    if entry_device_ui_enabled_or_patch_active(entry):
+    if entry_device_ui_enabled(entry):
         if answering_machine_message_delete_supported(capabilities):
             entities.append(C300XDeleteLatestVideoMessageButton(entry))
         if memo_delete_supported(capabilities):
@@ -669,7 +669,7 @@ def _connection_available(entry: BticinoC300XConfigEntry) -> bool:
 def _gui_required_action_available(entry: BticinoC300XConfigEntry) -> bool:
     if not _connection_available(entry):
         return False
-    return entry_device_ui_enabled_or_patch_active(entry) and entry_gui_function_patch_active(entry)
+    return entry_device_ui_enabled(entry) and entry_gui_function_patch_active(entry)
 
 
 def _memo_store_available(entry: BticinoC300XConfigEntry) -> bool:

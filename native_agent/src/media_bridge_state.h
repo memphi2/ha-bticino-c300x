@@ -83,6 +83,9 @@ typedef struct {
     bool media_starting;
     /* The on-demand relay has read the station's first video packet. */
     bool ondemand_video_seen;
+    /* A fixed view of a unit without a camera: no video wait, no High branch. */
+    bool ondemand_audio_only;
+    bool ondemand_video_declined; /* The station's answer to the view had no video. */
     /* The station branch the on-demand view took over; renew and stop use it. */
     int ondemand_quality;
     bool stop_in_progress;
@@ -121,6 +124,7 @@ typedef struct {
     int ondemand_target_video_port;
     int ring_target_audio_port;
     int ring_target_video_port;
+    bool ring_audio_only; /* The ring's INVITE has no video: a unit without a camera. */
     int home_call_target_audio_port;
     int home_call_duration_seconds;
     unsigned long long home_call_rtp_packets;

@@ -10,6 +10,30 @@ static void scoped_stop_locked(void) {
     pthread_mutex_unlock(&g_bridge.mutex);
 }
 
+/* The view's first video packet (1), or the word that its unit has no camera
+ * (2): the station declined the video, or a mode 2 frame of the unit came
+ * during the start (unit_media.h). 0 timeout, -1 cancelled. */
+static int scoped_media_wait(media_bridge_t *b, unsigned long generation, const char *media, const char *unit,
+                             int timeout_ms) {
+    long long deadline = c300x_monotonic_ms() + timeout_ms, next = 0;
+    for (;;) {
+        pthread_mutex_lock(&b->mutex);
+        bool seen = b->ondemand_video_seen, audio_only = b->ondemand_audio_only;
+        bool cancelled = b->media_generation != generation || b->relay_stop;
+        pthread_mutex_unlock(&b->mutex);
+        if (cancelled) return -1;
+        if (audio_only) return 2;
+        if (seen) return 1;
+        long long now = c300x_monotonic_ms();
+        if (unit[0] && now >= next) {
+            if (c300x_unit_media_get(media, unit) == 0) return 2;
+            next = now + 100;
+        }
+        if (now >= deadline) return 0;
+        usleep(5000);
+    }
+}
+
 /* The registration owns one SIP dialog. Never join or retarget another
  * dialog, open the station-wide relay, or hand this socket to a ring. */
 static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
@@ -40,6 +64,8 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         view_dialed_locked(b, v->unit_dial[0] ? v->unit_dial : where, tvcc);
         b->relay_stop = false;
         b->ondemand_video_seen = false;
+        b->ondemand_audio_only = v->audio_only;
+        b->ondemand_video_declined = false;
         c300x_media_session_guard_clear(&b->ondemand_guard);
     } else {
         strcpy(reason, b->media_generation != v->generation ? "scoped_generation_revoked" : "scoped_busy");
@@ -47,9 +73,19 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
     pthread_mutex_unlock(&b->mutex);
     if (ok) {
         c300x_video_bridge_media_starting(b->video);
-        ondemand_video_wait_t wait = {b, v->generation};
+        char media[C300X_UNIT_PATH_LEN];
+        c300x_unit_state_path(b->config, C300X_UNIT_MEDIA_FILE, media, sizeof(media));
         bool sip = ondemand_sip_setup(b, v->generation, v->unit_dial[0] ? v->unit_dial : where, tvcc);
-        ok = sip && wait_for_ondemand_video(&wait, 3000) == 1;
+        pthread_mutex_lock(&b->mutex);
+        bool declined = sip && b->ondemand_video_declined;
+        pthread_mutex_unlock(&b->mutex);
+        int started = sip ? scoped_media_wait(b, v->generation, media, v->unit, 3000) : 0;
+        ok = started == 1 || started == 2;
+        /* The station's answer to this view tells: it declines the video of a
+         * unit without a camera only. One with video corrects a unit kept as
+         * having none, which this view did not ask video of. */
+        if (ok && v->unit[0] && c300x_unit_media_learn(media, v->unit, !declined))
+            c300x_video_dispatch_event(b->video, "outdoor_units.changed", "{}", 0);
         pthread_mutex_lock(&b->mutex);
         ok = ok && !b->relay_stop && !b->ring_call_active && b->media_generation == v->generation;
         if (ok) {

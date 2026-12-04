@@ -4,6 +4,7 @@
 #include "media_default_route.h"
 #include "media_sip.h"
 #include "outdoor_units.h"
+#include "unit_media.h"
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,11 +79,13 @@ int c300x_scoped_answer(const char *response)
     const char *video = strstr(response, "\r\nm=video ");
     const char *end = video ? strstr(video+2, "\r\nm=") : NULL;
     int port = 0, used = 0;
-    if (!audio || !video || !scoped_sdes_selected(audio) || !scoped_sdes_selected(video)
+    if (!audio || !scoped_sdes_selected(audio)
         || sscanf(audio, " m=audio %d RTP/SAVP%n", &port, &used) != 1
         || !used || audio[used] != ' ' || port <= 0 || port > 65535) return 0;
+    /* liblinphone declines a stream the station did not enable with port 0. */
+    if (!video || (sscanf(video, " m=video %d", &port) == 1 && port == 0)) return 2;
     used = 0;
-    if (sscanf(video, " m=video %d RTP/SAVP 98%n", &port, &used) != 1
+    if (!scoped_sdes_selected(video) || sscanf(video, " m=video %d RTP/SAVP 98%n", &port, &used) != 1
         || !used || port <= 0 || port > 65535 || strncmp(video+used, "\r\n", 2)) return 0;
     const char *map = strstr(video, "\r\na=rtpmap:98 H264/90000\r\n");
     return map && (!end || map < end);
@@ -96,9 +99,12 @@ const char *c300x_scoped_path(const char *uri)
         || !strcmp(path, "/outdoor-units") || !strcmp(path, "/cameras") ? path : NULL;
 }
 
-static int resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial)
+/* *video: the unit's media (unit_media.h), 1 for a camera path; unit: its id. */
+static int resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial, int *video,
+                   char unit[C300X_UNIT_WHERE_LEN])
 {
-    unit_dial[0] = 0;
+    unit_dial[0] = unit[0] = 0;
+    *video = 1;
     int camera = !strncmp(path, CAMERAS, sizeof(CAMERAS)-1);
     if (!config || !config->video_enabled || (!camera && strncmp(path, UNITS, sizeof(UNITS)-1))) return 0;
     const char *id = path + (camera ? sizeof(CAMERAS)-1 : sizeof(UNITS)-1);
@@ -126,6 +132,9 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
     int i = c300x_outdoor_units_find_id(&units, key);
     const char *dial = c300x_unit_stream_dial(config, &units, i);
     if (!dial) return 0;
+    c300x_unit_state_path(config, C300X_UNIT_MEDIA_FILE, seen, sizeof(seen));
+    *video = c300x_unit_media_get(seen, units.items[i].id);
+    strcpy(unit, units.items[i].id);
     strcpy(unit_dial, dial);
     strcpy(target, units.items[i].where);
     return 1;
@@ -133,7 +142,9 @@ static int resolve(const struct c300x_config *config, const char *path, char *ta
 
 int c300x_scoped_resolve(const struct c300x_config *config, const char *path, char *target, char *unit_dial)
 {
-    return resolve(config, path, target, unit_dial);
+    char unit[C300X_UNIT_WHERE_LEN];
+    int video;
+    return resolve(config, path, target, unit_dial, &video, unit);
 }
 
 int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
@@ -144,18 +155,21 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
     const struct c300x_config *config = bridge->config;
     char reason[C300X_SCOPED_REASON_LEN] = "scoped_invalid_play";
     const char *path = c300x_scoped_path(uri);
-    char headers[768] = "", target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN];
+    char headers[768] = "", target[C300X_MEDIA_TARGET_LEN], dial[C300X_MEDIA_DEVADDR_LEN], unit[C300X_UNIT_WHERE_LEN];
     const char *sdp = NULL;
-    int code = 404, done = 0, retry = 0;
-    if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial)) {
+    int code = 404, done = 0, retry = 0, video = 1;
+    if (path && !v->path[0] && !strcmp(method, "DESCRIBE") && resolve(config, path, v->target, v->unit_dial, &video, v->unit)) {
         strcpy(v->path, path); /* resolve bounds the id and requires the exact suffix. */
         snprintf(headers, sizeof(headers), "Content-Type: application/sdp\r\nContent-Base: %s/\r\n", uri);
-        sdp = c300x_scoped_talk_path(path) ? C300X_SCOPED_TALK_SDP : C300X_SCOPED_SDP;
+        /* Unknown is offered with video: the station's answer tells, and the view then goes on without. */
+        v->audio_only = video == 0 && c300x_scoped_talk_path(path);
+        sdp = v->audio_only ? C300X_SCOPED_AUDIO_TALK_SDP
+            : c300x_scoped_talk_path(path) ? C300X_SCOPED_TALK_SDP : C300X_SCOPED_SDP;
         code = 200;
     } else if (path && v->path[0] && !strncmp(v->path, path, strlen(v->path))) {
         const char *tail = path + strlen(v->path);
         int aggregate = !*tail || !strcmp(tail, "/");
-        int track = !strcmp(tail, "/streamid=1") ? 1 : !strcmp(tail, "/streamid=0") ? 2
+        int track = !strcmp(tail, "/streamid=1") && !v->audio_only ? 1 : !strcmp(tail, "/streamid=0") ? 2
             : !strcmp(tail, "/streamid=2") && c300x_scoped_talk_path(v->path) ? 4 : 0;
         if (!strcmp(method, "SETUP") && track && !(v->setup & track) && !v->playing) {
             code = 461;
@@ -174,8 +188,8 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
             retry = !strstr(transport, "RTP/AVP/TCP");
         } else if (aggregate && v->setup) {
             snprintf(headers, sizeof(headers), "Session: u%lu\r\n", v->owner);
-            if (!strcmp(method, "PLAY") && !v->playing && (v->setup & 1)) {
-                if (resolve(config, v->path, target, dial) && !strcmp(target, v->target) && !strcmp(dial, v->unit_dial))
+            if (!strcmp(method, "PLAY") && !v->playing && (v->setup & (v->audio_only ? 2 : 1))) {
+                if (resolve(config, v->path, target, dial, &video, unit) && !strcmp(target, v->target) && !strcmp(dial, v->unit_dial))
                     code = play(v, fd, reason) ? 200 : 503;
                 else strcpy(reason, "scoped_source_unavailable");
             } else if (!strcmp(method, "GET_PARAMETER")) code = 200;
@@ -197,7 +211,7 @@ bool c300x_scoped_mark_played(const struct c300x_scoped_view *v, media_bridge_t 
     rtsp_client_slot_t *s = c300x_rtsp_client_slot_for_fd(b->rtsp_clients, slot_index, fd);
     bool ok = s && !s->parked && v->owner == b->scoped_owner && v->generation == b->media_generation;
     if (ok) {
-        s->video_interleaved_channel = v->channel;
+        s->video_interleaved_channel = v->setup & 1 ? v->channel : -1;
         s->audio_interleaved_channel = v->audio_channel;
         s->scoped_audio = (v->setup & 2) != 0;
         /* The view's owner talks like a station path client; interleaved frames are read only after this. */

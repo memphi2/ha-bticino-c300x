@@ -4250,6 +4250,15 @@ static int parse_openwebnet_address_event(
     return address_is_valid(address);
 }
 
+/* prefix "*8*<what>#<kind>#", then mode 4 (audio and video) or 2 (a unit
+ * without a camera, unit_media.h), then sep. Kinds 1 and 5 only: 6 is the
+ * display's own channel and 15 the app's call. */
+static int media_mode_frame(const char *msg, const char *prefix, char sep)
+{
+    size_t length = strlen(prefix);
+    return strncmp(msg, prefix, length) == 0 && (msg[length] == '4' || msg[length] == '2') && msg[length + 1] == sep;
+}
+
 static int parse_openwebnet_doorbell_press_event(const char *msg)
 {
     const char *prefix = "*8*1#1#";
@@ -4507,21 +4516,17 @@ static int map_openwebnet_event(
         c300x_copy_string(type, type_len, "stair_light.released");
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s,\"address\":%s}", raw_json, address_json);
     }
-    if (strncmp(msg, "*8*1#5#4#", strlen("*8*1#5#4#")) == 0) {
+    if (media_mode_frame(msg, "*8*1#5#", '#')) {
         size_t used = 0;
         c300x_copy_string(type, type_len, "doorbell.view_requested");
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s}", raw_json);
     }
-    if (strncmp(msg, "*8*2#1#4*", strlen("*8*2#1#4*")) == 0) {
+    if (media_mode_frame(msg, "*8*2#1#", '*')) {
         size_t used = 0;
         c300x_copy_string(type, type_len, "doorbell.view_requested");
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s}", raw_json);
     }
-    if (
-        strncmp(msg, "*8*3#1#4*", strlen("*8*3#1#4*")) == 0
-        || strncmp(msg, "*8*3#5#4*", strlen("*8*3#5#4*")) == 0
-        || strcmp(msg, "*7*0*##") == 0
-    ) {
+    if (media_mode_frame(msg, "*8*3#1#", '*') || media_mode_frame(msg, "*8*3#5#", '*') || strcmp(msg, "*7*0*##") == 0) {
         size_t used = 0;
         c300x_copy_string(type, type_len, "doorbell.media.closed");
         return c300x_appendf(data, data_len, &used, "{\"raw\":%s}", raw_json);
@@ -4558,10 +4563,7 @@ static int doorbell_media_closed_is_ondemand_start_transition(
         runtime == NULL
         || runtime->video == NULL
         || msg == NULL
-        || (
-            strncmp(msg, "*8*3#1#4*", strlen("*8*3#1#4*")) != 0
-            && strncmp(msg, "*8*3#5#4*", strlen("*8*3#5#4*")) != 0
-        )
+        || (!media_mode_frame(msg, "*8*3#1#", '*') && !media_mode_frame(msg, "*8*3#5#", '*'))
     ) {
         return 0;
     }
@@ -4577,10 +4579,7 @@ static int doorbell_view_requested_is_ondemand_start_transition(
         runtime == NULL
         || runtime->video == NULL
         || msg == NULL
-        || (
-            strncmp(msg, "*8*1#5#4#", strlen("*8*1#5#4#")) != 0
-            && strncmp(msg, "*8*2#1#4*", strlen("*8*2#1#4*")) != 0
-        )
+        || (!media_mode_frame(msg, "*8*1#5#", '#') && !media_mode_frame(msg, "*8*2#1#", '*'))
     ) {
         return 0;
     }

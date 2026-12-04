@@ -15,7 +15,7 @@ from .alarm_state import (
     _state_active_since,
 )
 from .assist_display import assist_display_status
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .const import (
     CONF_AGENDA_PAGE,
     CONF_ENERGY_PAGE,
@@ -132,7 +132,7 @@ async def async_status(
 ) -> dict[str, Any]:
     """Return state data intended for the C300X UI."""
 
-    device_ui_enabled = bool(entry_device_ui_enabled_or_patch_active(entry))
+    device_ui_enabled = bool(entry_device_ui_enabled(entry))
     actions = configured_actions(entry)
     dashboard_entities = configured_dashboard_entities(entry)
     status_enabled = configured_status_page_enabled(entry)
@@ -195,7 +195,7 @@ async def async_dashboard_payload(
 ) -> dict[str, Any]:
     """Return data in the c300x-dashboard `/homeassistant` JSON shape."""
 
-    device_ui_enabled = bool(entry_device_ui_enabled_or_patch_active(entry))
+    device_ui_enabled = bool(entry_device_ui_enabled(entry))
     prevent_return = configured_dashboard_prevent_return(entry)
     if not device_ui_enabled:
         return {

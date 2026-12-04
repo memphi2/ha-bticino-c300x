@@ -5,10 +5,11 @@
 
 struct c300x_announce;
 
-/* Arguments: sound file, speaker gain, seconds until aplay stops. */
-extern const char C300X_ANNOUNCE_PLAY_SCRIPT[];
-/* Arguments: sound file (only to tell agents apart), seconds to wait first, the gain to set back or empty. */
-extern const char C300X_ANNOUNCE_CLEAN_SCRIPT[];
+/* The scripts for the station's firmware. Play: sound file, speaker gain,
+ * seconds until aplay stops. Clean: sound file (only to tell agents apart),
+ * seconds to wait first, the gain to set back or empty. */
+const char *c300x_announce_play_script(void);
+const char *c300x_announce_clean_script(void);
 /* Why the agent ended a sound itself. */
 enum { C300X_ANNOUNCE_STOPPED = 6, C300X_ANNOUNCE_PREEMPTED = 7 };
 

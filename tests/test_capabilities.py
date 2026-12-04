@@ -9,7 +9,6 @@ from custom_components.bticino_c300x.capabilities import (
     auth_config_supported,
     entry_device_ui_configured,
     entry_device_ui_enabled,
-    entry_device_ui_enabled_or_patch_active,
     event_label,
     events_for_capabilities,
     gate_capabilities,
@@ -17,6 +16,7 @@ from custom_components.bticino_c300x.capabilities import (
     maintenance_action_is_advertised,
     memo_delete_supported,
     memo_text_write_supported,
+    ringer_mute_supported,
 )
 from custom_components.bticino_c300x.const import (
     CONF_AGENT_HOST,
@@ -332,9 +332,7 @@ def test_auth_config_supported_requires_configurable_agent_capability() -> None:
 
 def test_capability_helpers_normalize_lock_and_maintenance_shapes() -> None:
     assert locks_for_capabilities({"locks": False}) == []
-    assert locks_for_capabilities({"locks": {"supported": True, "default_id": "main"}}) == [
-        {"id": "main", "name": "main"}
-    ]
+    assert locks_for_capabilities({"locks": {"supported": True, "default_id": "main"}}) == []
     assert locks_for_capabilities(
         {
             "locks": {
@@ -353,7 +351,9 @@ def test_capability_helpers_normalize_lock_and_maintenance_shapes() -> None:
     assert not maintenance_action_is_advertised({"maintenance": {"supported": False}}, "x")
 
 
-def test_entry_ui_capability_helpers_follow_options_data_and_patch_status() -> None:
+def test_entry_ui_capability_helpers_follow_options_and_data_not_the_patch_status() -> None:
+    # Setup has stored the Display setting with every entry since 1.2.1; an
+    # active patch on the station no longer stands in for a missing setting.
     patched_entry = SimpleNamespace(
         data={},
         options={},
@@ -371,10 +371,8 @@ def test_entry_ui_capability_helpers_follow_options_data_and_patch_status() -> N
     )
 
     assert entry_device_ui_enabled(patched_entry) is False
-    assert entry_device_ui_enabled_or_patch_active(patched_entry) is True
     assert entry_device_ui_enabled(option_entry) is True
-    assert entry_device_ui_enabled_or_patch_active(disabled_entry) is False
-
+    assert entry_device_ui_enabled(disabled_entry) is False
 
 def test_message_and_memo_capability_helpers_require_exact_support_flags() -> None:
     messages = {
@@ -581,3 +579,11 @@ def test_entry_platforms_include_the_speaker_only_where_the_agent_plays_sound() 
     assert "media_player" in _entry_platforms(entry, {"announcements": {"supported": True}})
     assert "media_player" not in _entry_platforms(entry, {"announcements": {"supported": False}})
     assert "media_player" not in _entry_platforms(entry, {})
+
+
+def test_ringer_mute_needs_the_agents_mute_flag() -> None:
+    assert ringer_mute_supported({"ringer": {"supported": True, "mute": True}})
+    assert not ringer_mute_supported({"ringer": {"supported": True, "mute": False}})
+    assert not ringer_mute_supported({"ringer": {"supported": True}})
+    assert not ringer_mute_supported({"ringer": True})
+    assert not ringer_mute_supported({})

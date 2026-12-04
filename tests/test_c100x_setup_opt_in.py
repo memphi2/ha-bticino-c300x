@@ -185,19 +185,20 @@ def test_the_question_has_its_texts_in_every_language(name):
     assert "C100X" not in texts["error"]["device_model_incompatible"]
 
 
-def test_the_opt_in_text_claims_no_device_test() -> None:
-    """The C100X side is checked against the firmware files, not yet on a station."""
+def test_the_opt_in_text_says_in_testing() -> None:
+    """The C100X support is in testing: it runs on stations, not every function is confirmed."""
 
     confirmed = {
-        "strings.json": "checked without a device so far, not yet confirmed on a Classe 100X",
-        "translations/en.json": "checked without a device so far, not yet confirmed on a Classe 100X",
-        "translations/de.json": "bisher nur ohne Gerät geprüft, noch nicht auf einer Classe 100X bestätigt",
-        "translations/fr.json": "vérifiée jusqu'ici que sans appareil, pas encore confirmée sur un Classe 100X",
-        "translations/it.json": "finora verificato solo senza dispositivo, non ancora confermato su un Classe 100X",
+        "strings.json": "is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet",
+        "translations/en.json": "is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet",
+        "translations/de.json": "ist im Test: Einrichtung und Türklingel-Karte laufen auf Classe-100X-Stationen, aber noch nicht jede Funktion ist auf einer Station bestätigt",
+        "translations/fr.json": "est en test : l'installation et la carte de sonnette fonctionnent sur des stations Classe 100X, mais toutes les fonctions ne sont pas encore confirmées sur une station",
+        "translations/it.json": "è in prova: l'installazione e la scheda del campanello funzionano su stazioni Classe 100X, ma non tutte le funzioni sono ancora confermate su una stazione",
+        "translations/es.json": "está en pruebas: la instalación y la tarjeta del timbre funcionan en videoporteros Classe 100X, pero aún no todas las funciones están confirmadas en un videoportero",
     }
     for name, wording in confirmed.items():
         document = json.loads((COMPONENT / name).read_text(encoding="utf-8"))
         text = document["config"]["step"]["c100x_experimental"]["description"]
         assert wording in text, name
-        for claim in ("tested", "getestet", "testée", "provato"):
+        for claim in ("experiment", "sperimental", "expérimental", "tested", "getestet", "testée", "provato"):
             assert claim not in text, (name, claim)

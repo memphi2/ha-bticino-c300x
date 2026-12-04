@@ -71,9 +71,13 @@ class FakeAgent:
                     "device": {"model": "C300X", "firmware": "synthetic"},
                     "capabilities": {
                         "doorbell_events": True,
-                        "ringer": True,
+                        "ringer": {"supported": True, "mute": True, "volume": True},
                         "stair_light": True,
-                        "locks": {"supported": True, "default_id": "default"},
+                        "locks": {
+                            "supported": True,
+                            "default_id": "default",
+                            "locks": [{"id": "default", "name": "default"}],
+                        },
                         "calls": True,
                         "outdoor_units": True,
                         "system_metrics": {
@@ -173,6 +177,14 @@ class FakeAgent:
         if key == ("GET", "/api/v1/memos"):
             return web.json_response(
                 {
+                    "ok": True,
+                    "available": True,
+                    "total": 1,
+                    "text_total": 1,
+                    "voice_total": 0,
+                    "unread": 0,
+                    "read": 1,
+                    "newest_at": "2026-01-01T12:00:00Z",
                     "memos": [
                         {
                             "id": "memo-1",

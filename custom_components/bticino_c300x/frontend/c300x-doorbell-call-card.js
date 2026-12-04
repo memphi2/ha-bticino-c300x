@@ -2,7 +2,7 @@ import {
   C300X_TRANSLATIONS,
   c300xLocalize,
   c300xModelLabel,
-} from "./c300x-translations.js?v=8dd46f5ca45f390e";
+} from "./c300x-translations.js?v=6e763fb0bf591348";
 import {
   C300X_CAMERA_KEY,
   C300X_CARD_TAG,
@@ -19,18 +19,18 @@ import {
   c300xRelatedEntity,
   c300xResolveEntity,
   c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=8dd46f5ca45f390e";
+} from "./c300x-entity-resolver.js?v=6e763fb0bf591348";
 import {
   C300X_CARD_EDITOR_TAG,
   c300xDoorbellCardStubConfig,
-} from "./c300x-card-editor.js?v=8dd46f5ca45f390e";
-import { C300XCardActions } from "./c300x-card-actions.js?v=8dd46f5ca45f390e";
+} from "./c300x-card-editor.js?v=6e763fb0bf591348";
+import { C300XCardActions } from "./c300x-card-actions.js?v=6e763fb0bf591348";
 import {
   C300XCardLifecycleState,
   c300xAnsweredRingKey,
-} from "./c300x-card-lifecycle.js?v=8dd46f5ca45f390e";
-import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=8dd46f5ca45f390e";
-import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=8dd46f5ca45f390e";
+} from "./c300x-card-lifecycle.js?v=6e763fb0bf591348";
+import { c300xRingLifecycleActive } from "./c300x-ring-preview-state.js?v=6e763fb0bf591348";
+import { C300X_DOORBELL_CARD_TEMPLATE } from "./c300x-card-template.js?v=6e763fb0bf591348";
 import {
   c300xCardViewModel,
   c300xIsHomeCallActive,
@@ -38,21 +38,23 @@ import {
   c300xMediaReadinessHasRepair,
   c300xMediaReadinessLabelKey,
   c300xMediaState,
-} from "./c300x-state-model.js?v=8dd46f5ca45f390e";
-import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=8dd46f5ca45f390e";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=8dd46f5ca45f390e";
-import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=8dd46f5ca45f390e";
-import { C300XCardMedia } from "./c300x-card-media.js?v=8dd46f5ca45f390e";
-import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=8dd46f5ca45f390e";
-import { mediaStamp } from "./c300x-media-translations.js?v=8dd46f5ca45f390e";
+} from "./c300x-state-model.js?v=6e763fb0bf591348";
+import { C300XRingbackTone } from "./c300x-ringback-tone.js?v=6e763fb0bf591348";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=6e763fb0bf591348";
+import { C300XStreamSnapshots } from "./c300x-stream-snapshots.js?v=6e763fb0bf591348";
+import { C300XCardMedia } from "./c300x-card-media.js?v=6e763fb0bf591348";
+import { c300xFollowPictureSize } from "./c300x-picture-frame.js?v=6e763fb0bf591348";
+import { mediaLocalize, mediaStamp } from "./c300x-media-translations.js?v=6e763fb0bf591348";
 
-import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=8dd46f5ca45f390e";
-import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=8dd46f5ca45f390e";
-import { fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute } from "./c300x-unit-route.js?v=8dd46f5ca45f390e";
-import { CameraObservations } from "./c300x-camera-observations.js?v=8dd46f5ca45f390e";
-import { equipmentRoute } from "./c300x-equipment.js?v=8dd46f5ca45f390e";
-import { C300XHassChanges } from "./c300x-hass-changes.js?v=8dd46f5ca45f390e";
-import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=8dd46f5ca45f390e";
+import { handleEquipmentAction, sourceView, renderSource } from "./c300x-source-view.js?v=6e763fb0bf591348";
+import { stopUnitPlayer, syncUnitPlayer } from "./c300x-unit-player.js?v=6e763fb0bf591348";
+import {
+  callUnitAudioOnly, fixedPinIdentity, joinedAfterStart, joinsRunningView, stationMediaId, unitRoute,
+} from "./c300x-unit-route.js?v=6e763fb0bf591348";
+import { CameraObservations } from "./c300x-camera-observations.js?v=6e763fb0bf591348";
+import { equipmentRoute } from "./c300x-equipment.js?v=6e763fb0bf591348";
+import { C300XHassChanges } from "./c300x-hass-changes.js?v=6e763fb0bf591348";
+import { c300xSubscribeStateChanged } from "./c300x-state-events.js?v=6e763fb0bf591348";
 
 const C300X_NOTICE_TIMEOUT_MS = 2000;
 
@@ -623,7 +625,10 @@ class C300XDoorbellCallCard extends HTMLElement {
     const unitName = !homeCallMode && /^(ringing|answered)$/.test(entity?.attributes?.call_state || "")
       ? entity.attributes.call_unit_name : "";
     this._titleEl.textContent = unitName ? `${name} · ${unitName}` : name;
-    this._emptyEl.textContent = this._label(homeCallMode ? "no_active_home_call" : "no_active_door_call");
+    // The ring or view of an outdoor unit without a camera: sound only, this text in place of a picture.
+    const audioOnly = !homeCallMode && callUnitAudioOnly(this);
+    this._emptyEl.textContent = audioOnly ? mediaLocalize(this._hass, "audio_only")
+      : this._label(homeCallMode ? "no_active_home_call" : "no_active_door_call");
     this._bodyEl.classList.toggle("doorstation", !homeCallMode);
     this._actionIconEl.setAttribute("icon", view.actionIcon);
     this._actionButtonEl.title = actionLabel;
@@ -647,7 +652,8 @@ class C300XDoorbellCallCard extends HTMLElement {
     this._secondaryEl.classList.toggle("error", !!this._error);
     this._secondaryEl.classList.toggle("notice", !this._error && (!!this._notice || soundBlocked));
     this._mediaEl.style.display = view.showMedia ? "" : "none";
-    this._emptyEl.style.display = this._webrtc.remoteStream || !view.showEmpty ? "none" : "";
+    this._emptyEl.style.display = !audioOnly && (this._webrtc.remoteStream || !view.showEmpty) ? "none" : "";
+    this._videoEl.hidden = audioOnly;
     // A stream hides the still, unless a view's start holds it for its first picture.
     const showSnapshot = !homeCallMode && entity?.attributes?.stream_snapshots === true
       && !!this._snapshotUrl && (!this._webrtc.remoteStream || this._holdsStillForStart())
@@ -665,7 +671,7 @@ class C300XDoorbellCallCard extends HTMLElement {
     const ownsHomeCall = this._lifecycle.activeHomeCallSession || this._lifecycle.startingCall;
     this._syncRingbackTone(ownsHomeCall && (view.ringbackActive || (autoMode && homeView.ringbackActive)));
     if (this._handoff?.dispatching) return;
-    if (view.shouldAutoPreview) {
+    if (view.shouldAutoPreview && !audioOnly) {
       this._ensureDoorbellPreview();
     }
     if (this._shouldStartNotificationAnsweredDoorbellStream(mediaState)) {
@@ -742,10 +748,17 @@ class C300XDoorbellCallCard extends HTMLElement {
         return false;
       }
 
-      const mediaElement = homeCall || this._isHomeCallMode() ? this._audioEl : this._videoEl;
+      const homeCallMedia = homeCall || this._isHomeCallMode();
+      const mediaElement = homeCallMedia ? this._audioEl : this._videoEl;
+      // A Home Call, or the ring or view of an outdoor unit without a camera:
+      // sound only. The element gets the stream with its first track; Chromium
+      // does not start one that was given the stream while it was still empty.
+      const audioOnly = !homeCallMedia && callUnitAudioOnly(this);
       await this._webrtc.start({
         microphoneStream: this._micStream,
         receiveAudio,
+        receiveVideo: !audioOnly,
+        attachOnFirstTrack: audioOnly || homeCallMedia,
         mediaElement,
         clientConfig,
       });
@@ -1389,17 +1402,14 @@ class C300XDoorbellCallCard extends HTMLElement {
       }
       const target = (params.get(C300X_RING_ANSWER_LAUNCH_PARAM) || "").trim();
       const entityId = entity?.entity_id || this._resolvedCameraEntityId();
-      if (target && target !== "1" && target !== entityId) {
+      if (target && target !== entityId) {
         return null;
       }
-      if (!allowLegacy && (!target || target === "1")) {
+      // Empty when the blueprint found no camera: the first card claims it.
+      if (!allowLegacy && !target) {
         return null;
       }
-      return {
-        claimKey: target && target !== "1"
-          ? target
-          : C300X_RING_ANSWER_LAUNCH_LEGACY_CLAIM,
-      };
+      return { claimKey: target || C300X_RING_ANSWER_LAUNCH_LEGACY_CLAIM };
     } catch (_err) {
       return null;
     }

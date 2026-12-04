@@ -307,7 +307,9 @@ def test_native_agent_ring_mode_is_separate_from_on_demand_streaming() -> None:
         '                "a=control:streamid=2\\r\\n"\n'
         '                "a=sendonly\\r\\n"'
     )
-    assert media_bridge.count(backchannel_sdp) == 3
+    # The station path, the answered ring (with and without video), the Home Call.
+    assert media_bridge.count(backchannel_sdp) == 4
+    assert "ring_no_video ? sdp_ring_audio" in rtsp_body
     assert "c300x_media_rtsp_read(" in rtsp_body
     assert "handle_rtsp_backchannel_frame(" in rtsp_body
     assert "slot->backchannel_enabled = true;" in rtsp_body
@@ -512,8 +514,8 @@ def test_native_agent_rtsp_backchannel_transcodes_pcm_to_existing_talkback_path(
     assert "#define RTSP_BACKCHANNEL_FRAME_SAMPLES RTSP_AUDIO_FRAME_SAMPLES" in state
     assert "#define RTSP_BACKCHANNEL_TALKBACK_QUEUE_FRAMES 12" in state
     assert "#define RTSP_BACKCHANNEL_TALKBACK_PAYLOAD_MAX 256" in state
-    assert media_bridge.count('"a=control:streamid=2\\r\\n"') == 3
-    assert media_bridge.count('"a=sendonly\\r\\n"') == 3
+    assert media_bridge.count('"a=control:streamid=2\\r\\n"') == 4
+    assert media_bridge.count('"a=sendonly\\r\\n"') == 4
     assert 'dlopen("libspeex.so.1", RTLD_NOW | RTLD_LOCAL)' in speex_body
     assert "speex_encode_int" in speex_body
     # The per-sample G.711 handling lives in its own module; a PCMU device

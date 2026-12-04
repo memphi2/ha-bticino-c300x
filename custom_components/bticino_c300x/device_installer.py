@@ -427,7 +427,6 @@ def _install_device_agent_sync(
             manifest.source, manifest.remote_path, manifest.mode
         ):
             changed_files.append(manifest.remote_path)
-        _remove_obsolete_display_source_sync(client, request.remote_dir)
     except C300XDeviceInstallError as err:
         # A write whose answer was lost can still have put the file in place.
         err.keys_written = keys_written or (
@@ -1280,18 +1279,6 @@ def _verify_startup_sync(client: _DeviceSshClient) -> None:
         client.run(f"{_quote(REMOTE_INIT_SCRIPT)} status")
     except C300XDeviceInstallError as err:
         raise C300XDeviceInstallError("device_install_verify_failed") from err
-
-
-def _remove_obsolete_display_source_sync(client: _DeviceSshClient, remote_dir: str) -> None:
-    """Retire only the old generated source, after the install has committed."""
-
-    directory = _quote(f"{remote_dir}/qml")
-    target = _quote(f"{remote_dir}/qml/C300XEnergyDistribution.qml")
-    client.run(
-        f"if [ -L {directory} ] || [ -L {target} ] || "
-        f"{{ [ -e {target} ] && [ ! -f {target} ]; }}; then exit 1; fi; "
-        f"if [ -f {target} ]; then rm -f {target}; fi"
-    )
 
 
 _LOGGER = logging.getLogger(__name__)

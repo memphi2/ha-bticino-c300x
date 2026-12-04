@@ -11,7 +11,6 @@ from custom_components.bticino_c300x import config_flow, notify, runtime_manager
 from custom_components.bticino_c300x.capabilities import (
     entry_device_ui_configured,
     entry_device_ui_enabled,
-    entry_device_ui_enabled_or_patch_active,
 )
 from custom_components.bticino_c300x.config_flow_display_menu import display_menu
 from custom_components.bticino_c300x.config_flow_features import options_menu
@@ -51,7 +50,6 @@ def test_saved_preferences_and_stale_patch_status_do_not_enable_display():
     device = entry()
     assert entry_device_ui_configured(device) is True
     assert not entry_device_ui_enabled(device)
-    assert not entry_device_ui_enabled_or_patch_active(device)
     assert "display" not in options_menu(device)
     assert "dashboard_alarm" in options_menu(device)
     assert display_menu(device) == ["dashboard_alarm"]
@@ -91,18 +89,18 @@ def test_notification_refusals_name_the_model_of_the_entry(info, model):
 @pytest.mark.parametrize("info,expected", [
     (INFO, "^C100X display alerts need the Home Assistant pages on the display. Activate them "
            "with Activate display pages on the device page and reload the integration before sending.$"),
-    ({"model": "C300X"}, "^C300X display alerts require an update of the device agent and Display patch. "
-                         "Update both and reload the integration before sending.$"),
+    ({"model": "C300X"}, "^C300X display alerts are not available: the agent does not report them. "
+                         "Reload the integration once the agent is reachable.$"),
 ])
 def test_missing_display_alerts_name_the_display_mechanism_of_the_model(monkeypatch, info, expected):
-    """A C100X has no Display patch; the C300X text stays as released."""
+    """A C100X has no Display patch; no text asks for an agent update."""
     device = entry()
     device.runtime_data.agent_info = info
-    monkeypatch.setattr("custom_components.bticino_c300x.display_alerts.entry_device_ui_enabled_or_patch_active",
+    monkeypatch.setattr("custom_components.bticino_c300x.display_alerts.entry_device_ui_enabled",
                         lambda _entry: True)
     with pytest.raises(ServiceValidationError, match=expected) as refusal:
         asyncio.run(async_send_display_alert(None, device, "test"))
-    assert ("Display patch" in str(refusal.value)) is (info is not INFO)
+    assert "update" not in str(refusal.value).lower()
 
 
 def test_remembered_exclusion_survives_offline_without_erasing_preferences():
@@ -121,7 +119,7 @@ def test_remembered_exclusion_survives_offline_without_erasing_preferences():
     assert updates == [{DISPLAY_SUPPORTED: False}]
     device.runtime_data = None
     assert not entry_display_supported(device)
-    assert not entry_device_ui_enabled_or_patch_active(device)
+    assert not entry_device_ui_enabled(device)
     assert dict(device.options) == before
     remember_display_support(hass, device, {"capabilities": {"display_bridge": {"supported": True}}})
     assert entry_display_supported(device)

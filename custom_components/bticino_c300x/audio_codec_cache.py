@@ -39,7 +39,7 @@ def note_audio_codec_status(entry: Any, status: Any) -> None:
 
     if not isinstance(status, Mapping):
         return
-    running = status.get("running_state", status.get("state"))
+    running = status.get("running_state")
     remember_audio_codec(entry, None if status.get("reboot_required") is True else running)
 
 

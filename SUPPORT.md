@@ -3,7 +3,8 @@
 ## Supported Models
 
 - **Classe 300X (C300X):** the release lines below.
-- **Classe 100X (C100X), firmware 1.5.8:** experimental, in test in
+- **Classe 100X (C100X), firmware 1.5.8:** in testing: setup and the doorbell card run on
+  Classe 100X stations; testing continues in
   [issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). Setup
   asks for a confirmation first. Features per model:
   [Models and features](docs/reference.md#models-and-features); setup:
@@ -11,7 +12,7 @@
 
 ## Supported Release Line
 
-- `3.2.x`: current stable (3.2.1): live camera on the station display (Classe 300X 1.7.19/2.0.2) and maintenance, tested on a Classe 300X with firmware 1.7.19, the other firmwares and the Classe 100X checked offline only; includes 3.1.0 ([version history](CHANGELOG.md))
+- `3.2.x`: current stable (3.2.2): live camera on the station display (Classe 300X 1.7.19/2.0.2) and maintenance, tested on a Classe 300X with firmware 1.7.19, the other firmwares and the Classe 100X checked offline only; includes 3.1.0 ([version history](CHANGELOG.md))
 - `3.1.x`: previous stable; upgrade to 3.2.x for maintenance fixes
 - `3.0.x`: no longer maintained; upgrade to 3.2.x
 - `2.10.x`: no longer maintained; upgrade to 3.2.x

@@ -275,11 +275,13 @@ def gate_capabilities(
 
 
 def ringer_mute_supported(capabilities: Mapping[str, Any]) -> bool:
-    """Keep legacy read/mute support, but honor an explicit mute exclusion."""
+    """Return whether the agent reports that the ringer can be muted."""
 
     ringer = capabilities.get("ringer")
-    return capability_is_supported(capabilities, "ringer") and (
-        not isinstance(ringer, Mapping) or ringer.get("mute", True) is True
+    return (
+        capability_is_supported(capabilities, "ringer")
+        and isinstance(ringer, Mapping)
+        and ringer.get("mute") is True
     )
 
 
@@ -310,24 +312,6 @@ def entry_device_ui_enabled(entry: Any) -> bool:
     """Return the effective HA setting for C300X device UI integration."""
 
     return entry_display_supported(entry) and bool(entry_device_ui_configured(entry))
-
-
-def entry_device_ui_effective(entry: Any) -> bool | None:
-    """Prefer an explicit choice; only a confirmed patch state resolves a legacy entry."""
-
-    if not entry_display_supported(entry):
-        return False
-    configured = entry_device_ui_configured(entry)
-    if configured is not None:
-        return configured
-    status = getattr(getattr(entry, "runtime_data", None), "qml_patch_status", None)
-    patched = status.get("patched") if isinstance(status, dict) else None
-    return patched if isinstance(patched, bool) else None
-
-
-def entry_device_ui_enabled_or_patch_active(entry: Any) -> bool:
-    """Return true when device UI is enabled or an older entry has an active patch."""
-    return entry_device_ui_effective(entry) is True
 
 
 def qml_patch_status_is_active(status: Any) -> bool:
@@ -363,8 +347,7 @@ def locks_for_capabilities(capabilities: dict[str, Any]) -> list[dict[str, str]]
         return []
     locks = value.get("locks")
     if not isinstance(locks, list):
-        default_id = str(value.get("default_id") or "default")
-        return [{"id": default_id, "name": default_id}]
+        return []
 
     result: list[dict[str, str]] = []
     for lock in locks:
@@ -416,9 +399,7 @@ def answering_machine_messages_supported(capabilities: dict[str, Any]) -> bool:
     if not isinstance(answering_machine, dict) or not answering_machine.get("supported"):
         return False
     messages = answering_machine.get("messages")
-    if isinstance(messages, dict):
-        return bool(messages.get("supported"))
-    return bool(messages)
+    return isinstance(messages, dict) and bool(messages.get("supported"))
 
 
 def answering_machine_message_delete_supported(capabilities: dict[str, Any]) -> bool:

@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from .api_errors import C300XAgentApiError
-from .capabilities import entry_device_ui_enabled_or_patch_active
+from .capabilities import entry_device_ui_enabled
 from .display_notifications import (
     SHOW_SCHEMA,
     display_notification_service_error,
@@ -145,7 +145,7 @@ async def async_send_display_alert(
     except vol.Invalid as err:
         raise _invalid(str(err), model) from err
 
-    if not entry_device_ui_enabled_or_patch_active(entry):
+    if not entry_device_ui_enabled(entry):
         raise ServiceValidationError(f"{model} display integration is disabled")
     runtime = entry.runtime_data
     if options["display"] and runtime.capabilities.get("display_alerts") is not True:
@@ -157,14 +157,13 @@ async def async_send_display_alert(
                 "reload the integration before sending."
             )
         raise ServiceValidationError(
-            f"{model} display alerts require an update of the device agent and "
-            "Display patch. Update both and reload the integration before sending."
+            f"{model} display alerts are not available: the agent does not report "
+            "them. Reload the integration once the agent is reachable."
         )
     if options["led_required"] and runtime.capabilities.get("memo_led") is not True:
         raise ServiceValidationError(
-            f"{model} led requires a device agent that reports memo LED support. "
-            "Update the agent and reload the integration, or leave led off "
-            "if the device has no memo LED."
+            f"{model} led is not available: the station reports no memo LED. "
+            "Leave led off, or reload the integration once the agent is reachable."
         )
     # The C100X display has no alert tone it could stop for a call.
     c100x = runtime.capabilities.get("c100x_display")

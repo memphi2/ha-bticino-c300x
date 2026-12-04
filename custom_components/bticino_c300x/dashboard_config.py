@@ -67,9 +67,6 @@ _DASHBOARD_SUPPORTED_ENTITY_DOMAINS = DASHBOARD_ENTITY_DOMAIN_SET
 _DASHBOARD_SLIDER_ACTIONS = {"decrement", "increment"}
 
 
-_DASHBOARD_CHOICE_ACTIONS = {"next", "previous"}
-
-
 def configured_alarm_entity_id(entry: BticinoC300XConfigEntry) -> str | None:
     """Return the alarm entity configured for a C300X entry."""
 

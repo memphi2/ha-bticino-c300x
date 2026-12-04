@@ -1,5 +1,35 @@
 # Changelog
 
+## v3.2.2 - 2026-12-04
+
+Changes:
+
+- **Classe 300X with firmware 3.0.6:** Assist and spoken announcements
+  (`tts.speak` to the station's **Speaker**, spoken notifications) no longer
+  always fail as "busy": the agent could not tell on this firmware whether
+  the station was using its sound. Run the agent update Repair after the
+  update.
+- **Classe 100X:** support is now marked as in testing instead of
+  experimental: setup and the doorbell card run on Classe 100X stations.
+- **Notifications:** a display alert, memo LED or spoken message the
+  station cannot give is refused with a message that says the station does
+  not offer it, or that its agent was not reachable when the integration
+  started (then reload the integration), instead of a request to update
+  the agent; on a Classe 100X the message no longer names the Classe 300X.
+- **Doorbell card:** a notification link from a doorbell blueprint copy
+  older than 1.9.0 (`c300x_ring_answer=1`) no longer answers the call. The
+  integration's own blueprints are current; a copy you edited yourself
+  needs the camera entity as the link's value.
+- **Outdoor units without a camera (audio only):** the call button on the
+  unit's card starts a call with sound and your microphone, as on the
+  station, instead of staying at "Connecting", and the card shows that the
+  unit has no camera. The ring of such a unit can be answered from the card.
+  The unit's **Camera** shows it in its `video` attribute. Run the agent
+  update Repair after the update.
+- **Home Call:** when you call the station from the card in Chrome, Edge or
+  the Home Assistant Android app, you now hear the person who answers at the
+  station; before, only your microphone reached the station.
+
 ## v3.2.1 - 2026-12-03
 
 Changes:

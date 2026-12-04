@@ -156,10 +156,10 @@ async def _async_switch(entry: Any, api: Any, poll_seconds: float) -> None:
         _LOGGER.warning("C300X stays on Speex: the agent did not answer the PCMU switch")
         return
     note_audio_codec_status(entry, status)
-    if status.get("configured_state", status.get("state")) != "pcmu":
+    if status.get("configured_state") != "pcmu":
         _LOGGER.warning(
             "C300X stays on Speex: the agent reports the codec %s after the PCMU switch",
-            status.get("configured_state", status.get("state")),
+            status.get("configured_state"),
         )
         return
     if status.get("reboot_required") is not True:

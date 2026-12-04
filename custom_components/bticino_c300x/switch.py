@@ -1164,14 +1164,19 @@ def _supports_firewall_switch(entry: BticinoC300XConfigEntry) -> bool:
 
 
 def _ipv6_firewall_hook_missing(entry: BticinoC300XConfigEntry) -> bool:
-    """Return whether the agent says the station has no IPv6 firewall start script.
+    """Return whether the agent does not report the IPv6 firewall start script.
 
-    Firmware 3.0.x has no /etc/network/if-pre-up.d/iptables6. Only an explicit
-    answer counts; an agent that does not report it keeps the switch.
+    Firmware 3.0.x has no /etc/network/if-pre-up.d/iptables6. Without any
+    capabilities (the agent was offline at setup) the switch stays, like the
+    other maintenance switches.
     """
 
     capabilities = getattr(getattr(entry, "runtime_data", None), "capabilities", None)
-    return isinstance(capabilities, Mapping) and capabilities.get("ipv6_firewall_hook") is False
+    return (
+        isinstance(capabilities, Mapping)
+        and bool(capabilities)
+        and capabilities.get("ipv6_firewall_hook") is not True
+    )
 
 
 def _supports_ipv6_firewall_switch(entry: BticinoC300XConfigEntry) -> bool:

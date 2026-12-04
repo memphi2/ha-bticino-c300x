@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=8dd46f5ca45f390e";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=6e763fb0bf591348";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=8dd46f5ca45f390e";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=6e763fb0bf591348";
 
 export class C300XWebrtcClient {
   constructor({
@@ -78,6 +78,7 @@ export class C300XWebrtcClient {
     const {
       microphoneStream = null,
       receiveAudio = true,
+      receiveVideo = true,
       mediaElement,
       attachOnFirstTrack = false,
       clientConfig = null,
@@ -109,7 +110,7 @@ export class C300XWebrtcClient {
     const pc = new RTCPeerConnection(rtcConfig);
     this._pc = pc;
 
-    if (!this._isHomeCallMode()) {
+    if (!this._isHomeCallMode() && receiveVideo) {
       pc.addTransceiver("video", { direction: "recvonly" });
     }
     if (microphoneStream) {
@@ -177,6 +178,39 @@ export class C300XWebrtcClient {
     await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
     ensureActive();
     this._flushRemoteCandidates();
+  }
+
+  // Play the received audio alone (audioOnly) or everything received again.
+  // Chromium starts no element whose stream holds a video track that never
+  // gets a picture: the view of an outdoor unit without a camera.
+  playAudioOnly(audioOnly = true) {
+    const stream = this._remoteStream;
+    if (stream) {
+      const split = audioOnly && stream.getVideoTracks().length > 0;
+      this._mediaAttachment?.show(split ? new MediaStream(stream.getAudioTracks()) : stream);
+    }
+  }
+
+  // What has arrived so far: door audio packets, decoded video frames.
+  async receivedMedia() {
+    const media = { audio: false, video: false };
+    let stats = null;
+    try {
+      stats = await this._pc?.getStats?.();
+    } catch (_err) {}
+    stats?.forEach?.((report) => {
+      if (report.type !== "inbound-rtp") {
+        return;
+      }
+      const kind = report.kind || report.mediaType;
+      if (kind === "audio" && report.packetsReceived > 0) {
+        media.audio = true;
+      }
+      if (kind === "video" && report.framesDecoded > 0) {
+        media.video = true;
+      }
+    });
+    return media;
   }
 
   close() {

@@ -140,7 +140,6 @@ def test_the_ssh_installer_uploads_the_adapter_to_a_c100x_only(tmp_path, monkeyp
     monkeypatch.setattr(installer, "_install_startup_script_sync", lambda *_a: [])
     monkeypatch.setattr(installer, "_verify_startup_sync", lambda *_a: None)
     monkeypatch.setattr(installer, "_apply_qml_patch_sync", lambda *_a: True)
-    monkeypatch.setattr(installer, "_remove_obsolete_display_source_sync", lambda *_a: None)
     request = installer.C300XDeviceInstallRequest(
         host="unused", ssh_username="unused", ssh_password="unused", remote_dir=remote,
         apply_gui_patch=False, apply_firewall_patch=False, c100x_confirmed=True,

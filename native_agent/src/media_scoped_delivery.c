@@ -164,7 +164,8 @@ void scoped_video_packet(media_bridge_t *b, unsigned long owner, unsigned long g
             b->ondemand_video_seen = true;
             accepted = true;
             rtsp_send_target_t *target = &targets[0];
-            if (s->played && (target->fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
+            /* A view started without a video track gets none (unit_media.h). */
+            if (s->played && s->video_interleaved_channel >= 0 && (target->fd = fcntl(s->fd, F_DUPFD_CLOEXEC, 0)) >= 0) {
                 c300x_rtsp_writer_retain(s->writer);
                 target->writer = s->writer;
                 target->transport_tcp = true;

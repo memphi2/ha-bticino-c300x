@@ -11,6 +11,7 @@ from test_executor import FakeEntry, FakeHass, FakeState, FakeStates, run
 from custom_components.bticino_c300x import (
     dashboard,
     dashboard_energy_data,
+    dashboard_energy_power,
     dashboard_energy_updates,
 )
 from custom_components.bticino_c300x.config_flow_dashboard_pages import (
@@ -42,9 +43,15 @@ ENERGY_ON = {"enabled": True, "position": 2, "views": list(ENERGY_VIEWS)}
 
 @pytest.fixture(autouse=True)
 def _no_kept_statistics():
-    dashboard_energy_data._DAY_CACHE.clear()
+    _forget_kept_statistics()
     yield
+    _forget_kept_statistics()
+
+
+def _forget_kept_statistics():
     dashboard_energy_data._DAY_CACHE.clear()
+    for entry_id in tuple(dashboard_energy_power._POWER_CACHE):
+        dashboard_energy_power.forget_power_history(entry_id)
 
 
 @pytest.mark.parametrize(("stored", "expected"), [
@@ -371,7 +378,12 @@ def _post(energy: dict[str, Any] | None, **positions: int) -> dict[str, Any]:
         "page_2": {"name": "Wohnen", "entities": ["sensor.b"], "position": positions.get("second", 2)},
     }
     if energy is not None:
-        post["energy_page"] = energy
+        # The form posts one switch per view, as Home Assistant sends it.
+        views = energy.get("views")
+        post["energy_page"] = {
+            **{key: value for key, value in energy.items() if key != "views"},
+            **({f"view_{view}": view in views for view in ENERGY_VIEWS} if views is not None else {}),
+        }
     return post
 
 

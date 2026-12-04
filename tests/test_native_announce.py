@@ -16,7 +16,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 import pytest
-from native_build import default_host_agent
+from native_build import default_host_agent, station_agent
 
 from native_agent.test.smoke import (
     HEALTH_READY_TIMEOUT,
@@ -51,6 +51,49 @@ exit "$(cat "$LAB/play-exit")"
 ZL_TOOL = """#!/bin/sh
 echo "chip $*" >> "$LAB/log"
 """
+# Firmware 3.0.x has no status files of the sound card in /proc: whether a
+# side is in use shows only in who has its device node open. The stand-in
+# for its busybox fuser answers as busybox does: the numbers of the processes
+# that have a node open and exit 0, nothing and exit 1 when nobody has, and a
+# message and exit 1 for a node that is not there. Who has a node open is the
+# lab's state of that side, in pcm-status and pcm-capture.
+FUSER = """#!/bin/sh
+found=1
+for node; do
+    [ -e "$node" ] || { echo "fuser: can't stat '$node': No such file or directory" >&2; exit 1; }
+    case "$node" in */pcmC0D0p) side=pcm-status;; *) side=pcm-capture;; esac
+    if grep -q RUNNING "$LAB/$side"; then printf '4242 '; found=0; fi
+done
+[ "$found" = 1 ] || echo
+exit "$found"
+"""
+# What makes the station of firmware 3.0.x in a lab: the stand-in for fuser,
+# the device nodes (character devices nobody opens), and no status files.
+FW306_BUSY = ["pcm-status", "no fuser", "no node", "fuser fails"]
+
+
+def fw306_sound_card(tmp_path: Path) -> dict[str, str]:
+    (tmp_path / "lab-fuser").write_text(FUSER)
+    (tmp_path / "lab-fuser").chmod(0o700)
+    for node in ("pcmC0D0p", "pcmC0D0c"):
+        (tmp_path / node).symlink_to("/dev/zero")
+    return {"C300X_FUSER": str(tmp_path / "lab-fuser"), "C300X_PCM_NODE": str(tmp_path / "pcmC0D0p"),
+            "C300X_PCM_CAPTURE_NODE": str(tmp_path / "pcmC0D0c"),
+            "C300X_PCM_STATUS": str(tmp_path / "no-proc" / "pcm0p"),
+            "C300X_PCM_CAPTURE_STATUS": str(tmp_path / "no-proc" / "pcm0c")}
+
+
+def fw306_card_in_use(tmp_path: Path, how: str) -> None:
+    """The sound card of a 3.0.x lab is in use, or cannot be looked at, as `how` says."""
+
+    if how in ("pcm-status", "pcm-capture"):
+        (tmp_path / how).write_text("state: RUNNING\n")
+    elif how == "no fuser":
+        (tmp_path / "lab-fuser").unlink()
+    elif how == "no node":
+        (tmp_path / "pcmC0D0p").unlink()
+    else:
+        (tmp_path / "lab-fuser").write_text("#!/bin/sh\necho 'fuser: /proc: Permission denied' >&2\nexit 1\n")
 SWITCH_ON = [
     "mixer Zia_Aud_St=9",
     "chip DOWNLOAD_CR {config} NOT_SAVE NOT_FORCE",
@@ -235,8 +278,22 @@ class Lab:
         self.wait_for("aplay -q")
 
 
+@pytest.fixture(scope="module")
+def fw306_binary() -> Path:
+    return station_agent("C300X", "3.0.6", markers=("libQt5Core.so.5",))
+
+
 @pytest.fixture
 def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Lab]:
+    yield from make_lab(binary, tmp_path, getattr(request, "param", True))
+
+
+@pytest.fixture
+def fw306_lab(fw306_binary: Path, tmp_path: Path) -> Iterator[Lab]:
+    yield from make_lab(fw306_binary, tmp_path, True, fw306_sound_card(tmp_path))
+
+
+def make_lab(binary: Path, tmp_path: Path, events: bool, station: dict[str, str] | None = None) -> Iterator[Lab]:
     lab = Lab(0, 0, tmp_path, token=secrets.token_hex(16))
 
     def new_ports() -> None:
@@ -247,8 +304,7 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
             "api": {"token": lab.token},
             "openwebnet": {"host": "127.0.0.1", "port": own, "timeoutMs": 100},
             "activations": {"enabled": False, "autoDiscover": False},
-            "events": {"udp": {"enabled": getattr(request, "param", True), "group": "239.255.76.67",
-                               "port": lab.udp_port}},
+            "events": {"udp": {"enabled": events, "group": "239.255.76.67", "port": lab.udp_port}},
             "answeringMachine": {"messages": {"enabled": False}},
             "memos": {"enabled": False}, "systemMetrics": {"enabled": False},
             "video": {"enabled": False}, "displayBridge": {"enabled": False},
@@ -276,7 +332,7 @@ def lab(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterato
            "C300X_ANNOUNCE_FILE": str(tmp_path / "announce.wav"),
            # Short stand-ins for the minute after a ring and the switch-off's look at the device.
            "C300X_ANNOUNCE_RING_HOLD": str(RING_HOLD), "C300X_ANNOUNCE_IDLE_POLL": "0.2",
-           "C300X_ANNOUNCE_IDLE_CHECKS": str(IDLE_CHECKS)}
+           "C300X_ANNOUNCE_IDLE_CHECKS": str(IDLE_CHECKS), **(station or {})}
     with (tmp_path / "agent.log").open("w") as log:
         def start() -> subprocess.Popen[bytes]:
             return subprocess.Popen([str(binary), "--config", str(tmp_path / "config.json")],
@@ -848,3 +904,41 @@ def test_without_door_events_nothing_is_offered(lab: Lab) -> None:
     # A sound could not give way to a door call.
     assert lab.call()["supported"] is False
     assert lab.call("/actions/play", {"volume": 50}, status=409)["error"] == "announcement_unsupported"
+
+
+def test_firmware_3_0_plays_when_nobody_has_the_sound_card_open(fw306_lab: Lab) -> None:
+    # On the shared device of the station's own software, never the card itself.
+    lab = fw306_lab
+    assert lab.call()["supported"] is True
+    lab.upload(wav())
+
+    lab.call("/actions/play", {"volume": 50})
+
+    assert lab.result() == "played"
+    assert lab.log() == [*switch_on(lab, 47), f"aplay -q -D default -d 2 {lab.dir / 'announce.wav'}", *SWITCH_OFF]
+
+
+@pytest.mark.parametrize("busy", FW306_BUSY)
+def test_firmware_3_0_does_not_touch_a_sound_card_in_use_or_one_it_cannot_look_at(fw306_lab: Lab, busy: str) -> None:
+    fw306_card_in_use(fw306_lab.dir, busy)
+    fw306_lab.upload(wav())
+
+    fw306_lab.call("/actions/play", {"volume": 50})
+
+    assert fw306_lab.result() == "device_busy"
+    assert fw306_lab.log() == []
+
+
+def test_firmware_3_0_switches_the_speaker_off_once_nobody_plays(fw306_lab: Lab) -> None:
+    lab = fw306_lab
+    lab.start_long_sound()
+    # The device's software plays on the shared card after the agent's sound.
+    (lab.dir / "pcm-status").write_text("state: RUNNING\n")
+    send_udp_event(lab.udp_port, CAMERA_VIEW)
+    lab.wait_player_gone()
+    time.sleep(3 + 2 * 0.2 + 1)
+    assert "mixer ZL0_Mute_Rout=on" not in lab.log()
+
+    (lab.dir / "pcm-status").write_text("closed\n")
+    assert lab.result() == "preempted"
+    assert lab.log()[-4:] == SWITCH_OFF_AFTER_KILL

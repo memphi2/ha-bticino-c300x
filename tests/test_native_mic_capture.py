@@ -18,7 +18,13 @@ from pathlib import Path
 
 import pytest
 from native_build import default_host_agent, station_agent
-from test_native_announce import AMIXER, wav
+from test_native_announce import (
+    AMIXER,
+    FW306_BUSY,
+    fw306_card_in_use,
+    fw306_sound_card,
+    wav,
+)
 
 from native_agent.test.smoke import (
     HEALTH_READY_TIMEOUT,
@@ -319,7 +325,7 @@ class Lab:
 
 
 def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool = False,
-             **device: str) -> Iterator[Lab]:
+             station: dict[str, str] | None = None, **device: str) -> Iterator[Lab]:
     lab = Lab(0, 0, tmp_path, token=secrets.token_hex(16), **device)
 
     def new_ports() -> None:
@@ -369,7 +375,7 @@ def make_lab(binary: Path, tmp_path: Path, *, events: bool = True, video: bool =
            "C300X_PCM_CAPTURE_STATUS": str(tmp_path / "pcm-capture"),
            "C300X_MIC_STATE_DIR": str(tmp_path / "state"), "C300X_MIC_CUE_FILE": str(tmp_path / "beep.wav"), "C300X_MIC_YIELD_DELAY": str(YIELD_DELAY),
            "C300X_ANNOUNCE_FILE": str(tmp_path / "announce.wav"),
-           "C300X_ANNOUNCE_RING_HOLD": str(RING_HOLD), "C300X_ANNOUNCE_IDLE_POLL": "0.2"}
+           "C300X_ANNOUNCE_RING_HOLD": str(RING_HOLD), "C300X_ANNOUNCE_IDLE_POLL": "0.2", **(station or {})}
     with (tmp_path / "agent.log").open("w") as log:
         def start() -> subprocess.Popen[bytes]:
             return subprocess.Popen([str(binary), "--config", str(tmp_path / "config.json")],
@@ -400,9 +406,10 @@ def video_lab(binary: Path, tmp_path: Path) -> Iterator[Lab]:
 @pytest.fixture
 def fw306_lab(fw306_binary: Path, tmp_path: Path) -> Iterator[Lab]:
     # Firmware 3.0.x: the shared sound device, the chip tool's library in the
-    # system's own path, and a sound driver that keeps the sound state.
+    # system's own path, a sound driver that keeps the sound state, and no
+    # status files of the sound card: who uses it shows in its device nodes.
     (tmp_path / "driver-keeps-state").touch()
-    yield from make_lab(fw306_binary, tmp_path, lib="", device="default")
+    yield from make_lab(fw306_binary, tmp_path, lib="", device="default", station=fw306_sound_card(tmp_path))
 
 
 @pytest.fixture
@@ -817,6 +824,18 @@ def test_firmware_3_0_records_from_the_shared_device_and_switches_the_state_off_
     assert "chip[] READ_CURRENT_CFGR" in lab.log()
     assert lab.mixer("Zia_Aud_St") == "0"
     assert not lab.state_saved()
+
+
+@pytest.mark.parametrize("busy", [*FW306_BUSY, "pcm-capture"])
+def test_firmware_3_0_does_not_touch_a_sound_card_in_use_or_one_it_cannot_look_at(fw306_lab: Lab, busy: str) -> None:
+    fw306_card_in_use(fw306_lab.dir, busy)
+
+    capture = fw306_lab.capture()
+
+    assert (capture.status, capture.error()) == (409, "mic_device_busy")
+    assert fw306_lab.result() == "device_busy"
+    assert fw306_lab.log() == []
+    assert not fw306_lab.state_saved()
 
 
 def test_firmware_3_0_stop_sets_the_audio_chip_back(fw306_lab: Lab) -> None:

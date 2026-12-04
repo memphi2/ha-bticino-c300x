@@ -1,4 +1,4 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=757297b373f56859";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.

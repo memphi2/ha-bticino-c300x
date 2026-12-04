@@ -133,8 +133,8 @@ or call, and its **Camera** shows it in the `video` attribute (`true`,
 `false`, or empty while unknown). The first call of a unit not learned yet
 also works: the station answers it without video and the call goes on with
 sound. A unit without a camera saves no pictures. Start its call from the
-unit's own card or **Camera**: the station's **Doorbell camera** starts a
-view with video only.
+unit's own card or **Camera**: a view of such a unit from the station's
+**Doorbell camera**, for example of the default unit, is not supported.
 
 The indoor station is the wall monitor inside your home, not another
 outdoor camera. In Home Assistant, the device you open determines which

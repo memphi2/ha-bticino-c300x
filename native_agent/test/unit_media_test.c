@@ -1,18 +1,22 @@
-/* An outdoor unit without a camera: what the agent learns of it. The layout
+/* An outdoor unit without a camera: what the agent learns of it, and a
+ * fixed view of it that goes on with audio only. The layout
  * is a tester's C300X 1.7.x: units at 20, 21 and 23, where 23 ("Scala A")
  * has no camera. */
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "../src/c300x_agent.h"
 #include "../src/http_calls.h"
+#include "../src/media_scoped.h"
 #include "../src/outdoor_units.h"
 #include "../src/unit_media.h"
 
 static char dir[128], media[300];
+static int played;
 
 static void frames(void)
 {
@@ -97,6 +101,81 @@ static void hub(const struct c300x_config *config)
     assert(unit >= 0 && units->items[unit].video == 0);
 }
 
+static int fake_play(struct c300x_scoped_view *view, int fd, char *reason)
+{
+    (void)view, (void)fd, (void)reason;
+    played++;
+    return 1;
+}
+
+static int request(struct c300x_scoped_view *view, media_bridge_t *bridge, struct c300x_rtsp_writer *writer,
+                   int pair[2], const char *method, const char *uri, const char *transport, char *out, size_t len)
+{
+    int keep = c300x_scoped_request(view, bridge, writer, pair[0], method, uri, "1", transport, fake_play);
+    ssize_t n = read(pair[1], out, len - 1);
+    out[n > 0 ? n : 0] = '\0';
+    return keep;
+}
+
+static void view(const struct c300x_config *config, int video, int audio_only)
+{
+    static media_bridge_t bridge;
+    struct c300x_scoped_view scoped = {.owner = 7};
+    struct c300x_rtsp_writer *writer = c300x_rtsp_writer_create();
+    char out[4096];
+    const char *uri = "rtsp://127.0.0.1/outdoor-units/20/video";
+    int pair[2];
+
+    unlink(media);
+    if (video >= 0) assert(c300x_unit_media_learn(media, "20", video));
+    memset(&bridge, 0, sizeof(bridge));
+    pthread_mutex_init(&bridge.mutex, NULL);
+    bridge.config = config;
+    played = 0;
+    assert(writer && socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+    request(&scoped, &bridge, writer, pair, "DESCRIBE", uri, "", out, sizeof(out));
+    assert(strstr(out, "RTSP/1.0 200") && scoped.audio_only == audio_only && !strcmp(scoped.unit, "20"));
+    assert((strstr(out, "m=video") == NULL) == audio_only && strstr(out, "streamid=0") && strstr(out, "streamid=2"));
+    request(&scoped, &bridge, writer, pair, "SETUP", "rtsp://127.0.0.1/outdoor-units/20/video/streamid=1",
+            "RTP/AVP/TCP;unicast;interleaved=0-1", out, sizeof(out));
+    assert((strstr(out, "RTSP/1.0 200") == NULL) == audio_only);
+    request(&scoped, &bridge, writer, pair, "SETUP", "rtsp://127.0.0.1/outdoor-units/20/video/streamid=0",
+            "RTP/AVP/TCP;unicast;interleaved=2-3", out, sizeof(out));
+    assert(strstr(out, "RTSP/1.0 200"));
+    request(&scoped, &bridge, writer, pair, "PLAY", uri, "", out, sizeof(out));
+    assert(strstr(out, "RTSP/1.0 200") && played == 1);
+    close(pair[0]);
+    close(pair[1]);
+    c300x_rtsp_writer_release(writer);
+}
+
+static void answers(void)
+{
+    const char *audio =
+        "SIP/2.0 200 Ok\r\nCSeq: 21 INVITE\r\n\r\nv=0\r\nc=IN IP4 127.0.0.1\r\n"
+        "m=audio 7078 RTP/SAVP 98 100\r\na=rtpmap:98 speex/8000\r\n"
+        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n";
+    const char *video =
+        "m=video 9078 RTP/SAVP 98\r\na=rtpmap:98 H264/90000\r\n"
+        "a=crypto:1 AES_CM_128_HMAC_SHA1_80 inline:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\r\n";
+    char sdp[1024];
+
+    snprintf(sdp, sizeof(sdp), "%s%s", audio, video);
+    assert(c300x_scoped_answer(sdp) == 1);
+    /* liblinphone 3.12 declines a stream the station did not enable with port 0. */
+    snprintf(sdp, sizeof(sdp), "%sm=video 0 RTP/SAVP 0\r\na=inactive\r\n", audio);
+    assert(c300x_scoped_answer(sdp) == 2);
+    /* The copy that reaches the agent through the station's proxy has no a=inactive (tester, 1.7.x). */
+    snprintf(sdp, sizeof(sdp), "%sm=video 0 RTP/SAVP 0\r\n", audio);
+    assert(c300x_scoped_answer(sdp) == 2);
+    assert(c300x_scoped_answer(audio) == 2);
+    /* Without the audio's key nothing goes. */
+    snprintf(sdp, sizeof(sdp), "SIP/2.0 200 Ok\r\n\r\nm=audio 7078 RTP/SAVP 98\r\nm=video 0 RTP/SAVP 0\r\n");
+    assert(c300x_scoped_answer(sdp) == 0);
+    snprintf(sdp, sizeof(sdp), "%sm=video 9078 RTP/SAVP 98\r\na=rtpmap:98 H264/90000\r\n", audio);
+    assert(c300x_scoped_answer(sdp) == 0);
+}
+
 int main(void)
 {
     static struct c300x_config config;
@@ -110,6 +189,10 @@ int main(void)
     frames();
     store();
     hub(&config);
+    answers();
+    view(&config, -1, 0);
+    view(&config, 1, 0);
+    view(&config, 0, 1);
     unlink(media);
     for (const char *const *name = (const char *const[]){"outdoor-units-seen", "outdoor-units-doors", NULL}; *name; name++) {
         char path[320];

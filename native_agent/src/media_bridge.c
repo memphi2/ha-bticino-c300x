@@ -8,6 +8,7 @@
 #include "station_view_unit.h"
 #include "view_start_failure.h"
 #include "media_scoped.h"
+#include "unit_media.h"
 #include "media_view_join.h"
 #include "media_ring_preview.h"
 #include "media_audio.h"
@@ -2543,14 +2544,17 @@ static void *ondemand_media_thread(void *arg) {
     pthread_mutex_lock(&bridge->mutex);
     memcpy(audio_key, bridge->ondemand_audio_srtp_key, sizeof(audio_key));
     unsigned long owner = bridge->scoped_owner, generation = bridge->media_generation;
-    bool local_high = scoped_unit_high_locked(bridge, owner);
+    bool local_high = scoped_unit_high_locked(bridge, owner) && !bridge->ondemand_audio_only;
+    /* The station declined the video (a unit without a camera): audio only, as a Home Call. */
+    bool audio_only = bridge->ondemand_target_video_port == 0;
     memcpy(video_key, bridge->ondemand_video_srtp_key, sizeof(video_key));
     memcpy(audio_in_key, bridge->ondemand_audio_srtp_in_key, sizeof(audio_in_key));
     memcpy(video_in_key, bridge->ondemand_video_srtp_in_key, sizeof(video_in_key));
     pthread_mutex_unlock(&bridge->mutex);
     if (
-        !media_srtp_init_state(&srtp, audio_key, video_key)
-        || !media_srtp_init_inbound(&srtp, audio_in_key, video_in_key)
+        audio_only
+            ? !media_srtp_init_audio_state(&srtp, audio_key) || !media_srtp_init_audio_inbound(&srtp, audio_in_key)
+            : !media_srtp_init_state(&srtp, audio_key, video_key) || !media_srtp_init_inbound(&srtp, audio_in_key, video_in_key)
     ) {
         secure_zero(audio_key, sizeof(audio_key));
         secure_zero(video_key, sizeof(video_key));
@@ -3075,9 +3079,19 @@ static bool send_sip_setup(
     }
     target_audio_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=audio ", target_audio_port);
     target_video_port = c300x_media_sip_parse_sdp_media_port(response, "\r\nm=video ", target_video_port);
-    bool usable_sdp = (!scoped || c300x_scoped_answer(response))
+    int answer = scoped ? c300x_scoped_answer(response) : 1;
+    /* The station declines the video of a unit without a camera; only a unit's view goes on without. */
+    bool audio_only = answer == 2 && c300x_scoped_talk_path(bridge->scoped_snapshot_path);
+    bool usable_sdp = (answer == 1 || audio_only)
         && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
-        && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw));
+        && (audio_only || c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw,
+                                                               sizeof(answer_video_key_raw)));
+    if (audio_only) {
+        close(ondemand_video_rtp_fd);
+        close(ondemand_video_rtcp_fd);
+        ondemand_video_rtp_fd = ondemand_video_rtcp_fd = -1;
+        target_video_port = 0;
+    }
     /* An answer the view cannot use still made a dialog: it is acknowledged
      * and ended below, else the station holds it until its own timeout. */
     if (!usable_sdp) strcpy(bridge->ondemand_sip_fail, "sdp_unusable");
@@ -3113,6 +3127,8 @@ static bool send_sip_setup(
     bridge->ondemand_video_rtcp_fd = ondemand_video_rtcp_fd;
     bridge->ondemand_target_audio_port = target_audio_port;
     bridge->ondemand_target_video_port = target_video_port;
+    bridge->ondemand_audio_only = bridge->ondemand_audio_only || audio_only;
+    bridge->ondemand_video_declined = audio_only;
     bridge->ondemand_last_talkback_ms = 0;
     bridge->ondemand_srtp_state = NULL;
     memcpy(bridge->ondemand_audio_srtp_key, audio_key_raw, sizeof(bridge->ondemand_audio_srtp_key));
@@ -4246,6 +4262,7 @@ static bool start_media_session(media_bridge_t *bridge) {
     c300x_media_unit_begin(devaddr, target, sizeof(target));
     int tvcc = c300x_media_target_decode(target, devaddr, sizeof(devaddr));
     if (tvcc >= 0) view_dialed_locked(bridge, devaddr, tvcc);
+    bridge->ondemand_audio_only = false;
     pthread_mutex_unlock(&bridge->mutex);
     c300x_video_bridge_media_starting(bridge->video);
 

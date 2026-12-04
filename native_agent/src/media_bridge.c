@@ -4756,6 +4756,7 @@ void c300x_media_bridge_status(const struct c300x_video *video, struct c300x_vid
         status->ring_receiver_running = g_bridge.ring_started ? 1 : 0;
         status->ring_registered = g_bridge.ring_registered ? 1 : 0;
         status->ring_call_active = g_bridge.ring_call_active ? 1 : 0;
+        status->ring_audio_only = g_bridge.ring_audio_only ? 1 : 0;
         status->ring_media_active = g_bridge.ring_media_active ? 1 : 0;
         status->ring_audio_active = g_bridge.ring_audio_active ? 1 : 0;
         status->ring_answer_requested = g_bridge.ring_answer_requested ? 1 : 0;

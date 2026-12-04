@@ -160,6 +160,34 @@ static void media_frame(struct c300x_call_hub *hub, const char *frame)
     }
 }
 
+/* bt_answering_machine invites the ring leg without video only for a unit
+ * without a camera (media_bridge.c, ring_audio_only). The ring's unit keeps
+ * that once its call names the unit, by the caller frame or the default unit
+ * after it, so Home Assistant has it before anyone answers. Once per press:
+ * a ring with video tells nothing new. */
+static void ring_media(struct c300x_call_hub *hub)
+{
+    const struct c300x_call *call = c300x_calls_current(&hub->calls);
+    struct c300x_video_status status;
+    char key[sizeof(hub->ring_media)], data[32];
+
+    if (call == NULL || call->view || call->state == C300X_CALL_ENDED || call->unit[0] == '\0'
+        || hub->video == NULL || *hub->video == NULL) {
+        return;
+    }
+    snprintf(key, sizeof(key), "%s %u %s", call->id, call->press_seq, call->unit);
+    if (strcmp(key, hub->ring_media) == 0) return;
+    c300x_video_status(*hub->video, &status);
+    if (!status.ring_call_active) return;
+    c300x_copy_string(hub->ring_media, sizeof(hub->ring_media), key);
+    int index = c300x_outdoor_units_find_id(&hub->units, call->unit);
+    if (status.ring_audio_only && index >= 0 && c300x_unit_media_learn(hub->media_path, call->unit, 0)) {
+        hub->units.items[index].video = 0;
+        snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
+        hub_emit(hub, "outdoor_units.changed", data);
+    }
+}
+
 void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
 {
     struct c300x_call_media media;
@@ -188,6 +216,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
     scoped_call_state(hub);
     media_frame(hub, frame);
+    ring_media(hub);
 }
 
 /* data with fields added before its closing brace; 1 when it does not fit. */
@@ -383,6 +412,8 @@ void c300x_call_hub_tick(struct c300x_call_hub *hub)
     if (c300x_calls_timeout_ms(&hub->calls, c300x_monotonic_ms()) == 0) {
         tick(hub);
     }
+    /* Every loop: the ring leg's event wakes it once its INVITE is read. */
+    ring_media(hub);
 }
 
 static void send_not_current(int client_fd, const struct c300x_calls *calls)

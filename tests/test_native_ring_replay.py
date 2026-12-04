@@ -133,7 +133,8 @@ def replay_binary(request, tmp_path_factory):
 @pytest.mark.parametrize(("case", "invites"), CASES.items())
 def test_ring_replay(replay_binary, case, invites, tmp_path):
     cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
-    if case.startswith("scoped_") or case == "unit_view_low":
+    # A case that writes its own station files runs in its own directory.
+    if case.startswith("scoped_") or case in {"unit_view_low", "ring_audio_unit"}:
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",

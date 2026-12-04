@@ -43,7 +43,7 @@ CASES = {
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
-    "scoped_gate": 2, "scoped_audio": 2, "scoped_tvcc": 1, "scoped_vde": 1,
+    "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_tvcc": 1, "scoped_vde": 1,
     "scoped_join_fixed": 1, "scoped_view_bye": 1, "scoped_direct_pull": 1, "scoped_direct_pull_other": 1,
     "scoped_station_takes_unit": 2, "scoped_station_takes_camera": 2, "scoped_station_joins_default": 1, "scoped_join_shared": 1,
     "scoped_takeover_parked": 2, "scoped_join_video_only": 1, "scoped_join_starting": 1,

@@ -356,7 +356,9 @@ static atomic_int station_audio_port; /* Nonzero: the fixed view's answer names 
 static atomic_int scoped_sip_fd;
 static char scoped_peer_bye[1536];
 static atomic_int station_key;
-enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY };
+/* GENERIC_NO_VIDEO: the station's answer to the station path's view
+ * declines the video (m=video 0), as for a unit without a camera. */
+enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY, GENERIC_NO_VIDEO };
 static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
 static atomic_bool refuse_register, provisional_only, withhold_video;
@@ -563,6 +565,14 @@ static void *station_connection(void *arg) {
                 const char *at = strstr(station_sdp, "7078");
                 snprintf(sdp, sizeof(sdp), "%.*s%d%s", (int)(at - station_sdp), station_sdp,
                          atomic_load(&station_audio_port), at + 4);
+                reply(fd, message, 200, "Ok", sdp);
+            } else if (atomic_load(&bad_answer) == GENERIC_NO_VIDEO) {
+                rejecting = atomic_exchange(&bad_answer, 0);
+                header(message, "Call-ID:", rejected_id, sizeof(rejected_id));
+                header(message, "From:", rejected_from, sizeof(rejected_from));
+                char sdp[sizeof(station_sdp)];
+                snprintf(sdp, sizeof(sdp), "%.*sm=video 0 RTP/SAVP 0\r\na=inactive\r\n",
+                         (int)(strstr(station_sdp, "m=video ") - station_sdp), station_sdp);
                 reply(fd, message, 200, "Ok", sdp);
             } else reply(fd, message, 200, "Ok", station_sdp);
         } else if (rejecting) {
@@ -2796,6 +2806,21 @@ static void scoped_reject_answer(int kind) {
     expect_play_failure("scoped_sdp_unusable");
 }
 
+/* The station path's view gets an answer it cannot use: the agent still
+ * acknowledges that dialog and ends it, as the unit path does. */
+static void generic_unusable_answer(void) {
+    atomic_store(&station_busy, 0);
+    atomic_store(&bad_answer, GENERIC_NO_VIDEO);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&bad_dialog_closed)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
+}
+
 static void expect_video(int fd, unsigned char value) {
     unsigned char frame[18];
     assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
@@ -4162,6 +4187,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_suite") == 0) scoped_reject_answer(BAD_VIDEO_SUITE);
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
+    else if (strcmp(argv[1], "generic_unusable_answer") == 0) generic_unusable_answer();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();

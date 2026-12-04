@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "door_contact.h"
+#include "unit_media.h"
 #include "json_util.h"
 #include "string_util.h"
 
@@ -57,6 +58,7 @@ static int add_unit(struct c300x_outdoor_units *units, const char *where, const 
     c300x_copy_string(unit->lock_where, sizeof(unit->lock_where), unit->action_where);
     c300x_copy_string(unit->name, sizeof(unit->name), name != NULL ? name : "");
     c300x_copy_string(unit->source, sizeof(unit->source), source);
+    unit->video = -1;
     return units->count++;
 }
 
@@ -328,13 +330,14 @@ int c300x_outdoor_units_json(const struct c300x_outdoor_units *units, const stru
         if (!c300x_door_contact_json(c300x_door_contacts_find(doors, unit->id), now, door, sizeof(door))
             || !c300x_appendf(out, out_len, &used,
                 "%s{\"id\":\"%s\",\"where\":\"%s\",\"action_where\":\"%s\",\"lock_where\":\"%s\","
-                "\"name\":%s,\"source\":\"%s\",\"unit_stream_supported\":%s,\"on_demand_supported\":%s,\"default\":%s,\"door\":%s}",
+                "\"name\":%s,\"source\":\"%s\",\"unit_stream_supported\":%s,\"on_demand_supported\":%s,\"default\":%s,"
+                "\"video\":%s,\"door\":%s}",
                 index > 0 ? "," : "", unit->id, unit->where, unit->action_where, unit->lock_where,
                 c300x_json_string(unit->name, name, sizeof(name)), unit->source,
                 (index != units->default_index || default_stream_allowed)
                     && c300x_outdoor_unit_stream_supported(units, index, video_enabled) ? "true" : "false",
                 video_enabled && c300x_outdoor_unit_viewable(units, index) ? "true" : "false",
-                index == units->default_index ? "true" : "false", door)) {
+                index == units->default_index ? "true" : "false", c300x_unit_media_json(unit->video), door)) {
             return 0;
         }
     }

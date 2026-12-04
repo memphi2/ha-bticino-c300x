@@ -609,6 +609,32 @@ def test_unit_camera_reports_full_current_bus_address_not_default_id() -> None:
     assert "bus_address" not in camera.extra_state_attributes
 
 
+def test_unit_camera_reports_whether_its_unit_has_a_camera(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A tester's C300X 1.7.x: units 20, 21 and "Scala A" at 23 without a camera.
+    entry = _entry({"default_unit": "20", "units": [
+        {"id": "20", "where": "20", "default": True, "video": True},
+        {"id": "21", "where": "21"},
+        {"id": "22", "where": "22", "video": "no"},
+        {"id": "23", "where": "23", "video": False},
+    ]})
+    units = entry.runtime_data.calls.units
+    assert [units[n].video for n in ("20", "21", "22", "23")] == [True, None, None, False]
+    cameras = {n: C300XUnitCamera(entry, units[n]) for n in units}  # type: ignore[arg-type]
+    assert {n: c.extra_state_attributes["video"] for n, c in cameras.items()} == {
+        "20": True, "21": None, "22": None, "23": False,
+    }
+    offers: list[tuple[str, bool]] = []
+
+    async def fixed_offer(self: Any, offer: str, session_id: str, send: Any, source: Any, *, save_still: bool) -> None:
+        offers.append((self.unit_id, save_still))
+
+    monkeypatch.setattr(C300XUnitCamera, "_async_fixed_offer", fixed_offer)
+    for camera in cameras.values():
+        asyncio.run(camera.async_handle_async_webrtc_offer("offer", "session", lambda _message: None))
+    # A unit without a camera keeps no still; an unknown one may turn out to have one.
+    assert offers == [("20", True), ("21", True), ("22", True), ("23", False)]
+
+
 def test_each_entrance_keeps_one_fixed_camera_on_inventory_changes(monkeypatch: pytest.MonkeyPatch) -> None:
     from custom_components.bticino_c300x.camera_units import async_add_unit_cameras
 

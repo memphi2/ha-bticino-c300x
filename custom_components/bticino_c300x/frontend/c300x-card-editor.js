@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=6e763fb0bf591348";
+} from "./c300x-translations.js?v=be6d68743eceb74f";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,12 +10,12 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=6e763fb0bf591348";
+} from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
 
-import { stationUnits } from "./c300x-unit-route.js?v=6e763fb0bf591348";
-import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=6e763fb0bf591348";
+import { stationUnits } from "./c300x-unit-route.js?v=be6d68743eceb74f";
+import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=be6d68743eceb74f";
 
-const types = ["station","outdoor_unit","camera","intercom","actuator"];
+const types = ["station","outdoor_unit","audio_unit","camera","intercom","actuator"];
 
 export const C300X_CARD_EDITOR_TAG = "c300x-doorbell-call-card-editor";
 
@@ -182,9 +182,11 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
       const type = this._type();
       const picker = {name:"device_id", required:true, selector:{select:{mode:"dropdown",
         options:this._equipmentChoices().map(({value,label}) => ({value,label}))}}};
+      // An outdoor unit without a camera has no pictures to browse.
       return [fields[0], picker, ...fields.filter(field => (type === "camera" || type === "outdoor_unit")
-        && (field.name === "show_media_history" || type === "outdoor_unit" && (field.name === "show_door_unlock"
-          || !this._config.card_type && ["show_stair_light","stair_light_entity"].includes(field.name))))];
+        && field.name === "show_media_history" || (type === "outdoor_unit" || type === "audio_unit")
+        && field.name === "show_door_unlock" || type === "outdoor_unit" && !this._config.card_type
+        && ["show_stair_light","stair_light_entity"].includes(field.name))];
     }
     if (!this._config.card_type && this._config.entity && role !== "media") {
       return fields.filter(field => ["card_type", "entity", "name"].includes(field.name));

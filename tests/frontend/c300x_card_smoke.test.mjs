@@ -696,6 +696,107 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
+// A card of one outdoor unit as the card editor saves it: card_type
+// outdoor_unit, or audio_unit for a unit without a camera.
+function unitCardConfig(h, cardType, name = "garten", unit = "21") {
+  const id = "camera." + name + "_camera";
+  h.devices["device-1"].identifiers = [["bticino_c300x", "station-a"]];
+  Object.assign(h.devices[name], {name, identifiers: [["bticino_c300x", "station-a:unit:" + unit]]});
+  Object.assign(h.entities[id], {entity_id: id, config_entry_id: "entry-1", unique_id: `station-a_unit_${unit}_camera`});
+  return {card_type: cardType, entity: id, entry_id: "entry-1", device_id: name};
+}
+
+test("an audio unit card calls its unit with audio only from the first press, before Home Assistant knows it", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-unit-card");
+  const {archiveScope} = await import("../../custom_components/bticino_c300x/frontend/c300x-unit-route.js");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  try {
+    // Not learned yet: the unit camera's video attribute is empty.
+    assert.equal(h.states["camera.garten_camera"].attributes.video, undefined);
+    card.setConfig(unitCardConfig(h, "audio_unit"));
+    card.hass = h;
+    assert.equal(card._sourceRole(), "unit");
+    assert.equal(card._titleEl.textContent, "garten");
+    assert.equal(card._emptyEl.textContent, "Audio only: this outdoor unit has no camera");
+    assert.equal(card._emptyEl.style.display, "");
+    assert.equal(archiveScope(card, "unit", card._unitRoute()), null, "no still and no saved pictures to browse");
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "audio", direction: "sendrecv"}], "no video is asked for");
+    const player = card._mediaEl.lastChild;
+    player.dispatch("playing");
+    assert.equal(card._secondaryEl.textContent, "Connected, audio only");
+    assert.equal(player.hidden, true);
+    assert.equal(card._emptyEl.style.display, "");
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone-hangup");
+    assert.equal(card._micButtonEl.classList.contains("hidden"), false, "it talks like the station");
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(card._mediaEl.lastChild, null);
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone");
+
+    // The outdoor unit card of the same unit is unchanged: video and its pictures.
+    card.setConfig(unitCardConfig(h, "outdoor_unit"));
+    card.hass = h;
+    assert.equal(card._emptyEl.textContent, card._label("no_active_door_call"));
+    assert.deepEqual(archiveScope(card, "unit", card._unitRoute()), {unit_id: "21"});
+    assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:play");
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+    const live = card._mediaEl.lastChild;
+    live.dispatch("playing");
+    assert.equal(card._secondaryEl.textContent, "Live");
+    assert.equal(live.hidden, false);
+    await card._actionButtonEl.dispatch("click");
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
+test("an audio unit card answers its unit's ring with audio only and previews no picture", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-unit-ring");
+  const Card = registry.get("c300x-doorbell-call-card");
+  const {h, attrs, calls, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  // A ring of unit 21 whose picture preview and picture controls Home Assistant offers.
+  Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring", video_owner: "ring",
+    call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3",
+    picture_controls_supported: true});
+  h.states["camera.garten_camera"].attributes.ring_preview_call_id = "abcdef01-3";
+  const plain = new Card(), card = new Card();
+  try {
+    // The outdoor unit card previews the ring and keeps the picture controls, as before.
+    plain.setConfig(unitCardConfig(h, "outdoor_unit"));
+    plain.hass = h;
+    assert.notEqual(plain._unitRoute().ringPreview, null);
+    await plain._openStationCall(plain._unitRoute().action, "open_station_call");
+    assert.equal(plain._cardMedia.pictureSession(plain._cameraEntity()), "ring");
+    plain.disconnectedCallback();
+    peers.length = 0;
+
+    card.setConfig(unitCardConfig(h, "audio_unit"));
+    card.hass = h;
+    await tick();
+    assert.equal(card._unitRoute().ringPreview, null, "no picture to preview");
+    assert.equal(card._emptyEl.textContent, "Audio only: this outdoor unit has no camera");
+    assert.equal(peers.length, 0, "no video-only ring preview");
+    assert.equal(card._actionButtonEl.title, "Answer");
+    await card._actionButtonEl.dispatch("click");
+    await tick();
+    assert.deepEqual(calls.at(-1), ["bticino_c300x", "answer_call", {device_id: "garten", call_id: "abcdef01-3"}]);
+    // Answered from this card: the door audio and the microphone, no video asked for.
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "audio", direction: "sendrecv"}]);
+    assert.equal(card._videoEl.hidden, true);
+    assert.equal(card._emptyEl.textContent, "Audio only: this outdoor unit has no camera");
+    assert.equal(card._cardMedia.pictureSession(card._cameraEntity()), null, "no picture to adjust");
+  } finally {
+    plain.disconnectedCallback(); card.disconnectedCallback(); microphones.restore();
+  }
+});
+
 test("a Home Call gives its audio element the stream with the first track", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?home-call-attach");

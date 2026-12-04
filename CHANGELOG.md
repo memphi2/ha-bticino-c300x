@@ -26,6 +26,9 @@ Changes:
   unit has no camera. The ring of such a unit can be answered from the card.
   The unit's **Camera** shows it in its `video` attribute. Run the agent
   update Repair after the update.
+- **Home Call:** when you call the station from the card in Chrome, Edge or
+  the Home Assistant Android app, you now hear the person who answers at the
+  station; before, only your microphone reached the station.
 
 ## v3.2.1 - 2026-12-03
 

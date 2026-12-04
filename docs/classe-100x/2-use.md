@@ -35,6 +35,11 @@ entrance. For a fixed view, open **Camera** on the outdoor unit. A station
 that supports entrance-specific video offers this entity even for a single
 default entrance. Both views can use the same physical camera.
 
+An outdoor unit without a camera (audio only) works as on the Classe 300X:
+its call and its ring are sound and your microphone, see [outdoor units
+without a camera](../classe-300x/2-use.md#station-and-outdoor-units). The
+sound takes the same path as with a unit that has a camera (16 kHz Speex on
+the station's side).
 An outdoor unit does not need its own camera for a [pinned entrance
 card](../classe-300x/2-use.md#pinned-entrances). With a stream-capable
 entrance, press **Stream** to watch it on the card and **Stop** to close

@@ -29,9 +29,6 @@ class _WifiMetricSensor(C300XSystemMetricSensor):
 
     _attr_entity_registry_enabled_default = True
 
-    def _metric_needs_refresh(self) -> bool:
-        return False
-
     def _needs_recovery_refresh(self) -> bool:
         return (
             not metrics_are_fresh(self._entry)

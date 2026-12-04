@@ -27,8 +27,7 @@ class RingCallStatus(AgentContract):
     open_fds: int
     active_threads: int
     last_error: str | None
-    # Older agents did not gate UDP on a played RTSP connection.
-    talkback_ready: bool = True
+    talkback_ready: bool
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -65,7 +64,9 @@ class DoorContact:
 class OutdoorUnit:
     """One outdoor unit of the station; ``id`` is its where with '_' for '#'.
 
-    ``door`` is None for a unit without a door contact.
+    ``door`` is None for a unit without a door contact. ``video`` is False
+    for a unit without a camera (audio only), None while the agent has not
+    learned it yet.
     """
 
     id: str
@@ -78,6 +79,7 @@ class OutdoorUnit:
     door: DoorContact | None
     on_demand_supported: bool = False
     unit_stream_supported: bool = False
+    video: bool | None = None
 
 
 @dataclass(frozen=True, slots=True, eq=False)

@@ -333,7 +333,6 @@ async def _display_bridge_setting(context: _DisplayBridgeContext) -> dict[str, A
 
 _DISPLAY_BRIDGE_HANDLERS: dict[str, _DisplayBridgeHandler] = {
     "status": _display_bridge_status,
-    "alarm_status": _display_bridge_status,
     "dashboard": _display_bridge_dashboard,
     "action": _display_bridge_action,
     "dashboard_action": _display_bridge_dashboard_action,
@@ -558,7 +557,7 @@ def _activate_video_state(
         _optional_bool(video.get("window_available")) is True
         and not external_media_active
     )
-    stream_path = video.get("stream_path") or video.get("rtsp_url")
+    stream_path = video.get("stream_path")
     context.event_state.video_stream_path = str(stream_path) if stream_path else None
 
 

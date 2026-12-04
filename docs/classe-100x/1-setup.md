@@ -6,13 +6,13 @@
 This page takes a Classe 100X from SSH access to a working doorbell card in
 Home Assistant.
 
-## Status: Experimental
+## Status: In Testing
 
-Support for the Classe 100X on firmware `1.5.8` is built and checked against
-the original firmware, but not yet confirmed on a Classe 100X. Testing runs in
-[issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). Use a
-station you can do without for a while, ideally with a separate Home
-Assistant test instance. What works and what does not:
+Support for the Classe 100X on firmware `1.5.8` is in testing. Setup and the
+doorbell card run on Classe 100X stations; not every function is confirmed on
+a station yet. Testing continues in
+[issue #51](https://github.com/memphi2/ha-bticino-c300x/issues/51). What works
+and what does not:
 [2. Use](2-use.md#what-works). Testers make a private backup first:
 [C100X device test](../dev/c100x-device-test.md#make-a-private-backup).
 
@@ -65,15 +65,15 @@ The Classe 100X needs `3.0.0` or newer.
 4. Home Assistant logs in with the station's factory login (checked against
    the original firmware only). If the station refuses it, enter your own SSH
    user (`root`), its password or a private key (RSA or ECDSA).
-5. Home Assistant recognises the Classe 100X and shows **Classe 100X:
-   experimental support**. Tick **Set up the experimental Classe 100X
-   support** and submit. Nothing is changed on the station before this.
+5. Home Assistant recognises the Classe 100X and shows **Classe 100X: in
+   testing**. Tick **Set up the Classe 100X support (in testing)** and
+   submit. Nothing is changed on the station before this.
 6. Wait until the installation is done. The SSH login is not stored.
 
 **An agent is already installed:** setup asks for its **Access key** and
 **Maintenance key**. If you do not have them, tick **I do not have the keys:
 reinstall the agent**. Home Assistant then installs the agent again over SSH
-with new keys, after the same confirmation of the experimental support.
+with new keys, after the same confirmation of the Classe 100X support.
 
 ## Choose Options
 

@@ -720,51 +720,6 @@ def test_rule_before_the_managed_block_warns_without_a_firewall_repair(blocked: 
         assert warning not in CREATED_ISSUES
 
 
-def test_195_false_device_sip_user_repair_is_removed_without_hiding_bad_routes() -> None:
-    payload = {
-        "ok": False,
-        "checks": {
-            "homeassistant_user": {
-                "ok": False,
-                "reason": "device_sip_user_missing",
-                "homeassistant_user_present": True,
-                "media_identity_available": True,
-                "routes_consistent": True,
-            },
-            "device_routing": {"ok": True},
-        },
-    }
-    entry = FakeEntry(
-        data={CONF_VIDEO_ENABLED: True},
-        runtime_data=FakeRuntimeData(
-            capabilities={"doorbell_video": {"supported": True}},
-            connection_state=types.SimpleNamespace(available=True),
-            self_test_status=normalize_self_test(payload),
-        ),
-    )
-    issue_id = repair_issue_id(DEVICE_AGENT_SELF_TEST_FAILED_ISSUE, entry.entry_id)
-    CREATED_ISSUES[issue_id] = {"translation_key": DEVICE_AGENT_SELF_TEST_FAILED_ISSUE}
-
-    async_sync_entry_repair_issues(FakeHass(), entry)
-
-    assert issue_id in DELETED_ISSUES
-    assert issue_id not in CREATED_ISSUES
-    assert repair_issue_id(MEDIA_SETUP_REPAIR_REQUIRED_ISSUE, entry.entry_id) not in CREATED_ISSUES
-    assert repair_issue_id(DEVICE_USER_REQUIRED_ISSUE, entry.entry_id) not in CREATED_ISSUES
-
-    payload["checks"]["homeassistant_user"]["routes_consistent"] = False
-    entry.runtime_data.self_test_status = normalize_self_test(payload)
-    async_sync_entry_repair_issues(FakeHass(), entry)
-
-    issue = CREATED_ISSUES[issue_id]
-    assert "route files are inconsistent" in issue["translation_placeholders"]["reasons"]
-    assert "Home Assistant media-user setup" in issue["translation_placeholders"]["actions"]
-    readiness = repair_issues.media_readiness(entry)
-    assert readiness["status"] == "blocked"
-    assert "homeassistant_user" in readiness["failed_checks"]
-    assert "BTicino app" not in str(issue)
-
-
 def test_failed_self_test_talkback_points_to_ipv4_firewall_switch() -> None:
     entry = FakeEntry(
         runtime_data=FakeRuntimeData(
@@ -1060,7 +1015,7 @@ def test_failed_self_test_ignores_optional_ipv6_firewall_only() -> None:
                 "checks": {
                     "firewall": {
                         "ok": False,
-                        "reason": "ipv6_media_ports_missing",
+                        "reason": "media_ports_open_ipv6_optional_missing",
                     },
                     "talkback_rtp": {
                         "ok": False,
@@ -1081,7 +1036,7 @@ def test_failed_self_test_ignores_optional_ipv6_firewall_only() -> None:
 
 def test_self_test_helpers_explain_known_and_unknown_failures() -> None:
     checks = {
-        "firewall": {"ok": False, "reason": "ipv6_media_ports_missing"},
+        "firewall": {"ok": False, "reason": "media_ports_open_ipv6_optional_missing"},
     }
 
     assert (
@@ -1126,10 +1081,7 @@ def test_self_test_helpers_explain_known_and_unknown_failures() -> None:
         "firewall",
         "ipv4_media_ports_missing",
     )
-    assert "IPv6 is optional" in self_test_repair_action(
-        "firewall",
-        "ipv6_media_ports_missing",
-    )
+    assert self_test_repair_action("firewall", "media_ports_open_ipv6_optional_missing") is None
     assert self_test_repair_action("unknown", "missing") is None
 
 

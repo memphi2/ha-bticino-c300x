@@ -44,10 +44,10 @@
         }
       },
       "c100x_experimental": {
-        "title": "Classe 100X: compatibilidad experimental",
-        "description": "Este videoportero es un Classe 100X. Su compatibilidad es experimental: está hecha para el firmware 1.5.8 y hasta ahora se ha comprobado sin dispositivo, aún no se ha confirmado en un Classe 100X y no todas las funciones del Classe 300X están disponibles. No se cambia nada en el videoportero antes de que confirmes; cierra este diálogo para dejarlo como está.",
+        "title": "Classe 100X: en pruebas",
+        "description": "Este videoportero es un Classe 100X. Su compatibilidad con el firmware 1.5.8 está en pruebas: la instalación y la tarjeta del timbre funcionan en videoporteros Classe 100X, pero aún no todas las funciones están confirmadas en un videoportero y no todas las funciones del Classe 300X están disponibles. No se cambia nada en el videoportero antes de que confirmes; cierra este diálogo para dejarlo como está.",
         "data": {
-          "c100x_experimental": "Configurar la compatibilidad experimental con el Classe 100X"
+          "c100x_experimental": "Configurar la compatibilidad con el Classe 100X (en pruebas)"
         }
       },
       "agent_auth": {

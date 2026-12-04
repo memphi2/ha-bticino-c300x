@@ -245,7 +245,7 @@ class C300XTileImageView(HomeAssistantView):
     async def get(self, request: web.Request, entry_id: str, entity_id: str) -> web.Response:
         from homeassistant.config_entries import ConfigEntryState
 
-        from .capabilities import entry_device_ui_enabled_or_patch_active
+        from .capabilities import entry_device_ui_enabled
         from .dashboard_config import configured_dashboard_entities
 
         hass = request.app["hass"]
@@ -265,7 +265,7 @@ class C300XTileImageView(HomeAssistantView):
             state = hass.states.get(entity_id)
             if (hass.config_entries.async_get_entry(entry_id) is not entry
                     or entry.state is not ConfigEntryState.LOADED
-                    or not entry_device_ui_enabled_or_patch_active(entry)
+                    or not entry_device_ui_enabled(entry)
                     or entity_id not in configured_dashboard_entities(entry)
                     or state is None or state.state == "unavailable"
                     or revision != image_tile_revision(entity_id, state)):

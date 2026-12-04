@@ -318,6 +318,8 @@ void __wrap_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int sta
 }
 static int ring_codes[64];
 static int ring_code_count;
+/* The ring leg's answers that carried an m=audio and an m=video line. */
+static int ring_audio_answers, ring_video_answers;
 
 static void header(const char *message, const char *name, char *out, size_t out_len) {
     const char *line = strstr(message, name);
@@ -356,10 +358,17 @@ static atomic_int station_audio_port; /* Nonzero: the fixed view's answer names 
 static atomic_int scoped_sip_fd;
 static char scoped_peer_bye[1536];
 static atomic_int station_key;
-enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY };
+/* GENERIC_NO_VIDEO: the station's answer to the station path's view
+ * declines the video (m=video 0), as for a unit without a camera. */
+enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KEY, GENERIC_NO_VIDEO };
 static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
 static atomic_bool refuse_register, provisional_only, withhold_video;
+/* The view's unit has no camera (a tester's C300X 1.7.x, unit 23): the
+ * station names its mode 2 on the bus, then answers with the video declined
+ * as the copy through its proxy reaches the agent (m=video 0, no
+ * a=inactive), and sends audio only. */
+static atomic_bool decline_video;
 static atomic_bool default_address_test;
 /* The address of the installation's only outdoor unit, 0 for any: the
  * station's view request to another address finds nobody, and its call
@@ -556,13 +565,26 @@ static void *station_connection(void *arg) {
                 } else {
                     check_scoped_offer(message);
                 }
+                if (atomic_load(&decline_video)) {
+                    bus("*8*1#5#2#23*112##");
+                    bus("*8*9#5#2*23##");
+                    strcpy(strstr(sdp, "m=video "), "m=video 0 RTP/SAVP 0\r\n");
+                }
                 reply(fd, message, 200, "Ok", sdp);
-                if (!atomic_load(&withhold_video)) send_video(port, 98, 1);
+                if (!atomic_load(&withhold_video) && !atomic_load(&decline_video)) send_video(port, 98, 1);
             } else if (atomic_load(&station_audio_port)) { /* A call with the home, to the stand-in's audio port. */
                 char sdp[sizeof(station_sdp) + 8];
                 const char *at = strstr(station_sdp, "7078");
                 snprintf(sdp, sizeof(sdp), "%.*s%d%s", (int)(at - station_sdp), station_sdp,
                          atomic_load(&station_audio_port), at + 4);
+                reply(fd, message, 200, "Ok", sdp);
+            } else if (atomic_load(&bad_answer) == GENERIC_NO_VIDEO) {
+                rejecting = atomic_exchange(&bad_answer, 0);
+                header(message, "Call-ID:", rejected_id, sizeof(rejected_id));
+                header(message, "From:", rejected_from, sizeof(rejected_from));
+                char sdp[sizeof(station_sdp)];
+                snprintf(sdp, sizeof(sdp), "%.*sm=video 0 RTP/SAVP 0\r\na=inactive\r\n",
+                         (int)(strstr(station_sdp, "m=video ") - station_sdp), station_sdp);
                 reply(fd, message, 200, "Ok", sdp);
             } else reply(fd, message, 200, "Ok", station_sdp);
         } else if (rejecting) {
@@ -585,6 +607,8 @@ static void *station_connection(void *arg) {
         } else if (strncmp(message, "SIP/2.0 ", 8) == 0 && ring) {
             pthread_mutex_lock(&codes_mutex);
             if (ring_code_count < 64) ring_codes[ring_code_count++] = c300x_media_sip_status_code(message);
+            ring_audio_answers += strstr(message, "\r\nm=audio ") != NULL;
+            ring_video_answers += strstr(message, "\r\nm=video ") != NULL;
             pthread_mutex_unlock(&codes_mutex);
         }
     }
@@ -2618,6 +2642,28 @@ static void unit_switch_during_play(void) {
     close(fd);
 }
 
+/* The station's frames of a view of an outdoor unit without a camera carry
+ * mode 2 where a unit with one has 4 (C300X 1.7.x, unit "Scala A" at 23):
+ * they are the view's start and end like those. Mode 2 of the display's own
+ * channel (kind 6) stays no view. */
+static void audio_unit_frames(void) {
+    bus("*8*3#6#2*411##");
+    bus("*8*1#5#2#23*112##");
+    wait_event("doorbell.view_requested", 1, NULL, 0);
+    bus("*8*3#5#2*4112##");
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    bus("*8*2#1#2*11##");
+    wait_event("doorbell.view_requested", 2, NULL, 0);
+    bus("*8*3#1#2*11##");
+    wait_event("doorbell.media.closed", 2, NULL, 0);
+    bus("*8*80#6#2*11##");
+    bus("*8*1#15#2*11##");
+    bus("*8*1#5#3#23*112##");
+    bus("*8*1#5#4#20*112##");
+    wait_event("doorbell.view_requested", 3, NULL, 0);
+    assert(count_events("doorbell.view_requested") == 3 && count_events("doorbell.media.closed") == 2);
+}
+
 /* Door contact frames of bt_vct (*8*66 opened, *8*65 closed) on the
  * multicast: per unit, repeats change nothing; the first frame of a unit
  * gives it a contact (outdoor_units.changed). A frame with the qualified
@@ -2641,9 +2687,9 @@ static void door_contacts(void) {
     assert(strstr(data, "\"unit\":\"21\",\"where\":\"21\""));
     assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"id\":\"20\",\"where\":\"20#2\""));
-    assert(strstr(data, "\"default\":true,\"door\":{\"state\":\"closed\",\"age_ms\":"));
+    assert(strstr(data, "\"default\":true,\"video\":null,\"door\":{\"state\":\"closed\",\"age_ms\":"));
     const char *side = strstr(data, "\"id\":\"21\",\"where\":\"21\"");
-    assert(side != NULL && strstr(side, "\"source\":\"seen\",\"unit_stream_supported\":true,\"on_demand_supported\":true,\"default\":false,\"door\":{\"state\":\"open\""));
+    assert(side != NULL && strstr(side, "\"source\":\"seen\",\"unit_stream_supported\":true,\"on_demand_supported\":true,\"default\":false,\"video\":null,\"door\":{\"state\":\"open\""));
     assert(count_events("door.closed") == 1 && count_events("call.caller_identified") == 0);
 }
 
@@ -2794,6 +2840,21 @@ static void scoped_reject_answer(int kind) {
         usleep(5000);
     }
     expect_play_failure("scoped_sdp_unusable");
+}
+
+/* The station path's view gets an answer it cannot use: the agent still
+ * acknowledges that dialog and ends it, as the unit path does. */
+static void generic_unusable_answer(void) {
+    atomic_store(&station_busy, 0);
+    atomic_store(&bad_answer, GENERIC_NO_VIDEO);
+    int fd = rtsp_open();
+    assert(rtsp_play(fd, "/doorbell") == 500);
+    close(fd);
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    while (!atomic_load(&bad_dialog_closed)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        usleep(5000);
+    }
 }
 
 static void expect_video(int fd, unsigned char value) {
@@ -3067,6 +3128,113 @@ static void scoped_ring_talkback(const char *path) {
     close(mic); close(scoped); close(preview);
 }
 
+/* An outdoor unit without a camera rings (a tester's layout, 23 without a
+ * camera): bt_answering_machine invites with one m=audio and no m=video.
+ * The agent answers the ring with audio only, HA's answer brings the call
+ * up and the agent talks to the station's audio port; it opens no video
+ * port, and the caller frame's mode 2 tells that 23 has no camera. */
+static void ring_audio_unit(void) {
+    char data[4096], offer[1024];
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int station = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(__real_bind(station, (struct sockaddr *)&local, sizeof(local)) == 0);
+    snprintf(offer, sizeof(offer),
+             "v=0\r\no=c300x 1 1 IN IP4 127.0.0.1\r\ns=Talk\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"
+             "m=audio %u RTP/SAVP 96 97 98 0 8 101 99 100\r\na=rtpmap:96 speex/8000\r\n"
+             "a=crypto:1 AEAD_AES_128_GCM inline:QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQQ==\r\n"
+             "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n", bound_port(station));
+    bus("*8*1#1#2#23*11##");
+    station_send("INVITE", 1, offer);
+    wait_ring_code(183, 1);
+    bus("*8*9#1#2*23##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\""));
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    pthread_mutex_lock(&codes_mutex);
+    assert(ring_audio_answers == 2 && ring_video_answers == 0);
+    pthread_mutex_unlock(&codes_mutex);
+    assert(atomic_load(&ring_video_port) == 0 && atomic_load(&local_high_port) == 0);
+    unsigned char rx[512];
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    for (int n = 0; n < 12 || (rx[0] & 0xc0) != 0x80; ) { /* past the STUN keepalives */
+        struct pollfd pollfd = {.fd = station, .events = POLLIN};
+        assert(poll(&pollfd, 1, WAIT_MS) > 0 && __real_c300x_monotonic_ms() < deadline);
+        n = (int)recv(station, rx, sizeof(rx), 0);
+    }
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+    /* The answered ring's stream lists no video track: a WebRTC player that is
+     * offered one waits for its first picture and never plays the door audio. */
+    int answer = rtsp_open();
+    assert(rtsp_request(answer, "DESCRIBE", "/doorbell", "Accept: application/sdp\r\n") == 200);
+    assert(!strstr(rtsp_response, "m=video") && strstr(rtsp_response, "a=control:streamid=0\r\n")
+           && strstr(rtsp_response, "a=control:streamid=2\r\na=sendonly\r\n"));
+    assert(rtsp_request(answer, "SETUP", "/doorbell/streamid=0", "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(answer, "SETUP", "/doorbell/streamid=2", "Transport: RTP/AVP/TCP;unicast;interleaved=2-3\r\n") == 200);
+    assert(rtsp_request(answer, "PLAY", "/doorbell", "") == 200);
+    close(answer);
+    station_send("BYE", 2, NULL);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    close(station);
+}
+
+/* A unit without a camera rings and no caller frame names it: 23 is this
+ * station's default unit. Its ring INVITE has no m=video, which alone tells
+ * that 23 has no camera: the agent keeps it as soon as the call names 23,
+ * while it still rings, and tells Home Assistant (outdoor_units.changed). */
+static void ring_audio_invite(void) {
+    char data[4096], offer[1024], media[64] = "";
+    struct c300x_video_status current;
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int station = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(__real_bind(station, (struct sockaddr *)&local, sizeof(local)) == 0);
+    snprintf(offer, sizeof(offer),
+             "v=0\r\no=c300x 1 1 IN IP4 127.0.0.1\r\ns=Talk\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"
+             "m=audio %u RTP/SAVP 96 97 98 0 8 101 99 100\r\na=rtpmap:96 speex/8000\r\n"
+             "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n", bound_port(station));
+    bus("*8*1#1#2#23*11##");
+    station_send("INVITE", 1, offer);
+    wait_ring_code(183, 1);
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
+    wait_event("outdoor_units.changed", 1, NULL, 0);
+    status(&current);
+    assert(current.ring_call_active && !current.ring_answer_requested
+           && !current.ring_answered && ring_code_seen(200) == 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+    FILE *file = fopen("outdoor-units-media", "r");
+    assert(file && fgets(media, sizeof(media), file) && !strcmp(media, "23 0\n"));
+    fclose(file);
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    assert(count_events("outdoor_units.changed") == 1);
+    close(station);
+}
+
+/* The same station's default unit rings with video: the ring INVITE with
+ * m=video keeps nothing. */
+static void ring_video_invite(void) {
+    char data[4096];
+    bus("*8*1#1#4#23*11##");
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
+    usleep(300000);
+    assert(access("outdoor-units-media", F_OK) != 0 && count_events("outdoor_units.changed") == 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":null"));
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+}
+
 /* Keep the old RTSP worker or SIP registrar paused across the ring. */
 static void scoped_ring_preemption(bool registered) {
     const char *path = "/cameras/tvcc_21_2/video";
@@ -3280,6 +3448,104 @@ static void scoped_audio(void) {
     expect_video(fd, 0x22);
     close(fd);
     wait_byes(2);
+}
+
+/* An outdoor unit without a camera, in a tester's layout (20, 21 and 23,
+ * 23 without a camera). Its first view, not known yet, offers video: the
+ * station declines it and the same PLAY goes on with the door audio, and
+ * the agent keeps that 23 has no camera. The next view of 23 lists no video
+ * track and plays with audio alone. 20 stays unknown throughout. */
+static void scoped_audio_unit(void) {
+    const char *path = "/outdoor-units/23/video";
+    char track[128], data[4096];
+    unsigned char frame[4 + 12 + 40];
+    atomic_store(&station_busy, 0);
+    atomic_store(&decline_video, 1);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"id\":\"23\"") && !strstr(data, "\"video\":true") && !strstr(data, "\"video\":false"));
+    for (int view = 0; view < 2; ++view) {
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+        assert(strstr(rtsp_response, "\r\nm=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"));
+        assert(strstr(rtsp_response, "\r\na=control:streamid=2\r\na=sendonly\r\n"));
+        assert(!strstr(rtsp_response, "\r\nm=video ") == (view == 1));
+        snprintf(track, sizeof(track), "%s/streamid=0", path);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        snprintf(track, sizeof(track), "%s/streamid=1", path);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n")
+               == (view == 0 ? 200 : 404));
+        if (view == 1) { /* A refused SETUP ends the connection. */
+            close(fd);
+            wait_disconnects(2);
+            fd = rtsp_open();
+            assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+            snprintf(track, sizeof(track), "%s/streamid=0", path);
+            assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        }
+        assert(rtsp_request(fd, "PLAY", path, "") == 200);
+        assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+        send_audio((unsigned char)(0x5a + view));
+        assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+        assert(frame[0] == '$' && frame[1] == 0 && frame[16] == 0x5a + view);
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        const char *unit = strstr(data, "\"id\":\"23\"");
+        assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+        close(fd);
+        wait_byes(view + 1);
+        wait_disconnects(view ? 3 : 1);
+        /* The station ends its side of the view as captured. */
+        bus("*8*3#5#2*4112##");
+        wait_event("doorbell.media.closed", view + 1, NULL, 0);
+    }
+    assert(atomic_load(&ondemand_invites) == 2);
+}
+
+/* The station at 112 (tester's layout). Another indoor unit at 113 talks to
+ * 20 with audio only: its frames tell nothing of 20's camera. This
+ * station's own audio-only view frame of 23 tells that 23 has none. */
+static void audio_unit_other_indoor(void) {
+    char data[4096];
+    bus("*8*1#5#2#20*113##");
+    bus("*8*9#5#2*20##");
+    wait_event("doorbell.view_requested", 1, NULL, 0);
+    bus("*8*3#5#2*4113##");
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    bus("*8*1#5#2#23*112##");
+    wait_event("doorbell.view_requested", 2, NULL, 0);
+    const char *unit = NULL;
+    for (long long deadline = __real_c300x_monotonic_ms() + WAIT_MS; !unit || !strstr(unit, "\"video\":false"); usleep(10000)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        unit = strstr(data, "\"id\":\"23\"");
+    }
+    unit = strstr(data, "\"id\":\"20\"");
+    assert(unit && !strncmp(strstr(unit, "\"video\":"), "\"video\":null", 12));
+}
+
+/* 23 is kept as a unit without a camera (outdoor-units-media "23 0"), but
+ * the station answers its view with video: the view, started without a
+ * video track, goes on with the door audio, and the agent keeps from that
+ * answer that 23 has a camera. Its next view lists the video track. */
+static void scoped_audio_unit_camera(void) {
+    const char *path = "/outdoor-units/23/video";
+    char track[128], data[4096];
+    atomic_store(&station_busy, 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(strstr(strstr(data, "\"id\":\"23\""), "\"video\":false"));
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200 && !strstr(rtsp_response, "\r\nm=video "));
+    snprintf(track, sizeof(track), "%s/streamid=0", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":true") && !strstr(data, "\"video\":false"));
+    close(fd);
+    wait_byes(1);
+    wait_disconnects(1);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200 && strstr(rtsp_response, "\r\nm=video "));
+    close(fd);
 }
 
 /* The station's next audio packet, past the STUN keepalives: 160 PCMU bytes
@@ -4051,7 +4317,9 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
-    if (!strncmp(argv[1], "scoped_", 7) || talk_pace) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+    if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")
+        || !strcmp(argv[1], "audio_unit_other_indoor") || !strcmp(argv[1], "ring_audio_invite")
+        || !strcmp(argv[1], "ring_video_invite")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4140,6 +4408,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
+    else if (strcmp(argv[1], "audio_unit_frames") == 0) audio_unit_frames();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();
     else if (strcmp(argv[1], "unviewable_unit_during_view") == 0) unviewable_unit_during_view();
     else if (strcmp(argv[1], "refused_answer_then_station") == 0) refused_answer_then_station();
@@ -4162,8 +4431,15 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_bad_video_suite") == 0) scoped_reject_answer(BAD_VIDEO_SUITE);
     else if (strcmp(argv[1], "scoped_bad_video_tag") == 0) scoped_reject_answer(BAD_VIDEO_TAG);
     else if (strcmp(argv[1], "scoped_bad_video_key") == 0) scoped_reject_answer(BAD_VIDEO_KEY);
+    else if (strcmp(argv[1], "generic_unusable_answer") == 0) generic_unusable_answer();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
+    else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
+    else if (strcmp(argv[1], "scoped_audio_unit_camera") == 0) scoped_audio_unit_camera();
+    else if (strcmp(argv[1], "audio_unit_other_indoor") == 0) audio_unit_other_indoor();
+    else if (strcmp(argv[1], "ring_audio_unit") == 0) ring_audio_unit();
+    else if (strcmp(argv[1], "ring_audio_invite") == 0) ring_audio_invite();
+    else if (strcmp(argv[1], "ring_video_invite") == 0) ring_video_invite();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();

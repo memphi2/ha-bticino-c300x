@@ -12,7 +12,7 @@ DISPLAY_SUPPORTED = "device_display_supported"
 
 
 def device_display_support(setup: Mapping[str, Any]) -> bool | None:
-    """Return explicit support, leaving older/temporarily offline agents unknown."""
+    """Return explicit support, leaving a temporarily offline agent unknown."""
 
     if setup.get("model_check") == "mismatch":
         return False
@@ -40,9 +40,7 @@ def device_display_support(setup: Mapping[str, Any]) -> bool | None:
     bridge = capabilities.get("display_bridge")
     if isinstance(bridge, Mapping) and isinstance(bridge.get("supported"), bool):
         return bridge["supported"]
-    if isinstance(bridge, bool):
-        return bridge
-    return patch if isinstance(patch, bool) else None
+    return None
 
 
 def _c100x(setup: Mapping[str, Any]) -> bool:

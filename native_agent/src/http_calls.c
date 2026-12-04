@@ -11,6 +11,7 @@
 #include "c300x_agent.h"
 #include "http_media_actions.h"
 #include "station_view_unit.h"
+#include "unit_media.h"
 #include "http_util.h"
 #include "json_util.h"
 #include "openwebnet_async.h"
@@ -60,6 +61,7 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
     hub->sink = (struct c300x_call_sink){hub_emit, hub, &hub->units, c300x_camera_view_frame};
     c300x_unit_state_path(config, "outdoor-units-seen", hub->seen_path, sizeof(hub->seen_path));
     c300x_unit_state_path(config, "outdoor-units-doors", hub->doors_path, sizeof(hub->doors_path));
+    c300x_unit_state_path(config, C300X_UNIT_MEDIA_FILE, hub->media_path, sizeof(hub->media_path));
 }
 
 void c300x_call_hub_bind(struct c300x_call_hub *hub, struct c300x_video *const *video,
@@ -84,6 +86,7 @@ static void load_units(struct c300x_call_hub *hub)
         c300x_outdoor_units_load_seen(&hub->units, hub->seen_path);
         c300x_door_contacts_load(&hub->doors, hub->doors_path);
     }
+    c300x_unit_media_apply(&hub->units, hub->media_path);
 }
 
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub)
@@ -136,6 +139,55 @@ static void door_frame(struct c300x_call_hub *hub, const char *frame, const char
     }
 }
 
+/* A frame that tells whether its unit has a camera (unit_media.h). A view
+ * frame counts only with this station's own internal unit, read once. */
+static void media_frame(struct c300x_call_hub *hub, const char *frame)
+{
+    char where[C300X_UNIT_WHERE_LEN], data[32];
+    int video, changed = 0;
+    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
+    int index = c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))
+        ? c300x_outdoor_units_note_caller(&hub->units, where, &changed) : -1;
+
+    if (index >= 0 && c300x_unit_media_learn(hub->media_path, hub->units.items[index].id, video)) {
+        hub->units.items[index].video = video;
+        changed = 1;
+    }
+    if (changed) {
+        snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
+        hub_emit(hub, "outdoor_units.changed", data);
+    }
+}
+
+/* bt_answering_machine invites the ring leg without video only for a unit
+ * without a camera (media_bridge.c, ring_audio_only). The ring's unit keeps
+ * that once its call names the unit, by the caller frame or the default unit
+ * after it, so Home Assistant has it before anyone answers. Once per press:
+ * a ring with video tells nothing new. */
+static void ring_media(struct c300x_call_hub *hub)
+{
+    const struct c300x_call *call = c300x_calls_current(&hub->calls);
+    struct c300x_video_status status;
+    char key[sizeof(hub->ring_media)], data[32];
+
+    if (call == NULL || call->view || call->state == C300X_CALL_ENDED || call->unit[0] == '\0'
+        || hub->video == NULL || *hub->video == NULL) {
+        return;
+    }
+    snprintf(key, sizeof(key), "%s %u %s", call->id, call->press_seq, call->unit);
+    if (strcmp(key, hub->ring_media) == 0) return;
+    c300x_video_status(*hub->video, &status);
+    if (!status.ring_call_active) return;
+    c300x_copy_string(hub->ring_media, sizeof(hub->ring_media), key);
+    int index = c300x_outdoor_units_find_id(&hub->units, call->unit);
+    if (status.ring_audio_only && index >= 0 && c300x_unit_media_learn(hub->media_path, call->unit, 0)) {
+        hub->units.items[index].video = 0;
+        snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
+        hub_emit(hub, "outdoor_units.changed", data);
+    }
+}
+
 void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
 {
     struct c300x_call_media media;
@@ -163,6 +215,8 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
     if (c300x_station_view_caller(frame, where, sizeof(where))) c300x_station_view_heard(hub->config, where);
     c300x_calls_frame(&hub->calls, &hub->sink, frame, c300x_monotonic_ms());
     scoped_call_state(hub);
+    media_frame(hub, frame);
+    ring_media(hub);
 }
 
 /* data with fields added before its closing brace; 1 when it does not fit. */
@@ -358,6 +412,8 @@ void c300x_call_hub_tick(struct c300x_call_hub *hub)
     if (c300x_calls_timeout_ms(&hub->calls, c300x_monotonic_ms()) == 0) {
         tick(hub);
     }
+    /* Every loop: the ring leg's event wakes it once its INVITE is read. */
+    ring_media(hub);
 }
 
 static void send_not_current(int client_fd, const struct c300x_calls *calls)

@@ -1311,15 +1311,26 @@ def test_the_developer_pages_name_the_refusal_the_agent_reports():
     ".github/release-notes/v3.1.0.md", "CHANGELOG.md", "docs/classe-300x/2-use.md", "docs/reference.md",
 ])
 def test_assist_is_documented_as_tested_on_1_7_19(document):
-    """Microphone, tones, talk key and spoken answer ran on a 1.7.19 station (2026-12-02)."""
+    """Microphone, tones, talk key and spoken answer ran on a 1.7.19 station (2026-12-02).
+
+    On 3.0.6 the path is the station's own memo recording route, built and
+    tested offline only; the release texts of 3.1.0 keep what they said then.
+    """
 
     text = flat((ROOT / document).read_text(encoding="utf-8")).replace("`", "")
     assert "Assist is not yet confirmed" not in text
     assert "not yet confirmed on a station, and on 3.0.6" not in text
     assert "tested on 1.7.19" in text
-    assert "3.0.6 its microphone path has not run at all" in text or (
-        "on 3.0.6 the microphone path has not run at all" in text
-    )
+    if document.startswith("docs/"):
+        assert "has not run" not in text
+        assert "3.0.6 built from the station's own route for recording a voice memo and not yet confirmed" in text or (
+            "3.0.6 its microphone path is built from the station's own route for recording a voice memo and not yet"
+            " confirmed on a station" in text
+        )
+    else:
+        assert "3.0.6 its microphone path has not run at all" in text or (
+            "on 3.0.6 the microphone path has not run at all" in text
+        )
 
 
 def test_the_release_texts_use_the_names_and_defaults_of_the_integration():

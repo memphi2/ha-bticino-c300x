@@ -12,7 +12,7 @@ from homeassistant.helpers import selector
 
 from .capabilities import (
     capability_is_supported,
-    entry_device_ui_enabled_or_patch_active,
+    entry_device_ui_enabled,
 )
 from .const import CONF_TTS_ENGINE, CONF_TTS_LANGUAGE, SPEECH_OPTION_KEYS
 from .entry_config import speech_settings
@@ -28,7 +28,7 @@ def speech_offered(entry: Any) -> bool:
     """
 
     capabilities = getattr(getattr(entry, "runtime_data", None), "capabilities", {})
-    return capability_is_supported(capabilities, "announcements") and entry_device_ui_enabled_or_patch_active(entry)
+    return capability_is_supported(capabilities, "announcements") and entry_device_ui_enabled(entry)
 
 
 def _schema(engine: str | None, language: str | None) -> vol.Schema:

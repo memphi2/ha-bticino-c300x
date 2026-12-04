@@ -135,6 +135,7 @@ def _send(entities: list[Any], entry: _Entry, key: str, scheduled: list[str] | N
     hass = SimpleNamespace()
     fields = call_sync.async_apply_call_event(hass, entry, key, {  # type: ignore[arg-type]
         "call_id": data.get("call_id"), "unit": data.get("unit_id"), "attribution": data.get("attribution"),
+        "press_seq": data.get("press_seq"),
     })
     event = SimpleNamespace(data={"entry_id": entry.entry_id, "event_type": key, "event_at": "now",
                                   "call_id": data.get("call_id"), **fields})
@@ -331,15 +332,16 @@ def test_a_later_press_of_the_same_ring_rings_again() -> None:
     entry = _entry(THREE)
     entities = _setup(entry)
     station, gate, garden, garage = entities
-    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", attribution="pending")
+    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", attribution="pending", press_seq=1)
     _send(entities, entry, "call_caller_identified", call_id="0badc0de-1", unit_id="21",
-          attribution="caller_frame")
+          attribution="caller_frame", press_seq=1)
     _send(entities, entry, "call_answered", call_id="0badc0de-1")
 
     # The visitor presses again during the answered call: the agent keeps the call id.
-    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", unit_id="21", attribution="caller_frame")
+    _send(entities, entry, "doorbell_pressed", call_id="0badc0de-1", unit_id="21", attribution="caller_frame",
+          press_seq=2)
     _send(entities, entry, "call_caller_identified", call_id="0badc0de-1", unit_id="21",
-          attribution="caller_frame")
+          attribution="caller_frame", press_seq=2)
     assert _fired(entities) == {
         station.unique_id: ["0badc0de-1", "0badc0de-1"], gate.unique_id: [],
         garden.unique_id: ["0badc0de-1", "0badc0de-1"], garage.unique_id: [],
@@ -605,6 +607,32 @@ def test_unit_camera_reports_full_current_bus_address_not_default_id() -> None:
     assert camera.extra_state_attributes["bus_address"] == "20#2"
     entry.runtime_data.calls.set_units(normalize_outdoor_units({"units": []}))
     assert "bus_address" not in camera.extra_state_attributes
+
+
+def test_unit_camera_reports_whether_its_unit_has_a_camera(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A tester's C300X 1.7.x: units 20, 21 and "Scala A" at 23 without a camera.
+    entry = _entry({"default_unit": "20", "units": [
+        {"id": "20", "where": "20", "default": True, "video": True},
+        {"id": "21", "where": "21"},
+        {"id": "22", "where": "22", "video": "no"},
+        {"id": "23", "where": "23", "video": False},
+    ]})
+    units = entry.runtime_data.calls.units
+    assert [units[n].video for n in ("20", "21", "22", "23")] == [True, None, None, False]
+    cameras = {n: C300XUnitCamera(entry, units[n]) for n in units}  # type: ignore[arg-type]
+    assert {n: c.extra_state_attributes["video"] for n, c in cameras.items()} == {
+        "20": True, "21": None, "22": None, "23": False,
+    }
+    offers: list[tuple[str, bool]] = []
+
+    async def fixed_offer(self: Any, offer: str, session_id: str, send: Any, source: Any, *, save_still: bool) -> None:
+        offers.append((self.unit_id, save_still))
+
+    monkeypatch.setattr(C300XUnitCamera, "_async_fixed_offer", fixed_offer)
+    for camera in cameras.values():
+        asyncio.run(camera.async_handle_async_webrtc_offer("offer", "session", lambda _message: None))
+    # A unit without a camera keeps no still; an unknown one may turn out to have one.
+    assert offers == [("20", True), ("21", True), ("22", True), ("23", False)]
 
 
 def test_each_entrance_keeps_one_fixed_camera_on_inventory_changes(monkeypatch: pytest.MonkeyPatch) -> None:

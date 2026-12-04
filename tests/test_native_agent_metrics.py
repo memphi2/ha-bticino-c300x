@@ -684,20 +684,21 @@ def test_native_agent_maps_device_doorbell_answer_and_close_frames() -> None:
         maxsplit=1,
     )[0]
 
-    assert 'strncmp(msg, "*8*2#1#4*", strlen("*8*2#1#4*")) == 0' in event_body
-    assert 'strncmp(msg, "*8*3#1#4*", strlen("*8*3#1#4*")) == 0' in event_body
-    assert 'strncmp(msg, "*8*3#5#4*", strlen("*8*3#5#4*")) == 0' in event_body
+    # Mode 4 (audio and video) or 2 (a unit without a camera), kinds 1 and 5 only.
+    assert """media_mode_frame(msg, "*8*2#1#", '*')""" in event_body
+    assert """media_mode_frame(msg, "*8*3#1#", '*')""" in event_body
+    assert """media_mode_frame(msg, "*8*3#5#", '*')""" in event_body
     assert 'strcmp(msg, "*7*0*##") == 0' in event_body
     assert "static int parse_openwebnet_doorbell_press_event" in text
     assert 'const char *prefix = "*8*1#1#";' in text
     assert "parse_openwebnet_doorbell_press_event(msg)" in event_body
     assert 'strncmp(msg, "*8*1#1#4#"' not in event_body
-    assert event_body.index('strncmp(msg, "*8*2#1#4*"') < event_body.index(
+    assert event_body.index("""media_mode_frame(msg, "*8*2#1#", '*')""") < event_body.index(
         'c300x_copy_string(type, type_len, "doorbell.pressed")'
     )
     assert event_body.index(
         'c300x_copy_string(type, type_len, "doorbell.view_requested")'
-    ) < event_body.index('strncmp(msg, "*8*3#1#4*"')
+    ) < event_body.index("""media_mode_frame(msg, "*8*3#1#", '*')""")
     assert event_body.index(
         'c300x_copy_string(type, type_len, "doorbell.media.closed")'
     ) < event_body.index(

@@ -44,10 +44,10 @@
         }
       },
       "c100x_experimental": {
-        "title": "Classe 100X: experimental support",
-        "description": "This station is a Classe 100X. Its support is experimental: it is built for firmware 1.5.8 and checked without a device so far, not yet confirmed on a Classe 100X, and not every function of the Classe 300X is available. Nothing is changed on the station before you confirm; close this dialog to leave it as it is.",
+        "title": "Classe 100X: in testing",
+        "description": "This station is a Classe 100X. Its support for firmware 1.5.8 is in testing: setup and the doorbell card run on Classe 100X stations, but not every function is confirmed on a station yet, and not every function of the Classe 300X is available. Nothing is changed on the station before you confirm; close this dialog to leave it as it is.",
         "data": {
-          "c100x_experimental": "Set up the experimental Classe 100X support"
+          "c100x_experimental": "Set up the Classe 100X support (in testing)"
         }
       },
       "agent_auth": {

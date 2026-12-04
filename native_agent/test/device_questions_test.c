@@ -19,7 +19,7 @@
 
 static int shared_sound_device(void)
 {
-    return c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC;
+    return c300x_device_sound_card_shared();
 }
 
 int main(void)
@@ -45,7 +45,10 @@ int main(void)
         c300x_device_sound_path_writable()
         && (c300x_device_display_kind() == C300X_DISPLAY_QT4_ONDISK || shared_sound_device()));
     ASK("mic_capture.shared_sound_device", "mic_capture_device.c", 1,
-        c300x_device_display_kind() == C300X_DISPLAY_QT5_RCC);
+        c300x_device_sound_card_shared());
+    /* Twice in announce_script.c: the play and the switching off script. */
+    ASK("announce.sound_card_shared", "announce_script.c", 2,
+        c300x_device_sound_card_shared());
     ASK("display_alerts.sound_supported", "display_alerts.c", 1,
         c300x_device_sound_path_writable());
     ASK("audio_codec.apply_restore_and_boot_blocked", "audio_codec.c", 3,

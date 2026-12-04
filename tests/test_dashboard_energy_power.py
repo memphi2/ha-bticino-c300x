@@ -53,7 +53,12 @@ def cache_and_clock(monkeypatch):
     clock = {"time": 1000.0, "day": START}
     monkeypatch.setattr(power, "monotonic", lambda: clock["time"])
     monkeypatch.setattr(power.dt_util, "start_of_local_day", lambda: clock["day"])
+    _forget_kept_statistics()
     yield clock
+    _forget_kept_statistics()
+
+
+def _forget_kept_statistics():
     for entry_id in tuple(power._POWER_CACHE):
         power.forget_power_history(entry_id)
     data._DAY_CACHE.clear()

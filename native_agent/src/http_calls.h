@@ -39,6 +39,9 @@ struct c300x_call_hub {
     char seen_path[C300X_UNIT_PATH_LEN]; /* empty: seen units are not kept */
     struct c300x_door_contacts doors;
     char doors_path[C300X_UNIT_PATH_LEN]; /* empty: door contacts are not kept */
+    char media_path[C300X_UNIT_PATH_LEN]; /* empty: no unit's media is kept */
+    char own_where[C300X_UNIT_WHERE_LEN]; /* the station's internal unit, empty while not read */
+    char ring_media[C300X_CALL_ID_LEN + 16 + C300X_UNIT_WHERE_LEN]; /* the ring press whose media was read */
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
 };

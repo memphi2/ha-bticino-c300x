@@ -1699,6 +1699,12 @@ def test_system_metrics_event_updates_cache_without_public_event() -> None:
                     "memory_usage_percent": 25.0,
                     "temperature_c": 41.5,
                     "temperature_source": "sysfs",
+                    "instance_id": "a" * 32,
+                    "sample_sequence": 1,
+                    "sample_age_ms": 0,
+                    "sample_interval_ms": 30000,
+                    "sample_interval_seconds": 30,
+                    "heartbeat_seconds": 600,
                 }
             },
         },
@@ -1797,12 +1803,21 @@ def test_system_metrics_event_runtime_watchdog_stops_home_call(
             options={},
             runtime_data=runtime_data,
         )
-        for cpu_percent in (95.0, 96.0):
+        for sequence, cpu_percent in enumerate((95.0, 96.0), start=1):
+            metrics = {
+                "cpu_usage_percent": cpu_percent,
+                "instance_id": "a" * 32,
+                "sample_sequence": sequence,
+                "sample_age_ms": 0,
+                "sample_interval_ms": 30000,
+                "sample_interval_seconds": 30,
+                "heartbeat_seconds": 600,
+            }
             request = _FakeRequest(
                 "event-token",
                 {
                     "type": "system.metrics_changed",
-                    "data": {"system_metrics": {"cpu_usage_percent": cpu_percent}},
+                    "data": {"system_metrics": metrics},
                 },
             )
             response = await _async_handle_agent_event(

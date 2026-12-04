@@ -735,14 +735,8 @@ class C300XSystemMetricSensor(C300XEntity, SensorEntity):
     async def async_update(self) -> None:
         """Refresh cached system metrics from the device agent."""
 
-        needs_refresh = self._metric_needs_refresh()
         try:
-            await _async_system_metrics(
-                self._entry,
-                hass=getattr(self, "hass", None),
-                force_refresh=needs_refresh,
-                required_key=self._metric_key if needs_refresh else None,
-            )
+            await _async_system_metrics(self._entry, hass=getattr(self, "hass", None))
         except C300XAgentApiError:
             self._attr_available = False
             return
@@ -815,12 +809,6 @@ class C300XSystemMetricSensor(C300XEntity, SensorEntity):
         if not bool(self._entry.runtime_data.system_metrics):
             return True
         return self.native_value is None
-
-    def _metric_needs_refresh(self) -> bool:
-        key = self._metric_key
-        if not key:
-            return False
-        return self._metrics.get(key) is None
 
 class C300XDeviceTemperatureSensor(C300XSystemMetricSensor):
     """Device-agent host temperature sensor."""

@@ -86,8 +86,8 @@ Home Assistant and outside the station.
 
 ## What Setup Changes on the Station
 
-Setup installs nothing on a C100X until you tick **experimental support** in
-the setup dialog. Then, with the default paths and API port 8091:
+Setup installs nothing on a C100X until you tick **Set up the Classe 100X support
+(in testing)** in the setup dialog. Then, with the default paths and API port 8091:
 
 | Where | What |
 | --- | --- |
@@ -122,7 +122,7 @@ Run the steps in order, after the backup. Stop at the first failure.
 
 | # | Do | Expected |
 |---|---|---|
-| 1 | Add **BTicino C300X/C100X** with the C100X host and tick **experimental support** when asked | Setup completes without a workaround; model C100X, firmware 1.5.8 |
+| 1 | Add **BTicino C300X/C100X** with the C100X host and tick **Set up the Classe 100X support (in testing)** when asked | Setup completes without a workaround; model C100X, firmware 1.5.8 |
 | 2 | Press **Stair light** once | The light comes on |
 | 3 | Press **Door unlock** once, with an authorized person at the door | The door releases |
 | 4 | Start the live stream on the card | Picture and sound; the stream ends cleanly |
@@ -263,7 +263,7 @@ declaration is part of the bundle hash; it marks package compatibility, not
 proven hardware features.
 
 - Setup recognises a C100X and installs nothing on it until you confirm the
-  experimental support in the setup dialog. A C300X is never asked.
+  Classe 100X support in the setup dialog. A C300X is never asked.
 - Home Assistant refuses to install or update a C100X from a package without
   the declaration, before any upload or write.
 - The C100X agent's own updater refuses a package that is not marked

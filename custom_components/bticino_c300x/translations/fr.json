@@ -44,10 +44,10 @@
         }
       },
       "c100x_experimental": {
-        "title": "Classe 100X : prise en charge expérimentale",
-        "description": "Cette station est un Classe 100X. Sa prise en charge est expérimentale : elle est conçue pour le firmware 1.5.8 et n'a été vérifiée jusqu'ici que sans appareil, pas encore confirmée sur un Classe 100X, et toutes les fonctions du Classe 300X ne sont pas disponibles. Rien n'est modifié sur la station avant votre confirmation ; fermez cette fenêtre pour la laisser telle quelle.",
+        "title": "Classe 100X : en test",
+        "description": "Cette station est un Classe 100X. Sa prise en charge du firmware 1.5.8 est en test : l'installation et la carte de sonnette fonctionnent sur des stations Classe 100X, mais toutes les fonctions ne sont pas encore confirmées sur une station, et toutes les fonctions du Classe 300X ne sont pas disponibles. Rien n'est modifié sur la station avant votre confirmation ; fermez cette fenêtre pour la laisser telle quelle.",
         "data": {
-          "c100x_experimental": "Configurer la prise en charge expérimentale du Classe 100X"
+          "c100x_experimental": "Configurer la prise en charge du Classe 100X (en test)"
         }
       },
       "agent_auth": {

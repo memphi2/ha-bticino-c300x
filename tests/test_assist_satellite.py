@@ -339,7 +339,7 @@ def lab(monkeypatch: pytest.MonkeyPatch) -> _Lab:
         return lambda: made.unwatched.append(entity_id)
 
     monkeypatch.setattr(assist_display, "async_track_state_change_event", watch)
-    monkeypatch.setattr(assist_display, "entry_device_ui_enabled_or_patch_active", lambda _entry: True)
+    monkeypatch.setattr(assist_display, "entry_device_ui_enabled", lambda _entry: True)
     monkeypatch.setattr(
         assist_satellite.er, "async_get",
         lambda _hass: SimpleNamespace(
@@ -1926,7 +1926,7 @@ def test_each_change_of_the_satellites_state_wakes_the_display(
         await lab.quiet()
         assert lab.api.woken == ["assist"] * 5
         # Without the display pages nobody listens.
-        monkeypatch.setattr(assist_display, "entry_device_ui_enabled_or_patch_active", lambda _entry: False)
+        monkeypatch.setattr(assist_display, "entry_device_ui_enabled", lambda _entry: False)
         changed(_state_change("listening", "idle"))
         await lab.quiet()
         assert lab.api.woken == ["assist"] * 5

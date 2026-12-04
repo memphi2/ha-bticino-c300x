@@ -30,7 +30,6 @@ ACTIVE_ROUTE_SELF_TEST_REASONS = frozenset(
 )
 OPTIONAL_IPV6_REASONS = frozenset(
     {
-        "ipv6_media_ports_missing",
         "media_ports_open_ipv6_optional_missing",
     }
 )
@@ -46,9 +45,6 @@ SELF_TEST_REASON_TEXT = {
     "config_missing": "the device-agent configuration is missing",
     "ipv4_media_ports_missing": (
         "the required IPv4 media and talkback firewall setup is missing"
-    ),
-    "ipv6_media_ports_missing": (
-        "only the optional IPv6 media firewall setup is missing"
     ),
     "media_ports_open_ipv6_optional_missing": (
         "the required IPv4 media ports are open; only the optional IPv6 firewall "
@@ -114,17 +110,11 @@ def self_test_reason_text(reason: str) -> str:
 def self_test_repair_action(check_name: str, reason: str) -> str | None:
     """Return a user-facing next step for one failed self-test check."""
 
-    if check_name == "firewall":
-        if reason == "ipv4_media_ports_missing":
-            return (
-                "Turn on or apply the C300X Firewall switch. This opens the IPv4 "
-                "media and talkback ports used by Home Assistant."
-            )
-        if reason == "ipv6_media_ports_missing":
-            return (
-                "IPv6 is optional; only turn on or apply the C300X IPv6 Firewall "
-                "switch if this HA instance reaches the device over IPv6."
-            )
+    if check_name == "firewall" and reason == "ipv4_media_ports_missing":
+        return (
+            "Turn on or apply the C300X Firewall switch. This opens the IPv4 "
+            "media and talkback ports used by Home Assistant."
+        )
     if check_name == "talkback_rtp" and reason == "talkback_rtp_firewall_missing":
         return (
             "Apply the C300X Firewall switch so UDP talkback port 40004 is open "

@@ -101,7 +101,7 @@ class AudioCodecOptionsStep:
             problem = "cannot_connect"
         if not problem and status.get("supported") is not True:
             problem = "audio_codec_unsupported"
-        running = _codec(status.get("running_state", status.get("state")))
+        running = _codec(status.get("running_state"))
         placeholders = {"running": _NAMES.get(running or "", "-")}
         if problem:
             # Nothing to change: the form only says why, and submitting it
@@ -113,7 +113,7 @@ class AudioCodecOptionsStep:
                 description_placeholders=placeholders,
             ))
         note_audio_codec_status(entry, status)
-        configured = _codec(status.get("configured_state", status.get("state")))
+        configured = _codec(status.get("configured_state"))
         wanted = _codec((user_input or {}).get(AUDIO_CODEC))
         errors: dict[str, str] = {}
         if wanted is not None:

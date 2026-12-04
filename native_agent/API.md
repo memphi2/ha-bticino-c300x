@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.2.1`
+- Current agent version: `3.2.2`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -1134,10 +1134,20 @@ ends. A play that is refused keeps it.
 file and starts playing; the reply carries `duration_ms`. The volume follows
 the device's own table for playing and ringing. The agent switches the device
 to its state for local playing, loads the audio chip's configuration for it
-(to RAM only), unmutes the speaker and plays. Afterwards it mutes the speaker,
+(to RAM only), unmutes the speaker and plays: on firmware 1.7.x and 2.0.x on
+the sound card itself (`plughw:0,0`), as the station's own software does; on
+firmware 3.0.x through `default`, the shared device of `/etc/asound.conf` that
+the station's own software plays its ring and key tones on, so that an
+announcement never locks the station's own sounds out. Afterwards it mutes the speaker,
 switches the amplifier off and sets the gain back. While the device's software
 has set a state of its own or plays itself, the speaker is its: switching off
 waits until the device is idle again, at most ten minutes.
+
+Whether the device plays itself: on firmware 1.7.x and 2.0.x its sound driver
+writes `closed` into `/proc/asound/card0/pcm0p/sub0/status`. The kernel of
+firmware 3.0.x has no such file; there the device plays when a process has
+`/dev/snd/pcmC0D0p` open, as the station's busybox `fuser` finds. A missing
+`fuser` or device node, or any answer other than "nobody", counts as playing.
 
 `POST /api/v1/announcements/actions/stop` ends the sound at once.
 
@@ -1236,7 +1246,9 @@ without one. The client ends a capture by closing the connection or with
 `POST /api/v1/mic/actions/stop`, which answers like `GET /api/v1/mic`.
 
 The agent waits up to about 1.5 s for an idle station: sound state off and the
-sound device closed for playing and recording. It then notes what it will set
+sound device closed for playing and recording (as for
+[announcements](#announcements): on firmware 3.0.x nobody has
+`/dev/snd/pcmC0D0p` or `/dev/snd/pcmC0D0c` open). It then notes what it will set
 back in a file under `/run/c300x-mic`: the vendor configuration of the audio
 chip closest to the one the chip has (at most 16 of its registers differ, else
 nothing is switched) and seven controls (`ZL0 Mute Rout`, `ZL0 Mute Sout`,
@@ -1269,8 +1281,9 @@ station's own software records through the shared capture of
 `/etc/asound.conf`, and so does the agent (`default`, never the card itself);
 the stream is the same 8000 Hz stereo. Its sound driver leaves the sound
 state as it is, so the agent switches the recording state off itself before
-it sets the audio chip back. The 3.0.x path follows the firmware's files and
-kernel and has not run on a station yet. Announcements and the microphone share the sound path: while
+it sets the audio chip back. The 3.0.x path is built from the station's own
+route for recording a voice memo (its files, programs and kernel) and is not
+yet confirmed on a 3.0.6 station. Announcements and the microphone share the sound path: while
 `busy` is true `POST /api/v1/announcements/actions/play` answers
 `409 announcement_busy`.
 
@@ -1929,13 +1942,20 @@ The general `on_demand_supported` field does **not** guarantee a fixed stream.
 Do not send these URLs to older agents that do not advertise `unit_stream`.
 
 DESCRIBE lists a PCMU audio track (`streamid=0`) and an H.264 track
-(`streamid=1`). For `/outdoor-units/<id>/video`, and when
+(`streamid=1`); for a unit whose `video` is `false` it lists no video track,
+and PLAY then needs the audio track. A unit whose `video` is `true` or
+`null` is offered with video: the station's SIP answer decides. When it
+declines the video (`m=video 0`, or no `m=video`), PLAY goes on with the
+door audio and the backchannel, the video track stays without packets and
+the unit's `video` becomes `false`. For `/outdoor-units/<id>/video`, and when
 `capabilities.unit_stream_talk` is true, it also lists the station path's
 backchannel track (`streamid=2`, `a=sendonly`, PCMA or PCMU 8000 Hz). A
 camera path (`/cameras/<id>/video`) has none: the station does not take
 audio into a TVCC view, and a camera has no speaker. SETUP uses
 interleaved TCP, once per track; the channel pairs must not overlap
-(`461`). The video track is required, the audio tracks are optional. Any
+(`461`). The video track is required (the audio track for a unit without
+a camera, which has no video track to set up), the other tracks are
+optional. Any
 other track or a refused SETUP ends the connection. PLAY rechecks the
 target and starts a view on an idle station: the door audio of that dialog
 goes to the client. It does not answer a ring or open a lock. The client
@@ -2214,8 +2234,24 @@ are true with configured video.
   (bt_vct: `*8*66*<where>##` opened, `*8*65*<where>##` closed, `<where>`
   the plain unit address such as `20`; a frame of a unit not known yet adds
   it as `seen`); the agent keeps that in `outdoor-units-doors` next to its
-  configuration. The station has no query for the state. `500
-  out_of_memory` when the agent cannot allocate the answer.
+  configuration. The station has no query for the state. `video` is
+  `true` for a unit with a camera, `false` for an audio-only unit and `null`
+  while the agent has not learned it: the station stores this nowhere and
+  takes it per call from the mode of the bus frames (`4` audio and video,
+  `2` audio only; the view, answer and end frames of such a unit carry `2`
+  too, for example `*8*1#5#2#23*112##` and `*8*3#5#2*4112##`). The agent
+  learns it only from calls of this station: `false` from a ring whose
+  INVITE has no video, for the unit its call names (the caller frame or the
+  default unit), while it still rings, from a ring's caller
+  frame in mode `2` (`*8*9#1#2*<where>##`) and from a mode `2` view frame
+  that names the station's own internal unit (`*8*1#5#2#<where>*<own>##`,
+  `<own>` from `conf.xml`), `true` from a ring's caller frame in mode `4`,
+  and from the station's answer to its own view of the unit: `false` when
+  it declines the video, else `true`, which also corrects a unit kept as
+  audio-only. The view frames of another indoor unit and a view's caller
+  frame (`*8*9#5#2*<where>##`, it names no indoor unit) count for nothing.
+  The agent keeps it in `outdoor-units-media` next to its configuration.
+  `500 out_of_memory` when the agent cannot allocate the answer.
 - `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,
   `caller_frames_ignored`, `station_state` and live calls plus calls ended in
   the last 60 s. Each call carries `can_hangup`: `true` while a hang-up of it
@@ -2271,6 +2307,10 @@ are true with configured video.
   forwarding) gets `409 ring_call_not_active`, as its answer does. Nothing
   reaches the station then, the call goes on and stays current, and a
   running on-demand view goes on: a ring call's hang-up never stops a view.
+  The ring leg of an outdoor unit without a camera has audio only: the
+  station invites with one `m=audio` and no `m=video` (its ring in mode
+  `2`), and the agent's `183` and `200` carry audio only; answering and
+  talking work as for any ring.
   A call id
   that is unknown, ended or not current gets `409 call_not_current` with
   `current_call_id`; nothing reaches the station. Success bodies are those of
@@ -2369,7 +2409,8 @@ Other events are
 `station.call_state` (`code`, `state` as above, on every change),
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
-`outdoor_units.changed`) and `outdoor_units.changed`; `door_unlock.*` and `doorbell.view_requested`
+`outdoor_units.changed`) and `outdoor_units.changed` (also when a unit's
+`video` changes); `door_unlock.*` and `doorbell.view_requested`
 carry `unit` and `call_id` when they belong to a unit. The
 `doorbell.view_requested` of a view frame (`*8*1#5#…`) also carries `shows`:
 what the display shows, as the agent resolved that frame (the camera archive,

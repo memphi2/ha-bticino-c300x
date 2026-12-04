@@ -25,7 +25,6 @@ from .agent_contracts import (
 from .api_errors import (
     C300XAgentApiError,
     C300XAgentApiResponseError,
-    C300XAgentApiUnsupportedError,
 )
 from .api_validation import (
     normalize_activation_id,
@@ -58,7 +57,7 @@ class _ApiDeviceMixin(_C300XApiCore):
         capabilities = _json_object(data.get("capabilities"))
         return CapabilityPayload(
             raw=data,
-            version=_optional_string(agent.get("version") or data.get("api_version")),
+            version=_optional_string(agent.get("version")),
             agent=agent,
             implementation=_optional_string(agent.get("implementation")),
             api_version=_optional_string(data.get("api_version")),
@@ -76,10 +75,7 @@ class _ApiDeviceMixin(_C300XApiCore):
     async def async_smartphone_forwarding_status(self) -> ForwardingStatus:
         """Return smartphone forwarding status."""
 
-        try:
-            data = await self._request_json("GET", "/api/v1/smartphone-forwarding")
-        except C300XAgentApiUnsupportedError:
-            data = await self._request_json("GET", "/api/v1/state")
+        data = await self._request_json("GET", "/api/v1/smartphone-forwarding")
         return normalize_smartphone_forwarding(data)
 
     async def async_set_smartphone_forwarding_mode(self, mode: str) -> ForwardingStatus:

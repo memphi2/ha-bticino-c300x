@@ -281,6 +281,7 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
             CONF_SHARED_SECRET: "secret",
             CONF_EVENT_WEBHOOK_ID: "event-webhook-id",
             CONF_EVENT_WEBHOOK_TOKEN: "event-token",
+            CONF_DEVICE_UI_ENABLED: False,
             **_STATION,
         },
         options={CONF_VIDEO_ENABLED: True},
@@ -322,7 +323,8 @@ def test_setup_entry_builds_runtime_and_forwards_platforms(
         "activations",
         "media-view",
         "forward:binary_sensor,button,event,number,sensor,select,switch,camera",
-        # No explicit UI option or confirmed legacy patch: preserve the bridge.
+        # The Display setting is off: the bridge is told so.
+        "display",
         "user",
         "repair-sync",
     ]
@@ -965,18 +967,6 @@ def test_configure_display_bridge_skips_matching_registration(
     assert entry.runtime_data.diagnostics.display_bridge_diagnostics.last_error is None
 
 
-def test_unsupported_display_configuration_event_is_nonfatal() -> None:
-    class Api:
-        async def async_notify_display_bridge_event(self, topic, *, unread):
-            assert topic == "display_bridge.state"
-            assert unread is False
-            raise api_errors.C300XAgentApiUnsupportedError("unsupported")
-
-    entry = _entry()
-    entry.runtime_data = SimpleNamespace()
-    asyncio.run(runtime_manager._async_notify_display_configuration(entry, Api()))
-
-
 def test_configure_display_bridge_records_agent_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -986,10 +976,7 @@ def test_configure_display_bridge_records_agent_failures(
         return f"https://ha.local/{webhook_id}"
 
     monkeypatch.setattr(callback_url, "async_generate_agent_callback_url", generate_callback_url)
-    for error in (
-        api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        api_errors.C300XAgentApiError("failed"),
-    ):
+    for error in (api_errors.C300XAgentApiError("failed"),):
         entry = _entry(
             data={
                 CONF_WEBHOOK_ID: "webhook-id",
@@ -1211,10 +1198,7 @@ def test_sync_device_user_refreshes_existing_status_without_repair() -> None:
 
 
 def test_sync_device_user_ignores_agent_failures() -> None:
-    for error in (
-        api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        api_errors.C300XAgentApiError("failed"),
-    ):
+    for error in (api_errors.C300XAgentApiError("failed"),):
         entry = _entry(
             options={
                 CONF_VIDEO_ENABLED: True,
@@ -1266,7 +1250,7 @@ def test_sync_device_user_does_not_repair_unavailable_status() -> None:
     assert updates == []
 
 
-def test_refresh_self_test_updates_or_clears_status() -> None:
+def test_refresh_self_test_updates_and_keeps_status_on_failure() -> None:
     async def _run() -> None:
         entry = _entry()
         entry.runtime_data = SimpleNamespace(
@@ -1285,21 +1269,15 @@ def test_refresh_self_test_updates_or_clears_status() -> None:
 
         entry.runtime_data.api = _SelfTestApi(
             {},
-            error=api_errors.C300XAgentApiUnsupportedError("unsupported"),
-        )
-        await runtime_manager._async_refresh_self_test(entry)
-
-        assert entry.runtime_data.self_test_status == {}
-        assert entry.runtime_data.self_test_status_updated_at is None
-
-        entry.runtime_data.api = _SelfTestApi(
-            {},
             error=api_errors.C300XAgentApiError("failed"),
         )
         await runtime_manager._async_refresh_self_test(entry)
 
-        assert entry.runtime_data.self_test_status == {}
-        assert entry.runtime_data.self_test_status_updated_at is None
+        assert entry.runtime_data.self_test_status == {
+            "ok": True,
+            "checks": {"firewall": {"ok": True}},
+        }
+        assert entry.runtime_data.self_test_status_updated_at is not None
 
     asyncio.run(_run())
 
@@ -2204,10 +2182,11 @@ def test_setup_reads_the_patch_status_before_cleaning_up_gui_buttons() -> None:
 
 @pytest.mark.parametrize("status", [{"patched": True}, {}, {"patched": None}, None])
 @pytest.mark.parametrize("available", [False, True])
-def test_remove_stale_gui_entities_leaves_patch_backed_buttons_alone(monkeypatch, status, available) -> None:  # noqa: ANN001
-    """An unknown or active Display state removes nothing: removing and
-    re-adding the buttons on every setup discarded the user's own entity id,
-    name, area and hidden flags each time."""
+@pytest.mark.parametrize("enabled", [False, True])
+def test_remove_stale_gui_entities_follows_the_display_setting(monkeypatch, status, available, enabled) -> None:  # noqa: ANN001
+    """The Display setting decides, not the patch status read at this moment:
+    with it on, nothing is removed, so the user's entity id, name, area and
+    hidden flags stay; with it off, the Display buttons go."""
 
     import homeassistant.helpers.entity_registry as entity_registry
 
@@ -2230,7 +2209,7 @@ def test_remove_stale_gui_entities_leaves_patch_backed_buttons_alone(monkeypatch
     monkeypatch.setattr(entity_registry, "async_get", lambda _hass: registry)
     state_removed: list[str] = []
     hass = SimpleNamespace(states=SimpleNamespace(async_remove=state_removed.append))
-    entry = _entry(data=dict(_STATION))
+    entry = _entry(data={**_STATION, CONF_DEVICE_UI_ENABLED: enabled})
     entry.runtime_data = SimpleNamespace(
         qml_patch_status=status,
         connection_state=SimpleNamespace(available=available),
@@ -2238,8 +2217,8 @@ def test_remove_stale_gui_entities_leaves_patch_backed_buttons_alone(monkeypatch
 
     runtime_manager._async_remove_stale_gui_dependent_entities(hass, entry)
 
-    assert registry.removed == []
-    assert state_removed == []
+    assert bool(registry.removed) is not enabled
+    assert bool(state_removed) is not enabled
 
 
 def test_changed_home_page_button_mode_reapplies_the_display_patch(
@@ -2491,7 +2470,7 @@ def test_a_c100x_entry_loses_the_display_reload_button_of_an_offline_start(
     hass = SimpleNamespace(states=SimpleNamespace(async_remove=lambda _entity_id: None))
     entry = _entry(data={**_STATION, **data}, options={CONF_DEVICE_UI_ENABLED: True})
     entry.runtime_data = SimpleNamespace(agent_info=info, qml_patch_status={}, capabilities={})
-    monkeypatch.setattr(runtime_manager, "entry_device_ui_effective", lambda _entry: True)
+    monkeypatch.setattr(runtime_manager, "entry_device_ui_enabled", lambda _entry: True)
 
     runtime_manager._async_remove_stale_gui_dependent_entities(hass, entry)
 

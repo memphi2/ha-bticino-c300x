@@ -84,7 +84,6 @@ PAGE_ENTITIES_FIELD = "entities"
 PAGE_WEATHER_FIELD = CONF_WEATHER_ENTITY_ID
 PAGE_ENABLED_FIELD = "enabled"
 ENERGY_ENABLED_FIELD = "enabled"
-ENERGY_VIEWS_FIELD = "views"
 
 
 def page_section_key(slot: int) -> str:
@@ -110,13 +109,11 @@ def _page_entity_selector() -> Any:
 
 
 def _energy_view_selections(energy: dict[str, Any], posted: Any) -> list[str]:
-    """Overlay explicit toggles on saved views, retaining legacy form posts."""
+    """Overlay the posted view switches on the saved views."""
 
     if not isinstance(posted, dict):
         return list(energy["views"])
     views = energy["views"]
-    if ENERGY_VIEWS_FIELD in posted:
-        views = normalize_energy_page({"views": posted[ENERGY_VIEWS_FIELD]})["views"]
     return [
         view for view in ENERGY_VIEWS
         if posted.get(f"view_{view}", view in views) is True

@@ -20,12 +20,15 @@ Changes:
   older than 1.9.0 (`c300x_ring_answer=1`) no longer answers the call. The
   integration's own blueprints are current; a copy you edited yourself
   needs the camera entity as the link's value.
-- **Outdoor units without a camera (audio only):** the call button on the
-  unit's card starts a call with sound and your microphone, as on the
-  station, instead of staying at "Connecting", and the card shows that the
-  unit has no camera. The ring of such a unit can be answered from the card.
-  The unit's **Camera** shows it in its `video` attribute. Run the agent
-  update Repair after the update.
+- **Outdoor units without a camera (audio only):** the card has a new card
+  type **Outdoor entrance without camera (audio only)**: its call button starts
+  a call with sound and your microphone, as on the station, it shows that
+  the unit has no camera instead of a picture, and the ring of the unit is
+  answered from it with sound. An **Outdoor entrance** card of such a unit
+  no longer stays at "Connecting" either: it switches to sound once the
+  integration has learned that the unit has no camera, which the unit's
+  **Camera** shows in its `video` attribute. Run the agent update Repair
+  after the update.
 - **Home Call:** when you call the station from the card in Chrome, Edge or
   the Home Assistant Android app, you now hear the person who answers at the
   station; before, only your microphone reached the station.

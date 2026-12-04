@@ -163,8 +163,11 @@ The repair writes only to storage-mode dashboards. For manual setup:
 3. For the station card, select the **Doorbell camera** on the indoor station
    (the wall monitor) and keep **Doorstation + Home Call**.
 4. For a separate device, choose **Card type**: **Outdoor entrance**,
-   **Camera**, **Intercom** or **Actuator**. Select its name under
-   **Device**; you do not need to choose a camera entity as well.
+   **Outdoor entrance without camera (audio only)**, **Camera**, **Intercom**
+   or **Actuator**. Select its name under **Device**; you do not need to
+   choose a camera entity as well. For an entrance without a camera, choose
+   **Outdoor entrance without camera (audio only)**: its card calls and
+   answers with sound only.
    A stream-capable camera offers playback; a registered intercom with no
    call action offers device details, not a call to the wall monitor.
 

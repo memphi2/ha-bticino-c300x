@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=6e763fb0bf591348";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=6e763fb0bf591348";
-import { mediaLocalize } from "./c300x-media-translations.js?v=6e763fb0bf591348";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=6e763fb0bf591348";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=6e763fb0bf591348";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=be6d68743eceb74f";
+import { mediaLocalize } from "./c300x-media-translations.js?v=be6d68743eceb74f";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=be6d68743eceb74f";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=be6d68743eceb74f";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -73,13 +73,13 @@ export function sourceView(card) {
   }
   if (role === "unit") {
     const route = card._unitRoute();
-    const outdoor = card._config.card_type === "outdoor_unit" ? card._equipmentRoute() : null;
+    const outdoor = C300X_UNIT_CARD_TYPES.includes(card._config.card_type) ? card._equipmentRoute() : null;
     const picture = route ? card._snapshotUrl || "" : "";
     const action = unitAction(card, route);
     return {role, title: typeof card._config.name === "string" ? card._config.name : outdoor?.name || route?.title || card._label("unavailable"),
       picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable",
       action, ringPreview: route?.ringPreview,
-      audioOnly: !!route && card._entitySnapshot(route.fixedId)?.attributes?.video === false};
+      audioOnly: !!route?.audioOnly};
   }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);

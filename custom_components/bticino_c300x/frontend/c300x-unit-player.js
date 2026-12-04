@@ -1,6 +1,6 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js?v=6e763fb0bf591348";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=6e763fb0bf591348";
-import { joinsRunningView } from "./c300x-unit-route.js?v=6e763fb0bf591348";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=be6d68743eceb74f";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=be6d68743eceb74f";
+import { joinsRunningView, unitAudioOnly } from "./c300x-unit-route.js?v=be6d68743eceb74f";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
@@ -33,10 +33,11 @@ export async function startUnitPlayer(card, stream) {
   // An outdoor unit's live view talks like the station's; a ring preview, a camera
   // and a start that joins a running view of this unit do not.
   session.talks = !session.ring && card._sourceRole() === "unit" && !joinsRunningView(card, "unit");
-  // A unit without a camera (its camera entity says video: false) talks like the
-  // station does with it: audio only. An unknown one starts with video; the
-  // station's answer decides, and the agent goes on with audio only then.
-  const noCamera = () => card._entitySnapshot(stream.id)?.attributes?.video === false;
+  // A unit without a camera (its camera entity says video: false, or the card
+  // is an audio unit card) talks like the station does with it: audio only. An
+  // unknown one starts with video; the station's answer decides, and the agent
+  // goes on with audio only then.
+  const noCamera = () => unitAudioOnly(card, stream.id);
   session.audioOnly = !session.ring && noCamera();
   const current = () => {
     syncUnitPlayer(card);

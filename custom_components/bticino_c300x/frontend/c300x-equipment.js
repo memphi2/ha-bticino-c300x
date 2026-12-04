@@ -1,8 +1,10 @@
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
+
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
 const DOMAIN = "bticino_c300x";
 const roles = {camera: ["tvcc", "vde_camera"], intercom: ["internal_intercom", "external_intercom", "switchboard"],
-  actuator: ["actuator"], outdoor_unit: ["unit"]};
+  actuator: ["actuator"], outdoor_unit: ["unit"], audio_unit: ["unit"]};
 const addressOK = a => typeof a === "string" && a.length <= 23 && /^[0-9]+(?:#[0-9]+)*$/.test(a);
 const available = state => state && !["unknown","unavailable"].includes(state.state);
 const owns = (d, entry) => !!entry && (d?.config_entry_id ? d.config_entry_id === entry : d?.config_entries?.includes(entry));
@@ -114,9 +116,10 @@ export function equipmentIds(h, type, config = {}) {
     if (!t || (config.entity && (!origin || e.device_id !== origin))) return false;
     const device = h.devices?.[e.device_id], value = identifier(device);
     if (!value || (config.entry_id && !owns(device, config.entry_id))) return false;
-    if (!config.entity && !(type === "outdoor_unit" ? value.includes(":unit:")
+    const unit = C300X_UNIT_CARD_TYPES.includes(type);
+    if (!config.entity && !(unit ? value.includes(":unit:")
       : roles[type]?.some(kind => value.includes(":accessory:" + kind + ":")))) return false;
-    return type === "outdoor_unit" ? t === "unit" : t === "sensor"
+    return unit ? t === "unit" : t === "sensor"
       || type === "camera" && t === "camera" || type === "actuator" && t === "button";
   });
 }

@@ -2628,6 +2628,28 @@ static void unit_switch_during_play(void) {
     close(fd);
 }
 
+/* The station's frames of a view of an outdoor unit without a camera carry
+ * mode 2 where a unit with one has 4 (C300X 1.7.x, unit "Scala A" at 23):
+ * they are the view's start and end like those. Mode 2 of the display's own
+ * channel (kind 6) stays no view. */
+static void audio_unit_frames(void) {
+    bus("*8*3#6#2*411##");
+    bus("*8*1#5#2#23*112##");
+    wait_event("doorbell.view_requested", 1, NULL, 0);
+    bus("*8*3#5#2*4112##");
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    bus("*8*2#1#2*11##");
+    wait_event("doorbell.view_requested", 2, NULL, 0);
+    bus("*8*3#1#2*11##");
+    wait_event("doorbell.media.closed", 2, NULL, 0);
+    bus("*8*80#6#2*11##");
+    bus("*8*1#15#2*11##");
+    bus("*8*1#5#3#23*112##");
+    bus("*8*1#5#4#20*112##");
+    wait_event("doorbell.view_requested", 3, NULL, 0);
+    assert(count_events("doorbell.view_requested") == 3 && count_events("doorbell.media.closed") == 2);
+}
+
 /* Door contact frames of bt_vct (*8*66 opened, *8*65 closed) on the
  * multicast: per unit, repeats change nothing; the first frame of a unit
  * gives it a contact (outdoor_units.changed). A frame with the qualified
@@ -4165,6 +4187,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
+    else if (strcmp(argv[1], "audio_unit_frames") == 0) audio_unit_frames();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();
     else if (strcmp(argv[1], "unviewable_unit_during_view") == 0) unviewable_unit_during_view();
     else if (strcmp(argv[1], "refused_answer_then_station") == 0) refused_answer_then_station();

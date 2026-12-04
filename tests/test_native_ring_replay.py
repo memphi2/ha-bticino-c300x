@@ -71,7 +71,7 @@ CASES = {
     "station_unit_fallback_fails": 2, "station_unit_conf_default": 1, "view_wait_ring": 1,
     "station_unit_default_listed": 1, "station_unit_default_rang": 1, "scoped_station_ring_ends": 3,
     "view_unit_no_answer": 2, "view_unit_retry_wait": 3, "scoped_station_wait": 3, "scoped_start_failure_kept": 4,
-    "door_contacts": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
+    "door_contacts": 0, "audio_unit_frames": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
     "lost_first_register": 0, "view_during_bus_ring": 1, "agent_answer_is_ha": 0, "own_ring_answer_is_ha": 0,
     "view_close_keeps_ring": 1, "display_view_end_keeps_ring": 0, "display_view_hangup": 0,
     "unanswered_bus_ring_end_frame": 0, "display_answered_hangup": 0, "bus_ring_hangup_during_view": 1, "view_state6_during_bus_ring": 1,

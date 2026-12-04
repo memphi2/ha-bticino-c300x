@@ -124,6 +124,7 @@ typedef struct {
     int ondemand_target_video_port;
     int ring_target_audio_port;
     int ring_target_video_port;
+    bool ring_audio_only; /* The ring's INVITE has no video: a unit without a camera. */
     int home_call_target_audio_port;
     int home_call_duration_seconds;
     unsigned long long home_call_rtp_packets;

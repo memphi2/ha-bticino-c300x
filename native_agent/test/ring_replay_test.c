@@ -318,6 +318,8 @@ void __wrap_send_rtsp_response(struct c300x_rtsp_writer *writer, int fd, int sta
 }
 static int ring_codes[64];
 static int ring_code_count;
+/* The ring leg's answers that carried an m=audio and an m=video line. */
+static int ring_audio_answers, ring_video_answers;
 
 static void header(const char *message, const char *name, char *out, size_t out_len) {
     const char *line = strstr(message, name);
@@ -605,6 +607,8 @@ static void *station_connection(void *arg) {
         } else if (strncmp(message, "SIP/2.0 ", 8) == 0 && ring) {
             pthread_mutex_lock(&codes_mutex);
             if (ring_code_count < 64) ring_codes[ring_code_count++] = c300x_media_sip_status_code(message);
+            ring_audio_answers += strstr(message, "\r\nm=audio ") != NULL;
+            ring_video_answers += strstr(message, "\r\nm=video ") != NULL;
             pthread_mutex_unlock(&codes_mutex);
         }
     }
@@ -3124,6 +3128,48 @@ static void scoped_ring_talkback(const char *path) {
     close(mic); close(scoped); close(preview);
 }
 
+/* An outdoor unit without a camera rings (a tester's layout, 23 without a
+ * camera): bt_answering_machine invites with one m=audio and no m=video.
+ * The agent answers the ring with audio only, HA's answer brings the call
+ * up and the agent talks to the station's audio port; it opens no video
+ * port, and the caller frame's mode 2 tells that 23 has no camera. */
+static void ring_audio_unit(void) {
+    char data[4096], offer[1024];
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int station = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(__real_bind(station, (struct sockaddr *)&local, sizeof(local)) == 0);
+    snprintf(offer, sizeof(offer),
+             "v=0\r\no=c300x 1 1 IN IP4 127.0.0.1\r\ns=Talk\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"
+             "m=audio %u RTP/SAVP 96 97 98 0 8 101 99 100\r\na=rtpmap:96 speex/8000\r\n"
+             "a=crypto:1 AEAD_AES_128_GCM inline:QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQQ==\r\n"
+             "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n", bound_port(station));
+    bus("*8*1#1#2#23*11##");
+    station_send("INVITE", 1, offer);
+    wait_ring_code(183, 1);
+    bus("*8*9#1#2*23##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\""));
+    assert(c300x_video_doorbell_call_answer(runtime->video));
+    wait_ring_code(200, 1);
+    pthread_mutex_lock(&codes_mutex);
+    assert(ring_audio_answers == 2 && ring_video_answers == 0);
+    pthread_mutex_unlock(&codes_mutex);
+    assert(atomic_load(&ring_video_port) == 0 && atomic_load(&local_high_port) == 0);
+    unsigned char rx[512];
+    long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+    for (int n = 0; n < 12 || (rx[0] & 0xc0) != 0x80; ) { /* past the STUN keepalives */
+        struct pollfd pollfd = {.fd = station, .events = POLLIN};
+        assert(poll(&pollfd, 1, WAIT_MS) > 0 && __real_c300x_monotonic_ms() < deadline);
+        n = (int)recv(station, rx, sizeof(rx), 0);
+    }
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+    station_send("BYE", 2, NULL);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    close(station);
+}
+
 /* Keep the old RTSP worker or SIP registrar paused across the ring. */
 static void scoped_ring_preemption(bool registered) {
     const char *path = "/cameras/tvcc_21_2/video";
@@ -4158,7 +4204,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
-    if (!strncmp(argv[1], "scoped_", 7) || talk_pace) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+    if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4274,6 +4320,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
+    else if (strcmp(argv[1], "ring_audio_unit") == 0) ring_audio_unit();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();

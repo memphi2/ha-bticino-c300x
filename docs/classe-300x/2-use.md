@@ -124,7 +124,7 @@ Each outdoor unit has:
   with the first door message.
 
 An outdoor unit without a camera (audio only) works like on the station.
-For its card, choose the card type **Outdoor unit without camera (audio
+For its card, choose the card type **Outdoor entrance without camera (audio
 only)** and the unit under **Device**. The card shows **Audio only: this
 outdoor unit has no camera** in place of a picture; the call button shows
 a phone and starts a call with sound and your microphone (**Connected,

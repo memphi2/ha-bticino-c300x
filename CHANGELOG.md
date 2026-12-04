@@ -21,7 +21,7 @@ Changes:
   integration's own blueprints are current; a copy you edited yourself
   needs the camera entity as the link's value.
 - **Outdoor units without a camera (audio only):** the card has a new card
-  type **Outdoor unit without camera (audio only)**: its call button starts
+  type **Outdoor entrance without camera (audio only)**: its call button starts
   a call with sound and your microphone, as on the station, it shows that
   the unit has no camera instead of a picture, and the ring of the unit is
   answered from it with sound. An **Outdoor entrance** card of such a unit

@@ -275,8 +275,8 @@ test("equipment editors pick a device by role, address and station, never a pres
 test("the editor offers an outdoor unit without a camera as its own card type in every language", async () => {
   installCustomElementStubs();
   const module = await importEditorModule();
-  const labels = {en: "Outdoor unit without camera (audio only)", de: "Außenstelle ohne Kamera (nur Ton)",
-    fr: "Poste extérieur sans caméra (audio seul)", it: "Posto esterno senza telecamera (solo audio)",
+  const labels = {en: "Outdoor entrance without camera (audio only)", de: "Außenstelle ohne Kamera (nur Ton)",
+    fr: "Platine de rue sans caméra (audio seul)", it: "Posto esterno senza telecamera (solo audio)",
     es: "Placa exterior sin cámara (solo audio)"};
   for (const [language, label] of Object.entries(labels)) {
     const {form} = createEditor(module, {}, language);

@@ -650,6 +650,29 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
+test("a Home Call gives its audio element the stream with the first track", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?home-call-attach");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, offers, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  try {
+    card.setConfig({entity: stationCamera, mode: "home_call"});
+    card.hass = h;
+    // Chromium does not start an element given the stream while it was still
+    // empty when only an audio track arrives later: the call stays silent.
+    assert.equal(await card._startTalkback({homeCall: true}), true);
+    assert.equal(offers.at(-1).offer.type, "bticino_c300x/home_call/webrtc/offer");
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "audio", direction: "sendrecv"}]);
+    assert.equal(card._audioEl.srcObject, null);
+    const caller = {kind: "audio", id: "a", stop() {}};
+    peers.at(-1).ontrack({track: caller, streams: [new MediaStream([caller])]});
+    assert.deepEqual(card._audioEl.srcObject.getTracks(), [caller]);
+    card._closePeer(true);
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
 test("the unit live view without a microphone listens under the card's volume and asks for a tap when sound is refused", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?inline-sound");

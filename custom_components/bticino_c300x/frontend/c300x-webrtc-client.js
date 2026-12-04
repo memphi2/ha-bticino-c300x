@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=cc13146385ef3957";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=f50a25d3668ee023";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=cc13146385ef3957";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=f50a25d3668ee023";
 
 export class C300XWebrtcClient {
   constructor({
@@ -78,6 +78,7 @@ export class C300XWebrtcClient {
     const {
       microphoneStream = null,
       receiveAudio = true,
+      receiveVideo = true,
       mediaElement,
       attachOnFirstTrack = false,
       clientConfig = null,
@@ -109,7 +110,7 @@ export class C300XWebrtcClient {
     const pc = new RTCPeerConnection(rtcConfig);
     this._pc = pc;
 
-    if (!this._isHomeCallMode()) {
+    if (!this._isHomeCallMode() && receiveVideo) {
       pc.addTransceiver("video", { direction: "recvonly" });
     }
     if (microphoneStream) {
@@ -177,6 +178,28 @@ export class C300XWebrtcClient {
     await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
     ensureActive();
     this._flushRemoteCandidates();
+  }
+
+  // What has arrived so far: door audio packets, decoded video frames.
+  async receivedMedia() {
+    const media = { audio: false, video: false };
+    let stats = null;
+    try {
+      stats = await this._pc?.getStats?.();
+    } catch (_err) {}
+    stats?.forEach?.((report) => {
+      if (report.type !== "inbound-rtp") {
+        return;
+      }
+      const kind = report.kind || report.mediaType;
+      if (kind === "audio" && report.packetsReceived > 0) {
+        media.audio = true;
+      }
+      if (kind === "video" && report.framesDecoded > 0) {
+        media.video = true;
+      }
+    });
+    return media;
   }
 
   close() {

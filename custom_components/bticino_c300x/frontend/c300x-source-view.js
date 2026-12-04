@@ -1,8 +1,8 @@
-import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=cc13146385ef3957";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=cc13146385ef3957";
-import { mediaLocalize } from "./c300x-media-translations.js?v=cc13146385ef3957";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=cc13146385ef3957";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=cc13146385ef3957";
+import { c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=f50a25d3668ee023";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=f50a25d3668ee023";
+import { mediaLocalize } from "./c300x-media-translations.js?v=f50a25d3668ee023";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=f50a25d3668ee023";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=f50a25d3668ee023";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -78,7 +78,8 @@ export function sourceView(card) {
     const action = unitAction(card, route);
     return {role, title: typeof card._config.name === "string" ? card._config.name : outdoor?.name || route?.title || card._label("unavailable"),
       picture, playback: card._unitPlayer?.status, status: action?.status || route?.status || "unavailable",
-      action, ringPreview: route?.ringPreview};
+      action, ringPreview: route?.ringPreview,
+      audioOnly: !!route && card._entitySnapshot(route.fixedId)?.attributes?.video === false};
   }
   const entity = card._cameraEntity();
   const available = entity && !["unknown", "unavailable"].includes(entity.state);
@@ -99,9 +100,12 @@ export function renderSource(card, view) {
   card._secondaryEl.title = card._secondaryEl.textContent;
   card._secondaryEl.classList.toggle("error", !!card._error);
   card._secondaryEl.classList.toggle("notice", !card._error && soundBlocked);
-  card._emptyEl.textContent = view.role === "equipment" ? "" : card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
+  // A unit without a camera: this text in place of a picture, also while it rings or talks.
+  const audio = !!view.audioOnly || view.playback === "audio_live";
+  card._emptyEl.textContent = audio ? mediaLocalize(card._hass, "audio_only") : view.role === "equipment" ? ""
+    : card._label(view.role === "unit" ? "no_active_door_call" : "unavailable");
   const browsing = card._cardMedia?.browsing;
-  card._emptyEl.style.display = view.picture || view.playback || browsing ? "none" : "";
+  card._emptyEl.style.display = view.picture || (view.playback && !audio) || browsing ? "none" : "";
   card._mediaEl.style.display = view.showMedia === false ? "none" : "";
   // A started view keeps the still until its player shows a picture; a ring
   // preview replaces it at once, as before.
@@ -121,7 +125,10 @@ export function renderSource(card, view) {
   card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
   const icons = {answer: "mdi:phone-in-talk", hang_up: "mdi:phone-hangup", open_station_call: "mdi:phone-forward",
     details:"mdi:information-outline", activate:"mdi:gesture-tap-button"};
-  card._actionIconEl.setAttribute("icon", icons[control] || (control ? "mdi:" + control : "mdi:camera"));
+  // A unit without a camera is a phone call, as on the station.
+  const phone = control === "play" && !!view.audioOnly;
+  const icon = audio && control === "stop" ? "mdi:phone-hangup" : phone ? "mdi:phone" : icons[control];
+  card._actionIconEl.setAttribute("icon", icon || (control ? "mdi:" + control : "mdi:camera"));
   for (const key of ["active", "dialing", "answerable", "blocked", "recording"]) {
     card._actionButtonEl.classList.toggle(key, control === "answer" && ["active", "answerable", "dialing"].includes(key));
   }

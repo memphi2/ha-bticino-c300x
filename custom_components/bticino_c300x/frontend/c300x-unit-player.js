@@ -1,12 +1,13 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js?v=cc13146385ef3957";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=cc13146385ef3957";
-import { joinsRunningView } from "./c300x-unit-route.js?v=cc13146385ef3957";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=f50a25d3668ee023";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=f50a25d3668ee023";
+import { joinsRunningView } from "./c300x-unit-route.js?v=f50a25d3668ee023";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;
   if (!session) return;
   card._unitPlayer = null;
   clearTimeout(session.timer);
+  clearInterval(session.probe);
   session.client.close();
   if (session.talks) card._releaseMicrophone();
   session.player.remove();
@@ -32,6 +33,11 @@ export async function startUnitPlayer(card, stream) {
   // An outdoor unit's live view talks like the station's; a ring preview, a camera
   // and a start that joins a running view of this unit do not.
   session.talks = !session.ring && card._sourceRole() === "unit" && !joinsRunningView(card, "unit");
+  // A unit without a camera (its camera entity says video: false) talks like the
+  // station does with it: audio only. An unknown one starts with video; the
+  // station's answer decides, and the agent goes on with audio only then.
+  const noCamera = () => card._entitySnapshot(stream.id)?.attributes?.video === false;
+  session.audioOnly = !session.ring && noCamera();
   const current = () => {
     syncUnitPlayer(card);
     return card._unitPlayer === session && card.isConnected !== false;
@@ -54,6 +60,24 @@ export async function startUnitPlayer(card, stream) {
   });
   card._unitPlayer = session;
   session.timer = setTimeout(() => fail(), 30000);
+  const settle = (status) => {
+    if (!current() || session.status === status) return;
+    clearTimeout(session.timer);
+    clearInterval(session.probe);
+    session.status = status;
+    player.hidden = status === "audio_live";
+    card._updateState();
+  };
+  // Live on the door audio alone: at once for a unit without a camera, when Home
+  // Assistant learns meanwhile that it has none, or after 4 s of audio without
+  // a picture (the agent answers a view with video only after its first frame).
+  let silent = 0;
+  if (!session.ring) session.probe = setInterval(async () => {
+    if (!current() || session.status !== "connecting") return;
+    const media = await session.client.receivedMedia();
+    if (!current() || session.status !== "connecting" || !media.audio || media.video) return;
+    if (session.audioOnly || noCamera() || ++silent >= 8) settle("audio_live");
+  }, 500);
   card._error = "";
   const resize = () => {
     if (!current()) return;
@@ -62,12 +86,15 @@ export async function startUnitPlayer(card, stream) {
   };
   player.addEventListener("loadedmetadata", resize);
   player.addEventListener("resize", resize);
+  // With a video track the browser plays from the first picture on; a picture
+  // that comes after it went live on audio alone makes it live as well.
   player.addEventListener("playing", () => {
     if (!current()) return;
     resize();
-    clearTimeout(session.timer);
-    session.status = "live";
-    card._updateState();
+    settle(session.audioOnly ? "audio_live" : "live");
+  });
+  player.addEventListener("resize", () => {
+    if (current() && !session.audioOnly && session.status === "audio_live" && player.videoWidth > 0) settle("live");
   });
   player.addEventListener("error", () => fail());
   card._mediaEl.append(player);
@@ -78,6 +105,7 @@ export async function startUnitPlayer(card, stream) {
     if (session.talks && current()) await card._prepareMicrophone(current);
     // A ring preview offer must stay video-only.
     if (current()) await session.client.start({mediaElement: player, receiveAudio: !session.ring,
+      receiveVideo: !session.audioOnly,
       microphoneStream: session.talks ? card._micStream : null, attachOnFirstTrack: true, clientConfig});
   } catch { fail(); }
 }

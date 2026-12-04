@@ -18,7 +18,7 @@ struct table {
 
 static pthread_mutex_t learn_mutex = PTHREAD_MUTEX_INITIALIZER;
 
-int c300x_unit_media_frame(const char *frame, int *video, char *where, size_t where_len)
+int c300x_unit_media_frame(const char *frame, const char *own, int *video, char *where, size_t where_len)
 {
     int what, kind, mode, used = 0;
     size_t length = frame != NULL ? strlen(frame) : 0;
@@ -29,12 +29,17 @@ int c300x_unit_media_frame(const char *frame, int *video, char *where, size_t wh
         || (mode != 2 && mode != 4)) {
         return 0;
     }
-    if (what == 9 && (kind == 1 || (kind == 5 && mode == 2)) && frame[used] == '*') {
+    if (what == 9 && kind == 1 && frame[used] == '*') {
         start = frame + used + 1;
         end = frame + length - 2;
     } else if (what == 1 && kind == 5 && mode == 2 && frame[used] == '#') {
         start = frame + used + 1;
         end = strchr(start, '*');
+        /* Another indoor unit's view says nothing of this station's call. */
+        if (end == NULL || own == NULL || own[0] == '\0' || strlen(own) != (size_t)(frame + length - 2 - end - 1)
+            || strncmp(end + 1, own, strlen(own)) != 0) {
+            return 0;
+        }
     } else {
         return 0;
     }

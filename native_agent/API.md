@@ -2240,11 +2240,15 @@ are true with configured video.
   takes it per call from the mode of the bus frames (`4` audio and video,
   `2` audio only; the view, answer and end frames of such a unit carry `2`
   too, for example `*8*1#5#2#23*112##` and `*8*3#5#2*4112##`). The agent
-  learns `false` from a mode `2` caller or view frame of the unit
-  (`*8*9#1#2*<where>##`, `*8*9#5#2*<where>##`, `*8*1#5#2#<where>*…##`) and
-  from a view the station answers without video,
-  `true` from a ring's caller frame in mode `4` and from a view's first video
-  packet, and keeps it in `outdoor-units-media` next to its configuration.
+  learns it only from calls of this station: `false` from a ring's caller
+  frame in mode `2` (`*8*9#1#2*<where>##`) and from a mode `2` view frame
+  that names the station's own internal unit (`*8*1#5#2#<where>*<own>##`,
+  `<own>` from `conf.xml`), `true` from a ring's caller frame in mode `4`,
+  and from the station's answer to its own view of the unit: `false` when
+  it declines the video, else `true`, which also corrects a unit kept as
+  audio-only. The view frames of another indoor unit and a view's caller
+  frame (`*8*9#5#2*<where>##`, it names no indoor unit) count for nothing.
+  The agent keeps it in `outdoor-units-media` next to its configuration.
   `500 out_of_memory` when the agent cannot allocate the answer.
 - `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,
   `caller_frames_ignored`, `station_state` and live calls plus calls ended in

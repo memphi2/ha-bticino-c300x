@@ -14,10 +14,13 @@
 #define C300X_UNIT_MEDIA_FILE "outdoor-units-media"
 
 /* 1 for a frame that tells a unit's media, with its where and *video:
- * a ring's caller frame *8*9#1#<4|2>*<where>##, and mode 2 in the caller
- * frame of a view (*8*9#5#2*<where>##) or a view frame (*8*1#5#2#<where>*..##).
- * Mode 4 of a view is what the station asked for, not what the unit has. */
-int c300x_unit_media_frame(const char *frame, int *video, char *where, size_t where_len);
+ * a ring's caller frame *8*9#1#<4|2>*<where>##, and mode 2 in a view frame
+ * of this station, own its internal unit (*8*1#5#2#<where>*<own>##). The
+ * view frames of other indoor units and the caller frame of a view, which
+ * names no indoor unit, tell nothing: another unit may view a unit with a
+ * camera with audio only. Mode 4 of a view is what the station asked for,
+ * not what the unit has. */
+int c300x_unit_media_frame(const char *frame, const char *own, int *video, char *where, size_t where_len);
 /* -1 unknown, 0 no camera, 1 a camera. */
 int c300x_unit_media_get(const char *path, const char *unit);
 /* Keeps video (0 or 1) for the unit; 1 when that changed the file. Safe from

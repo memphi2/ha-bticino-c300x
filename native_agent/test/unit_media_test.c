@@ -23,22 +23,30 @@ static void frames(void)
     char where[C300X_UNIT_WHERE_LEN];
     int video = -1;
 
-    assert(c300x_unit_media_frame("*8*9#1#2*23##", &video, where, sizeof(where)) && video == 0 && !strcmp(where, "23"));
-    assert(c300x_unit_media_frame("*8*9#1#4*20#2##", &video, where, sizeof(where)) && video == 1
-           && !strcmp(where, "20#2"));
-    /* The tester's view of 23: *8*1#5#2#23*112## and *8*9#5#2*23##. */
-    assert(c300x_unit_media_frame("*8*9#5#2*23##", &video, where, sizeof(where)) && video == 0);
-    assert(c300x_unit_media_frame("*8*1#5#2#23*112##", &video, where, sizeof(where)) && video == 0
+    assert(c300x_unit_media_frame("*8*9#1#2*23##", NULL, &video, where, sizeof(where)) && video == 0
            && !strcmp(where, "23"));
+    assert(c300x_unit_media_frame("*8*9#1#4*20#2##", "112", &video, where, sizeof(where)) && video == 1
+           && !strcmp(where, "20#2"));
+    /* The tester's view of 23 from the station at 112: *8*1#5#2#23*112## and *8*9#5#2*23##. */
+    assert(c300x_unit_media_frame("*8*1#5#2#23*112##", "112", &video, where, sizeof(where)) && video == 0
+           && !strcmp(where, "23"));
+    /* Another indoor unit's audio view, of a unit that may have a camera, and
+     * a view's caller frame, which names no indoor unit, tell nothing. */
+    assert(!c300x_unit_media_frame("*8*1#5#2#20*113##", "112", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#5#2#20*1121##", "112", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#5#2#20*11##", "112", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#5#2#23*112##", "", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#5#2#23*112##", NULL, &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*9#5#2*23##", "112", &video, where, sizeof(where)));
     /* A view's mode 4 is the station's request; the ring frame's 21 is a literal. */
-    assert(!c300x_unit_media_frame("*8*9#5#4*20##", &video, where, sizeof(where)));
-    assert(!c300x_unit_media_frame("*8*1#5#4#20*11##", &video, where, sizeof(where)));
-    assert(!c300x_unit_media_frame("*8*1#1#4#21*11##", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*9#5#4*20##", "11", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#5#4#20*11##", "11", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#1#4#21*11##", "11", &video, where, sizeof(where)));
     /* The display's channel and the app's call are no unit. */
-    assert(!c300x_unit_media_frame("*8*1#15#2*11##", &video, where, sizeof(where)));
-    assert(!c300x_unit_media_frame("*8*9#6#2*11##", &video, where, sizeof(where)));
-    assert(!c300x_unit_media_frame("*8*9#1#3*21##", &video, where, sizeof(where)));
-    assert(!c300x_unit_media_frame("*8*9#1#2*##", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*1#15#2*11##", "11", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*9#6#2*11##", "11", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*9#1#3*21##", "11", &video, where, sizeof(where)));
+    assert(!c300x_unit_media_frame("*8*9#1#2*##", "11", &video, where, sizeof(where)));
 }
 
 static void store(void)
@@ -96,6 +104,15 @@ static void hub(const struct c300x_config *config)
     /* The default unit with a camera. */
     c300x_call_hub_frame(&hub, "*8*9#1#4*20##");
     assert(c300x_unit_media_get(media, "20") == 1);
+    /* Another indoor unit (12) talks to 20 with audio only: 20 keeps its camera.
+     * This station's own audio view of 21 tells that 21 has none. */
+    strcpy(hub.own_where, "11");
+    before = sink.changed;
+    c300x_call_hub_frame(&hub, "*8*1#5#2#20*12##");
+    c300x_call_hub_frame(&hub, "*8*9#5#2*20##");
+    assert(c300x_unit_media_get(media, "20") == 1 && sink.changed == before);
+    c300x_call_hub_frame(&hub, "*8*1#5#2#21*11##");
+    assert(c300x_unit_media_get(media, "21") == 0 && sink.changed == before + 1);
     const struct c300x_outdoor_units *units = c300x_call_hub_load_units(&hub);
     int unit = c300x_outdoor_units_find_id(units, "23");
     assert(unit >= 0 && units->items[unit].video == 0);

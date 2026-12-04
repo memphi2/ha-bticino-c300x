@@ -139,12 +139,15 @@ static void door_frame(struct c300x_call_hub *hub, const char *frame, const char
     }
 }
 
-/* A frame that tells whether its unit has a camera (unit_media.h). */
+/* A frame that tells whether its unit has a camera (unit_media.h). A view
+ * frame counts only with this station's own internal unit, read once. */
 static void media_frame(struct c300x_call_hub *hub, const char *frame)
 {
     char where[C300X_UNIT_WHERE_LEN], data[32];
     int video, changed = 0;
-    int index = c300x_unit_media_frame(frame, &video, where, sizeof(where))
+    if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
+        (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
+    int index = c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))
         ? c300x_outdoor_units_note_caller(&hub->units, where, &changed) : -1;
 
     if (index >= 0 && c300x_unit_media_learn(hub->media_path, hub->units.items[index].id, video)) {

@@ -65,9 +65,15 @@ def reads(monkeypatch):
             raise AssertionError(reason)
 
     state.retire = retire
+    _forget_kept_statistics()
     yield state
-    data.forget_energy_day(entry.entry_id)
-    power.forget_power_history(entry.entry_id)
+    _forget_kept_statistics()
+
+
+def _forget_kept_statistics():
+    for entry_id in tuple(power._POWER_CACHE):
+        power.forget_power_history(entry_id)
+    data._DAY_CACHE.clear()
 
 
 @pytest.mark.parametrize("reason", ["all_off", "page_off", "power_only", "unload", "runtime_identity"])

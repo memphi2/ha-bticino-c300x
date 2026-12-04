@@ -11,6 +11,7 @@ from test_executor import FakeEntry, FakeHass, FakeState, FakeStates, run
 from custom_components.bticino_c300x import (
     dashboard,
     dashboard_energy_data,
+    dashboard_energy_power,
     dashboard_energy_updates,
 )
 from custom_components.bticino_c300x.config_flow_dashboard_pages import (
@@ -42,9 +43,15 @@ ENERGY_ON = {"enabled": True, "position": 2, "views": list(ENERGY_VIEWS)}
 
 @pytest.fixture(autouse=True)
 def _no_kept_statistics():
-    dashboard_energy_data._DAY_CACHE.clear()
+    _forget_kept_statistics()
     yield
+    _forget_kept_statistics()
+
+
+def _forget_kept_statistics():
     dashboard_energy_data._DAY_CACHE.clear()
+    for entry_id in tuple(dashboard_energy_power._POWER_CACHE):
+        dashboard_energy_power.forget_power_history(entry_id)
 
 
 @pytest.mark.parametrize(("stored", "expected"), [

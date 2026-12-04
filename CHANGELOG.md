@@ -12,9 +12,10 @@ Changes:
 - **Classe 100X:** support is now marked as in testing instead of
   experimental: setup and the doorbell card run on Classe 100X stations.
 - **Notifications:** a display alert, memo LED or spoken message the
-  station cannot give is refused with a plain "not available" message
-  instead of a request to update the agent; on a Classe 100X the message
-  no longer names the Classe 300X.
+  station cannot give is refused with a message that says the station does
+  not offer it, or that its agent was not reachable when the integration
+  started (then reload the integration), instead of a request to update
+  the agent; on a Classe 100X the message no longer names the Classe 300X.
 - **Doorbell card:** a notification link from a doorbell blueprint copy
   older than 1.9.0 (`c300x_ring_answer=1`) no longer answers the call. The
   integration's own blueprints are current; a copy you edited yourself

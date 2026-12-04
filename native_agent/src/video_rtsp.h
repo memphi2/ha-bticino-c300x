@@ -41,6 +41,7 @@ struct c300x_video_status {
     int ring_receiver_running;
     int ring_registered;
     int ring_call_active;
+    int ring_audio_only; /* The ring's INVITE has no video: a unit without a camera. */
     int ring_media_active;
     int ring_audio_active;
     int ring_answer_requested;

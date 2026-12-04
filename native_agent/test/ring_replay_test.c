@@ -3180,6 +3180,61 @@ static void ring_audio_unit(void) {
     close(station);
 }
 
+/* A unit without a camera rings and no caller frame names it: 23 is this
+ * station's default unit. Its ring INVITE has no m=video, which alone tells
+ * that 23 has no camera: the agent keeps it as soon as the call names 23,
+ * while it still rings, and tells Home Assistant (outdoor_units.changed). */
+static void ring_audio_invite(void) {
+    char data[4096], offer[1024], media[64] = "";
+    struct c300x_video_status current;
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int station = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(__real_bind(station, (struct sockaddr *)&local, sizeof(local)) == 0);
+    snprintf(offer, sizeof(offer),
+             "v=0\r\no=c300x 1 1 IN IP4 127.0.0.1\r\ns=Talk\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\n"
+             "m=audio %u RTP/SAVP 96 97 98 0 8 101 99 100\r\na=rtpmap:96 speex/8000\r\n"
+             "a=crypto:2 AES_CM_128_HMAC_SHA1_80 inline:" TEST_KEY "\r\n", bound_port(station));
+    bus("*8*1#1#2#23*11##");
+    station_send("INVITE", 1, offer);
+    wait_ring_code(183, 1);
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
+    wait_event("outdoor_units.changed", 1, NULL, 0);
+    status(&current);
+    assert(current.ring_call_active && !current.ring_answer_requested
+           && !current.ring_answered && ring_code_seen(200) == 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+    FILE *file = fopen("outdoor-units-media", "r");
+    assert(file && fgets(media, sizeof(media), file) && !strcmp(media, "23 0\n"));
+    fclose(file);
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    assert(count_events("outdoor_units.changed") == 1);
+    close(station);
+}
+
+/* The same station's default unit rings with video: the ring INVITE with
+ * m=video keeps nothing. */
+static void ring_video_invite(void) {
+    char data[4096];
+    bus("*8*1#1#4#23*11##");
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"23\"") && strstr(data, "\"attribution\":\"default_fallback\""));
+    usleep(300000);
+    assert(access("outdoor-units-media", F_OK) != 0 && count_events("outdoor_units.changed") == 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":null"));
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+}
+
 /* Keep the old RTSP worker or SIP registrar paused across the ring. */
 static void scoped_ring_preemption(bool registered) {
     const char *path = "/cameras/tvcc_21_2/video";
@@ -4263,7 +4318,8 @@ int main(int argc, char **argv) {
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")
-        || !strcmp(argv[1], "audio_unit_other_indoor")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+        || !strcmp(argv[1], "audio_unit_other_indoor") || !strcmp(argv[1], "ring_audio_invite")
+        || !strcmp(argv[1], "ring_video_invite")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4382,6 +4438,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_audio_unit_camera") == 0) scoped_audio_unit_camera();
     else if (strcmp(argv[1], "audio_unit_other_indoor") == 0) audio_unit_other_indoor();
     else if (strcmp(argv[1], "ring_audio_unit") == 0) ring_audio_unit();
+    else if (strcmp(argv[1], "ring_audio_invite") == 0) ring_audio_invite();
+    else if (strcmp(argv[1], "ring_video_invite") == 0) ring_video_invite();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();

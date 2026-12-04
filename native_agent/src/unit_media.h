@@ -10,7 +10,8 @@
  * frames (4 audio and video, 2 audio only) and accept a SIP view with video
  * only for mode 4. The agent keeps what it learned, per unit id, in the file
  * "outdoor-units-media" next to "outdoor-units-seen": one "<id> <0|1>" line
- * per unit. A unit without a line is unknown (-1). */
+ * per unit. A unit without a line is unknown (-1). A ring INVITE without
+ * video tells "no camera" for the unit its call names (http_calls.c). */
 #define C300X_UNIT_MEDIA_FILE "outdoor-units-media"
 
 /* 1 for a frame that tells a unit's media, with its where and *video:

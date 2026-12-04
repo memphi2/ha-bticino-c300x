@@ -583,6 +583,16 @@ test("a unit without a camera is a call with audio only, also when the station t
   }
 });
 
+function trackStreams() {
+  globalThis.MediaStream = class {
+    constructor(tracks = []) { this.tracks = [...tracks]; }
+    addTrack(track) { this.tracks.push(track); }
+    getTracks() { return this.tracks; }
+    getAudioTracks() { return this.tracks.filter(track => track.kind === "audio"); }
+    getVideoTracks() { return this.tracks.filter(track => track.kind === "video"); }
+  };
+}
+
 test("the ring of a unit without a camera shows no picture and starts no video preview", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-ring");
@@ -590,6 +600,8 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   const {h, attrs, peers} = pinFixture();
   // A tester's layout: the unit at 22 here stands for "Scala A", the one without a camera.
   h.states["camera.garage_camera"].attributes.video = false;
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
   const ring = unit => Object.assign(attrs, {media_state: "ring_pending", media_primary_action: "answer_ring",
     call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: unit,
     call_id: `abcdef0${unit.at(-1)}-1`});
@@ -611,6 +623,15 @@ test("the ring of a unit without a camera shows no picture and starts no video p
     assert.equal(card._videoEl.hidden, true);
     assert.equal(card._actionButtonEl.title, "Answer");
     assert.equal(peers.length, 0, "no video-only ring preview");
+    // Answered here: the door audio and the microphone, no video asked for. The
+    // element gets the stream with its first track, not empty before it.
+    assert.equal(await card._startTalkback(), true);
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "audio", direction: "sendrecv"}]);
+    assert.equal(card._videoEl.srcObject, null);
+    const door = {kind: "audio", id: "a", stop() {}};
+    peers.at(-1).ontrack({track: door, streams: [new MediaStream([door])]});
+    assert.deepEqual(card._videoEl.srcObject.getTracks(), [door]);
+    card._closePeer(true);
 
     // A unit with a camera rings as before: its picture, and its preview starts.
     card.setConfig({entity: stationCamera});
@@ -619,7 +640,7 @@ test("the ring of a unit without a camera shows no picture and starts no video p
     await tick();
     assert.equal(card._videoEl.hidden, false);
     assert.equal(card._emptyEl.textContent, card._label("no_active_door_call"));
-  } finally { card.disconnectedCallback(); }
+  } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
 test("the unit live view without a microphone listens under the card's volume and asks for a tap when sound is refused", async () => {

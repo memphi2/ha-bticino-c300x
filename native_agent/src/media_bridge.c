@@ -3078,7 +3078,8 @@ static bool send_sip_setup(
     bool usable_sdp = (!scoped || c300x_scoped_answer(response))
         && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=audio ", answer_audio_key_raw, sizeof(answer_audio_key_raw))
         && c300x_media_sip_parse_sdp_sdes_key(response, "\r\nm=video ", answer_video_key_raw, sizeof(answer_video_key_raw));
-    if (!scoped && !usable_sdp) goto discard_setup;
+    /* An answer the view cannot use still made a dialog: it is acknowledged
+     * and ended below, else the station holds it until its own timeout. */
     if (!usable_sdp) strcpy(bridge->ondemand_sip_fail, "sdp_unusable");
 
     char to_header[512];

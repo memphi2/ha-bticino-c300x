@@ -1,6 +1,6 @@
-import { c300xPictureRatio } from "./c300x-picture-frame.js?v=f195da7c74fdad03";
-import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=f195da7c74fdad03";
-import { joinsRunningView } from "./c300x-unit-route.js?v=f195da7c74fdad03";
+import { c300xPictureRatio } from "./c300x-picture-frame.js?v=6e763fb0bf591348";
+import { C300XWebrtcClient } from "./c300x-webrtc-client.js?v=6e763fb0bf591348";
+import { joinsRunningView } from "./c300x-unit-route.js?v=6e763fb0bf591348";
 
 export function stopUnitPlayer(card) {
   const session = card._unitPlayer;

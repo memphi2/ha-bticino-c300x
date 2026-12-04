@@ -362,6 +362,11 @@ enum bad_sdp { BAD_AUDIO_SUITE = 1, BAD_VIDEO_SUITE, BAD_VIDEO_TAG, BAD_VIDEO_KE
 static atomic_int bad_answer;
 static atomic_int bad_dialog_closed;
 static atomic_bool refuse_register, provisional_only, withhold_video;
+/* The view's unit has no camera (a tester's C300X 1.7.x, unit 23): the
+ * station names its mode 2 on the bus, then answers with the video declined
+ * as the copy through its proxy reaches the agent (m=video 0, no
+ * a=inactive), and sends audio only. */
+static atomic_bool decline_video;
 static atomic_bool default_address_test;
 /* The address of the installation's only outdoor unit, 0 for any: the
  * station's view request to another address finds nobody, and its call
@@ -558,8 +563,13 @@ static void *station_connection(void *arg) {
                 } else {
                     check_scoped_offer(message);
                 }
+                if (atomic_load(&decline_video)) {
+                    bus("*8*1#5#2#23*112##");
+                    bus("*8*9#5#2*23##");
+                    strcpy(strstr(sdp, "m=video "), "m=video 0 RTP/SAVP 0\r\n");
+                }
                 reply(fd, message, 200, "Ok", sdp);
-                if (!atomic_load(&withhold_video)) send_video(port, 98, 1);
+                if (!atomic_load(&withhold_video) && !atomic_load(&decline_video)) send_video(port, 98, 1);
             } else if (atomic_load(&station_audio_port)) { /* A call with the home, to the stand-in's audio port. */
                 char sdp[sizeof(station_sdp) + 8];
                 const char *at = strstr(station_sdp, "7078");
@@ -3329,6 +3339,56 @@ static void scoped_audio(void) {
     wait_byes(2);
 }
 
+/* An outdoor unit without a camera, in a tester's layout (20, 21 and 23,
+ * 23 without a camera). Its first view, not known yet, offers video: the
+ * station declines it and the same PLAY goes on with the door audio, and
+ * the agent keeps that 23 has no camera. The next view of 23 lists no video
+ * track and plays with audio alone. 20 stays unknown throughout. */
+static void scoped_audio_unit(void) {
+    const char *path = "/outdoor-units/23/video";
+    char track[128], data[4096];
+    unsigned char frame[4 + 12 + 40];
+    atomic_store(&station_busy, 0);
+    atomic_store(&decline_video, 1);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"id\":\"23\"") && !strstr(data, "\"video\":true") && !strstr(data, "\"video\":false"));
+    for (int view = 0; view < 2; ++view) {
+        int fd = rtsp_open();
+        assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+        assert(strstr(rtsp_response, "\r\nm=audio 0 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\na=control:streamid=0\r\n"));
+        assert(strstr(rtsp_response, "\r\na=control:streamid=2\r\na=sendonly\r\n"));
+        assert(!strstr(rtsp_response, "\r\nm=video ") == (view == 1));
+        snprintf(track, sizeof(track), "%s/streamid=0", path);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        snprintf(track, sizeof(track), "%s/streamid=1", path);
+        assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=4-5\r\n")
+               == (view == 0 ? 200 : 404));
+        if (view == 1) { /* A refused SETUP ends the connection. */
+            close(fd);
+            wait_disconnects(2);
+            fd = rtsp_open();
+            assert(rtsp_request(fd, "DESCRIBE", path, "") == 200);
+            snprintf(track, sizeof(track), "%s/streamid=0", path);
+            assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        }
+        assert(rtsp_request(fd, "PLAY", path, "") == 200);
+        assert(rtsp_request(fd, "GET_PARAMETER", path, "") == 200);
+        send_audio((unsigned char)(0x5a + view));
+        assert(recv(fd, frame, sizeof(frame), MSG_WAITALL) == sizeof(frame));
+        assert(frame[0] == '$' && frame[1] == 0 && frame[16] == 0x5a + view);
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        const char *unit = strstr(data, "\"id\":\"23\"");
+        assert(unit && strstr(unit, "\"video\":false") && !strstr(data, "\"video\":true"));
+        close(fd);
+        wait_byes(view + 1);
+        wait_disconnects(view ? 3 : 1);
+        /* The station ends its side of the view as captured. */
+        bus("*8*3#5#2*4112##");
+        wait_event("doorbell.media.closed", view + 1, NULL, 0);
+    }
+    assert(atomic_load(&ondemand_invites) == 2);
+}
+
 /* The station's next audio packet, past the STUN keepalives: 160 PCMU bytes
  * (protected when real SRTP runs). */
 static int station_audio(int fd, unsigned char *rx, size_t len) {
@@ -4213,6 +4273,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "generic_unusable_answer") == 0) generic_unusable_answer();
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
+    else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();
     else if (strcmp(argv[1], "scoped_direct_pull") == 0) scoped_direct_pull();

@@ -83,6 +83,9 @@ typedef struct {
     bool media_starting;
     /* The on-demand relay has read the station's first video packet. */
     bool ondemand_video_seen;
+    /* A fixed view of a unit without a camera: no video wait, no High branch. */
+    bool ondemand_audio_only;
+    bool ondemand_video_declined; /* The station's answer to the view had no video. */
     /* The station branch the on-demand view took over; renew and stop use it. */
     int ondemand_quality;
     bool stop_in_progress;

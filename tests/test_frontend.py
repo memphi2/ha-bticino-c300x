@@ -721,7 +721,8 @@ def test_bundled_card_starts_ring_preview_without_answer_audio() -> None:
     webrtc_source = CARD_WEBRTC_SOURCE.read_text(encoding="utf-8")
 
     assert "async _ensureDoorbellPreview()" in source
-    assert "if (view.shouldAutoPreview) {" in source
+    # A unit without a camera has no picture to preview.
+    assert "if (view.shouldAutoPreview && !audioOnly) {" in source
     assert 'shouldAutoPreview: action === "answer" && c300xShouldAutoPreviewRing(cameraEntity)' in state_source
     assert "function c300xShouldAutoPreviewRing(cameraEntity)" in state_source
     assert "return c300xIsRingCallPending(cameraEntity);" in state_source

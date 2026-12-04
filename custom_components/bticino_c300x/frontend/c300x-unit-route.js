@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=cc13146385ef3957";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=cc13146385ef3957";
+} from "./c300x-entity-resolver.js?v=f50a25d3668ee023";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=f50a25d3668ee023";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);
@@ -165,11 +165,25 @@ export function unitRoute(card, config = card._config) {
     && Number.isSafeInteger(features) && features >= 0 && (features & 2) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: c300xStationDeviceId(h, mediaId),
       entry: entryId} : null;
+  // A unit without a camera has no picture to preview.
   const ringPreview = action && attrs.call_state === "ringing" && state.attributes?.ring_preview_call_id === attrs.call_id
+    && state.attributes?.video !== false
     && c300xIsRingPreviewAvailable(media) && typeof h.callWS === "function"
     ? {id: u.id, unit: u.unit, device: u.device, station: action.station, entry: entryId, callId: attrs.call_id} : null;
   const otherRing = ready && attrs.call_kind === "ring" && attrs.call_attribution === "caller_frame"
     && validUnit(attrs.call_unit) && attrs.call_unit !== u.unit;
   return {attrs, mediaId, fixedId: u.id, unit: u.unit, door, action, stream, ringPreview, title: u.name,
     status: idle || otherRing ? "idle" : ready ? "busy" : "unavailable"};
+}
+
+// The station camera's current ring or view is of an outdoor unit without a
+// camera: Home Assistant's unit camera of that unit says video: false.
+export function callUnitAudioOnly(card) {
+  const a = card._cameraEntity()?.attributes || {};
+  if (!validCall(a.call_id) || !validUnit(a.call_unit) || !["ringing", "answered", "viewing"].includes(a.call_state)) {
+    return false;
+  }
+  const cameras = stationCameras(card._hass, {...card._config, entity: card._resolvedCameraEntityId()});
+  const unit = cameras && fixedUnits(cameras.fixed, id => card._entitySnapshot(id)).find(u => u.unit === a.call_unit);
+  return !!unit && card._entitySnapshot(unit.id)?.attributes?.video === false;
 }

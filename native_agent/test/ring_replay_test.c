@@ -3445,6 +3445,54 @@ static void scoped_audio_unit(void) {
     assert(atomic_load(&ondemand_invites) == 2);
 }
 
+/* The station at 112 (tester's layout). Another indoor unit at 113 talks to
+ * 20 with audio only: its frames tell nothing of 20's camera. This
+ * station's own audio-only view frame of 23 tells that 23 has none. */
+static void audio_unit_other_indoor(void) {
+    char data[4096];
+    bus("*8*1#5#2#20*113##");
+    bus("*8*9#5#2*20##");
+    wait_event("doorbell.view_requested", 1, NULL, 0);
+    bus("*8*3#5#2*4113##");
+    wait_event("doorbell.media.closed", 1, NULL, 0);
+    bus("*8*1#5#2#23*112##");
+    wait_event("doorbell.view_requested", 2, NULL, 0);
+    const char *unit = NULL;
+    for (long long deadline = __real_c300x_monotonic_ms() + WAIT_MS; !unit || !strstr(unit, "\"video\":false"); usleep(10000)) {
+        assert(__real_c300x_monotonic_ms() < deadline);
+        assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+        unit = strstr(data, "\"id\":\"23\"");
+    }
+    unit = strstr(data, "\"id\":\"20\"");
+    assert(unit && !strncmp(strstr(unit, "\"video\":"), "\"video\":null", 12));
+}
+
+/* 23 is kept as a unit without a camera (outdoor-units-media "23 0"), but
+ * the station answers its view with video: the view, started without a
+ * video track, goes on with the door audio, and the agent keeps from that
+ * answer that 23 has a camera. Its next view lists the video track. */
+static void scoped_audio_unit_camera(void) {
+    const char *path = "/outdoor-units/23/video";
+    char track[128], data[4096];
+    atomic_store(&station_busy, 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(strstr(strstr(data, "\"id\":\"23\""), "\"video\":false"));
+    int fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200 && !strstr(rtsp_response, "\r\nm=video "));
+    snprintf(track, sizeof(track), "%s/streamid=0", path);
+    assert(rtsp_request(fd, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+    assert(rtsp_request(fd, "PLAY", path, "") == 200);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"23\"");
+    assert(unit && strstr(unit, "\"video\":true") && !strstr(data, "\"video\":false"));
+    close(fd);
+    wait_byes(1);
+    wait_disconnects(1);
+    fd = rtsp_open();
+    assert(rtsp_request(fd, "DESCRIBE", path, "") == 200 && strstr(rtsp_response, "\r\nm=video "));
+    close(fd);
+}
+
 /* The station's next audio packet, past the STUN keepalives: 160 PCMU bytes
  * (protected when real SRTP runs). */
 static int station_audio(int fd, unsigned char *rx, size_t len) {
@@ -4214,7 +4262,8 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "live_quality_kept")
         || !strcmp(argv[1], "ring_low_flip_on") || !strcmp(argv[1], "unit_view_high"))
         strcpy(config.device_firmware, "1.7.19");
-    if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+    if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")
+        || !strcmp(argv[1], "audio_unit_other_indoor")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4330,6 +4379,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "scoped_gate") == 0) scoped_live(0);
     else if (strcmp(argv[1], "scoped_audio") == 0) scoped_audio();
     else if (strcmp(argv[1], "scoped_audio_unit") == 0) scoped_audio_unit();
+    else if (strcmp(argv[1], "scoped_audio_unit_camera") == 0) scoped_audio_unit_camera();
+    else if (strcmp(argv[1], "audio_unit_other_indoor") == 0) audio_unit_other_indoor();
     else if (strcmp(argv[1], "ring_audio_unit") == 0) ring_audio_unit();
     else if (strcmp(argv[1], "scoped_talk") == 0) scoped_talk();
     else if (strcmp(argv[1], "scoped_join_fixed") == 0) scoped_join_fixed();

@@ -40,6 +40,7 @@ struct c300x_call_hub {
     struct c300x_door_contacts doors;
     char doors_path[C300X_UNIT_PATH_LEN]; /* empty: door contacts are not kept */
     char media_path[C300X_UNIT_PATH_LEN]; /* empty: no unit's media is kept */
+    char own_where[C300X_UNIT_WHERE_LEN]; /* the station's internal unit, empty while not read */
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
 };

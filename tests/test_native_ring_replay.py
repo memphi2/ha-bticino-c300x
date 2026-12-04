@@ -43,7 +43,7 @@ CASES = {
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
     "scoped_sip_change": 1,
-    "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_audio_unit": 2, "ring_audio_unit": 0, "scoped_tvcc": 1, "scoped_vde": 1,
+    "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_audio_unit": 2, "scoped_audio_unit_camera": 1, "ring_audio_unit": 0, "audio_unit_other_indoor": 0, "scoped_tvcc": 1, "scoped_vde": 1,
     "scoped_join_fixed": 1, "scoped_view_bye": 1, "scoped_direct_pull": 1, "scoped_direct_pull_other": 1,
     "scoped_station_takes_unit": 2, "scoped_station_takes_camera": 2, "scoped_station_joins_default": 1, "scoped_join_shared": 1,
     "scoped_takeover_parked": 2, "scoped_join_video_only": 1, "scoped_join_starting": 1,
@@ -134,7 +134,7 @@ def replay_binary(request, tmp_path_factory):
 def test_ring_replay(replay_binary, case, invites, tmp_path):
     cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
     # A case that writes its own station files runs in its own directory.
-    if case.startswith("scoped_") or case in {"unit_view_low", "ring_audio_unit"}:
+    if case.startswith("scoped_") or case in {"unit_view_low", "ring_audio_unit", "audio_unit_other_indoor"}:
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",
@@ -145,12 +145,16 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
-    if case in {"scoped_audio_unit", "ring_audio_unit"}:
+    if case in {"scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor"}:
         # A tester's C300X 1.7.x: three units, "Scala A" at 23 without a camera.
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'
                                        '<ist where="1" descr="Atrio"/><ist where="3" descr="Scala A"/></obj></archive>')
-        (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
-                                       "<address>0</address></p_default></communication></vdes></setup></configuratore>")
+        # The station itself at 112 (dev 1, address 12), as in its view frames.
+        (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><dev>1</dev><address>12</address>"
+                                       "<p_default><dev>2</dev><address>0</address></p_default>"
+                                       "</communication></vdes></setup></configuratore>")
+        if case == "scoped_audio_unit_camera":
+            (cwd / "outdoor-units-media").write_text("23 0\n")
     if case.startswith("station_unit_") or case in {"scoped_station_heard", "scoped_station_ring_ends"}:
         cwd = tmp_path
         listed = case not in {"station_unit_conf_default", "scoped_station_heard"}

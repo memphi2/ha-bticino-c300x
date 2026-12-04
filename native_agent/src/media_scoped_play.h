@@ -81,9 +81,10 @@ static int scoped_play(struct c300x_scoped_view *v, int fd, char *reason) {
         pthread_mutex_unlock(&b->mutex);
         int started = sip ? scoped_media_wait(b, v->generation, media, v->unit, 3000) : 0;
         ok = started == 1 || started == 2;
-        /* Learned from the station's own decision or the video itself; a mode 2
-         * frame during the start the event loop learned already. */
-        if (ok && v->unit[0] && (declined || started == 1) && c300x_unit_media_learn(media, v->unit, !declined))
+        /* The station's answer to this view tells: it declines the video of a
+         * unit without a camera only. One with video corrects a unit kept as
+         * having none, which this view did not ask video of. */
+        if (ok && v->unit[0] && c300x_unit_media_learn(media, v->unit, !declined))
             c300x_video_dispatch_event(b->video, "outdoor_units.changed", "{}", 0);
         pthread_mutex_lock(&b->mutex);
         ok = ok && !b->relay_stop && !b->ring_call_active && b->media_generation == v->generation;

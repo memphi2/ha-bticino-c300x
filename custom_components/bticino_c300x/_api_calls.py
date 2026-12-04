@@ -90,6 +90,7 @@ def normalize_outdoor_units(data: Any) -> OutdoorUnitsPayload:
             door=_door_contact(item.get("door")),
             on_demand_supported=item.get("on_demand_supported") is True,
             unit_stream_supported=item.get("unit_stream_supported") is True,
+            video=video if isinstance(video := item.get("video"), bool) else None,
         ))
     default_unit = valid_unit_id(data.get("default_unit"))
     if default_unit is None or all(unit.id != default_unit for unit in units):

@@ -200,6 +200,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         registry = self._calls
         if registry is not None and (unit := registry.unit(self.unit_id)) is not None:
             attributes["bus_address"] = unit.where
+            attributes["video"] = unit.video
         call = registry.current_call if registry is not None else None
         if call is not None and self._ring_preview_source(call.call_id):
             attributes["ring_preview_call_id"] = call.call_id
@@ -224,6 +225,19 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
         """Attach without falling back to the fixed camera's on-demand source."""
         await self._async_fixed_offer(
             offer, session_id, send_message, lambda: self._ring_preview_source(call_id), save_still=False,
+        )
+
+    def _video(self) -> bool | None:
+        registry = self._calls
+        unit = registry.unit(self.unit_id) if registry is not None else None
+        return unit.video if unit is not None else None
+
+    async def async_handle_async_webrtc_offer(
+        self, offer_sdp: str, session_id: str, send_message: WebRTCSendMessage,
+    ) -> None:
+        """A unit without a camera talks over the same WebRTC session, with no still to keep."""
+        await self._async_fixed_offer(
+            offer_sdp, session_id, send_message, self._live_source, save_still=self._video() is not False,
         )
 
     def _source(self) -> str | None:

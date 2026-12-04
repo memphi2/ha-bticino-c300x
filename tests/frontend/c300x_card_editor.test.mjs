@@ -250,7 +250,7 @@ test("equipment editors pick a device by role, address and station, never a pres
   };
   row("a","13"); row("a","14"); row("b","13"); editor.hass = h;
   const field = name => form.schema.find(f => f.name === name);
-  assert.deepEqual(field("card_type").selector.select.options.map(o=>o.value), ["station","outdoor_unit","camera","intercom","actuator"]);
+  assert.deepEqual(field("card_type").selector.select.options.map(o=>o.value), ["station","outdoor_unit","audio_unit","camera","intercom","actuator"]);
   assert.deepEqual(field("mode").selector.select.options.map(o=>o.value), ["auto","doorbell_call","home_call"]);
   change({...form.data,card_type:"intercom"});
   assert.equal(field("entity"), undefined); assert.equal(field("mode"), undefined);
@@ -270,6 +270,50 @@ test("equipment editors pick a device by role, address and station, never a pres
   change({...form.data,card_type:"station"});
   assert.equal(field("entity").selector.entity.domain,"camera");
   assert.equal(field("mode").selector.select.options.length,3);
+});
+
+test("the editor offers an outdoor unit without a camera as its own card type in every language", async () => {
+  installCustomElementStubs();
+  const module = await importEditorModule();
+  const labels = {en: "Outdoor unit without camera (audio only)", de: "Außenstelle ohne Kamera (nur Ton)",
+    fr: "Poste extérieur sans caméra (audio seul)", it: "Posto esterno senza telecamera (solo audio)",
+    es: "Placa exterior sin cámara (solo audio)"};
+  for (const [language, label] of Object.entries(labels)) {
+    const {form} = createEditor(module, {}, language);
+    const options = form.schema.find(f => f.name === "card_type").selector.select.options;
+    assert.equal(options.find(o => o.value === "audio_unit")?.label, label);
+  }
+  // Its picker lists the station's outdoor units, like the outdoor unit type.
+  const {editor, form, change, events} = createEditor(module, {entity: "camera.a"});
+  const h = threeCameraHass();
+  Object.assign(h.devices.a, {identifiers: [["bticino_c300x", "c300x-a"]], name: "Station a"});
+  for (const [name, unit] of [["front", "20"], ["side", "21"]]) {
+    const id = "camera." + name;
+    h.devices[name] = {config_entry_id: "entry-a", via_device_id: "a", name: name === "front" ? "Front" : "Side",
+      identifiers: [["bticino_c300x", "c300x-a:unit:" + unit]]};
+    h.entities[id] = {entity_id: id, platform: "bticino_c300x", translation_key: "unit_camera", device_id: name,
+      config_entry_id: "entry-a", unique_id: "c300x-a_unit_" + unit + "_camera"};
+    h.states[id] = {state: "idle", attributes: {unit_id: unit}};
+  }
+  editor.hass = h;
+  change({...form.data, show_door_unlock: false, ringback_tone: false, card_type: "outdoor_unit"});
+  change({...form.data, device_id: "front"});
+  change({...form.data, show_media_history: false});
+  assert.equal(events.at(-1).detail.config.show_media_history, false);
+  // Switching the type drops what does not apply, as for the other types.
+  change({...form.data, card_type: "audio_unit"});
+  assert.deepEqual(events.at(-1).detail.config, {type: undefined, card_type: "audio_unit", entry_id: "entry-a"});
+  const names = () => form.schema.map(f => f.name);
+  assert.deepEqual(names(), ["card_type", "device_id", "show_door_unlock"], "no picture options, no mode");
+  assert.deepEqual(form.schema[1].selector.select.options.map(o => [o.value, o.label]),
+    [["front", "Front / Station a"], ["side", "Side / Station a"]]);
+  change({...form.data, device_id: "side"});
+  assert.deepEqual(events.at(-1).detail.config, {type: undefined, card_type: "audio_unit", entry_id: "entry-a",
+    device_id: "side", entity: "camera.side"});
+  change({...form.data, show_door_unlock: false});
+  assert.equal(events.at(-1).detail.config.show_door_unlock, false);
+  change({...form.data, card_type: "station"});
+  assert.deepEqual(events.at(-1).detail.config, {type: undefined, card_type: "station", entry_id: "entry-a", mode: "auto"});
 });
 
 test("unit camera editor offers its named station light, not arbitrary or foreign buttons", async () => {

@@ -210,6 +210,18 @@ def test_repair_adds_only_missing_outdoor_unit_cards(dashboard, monkeypatch, exi
     dashboard._store.async_save.assert_awaited_once()
 
 
+def test_repair_counts_an_audio_unit_card_as_its_units_card(dashboard, monkeypatch):
+    entry = _multi_entry()
+    base = frontend._doorstation_card("camera.door", entry.entry_id)
+    monkeypatch.setattr(frontend, "_resolve_registry_entity_id", lambda *args: {
+        "c300x-123456abcdef_unit_1_camera": "camera.side",
+    }.get(args[-1]))
+    # The card editor's card of an outdoor unit without a camera.
+    audio = {**base, "card_type": "audio_unit", "entity": "camera.side", "device_id": "side"}
+    missing = frontend._missing_cards(dashboard.hass, entry, {"cards": [audio]}, "camera.door", ("1", "2"))
+    assert missing == [base, {**base, "card_type": "outdoor_unit", "unit_id": "2"}]
+
+
 @pytest.fixture
 def dashboard(monkeypatch):
     hass = SimpleNamespace(

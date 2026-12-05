@@ -729,9 +729,12 @@ ADDED_IN_3_1_0 = {"event": [
 ], "sensor": [
     ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
 ]}
-# 3.3.0: the station's intercom calls as an event entity.
+# 3.3.0: the station's intercom calls as an event entity, and its button
+# that hangs up its intercom call.
 ADDED_IN_3_3_0 = {"event": [
     ["C300XIntercomCallEventEntity", "entry_intercom_call", "intercom_call", None, "True", None],
+], "button": [
+    ["C300XIntercomHangupButton", "entry_intercom_hangup", "intercom_hangup", None, "True", None],
 ]}
 # 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
 # the agent samples system metrics (not the last document).

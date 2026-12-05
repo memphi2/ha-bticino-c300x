@@ -1547,6 +1547,12 @@
       },
       "assist_listen": {
         "name": "Parler à Assist"
+      },
+      "intercom_call": {
+        "name": "Appeler"
+      },
+      "intercom_hangup": {
+        "name": "Raccrocher l'appel intercom"
       }
     },
     "camera": {
@@ -2091,6 +2097,30 @@
     },
     "assist_mic_unsupported": {
       "message": "L'agent de cette station ne peut pas capturer le microphone."
+    },
+    "intercom_call_busy": {
+      "message": "La station est en communication, sonne, affiche une caméra ou vient de lancer un appel intercom. Réessayez lorsqu'elle est libre."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "La station ne connaît aucun interphone interne à l'adresse bus {peer}."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "L'adresse bus de la station n'est pas connue, elle ne peut donc ni lancer ni terminer d'appel intercom."
+    },
+    "intercom_call_state_unknown": {
+      "message": "La station n'a pas indiqué l'état de ses appels. Réessayez dans un instant."
+    },
+    "intercom_call_failed": {
+      "message": "Le {model} n'a pas pu lancer l'appel intercom vers l'adresse bus {peer} : l'agent n'était pas joignable ou le bus n'a pas accepté l'appel."
+    },
+    "intercom_hangup_no_call": {
+      "message": "La station n'a aucun appel intercom à raccrocher."
+    },
+    "intercom_hangup_busy": {
+      "message": "La station est en appel de porte ou affiche une caméra ; ce bouton ne termine que les appels intercom."
+    },
+    "intercom_hangup_failed": {
+      "message": "Le {model} n'a pas pu terminer l'appel intercom : l'agent n'était pas joignable ou le bus n'a pas accepté la commande."
     }
   },
   "issues": {

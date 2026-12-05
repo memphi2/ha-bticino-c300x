@@ -37,6 +37,12 @@ if TYPE_CHECKING:
 else:
     from homeassistant.helpers.entity import DeviceInfo
 
+def intercom_call_key(address: str) -> str:
+    """The unique id key of the Call button of the internal intercom unit at ``address``."""
+
+    return f"accessory_internal_intercom_{address}_call"
+
+
 def registered_device_info(
     entry: BticinoC300XConfigEntry, kind: str, address: str, *, unique_id: str | None = None,
 ) -> DeviceInfo | None:
@@ -109,6 +115,8 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
             _attached_control(entities, entry, (kind, address), device.id, manual_ids),
             _attached_member(entities, entry, "sensor", f"accessory_{kind}_{address}_bus_address", device.id)
             if station is not None and device.via_device_id == station.id else None,
+            _attached_member(entities, entry, "button", intercom_call_key(address), device.id)
+            if kind == "internal_intercom" and station is not None and device.via_device_id == station.id else None,
         )
         if member is not None
     }
@@ -155,9 +163,10 @@ async def async_register_inventory_devices(hass: HomeAssistant, entry: BticinoC3
         device = existing[key]
         runtime.absent_inventory_identifiers.add(accessory_identifier(entry, *key))
         members = er.async_entries_for_device(entities, device.id, include_disabled_entities=True)
-        # Its bus-address sensor and its "Save images" switch go with the device.
+        # Its bus-address sensor, its "Save images" switch and its Call button go with the device.
         removable = {("sensor", station_unique_id(entry, f"accessory_{key[0]}_{key[1]}_bus_address")),
-                     ("switch", station_unique_id(entry, f"save_images_{key[0]}_{key[1].replace('#', '_')}"))}
+                     ("switch", station_unique_id(entry, f"save_images_{key[0]}_{key[1].replace('#', '_')}")),
+                     ("button", station_unique_id(entry, intercom_call_key(key[1])))}
         if all(member.platform == DOMAIN and (member.domain, member.unique_id) in removable
                and member.config_entry_id == entry.entry_id for member in members):
             registry.async_remove_device(device.id)

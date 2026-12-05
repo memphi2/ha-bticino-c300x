@@ -632,6 +632,18 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/event/intercom_call/state_attributes/reason/state/timeout",
     "entity/sensor/station_call_state/state/calling",
     "entity/sensor/station_call_state/state/playback",
+    # The Call button of an internal intercom unit, the station's Hang up
+    # button and their refusals (3.3.0).
+    "entity/button/intercom_call/name",
+    "entity/button/intercom_hangup/name",
+    "exceptions/intercom_call_busy/message",
+    "exceptions/intercom_call_failed/message",
+    "exceptions/intercom_call_own_address_unknown/message",
+    "exceptions/intercom_call_state_unknown/message",
+    "exceptions/intercom_call_unknown_peer/message",
+    "exceptions/intercom_hangup_busy/message",
+    "exceptions/intercom_hangup_failed/message",
+    "exceptions/intercom_hangup_no_call/message",
 })
 # Texts of 2.10.0 that read differently now: the SSH package message names the
 # package and the way out, the service name lost the model (neutral names), the

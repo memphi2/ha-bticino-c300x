@@ -41,6 +41,12 @@
       },
       "assist_listen": {
         "default": "mdi:microphone-message"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-outgoing"
+      },
+      "intercom_hangup": {
+        "default": "mdi:phone-hangup"
       }
     },
     "camera": {

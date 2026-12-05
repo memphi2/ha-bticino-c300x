@@ -44,6 +44,8 @@ from .entry_types import BticinoC300XConfigEntry
 from .event_payload import agent_event_key
 from .exceptions import home_assistant_error
 from .executor import async_trigger_stair_light, user_stair_light_address
+from .intercom_call_button import intercom_call_buttons
+from .intercom_hangup_button import intercom_hangup_buttons
 from .inventory_devices import registered_device_info
 from .memos import latest_memo_id
 from .message_refresh import async_answering_machine_messages
@@ -83,6 +85,8 @@ async def async_setup_entry(
         for activation in await _async_activation_items(entry):
             if activation.get("executable") is True and _station_button(entry, activation):
                 entities.append(C300XDeviceActivationButton(entry, activation))
+    entities.extend(intercom_call_buttons(entry))
+    entities.extend(intercom_hangup_buttons(entry))
     if entry_assist_satellite_supported(entry):
         entities.append(C300XAssistListenButton(entry))
     # The C100X GUI cannot be restarted; its agent never offers gui_reload.

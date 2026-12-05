@@ -292,6 +292,20 @@ def ringer_mute_supported(capabilities: Mapping[str, Any]) -> bool:
     )
 
 
+def intercom_call_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station calls another indoor unit on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("call") is True
+
+
+def intercom_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station ends its live intercom call on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("hangup") is True
+
+
 def entry_gui_function_patch_active(entry: Any) -> bool:
     """Return true when the loaded entry reports the full C300X Display patch."""
 

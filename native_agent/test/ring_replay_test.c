@@ -355,6 +355,8 @@ static const char station_sdp[] =
 
 static atomic_int scoped_port;
 static atomic_int station_audio_port; /* Nonzero: the fixed view's answer names it for the station's audio. */
+/* The dialog of the last view or call with the home the station answered,
+ * and the BYE that ends it from the station's side. */
 static atomic_int scoped_sip_fd;
 static char scoped_peer_bye[1536];
 static atomic_int station_key;
@@ -464,6 +466,18 @@ bool __wrap_c300x_device_media_local_high(int port, bool attach) {
     return true;
 }
 
+static void remember_dialog(int fd, const char *invite) {
+    char to[256], from[256], id[128];
+    header(invite, "To:", to, sizeof(to));
+    header(invite, "From:", from, sizeof(from));
+    header(invite, "Call-ID:", id, sizeof(id));
+    snprintf(scoped_peer_bye, sizeof(scoped_peer_bye),
+        "BYE sip:homeassistant@test.local SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1\r\n"
+        "To: %s\r\nFrom: %s;tag=station\r\nCall-ID: %s\r\nCSeq: 22 BYE\r\nContent-Length: 0\r\n\r\n",
+        from, to, id);
+    atomic_store(&scoped_sip_fd, fd);
+}
+
 static void *station_connection(void *arg) {
     int fd = (int)(intptr_t)arg;
     char message[SIP_BUFFER_SIZE];
@@ -520,15 +534,7 @@ static void *station_connection(void *arg) {
                 int port = c300x_media_sip_parse_sdp_media_port(message, "\r\nm=video ", 0);
                 assert(port > 0 && port != 28772);
                 atomic_store(&scoped_port, port);
-                char to[256], from[256], id[128];
-                header(message, "To:", to, sizeof(to));
-                header(message, "From:", from, sizeof(from));
-                header(message, "Call-ID:", id, sizeof(id));
-                snprintf(scoped_peer_bye, sizeof(scoped_peer_bye),
-                    "BYE sip:homeassistant@test.local SIP/2.0\r\nVia: SIP/2.0/TCP 127.0.0.1\r\n"
-                    "To: %s\r\nFrom: %s;tag=station\r\nCall-ID: %s\r\nCSeq: 22 BYE\r\nContent-Length: 0\r\n\r\n",
-                    from, to, id);
-                atomic_store(&scoped_sip_fd, fd);
+                remember_dialog(fd, message);
                 char sdp[sizeof(station_sdp) + 8];
                 strcpy(sdp, station_sdp);
                 if (atomic_load(&station_audio_port)) {
@@ -573,6 +579,7 @@ static void *station_connection(void *arg) {
                 reply(fd, message, 200, "Ok", sdp);
                 if (!atomic_load(&withhold_video) && !atomic_load(&decline_video)) send_video(port, 98, 1);
             } else if (atomic_load(&station_audio_port)) { /* A call with the home, to the stand-in's audio port. */
+                remember_dialog(fd, message);
                 char sdp[sizeof(station_sdp) + 8];
                 const char *at = strstr(station_sdp, "7078");
                 snprintf(sdp, sizeof(sdp), "%.*s%d%s", (int)(at - station_sdp), station_sdp,
@@ -2858,6 +2865,50 @@ static void scoped_after_ring(bool ring_preview) {
     wait_byes(1);
 }
 
+/* A call with the home starts the same talkback proxy at the station's
+ * answer. Ended by the station's hang-up or by Home Assistant, the proxy
+ * outlived it too, and every view of 20 got PLAY 503 scoped_busy. */
+static void scoped_after_home_call(bool station_hangs_up) {
+    struct c300x_video_status s;
+    const char *front = "/outdoor-units/20/video";
+    struct sockaddr_in local = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int audio = socket(AF_INET, SOCK_DGRAM, 0);
+    assert(audio >= 0 && __real_bind(audio, (struct sockaddr *)&local, sizeof(local)) == 0);
+    atomic_store(&station_busy, 0);
+    atomic_store(&station_audio_port, bound_port(audio));
+    assert(c300x_video_home_call_start(runtime->video, 0));
+    wait_event("home_call.answered", 1, NULL, 0);
+    status(&s);
+    assert(s.home_call_answered && s.talkback_running);
+    if (station_hangs_up) {
+        assert(c300x_media_sip_send_all(atomic_load(&scoped_sip_fd), scoped_peer_bye, strlen(scoped_peer_bye)) > 0);
+        long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;
+        while (!atomic_load(&scoped_bye_ack)) {
+            assert(__real_c300x_monotonic_ms() < deadline);
+            usleep(1000);
+        }
+    } else {
+        c300x_video_home_call_stop(runtime->video);
+        wait_byes(1);
+    }
+    wait_event("home_call.ended", 1, NULL, 0);
+    atomic_store(&station_audio_port, 0);
+    close(audio);
+    status(&s);
+    assert(!s.home_call_running && !s.home_call_active && !s.bridge_media_active && !s.bridge_stop_in_progress);
+    assert(s.clients == 0 && strcmp(s.media_owner, "idle") == 0);
+    bool leftover = s.talkback_running;
+    if (leftover) fprintf(stderr, "talkback proxy still running after the call with the home\n");
+    int fd = scoped_open(front);
+    int code = rtsp_request(fd, "PLAY", front, "");
+    status(&s);
+    if (code != 200) fprintf(stderr, "PLAY %s: %d %s\n", front, code, s.last_rtsp_reject_reason);
+    assert(code == 200 && !leftover);
+    assert(rtsp_request(fd, "GET_PARAMETER", front, "") == 200);
+    close(fd);
+    wait_byes(station_hangs_up ? 1 : 2);
+}
+
 static void scoped_disappears(void) {
     const char *path = "/cameras/tvcc_21_2/video";
     int fd = scoped_open(path);
@@ -4521,6 +4572,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "capture_without_caller_frame") == 0) capture_without_caller_frame();
     else if (strcmp(argv[1], "scoped_after_unanswered_ring") == 0) scoped_after_ring(false);
     else if (strcmp(argv[1], "scoped_after_ring_preview_left") == 0) scoped_after_ring(true);
+    else if (strcmp(argv[1], "scoped_after_home_call_station_hangup") == 0) scoped_after_home_call(true);
+    else if (strcmp(argv[1], "scoped_after_home_call_ha_hangup") == 0) scoped_after_home_call(false);
     else if (strcmp(argv[1], "own_ring_answer_is_ha") == 0) own_ring_answer_is_ha();
     else if (strcmp(argv[1], "display_view_hangup") == 0) display_view_hangup();
     else if (strcmp(argv[1], "display_answered_hangup") == 0) display_answered_hangup();

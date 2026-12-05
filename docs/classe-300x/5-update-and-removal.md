@@ -10,12 +10,12 @@ remove the integration and the device agent.
 
 1. Install the update offered by Marketplace or HACS. Restart Home Assistant
    if it asks you to.
-2. Open **Settings > Repairs** and run **C300X device agent update
-   required**. It updates the agent and its display files with the saved
-   maintenance key; no SSH is needed.
-3. If Repairs offers **C300X core media hook is missing**, run it, then press
+2. Open **Settings > Repairs** and run **Device agent update required**. It
+   updates the agent and its display files with the saved maintenance key;
+   no SSH is needed.
+3. If Repairs offers **Core media hook is missing**, run it, then press
    **Reload device display**.
-4. If Repairs offers **Add the C300X Lovelace card**, run it. If the card
+4. If Repairs offers **Add the Lovelace card**, run it. If the card
    still looks old, reload the browser page without cache.
 5. Check **Media readiness**.
 6. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)

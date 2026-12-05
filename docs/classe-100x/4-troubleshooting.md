@@ -6,15 +6,16 @@
 This page lists problems that only occur on a Classe 100X. For the card,
 calls, sound, picture and network, use the
 [Classe 300X troubleshooting](../classe-300x/4-troubleshooting.md); it
-applies to the Classe 100X as well.
+applies to the Classe 100X as well. A Repair's title starts with the name
+of the station it belongs to; this page names the part after it.
 
 ## Setup and Update
 
 | Message | Meaning | Do this |
 | --- | --- | --- |
 | **This package does not support this station** | The package is not made for a Classe 100X, or the model could not be confirmed. Nothing was changed. | Install the current release. |
-| Repairs: **C100X call routing was replaced by another tool** (`foreign_active_route`) | Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and tick **Install native agent on the C100X**; the existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the C100X. |
-| Repairs: **C100X call routing cannot be read** (`unsupported_active_route`) | The agent cannot read the station's call routing or finds one it does not know. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | If it stays, report it with the agent diagnostics. |
+| Repairs: **Call routing was replaced by another tool** (`foreign_active_route`) | Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and tick **Install native agent on the C100X**; the existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the C100X. |
+| Repairs: **Call routing cannot be read** (`unsupported_active_route`) | The agent cannot read the station's call routing or finds one it does not know. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | If it stays, report it with the agent diagnostics. |
 
 ## Stream Shows No Picture
 
@@ -28,7 +29,7 @@ a report.
 
 ## Home Assistant's Address and Certificate
 
-If Repairs shows **C100X has no local https address for Home Assistant**,
+If Repairs shows **Station has no local https address for Home Assistant**,
 Home Assistant answers only on `https://` (it serves its own certificate) and
 the station knows no local address with a host name for it. An `https://`
 address with an IP address fails the certificate check, and the external or
@@ -53,7 +54,7 @@ to Home Assistant (NAT loopback). Once a usable address exists, the message
 disappears at the next check, within about five minutes, or at once after
 reloading the integration.
 
-If Repairs shows **C100X cannot reach Home Assistant over https**, the
+If Repairs shows **Station cannot reach Home Assistant over https**, the
 station could not deliver to its `https://` address at all: the name was not
 found, no connection came up or Home Assistant did not answer. Rings and
 events do not arrive. The station may look names up in public DNS only (see
@@ -70,7 +71,7 @@ needs NAT loopback on your router. Either:
 The message disappears once the station delivers events again, at the latest
 about five minutes later.
 
-If Repairs shows **C100X does not trust Home Assistant's certificate**, the
+If Repairs shows **Station does not trust Home Assistant's certificate**, the
 station rejected the certificate of the `https://` address it uses for Home
 Assistant, and rings and events do not arrive. The station never accepts a
 self-signed or otherwise untrusted certificate. Either:
@@ -96,8 +97,8 @@ delivery shows them again.
 | --- | --- |
 | No display settings, **Ringer volume**, **Ringer mute** or **Touch tone** | Expected until the pages are active. Press **Activate display pages** ([steps](3-display.md#activate-the-display-pages)). |
 | The activation waits and does not reboot | The station reboots only when it has been idle for about two minutes, with no call, stream or sound. A call postpones it. |
-| Repairs: **C100X display pages were rolled back** | The pages did not start after the reboot, so the station went back to its original display. Press **Activate display pages** again. If it rolls back again, report it with the diagnostics. |
-| Repairs: **C100X display check failed at the station start** | The agent could not check the pending activation at start. Press **Restore original display**. If that fails, run the agent update Repair first. |
+| Repairs: **Display pages were rolled back** | The pages did not start after the reboot, so the station went back to its original display. Press **Activate display pages** again. If it rolls back again, report it with the diagnostics. |
+| Repairs: **Display check failed at the station start** | The agent could not check the pending activation at start. Press **Restore original display**. If that fails, run the agent update Repair first. |
 | A notification is refused | The Classe 100X plays no tone and has no speaker or message LED. Send `display` without `sound_duration`. |
 | No **Reload device display** button | Expected on the Classe 100X. |
 

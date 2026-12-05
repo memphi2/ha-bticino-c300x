@@ -39,7 +39,7 @@ to. What happens next depends on what Home Assistant finds:
   station already has an entry in Home Assistant, that entry gets the new keys
   and no second entry is created. Display pages, the core media hook and the
   other settings on the station stay; the station is not restarted.
-- **Older agent:** run the **C300X device agent update required** Repair before
+- **Older agent:** run the **Device agent update required** Repair before
   testing camera or calls.
 
 ## Device Agent
@@ -189,12 +189,12 @@ address as host (a certificate names a host; the agent is never switched to
 TLS for an IP). Without a usable internal URL it uses Home Assistant's own
 `http://` address on the route to the C300X. When Home Assistant serves HTTPS
 itself it has no `http://` address: the agent then keeps its callback
-unchanged, nothing is suggested, and Repairs shows **C300X has no local https
-address for Home Assistant** until the override or the internal URL names a
-host. A manually entered address is always used as entered. For an `http://` URL, Home Assistant replaces a
+unchanged, nothing is suggested, and Repairs shows **Station has no local
+https address for Home Assistant** until the override or the internal URL
+names a host. A manually entered address is always used as entered. For an `http://` URL, Home Assistant replaces a
 `.local`, loopback or link-local host with its own address on the route to the
-C300X. When the URL still cannot work, Repairs shows **C300X callback URL is
-not usable by the device agent** with a suggested value.
+C300X. When the URL still cannot work, Repairs shows **Callback URL is not
+usable by the device agent** with a suggested value.
 
 To set it yourself, enter a base URL in **Address of Home Assistant for the
 C300X (optional)** in setup or under **Configure > Connection to the C300X**,
@@ -211,7 +211,7 @@ HTTPS needs a trusted certificate matching the hostname, a correct device clock
 and working DNS. The hostname is never replaced with an IP address, and a
 certificate failure never falls back to unencrypted HTTP. When the agent
 reports a rejected certificate for the last delivery of the subscription in
-use, Repairs shows **C300X does not trust Home Assistant's certificate** (no
+use, Repairs shows **Station does not trust Home Assistant's certificate** (no
 fix button). It goes away when a delivery succeeds or a new subscription
 replaces that one (another address, an agent restart); a subscription that has
 not delivered yet counts as unknown, not rejected. Home Assistant reads the
@@ -1140,7 +1140,7 @@ right place; the other pages are checked offline only.
   without a connection, still fails.
 - **On a display the agent does not know**, for example after a firmware
   update, the display stays as shipped and the agent runs without the pages.
-  Repairs shows **C300X display pages are not available on this station**
+  Repairs shows **Display pages are not available**
   with the reason.
 - **Removal:** removing the agent restores the station's display start. Before
   going back to a release older than 2.10.0, remove the pages completely over

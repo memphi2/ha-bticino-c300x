@@ -179,6 +179,16 @@ device; with the floor bell enabled, expose an outdoor unit's camera to
 HomeKit for door rings. Both events are separate from **Stair light** and
 the **Station call state** sensor ([all entities](../reference.md#entities)).
 
+**Intercom call** on the indoor station follows the station's intercom
+calls with other indoor units, for automations: it fires `incoming` or
+`outgoing` when a call starts, `answered` and `ended`, with the attributes
+`direction`, `kind` (`internal`, `external`, `general`, `pager`) and `peer`,
+the address of the other indoor unit. The caller of an incoming call can
+become known a few seconds after the call started; `peer_identified` fires
+then. An `ended` event with `answered: false` is a call nobody took. The
+call itself stays on the station: Home Assistant shows it and cannot
+answer it or talk ([event attributes](../reference.md#events)).
+
 ### Separate Cameras and TVCC
 
 A camera wired to an audio entrance can supply its normal ring picture.

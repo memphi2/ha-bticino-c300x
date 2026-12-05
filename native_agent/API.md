@@ -249,6 +249,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
 | `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#6#2#<own where>*<peer>##`: the station calls one of its internal intercom units. |
+| `POST` | `/api/v1/intercom/actions/hangup` | API | While the agent follows a live intercom call, sends `*8*3#<kind>#2*4<own where>##`: the station ends it. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current ring matching `press_seq` in the JSON body. Optional `unit` also requires that entrance to be confirmed by a caller frame. |
@@ -2247,9 +2248,10 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
 are true with configured video. `capabilities.intercom_calls` is
-`{"supported": true, "call": true}`: `supported`, the agent reports the
-station's intercom calls; `call`, it offers `POST
-/api/v1/intercom/actions/call` (see Intercom calls below).
+`{"supported": true, "call": true, "hangup": true}`: `supported`, the agent
+reports the station's intercom calls; `call`, it offers `POST
+/api/v1/intercom/actions/call`; `hangup`, `POST
+/api/v1/intercom/actions/hangup` (see Intercom calls below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
@@ -2556,6 +2558,36 @@ Errors:
 | 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
 | 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
 | 503 | `station_state_unknown` | the station did not answer the call state query |
+| 502 | `command_refused` | the station answered the command with `*#*0##` |
+| 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
+
+### `POST /api/v1/intercom/actions/hangup`
+
+Authentication: normal API token. Body: `{}`.
+
+The station ends its live intercom call, as its display does: the agent
+sends `*8*3#<kind>#2*4<own where>##` on the OpenWebNet command port, with the
+bus kind of the call the agent follows (`7` external, `14` pager, else `6`)
+and the station's own where from `conf.xml`. On a ringing call the station
+answers `*7*55*##` and goes to call state `0`, and the other unit stops
+ringing; the agent reports the end with `intercom.call` as for any other end
+(`reason: "station_idle"` or `"end_frame"`), not from the request. A door
+ring or a view is never ended through this route.
+
+```json
+{"ok": true, "kind": "internal"}
+```
+
+`kind` is the call's (`null` for a call the station placed without the
+display's frame).
+
+Errors:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 409 | `no_intercom_call` | the agent follows no live intercom call (none, or it ended) |
+| 409 | `station_busy` | a door ring or a view is live |
+| 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
 | 502 | `command_refused` | the station answered the command with `*#*0##` |
 | 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
 

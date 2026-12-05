@@ -8,5 +8,10 @@
  * *8*1#6#2#<own where>*<peer>## on the OpenWebNet command port. Talking
  * happens at the station. Zero when the request is not this route. */
 int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *routes, const struct request *request);
+/* POST /api/v1/intercom/actions/hangup: the station ends its live intercom
+ * call with *8*3#<kind>#2*4<own where>##, as its display does
+ * (http_intercom_hangup.c). Zero when the request is not this route. */
+int c300x_http_intercom_hangup_route(int client_fd, const struct c300x_call_routes *routes,
+                                     const struct request *request);
 
 #endif

@@ -92,6 +92,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "intercom_call.c": (10_500, 300),
         # The station calls one of its internal intercom units on request.
         "http_intercom.c": (5_500, 150),
+        # The station ends its live intercom call on request.
+        "http_intercom_hangup.c": (4_500, 120),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

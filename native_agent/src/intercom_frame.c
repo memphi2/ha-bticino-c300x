@@ -64,6 +64,11 @@ int c300x_intercom_bus_kind(int kind)
     return kind == 6 || kind == 7 || kind == 14;
 }
 
+int c300x_intercom_placeholder(const struct c300x_intercom_bus_frame *frame)
+{
+    return strcmp(frame->head, frame->kind == 6 || frame->kind == 7 ? "125" : "21") == 0;
+}
+
 int c300x_intercom_start_frame(const char *frame)
 {
     return frame != NULL && (strncmp(frame, "*8*1#6#", 7) == 0 || strncmp(frame, "*8*1#7#", 7) == 0

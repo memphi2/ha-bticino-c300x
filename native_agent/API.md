@@ -2542,6 +2542,7 @@ and no intercom call):
 | `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (`<caller>` with its `#2` for a unit on the public riser) |
 | `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
 | call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
+| call state `1` or `2` | an incoming call rings at this station (read only at the own where `125`, see below) |
 | `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer; kind `6` in a call that started as `external`: it runs as an internal call |
 | call state `6` | an incoming call was answered at this station; for an outgoing call it is no answer (the calling station also reports `6` when its user hangs up before an answer) |
 | `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended (kind `6` in a call that started as `external`: as for the answer) |
@@ -2551,6 +2552,12 @@ everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
 agent takes only the display's start frame of an outgoing intercom call, in
 exactly the form above, with the station's own where (from `conf.xml`) in
 front and another where as target; every other `aswm` frame is dropped.
+A station at address `25` has the own where `125`, the placeholder of an
+incoming internal, external or general call: there a start frame with `125`
+in front can be either. The station's call state tells: `5` makes it the
+station's own call, `1` or `2` an incoming one read from `OPEN`. A frame that
+comes before the state waits for it up to 5 s; a state `5` after that starts
+the call with `kind` and `peer` `null`, as without a frame.
 `*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
 Assistant call: without a live intercom call they mean nothing. An answer
 frame of an incoming call can also be another unit at the same address

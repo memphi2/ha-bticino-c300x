@@ -78,6 +78,7 @@ static void start(struct c300x_intercom *intercom, int outgoing, const char *kin
     intercom->seq++;
     intercom->started_ms = now;
     intercom->station_busy = intercom->station_code > 0;
+    intercom->held_kind = NULL;
     intercom->sent_phase = C300X_INTERCOM_NONE;
     publish(intercom, now);
 }
@@ -97,24 +98,45 @@ void c300x_intercom_init(struct c300x_intercom *intercom, c300x_intercom_emit_fn
     intercom->context = context;
 }
 
-/* The start frame: outgoing when this station's own where calls another. */
+/* A call to every unit has no peer until one answers. */
+static const char *target_peer(const char *target)
+{
+    return strcmp(target, "4") != 0 ? target : "";
+}
+
+/* The start frame: outgoing when this station's own where calls another.
+ * At the own where 125 an incoming call to every unit reads the same: the
+ * call state tells, and before it comes the frame waits for it. */
 static void start_frame(struct c300x_intercom *intercom, const struct c300x_intercom_bus_frame *frame, int gui, const char *own,
                         long long now)
 {
     int outgoing = own != NULL && own[0] != '\0' && strcmp(frame->head, own) == 0 && strcmp(frame->tail, own) != 0;
     const char *kind = kind_name(frame->kind, frame->tail);
-    /* A call to every unit has no peer until one answers. */
-    const char *peer = outgoing && strcmp(frame->tail, "4") != 0 ? frame->tail : "";
+    int code = intercom->station_code, held;
 
-    if (frame->mode != 2 || frame->head[0] == '\0' || (gui && !outgoing)) {
+    if (frame->mode != 2 || frame->head[0] == '\0') {
+        return;
+    }
+    if (outgoing && code != 5 && c300x_intercom_placeholder(frame)) {
+        outgoing = 0;
+        if (code != 1 && code != 2 && !live(intercom)) {
+            held = intercom->held_kind != NULL && now - intercom->held_ms <= C300X_INTERCOM_HOLD_MS;
+            intercom->held_open = !gui || (held && intercom->held_open);
+            intercom->held_kind = kind;
+            c300x_copy_string(intercom->held_target, sizeof(intercom->held_target), frame->tail);
+            intercom->held_ms = now;
+            return;
+        }
+    }
+    if (gui && !outgoing) {
         return;
     }
     if (!live(intercom)) {
-        start(intercom, outgoing, kind, peer, now);
+        start(intercom, outgoing, kind, outgoing ? target_peer(frame->tail) : "", now);
     } else if (outgoing && intercom->outgoing && intercom->kind == NULL) {
         /* The call state came before the display's frame. */
         intercom->kind = kind;
-        c300x_copy_string(intercom->peer, sizeof(intercom->peer), peer);
+        c300x_copy_string(intercom->peer, sizeof(intercom->peer), target_peer(frame->tail));
         publish(intercom, now);
     }
 }
@@ -162,16 +184,22 @@ void c300x_intercom_frame(struct c300x_intercom *intercom, const char *text, int
 
 void c300x_intercom_station(struct c300x_intercom *intercom, int code, long long now)
 {
+    const char *held;
+
     if (intercom == NULL || code == intercom->station_code) {
         return;
     }
     intercom->station_code = code;
+    held = now - intercom->held_ms <= C300X_INTERCOM_HOLD_MS ? intercom->held_kind : NULL;
+    intercom->held_kind = NULL;
     if (code > 0 && live(intercom)) {
         intercom->station_busy = 1;
     }
     if (code == 5 && !live(intercom)) {
-        /* The station placed a call and the display's frame was not seen. */
-        start(intercom, 1, NULL, "", now);
+        /* The station placed a call: the held frame names it, else none was seen. */
+        start(intercom, 1, held, held != NULL ? target_peer(intercom->held_target) : "", now);
+    } else if ((code == 1 || code == 2) && !live(intercom) && held != NULL && intercom->held_open) {
+        start(intercom, 0, held, "", now);
     } else if (code == 6 && intercom->phase == C300X_INTERCOM_RINGING && !intercom->outgoing) {
         /* This station answered. A calling station also reports 6 when its
          * user hangs up before an answer (5, 6, *8*3, 0 on a station): there

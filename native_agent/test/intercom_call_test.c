@@ -332,6 +332,62 @@ static void gui_channel(void)
     assert(event_count == 2);
 }
 
+/* A station at address 25: its own where is 125, the placeholder bt_vct
+ * puts in front of an incoming internal, external and general call. Its call
+ * state tells its own calls (5) from incoming ones (1, 2). */
+#define PLACEHOLDER_OWN "125"
+static void bus_at_25(const char *frame, long long now) { c300x_intercom_frame(&intercom, frame, 0, PLACEHOLDER_OWN, now); }
+static void gui_at_25(const char *frame, long long now) { c300x_intercom_frame(&intercom, frame, 1, PLACEHOLDER_OWN, now); }
+
+static void own_where_is_placeholder(void)
+{
+    /* The station at 13 calls every unit; this station answers. */
+    reset();
+    bus_at_25("*8*1#6#2#125*4##", 0);
+    assert(event_count == 0);
+    state(1, 50);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    bus_at_25("*8*9#6#2*13##", 400);
+    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":false,\"update\":true}");
+    state(6, 5000);
+    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    bus_at_25("*8*2#6#2*125##", 5010);
+    assert(event_count == 3);
+    state(0, 9000);
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+              "\"reason\":\"station_idle\"}");
+
+    /* Its own general call: the display's frame waits for state 5. */
+    gui_at_25("*8*1#6#2#125*4##", 20000);
+    assert(event_count == 4);
+    state(5, 20300);
+    expect(5, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
+    state(0, 50000);
+    /* Its own call to the unit at 12: frame first, or state first. */
+    gui_at_25("*8*1#6#2#125*12##", 60000);
+    state(5, 60200);
+    expect(7, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":3,\"answered\":false,\"update\":false}");
+    state(0, 65000);
+    state(5, 70000);
+    gui_at_25("*8*1#6#2#125*12##", 70100);
+    expect(10, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":4,\"answered\":false,\"update\":true}");
+    state(0, 75000);
+    assert(event_count == 11);
+
+    /* An incoming call's frame on aswm, its ringing state, then its frame on OPEN. */
+    gui_at_25("*8*1#6#2#125*4##", 80000);
+    state(1, 80050);
+    assert(event_count == 11);
+    bus_at_25("*8*1#6#2#125*4##", 80060);
+    expect(12, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":null,\"call_seq\":5,\"answered\":false,\"update\":false}");
+    state(0, 90000);
+    assert(event_count == 13);
+    /* A held frame the call state does not follow in time names no call. */
+    gui_at_25("*8*1#6#2#125*12##", 100000);
+    state(5, 100000 + C300X_INTERCOM_HOLD_MS + 1);
+    expect(14, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":6,\"answered\":false,\"update\":false}");
+}
+
 /* A lost end frame and a lost idle state do not leave the call open. */
 static void timeout_and_json(void)
 {
@@ -379,6 +435,7 @@ int main(int argc, char **argv)
         {"gui_channel", gui_channel},
         {"timeout_and_json", timeout_and_json},
         {"outgoing_external", outgoing_external},
+        {"own_where_is_placeholder", own_where_is_placeholder},
     };
 
     for (size_t index = 0; argc == 2 && index < sizeof(cases) / sizeof(cases[0]); index++) {

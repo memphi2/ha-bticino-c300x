@@ -1,7 +1,8 @@
 """The agent's intercom call tracker against the station's frame sequences.
 
 See native_agent/test/intercom_call_test.c: incoming, outgoing and general
-calls, external calls the station placed as internal ones, the frames that
+calls, external calls the station placed as internal ones, a station whose
+own where is the placeholder of incoming calls, the frames that
 go with every app call, and the lost end.
 """
 
@@ -21,6 +22,7 @@ CASES = (
     "gui_channel",
     "timeout_and_json",
     "outgoing_external",
+    "own_where_is_placeholder",
 )
 
 

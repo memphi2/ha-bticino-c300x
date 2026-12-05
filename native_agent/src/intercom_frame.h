@@ -18,5 +18,8 @@ struct c300x_intercom_bus_frame {
 int c300x_intercom_parse(const char *text, struct c300x_intercom_bus_frame *frame);
 /* 1 for kind 6 (internal, general), 7 (external) or 14 (pager). */
 int c300x_intercom_bus_kind(int kind);
+/* 1 when the head is the where bt_vct puts in front of an incoming start
+ * frame: 125 for kinds 6 and 7, 21 for the others. */
+int c300x_intercom_placeholder(const struct c300x_intercom_bus_frame *frame);
 
 #endif

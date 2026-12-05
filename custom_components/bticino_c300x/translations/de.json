@@ -1643,6 +1643,12 @@
               "pager": "Pager"
             }
           },
+          "requested_kind": {
+            "name": "Gewünschte Art",
+            "state": {
+              "external": "Extern (lief als interner Ruf: keine Wohnungsschnittstelle hat geantwortet)"
+            }
+          },
           "peer": {
             "name": "Gegenstelle"
           },
@@ -2102,7 +2108,10 @@
       "message": "Die Station ist in einem Gespräch, klingelt, zeigt eine Kamera oder hat gerade einen Intercom-Ruf gestartet. Versuche es erneut, wenn sie frei ist."
     },
     "intercom_call_unknown_peer": {
-      "message": "Die Station führt unter der Busadresse {peer} keine interne Sprechverbindung."
+      "message": "Die Station führt unter der Busadresse {peer} keine Sprechstelle."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "Die Station führt die Busadresse {peer} sowohl als interne als auch als externe Sprechstelle und weiß daher nicht, welche sie rufen soll. Korrigiere die Konfiguration der Station."
     },
     "intercom_call_own_address_unknown": {
       "message": "Die eigene Busadresse der Station ist nicht bekannt, deshalb kann sie keinen Intercom-Ruf starten oder beenden."

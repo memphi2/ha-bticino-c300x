@@ -67,9 +67,9 @@ def _call(phase: str, direction: str, peer: str | None, *, kind: str | None = "i
 
 
 def _attributes(direction: str, kind: str | None, peer: str | None, phase: str, answered: bool,
-                reason: str | None = None) -> dict[str, Any]:
-    return {"direction": direction, "kind": kind, "peer": peer, "phase": phase, "answered": answered,
-            "reason": reason}
+                reason: str | None = None, requested_kind: str | None = None) -> dict[str, Any]:
+    return {"direction": direction, "kind": kind, "requested_kind": requested_kind, "peer": peer, "phase": phase,
+            "answered": answered, "reason": reason}
 
 
 def test_the_entity_exists_with_the_agents_capability_only() -> None:
@@ -118,6 +118,32 @@ def test_an_outgoing_call_nobody_answers() -> None:
         ("peer_identified", _attributes("outgoing", None, "13", "answered", True)),
         ("ended", _attributes("outgoing", None, "13", "ended", True, "timeout")),
     ]
+
+
+def test_an_external_call_the_station_placed_as_an_internal_one() -> None:
+    """No apartment interface took the external call to 18#2: it rang as an internal call."""
+
+    entity = _entity(_entry({"intercom_calls": True}))
+    _send(entity, **_call("ringing", "outgoing", "18#2", kind="external", requested_kind=None))
+    _send(entity, **_call("answered", "outgoing", "18#2", answered=True, requested_kind="external"))
+    _send(entity, **_call("ended", "outgoing", "18#2", answered=True, requested_kind="external", reason="end_frame"))
+    # An apartment interface took it; an incoming caller on the public riser.
+    _send(entity, **_call("ended", "outgoing", "18#2", kind="external", reason="end_frame"))
+    _send(entity, **_call("ringing", "incoming", "13#2", kind="external", update=True))
+    assert entity.fired == [
+        ("outgoing", _attributes("outgoing", "external", "18#2", "ringing", False)),
+        ("answered", _attributes("outgoing", "internal", "18#2", "answered", True, requested_kind="external")),
+        ("ended", _attributes("outgoing", "internal", "18#2", "ended", True, "end_frame", "external")),
+        ("ended", _attributes("outgoing", "external", "18#2", "ended", False, "end_frame")),
+        ("peer_identified", _attributes("incoming", "external", "13#2", "ringing", False)),
+    ]
+    # A request is reported only for a call that ran otherwise.
+    for kind, requested in (("external", "external"), ("internal", "general"), ("internal", 7)):
+        _, attributes = intercom_call_event({"data": _call("ringing", "outgoing", "18", kind=kind,
+                                                           requested_kind=requested)})
+        assert attributes["requested_kind"] is None, (kind, requested)
+    for peer in ("18#", "#2", "18#2#2", "18#123"):
+        assert intercom_call_event({"data": _call("ringing", "outgoing", peer)})[1]["peer"] is None, peer
 
 
 def test_other_events_other_stations_and_malformed_events_fire_nothing() -> None:

@@ -1643,6 +1643,12 @@
               "pager": "Pager"
             }
           },
+          "requested_kind": {
+            "name": "Requested kind",
+            "state": {
+              "external": "External (ran as an internal call: no apartment interface answered)"
+            }
+          },
           "peer": {
             "name": "Other unit"
           },
@@ -2102,7 +2108,10 @@
       "message": "The station is in a call, is ringing, shows a camera or has just started an intercom call. Try again when it is idle."
     },
     "intercom_call_unknown_peer": {
-      "message": "The station does not list an internal intercom at bus address {peer}."
+      "message": "The station does not list an intercom unit at bus address {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "The station lists bus address {peer} both as an internal and as an external intercom unit, so it does not know which one to call. Correct the station's configuration."
     },
     "intercom_call_own_address_unknown": {
       "message": "The station's own bus address is not known, so it cannot place or end an intercom call."

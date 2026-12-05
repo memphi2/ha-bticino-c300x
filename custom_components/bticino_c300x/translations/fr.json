@@ -1643,6 +1643,12 @@
               "pager": "Pager"
             }
           },
+          "requested_kind": {
+            "name": "Type demandé",
+            "state": {
+              "external": "Externe (passé en appel interne : aucune interface d'appartement n'a répondu)"
+            }
+          },
           "peer": {
             "name": "Autre poste"
           },
@@ -2102,7 +2108,10 @@
       "message": "La station est en communication, sonne, affiche une caméra ou vient de lancer un appel intercom. Réessayez lorsqu'elle est libre."
     },
     "intercom_call_unknown_peer": {
-      "message": "La station ne connaît aucun interphone interne à l'adresse bus {peer}."
+      "message": "La station ne connaît aucun poste d'interphone à l'adresse bus {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "La station liste l'adresse bus {peer} à la fois comme poste d'interphone interne et externe ; elle ne sait donc pas lequel appeler. Corrigez la configuration de la station."
     },
     "intercom_call_own_address_unknown": {
       "message": "L'adresse bus de la station n'est pas connue, elle ne peut donc ni lancer ni terminer d'appel intercom."

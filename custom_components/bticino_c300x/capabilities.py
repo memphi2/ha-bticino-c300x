@@ -299,6 +299,14 @@ def intercom_call_supported(capabilities: Mapping[str, Any]) -> bool:
     return isinstance(intercom, Mapping) and intercom.get("supported") is True and intercom.get("call") is True
 
 
+def intercom_call_external_supported(capabilities: Mapping[str, Any]) -> bool:
+    """Return whether the station also calls an external intercom unit on Home Assistant's request."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    return intercom_call_supported(capabilities) and isinstance(intercom, Mapping) \
+        and intercom.get("call_external") is True
+
+
 def intercom_hangup_supported(capabilities: Mapping[str, Any]) -> bool:
     """Return whether the station ends its live intercom call on Home Assistant's request."""
 

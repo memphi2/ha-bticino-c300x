@@ -1,4 +1,4 @@
-"""The Call button of an internal intercom unit: the station calls that unit."""
+"""The Call button of an intercom unit, internal or external: the station calls that unit."""
 
 from __future__ import annotations
 
@@ -26,6 +26,7 @@ from custom_components.bticino_c300x.api_errors import (
 from custom_components.bticino_c300x.button import async_setup_entry
 from custom_components.bticino_c300x.capabilities import (
     capability_is_supported,
+    intercom_call_external_supported,
     intercom_call_supported,
 )
 from custom_components.bticino_c300x.const import DOMAIN
@@ -36,8 +37,10 @@ from tests.test_button import _FakeEntry, _FakeHass, _FakeRuntimeData
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
 STATION = "c300x-0123456789ab"
 CALL = {"supported": True, "call": True}
+CALL_EXTERNAL = {"supported": True, "call": True, "call_external": True}
 EXCEPTIONS = (
-    "intercom_call_busy", "intercom_call_unknown_peer", "intercom_call_own_address_unknown",
+    "intercom_call_busy", "intercom_call_unknown_peer", "intercom_call_ambiguous_peer",
+    "intercom_call_own_address_unknown",
     "intercom_call_state_unknown", "intercom_call_failed",
 )
 
@@ -62,6 +65,38 @@ def test_the_call_capability_is_the_object_form_only() -> None:
                   {"supported": False, "call": True}, {"supported": True, "call": "true"}, None):
         assert not intercom_call_supported({"intercom_calls": value})
     assert not intercom_call_supported({})
+    assert intercom_call_external_supported({"intercom_calls": CALL_EXTERNAL})
+    for value in (CALL, {"supported": True, "call_external": True}, {"supported": True, "call": True,
+                                                                     "call_external": "true"}, True):
+        assert not intercom_call_external_supported({"intercom_calls": value})
+
+
+def test_a_call_button_on_each_callable_external_intercom_unit_with_its_capability() -> None:
+    """An external unit keeps its where as the archive names it: 18#2 on the public riser, or 15."""
+
+    inventory = {
+        ("internal_intercom", "18"), ("external_intercom", "18#2"), ("external_intercom", "15"),
+        ("external_intercom", "18#3"), ("external_intercom", "1#2"), ("external_intercom", "28#2"),
+        ("internal_intercom", "16#2"),
+    }
+    buttons = _buttons({"intercom_calls": CALL_EXTERNAL}, inventory)
+    assert [(button.unique_id, button._peer) for button in buttons] == [
+        (f"{STATION}_accessory_external_intercom_15_call", "15"),
+        (f"{STATION}_accessory_external_intercom_18#2_call", "18#2"),
+        (f"{STATION}_accessory_internal_intercom_18_call", "18"),
+    ]
+    button = buttons[1]
+    assert button.device_info == DeviceInfo(identifiers={(DOMAIN, f"{STATION}:accessory:external_intercom:18#2")})
+    assert (button.translation_key, button.has_entity_name, button.entity_category) == ("intercom_call", True, None)
+    api = button._entry.runtime_data.api
+    api.async_intercom_call.return_value = {"ok": True, "kind": "external", "peer": "18#2"}
+    asyncio.run(button.async_press())
+    api.async_intercom_call.assert_awaited_once_with("18#2")
+    # An agent that calls internal units only: no button on an external one.
+    assert [button._peer for button in _buttons({"intercom_calls": CALL}, inventory)] == ["18"]
+    uid = f"{STATION}_accessory_external_intercom_18#2_call"
+    [kept] = _buttons({"intercom_calls": CALL_EXTERNAL}, set(), {("external_intercom", "18#2", uid)})
+    assert kept.unique_id == uid
 
 
 def test_a_call_button_on_each_callable_internal_intercom_unit_only() -> None:
@@ -101,6 +136,8 @@ def test_pressing_asks_the_station_to_call_the_unit() -> None:
     (C300XStationBusyError("409"), "intercom_call_busy"),
     (C300XAgentApiConnectionError("404", http_status=404, agent_state="unknown_peer"), "intercom_call_unknown_peer"),
     (C300XAgentApiConnectionError("400", http_status=400, agent_state="invalid_peer"), "intercom_call_unknown_peer"),
+    (C300XAgentApiConnectionError("409", http_status=409, agent_state="ambiguous_peer"),
+     "intercom_call_ambiguous_peer"),
     (C300XAgentApiConnectionError("503", http_status=503, agent_state="own_where_unknown"),
      "intercom_call_own_address_unknown"),
     (C300XAgentApiConnectionError("503", http_status=503, agent_state="station_state_unknown"),
@@ -133,6 +170,7 @@ def test_the_client_posts_the_peer_and_maps_the_agent_refusals() -> None:
         (503, '{"ok":false,"error":"own_where_unknown"}', C300XAgentApiConnectionError, "own_where_unknown"),
         (503, '{"ok":false,"error":"station_state_unknown"}', C300XAgentApiConnectionError, "station_state_unknown"),
         (400, '{"ok":false,"error":"invalid_peer"}', C300XAgentApiConnectionError, "invalid_peer"),
+        (409, '{"ok":false,"error":"ambiguous_peer"}', C300XAgentApiConnectionError, "ambiguous_peer"),
         (502, '{"ok":false,"error":"no_ack"}', C300XAgentApiConnectionError, "no_ack"),
     ):
         with pytest.raises(expected) as raised:
@@ -155,6 +193,7 @@ def test_name_icon_and_errors_exist_in_every_language() -> None:
         for key in EXCEPTIONS:
             message = texts["exceptions"][key]["message"]
             assert message, (path.name, key)
-            assert ("{peer}" in message) is (key in ("intercom_call_unknown_peer", "intercom_call_failed")), (
+            assert ("{peer}" in message) is (key in ("intercom_call_unknown_peer", "intercom_call_ambiguous_peer",
+                                                     "intercom_call_failed")), (
                 path.name, key)
 

@@ -1352,9 +1352,9 @@ backlight.
 An HA dashboard page of the display plays its stream as such a view. Home
 Assistant names it among the cameras, before the camera tiles, as
 `ha_dashboard.` and 16 hex digits made from the page name. That page keys the
-whole screen but the station's back button and does not hold it on. Touches on
-it, except on the back button, go from the display page straight to the
-renderer's touch address, not through the agent.
+whole screen, except the page's round back button while it shows, and does not
+hold it on. Touches on it, except on that button, go from the display page
+straight to the renderer's touch address, not through the agent.
 
 The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
 and feeds the station's own decoder, which draws on the video plane

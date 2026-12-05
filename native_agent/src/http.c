@@ -20,6 +20,7 @@
 #include "http_announce.h"
 #include "http_mic_capture.h"
 #include "http_livecam.h"
+#include "dashboard_touch.h"
 #include "camera_quality.h"
 #include "camera_update_guard.h"
 #include "display_callback.h"
@@ -7386,6 +7387,9 @@ static int handle_ui_request(
         return handle_ui_touch_tone(client_fd, runtime, request);
     if (strcmp(request->path, "/ui/alerts/next") == 0)
         return handle_ui_alerts(client_fd, runtime, request);
+    if (!strcmp(request->path, "/ui/dashboard-touch"))
+        return c300x_dashboard_touch_route(client_fd, request, client_is_loopback(client_fd)
+            && runtime->livecam.state == C300X_LIVECAM_PLAYING && !strcmp(runtime->livecam.camera, "ha_dashboard"));
     if (c300x_http_livecam_ui(&runtime->livecam, client_fd, request, client_is_loopback(client_fd)))
         return 1;
     if (strcmp(request->method, "GET") != 0) {

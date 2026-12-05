@@ -3,8 +3,8 @@
 The C300X Dashboard Renderer add-on draws the HA dashboard for Page 0. Its
 slug ends in ``_c300x_dashboard`` (the start names the add-on repository).
 It serves the stream over RTSP on host port 8564 at the path of its
-``rtsp_path`` option, and the still picture, the touch input and its health
-over HTTP on host port 8565. The ports are host ports, so the station
+``rtsp_path`` option, and the still picture and health
+over HTTP on host port 8565. Optional authenticated touch uses HTTPS on 8566. The ports are host ports, so the station
 reaches them at the LAN address of the Home Assistant host.
 
 When Home Assistant runs under the Supervisor and the add-on is installed,
@@ -74,8 +74,9 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
         STREAM_URL_KEY: f"rtsp://{host}:{rtsp_port}/{path}",
         STILL_URL_KEY: f"http://{host}:{http_port}/still",
     }
-    if options.get("touch_enabled", True) is not False:
-        addresses[TOUCH_URL_KEY] = f"http://{host}:{http_port}/touch"
+    touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
+    if options.get("touch_enabled") is True and touch_port is not None:
+        addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
     return RendererAddon(name=str(info.get("name") or info["slug"]), host=host, addresses=addresses)
 
 

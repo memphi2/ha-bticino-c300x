@@ -135,7 +135,7 @@ class Station:
 class Agent:
     """Stand-in for the agent's display listener: fixed answers by path, on the loopback."""
 
-    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404):
+    def __init__(self, answers: dict[str, tuple[int, dict[str, object] | bytes]], missing: int = 404, on_post=None):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 status, body = answers.get(self.path.split("?")[0], (missing, {"ok": False}))
@@ -150,7 +150,9 @@ class Agent:
                 self.wfile.write(data)
 
             def do_POST(self) -> None:
-                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                if on_post is not None:
+                    on_post(self.path, self.headers, body)
                 self.do_GET()
 
             def log_message(self, format: str, *args: object) -> None:

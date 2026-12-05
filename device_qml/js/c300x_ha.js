@@ -2047,7 +2047,9 @@ function dashboardTouchSend() {
         dashboardTouchRequest = null
         dashboardTouchPump()
     }
-    request.open("POST", next.url)
+    request.open("POST", BASE_URL + "/ui/dashboard-touch", true)
+    request.setRequestHeader("X-C300X-UI", "1")
+    request.setRequestHeader("X-C300X-Touch-URL", next.url)
     request.setRequestHeader("Content-Type", "application/json")
     request.send(next.body)
 }

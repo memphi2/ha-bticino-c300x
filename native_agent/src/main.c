@@ -8,6 +8,7 @@
 #include "camera_running.h"
 #include "display_touch.h"
 #include "https_client.h"
+#include "dashboard_touch.h"
 #include "c100x_gui_response.h"
 #include "media_geometry_patch.h"
 #include "station_id.h"
@@ -281,6 +282,9 @@ int main(int argc, char **argv)
     /* The device libcurl must initialize before workers, and only on opt-in. */
     c300x_https_init(config.https_callbacks_enabled);
     (void)signal(SIGPIPE, SIG_IGN);
+    c300x_dashboard_touch_init(config_path);
     c300x_audio_level_start();
-    return c300x_run(&config);
+    int result = c300x_run(&config);
+    c300x_dashboard_touch_close();
+    return result;
 }

@@ -63,7 +63,7 @@ class _Supervisor:
         if isinstance(info, Exception):
             raise info
         return SimpleNamespace(name=info.get("name", "C300X Dashboard Renderer"), options=info.get("options", {}),
-                               network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565}))
+                               network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566}))
 
 
 @pytest.fixture
@@ -107,7 +107,7 @@ def test_the_form_opens_with_the_addresses_of_the_installed_add_on(supervisor):
         "enabled": False,
         "stream_url": f"rtsp://{HOST}:8564/dash",
         "still_url": f"http://{HOST}:8565/still",
-        "touch_url": f"http://{HOST}:8565/touch",
+        "touch_url": f"https://{HOST}:18566/touch",
     }
     # The address on the route to the station, which the station can reach.
     assert supervisor.targets == ["192.0.2.20"] and supervisor.asked == [SLUG]
@@ -118,7 +118,7 @@ def test_the_form_opens_with_the_addresses_of_the_installed_add_on(supervisor):
         "enabled": True,
         "stream_url": f"rtsp://{HOST}:8564/dash",
         "still_url": f"http://{HOST}:8565/still",
-        "touch_url": f"http://{HOST}:8565/touch",
+        "touch_url": f"https://{HOST}:18566/touch",
     }
 
 
@@ -143,7 +143,7 @@ def test_the_add_ons_options_and_ports_make_the_addresses(supervisor):
 
 
 def test_the_add_on_fills_in_its_addresses_and_keeps_the_saved_switch(supervisor):
-    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "touch_url": "http://192.0.2.30:8080/touch"}})
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "touch_url": "https://192.0.2.30:8566/touch"}})
     shown = _shown(_open(entry)[1])
     assert shown["enabled"] is True and shown["stream_url"] == f"rtsp://{HOST}:8564/dash"
 
@@ -173,7 +173,7 @@ def test_without_a_usable_add_on_the_addresses_are_typed(supervisor, monkeypatch
     elif case == "supervisor_error":
         supervisor.infos[SLUG] = _SupervisorError("boom")
     elif case == "port_off":
-        supervisor.infos[SLUG] = {"network": {"8564/tcp": None, "8565/tcp": 8565}}
+        supervisor.infos[SLUG] = {"network": {"8564/tcp": None, "8565/tcp": 8565, "8566/tcp": 18566}}
     elif case in ("no_address", "loopback"):
         async def source_ip(_hass, target_ip=None):
             if case == "no_address":

@@ -1165,7 +1165,7 @@
           "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
           "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
           "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-          "touch_url": "Opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+          "touch_url": "Opcional: dirección HTTPS del renderizador vinculado. Déjala vacía para solo mostrar la imagen. La estación envía los gestos en JSON; no introduzcas ningún token."
         }
       },
       "ha_dashboard_page_renderer": {
@@ -1181,7 +1181,7 @@
           "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
           "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
           "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-          "touch_url": "Opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+          "touch_url": "Opcional: dirección HTTPS del renderizador vinculado. Déjala vacía para solo mostrar la imagen. La estación envía los gestos en JSON; no introduzcas ningún token."
         }
       },
       "dashboard_alarm": {
@@ -1461,7 +1461,7 @@
       "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
       "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y la página de panel de HA son como máximo 8 en total.",
       "invalid_dashboard_still_address": "Una dirección de imagen fija no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
-      "invalid_dashboard_touch_address": "Una dirección táctil no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
+      "invalid_dashboard_touch_address": "Usa https://IPv4:puerto/touch con la dirección IPv4 numérica del renderizador, sin credenciales.",
       "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",

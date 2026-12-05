@@ -97,6 +97,19 @@ What each model can do: [Models and features](docs/reference.md#models-and-featu
 All display pages: [Classe 300X](docs/classe-300x/3-display.md) |
 [Classe 100X](docs/classe-100x/3-display.md).
 
+### Use Your Home Assistant Dashboard on the C300X
+
+On a C300X running **1.7.19 or 2.0.2**, Page 0 can show an 800×480
+Home Assistant dashboard. The **integration** adds the page to the monitor;
+the separate [C300X Dashboard Renderer app](https://github.com/memphi2/ha-c300x-dashboard)
+opens the dashboard on the HA host and supplies the picture. The app is
+optional: ordinary display tiles do not need it.
+
+[![Add the renderer app repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmemphi2%2Fha-c300x-dashboard)
+
+Start with [view-only setup](docs/classe-300x/3-display.md#renderer-setup).
+Pair the monitor only if you also want to tap or scroll the dashboard.
+
 ## More
 
 [Reference](docs/reference.md) | [Support](SUPPORT.md) |

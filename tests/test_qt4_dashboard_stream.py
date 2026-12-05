@@ -16,7 +16,6 @@ import math
 import os
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
@@ -53,34 +52,23 @@ def status(state: str, result: str = "") -> dict[str, object]:
 
 
 class Touches:
-    """Stand-in for the renderer's touch address: what the display posted, by the station's own Qt,
-    and when each request came and was answered; a slow renderer answers after ``delay`` seconds."""
+    """Observe the gesture at the station agent's loopback boundary."""
 
-    def __init__(self, delay: float = 0.0):
-        posted = self.posted = []
-        times = self.times = []
+    url = "https://192.0.2.10:8566/touch"
 
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self) -> None:
-                came = time.monotonic()
-                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-                posted.append((self.path, self.headers.get("Content-Type"), json.loads(body)))
-                time.sleep(delay)
-                times.append((came, time.monotonic()))
-                self.send_response(204)
-                self.send_header("Connection", "close")
-                self.end_headers()
+    def __init__(self, delay):
+        self.delay = delay
+        self.posted = []
+        self.times = []
 
-            def log_message(self, format: str, *args: object) -> None:
-                pass
-
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/touch"
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
-
-    def close(self) -> None:
-        self.server.shutdown()
-        self.server.server_close()
+    def post(self, path, headers, body):
+        if path != "/ui/dashboard-touch":
+            return
+        assert headers["X-C300X-Touch-URL"] == self.url and headers["X-C300X-UI"] == "1"
+        came = time.monotonic()
+        self.posted.append((path, headers.get("Content-Type"), json.loads(body)))
+        time.sleep(self.delay)
+        self.times.append((came, time.monotonic()))
 
 
 # Where the handover is watched: the middle, the heading, the tab bar and a corner of the screen. The
@@ -195,8 +183,9 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
         "/dashboard.png": (200, png(WIDTH, HEIGHT, STILL)),
     }
     recorded = Recorded(answers)
-    agent = qt4_render.Agent(recorded)
     touches = Touches(touch_delay)
+    recorded["/ui/dashboard-touch"] = (204, {})
+    agent = qt4_render.Agent(recorded, on_post=touches.post)
     stream = {"camera": CAMERA, "still": agent.url + "/dashboard.png"}
     if touch:
         stream["touch"] = touches.url
@@ -216,7 +205,6 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     finally:
         done.set()
         agent.close()
-        touches.close()
     assert "C300X_STREAM_QT4_DONE" in output, output[-1500:]
     reports = [json.loads(line.split("C300X_STREAM_QT4 ", 1)[1]) for line in output.splitlines() if "C300X_STREAM_QT4 " in line]
     keyed = [json.loads(line.split("C300X_STREAM_QT4_KEY ", 1)[1]) for line in output.splitlines()
@@ -319,7 +307,7 @@ def moving_finger(shown: dict) -> tuple[list[dict], list[float]]:
     """The finger as the renderer got it: pressed, moved up for a second, lifted; and when each move came."""
 
     touches = shown["touches"]
-    assert {(path, kind.split(";")[0]) for path, kind, _ in touches} == {("/touch", "application/json")}
+    assert {(path, kind.split(";")[0]) for path, kind, _ in touches} == {("/ui/dashboard-touch", "application/json")}
     bodies = [body for _, _, body in touches]
     assert bodies[0] == {"type": "down", "x": 100, "y": 301}
     assert [body["type"] for body in bodies] == ["down"] + ["move"] * (len(bodies) - 2) + ["up"]

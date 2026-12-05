@@ -14,7 +14,7 @@ const binding = name => source.match(new RegExp("\\n        property \\w+ " + na
 const handler = name => source.match(new RegExp("\\n        on" + name + "Changed: (.+)\\n"))[1];
 const imageBlock = id => source.slice(source.indexOf("id: " + id), source.indexOf("\n        }", source.indexOf("id: " + id)));
 const mouseArea = source.slice(source.indexOf("        MouseArea {"), source.indexOf("\n        }", source.indexOf("        MouseArea {")));
-const TOUCH = "http://192.0.2.30:8080/touch";
+const TOUCH = "https://192.0.2.30:8566/touch";
 // The page's own round back button, and the key around it while it is shown (as the live camera view
 // keys around the vendor's); hidden, the whole screen is keyed.
 const backBlock = qml.slice(qml.indexOf("            id: streamBackButton"), qml.indexOf("\n        }", qml.indexOf("            id: streamBackButton")));
@@ -149,7 +149,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
         lift(x2, y2);
     }
     const livecam = () => sent.filter(request => request.url.includes("/ui/livecam/"));
-    const touches = () => sent.filter(request => request.url === TOUCH);
+    const touches = () => sent.filter(request => request.url === "http://127.0.0.1:8090/ui/dashboard-touch");
     const stops = () => livecam().filter(request => request.url.endsWith("/stop")).length;
     const status = (state, result = "") => ({ok: true, supported: true, state, camera: state === "idle" ? null : GARDEN.stream.camera,
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: [GARDEN.stream.camera]});
@@ -266,6 +266,8 @@ function playing(pages) {
     s.press(400.4, 240.6);
     const [down] = s.touches();
     assert.equal(down.method, "POST");
+    assert.equal(down.headers["X-C300X-Touch-URL"], TOUCH);
+    assert.equal(down.headers["X-C300X-UI"], "1");
     assert.equal(down.headers["Content-Type"], "application/json");
     assert.deepEqual(body(down), {type: "down", x: 400, y: 241});
     down.answer(200, {});

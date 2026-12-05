@@ -1551,6 +1551,12 @@
       "intercom_call": {
         "name": "Call"
       },
+      "intercom_general_call": {
+        "name": "General call"
+      },
+      "intercom_pager_call": {
+        "name": "Pager call"
+      },
       "intercom_hangup": {
         "name": "Hang up intercom call"
       }
@@ -2121,6 +2127,15 @@
     },
     "intercom_call_failed": {
       "message": "The {model} could not start the intercom call to bus address {peer}: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_general_not_configured": {
+      "message": "The station has no general call set up."
+    },
+    "intercom_pager_not_configured": {
+      "message": "The station has no pager set up."
+    },
+    "intercom_every_unit_failed": {
+      "message": "The {model} could not start the call to every indoor unit: the agent could not be reached or the bus did not accept the call."
     },
     "intercom_hangup_no_call": {
       "message": "The station has no intercom call to hang up."

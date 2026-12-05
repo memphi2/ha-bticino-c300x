@@ -1551,6 +1551,12 @@
       "intercom_call": {
         "name": "Llamar"
       },
+      "intercom_general_call": {
+        "name": "Llamada general"
+      },
+      "intercom_pager_call": {
+        "name": "Llamada de buscapersonas"
+      },
       "intercom_hangup": {
         "name": "Colgar llamada de intercomunicación"
       }
@@ -2121,6 +2127,15 @@
     },
     "intercom_call_failed": {
       "message": "El {model} no ha podido iniciar la llamada de intercomunicación a la dirección de bus {peer}: no se pudo contactar con el agente o el bus no aceptó la llamada."
+    },
+    "intercom_general_not_configured": {
+      "message": "El videoportero no tiene configurada ninguna llamada general."
+    },
+    "intercom_pager_not_configured": {
+      "message": "El videoportero no tiene configurado ningún buscapersonas."
+    },
+    "intercom_every_unit_failed": {
+      "message": "El {model} no ha podido iniciar la llamada a todas las unidades interiores: no se pudo contactar con el agente o el bus no aceptó la llamada."
     },
     "intercom_hangup_no_call": {
       "message": "El videoportero no tiene ninguna llamada de intercomunicación que colgar."

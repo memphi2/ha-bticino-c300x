@@ -1551,6 +1551,12 @@
       "intercom_call": {
         "name": "Chiama"
       },
+      "intercom_general_call": {
+        "name": "Chiamata generale"
+      },
+      "intercom_pager_call": {
+        "name": "Chiamata cercapersone"
+      },
       "intercom_hangup": {
         "name": "Riaggancia chiamata intercom"
       }
@@ -2121,6 +2127,15 @@
     },
     "intercom_call_failed": {
       "message": "Il {model} non è riuscito ad avviare la chiamata intercom all'indirizzo bus {peer}: l'agente non era raggiungibile o il bus non ha accettato la chiamata."
+    },
+    "intercom_general_not_configured": {
+      "message": "Sulla stazione non è configurata una chiamata generale."
+    },
+    "intercom_pager_not_configured": {
+      "message": "Sulla stazione non è configurato un cercapersone."
+    },
+    "intercom_every_unit_failed": {
+      "message": "Il {model} non è riuscito ad avviare la chiamata a tutti i posti interni: l'agente non era raggiungibile o il bus non ha accettato la chiamata."
     },
     "intercom_hangup_no_call": {
       "message": "La stazione non ha nessuna chiamata intercom da riagganciare."

@@ -1551,6 +1551,12 @@
       "intercom_call": {
         "name": "Anrufen"
       },
+      "intercom_general_call": {
+        "name": "Rundruf"
+      },
+      "intercom_pager_call": {
+        "name": "Pager-Ruf"
+      },
       "intercom_hangup": {
         "name": "Intercom-Ruf auflegen"
       }
@@ -2121,6 +2127,15 @@
     },
     "intercom_call_failed": {
       "message": "Der {model} konnte den Intercom-Ruf an die Busadresse {peer} nicht starten: Der Agent war nicht erreichbar oder der Bus hat den Ruf nicht angenommen."
+    },
+    "intercom_general_not_configured": {
+      "message": "Auf der Station ist kein Rundruf eingerichtet."
+    },
+    "intercom_pager_not_configured": {
+      "message": "Auf der Station ist kein Pager eingerichtet."
+    },
+    "intercom_every_unit_failed": {
+      "message": "Der {model} konnte den Ruf an alle Innenstellen nicht starten: Der Agent war nicht erreichbar oder der Bus hat den Ruf nicht angenommen."
     },
     "intercom_hangup_no_call": {
       "message": "Die Station hat keinen Intercom-Ruf, der aufgelegt werden kann."

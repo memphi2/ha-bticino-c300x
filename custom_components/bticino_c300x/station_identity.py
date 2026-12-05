@@ -69,6 +69,13 @@ def read_station_names(run: Callable[[str], str]) -> StationNames:
     return StationNames(frozenset(macs), host)
 
 
+def agent_station_id(entry_unique_id: str | None) -> str | None:
+    """The id the agent of an entry named after a MAC address stores, else None."""
+
+    name = str(entry_unique_id or "").replace(":", "").replace("-", "").lower()
+    return _PREFIX + name[-12:] if _MAC_NAME.match(name) else None
+
+
 def names_a_station(entry_unique_id: str | None) -> bool:
     """Whether an entry's unique id is a station name the station's facts can prove.
 

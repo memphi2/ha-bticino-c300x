@@ -7,6 +7,10 @@ only compare addresses. When the station belongs to an existing entry, for
 example one saved under an older address or a host name, that entry gets the
 new keys and the address the setup used and is reloaded. No second entry is
 created and no keys are lost.
+
+A station set up as new gets a new station id from its agent. Whether the
+station has an entry is therefore asked before the install too: a station
+that proves an entry's identity with that entry's key keeps its id.
 """
 
 from __future__ import annotations
@@ -39,7 +43,11 @@ from .const import (
 from .device_profile import QT4_ONDISK, QT5_ONDISK, QT5_RCC, entry_known_model
 from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
-from .discovery_move import async_identity_proven, async_ipv4_addresses
+from .discovery_move import (
+    async_entry_proven_at,
+    async_identity_proven,
+    async_ipv4_addresses,
+)
 from .entry_config import entry_config_value
 from .factory_login import login_model
 from .station_identity import STATION_UNREADABLE, WRONG_STATION
@@ -184,6 +192,10 @@ class StationEntrySteps:
     # before any write, that the station is the entry's.
     _setup_reinstall_entry: str | None = None
 
+    # The station at the setup's address proved, before the install, that an
+    # entry saved under another address is its own.
+    _setup_station_has_entry: bool = False
+
     def _setup_reinstall_target(self: Any) -> Any | None:
         """The entry this setup installs the agent for, None for a new setup.
 
@@ -218,13 +230,36 @@ class StationEntrySteps:
         The entry's station was accepted at the entry's setup, a Classe 100X
         with its experimental support confirmed: an install proven to reach
         that station needs no second confirmation. A new setup confirms it
-        itself.
+        itself, and its station gets a new station id unless it proved to be
+        an entry's (_async_find_entry_of_setup_station).
         """
 
         entry = self._setup_reinstall_target()
         if entry is None:
-            return {"c100x_confirmed": self._c100x_confirmed}
+            return {"c100x_confirmed": self._c100x_confirmed, "new_station_id": not self._setup_station_has_entry}
         return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
+
+    async def _async_find_entry_of_setup_station(self: Any) -> None:
+        """Note, before an install, whether the station at the setup's address has an entry.
+
+        An entry saved under another address is the station's when the
+        station proves that entry's identity with the entry's own access key
+        (discovery_move). The install then keeps the station id that entry is
+        named after, and the entry gets the new keys once the agent runs.
+        Any other station is new to Home Assistant, also one whose earlier
+        agent stored an id an entry carries: its agent makes its own id.
+        """
+
+        self._setup_station_has_entry = False
+        if self._setup_reinstall_entry is not None:
+            # The install is for the entry at this address already.
+            return
+        host, port = self._setup_install_endpoint()
+        entries = self._async_current_entries()
+        for address in await async_ipv4_addresses(host) if entries else ():
+            if await async_entry_proven_at(self.hass, entries, address, port) is not None:
+                self._setup_station_has_entry = True
+                return
 
     def _setup_reinstall_refused(self: Any, err: Exception) -> ConfigFlowResult | None:
         """End the setup when the install for the entry stopped before any write."""

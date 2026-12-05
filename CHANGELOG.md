@@ -6,13 +6,14 @@ Changes:
 
 - **Two stations in one Home Assistant** are now told apart. The device
   agent could give two stations the same id, so adding the second one was
-  refused as already set up, or moved the first station's entry to it. A new
-  agent now takes the id from the station's own Wi-Fi address. A station that
-  is already set up keeps its id and entities. A second station that was
-  refused keeps its old id until its agent is removed: over SSH on that
-  station, run
-  `/home/bticino/cfg/extra/c300x-native-agent/remove_agent.sh remove` (the
-  station restarts), then add it again.
+  refused as already set up, or moved the first station's entry to it. A
+  station that is added now gets an id from its own Wi-Fi address. A station
+  that is already set up keeps its id and entities, also through agent
+  updates and reinstalls. After the update, add the second station by its
+  address; when the setup asks for its keys, choose **I do not have the keys:
+  reinstall the agent**. If adding it earlier moved the first station's entry
+  to it, that entry now belongs to the second station: add the first station
+  the same way.
 
 ## v3.2.3 - 2026-12-05
 

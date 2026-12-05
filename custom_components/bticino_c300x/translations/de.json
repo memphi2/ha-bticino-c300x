@@ -1547,6 +1547,12 @@
       },
       "assist_listen": {
         "name": "Mit Assist sprechen"
+      },
+      "intercom_call": {
+        "name": "Anrufen"
+      },
+      "intercom_hangup": {
+        "name": "Intercom-Ruf auflegen"
       }
     },
     "camera": {
@@ -2091,6 +2097,30 @@
     },
     "assist_mic_unsupported": {
       "message": "Der Agent dieser Station kann das Mikrofon nicht aufnehmen."
+    },
+    "intercom_call_busy": {
+      "message": "Die Station ist in einem Gespräch, klingelt, zeigt eine Kamera oder hat gerade einen Intercom-Ruf gestartet. Versuche es erneut, wenn sie frei ist."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "Die Station führt unter der Busadresse {peer} keine interne Sprechverbindung."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "Die eigene Busadresse der Station ist nicht bekannt, deshalb kann sie keinen Intercom-Ruf starten oder beenden."
+    },
+    "intercom_call_state_unknown": {
+      "message": "Die Station hat ihren Rufzustand nicht gemeldet. Versuche es gleich noch einmal."
+    },
+    "intercom_call_failed": {
+      "message": "Der {model} konnte den Intercom-Ruf an die Busadresse {peer} nicht starten: Der Agent war nicht erreichbar oder der Bus hat den Ruf nicht angenommen."
+    },
+    "intercom_hangup_no_call": {
+      "message": "Die Station hat keinen Intercom-Ruf, der aufgelegt werden kann."
+    },
+    "intercom_hangup_busy": {
+      "message": "Die Station ist in einem Türruf oder zeigt eine Kamera; diese Taste beendet nur Intercom-Rufe."
+    },
+    "intercom_hangup_failed": {
+      "message": "Der {model} konnte den Intercom-Ruf nicht beenden: Der Agent war nicht erreichbar oder der Bus hat den Befehl nicht angenommen."
     }
   },
   "issues": {

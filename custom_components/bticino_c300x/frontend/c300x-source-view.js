@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=5ecee4d3ae41ffdb";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=5ecee4d3ae41ffdb";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=5ecee4d3ae41ffdb";
-import { mediaLocalize } from "./c300x-media-translations.js?v=5ecee4d3ae41ffdb";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=5ecee4d3ae41ffdb";
-import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=5ecee4d3ae41ffdb";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=6c7066d176dc94b2";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=6c7066d176dc94b2";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=6c7066d176dc94b2";
+import { mediaLocalize } from "./c300x-media-translations.js?v=6c7066d176dc94b2";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=6c7066d176dc94b2";
+import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=6c7066d176dc94b2";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -33,6 +33,7 @@ function equipmentAction(card, route) {
   if (!route) return null;
   // During a live call with this unit the station's Hang up button takes the
   // place of its Call button, which otherwise stays, disabled, while it cannot be pressed.
+  // The station refuses a hang-up when its call is already over.
   const hangup = route.intercom?.hangup && intercomView(card, route)?.mine ? route.intercom.hangup : "";
   const control = route.stream ? card._unitPlayer ? "stop" : "play" : hangup ? "hangup" : route.intercom?.call ? "call"
     : route.button ? "activate" : route.child ? "details" : "";
@@ -55,7 +56,8 @@ function intercomView(card, route) {
 }
 
 // A control the card shows but cannot press now.
-const blocked = (route, action, intercom) => action?.control === "call" && (!route.button || !!intercom?.busy);
+const blocked = (route, action, intercom) => action?.control === "call" ? !route.button || !!intercom?.busy
+  : action?.control === "hangup" && !route.intercom?.hangupReady;
 
 // The station's refusal ("busy", ...), for a short time or until the next intercom event.
 function showRefusal(card, identity, stamp, text) {

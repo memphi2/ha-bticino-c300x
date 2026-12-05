@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=5ecee4d3ae41ffdb";
+} from "./c300x-translations.js?v=6c7066d176dc94b2";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,10 +10,10 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=5ecee4d3ae41ffdb";
+} from "./c300x-entity-resolver.js?v=6c7066d176dc94b2";
 
-import { stationUnits } from "./c300x-unit-route.js?v=5ecee4d3ae41ffdb";
-import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=5ecee4d3ae41ffdb";
+import { stationUnits } from "./c300x-unit-route.js?v=6c7066d176dc94b2";
+import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=6c7066d176dc94b2";
 
 const types = ["station","outdoor_unit","audio_unit","camera","intercom","actuator"];
 

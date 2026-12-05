@@ -1580,7 +1580,8 @@ function intercomFixture(kind = "internal_intercom", address = "18") {
     translation_key: "intercom_call", unique_id: station + "_intercom_call"};
   h.states[event] = {state: "unknown", attributes: {}};
   const hangup = "button.indoor_hang_up_intercom_call";
-  const addHangup = (state = "unavailable") => {
+  // Available whenever the agent is: the station refuses a hang-up without a call.
+  const addHangup = (state = "unknown") => {
     h.entities[hangup] = {entity_id: hangup, device_id: "device-1", config_entry_id: f.entry, platform: "bticino_c300x",
       translation_key: "intercom_hangup", unique_id: station + "_intercom_hangup"};
     h.states = {...h.states, [hangup]: {state, attributes: {}}};
@@ -1598,7 +1599,7 @@ function intercomFixture(kind = "internal_intercom", address = "18") {
   return {...f, call, event, fire, hangup, addHangup, setCallState};
 }
 
-test("an intercom card hangs up the station's live call with its unit through the station's HA button", async () => {
+test("an intercom card hangs up the station's live call with its unit through the station's HA button", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-hangup");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
@@ -1607,12 +1608,14 @@ test("an intercom card hangs up the station's live call with its unit through th
     f.addHangup();
     card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
     assert.equal(icon(), "mdi:phone-outgoing", "no hang-up without a call");
+    // Whenever the card shows a live call with its unit, also one HA saw start
+    // before a restart or a reload: the button needs no intercom event.
     for (const [type, attrs] of [
       ["outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}],
       ["peer_identified", {direction: "incoming", peer: "18", phase: "ringing"}],
       ["answered", {direction: "incoming", peer: "18", phase: "answered", answered: true}],
     ]) {
-      f.fire(type, attrs); f.addHangup("unknown"); card.hass = h;
+      f.fire(type, attrs); card.hass = h;
       assert.equal(icon(), "mdi:phone-hangup", type);
       assert.equal(card._actionButtonEl.title, "Hang Up");
       assert.equal(card._actionButtonEl.disabled, false);
@@ -1625,25 +1628,38 @@ test("an intercom card hangs up the station's live call with its unit through th
       assert.equal(icon(), "mdi:phone-outgoing", String(peer));
       assert.equal(card._actionButtonEl.disabled, true);
     }
-    // The station's button unavailable (no live call seen by HA) or another station's: no hang-up.
+    // The agent away: the control stays and cannot be pressed.
     f.fire("answered", {direction: "outgoing", peer: "18", phase: "answered", answered: true});
     f.addHangup("unavailable"); card.hass = h;
-    assert.equal(icon(), "mdi:phone-outgoing");
+    assert.equal(icon(), "mdi:phone-hangup");
+    assert.equal(card._actionButtonEl.disabled, true);
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(f.calls.length, 1);
+    // Another station's button: no hang-up.
     f.addHangup("unknown"); h.entities[f.hangup].unique_id = "c300x-other_intercom_hangup"; card.hass = {...h};
     assert.equal(icon(), "mdi:phone-outgoing");
     f.addHangup("unknown"); card.hass = {...h};
     // A refused registry recheck never presses.
+    const transport = f.h.callWS;
     f.h.callWS = async () => ({[f.sensor]: h.entities[f.sensor], [f.hangup]: {...h.entities[f.hangup], unique_id: "wrong"}});
     card.hass = h;
     assert.equal(icon(), "mdi:phone-hangup");
     await card._actionButtonEl.dispatch("click");
     assert.equal(f.calls.length, 1);
+    // A call that is already over: the station's refusal, for a short time.
+    f.h.callWS = transport; card.hass = h;
+    t.mock.timers.enable({apis: ["setTimeout"]});
+    h.callService = async () => { throw {code: "home_assistant_error", message: "The station has no intercom call."}; };
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "The station has no intercom call.");
+    t.mock.timers.tick(2000);
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "In conversation");
     // The ended call ends the hang-up control.
     f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", answered: true, reason: "end_frame"});
-    f.addHangup("unavailable"); card.hass = h;
+    card.hass = h;
     assert.equal(icon(), "mdi:phone-outgoing");
     assert.equal(card._actionButtonEl.disabled, false);
-  } finally { card.disconnectedCallback(); }
+  } finally { t.mock.timers.reset(); card.disconnectedCallback(); }
 });
 
 test("an intercom card shows the calls with its unit and calls it through its HA button", async (t) => {

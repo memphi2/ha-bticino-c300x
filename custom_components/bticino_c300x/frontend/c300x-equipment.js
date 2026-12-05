@@ -1,5 +1,5 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=0aea25b2854c24f6";
-import { callablePeer } from "./c300x-intercom.js?v=0aea25b2854c24f6";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=5ecee4d3ae41ffdb";
+import { callablePeer } from "./c300x-intercom.js?v=5ecee4d3ae41ffdb";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
@@ -188,25 +188,27 @@ export function equipmentRoute(card, cfg = card._config) {
   const button = ["actuator","intercom"].includes(type) && match && s && s.state !== "unavailable"
     && typeof h.callService === "function" && typeof h.callWS === "function" ? member.id : "";
   // The intercom unit the station can call: its Call button, the station's
-  // Intercom call event, whose peer is this unit's bus address, and the
-  // station's Hang up button, usable only while the station's call is live.
+  // Intercom call event, whose peer is this unit's bus address, the station's
+  // call state, and the station's Hang up button, usable only while the station's call is live.
   const hangup = type === "intercom" && stationMember(h, d, registry, events, "button.", "intercom_hangup");
   const intercom = type === "intercom" && callablePeer(d.address, d.kind)
     ? {event: stationMember(h, d, registry, events, "event.", "intercom_call"), call: match ? member.id : "",
+      callState: stationMember(h, d, registry, events, "sensor.", "station_call_state"),
       hangup: hangup && read(hangup) && read(hangup).state !== "unavailable" && typeof h.callService === "function"
         && typeof h.callWS === "function" ? hangup : ""} : null;
   return {...d, identity, stream, button, intercom, memberId:match ? member.id : "",
     scope:stream ? {source_id:member.source} : null};
 }
 
-// The station's Intercom call event and Hang up button, on the station device.
+// The station's Intercom call event, Hang up button and call state, on the station device.
 function stationIntercomIds(h, device) {
   const station = h?.devices?.[device]?.via_device_id || device;
   return Object.keys(h?.entities || {}).filter(id => {
     const e = h.entities[id];
     return e?.platform === DOMAIN && e.device_id === station
       && (id.startsWith("event.") && e.translation_key === "intercom_call"
-        || id.startsWith("button.") && e.translation_key === "intercom_hangup");
+        || id.startsWith("button.") && e.translation_key === "intercom_hangup"
+        || id.startsWith("sensor.") && e.translation_key === "station_call_state");
   });
 }
 

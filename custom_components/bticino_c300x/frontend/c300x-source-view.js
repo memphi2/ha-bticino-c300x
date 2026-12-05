@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=0aea25b2854c24f6";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=0aea25b2854c24f6";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=0aea25b2854c24f6";
-import { mediaLocalize } from "./c300x-media-translations.js?v=0aea25b2854c24f6";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=0aea25b2854c24f6";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=0aea25b2854c24f6";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=5ecee4d3ae41ffdb";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=5ecee4d3ae41ffdb";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=5ecee4d3ae41ffdb";
+import { mediaLocalize } from "./c300x-media-translations.js?v=5ecee4d3ae41ffdb";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=5ecee4d3ae41ffdb";
+import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=5ecee4d3ae41ffdb";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -40,14 +40,32 @@ function equipmentAction(card, route) {
     device:hangup ? route.stationDevice : route.device} : null;
 }
 
-// The station's intercom calls with this unit; busy while it is in any intercom call.
+// The station's intercom calls with this unit; busy while it is in any intercom
+// call, or in any other call its call state names (a door ring, a view, the
+// answering machine): the station refuses to call then.
 function intercomView(card, route) {
   if (!route?.intercom) return null;
+  const state = route.intercom.callState ? card._entitySnapshot(route.intercom.callState)?.state : null;
+  const station = typeof state === "string" && !["idle", "unknown", "unavailable"].includes(state);
   const event = route.intercom.event && card._entitySnapshot(route.intercom.event);
-  if (!event) return {busy: false, stamp: ""};
+  if (!event) return {busy: station, stamp: ""};
   const status = intercomStatus(event, route.address, Date.now(), route.kind);
-  return {...status, stamp: event.state, text: intercomStatusText(key => card._label(key),
+  return {...status, busy: status.busy || station, stamp: event.state, text: intercomStatusText(key => card._label(key),
     card._hass?.language || card._hass?.locale?.language || "en", status)};
+}
+
+// A control the card shows but cannot press now.
+const blocked = (route, action, intercom) => action?.control === "call" && (!route.button || !!intercom?.busy);
+
+// The station's refusal ("busy", ...), for a short time or until the next intercom event.
+function showRefusal(card, identity, stamp, text) {
+  const failure = card._intercomError = {identity, stamp, text};
+  window.clearTimeout(card._intercomErrorTimer);
+  card._intercomErrorTimer = window.setTimeout(() => {
+    if (card._intercomError !== failure) return;
+    card._intercomError = null;
+    if (!card._disposed) card._updateState();
+  }, C300X_NOTICE_TIMEOUT_MS);
 }
 
 export async function handleEquipmentAction(card, details = false) {
@@ -62,7 +80,7 @@ export async function handleEquipmentAction(card, details = false) {
   else if (action.control === "stop") { stopUnitPlayer(card); card._updateState(); }
   else if (["activate","call","hangup"].includes(action.control) && !card._equipmentPending) {
     const intercom = intercomView(card, route);
-    if ((action.control === "call" && intercom?.busy) || !action.button) return;
+    if (blocked(route, action, intercom) || !action.button) return;
     card._equipmentPending = action; card._error = ""; card._intercomError = null; card._updateState();
     try {
       if (!await confirmEquipmentButton(card, route, action.button) || card._equipmentPending !== action
@@ -74,9 +92,8 @@ export async function handleEquipmentAction(card, details = false) {
     }
     catch (err) {
       if (card._equipmentRoute()?.identity !== action.identity) return;
-      // The refusal of the station ("busy", ...) until the next intercom event.
-      if (intercom) card._intercomError = {identity: action.identity, stamp: intercom.stamp,
-        text: typeof err?.message === "string" && err.message ? err.message : card._label("unavailable")};
+      if (intercom) showRefusal(card, action.identity, intercom.stamp,
+        typeof err?.message === "string" && err.message ? err.message : card._label("unavailable"));
       else card._error = card._label("unavailable");
     }
     finally {
@@ -99,7 +116,7 @@ export function sourceView(card) {
       picture: route?.scope ? card._snapshotUrl || "" : "",
       hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,
       showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : "",
-      statusText: !card._equipmentPending && intercom?.text || "", blocked: action?.control === "call" && (!route.button || !!intercom?.busy), error};
+      statusText: !card._equipmentPending && intercom?.text || "", blocked: !!route && blocked(route, action, intercom), error};
   }
   if (role === "unit") {
     const route = card._unitRoute();

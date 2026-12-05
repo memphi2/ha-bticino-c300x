@@ -1,0 +1,70 @@
+#ifndef C300X_INTERCOM_CALL_H
+#define C300X_INTERCOM_CALL_H
+
+#include <stddef.h>
+
+/* One intercom call of the station at a time, between indoor units: followed
+ * from the bus frames and the station's call state, reported as
+ * intercom.call. It is no door call: it never enters the call table.
+ *
+ * Call kinds (bt_vct): 6 internal (general with target 4), 7 external, 14
+ * pager; the media type is always 2 (audio). Kind 15 is the app's home call.
+ * Incoming, on the OPEN channel:  *8*1#<kind>#2#<placeholder>*<own|4>##,
+ * the caller in *8*9#<kind>#2*<caller>[#2]##, up to 10 s later.
+ * Outgoing: the display's *8*1#<kind>#2#<own>*<target>## on the aswm channel
+ * (bt_vct's frames come there too, never with the own where in front), then
+ * the station's call state 5; without that frame state 5 alone starts it.
+ * Answer: *8*2#<kind>#<mt>*<where>## or call state 6. End: *8*3#<kind>#..
+ * or the station idle after it was not. */
+#define C300X_INTERCOM_WHERE_LEN 24
+/* A lost end: no frame and no call state for this long ends the call. */
+#define C300X_INTERCOM_RINGING_TIMEOUT_MS 90000
+#define C300X_INTERCOM_ANSWERED_TIMEOUT_MS 1800000
+
+enum c300x_intercom_phase {
+    C300X_INTERCOM_NONE = 0,
+    C300X_INTERCOM_RINGING,
+    C300X_INTERCOM_ANSWERED,
+    C300X_INTERCOM_ENDED,
+};
+
+/* type and data_json of one event to send; data_json is a JSON object. */
+typedef void (*c300x_intercom_emit_fn)(void *context, const char *type, const char *data_json);
+
+struct c300x_intercom {
+    enum c300x_intercom_phase phase;
+    int outgoing;
+    int answered;       /* it was answered, also once it ended */
+    const char *kind;   /* internal, external, general, pager; NULL while not known */
+    const char *reason; /* ended: end_frame, station_idle, timeout */
+    char peer[C300X_INTERCOM_WHERE_LEN]; /* empty while not known */
+    unsigned long seq;  /* one-based since the agent started */
+    long long started_ms;
+    long long updated_ms;
+    int station_code;   /* the last call state, -1 before the first */
+    int station_busy;   /* the station reported a call state other than idle during this call */
+    /* What the last intercom.call said: the same is not sent twice. */
+    enum c300x_intercom_phase sent_phase;
+    const char *sent_kind;
+    char sent_peer[C300X_INTERCOM_WHERE_LEN];
+    c300x_intercom_emit_fn emit;
+    void *context;
+};
+
+void c300x_intercom_init(struct c300x_intercom *intercom, c300x_intercom_emit_fn emit, void *context);
+/* 1 for a frame that can start an intercom call (*8*1# with kind 6, 7 or 14). */
+int c300x_intercom_start_frame(const char *frame);
+/* A bus frame. gui: it came on the aswm channel, where only the display's
+ * start of an outgoing call counts. own: the station's own where, NULL or
+ * empty while not known (no outgoing call is read from a frame then). */
+void c300x_intercom_frame(struct c300x_intercom *intercom, const char *frame, int gui, const char *own,
+                          long long now);
+/* The station's call state (*#8**35), repeats ignored. */
+void c300x_intercom_station(struct c300x_intercom *intercom, int code, long long now);
+void c300x_intercom_tick(struct c300x_intercom *intercom, long long now);
+/* -1 while no call needs a timer. */
+int c300x_intercom_timeout_ms(const struct c300x_intercom *intercom, long long now);
+/* The live call, else the last one, else null. */
+int c300x_intercom_json(const struct c300x_intercom *intercom, long long now, char *out, size_t out_len);
+
+#endif

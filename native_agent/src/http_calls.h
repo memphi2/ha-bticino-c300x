@@ -7,6 +7,7 @@
 #include "camera_catalog.h"
 #include "door_contact.h"
 #include "http_request.h"
+#include "intercom_call.h"
 #include "outdoor_units.h"
 
 struct c300x_config;
@@ -25,6 +26,7 @@ struct c300x_unlock_resolved {
 
 struct c300x_call_hub {
     struct c300x_calls calls;
+    struct c300x_intercom intercom; /* the station's intercom call, never in calls */
     struct c300x_outdoor_units units;
     struct c300x_camera_catalog camera_catalog;
     int camera_view;
@@ -53,6 +55,9 @@ void c300x_call_hub_bind(struct c300x_call_hub *hub, struct c300x_video *const *
                          const struct c300x_video_control *control);
 /* Every bus frame, before it becomes an event. */
 void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame);
+/* A frame of the aswm channel (to bt_answering_machine): only the display's
+ * start of an intercom call is read from it. */
+void c300x_call_hub_gui_frame(struct c300x_call_hub *hub, const char *frame);
 /* Before an event goes out: 1 send it as it is, 2 send out instead. A ring
  * reaches it only once the duplicate filter let it through. */
 int c300x_call_hub_event(struct c300x_call_hub *hub, const char *type, const char *data,

@@ -4624,7 +4624,9 @@ static void handle_udp_event(
     }
     memcpy(system, buffer + 8, (size_t)(system_end - 8));
     system[system_end - 8] = '\0';
-    if (strcmp(system, "OPEN") != 0) {
+    /* aswm: what bt_answering_machine is sent, for the display's intercom call only. */
+    int gui = strcmp(system, "aswm") == 0;
+    if (!gui && strcmp(system, "OPEN") != 0) {
         return;
     }
     msg_start = system_end + 13;
@@ -4643,6 +4645,10 @@ static void handle_udp_event(
     }
     memcpy(msg, buffer + msg_start, (size_t)(msg_end - msg_start));
     msg[msg_end - msg_start] = '\0';
+    if (gui) {
+        c300x_call_hub_gui_frame(&runtime->calls, msg);
+        return;
+    }
     c300x_announce_door_frame(&runtime->announce, msg);
     c300x_mic_capture_door_frame(&runtime->mic, msg);
     c300x_livecam_door_frame(&runtime->livecam, msg);

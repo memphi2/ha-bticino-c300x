@@ -1054,7 +1054,8 @@ static void station_states(void)
 
     assert(!c300x_station_state_parse("*#8**35##", &code) && !c300x_station_state_parse("*#8**36*1*0*0##", &code));
     assert(!c300x_station_state_parse("*#8**35*1*0*0##x", &code) && !c300x_station_state_parse(NULL, &code));
-    assert(c300x_station_state_name(5) == NULL && c300x_station_state_name(10) == NULL);
+    assert(strcmp(c300x_station_state_name(5), "calling") == 0);
+    assert(c300x_station_state_name(10) == NULL && c300x_station_state_name(12) == NULL);
     assert(strcmp(c300x_station_state_name(4), "waiting") == 0);
 
     /* c300x-aswm-ring-audio-20260704-143004: nobody answers, the answering
@@ -1147,7 +1148,9 @@ static void station_states(void)
     tick(60000 + C300X_CALL_SETTLE_MS);
     assert(count("call.ended") == 0 && c300x_calls_is_current(&calls, "8f3a1c2e-1"));
     station("*#8**35*5*0*0##", 60100);
-    expect(nth("station.call_state", 2), "{\"code\":5,\"state\":null}");
+    expect(nth("station.call_state", 2), "{\"code\":5,\"state\":\"calling\"}");
+    station("*#8**35*11*0*0##", 60200);
+    expect(nth("station.call_state", 3), "{\"code\":11,\"state\":null}");
     assert(calls.idle_ms == -1);
 }
 

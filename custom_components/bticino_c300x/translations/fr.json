@@ -1608,6 +1608,58 @@
             }
           }
         }
+      },
+      "intercom_call": {
+        "name": "Appel intercom",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Appel entrant",
+              "outgoing": "Appel sortant",
+              "peer_identified": "Autre poste identifié",
+              "answered": "Répondu",
+              "ended": "Terminé"
+            }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "incoming": "Entrant",
+              "outgoing": "Sortant"
+            }
+          },
+          "kind": {
+            "name": "Type",
+            "state": {
+              "internal": "Interne",
+              "external": "Externe",
+              "general": "Appel général",
+              "pager": "Pager"
+            }
+          },
+          "peer": {
+            "name": "Autre poste"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Sonne",
+              "answered": "Répondu",
+              "ended": "Terminé"
+            }
+          },
+          "answered": {
+            "name": "Répondu"
+          },
+          "reason": {
+            "name": "Raison de la fin",
+            "state": {
+              "end_frame": "Fin de l'appel",
+              "station_idle": "Station au repos",
+              "timeout": "Aucune fin vue"
+            }
+          }
+        }
       }
     },
     "media_player": {

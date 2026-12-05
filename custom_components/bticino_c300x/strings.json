@@ -1608,6 +1608,58 @@
             }
           }
         }
+      },
+      "intercom_call": {
+        "name": "Intercom call",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Incoming call",
+              "outgoing": "Outgoing call",
+              "peer_identified": "Other unit identified",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "incoming": "Incoming",
+              "outgoing": "Outgoing"
+            }
+          },
+          "kind": {
+            "name": "Kind",
+            "state": {
+              "internal": "Internal",
+              "external": "External",
+              "general": "General call",
+              "pager": "Pager"
+            }
+          },
+          "peer": {
+            "name": "Other unit"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ringing",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "answered": {
+            "name": "Answered"
+          },
+          "reason": {
+            "name": "Reason for the end",
+            "state": {
+              "end_frame": "End of the call",
+              "station_idle": "Station idle",
+              "timeout": "No end seen"
+            }
+          }
+        }
       }
     },
     "media_player": {

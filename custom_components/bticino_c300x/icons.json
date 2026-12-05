@@ -63,6 +63,9 @@
       },
       "stair_light": {
         "default": "mdi:stairs"
+      },
+      "intercom_call": {
+        "default": "mdi:phone-in-talk"
       }
     },
     "select": {

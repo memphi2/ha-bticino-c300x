@@ -726,6 +726,10 @@ ADDED_IN_3_1_0 = {"event": [
 ], "sensor": [
     ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
 ]}
+# 3.3.0: the station's intercom calls as an event entity.
+ADDED_IN_3_3_0 = {"event": [
+    ["C300XIntercomCallEventEntity", "entry_intercom_call", "intercom_call", None, "True", None],
+]}
 # 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
 # the agent samples system metrics (not the last document).
 WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
@@ -773,7 +777,7 @@ def as_in_2_10_0(
     inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
     metrics: bool,
 ) -> dict[str, list]:
-    """The inventory with the declared 3.1.0 and 3.2.0 changes taken back."""
+    """The inventory with the declared 3.1.0, 3.2.0 and 3.3.0 changes taken back."""
 
     for rows in inventory.values():
         for row in rows:
@@ -782,9 +786,10 @@ def as_in_2_10_0(
                 assert row[0] == current, row
                 row[0] = historical
         rows.sort(key=json.dumps)
-    for platform, rows in ADDED_IN_3_1_0.items():
-        for row in rows:
-            inventory[platform].remove(row)
+    for added in (ADDED_IN_3_1_0, ADDED_IN_3_3_0):
+        for platform, rows in added.items():
+            for row in rows:
+                inventory[platform].remove(row)
     inventory["switch"].remove(WIFI_SWITCH)
     for row in WIFI_SENSORS:
         if metrics:

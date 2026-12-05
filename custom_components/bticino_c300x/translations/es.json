@@ -1547,6 +1547,12 @@
       },
       "assist_listen": {
         "name": "Hablar con Assist"
+      },
+      "intercom_call": {
+        "name": "Llamar"
+      },
+      "intercom_hangup": {
+        "name": "Colgar llamada de intercomunicación"
       }
     },
     "camera": {
@@ -1605,6 +1611,58 @@
             "state": {
               "activated": "Encendida",
               "deactivated": "Apagada"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Llamada de intercomunicación",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Llamada entrante",
+              "outgoing": "Llamada saliente",
+              "peer_identified": "Otra unidad identificada",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "direction": {
+            "name": "Dirección",
+            "state": {
+              "incoming": "Entrante",
+              "outgoing": "Saliente"
+            }
+          },
+          "kind": {
+            "name": "Tipo",
+            "state": {
+              "internal": "Interna",
+              "external": "Externa",
+              "general": "Llamada general",
+              "pager": "Buscapersonas"
+            }
+          },
+          "peer": {
+            "name": "Otra unidad"
+          },
+          "phase": {
+            "name": "Fase",
+            "state": {
+              "ringing": "Sonando",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "answered": {
+            "name": "Contestada"
+          },
+          "reason": {
+            "name": "Motivo del fin",
+            "state": {
+              "end_frame": "Fin de la llamada",
+              "station_idle": "Estación en reposo",
+              "timeout": "No se vio el fin"
             }
           }
         }
@@ -1753,10 +1811,12 @@
           "ringing": "Sonando",
           "viewing": "Visualizando",
           "waiting": "En espera",
+          "calling": "Llamando",
           "conversation": "Conversación",
           "answering_machine": "Contestador",
           "greeting": "Saludo",
-          "recording": "Grabando"
+          "recording": "Grabando",
+          "playback": "Reproducción"
         }
       }
     },
@@ -2037,6 +2097,30 @@
     },
     "assist_mic_unsupported": {
       "message": "El agente de este videoportero no puede capturar el micrófono."
+    },
+    "intercom_call_busy": {
+      "message": "El videoportero está en una llamada, está sonando, muestra una cámara o acaba de iniciar una llamada de intercomunicación. Inténtalo de nuevo cuando esté libre."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "El videoportero no tiene ningún intercomunicador interno con la dirección de bus {peer}."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "No se conoce la dirección de bus del propio videoportero, por lo que no puede iniciar ni terminar una llamada de intercomunicación."
+    },
+    "intercom_call_state_unknown": {
+      "message": "El videoportero no ha indicado su estado de llamada. Inténtalo de nuevo en un momento."
+    },
+    "intercom_call_failed": {
+      "message": "El {model} no ha podido iniciar la llamada de intercomunicación a la dirección de bus {peer}: no se pudo contactar con el agente o el bus no aceptó la llamada."
+    },
+    "intercom_hangup_no_call": {
+      "message": "El videoportero no tiene ninguna llamada de intercomunicación que colgar."
+    },
+    "intercom_hangup_busy": {
+      "message": "El videoportero está en una llamada de puerta o muestra una cámara; este botón solo termina llamadas de intercomunicación."
+    },
+    "intercom_hangup_failed": {
+      "message": "El {model} no ha podido terminar la llamada de intercomunicación: no se pudo contactar con el agente o el bus no aceptó el comando."
     }
   },
   "issues": {

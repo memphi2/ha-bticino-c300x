@@ -1547,6 +1547,12 @@
       },
       "assist_listen": {
         "name": "Talk to Assist"
+      },
+      "intercom_call": {
+        "name": "Call"
+      },
+      "intercom_hangup": {
+        "name": "Hang up intercom call"
       }
     },
     "camera": {
@@ -1605,6 +1611,58 @@
             "state": {
               "activated": "Activated",
               "deactivated": "Deactivated"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Intercom call",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Incoming call",
+              "outgoing": "Outgoing call",
+              "peer_identified": "Other unit identified",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "direction": {
+            "name": "Direction",
+            "state": {
+              "incoming": "Incoming",
+              "outgoing": "Outgoing"
+            }
+          },
+          "kind": {
+            "name": "Kind",
+            "state": {
+              "internal": "Internal",
+              "external": "External",
+              "general": "General call",
+              "pager": "Pager"
+            }
+          },
+          "peer": {
+            "name": "Other unit"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ringing",
+              "answered": "Answered",
+              "ended": "Ended"
+            }
+          },
+          "answered": {
+            "name": "Answered"
+          },
+          "reason": {
+            "name": "Reason for the end",
+            "state": {
+              "end_frame": "End of the call",
+              "station_idle": "Station idle",
+              "timeout": "No end seen"
             }
           }
         }
@@ -1753,10 +1811,12 @@
           "ringing": "Ringing",
           "viewing": "Viewing",
           "waiting": "Waiting",
+          "calling": "Calling",
           "conversation": "Conversation",
           "answering_machine": "Answering machine",
           "greeting": "Greeting",
-          "recording": "Recording"
+          "recording": "Recording",
+          "playback": "Playback"
         }
       }
     },
@@ -2037,6 +2097,30 @@
     },
     "assist_mic_unsupported": {
       "message": "This station's agent cannot capture the microphone."
+    },
+    "intercom_call_busy": {
+      "message": "The station is in a call, is ringing, shows a camera or has just started an intercom call. Try again when it is idle."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "The station does not list an internal intercom at bus address {peer}."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "The station's own bus address is not known, so it cannot place or end an intercom call."
+    },
+    "intercom_call_state_unknown": {
+      "message": "The station did not report its call state. Try again in a moment."
+    },
+    "intercom_call_failed": {
+      "message": "The {model} could not start the intercom call to bus address {peer}: the agent could not be reached or the bus did not accept the call."
+    },
+    "intercom_hangup_no_call": {
+      "message": "The station has no intercom call to hang up."
+    },
+    "intercom_hangup_busy": {
+      "message": "The station is in a door call or shows a camera; this button ends only intercom calls."
+    },
+    "intercom_hangup_failed": {
+      "message": "The {model} could not end the intercom call: the agent could not be reached or the bus did not accept the command."
     }
   },
   "issues": {

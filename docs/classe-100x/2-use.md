@@ -15,8 +15,8 @@ Everything here is **in test** in
 | --- | --- | --- |
 | Card, live video, Ring Call, Home Call, talking | Yes | As on the Classe 300X: [card and calls](../classe-300x/2-use.md#doorbell-card) |
 | Forwarding select | Yes | [Forwarding](../classe-300x/2-use.md#video-ring-calls-and-home-calls) |
-| Outdoor units as devices (Doorbell ring event, Door event, Call sensor, door button, Camera, door contact); Station ring, Stair light event, Station call state | Yes | [Outdoor units](../classe-300x/2-use.md#station-and-outdoor-units) |
-| Configured cameras and intercoms as devices | When independently addressable | Find them below the indoor station in the integration's **Devices** list. A listing does not add a stream or call action. [Devices and functions](../reference.md#which-functions-appear) |
+| Outdoor units as devices (Doorbell ring event, Door event, Call sensor, door button, Camera, door contact); Station ring, Stair light event, Intercom call event, Hang up intercom call button, Station call state | Yes | [Outdoor units](../classe-300x/2-use.md#station-and-outdoor-units) |
+| Configured cameras and intercoms as devices | When independently addressable | Find them below the indoor station in the integration's **Devices** list. A listing does not add a stream; an internal intercom has a **Call** button. [Devices and functions](../reference.md#which-functions-appear) |
 | Wired apartment doorbell | When the agent detects its input | Enable **Floor bell** on the indoor station (disabled by default). This is separate from an outdoor unit's ring. |
 | Door unlock, stair light, activations | Yes | [Activations](../classe-300x/2-use.md#door-stair-light-and-activations) |
 | Visitor images, ring recordings | Yes | [Visitor images](../classe-300x/2-use.md#visitor-images), [Recording a ring](../classe-300x/2-use.md#recording-a-ring) |

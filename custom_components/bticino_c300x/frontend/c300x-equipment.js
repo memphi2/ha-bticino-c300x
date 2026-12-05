@@ -1,4 +1,5 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=20ae3e9ee519d595";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=a72cdc032785f047";
+import { callablePeer } from "./c300x-intercom.js?v=a72cdc032785f047";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
@@ -96,6 +97,10 @@ function descriptor(h, id, registry, read) {
       if (!addressOK(address) || e.unique_id !== station + "_camera_" + source
         || ((available(state) || attrs.source_id != null) && source !== attrs.source_id)
         || ((available(state) || attrs.source_type != null) && kind !== attrs.source_type)) return null;
+    } else if (e.translation_key === "intercom_call") {
+      // The station calls this indoor unit: its own Call button.
+      if (!child || kind !== "internal_intercom" || !callablePeer(address)
+        || e.unique_id !== station + "_accessory_" + kind + "_" + address + "_call") return null;
     } else {
       const aid = "station_actuator_" + address?.replaceAll("#","_");
       if (!child || kind !== "actuator" || attrs.activation_type !== kind || attrs.address !== address
@@ -105,7 +110,7 @@ function descriptor(h, id, registry, read) {
   }
   return {id, type, entry, stationDevice, device: e.device_id, child, kind, address, unit, source,
     name: (type === "camera" ? attrs.friendly_name : device.name_by_user || device.name) || id,
-    stationName: parent.name_by_user || parent.name || station, uid: e.unique_id};
+    stationName: parent.name_by_user || parent.name || station, station, uid: e.unique_id};
 }
 
 export function equipmentIds(h, type, config = {}) {
@@ -120,7 +125,7 @@ export function equipmentIds(h, type, config = {}) {
     if (!config.entity && !(unit ? value.includes(":unit:")
       : roles[type]?.some(kind => value.includes(":accessory:" + kind + ":")))) return false;
     return unit ? t === "unit" : t === "sensor"
-      || type === "camera" && t === "camera" || type === "actuator" && t === "button";
+      || type === "camera" && t === "camera" || ["actuator","intercom"].includes(type) && t === "button";
   });
 }
 
@@ -128,7 +133,8 @@ export function equipmentChoices(h, type, registry) {
   const devices = new Map();
   for (const id of equipmentIds(h, type)) {
     const d = descriptor(h, id, registry, i => h.states?.[i]);
-    if (!d?.child || !roles[type]?.includes(d.kind)) continue;
+    if (!d?.child || !roles[type]?.includes(d.kind)
+      || (type === "intercom" && d.type === "button")) continue;
     const key = d.device, list = devices.get(key) || []; list.push(d); devices.set(key, list);
   }
   return [...devices.values()].flatMap(list => {
@@ -148,8 +154,9 @@ export function equipmentRoute(card, cfg = card._config) {
   if (!anchor || (cfg.entry_id && ((anchor.config_entry_id && anchor.config_entry_id !== cfg.entry_id)
     || !owns(h.devices?.[anchor.device_id], cfg.entry_id)))) return null;
   const ids = equipmentIds(h, type, cfg), read = id => card._entitySnapshot(id);
+  const events = type === "intercom" ? stationIntercomIds(h, h.entities[cfg.entity]?.device_id) : [];
   const registry = card._equipmentRegistry ||= new EquipmentRegistry();
-  registry.prepare(h, ids, () => {
+  registry.prepare(h, [...ids, ...events], () => {
     if (!card._disposed && card._equipmentRegistry === registry) card.hass = card._hass;
   });
   const d = descriptor(h, cfg.entity, registry, read);
@@ -165,10 +172,11 @@ export function equipmentRoute(card, cfg = card._config) {
   const identity = JSON.stringify([d.entry,d.stationDevice,d.device,d.uid]);
   if (card._equipmentIdentity && identity !== card._equipmentIdentity) return null;
   card._equipmentIdentity = identity;
-  const kind = type === "camera" ? "camera" : type === "actuator" ? "button" : "";
+  const kind = type === "camera" ? "camera" : ["actuator","intercom"].includes(type) ? "button" : "";
   const candidates = ids.filter(id => {
     const e = h.entities[id], a = read(id)?.attributes;
     return targetType(id, e) === kind && (kind === "camera" ? a?.source_id === d.kind + "_" + d.address.replaceAll("#","_")
+      : type === "intercom" ? e.translation_key === "intercom_call"
       : a?.activation_type === d.kind && a?.address === d.address);
   });
   const member = candidates.length === 1 && descriptor(h, candidates[0], registry, read);
@@ -177,17 +185,47 @@ export function equipmentRoute(card, cfg = card._config) {
   const stream = type === "camera" && match && available(s) && Number.isSafeInteger(features) && features >= 0
     && (features & 2) && typeof h.callWS === "function" ? {id:member.id, source:member.source, device:d.device,
       station:d.stationDevice, entry:d.entry} : null;
-  const button = type === "actuator" && match && s && s.state !== "unavailable"
+  const button = ["actuator","intercom"].includes(type) && match && s && s.state !== "unavailable"
     && typeof h.callService === "function" && typeof h.callWS === "function" ? member.id : "";
-  return {...d, identity, stream, button, memberId:match ? member.id : "", scope:stream ? {source_id:member.source} : null};
+  // The intercom unit the station can call: its Call button, the station's
+  // Intercom call event, whose peer is this unit's bus address, and the
+  // station's Hang up button, usable only while the station's call is live.
+  const hangup = type === "intercom" && stationMember(h, d, registry, events, "button.", "intercom_hangup");
+  const intercom = type === "intercom" && d.kind === "internal_intercom" && callablePeer(d.address)
+    ? {event: stationMember(h, d, registry, events, "event.", "intercom_call"), call: match ? member.id : "",
+      hangup: hangup && read(hangup) && read(hangup).state !== "unavailable" && typeof h.callService === "function"
+        && typeof h.callWS === "function" ? hangup : ""} : null;
+  return {...d, identity, stream, button, intercom, memberId:match ? member.id : "",
+    scope:stream ? {source_id:member.source} : null};
+}
+
+// The station's Intercom call event and Hang up button, on the station device.
+function stationIntercomIds(h, device) {
+  const station = h?.devices?.[device]?.via_device_id || device;
+  return Object.keys(h?.entities || {}).filter(id => {
+    const e = h.entities[id];
+    return e?.platform === DOMAIN && e.device_id === station
+      && (id.startsWith("event.") && e.translation_key === "intercom_call"
+        || id.startsWith("button.") && e.translation_key === "intercom_hangup");
+  });
+}
+
+function stationMember(h, d, registry, ids, prefix, key) {
+  const found = ids.filter(id => {
+    const e = registry.read(h, id);
+    return id.startsWith(prefix) && e && e.translation_key === key && e.device_id === d.stationDevice
+      && e.config_entry_id === d.entry && e.unique_id === d.station + "_" + key;
+  });
+  return found.length === 1 ? found[0] : "";
 }
 
 // button.press takes an entity ID, not an expected UID. Recheck the two
 // registry bindings on the user's click, then recheck the rendered target.
-export async function confirmEquipmentButton(card, route) {
+// The station's Hang up button is on the station device, not the target's.
+export async function confirmEquipmentButton(card, route, button = route.button) {
   const h = card._hass, generation = card._resourceGeneration;
   const connection = h.connection, auth = h.auth, user = h.user?.id;
-  const ids = [...new Set([route.id, route.button])];
+  const hangup = button !== route.button, ids = [...new Set([route.id, button])];
   const expected = ids.map(id => card._equipmentRegistry.read(h,id)?.unique_id);
   let timer;
   try {
@@ -196,10 +234,11 @@ export async function confirmEquipmentButton(card, route) {
     if (card._disposed || card._resourceGeneration !== generation || card._hass?.connection !== connection
       || card._hass?.auth !== auth || card._hass?.user?.id !== user || !full) return false;
     const now = card._equipmentRoute();
-    return now?.identity === route.identity && now.button === route.button && ids.every((id,i) => {
-      const e = full[id];
-      return expected[i] && e?.unique_id === expected[i] && e.entity_id === id && !e.disabled_by
-        && e.platform === DOMAIN && e.device_id === route.device && e.config_entry_id === route.entry;
-    });
+    return now?.identity === route.identity && (hangup ? now.intercom?.hangup === button : now.button === route.button)
+      && ids.every((id,i) => {
+        const e = full[id];
+        return expected[i] && e?.unique_id === expected[i] && e.entity_id === id && !e.disabled_by && e.platform === DOMAIN
+          && e.device_id === (hangup && id === button ? route.stationDevice : route.device) && e.config_entry_id === route.entry;
+      });
   } finally { clearTimeout(timer); }
 }

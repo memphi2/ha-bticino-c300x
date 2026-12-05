@@ -244,7 +244,8 @@ in an intercom call with another unit, or before an incoming caller is
 known, it shows **Station in an intercom call**. Its call button presses
 the unit's **Call** button and waits while the station is in any call: an
 intercom call, a door ring or call, a camera view or the answering
-machine. If the station refuses a press, the status line shows why for a
+machine. Outside an intercom call the status line then shows **Station
+busy**. If the station refuses a press, the status line shows why for a
 moment. While the card shows a call with this unit, the button becomes
 **Hang Up** and presses the station's **Hang up intercom call** button; if
 the call is already over, the station's refusal shows for a moment.

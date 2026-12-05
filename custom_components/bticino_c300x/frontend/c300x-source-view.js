@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=6c7066d176dc94b2";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=6c7066d176dc94b2";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=6c7066d176dc94b2";
-import { mediaLocalize } from "./c300x-media-translations.js?v=6c7066d176dc94b2";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=6c7066d176dc94b2";
-import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=6c7066d176dc94b2";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=b3e6c3d1d073d910";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=b3e6c3d1d073d910";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=b3e6c3d1d073d910";
+import { mediaLocalize } from "./c300x-media-translations.js?v=b3e6c3d1d073d910";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=b3e6c3d1d073d910";
+import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=b3e6c3d1d073d910";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -43,16 +43,18 @@ function equipmentAction(card, route) {
 
 // The station's intercom calls with this unit; busy while it is in any intercom
 // call, or in any other call its call state names (a door ring, a view, the
-// answering machine): the station refuses to call then.
+// answering machine, a playback): the station refuses to call then, and the
+// status says why Call waits.
 function intercomView(card, route) {
   if (!route?.intercom) return null;
   const state = route.intercom.callState ? card._entitySnapshot(route.intercom.callState)?.state : null;
   const station = typeof state === "string" && !["idle", "unknown", "unavailable"].includes(state);
   const event = route.intercom.event && card._entitySnapshot(route.intercom.event);
-  if (!event) return {busy: station, stamp: ""};
+  if (!event) return {busy: station, stamp: "", text: station ? card._label("station_busy") : ""};
   const status = intercomStatus(event, route.address, Date.now(), route.kind);
-  return {...status, busy: status.busy || station, stamp: event.state, text: intercomStatusText(key => card._label(key),
-    card._hass?.language || card._hass?.locale?.language || "en", status)};
+  return {...status, busy: status.busy || station, stamp: event.state, text: !status.busy && station
+    ? card._label("station_busy") : intercomStatusText(key => card._label(key),
+      card._hass?.language || card._hass?.locale?.language || "en", status)};
 }
 
 // A control the card shows but cannot press now.

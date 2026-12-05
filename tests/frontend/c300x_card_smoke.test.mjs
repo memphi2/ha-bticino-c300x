@@ -1729,19 +1729,21 @@ test("an intercom card shows the calls with its unit and calls it through its HA
     f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", reason: "timeout"}); card.hass = h;
     assert.match(status(), /^Last call: outgoing, not answered, /);
     assert.equal(card._secondaryEl.classList.contains("error"), false);
-    // The station in another call (a door ring, a view, the answering machine) refuses to call: no press.
+    // The station in another call (a door ring, a view, the answering machine, a playback) refuses
+    // to call: no press, and the status says why Call waits.
     h.callService = calls; f.calls.length = 0;
     for (const state of ["ringing", "viewing", "conversation", "answering_machine", "playback"]) {
       f.setCallState(state); card.hass = h;
       assert.equal(card._actionButtonEl.disabled, true, state);
       await card._actionButtonEl.dispatch("click");
-      assert.match(status(), /^Last call: /, state);
+      assert.equal(status(), "Station busy", state);
     }
     assert.deepEqual(f.calls, []);
     // Idle, or not known (a code without a name, the agent restarted): the station decides.
     for (const state of ["idle", "unknown"]) {
       f.setCallState(state); card.hass = h;
       assert.equal(card._actionButtonEl.disabled, false, state);
+      assert.match(status(), /^Last call: /, state);
     }
     await card._actionButtonEl.dispatch("click");
     assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);

@@ -1,0 +1,206 @@
+"""Page 0 takes its addresses from the renderer add-on where it is installed.
+
+Under the Supervisor, the form of Page 0 opens with the stream, still and
+touch addresses of the C300X Dashboard Renderer add-on: its options and port
+mapping from the Supervisor, the host's IPv4 address on the route to the
+station from the network integration. Without the Supervisor or the add-on
+the form is the one to type the addresses in.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+from typing import Any
+
+import pytest
+from homeassistant.components import network
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE
+from tests.test_config_flow_helpers import _options_flow
+from tests.test_ha_dashboard_page import ON, _entry, _shown, _step
+
+ROOT = Path(__file__).resolve().parents[1]
+SLUG = "a0d7b954_c300x_dashboard"
+HOST = "192.0.2.10"
+
+
+class _NotReady(Exception):
+    pass
+
+
+class _SupervisorError(Exception):
+    pass
+
+
+class _Supervisor:
+    def __init__(self, addons: list[dict[str, Any]], infos: dict[str, Any]):
+        self.addons_list = addons
+        self.infos = infos
+        self.asked: list[str] = []
+
+    def module(self) -> ModuleType:
+        module = ModuleType("homeassistant.components.hassio")
+        module.HassioNotReadyError = _NotReady  # type: ignore[attr-defined]
+        module.SupervisorError = _SupervisorError  # type: ignore[attr-defined]
+        module.get_addons_list = self.get_addons_list  # type: ignore[attr-defined]
+        module.get_supervisor_client = lambda _hass: SimpleNamespace(  # type: ignore[attr-defined]
+            addons=SimpleNamespace(addon_info=self.addon_info),
+        )
+        return module
+
+    def get_addons_list(self, _hass: Any) -> list[dict[str, Any]]:
+        if isinstance(self.addons_list, Exception):
+            raise self.addons_list
+        return self.addons_list
+
+    async def addon_info(self, slug: str) -> Any:
+        self.asked.append(slug)
+        info = self.infos[slug]
+        if isinstance(info, Exception):
+            raise info
+        return SimpleNamespace(name=info.get("name", "C300X Dashboard Renderer"), options=info.get("options", {}),
+                               network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565}))
+
+
+@pytest.fixture
+def supervisor(monkeypatch):
+    """Home Assistant under the Supervisor with the renderer add-on installed and started."""
+
+    state = _Supervisor(
+        [{"slug": "core_mosquitto", "state": "started"}, {"slug": SLUG, "state": "started"}],
+        {SLUG: {"options": {"rtsp_path": "dash", "touch_enabled": True}}},
+    )
+    targets: list[Any] = []
+
+    async def source_ip(_hass, target_ip=None):
+        targets.append(target_ip)
+        return HOST
+
+    monkeypatch.setitem(sys.modules, "homeassistant.components.hassio", state.module())
+    monkeypatch.setattr(network, "async_get_source_ip", source_ip)
+    state.targets = targets  # type: ignore[attr-defined]
+    return state
+
+
+def _flow(entry: Any, hassio: bool = True) -> Any:
+    flow = _options_flow(entry)
+    flow.hass.config = SimpleNamespace(components={"hassio"} if hassio else set())
+    return flow
+
+
+def _open(entry: Any, hassio: bool = True) -> tuple[Any, dict[str, Any]]:
+    flow = _flow(entry, hassio)
+    _step(flow, "dashboard_page_list")
+    return flow, _step(flow, "ha_dashboard_page")
+
+
+def test_the_form_opens_with_the_addresses_of_the_installed_add_on(supervisor):
+    entry = _entry()
+    flow, form = _open(entry)
+    assert form["step_id"] == "ha_dashboard_page_renderer"
+    assert form["description_placeholders"] == {"addon": "C300X Dashboard Renderer", "host": HOST}
+    assert _shown(form) == {
+        "enabled": False,
+        "stream_url": f"rtsp://{HOST}:8564/dash",
+        "still_url": f"http://{HOST}:8565/still",
+        "touch_url": f"http://{HOST}:8565/touch",
+    }
+    # The address on the route to the station, which the station can reach.
+    assert supervisor.targets == ["192.0.2.20"] and supervisor.asked == [SLUG]
+    # Switched on and sent, it is saved like a typed page.
+    result = _step(flow, "ha_dashboard_page_renderer", {**_shown(form), "enabled": True})
+    assert result["step_id"] == "dashboard_page_list"
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == {
+        "enabled": True,
+        "stream_url": f"rtsp://{HOST}:8564/dash",
+        "still_url": f"http://{HOST}:8565/still",
+        "touch_url": f"http://{HOST}:8565/touch",
+    }
+
+
+def test_an_error_shows_the_add_on_form_again(supervisor):
+    flow, form = _open(_entry())
+    sent = {**_shown(form), "enabled": True, "still_url": ""}
+    refused = _step(flow, "ha_dashboard_page_renderer", sent)
+    assert (refused["step_id"], refused["errors"]) == ("ha_dashboard_page_renderer", {"still_url": "ha_dashboard_address_missing"})
+    assert refused["description_placeholders"] == {"addon": "C300X Dashboard Renderer", "host": HOST}
+
+
+def test_the_add_ons_options_and_ports_make_the_addresses(supervisor):
+    supervisor.infos[SLUG] = {"name": "Dashboard", "options": {"rtsp_path": "home-1", "touch_enabled": False},
+                              "network": {"8564/tcp": 18564, "8565/tcp": 18565}}
+    form = _open(_entry())[1]
+    assert _shown(form) == {"enabled": False, "stream_url": f"rtsp://{HOST}:18564/home-1",
+                            "still_url": f"http://{HOST}:18565/still", "touch_url": None}
+    assert form["description_placeholders"]["addon"] == "Dashboard"
+    # A path the add-on would not take is its default.
+    supervisor.infos[SLUG] = {"options": {"rtsp_path": "a/b"}}
+    assert _shown(_open(_entry())[1])["stream_url"] == f"rtsp://{HOST}:8564/dash"
+
+
+def test_the_add_on_fills_in_its_addresses_and_keeps_the_saved_switch(supervisor):
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "touch_url": "http://192.0.2.30:8080/touch"}})
+    shown = _shown(_open(entry)[1])
+    assert shown["enabled"] is True and shown["stream_url"] == f"rtsp://{HOST}:8564/dash"
+
+
+def test_a_started_add_on_comes_before_a_stopped_one(supervisor):
+    supervisor.addons_list = [{"slug": "local_c300x_dashboard", "state": "stopped"}, {"slug": SLUG, "state": "started"}]
+    supervisor.infos["local_c300x_dashboard"] = {"options": {}}
+    _open(_entry())
+    assert supervisor.asked == [SLUG]
+
+
+def test_a_station_named_by_host_name_takes_the_hosts_default_address(supervisor):
+    entry = _entry()
+    entry.data["agent_host"] = "station.local"
+    _open(entry)
+    assert supervisor.targets == [None]
+
+
+@pytest.mark.parametrize("case", ["no_supervisor", "no_add_on", "not_ready", "supervisor_error", "port_off",
+                                  "no_address", "loopback"])
+def test_without_a_usable_add_on_the_addresses_are_typed(supervisor, monkeypatch, case):
+    hassio = case != "no_supervisor"
+    if case == "no_add_on":
+        supervisor.addons_list = [{"slug": "core_mosquitto", "state": "started"}]
+    elif case == "not_ready":
+        supervisor.addons_list = _NotReady()
+    elif case == "supervisor_error":
+        supervisor.infos[SLUG] = _SupervisorError("boom")
+    elif case == "port_off":
+        supervisor.infos[SLUG] = {"network": {"8564/tcp": None, "8565/tcp": 8565}}
+    elif case in ("no_address", "loopback"):
+        async def source_ip(_hass, target_ip=None):
+            if case == "no_address":
+                raise HomeAssistantError("no address")
+            return "127.0.0.1"
+
+        monkeypatch.setattr(network, "async_get_source_ip", source_ip)
+    form = _open(_entry(), hassio)[1]
+    assert form["step_id"] == "ha_dashboard_page"
+    assert form["description_placeholders"] == {}
+    assert _shown(form) == {"enabled": False, "stream_url": None, "still_url": None, "touch_url": None}
+
+
+def test_every_language_tells_about_the_add_on():
+    base = ROOT / "custom_components" / "bticino_c300x"
+    for path in (base / "strings.json", *sorted((base / "translations").glob("*.json"))):
+        steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
+        manual, renderer = steps["ha_dashboard_page"], steps["ha_dashboard_page_renderer"]
+        assert "C300X Dashboard Renderer" in manual["description"], path.name
+        assert "{addon}" in renderer["description"] and "{host}" in renderer["description"], path.name
+        assert "{" not in manual["description"], path.name
+        assert renderer["title"] == manual["title"], path.name
+        assert renderer["data"] == manual["data"] and renderer["data_description"] == manual["data_description"]
+        assert "C300X Dashboard Renderer" in steps["dashboard_page_list"]["menu_option_descriptions"]["ha_dashboard_page"]
+
+
+def test_the_manifest_names_the_integrations_it_reads():
+    manifest = json.loads((ROOT / "custom_components" / "bticino_c300x" / "manifest.json").read_text())
+    assert "network" in manifest["dependencies"] and "hassio" in manifest["after_dependencies"]
+

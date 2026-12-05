@@ -2507,6 +2507,8 @@ def _options_flow(entry):
         config_entries=SimpleNamespace(
             async_update_entry=update_entry, async_schedule_reload=lambda _entry_id: None
         ),
+        # No Supervisor: nothing is read from add-ons.
+        config=SimpleNamespace(components=set()),
     )
     flow.async_show_form = lambda **kwargs: kwargs  # type: ignore[method-assign]
     flow.async_create_entry = lambda **kwargs: {  # type: ignore[method-assign]

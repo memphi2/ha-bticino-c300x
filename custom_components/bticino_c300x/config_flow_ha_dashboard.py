@@ -4,6 +4,11 @@ The page is the first entry of the page list where the agent can play its
 stream. Its form has a switch, off by default, and the renderer's addresses.
 Saving it saves all settings, as every area of the settings does, and returns
 to the page list.
+
+Where the renderer add-on is installed (ha_dashboard_renderer.py), the form
+opens as its own step with the add-on's addresses filled in and a text that
+says so; it is saved the same way. Otherwise it opens with the saved
+addresses, to be typed.
 """
 
 from __future__ import annotations
@@ -15,11 +20,13 @@ from homeassistant.helpers import selector
 
 from .config_flow_forms import optional_suggested
 from .const import (
+    CONF_AGENT_HOST,
     CONF_DASHBOARD_ENTITIES,
     CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES,
     CONF_HA_DASHBOARD_PAGE,
 )
 from .display_support import entry_display_supported
+from .entry_config import entry_config_value
 from .ha_dashboard_page import (
     ADDRESS_KEYS,
     ENABLED_KEY,
@@ -29,6 +36,7 @@ from .ha_dashboard_page import (
     normalize_ha_dashboard_page,
     valid_address,
 )
+from .ha_dashboard_renderer import async_renderer_addon
 from .live_cameras import (
     LIVE_CAMERAS_MAX,
     entry_live_camera_supported,
@@ -37,6 +45,7 @@ from .live_cameras import (
 from .schema_compat import vol
 
 HA_DASHBOARD_STEP = "ha_dashboard_page"
+HA_DASHBOARD_RENDERER_STEP = "ha_dashboard_page_renderer"
 
 
 def ha_dashboard_schema(values: dict[str, Any]) -> vol.Schema:
@@ -86,6 +95,8 @@ def ha_dashboard_input(
 class HaDashboardPageSteps:
     """The form of Page 0, opened from the page list."""
 
+    _ha_dashboard_form: tuple[str, dict[str, str]] = (HA_DASHBOARD_STEP, {})
+
     async def async_step_ha_dashboard_page(
         self: Any, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -99,13 +110,27 @@ class HaDashboardPageSteps:
         errors: dict[str, str] = {}
         if user_input is None:
             values = normalize_ha_dashboard_page(self._dashboard_options.get(CONF_HA_DASHBOARD_PAGE))
+            self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
+            renderer = await async_renderer_addon(
+                self.hass, str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or ""),
+            )
+            if renderer is not None:
+                values = {ENABLED_KEY: values[ENABLED_KEY], **renderer.addresses}
+                self._ha_dashboard_form = (
+                    HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
+                )
         else:
             values, errors = ha_dashboard_input(self._dashboard_options, user_input)
             if not errors:
                 self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
                 return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
+        step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
-            step_id=HA_DASHBOARD_STEP,
+            step_id=step_id,
             data_schema=ha_dashboard_schema(values),
             errors=errors,
+            description_placeholders=placeholders,
         ))
+
+    # The form filled in from the renderer add-on is sent to its own step.
+    async_step_ha_dashboard_page_renderer = async_step_ha_dashboard_page

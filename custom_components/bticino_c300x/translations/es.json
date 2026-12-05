@@ -1809,7 +1809,8 @@
           "conversation": "Conversación",
           "answering_machine": "Contestador",
           "greeting": "Saludo",
-          "recording": "Grabando"
+          "recording": "Grabando",
+          "playback": "Reproducción"
         }
       }
     },

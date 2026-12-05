@@ -1809,7 +1809,8 @@
           "conversation": "Gespräch",
           "answering_machine": "Anrufbeantworter",
           "greeting": "Ansage",
-          "recording": "Aufnahme"
+          "recording": "Aufnahme",
+          "playback": "Wiedergabe"
         }
       }
     },

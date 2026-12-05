@@ -1809,7 +1809,8 @@
           "conversation": "Conversazione",
           "answering_machine": "Segreteria",
           "greeting": "Annuncio",
-          "recording": "Registrazione"
+          "recording": "Registrazione",
+          "playback": "Riproduzione"
         }
       }
     },

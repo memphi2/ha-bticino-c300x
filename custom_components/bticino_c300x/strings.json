@@ -1809,7 +1809,8 @@
           "conversation": "Conversation",
           "answering_machine": "Answering machine",
           "greeting": "Greeting",
-          "recording": "Recording"
+          "recording": "Recording",
+          "playback": "Playback"
         }
       }
     },

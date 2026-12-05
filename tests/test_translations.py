@@ -462,7 +462,7 @@ def test_fixable_media_setup_repair_uses_ha_issue_fix_flow_schema() -> None:
             "media_setup_repair_required",
         )
         assert "description" not in issue
-        assert "firewall, rtsp" in issue["title"].format(failed_checks="firewall, rtsp", model="C300X")
+        assert "firewall, rtsp" in issue["title"].format(failed_checks="firewall, rtsp", entry_title="C300X 60")
         fix_flow = _path_value(
             data,
             "issues",
@@ -1021,7 +1021,7 @@ def test_the_outdoor_units_repair_is_a_short_checklist_with_a_migration_guide() 
         assert not re.search(r"https?://|\]\(", text), path.name
         assert not re.search(r"bticino_c300x_|event_key|lock_id|entry_id", text), path.name
     german = _load_json(TRANSLATIONS / "de.json")["issues"]["outdoor_units_breaking_change"]
-    assert german["title"] == "Klingelereignis und Türöffner jetzt bei der Außenstelle"
+    assert german["title"] == "{entry_title}: Klingelereignis und Türöffner jetzt bei der Außenstelle"
 
 
 def test_the_outdoor_units_repair_names_the_ring_blueprints_that_stop() -> None:

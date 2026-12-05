@@ -10,10 +10,10 @@ back to its original state.
 
 1. Install the update offered by Marketplace or HACS. Restart Home Assistant
    if it asks you to.
-2. Open **Settings > Repairs** and run **C100X device agent update
-   required**. It updates the agent and its display files with the saved
-   maintenance key; no SSH is needed.
-3. If Repairs offers **Add the C100X Lovelace card**, run it. If the card
+2. Open **Settings > Repairs** and run **Device agent update required**. It
+   updates the agent and its display files with the saved maintenance key;
+   no SSH is needed.
+3. If Repairs offers **Add the Lovelace card**, run it. If the card
    still looks old, reload the browser page without cache.
 4. Check **Media readiness**.
 5. When updating from 3.0.x to 3.1, follow the [3.1 migration guide](../migrate-to-3.1.md)

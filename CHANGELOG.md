@@ -14,6 +14,9 @@ Changes:
   reinstall the agent**. If adding it earlier moved the first station's entry
   to it, that entry now belongs to the second station: add the first station
   the same way.
+- **Repairs** now say which station they belong to: each title starts with
+  the station's name, so with two stations the two agent update Repairs, for
+  example, can be told apart.
 
 ## v3.2.3 - 2026-12-05
 

@@ -239,7 +239,7 @@ at start with the buttons in place; the other pages are checked offline only.
   patch** switch on, the core hook Repair or an agent update tries the pages
   again; saving the display settings does not.
 - If the agent does not know the station's display, Repairs shows
-  **C300X display pages are not available on this station** and the display
+  **Display pages are not available** and the display
   stays as shipped.
 - If the station keeps restarting after an install or update, follow
   [Troubleshooting](4-troubleshooting.md#the-station-keeps-restarting-firmware-306).

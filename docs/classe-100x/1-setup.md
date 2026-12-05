@@ -113,7 +113,7 @@ offered fix.
 
 ## Add the Card
 
-In **Settings > Repairs**, open **Add the C100X Lovelace card**, select
+In **Settings > Repairs**, open **Add the Lovelace card**, select
 **Create or refresh card**, then choose a dashboard and view. With one
 entrance, confirm the station card. With several, leave **Include additional
 entrances, cameras and devices** checked to add missing cards, or

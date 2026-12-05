@@ -639,6 +639,6 @@ def test_the_display_follow_up_repair_fits_an_update_and_a_reinstall(name):
     for claim in _UPDATE_FAILURE_ONLY[name]:
         assert claim not in text, claim
     if name == "strings.json":
-        # The docs quote the title as the user sees it.
+        # The docs quote the title as the user sees it after the station name.
         page = " ".join((_DOCS / "classe-300x" / "4-troubleshooting.md").read_text(encoding="utf-8").split())
-        assert f"**{repair['title']}**" in page
+        assert f"**{repair['title'].removeprefix('{entry_title}: ')}**" in page

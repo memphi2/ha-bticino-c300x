@@ -235,7 +235,7 @@ def test_the_repair_text_exists_in_every_language_with_the_same_placeholders() -
     for path in files:
         issue = json.loads(path.read_text(encoding="utf-8"))["issues"]["view_unit_no_answer"]
         assert set(issue) == {"title", "description"}, path.name
-        assert set(re.findall(r"{(\w+)}", issue["title"])) == {"address"}, path.name
+        assert set(re.findall(r"{(\w+)}", issue["title"])) == {"entry_title", "address"}, path.name
         assert set(re.findall(r"{(\w+)}", issue["description"])) == {
             "entry_title", "model", "address", "time"}, path.name
         # hassfest refuses URLs in translation strings.
@@ -247,7 +247,7 @@ def test_the_repair_text_exists_in_every_language_with_the_same_placeholders() -
 
 def test_the_troubleshooting_page_names_the_repair_by_its_title() -> None:
     title = json.loads((INTEGRATION / "strings.json").read_text(encoding="utf-8"))[
-        "issues"]["view_unit_no_answer"]["title"].replace("{address}", "...")
+        "issues"]["view_unit_no_answer"]["title"].removeprefix("{entry_title}: ").replace("{address}", "...")
     page = " ".join((ROOT / "docs/classe-300x/4-troubleshooting.md").read_text(encoding="utf-8").split())
     # In the steps for a stream without a picture, and its row with what to check.
     assert page.count(f"**{title}**") == 2

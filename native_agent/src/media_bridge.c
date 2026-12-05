@@ -131,6 +131,7 @@ typedef struct {
 #include "media_bridge_state.h"
 
 static bool start_talkback_proxy(media_bridge_t *bridge);
+static void stop_call_talkback(void);
 
 static pthread_mutex_t media_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
 static media_bridge_t g_bridge = {
@@ -1303,6 +1304,7 @@ static void ring_call_cleanup(media_bridge_t *bridge) {
     if (closed_owed) {
         c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0);
     }
+    stop_call_talkback();
 }
 
 static void ring_media_loop(
@@ -3256,6 +3258,7 @@ static void home_call_cleanup(media_bridge_t *bridge, int fd, int audio_fd, int 
         shutdown(fd, SHUT_RDWR);
         close(fd);
     }
+    stop_call_talkback();
 }
 
 static void drain_home_call_srtp_socket(
@@ -4348,6 +4351,34 @@ failed:
     c300x_video_bridge_media_stopped(bridge->video);
     pthread_mutex_unlock(&media_lifecycle_mutex);
     return false;
+}
+
+/* The ring and the home call start the shared talkback proxy but never stop
+ * it; left running, it counts as a view and refuses every fixed view. The
+ * call that ends last stops it unless a view still uses it. */
+static void stop_call_talkback(void) {
+    pthread_mutex_lock(&media_lifecycle_mutex);
+    pthread_mutex_lock(&g_bridge.mutex);
+    bool leftover = g_bridge.talkback_started && !g_bridge.talkback_joining && !g_bridge.stop_in_progress
+        && !g_bridge.scoped_owner && !g_bridge.ring_call_active && !g_bridge.ring_media_active
+        && !g_bridge.home_call_started && !g_bridge.home_call_active
+        && !g_bridge.media_active && !g_bridge.media_starting && !g_bridge.relay_started
+        && !g_bridge.sip_monitor_started && !g_bridge.ondemand_media_started && g_bridge.sip_fd < 0;
+    pthread_t thread = g_bridge.talkback_thread;
+    if (leftover) {
+        g_bridge.talkback_stop = true;
+        g_bridge.talkback_joining = true;
+        g_bridge.talkback_started = false;
+    }
+    pthread_mutex_unlock(&g_bridge.mutex);
+    if (leftover) {
+        pthread_join(thread, NULL);
+        pthread_mutex_lock(&g_bridge.mutex);
+        g_bridge.talkback_joining = false;
+        g_bridge.talkback_stop = false;
+        pthread_mutex_unlock(&g_bridge.mutex);
+    }
+    pthread_mutex_unlock(&media_lifecycle_mutex);
 }
 
 static void stop_media_session(bool close_client, bool explicit_stop) {

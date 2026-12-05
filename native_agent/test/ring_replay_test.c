@@ -2813,6 +2813,51 @@ static void expect_play_failure(const char *reason) {
     assert(!strcmp(s.last_rtsp_reject_reason, reason));
 }
 
+/* Test station 2026-12-05 13:36:48: a ring at 20 nobody answers; HomeKit's
+ * ffmpeg opens the ring preview, DESCRIBE and SETUP, and leaves before PLAY;
+ * the station cancels. 4 s later and from then on every view of 20 got PLAY
+ * 503 scoped_busy while the status showed everything idle. The ring's
+ * talkback proxy outlived the ring: only a station path stop ended it. */
+static void scoped_after_ring(bool ring_preview) {
+    char data[4096], id[32], path[96], track[120];
+    const char *front = "/outdoor-units/20/video";
+    atomic_store(&station_busy, 0);
+    bus("*8*1#1#4#20*11##");
+    station_send("INVITE", 1, station_sdp);
+    wait_ring_code(183, 1);
+    bus("*8*9#1#4*20##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    call_id_of(data, id);
+    if (ring_preview) {
+        snprintf(path, sizeof(path), "/ring-preview/%s/20", id);
+        snprintf(track, sizeof(track), "%s/streamid=1", path);
+        int preview = rtsp_open();
+        assert(rtsp_request(preview, "DESCRIBE", path, "") == 200);
+        assert(rtsp_request(preview, "SETUP", track, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") == 200);
+        close(preview);
+        wait_clients(0);
+    }
+    bus("*8*3#1#4*411##");
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    wait_event("call.ended", 1, data, sizeof(data));
+    assert(strstr(data, "\"reason\":\"media_closed\""));
+    usleep(300000);
+    struct c300x_video_status s;
+    status(&s);
+    assert(!s.ring_call_active && !s.bridge_media_active && !s.bridge_stop_in_progress && s.clients == 0);
+    assert(strcmp(s.media_owner, "idle") == 0);
+    if (s.talkback_running) fprintf(stderr, "talkback proxy still running after the ring\n");
+    int fd = scoped_open(front);
+    int code = rtsp_request(fd, "PLAY", front, "");
+    status(&s);
+    if (code != 200) fprintf(stderr, "PLAY %s: %d %s\n", front, code, s.last_rtsp_reject_reason);
+    assert(code == 200);
+    assert(rtsp_request(fd, "GET_PARAMETER", front, "") == 200);
+    close(fd);
+    wait_byes(1);
+}
+
 static void scoped_disappears(void) {
     const char *path = "/cameras/tvcc_21_2/video";
     int fd = scoped_open(path);
@@ -4474,6 +4519,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "agent_answer_is_ha") == 0) agent_answer_is_ha();
     else if (strcmp(argv[1], "capture_answer_checks_press") == 0) capture_answer_checks_press();
     else if (strcmp(argv[1], "capture_without_caller_frame") == 0) capture_without_caller_frame();
+    else if (strcmp(argv[1], "scoped_after_unanswered_ring") == 0) scoped_after_ring(false);
+    else if (strcmp(argv[1], "scoped_after_ring_preview_left") == 0) scoped_after_ring(true);
     else if (strcmp(argv[1], "own_ring_answer_is_ha") == 0) own_ring_answer_is_ha();
     else if (strcmp(argv[1], "display_view_hangup") == 0) display_view_hangup();
     else if (strcmp(argv[1], "display_answered_hangup") == 0) display_answered_hangup();

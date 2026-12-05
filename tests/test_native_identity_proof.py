@@ -103,36 +103,6 @@ def expected_proof(token: str, device_id: str, endpoint: str, nonce: str) -> str
     return hmac.new(token.encode(), message.encode(), hashlib.sha256).hexdigest()
 
 
-def test_station_id_uses_first_mac_then_survives_a_changed_interface(
-    binary: Path, tmp_path: Path,
-) -> None:
-    preload = tmp_path / "fake_net.so"
-    subprocess.run(
-        ["cc", "-shared", "-fPIC", str(NATIVE / "test/fake_station_interfaces.c"),
-         "-o", str(preload), "-ldl"],
-        check=True, timeout=10,
-    )
-    interfaces = tmp_path / "net"
-    interface = interfaces / "test0"
-    interface.mkdir(parents=True)
-    address = interface / "address"
-    path = tmp_path / "config.json"
-    port = write_config(path, {"token": STRONG_TOKEN})
-    env = {"LD_PRELOAD": str(preload), "TEST_STATION_INTERFACES": str(interfaces)}
-    ids = []
-    persisted = []
-    for mac in ("02:11:22:33:44:55", "02:aa:bb:cc:dd:ee"):
-        address.write_text(mac + "\n")
-        with running_agent(binary, path, port, env):
-            status, reply = ask(port, {"nonce": NONCE})
-            assert status == 200
-            ids.append(reply["id"])
-            persisted.append((json.loads(path.read_text()), path.stat().st_ino))
-    assert ids == ["c300x-021122334455"] * 2
-    assert persisted[0][0]["device"]["stationId"] == ids[0]
-    assert persisted[0] == persisted[1]
-
-
 @pytest.mark.parametrize("agent", [{"token": STRONG_TOKEN}], indirect=True)
 def test_proof_needs_no_token_and_is_bound_to_the_reached_endpoint(agent: int) -> None:
     status, reply = ask(agent, {"nonce": NONCE})

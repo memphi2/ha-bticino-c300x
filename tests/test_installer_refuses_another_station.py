@@ -3,7 +3,7 @@
 The address of an entry's station can lead to another station later, for
 example when DHCP hands it on. Before the installer writes anything for an
 existing entry, it reads over its SSH session the facts the agent names its
-station after (native_agent/src/mdns.c) and compares them with the entry.
+station after (native_agent/src/station_id.c) and compares them with the entry.
 The agent itself is not needed: a broken or missing agent is what a
 reinstall repairs. Only a proven mismatch stops the install.
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -202,18 +203,26 @@ def test_the_ssh_read_finds_the_name_the_agent_gives_this_host(tmp_path, shell):
     binary = tmp_path / "device-id"
     subprocess.run(
         ["cc", "-std=c11", "-D_DEFAULT_SOURCE", "-I", str(src), "-x", "c", "-",
-         "-x", "none", str(agent_archive(exclude=("mdns",))), "-pthread", "-ldl",
-         "-o", str(binary)],
-        input='#include "mdns.c"\nint main(void)\n{\n    char id[64];\n'
-              '    c300x_mdns_device_id(id, sizeof(id));\n    return puts(id) < 0;\n}\n',
+         "-x", "none", str(agent_archive()), "-pthread", "-ldl", "-o", str(binary)],
+        input='#include "station_id.h"\n#include <stdio.h>\nint main(void)\n{\n    char id[64];\n'
+              '    return !c300x_station_id_create(id, sizeof(id)) || puts(id) < 0;\n}\n',
         text=True, check=True, capture_output=True, timeout=30,
     )
-    agent_id = subprocess.check_output([binary], text=True, timeout=5).strip()
+    # A C300X's interfaces: usb0 and eth0 do not name the station, wlan0 does.
+    net = tmp_path / "net"
+    for name, address in (("eth0", "36:0d:0f:52:84:d2"), ("usb0", "00:03:50:81:02:10"),
+                          ("wlan0", "00:03:50:b5:62:ce")):
+        (net / name).mkdir(parents=True)
+        (net / name / "address").write_text(address + "\n")
+    agent_id = subprocess.check_output(
+        [binary], text=True, timeout=5, env={**os.environ, "C300X_NET_CLASS_ROOT": str(net)},
+    ).strip()
     names = read_station_names(
-        lambda command: subprocess.run([shell, "-c", command], check=True, capture_output=True,
-                                       text=True, timeout=10).stdout,
+        lambda command: subprocess.run([shell, "-c", command.replace("/sys/class/net", str(net))],
+                                       check=True, capture_output=True, text=True, timeout=10).stdout,
     )
-    assert agent_id in names.macs | {names.host}
+    assert agent_id == "c300x-000350b562ce"
+    assert agent_id in names.macs
     assert not station_is_another(agent_id, names)
 
 

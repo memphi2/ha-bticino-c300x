@@ -14,19 +14,12 @@ static void test_freeifaddrs(struct ifaddrs *list)
 {
     (void)list;
 }
-#include <dirent.h>
 #include <stddef.h>
 #include <string.h>
-static int opendir_calls, sendto_calls;
+static int sendto_calls;
 static unsigned char sent_packet[2048];
 static size_t sent_length;
 static long long test_clock_ms = 5000;
-static DIR *test_opendir(const char *path)
-{
-    (void)path;
-    opendir_calls++;
-    return NULL;
-}
 static ssize_t test_sendto(int fd, const void *data, size_t len, int flags,
                            const struct sockaddr *to, socklen_t to_len)
 {
@@ -40,10 +33,8 @@ static ssize_t test_sendto(int fd, const void *data, size_t len, int flags,
 long long c300x_monotonic_ms(void) { return test_clock_ms; }
 #define getifaddrs test_getifaddrs
 #define freeifaddrs test_freeifaddrs
-#define opendir test_opendir
 #define sendto test_sendto
 #include "../src/mdns.c"
-#undef opendir
 #undef sendto
 #define TEST_ID "c300x-001122334455"
 
@@ -189,7 +180,7 @@ static void test_query_flood_is_rate_limited(void)
     mdns_set_fd_nonblocking(pair[0]);
     c300x_mdns_init(&mdns);
     mdns.fd = pair[0];
-    opendir_calls = sendto_calls = 0;
+    sendto_calls = 0;
     for (int round = 0; round < 10; round++) {
         for (int i = 0; i < 4; i++) {
             assert(send(pair[1], packet, size, 0) == (ssize_t)size);
@@ -198,12 +189,11 @@ static void test_query_flood_is_rate_limited(void)
         test_clock_ms += 100;
     }
     assert(sendto_calls == 1);
-    assert(opendir_calls == 0);
     assert(contains(sent_packet, sent_length, "id=" TEST_ID));
     test_clock_ms += 1000;
     assert(send(pair[1], packet, size, 0) == (ssize_t)size);
     c300x_mdns_handle_query(&mdns, &config);
-    assert(sendto_calls == 2 && opendir_calls == 0);
+    assert(sendto_calls == 2);
     c300x_mdns_close(&mdns);
     close(pair[1]);
 }

@@ -10,7 +10,7 @@
 #include "https_client.h"
 #include "c100x_gui_response.h"
 #include "media_geometry_patch.h"
-#include "mdns.h"
+#include "station_id.h"
 
 #include <signal.h>
 #include <stdio.h>
@@ -258,8 +258,8 @@ int main(int argc, char **argv)
     }
 
     const int new_station_id = config.station_id[0] == '\0';
-    if (new_station_id && !c300x_mdns_device_id(config.station_id, sizeof(config.station_id))) {
-        fprintf(stderr, "fatal: station_id_unavailable: no interface MAC address\n");
+    if (new_station_id && !c300x_station_id_create(config.station_id, sizeof(config.station_id))) {
+        fprintf(stderr, "fatal: station_id_unavailable: wlan0 has no globally unique MAC address\n");
         return 1;
     }
     if (new_station_id || config.config_migrated) {

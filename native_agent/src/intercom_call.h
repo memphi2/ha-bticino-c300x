@@ -21,11 +21,12 @@
  * bt_vct places as an internal one (6): its answer and end say kind 6. */
 #define C300X_INTERCOM_WHERE_LEN 24
 /* The capability: the calls are followed (supported), and the station calls
- * an internal unit (call) or an external one (call_external) and ends its
- * live intercom call (hangup) on request (http_intercom.c,
- * http_intercom_hangup.c). */
+ * an internal unit (call), an external one (call_external), every unit
+ * (call_general, call_pager) and ends its live intercom call (hangup) on
+ * request (http_intercom.c, http_intercom_hangup.c). */
 #define C300X_INTERCOM_CAPABILITY \
-    "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"hangup\":true}"
+    "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"call_general\":true," \
+    "\"call_pager\":true,\"hangup\":true}"
 /* A lost end: no frame and no call state for this long ends the call. */
 #define C300X_INTERCOM_RINGING_TIMEOUT_MS 90000
 #define C300X_INTERCOM_ANSWERED_TIMEOUT_MS 1800000

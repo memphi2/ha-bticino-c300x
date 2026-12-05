@@ -248,7 +248,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls/doorbell` | API | None. |
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
-| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#<kind>#2#<own where>*<peer>##`: the station calls one of its internal (kind 6) or external (kind 7) intercom units. |
+| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#<kind>#2#<own where>*<target>##`: the station calls one of its internal (kind 6) or external (kind 7) intercom units, or every indoor unit with the general call (kind 6, target 4) or the pager (kind 14, target 4). |
 | `POST` | `/api/v1/intercom/actions/hangup` | API | While the agent follows a live intercom call, sends `*8*3#<kind>#2*4<own where>##`: the station ends it. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
@@ -2267,10 +2267,11 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
 are true with configured video. `capabilities.intercom_calls` is
-`{"supported": true, "call": true, "call_external": true, "hangup": true}`:
+`{"supported": true, "call": true, "call_external": true, "call_general": true, "call_pager": true, "hangup": true}`:
 `supported`, the agent reports the station's intercom calls; `call`, it
 offers `POST /api/v1/intercom/actions/call`; `call_external`, that route also
-calls external intercom units; `hangup`, `POST
+calls external intercom units; `call_general` and `call_pager`, it also makes
+the general call and the pager call; `hangup`, `POST
 /api/v1/intercom/actions/hangup` (see Intercom calls below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
@@ -2557,7 +2558,8 @@ answering; the end frame follows it at once then.
 
 ### `POST /api/v1/intercom/actions/call`
 
-Authentication: normal API token. Body: `{"peer": "18"}` or `{"peer": "18#2"}`.
+Authentication: normal API token. Body: `{"peer": "18"}` or `{"peer": "18#2"}`
+for one unit, `{"kind": "general"}` or `{"kind": "pager"}` for every unit.
 
 The station calls one of its intercom units, as its display's **Intercom**
 page does: the agent sends `*8*1#<kind>#2#<own where>*<peer>##` on the
@@ -2578,9 +2580,20 @@ the `#2` and is `1N` then. The `#2` is sent as it is. An internal and an
 external unit can share `N`: `18` and `18#2` are two units. When the archive
 lists the same where in both classes the agent refuses instead of guessing
 (`ambiguous_peer`). The own where is the station's from `conf.xml`
-(communication dev and address, `11` for dev 1, address 1). General and pager
-calls are not offered. Before sending, the agent asks the station for its
-call state (`*#8**35##`).
+(communication dev and address, `11` for dev 1, address 1). Before sending,
+the agent asks the station for its call state (`*#8**35##`).
+
+`{"kind": "general"}` makes the general call: `*8*1#6#2#<own where>*4##`,
+the frame the display sends for its general intercom item (archive class
+`10052` with where `4`, or dev `4`), and bt_vct rings every internal unit.
+`{"kind": "pager"}` makes the pager call: `*8*1#14#2#<own where>*4##`, the
+frame of the display's pager (`VideoDoorEntryDevice::pagerCall`, archive
+class `10059`). Each is offered only when the station's archive has its
+item, as on the display. The first unit that answers talks with the
+station; the call is followed as `kind: "general"` or `"pager"` with `peer`
+`null` until a unit answers. The firmware has no external general call and
+no external pager: both always reach the units of the own riser, so there
+is no such request.
 
 An external call needs an active apartment interface in the installation:
 without one that takes it within 220 ms, the station places the call as an
@@ -2593,7 +2606,8 @@ events report the call as it ran (`kind: "internal"`, `requested_kind:
 {"ok": true, "kind": "external", "peer": "18#2"}
 ```
 
-`kind` is the kind sent, `internal` or `external`.
+`kind` is the call sent, `internal`, `external`, `general` or `pager`;
+`peer` is `null` for the general call and the pager.
 
 Errors:
 
@@ -2601,6 +2615,8 @@ Errors:
 | --- | --- | --- |
 | 400 | `invalid_peer` | `peer` is missing, no string, or not `1` followed by one or two digits and optionally `#2` |
 | 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer`, or `peer` is the station itself |
+| 400 | `invalid_kind` | `kind` is not `general` or `pager`, or comes with `peer` |
+| 404 | `not_configured` | the archive has no general intercom item (`general`) or no pager (`pager`) |
 | 409 | `ambiguous_peer` | the archive lists `peer` both as an internal and as an external intercom unit |
 | 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
 | 503 | `own_where_unknown` | `conf.xml` has no own where of the station |

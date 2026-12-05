@@ -125,8 +125,8 @@ why.
 ## Apply the Core Media Hook
 
 1. Open **Settings > Repairs**.
-2. If **C300X core media hook is missing** is listed, open it and confirm
-   **Apply C300X core media hook**.
+2. If **Core media hook is missing** is listed, open it and confirm
+   **Apply the core media hook**.
 3. On the device page, press **Reload device display**.
 
 The hook tells Home Assistant when the station display ends a video session.
@@ -145,7 +145,7 @@ Open the **Media readiness** sensor on the device page.
 
 ## Add the Card
 
-In **Settings > Repairs**, open **Add the C300X Lovelace card** and choose
+In **Settings > Repairs**, open **Add the Lovelace card** and choose
 **Create or refresh card**. Select the dashboard and view, then confirm.
 Nothing is added before you confirm.
 

@@ -63,6 +63,7 @@ from .factory_login import LOGIN_REFUSED, factory_login_candidates
 from .station_identity import (
     STATION_UNREADABLE,
     WRONG_STATION,
+    agent_station_id,
     read_station_names,
     station_is_another,
     station_matches,
@@ -193,6 +194,11 @@ class C300XDeviceInstallRequest:
     # The station must be proven to be the entry's before any write: one
     # whose facts cannot be read is refused as well (STATION_UNREADABLE).
     require_station: bool = False
+    # A new setup: the station has no entry, and the id an agent stored on it
+    # earlier is not carried over; the installed agent makes it from the
+    # station's Wi-Fi address. An install for an entry leaves this off: the
+    # station keeps the id the entry is named after.
+    new_station_id: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -355,7 +361,7 @@ def _install_device_agent_sync(
             raise C300XDeviceInstallError("device_install_verify_failed")
         manage_firewall = request.apply_firewall_patch and _firewall_hook_present_sync(client)
         c100x = kind == QT5_ONDISK
-        merged_config = _merge_existing_device_config(config_bytes, existing)
+        merged_config = _apply_station_id(_merge_existing_device_config(config_bytes, existing), request)
         merged_config = _apply_qt5_low_res_video_default(kind, merged_config)
         if request.apply_firewall_patch and not manage_firewall:
             config = json.loads(merged_config)
@@ -771,6 +777,27 @@ def _merge_existing_device_config(template: bytes, existing: Any) -> bytes:
     existing_device = existing.get("device")
     if isinstance(existing_device, dict) and isinstance(existing_device.get("stationId"), str):
         config.setdefault("device", {})["stationId"] = existing_device["stationId"]
+    return (json.dumps(config, indent=2, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _apply_station_id(config_bytes: bytes, request: C300XDeviceInstallRequest) -> bytes:
+    """Decide which station id the merged configuration carries.
+
+    A new setup carries none: the agent makes it at its first start. An
+    install for an entry keeps the one the station stored; a station that
+    stored none (a reflash took it) gets the one its entry is named after.
+    """
+
+    config = json.loads(config_bytes)
+    device = config.setdefault("device", {})
+    stored = "stationId" in device
+    entry_id = None if request.new_station_id else agent_station_id(request.station_id)
+    if request.new_station_id and stored:
+        del device["stationId"]
+    elif not stored and entry_id is not None:
+        device["stationId"] = entry_id
+    else:
+        return config_bytes
     return (json.dumps(config, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 

@@ -7,7 +7,9 @@ This page helps when the card, calls, sound, picture or the station display
 do not work.
 
 Start every check with the **Media readiness** sensor and **Settings >
-Repairs**.
+Repairs**. A Repair's title starts with the name of the station it belongs
+to, for example **BTicino C300X: Device agent update required**; this page
+names the part after the station name.
 
 ## Media Readiness
 
@@ -23,10 +25,10 @@ The `failed_checks` attribute names what is missing:
 | Check | Fix |
 | --- | --- |
 | `agent_reachable` | Check the address, port and keys. Restart or update the agent. |
-| `capabilities`, `rtsp`, `startup` | Run **C300X device agent update required** if Repairs offers it, else **C300X media setup checks failed**. |
-| `firewall`, `talkback_rtp` | Run **C300X media setup checks failed** in Repairs. If Repairs shows **C300X firewall rule blocks the media ports** instead, a rule of your own in the station's firewall boot script comes before the integration's rules and closes the ports; the **API firewall patch** switch cannot change that. Remove or limit that rule. |
-| `homeassistant_user`, `device_routing` | Run **C300X media user setup required** in Repairs. |
-| `active_route` | Nothing to run: Home Assistant does not change the station's call routing. Follow **C300X call routing was replaced by another tool** or **C300X call routing cannot be read** in Repairs ([below](#the-card-shows-stream-instead-of-answer)). |
+| `capabilities`, `rtsp`, `startup` | Run **Device agent update required** if Repairs offers it, else **Media setup checks failed**. |
+| `firewall`, `talkback_rtp` | Run **Media setup checks failed** in Repairs. If Repairs shows **Firewall rule blocks the media ports** instead, a rule of your own in the station's firewall boot script comes before the integration's rules and closes the ports; the **API firewall patch** switch cannot change that. Remove or limit that rule. |
+| `homeassistant_user`, `device_routing` | Run **Media user setup required** in Repairs. |
+| `active_route` | Nothing to run: Home Assistant does not change the station's call routing. Follow **Call routing was replaced by another tool** or **Call routing cannot be read** in Repairs ([below](#the-card-shows-stream-instead-of-answer)). |
 | `callback_url` | Fix the address of Home Assistant ([below](#events-or-display-pages-do-not-reach-home-assistant)). |
 
 After a Repair that changes the station, wait until it is done and check
@@ -63,7 +65,7 @@ The card shows **Answer** only for a real ring call.
 2. Ring again after changing it.
 3. Media readiness shows no `homeassistant_user` or `device_routing` failure.
 
-If Repairs shows **C300X call routing was replaced by another tool** (media
+If Repairs shows **Call routing was replaced by another tool** (media
 readiness: `active_route`, diagnostics: `foreign_active_route`), another tool,
 for example BTicino Companion, replaced the station's call routing file. The
 integration does not change it, so the media user cannot be set up, and the
@@ -74,10 +76,10 @@ SSH root access on the station is needed again to install it. Afterwards add
 the integration again with the station's address and tick **Install native
 agent on the C300X**. The existing entry takes over the new agent, and Home
 Assistant then sets up the media user. If the display pages were on, Repairs
-then offers **C300X display pages still have to be applied**;
+then offers **Display pages still have to be applied**;
 run it to bring them back.
 
-If Repairs shows **C300X call routing cannot be read** (media readiness:
+If Repairs shows **Call routing cannot be read** (media readiness:
 `active_route`, diagnostics: `unsupported_active_route`), the agent cannot read
 the station's call routing or finds one it does not know. The media user cannot
 be set up, and the integration can no longer manage the call routing or check
@@ -184,7 +186,7 @@ A DHCP reservation in your router avoids this.
 The station sends rings and display requests to the **Address of Home
 Assistant for the C300X**. Empty is right for most homes.
 
-If Repairs shows **C300X callback URL is not usable by the device agent**,
+If Repairs shows **Callback URL is not usable by the device agent**,
 run it and accept the suggested address, or enter one yourself under
 **Configure > Connection to the C300X**:
 
@@ -201,7 +203,7 @@ never the external or Home Assistant Cloud address. If that URL starts with
 automatically after a restart of its service; an `https://` internal URL with
 an IP address is not used.
 
-If Repairs shows **C300X has no local https address for Home Assistant**,
+If Repairs shows **Station has no local https address for Home Assistant**,
 Home Assistant answers only on `https://` (it serves its own certificate) and
 the station knows no local address with a host name for it. An `https://`
 address with an IP address fails the certificate check, and the external or
@@ -226,7 +228,7 @@ must forward it back to Home Assistant (NAT loopback). Once a usable address
 exists, the message disappears at the next check, within about five minutes,
 or at once after reloading the integration.
 
-If Repairs shows **C300X cannot reach Home Assistant over https**, the
+If Repairs shows **Station cannot reach Home Assistant over https**, the
 station could not deliver to its `https://` address at all: the name was not
 found, no connection came up or Home Assistant did not answer. Rings and
 events do not arrive. The station may look names up in public DNS only (see
@@ -243,7 +245,7 @@ needs NAT loopback on your router. Either:
 The message disappears once the station delivers events again, at the latest
 about five minutes later.
 
-If Repairs shows **C300X does not trust Home Assistant's certificate**, the
+If Repairs shows **Station does not trust Home Assistant's certificate**, the
 station rejected the certificate of that `https://` address, and rings and
 events do not arrive. The station never accepts a self-signed or otherwise
 untrusted certificate. Either:
@@ -267,9 +269,9 @@ delivery shows them again.
 
 | Problem | Do this |
 | --- | --- |
-| Repairs: **C300X display pages still have to be applied** | Run it. The display goes dark and restarts. |
-| Repairs: **C300X display write left unfinished** | Check the display. Turn the **Display patch** switch off and on; this rebuilds every display file. If the message stays, reboot the station. If it still stays and the display works, remove the folder `.c300x-qml-transaction.*` in `/home/bticino/bin/gui/skins/default` over SSH. |
-| Repairs: **C300X display pages are not available on this station** | The agent does not know this display. The station keeps its original display; report it. |
+| Repairs: **Display pages still have to be applied** | Run it. The display goes dark and restarts. |
+| Repairs: **Display write left unfinished** | Check the display. Turn the **Display patch** switch off and on; this rebuilds every display file. If the message stays, reboot the station. If it still stays and the display works, remove the folder `.c300x-qml-transaction.*` in `/home/bticino/bin/gui/skins/default` over SSH. |
+| Repairs: **Display pages are not available** | The agent does not know this display. The station keeps its original display; report it. |
 | The house symbol has a yellow mark | The station cannot reach Home Assistant. Open the **Integration** tab for the reason ([list](3-display.md#integration-tab)). |
 | A Settings page of an unknown layout | The Display patch stops instead of guessing. Report it. |
 

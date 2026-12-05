@@ -373,6 +373,7 @@ class BticinoC300XConfigFlow(
         if user_input is not None or not self._factory_login_tried:
             self._factory_login_tried = True
             await self._async_abort_if_manual_setup_duplicate()
+            await self._async_find_entry_of_setup_station()
             api_token, maintenance_token = self._setup_install_keys()
             request = C300XDeviceInstallRequest(
                 host=self._setup_connection[CONF_AGENT_HOST],

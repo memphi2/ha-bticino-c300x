@@ -1,11 +1,11 @@
 """Which station an installer's SSH session reached, read without the agent.
 
 An entry is named after its station: the agent derives that name from the
-MAC address of a network interface, or from the host name when no interface
-has one (native_agent/src/mdns.c, c300x_mdns_device_id). The installer reads
-the same facts over SSH, so a reinstall for an entry finds out before any
-write whether the address now leads to another station, also when the agent
-there is missing or broken.
+MAC address of wlan0 (native_agent/src/station_id.c); an entry may also carry
+a name an earlier agent took from another interface or the host name. The
+installer reads those facts over SSH, so a reinstall for an entry finds out
+before any write whether the address now leads to another station, also when
+the agent there is missing or broken.
 """
 
 from __future__ import annotations
@@ -67,6 +67,13 @@ def read_station_names(run: Callable[[str], str]) -> StationNames:
         elif kind == "host":
             host = _host_name(value.strip())
     return StationNames(frozenset(macs), host)
+
+
+def agent_station_id(entry_unique_id: str | None) -> str | None:
+    """The id the agent of an entry named after a MAC address stores, else None."""
+
+    name = str(entry_unique_id or "").replace(":", "").replace("-", "").lower()
+    return _PREFIX + name[-12:] if _MAC_NAME.match(name) else None
 
 
 def names_a_station(entry_unique_id: str | None) -> bool:

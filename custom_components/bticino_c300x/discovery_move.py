@@ -314,6 +314,29 @@ async def async_identity_proven(
     return await _async_identity_proven(hass, host, port, unique_id, token)
 
 
+async def async_entry_proven_at(hass: Any, entries: list[Any], host: str, port: int) -> Any | None:
+    """The entry whose station answers at IPv4 host:port, None when none is proven.
+
+    One proof request, checked against the identity and the access key of
+    each entry named after its station; the request carries no key.
+    """
+    keys = {
+        entry.entry_id: token for entry in entries
+        if not entry_uses_manual_setup_unique_id(entry)
+        and len(token := str(entry_identity_connection(entry)[CONF_AGENT_TOKEN] or "")) >= _MIN_TOKEN_LENGTH
+    }
+    if not keys:
+        return None
+    nonce = secrets.token_hex(32)
+    status, reply = await _async_request_proof(hass, host, port, nonce)
+    if status != 200 or not isinstance(reply, dict):
+        return None
+    return next((
+        entry for entry in entries
+        if entry.entry_id in keys and _proves(reply, str(entry.unique_id), keys[entry.entry_id], host, port, nonce)
+    ), None)
+
+
 async def _async_identity_proven(
     hass: Any, host: str, port: int, unique_id: str, token: str,
 ) -> bool | None:

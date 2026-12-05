@@ -81,7 +81,7 @@ test("every card language names the intercom states", async () => {
   const {C300X_TRANSLATIONS} = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
   const keys = ["intercom_call", "intercom_ringing", "intercom_conversation", "intercom_station_busy", "intercom_last",
     "intercom_incoming", "intercom_outgoing", "intercom_answered", "intercom_missed", "calling", "idle",
-    "intercom_internal", "intercom_external", "intercom_downgraded"];
+    "intercom_internal", "intercom_external", "intercom_downgraded", "station_busy"];
   for (const language of ["en", "de", "fr", "it", "es"]) {
     for (const key of keys) assert.ok(C300X_TRANSLATIONS[language][key], language + " " + key);
   }

@@ -1,7 +1,7 @@
 import {
   C300X_CAMERA_KEY, C300X_PLATFORM, c300xEntryId, c300xNamedCameraId, c300xResolveEntity, c300xStationDeviceId,
-} from "./c300x-entity-resolver.js?v=6c7066d176dc94b2";
-import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=6c7066d176dc94b2";
+} from "./c300x-entity-resolver.js?v=b3e6c3d1d073d910";
+import { c300xIsRingPreviewAvailable } from "./c300x-state-model.js?v=b3e6c3d1d073d910";
 
 const validUnit = id => typeof id === "string" && id.length <= 23 && /^[0-9]+(?:_[0-9]+)*$/.test(id);
 const available = s => !!s && !["unknown", "unavailable"].includes(s.state);

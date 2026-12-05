@@ -15,6 +15,9 @@ const handler = name => source.match(new RegExp("\\n        on" + name + "Change
 const imageBlock = id => source.slice(source.indexOf("id: " + id), source.indexOf("\n        }", source.indexOf("id: " + id)));
 const mouseArea = source.slice(source.indexOf("        MouseArea {"), source.indexOf("\n        }", source.indexOf("        MouseArea {")));
 const TOUCH = "http://192.0.2.30:8080/touch";
+// The vendor's back button where the station's Page puts it, and the key around it (as the live camera view keys).
+const BUTTON = {x: 40, y: 18.1, width: 186.9, height: 41.8};
+const AROUND = [[0, 0, 800, 15], [0, 15, 37, 48], [230, 15, 570, 48], [0, 63, 800, 417]];
 const GARDEN = {title: "Garden", stream: {camera: "ha_dashboard.0123456789abcdef", still: "http://192.0.2.30:8080/dashboard.png", touch: TOUCH}};
 const POOL = {title: "Pool", stream: {camera: "ha_dashboard.fedcba9876543210", still: "http://192.0.2.31:8080/pool.png"}};
 const HALL = {title: "Hall", items: [{kind: "entity", entity_id: "light.hall", domain: "light", name: "Hall"}]};
@@ -36,8 +39,10 @@ function station(pages = [GARDEN, HALL, POOL]) {
     const column = {visible: true};
     const scroll = {parent: column};
     const page = vm.createContext({Api, Math, visible: true, pageActive: false, dashboardPages: pages, currentPageIndex: 0,
-        width: 800, height: 480, scroll, global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
+        width: 800, height: 480, scroll, backButton: BUTTON,
+        global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
     page.page = page;
+    vm.runInContext(qml.match(/^    function revealAroundBackButton\(\) \{[\s\S]*?^    \}/m)[0], page);
     page.liveView = {alertShown: false, shown: false};
     // Qt 4.8 order of a one-shot timer: the handler runs, then it is marked stopped.
     const tick = {interval: 0, running: false, deadline: 0,
@@ -46,7 +51,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
         fire() { this.running = false; Api.liveCameraTick(view); }};
     timers.push(tick);
     const view = vm.createContext({Api, Math, String, page, global: page.global, shown: false, playing: false, waiting: false,
-        reason: "", tick, wanted: false, camera: "", still: "", touch: "", front: 0});
+        reason: "", tick, wanted: false, camera: "", still: "", touch: "", front: 0, touching: false, moveX: 0, moveY: 0, sentX: 0, sentY: 0});
     view.streamView = view;
     // The two still pictures: what each was set to, and whether the station has loaded it.
     const loads = [];
@@ -188,18 +193,18 @@ function playing(pages) {
     assert.deepEqual(s.keyed, [], "nothing is keyed before the stream plays");
 }
 
-// Playing keys the whole screen, a tick after the answer; the still stays painted under the key,
-// so no frame between the still and the video is black. The screen is not held.
+// Playing keys the whole screen but the back button, a tick after the answer; the still stays painted
+// under the key, so no frame between the still and the video is black. The screen is not held.
 {
     const s = playing();
     assert.equal(s.view.playing, true);
     assert.deepEqual(s.picture(), [GARDEN.stream.still], "the still is not taken away when the stream plays");
     assert.deepEqual(s.keyed, []);
     s.advance(100);
-    assert.deepEqual(s.keyed, [[0, 0, 800, 480]]);
+    assert.deepEqual(s.keyed, AROUND);
     s.livecam()[2].answer(200, s.status("playing"));
     s.advance(3000);
-    assert.deepEqual(s.keyed, [[0, 0, 800, 480], [0, 0, 800, 480]]);
+    assert.deepEqual(s.keyed, [...AROUND, ...AROUND]);
     assert.deepEqual(s.picture(), [GARDEN.stream.still]);
     assert.deepEqual(s.screen.changes, [], "the station's usual screen-off applies");
     assert.equal(s.stops(), 0);
@@ -421,7 +426,60 @@ for (const [result, key] of [["unreachable", "live_camera_unreachable"], ["no_h2
     assert.equal(busy.view.reason, "");
 }
 
-// The whole screen, nothing above it to tap, no screen hold, no cache.
+// The station's back button lies over the page as over the live camera view, and back leaves the page
+// as on any other page: the stream stops once, nothing is keyed after it, and the renderer gets no touch.
+{
+    const z = qml.match(/\n    backButton\.z: (.+)\n/)[1];
+    const zOf = (liveShown, streamVisible) => vm.runInContext(z, vm.createContext({liveView: {shown: liveShown}, streamView: {visible: streamVisible}}));
+    assert.ok(zOf(false, true) > 2, "above the page's stream (z 2)");
+    assert.equal(zOf(true, false), 21, "above the live camera view");
+    assert.equal(zOf(false, false), 0);
+    assert.match(source, /\n        visible: camera !== "" && scroll\.parent\.visible\n/);
+    const s = playing();
+    s.advance(100);
+    const left = [];
+    const back = vm.createContext({liveView: s.page.liveView, notificationsOpen: false, selectedItem: null, morePagesOpen: false,
+        homePage: "home", tabView: {activateTab(tab) { left.push(tab); s.set(s.page, {visible: false}); s.set(s.page, {pageActive: false}); }}});
+    vm.runInContext(qml.match(/onBackClicked: \{([\s\S]*?)\n    \}/)[1], back);
+    assert.deepEqual(left, ["home"], "back goes to the station's home page");
+    assert.equal(s.view.shown, false);
+    assert.equal(s.stops(), 1);
+    const keys = s.keyed.length;
+    s.advance(60000);
+    assert.equal(s.keyed.length, keys, "no key after the page was left");
+    assert.equal(s.touches().length, 0, "the back button's touch is not the renderer's");
+}
+
+// A finger on the picture when the stream ends (the page left, a ring, an alert): the renderer gets the
+// release at once, and the finger lifted later sends nothing more.
+for (const [name, end] of [
+    ["hidden", s => s.set(s.page, {visible: false})],
+    ["aboutToHide", s => s.set(s.page, {pageActive: false})],
+    ["alert", s => s.set(s.page.liveView, {alertShown: true})],
+    ["preempted", s => s.livecam()[2].answer(200, s.status("idle", "preempted"))],
+]) {
+    const s = playing();
+    s.advance(100);
+    s.press(100, 300);
+    s.touches()[0].answer(204, {});
+    s.drag(100, 250);
+    s.advance(40);
+    s.touches()[1].answer(204, {});
+    s.drag(100, 240);
+    end(s);
+    assert.equal(s.view.shown, false, name);
+    const types = () => s.touches().map(request => JSON.parse(request.body).type);
+    assert.deepEqual(types(), ["down", "move", "up"], name);
+    assert.deepEqual(JSON.parse(s.touches()[2].body), {type: "up", x: 100, y: 240}, name);
+    s.touches()[2].answer(204, {});
+    s.drag(100, 200);
+    s.advance(400);
+    s.lift(100, 200);
+    s.advance(400);
+    assert.deepEqual(types(), ["down", "move", "up"], name + ": one release");
+}
+
+// The whole screen, no screen hold, no cache.
 {
     assert.match(source, /\n        anchors\.fill: parent\n        z: 2\n/);
     assert.match(source, /\n        visible: camera !== "" && scroll\.parent\.visible\n/);

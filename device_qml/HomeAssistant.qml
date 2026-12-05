@@ -1959,9 +1959,20 @@ Page {
         Timer { interval: 30000; running: status.held; onTriggered: status.held = false }
     }
 
-    backButton.z: liveView.shown ? 21 : 0
+    backButton.z: liveView.shown ? 21 : streamView.visible ? 3 : 0
     waitIcon.z: 21
     waitIcon.visible: liveView.shown && !liveView.playing && liveView.reason === ""
+
+    function revealAroundBackButton() {
+        var left = Math.max(0, Math.floor(backButton.x) - 3)
+        var top = Math.max(0, Math.floor(backButton.y) - 3)
+        var right = Math.min(width, Math.ceil(backButton.x + backButton.width) + 3)
+        var bottom = Math.min(height, Math.ceil(backButton.y + backButton.height) + 3)
+        global.clearScreenForVde(0, 0, width, top)
+        global.clearScreenForVde(0, top, left, bottom - top)
+        global.clearScreenForVde(right, top, width - right, bottom - top)
+        global.clearScreenForVde(0, bottom, width, height - bottom)
+    }
 
     Item {
         id: streamView
@@ -2002,6 +2013,7 @@ Page {
         }
 
         function leave() {
+            release(moveX, moveY)
             if (!shown) return
             shown = false
             playing = false
@@ -2009,7 +2021,7 @@ Page {
         }
 
         function reveal() {
-            global.clearScreenForVde(0, 0, page.width, page.height)
+            page.revealAroundBackButton()
         }
 
         function press(x, y) {
@@ -2151,14 +2163,7 @@ Page {
         }
 
         function reveal() {
-            var left = Math.max(0, Math.floor(page.backButton.x) - 3)
-            var top = Math.max(0, Math.floor(page.backButton.y) - 3)
-            var right = Math.min(width, Math.ceil(page.backButton.x + page.backButton.width) + 3)
-            var bottom = Math.min(height, Math.ceil(page.backButton.y + page.backButton.height) + 3)
-            global.clearScreenForVde(0, 0, width, top)
-            global.clearScreenForVde(0, top, left, bottom - top)
-            global.clearScreenForVde(right, top, width - right, bottom - top)
-            global.clearScreenForVde(0, bottom, width, height - bottom)
+            page.revealAroundBackButton()
         }
 
         Rectangle {

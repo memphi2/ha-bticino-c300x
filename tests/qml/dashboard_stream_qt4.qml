@@ -15,7 +15,15 @@ Rectangle {
         property string label: ""
         function load() {} function setFeedbackEnabled(value) { feedbackEnabled = value }
     }
-    QtObject { id: tabView; property QtObject current: QtObject { property string _pageName: "HomeAssistant" } function activateTab(a, b) {} }
+    QtObject {
+        id: tabView
+        property QtObject current: QtObject { property string _pageName: "HomeAssistant" }
+        function activateTab(tab, properties) {
+            console.log("C300X_STREAM_QT4_TAB " + (tab === homePage ? "home" : "other"))
+            page.visible = false
+            page.hidden()
+        }
+    }
     QtObject {
         id: global
         property bool answeringMachine: true
@@ -63,6 +71,13 @@ Rectangle {
         var at = item.mapToItem(page, 0, 0)
         return [at.x, at.y, item.width, item.height]
     }
+    function touchAt(x, y, buttons) {
+        askAgent("/probe/mouse/" + [Math.round(x), Math.round(y), buttons].join(","))
+    }
+    function backAt(buttons) {
+        var at = page.backButton.mapToItem(null, page.backButton.width / 2, page.backButton.height / 2)
+        touchAt(at.x, at.y, buttons)
+    }
     function report(stage) {
         var pictures = 0
         var picture = null
@@ -76,7 +91,8 @@ Rectangle {
             area: box(stream), z: stream.z, pictures: pictures, picture: picture ? picture.status : -1,
             pictureSource: picture ? String(picture.source) : "", textShown: line.visible, title: page.headerLabel,
             index: page.currentPageIndex, pages: page.pageCount, active: page.pageActive, online: page.dashboardOnline,
-            alert: c300xAlerts.notice ? c300xAlerts.notice.title : ""}))
+            alert: c300xAlerts.notice ? c300xAlerts.notice.title : "", back: box(page.backButton), backZ: page.backButton.z,
+            backShown: page.backButton.visible && page.backButton.item !== null, pageVisible: page.visible}))
     }
     Timer {
         id: finger
@@ -110,6 +126,14 @@ Rectangle {
             if (@ALERT@ > 0 && step === @ALERT@ + 12) { report("alert"); askAgent("/probe/frame/alert") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }
             if (@OFF@ > 0 && step === @OFF@ + 4) { page.screenStateChanged(ScreenState.Normal); askAgent("/probe/frame/wake"); report("wake") }
+            if (@BACK@ > 0 && step === @BACK@) { report("before back"); backAt(1) }
+            if (@BACK@ > 0 && step === @BACK@ + 1) backAt(0)
+            if (@BACK@ > 0 && step === @BACK@ + 6) report("back")
+            if (@HELD@ > 0 && step === @HELD@) touchAt(100, 300, 1)
+            if (@HELD@ > 0 && step === @HELD@ + 2) touchAt(100, 250, 1)
+            if (@HELD@ > 0 && step === @HELD@ + 4) { report("held"); page.backClicked() }
+            if (@HELD@ > 0 && step === @HELD@ + 6) touchAt(100, 200, 0)
+            if (@HELD@ > 0 && step === @HELD@ + 10) report("left")
             if (step === @LAST@) { report("last"); askAgent("/probe/frame/last"); console.log("C300X_STREAM_QT4_DONE"); running = false }
         }
     }

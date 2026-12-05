@@ -3,6 +3,9 @@
  * QML file in a QDeclarativeView, runs the event loop for the given time and
  * saves the view as a PNG. Unlike qt4_runtime_probe.c it has a GUI, so Text
  * and the vendor components work. Usage: probe <file.qml> <out.png> <ms>
+ * With PROBE_MOUSE naming a file, each line "x y buttons" written there goes to
+ * Qt as the touch screen's mouse event (buttons 1 pressed, 0 released), and the
+ * file is removed.
  */
 #include <dlfcn.h>
 #include <stdarg.h>
@@ -10,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <fcntl.h>
 #include <unistd.h>
 #include <sys/syscall.h>
 #include <linux/fb.h>
@@ -47,6 +51,29 @@ static void *sym(void *lib, const char *name)
     return v;
 }
 static void *storage(void) { void *v = calloc(1, 65536); if (!v) exit(2); return v; }
+
+static void mouse(const char *path, void (*send)(const int *, int, int))
+{
+    /* Parsed by hand: the host's scanf and strtol name C23 symbols the device's libc lacks. */
+    char text[256]; int fd = open(path, O_RDONLY);
+    if (fd < 0) return;
+    ssize_t size = read(fd, text, sizeof text - 1);
+    close(fd);
+    unlink(path);
+    if (size <= 0) return;
+    text[size] = 0;
+    int values[3] = {0, 0, 0}, count = 0, digits = 0;
+    for (const char *p = text; ; p++) {
+        if (*p >= 48 && *p <= 57) { values[count] = values[count] * 10 + (*p - 48); digits = 1; continue; }
+        if (digits && ++count == 3) {
+            send(values, values[2], 0);
+            printf("PROBE_MOUSE %d %d %d\n", values[0], values[1], values[2]);
+            values[0] = values[1] = values[2] = count = 0;
+        }
+        digits = 0;
+        if (!*p) break;
+    }
+}
 
 int main(int argc, char **argv)
 {
@@ -87,7 +114,9 @@ int main(int argc, char **argv)
     puts("STAGE shown");
     static int flags = 0; void (*process)(int *) = (void (*)(int *))sym(core, "_ZN16QCoreApplication13processEventsE6QFlagsIN10QEventLoop17ProcessEventsFlagEE");
     int rounds = 0; for (const char *p = argv[3]; *p >= 48 && *p <= 57; p++) rounds = rounds * 10 + (*p - 48); rounds /= 10;
-    for (int i = 0; i < rounds; i++) { process(&flags); usleep(10000); }
+    const char *pointer = getenv("PROBE_MOUSE");
+    void (*send)(const int *, int, int) = pointer ? (void (*)(const int *, int, int))sym(gui, "_ZN9QWSServer14sendMouseEventERK6QPointii") : NULL;
+    for (int i = 0; i < rounds; i++) { process(&flags); if (send) mouse(pointer, send); usleep(10000); }
     puts("STAGE loop done");
     ((void (*)(void *, void *, const int *))sym(gui, "_ZN7QPixmap10grabWidgetEP7QWidgetRK5QRect"))(pix, view, rect);
     puts("STAGE grabbed");

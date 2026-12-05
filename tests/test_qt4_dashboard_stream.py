@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import math
 import os
 import threading
 import time
@@ -88,7 +89,8 @@ SAMPLES = ((300, 200), (400, 40), (400, 450), (10, 10))
 
 
 def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = True, gestures: int = 0, end: str = "",
-         end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24, touch_delay: float = 0.0) -> dict[str, object]:
+         end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24, touch_delay: float = 0.0, back: int = 0,
+         held: int = 0) -> dict[str, object]:
     """Open the page on the HA dashboard page and tell what it showed, asked for and sent.
 
     The stream plays from step ``play`` on (each step is 250 ms); before that the agent answers "starting".
@@ -161,7 +163,7 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
                 return 200, {"ok": True}
             if key.startswith("/probe/key/"):
                 with lock, frame.open("r+b") as fb:
-                    if len(keys) == 1:
+                    if len(keys) == 4:
                         lost.append(unkeyed(fb.read(WIDTH * HEIGHT * 4), keys))
                     left, top, wide, high = (int(float(value)) for value in key.rsplit("/", 1)[1].split(","))
                     keys.append((left, top, wide, high))
@@ -169,6 +171,10 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
                         fb.seek((row * WIDTH + left) * 4)
                         fb.write(KEY * wide)
                     keyed_at.append(time.monotonic())
+                return 200, {"ok": True}
+            if key.startswith("/probe/mouse/"):
+                x, y, buttons = (int(value) for value in key.rsplit("/", 1)[1].split(","))
+                station.touch(x, y, buttons)
                 return 200, {"ok": True}
             if key == "/probe/alert":
                 alerted.set()
@@ -201,7 +207,8 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     try:
         source = (ROOT / "tests/qml/dashboard_stream_qt4.qml").read_text()
         values = {"LANGUAGE": "de", "BASE": agent.url, "PLAY": str(play), "SHOT": str(shot), "TOUCH": str(gestures),
-                  "END": str(end_at), "ALERT": str(alert), "OFF": str(off), "LAST": str(last)}
+                  "END": str(end_at), "ALERT": str(alert), "OFF": str(off), "LAST": str(last), "BACK": str(back),
+                  "HELD": str(held)}
         for key, value in values.items():
             source = source.replace(f"@{key}@", value)
         picture = Path(shots) / f"{name}-qt.png" if shots else None
@@ -215,7 +222,8 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     keyed = [json.loads(line.split("C300X_STREAM_QT4_KEY ", 1)[1]) for line in output.splitlines()
              if "C300X_STREAM_QT4_KEY " in line]
     held = [line for line in output.splitlines() if "C300X_STREAM_QT4_SCREEN " in line]
-    return {"stages": {report["stage"]: report for report in reports}, "keyed": keyed, "held": held, "output": output,
+    tabs = [line.split("C300X_STREAM_QT4_TAB ", 1)[1] for line in output.splitlines() if "C300X_STREAM_QT4_TAB " in line]
+    return {"stages": {report["stage"]: report for report in reports}, "keyed": keyed, "held": held, "tabs": tabs, "output": output,
             "asked": [path for path in asked if path.startswith("/ui/livecam/")], "stills": asked.count("/dashboard.png"),
             "frames": frames, "lost": lost, "touches": touches.posted, "touch_times": touches.times, "handover": [row for row in handover if row]}
 
@@ -238,6 +246,20 @@ def keyed_count(data: bytes) -> int:
     return sum(data[at:at + 4] == KEY for at in range(0, len(data), 4))
 
 
+def around(back: list[float]) -> list[list[int]]:
+    """The four keys around the back button and its 3 px margin, as the live camera view keys."""
+    x, y, wide, high = back
+    left, top = max(0, math.floor(x) - 3), max(0, math.floor(y) - 3)
+    right, bottom = min(WIDTH, math.ceil(x + wide) + 3), min(HEIGHT, math.ceil(y + high) + 3)
+    return [[0, 0, WIDTH, top], [0, top, left, bottom - top], [right, top, WIDTH - right, bottom - top],
+            [0, bottom, WIDTH, HEIGHT - bottom]]
+
+
+def unkeyed_hole(keys: list[list[int]]) -> int:
+    """The pixels the four keys around the back button leave out."""
+    return (keys[2][0] - keys[1][2]) * keys[1][3]
+
+
 def test_the_still_fills_the_screen_at_once_on_qt4(station):
     shown = view(station, "still", play=0, last=12)
     page = shown["stages"]["page"]
@@ -251,12 +273,20 @@ def test_the_still_fills_the_screen_at_once_on_qt4(station):
     assert warnings(shown["output"]) == []
 
 
-def test_the_stream_is_keyed_on_the_whole_screen_on_qt4(station):
+def test_the_stream_is_keyed_on_the_whole_screen_but_the_back_button_on_qt4(station):
     shown = view(station, "playing", last=26)
     playing = shown["stages"]["playing"]
     assert playing["shown"] and playing["playing"]
-    assert len(shown["keyed"]) >= 2 and all(key == [0, 0, WIDTH, HEIGHT] for key in shown["keyed"]), shown["keyed"]
-    assert keyed_count(shown["frames"]["playing"]) == WIDTH * HEIGHT, "every pixel shows the video"
+    x, y, wide, high = back = playing["back"]
+    assert playing["backShown"] and playing["backZ"] > playing["z"], "the vendor back button lies over the stream"
+    assert x < 60 and y < 30 and wide > 100 and high > 30, back
+    keys = around(back)
+    assert len(shown["keyed"]) >= 8 and shown["keyed"] == keys * (len(shown["keyed"]) // 4), shown["keyed"]
+    data = shown["frames"]["playing"]
+    assert keyed_count(data) == WIDTH * HEIGHT - unkeyed_hole(keys), "every pixel but the back button shows the video"
+    column, row = round(x + wide / 2), round(y + high / 2)
+    at = (row * WIDTH + column) * 4
+    assert data[at:at + 4] != KEY and not close_to(pixel(data, column, row), still_pixel(column, row)), "the button shows"
     assert shown["lost"] == [[]], "nothing painted over the video between two keys"
     assert playing["pictures"] == 1, "the still stays painted under the key"
     assert shown["held"] == []
@@ -299,7 +329,7 @@ def test_a_finger_goes_to_the_touch_address_as_it_moves_on_qt4(station):
     assert (moves[-1] - moves[0]) / (len(moves) - 1) >= 0.04, gaps
     touched = shown["stages"]["touched"]
     assert touched["shown"] and touched["playing"] and shown["asked"].count("/ui/livecam/start") == 1
-    assert keyed_count(shown["frames"]["touched"]) == WIDTH * HEIGHT
+    assert keyed_count(shown["frames"]["touched"]) == WIDTH * HEIGHT - unkeyed_hole(shown["keyed"][:4])
     assert warnings(shown["output"]) == []
 
 
@@ -310,6 +340,32 @@ def test_a_slow_renderer_gets_one_request_at_a_time_and_the_newest_position_on_q
     assert all(later[0] >= earlier[1] - 0.005 for earlier, later in itertools.pairwise(times)), times
     assert 1 <= len(moves) <= 4, bodies
     assert bodies[-1]["type"] == "up" and bodies[-1]["y"] < bodies[-2]["y"]
+    assert warnings(shown["output"]) == []
+
+
+def test_back_over_the_stream_leaves_the_page_and_its_touch_is_not_sent_on_qt4(station):
+    shown = view(station, "back", back=20, last=30)
+    stages = shown["stages"]
+    assert stages["before back"]["playing"] is True and stages["before back"]["backZ"] > stages["before back"]["z"]
+    assert shown["tabs"] == ["home"], "back goes to the station's home page, as on any page"
+    left = stages["back"]
+    assert left["shown"] is False and left["playing"] is False and left["pageVisible"] is False and left["active"] is False
+    assert shown["asked"].count("/ui/livecam/stop") == 1 and shown["asked"].count("/ui/livecam/start") == 1
+    assert shown["touches"] == [], "the touch on the back button does not reach the renderer"
+    lines = shown["output"].splitlines()
+    assert [line.split("PROBE_MOUSE ", 1)[1] for line in lines if "PROBE_MOUSE " in line][-1].endswith(" 0")
+    at = next(index for index, line in enumerate(lines) if '"stage":"back"' in line)
+    assert not any("C300X_STREAM_QT4_KEY " in line for line in lines[at:]), "nothing is keyed after the page was left"
+    assert warnings(shown["output"]) == []
+
+
+def test_a_finger_on_the_stream_gets_its_release_when_the_page_is_left_on_qt4(station):
+    shown = view(station, "held", held=20, last=32)
+    assert [body for _, _, body in shown["touches"]] == [
+        {"type": "down", "x": 100, "y": 300}, {"type": "move", "x": 100, "y": 250}, {"type": "up", "x": 100, "y": 250}]
+    assert shown["tabs"] == ["home"]
+    assert shown["stages"]["held"]["playing"] is True and shown["stages"]["left"]["shown"] is False
+    assert shown["asked"].count("/ui/livecam/stop") == 1
     assert warnings(shown["output"]) == []
 
 

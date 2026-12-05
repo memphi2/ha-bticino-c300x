@@ -2026,6 +2026,7 @@ Page {
 
         function press(x, y) {
             touching = false
+            Api.dashboardSwipeStart(x, y)
             if (!shown) {
                 open()
                 return
@@ -2059,6 +2060,13 @@ Page {
             if (!touching) return
             touching = false
             Api.dashboardTouch(touch, "up", x, y)
+        }
+
+        function lift(x, y) {
+            release(x, y)
+            var step = Api.dashboardSwipeEnd(x, y)
+            if (step > 0) Api.dashboardNextPage(status, page)
+            else if (step < 0) Api.dashboardPreviousPage(status, page)
         }
 
         Rectangle {
@@ -2107,7 +2115,7 @@ Page {
             preventStealing: true
             onPressed: streamView.press(mouse.x, mouse.y)
             onPositionChanged: streamView.drag(mouse.x, mouse.y)
-            onReleased: streamView.release(mouse.x, mouse.y)
+            onReleased: streamView.lift(mouse.x, mouse.y)
             onCanceled: streamView.release(streamView.moveX, streamView.moveY)
         }
 

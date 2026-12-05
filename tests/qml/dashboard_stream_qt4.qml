@@ -71,6 +71,7 @@ Rectangle {
         var at = item.mapToItem(page, 0, 0)
         return [at.x, at.y, item.width, item.height]
     }
+    property variant swipe: "@SWIPE_POINTS@".length > 0 ? "@SWIPE_POINTS@".split(",") : []
     function touchAt(x, y, buttons) {
         askAgent("/probe/mouse/" + [Math.round(x), Math.round(y), buttons].join(","))
     }
@@ -134,6 +135,12 @@ Rectangle {
             if (@HELD@ > 0 && step === @HELD@ + 4) { report("held"); page.backClicked() }
             if (@HELD@ > 0 && step === @HELD@ + 6) touchAt(100, 200, 0)
             if (@HELD@ > 0 && step === @HELD@ + 10) report("left")
+            if (@SWIPE@ > 0 && step === @SWIPE@) { report("before swipe"); touchAt(swipe[0], swipe[1], 1) }
+            if (@SWIPE@ > 0 && step === @SWIPE@ + 1) touchAt(swipe[2], swipe[3], 1)
+            if (@SWIPE@ > 0 && step === @SWIPE@ + 2) {
+                askAgent("/probe/mouse/" + [swipe[4], swipe[5], 1, swipe[4], swipe[5], 0].join(","))
+            }
+            if (@SWIPE@ > 0 && step === @SWIPE@ + 8) { report("swiped"); askAgent("/probe/frame/swiped") }
             if (step === @LAST@) { report("last"); askAgent("/probe/frame/last"); console.log("C300X_STREAM_QT4_DONE"); running = false }
         }
     }

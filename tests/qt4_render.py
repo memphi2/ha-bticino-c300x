@@ -77,8 +77,9 @@ class Station:
     def mouse(self) -> Path:
         return self.work / "mouse"
 
-    def touch(self, x: int, y: int, buttons: int) -> None:
-        """Touch the screen as the station's touch screen does: pressed (buttons 1), moved, or lifted (0).
+    def touch(self, *events: tuple[int, int, int]) -> None:
+        """Touch the screen as the station's touch screen does: each (x, y, buttons) pressed or moved
+        (buttons 1) or lifted (0), in order and within one round of the emulator's event loop.
 
         The emulator takes one touch file at a time, so this waits until it has taken the last one.
         """
@@ -87,7 +88,7 @@ class Station:
                 break
             time.sleep(0.01)
         staged = self.mouse.with_suffix(".new")
-        staged.write_text(f"{x} {y} {buttons}\n")
+        staged.write_text("".join(f"{x} {y} {buttons}\n" for x, y, buttons in events))
         staged.replace(self.mouse)
 
     def close(self) -> None:

@@ -39,6 +39,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
     const column = {visible: true};
     const scroll = {parent: column};
     const page = vm.createContext({Api, Math, visible: true, pageActive: false, dashboardPages: pages, currentPageIndex: 0,
+        pageCount: pages.length,
         width: 800, height: 480, scroll, backButton: BUTTON,
         global: {screenState: screen, clearScreenForVde(x, y, w, h) { keyed.push([x, y, w, h]); }}});
     page.page = page;
@@ -51,7 +52,8 @@ function station(pages = [GARDEN, HALL, POOL]) {
         fire() { this.running = false; Api.liveCameraTick(view); }};
     timers.push(tick);
     const view = vm.createContext({Api, Math, String, page, global: page.global, shown: false, playing: false, waiting: false,
-        reason: "", tick, wanted: false, camera: "", still: "", touch: "", front: 0, touching: false, moveX: 0, moveY: 0, sentX: 0, sentY: 0});
+        reason: "", tick, wanted: false, camera: "", still: "", touch: "", front: 0, touching: false, moveX: 0, moveY: 0, sentX: 0, sentY: 0,
+        status: {}});
     view.streamView = view;
     // The two still pictures: what each was set to, and whether the station has loaded it.
     const loads = [];
@@ -67,7 +69,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
     }
     vm.runInContext([...source.matchAll(/^        function [\s\S]*?^        }/gm)].map(m => m[0]).join("\n"), view);
     assert.deepEqual([...source.matchAll(/^        function (\w+)/gm)].map(m => m[1]),
-        ["open", "close", "leave", "reveal", "press", "drag", "moveTick", "release"]);
+        ["open", "close", "leave", "reveal", "press", "drag", "moveTick", "release", "lift"]);
     function shownBy(item) {
         // The page has an item called status: the picture's own status is read by its id.
         const context = vm.createContext({streamView: view, String, Image: {Ready: 1}, [item.id]: item, status: {}, source: ""});
@@ -477,6 +479,90 @@ for (const [name, end] of [
     s.lift(100, 200);
     s.advance(400);
     assert.deepEqual(types(), ["down", "move", "up"], name + ": one release");
+}
+
+// A page swipe: at least 120 px sideways, at most half as far up or down, within a second.
+{
+    const {Api, advance} = station();
+    const swipe = (x1, y1, x2, y2, ms) => { Api.dashboardSwipeStart(x1, y1); advance(ms); return Api.dashboardSwipeEnd(x2, y2); };
+    assert.equal(swipe(600, 240, 480, 240, 500), 1, "right to left: the next page");
+    assert.equal(swipe(200, 240, 320, 240, 500), -1, "left to right: the page before");
+    assert.equal(swipe(600, 240, 481, 240, 500), 0, "119 px is not a swipe");
+    assert.equal(swipe(600, 240, 470, 305, 500), 1, "65 px up or down with 130 px sideways");
+    assert.equal(swipe(600, 240, 470, 306, 500), 0, "66 px up or down with 130 px sideways is a scroll");
+    assert.equal(swipe(600, 240, 400, 240, 1000), 1);
+    assert.equal(swipe(600, 240, 400, 240, 1001), 0, "a slow drag is not a swipe");
+    assert.equal(swipe(400, 400, 400, 100, 300), 0, "a vertical scroll");
+    assert.equal(swipe(400, 240, 400, 240, 100), 0, "a tap");
+    assert.equal(Api.dashboardSwipeEnd(100, 240), 0, "only once per press");
+}
+
+// On the stream page a swipe goes to the next or the page before, as the page arrows do, wrapping
+// around; the renderer still gets the whole touch, the up included, and the stream leaves once.
+for (const [name, from, to, index] of [["next", 600, 400, 1], ["previous", 200, 400, 2]]) {
+    const s = playing();
+    s.advance(100);
+    s.press(from, 240);
+    s.touches()[0].answer(204, {});
+    s.drag((from + to) / 2, 245);
+    s.advance(40);
+    s.touches()[1].answer(204, {});
+    s.lift(to, 250);
+    s.update();
+    assert.equal(s.page.currentPageIndex, index, name);
+    assert.deepEqual(s.touches().map(request => JSON.parse(request.body).type), ["down", "move", "up"], name);
+    assert.deepEqual(JSON.parse(s.touches()[2].body), {type: "up", x: to, y: 250}, name);
+    assert.equal(s.stops(), 1, name);
+    if (index === 2) {
+        assert.equal(s.view.camera, POOL.stream.camera);
+        assert.equal(s.view.shown, true, "the other dashboard page starts its own stream");
+        assert.deepEqual(JSON.parse(s.livecam()[s.livecam().length - 1].body), {id: POOL.stream.camera, plane: "page"});
+    } else {
+        assert.equal(s.view.camera, "");
+        assert.equal(s.view.shown, false);
+    }
+    s.advance(60000);
+    assert.equal(s.touches().length, 3, name + ": nothing more to the renderer");
+}
+
+// A scroll, a tap, a hold and a slow drag stay with the renderer; the page stays.
+for (const [name, x1, y1, x2, y2, ms] of [["scroll", 400, 400, 460, 100, 400], ["tap", 400, 240, 402, 241, 80],
+    ["hold", 400, 240, 400, 240, 900], ["slow", 600, 240, 300, 240, 1200]]) {
+    const s = playing();
+    const answer = () => s.touches().filter(request => request.readyState !== 4).forEach(request => request.answer(204, {}));
+    s.press(x1, y1);
+    answer();
+    s.drag(x2, y2);
+    s.advance(ms);
+    answer();
+    s.lift(x2, y2);
+    answer();
+    s.update();
+    assert.equal(s.page.currentPageIndex, 0, name);
+    assert.equal(s.view.shown, true, name);
+    assert.equal(JSON.parse(s.touches()[s.touches().length - 1].body).type, "up", name);
+}
+
+// Without a touch address, or when the stream has ended, a swipe still changes the page; with one
+// page it does nothing.
+{
+    const quiet = playing([POOL, HALL]);
+    quiet.touchScreen(600, 240, 400, 240, 300);
+    quiet.update();
+    assert.equal(quiet.page.currentPageIndex, 1);
+    assert.equal(quiet.touches().length, 0);
+    const ended = playing();
+    ended.advance(100);
+    ended.livecam()[2].answer(200, ended.status("idle", "preempted"));
+    ended.touchScreen(600, 240, 400, 240, 300);
+    ended.update();
+    assert.equal(ended.page.currentPageIndex, 1);
+    assert.equal(ended.view.shown, false);
+    const single = playing([GARDEN]);
+    single.touchScreen(600, 240, 400, 240, 300);
+    single.update();
+    assert.equal(single.page.currentPageIndex, 0);
+    assert.equal(single.view.shown, true);
 }
 
 // The whole screen, no screen hold, no cache.

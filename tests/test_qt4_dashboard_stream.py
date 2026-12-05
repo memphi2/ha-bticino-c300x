@@ -90,7 +90,7 @@ SAMPLES = ((300, 200), (400, 40), (400, 450), (10, 10))
 
 def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = True, gestures: int = 0, end: str = "",
          end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24, touch_delay: float = 0.0, back: int = 0,
-         held: int = 0) -> dict[str, object]:
+         held: int = 0, swipe: int = 0, swipe_points: str = "", cellar: bool = False) -> dict[str, object]:
     """Open the page on the HA dashboard page and tell what it showed, asked for and sent.
 
     The stream plays from step ``play`` on (each step is 250 ms); before that the agent answers "starting".
@@ -173,8 +173,8 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
                     keyed_at.append(time.monotonic())
                 return 200, {"ok": True}
             if key.startswith("/probe/mouse/"):
-                x, y, buttons = (int(value) for value in key.rsplit("/", 1)[1].split(","))
-                station.touch(x, y, buttons)
+                values = [int(value) for value in key.rsplit("/", 1)[1].split(",")]
+                station.touch(*zip(values[0::3], values[1::3], values[2::3], strict=True))
                 return 200, {"ok": True}
             if key == "/probe/alert":
                 alerted.set()
@@ -203,12 +203,12 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
     recorded["/homeassistant"] = (200, {"revision": "r1", "navigation": "tabs", "data": {"pages": [
         {"title": "Garten", "stream": stream},
         {"title": "Flur", "items": [tile]},
-    ]}})
+    ] + ([{"title": "Keller", "items": [dict(tile, caption="Keller")]}] if cellar else [])}})
     try:
         source = (ROOT / "tests/qml/dashboard_stream_qt4.qml").read_text()
         values = {"LANGUAGE": "de", "BASE": agent.url, "PLAY": str(play), "SHOT": str(shot), "TOUCH": str(gestures),
                   "END": str(end_at), "ALERT": str(alert), "OFF": str(off), "LAST": str(last), "BACK": str(back),
-                  "HELD": str(held)}
+                  "HELD": str(held), "SWIPE": str(swipe), "SWIPE_POINTS": swipe_points}
         for key, value in values.items():
             source = source.replace(f"@{key}@", value)
         picture = Path(shots) / f"{name}-qt.png" if shots else None
@@ -366,6 +366,39 @@ def test_a_finger_on_the_stream_gets_its_release_when_the_page_is_left_on_qt4(st
     assert shown["tabs"] == ["home"]
     assert shown["stages"]["held"]["playing"] is True and shown["stages"]["left"]["shown"] is False
     assert shown["asked"].count("/ui/livecam/stop") == 1
+    assert warnings(shown["output"]) == []
+
+
+@pytest.mark.parametrize(("name", "points", "pages", "index"), [
+    ("next", "600,240,500,245,400,250", False, 1),
+    ("previous", "200,240,300,245,400,250", True, 2),
+])
+def test_a_sideways_swipe_goes_to_the_next_or_the_page_before_on_qt4(station, name, points, pages, index):
+    shown = view(station, f"swipe-{name}", swipe=20, swipe_points=points, cellar=pages, last=32)
+    stages = shown["stages"]
+    assert stages["before swipe"]["playing"] is True and stages["before swipe"]["index"] == 0
+    swiped = stages["swiped"]
+    assert swiped["index"] == index and swiped["pages"] == (3 if pages else 2), "the page arrows' next or previous page"
+    assert swiped["title"] == ("Flur" if index == 1 else "Keller")
+    assert swiped["shown"] is False and swiped["visible"] is False
+    assert shown["asked"].count("/ui/livecam/stop") == 1 and shown["asked"].count("/ui/livecam/start") == 1
+    bodies = [body for _, _, body in shown["touches"]]
+    assert [body["type"] for body in bodies] == ["down"] + ["move"] * (len(bodies) - 2) + ["up"], bodies
+    assert bodies[-1] == {"type": "up", "x": 400, "y": 250}, "the renderer still gets the whole touch"
+    assert keyed_count(shown["frames"]["swiped"]) == 0
+    lines = shown["output"].splitlines()
+    at = next(number for number, line in enumerate(lines) if '"stage":"swiped"' in line)
+    assert not any("C300X_STREAM_QT4_KEY " in line for line in lines[at:])
+    assert warnings(shown["output"]) == []
+
+
+def test_a_vertical_scroll_stays_on_the_page_and_goes_to_the_renderer_on_qt4(station):
+    shown = view(station, "swipe-scroll", swipe=20, swipe_points="400,400,420,250,440,100", last=32)
+    swiped = shown["stages"]["swiped"]
+    assert swiped["index"] == 0 and swiped["shown"] is True and swiped["playing"] is True
+    bodies = [body for _, _, body in shown["touches"]]
+    assert bodies[0] == {"type": "down", "x": 400, "y": 400} and bodies[-1] == {"type": "up", "x": 440, "y": 100}, bodies
+    assert "/ui/livecam/stop" not in shown["asked"]
     assert warnings(shown["output"]) == []
 
 

@@ -27,7 +27,8 @@ Changes:
 
 - **Station call state:** while the station places a call itself, for
   example an intercom call, the sensor shows the new state **Calling**
-  instead of "Unknown".
+  instead of "Unknown"; while it plays a stored message or a stream to the
+  app, it shows **Playback**.
 
 ## v3.2.2 - 2026-12-04
 

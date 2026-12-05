@@ -166,12 +166,13 @@ the captures and from the vendor functions that send each value:
 | `7` | `answering_machine` | it took the unanswered call (`*8*67*<unit>##`) |
 | `8` | `greeting` | it plays the greeting (`*7*58#…` audio path) |
 | `9` | `recording` | it records the visitor; a saved message follows the end (`*8*96#1#0*##`) |
+| `12` | `playback` | it plays a stored message or a stream to an app (vendor log "Play multimedia file", "STREAM NETATMO: started") |
 
-Other codes (the vendor code also sends `10`, `11` and `12`) have no proven
-meaning: `state: null`, they change no call.
+Other codes (the vendor code also sends `10` and `11`, after alarm calls) have
+no proven meaning: `state: null`, they change no call.
 
 Home Assistant shows it as the station's `sensor` `station_call_state`
-(enum of the ten states, attribute `code`): seeded from `station_state` of
+(enum of the eleven states, attribute `code`): seeded from `station_state` of
 `GET /api/v1/calls`, then `station.call_state`. A code without a state, an
 agent restart (until the next answer or event) and a station that has not
 reported one read as unknown.

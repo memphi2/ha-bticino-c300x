@@ -1809,7 +1809,8 @@
           "conversation": "Conversation",
           "answering_machine": "Répondeur",
           "greeting": "Annonce",
-          "recording": "Enregistrement"
+          "recording": "Enregistrement",
+          "playback": "Lecture"
         }
       }
     },

@@ -2302,7 +2302,8 @@ the agent reports the station's intercom calls (see Intercom calls below).
   without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
   and the call still waits), `5` `calling` (the station placed a call itself,
   an intercom call, and waits for the answer), `6` `conversation`, `7` `answering_machine`
-  (it took the call), `8` `greeting`, `9` `recording`; any other code has
+  (it took the call), `8` `greeting`, `9` `recording`, `12` `playback` (it plays
+  a stored message or a stream to an app); any other code has
   `state: null`. A ringing call is answered when the station reports `6`
   or the answer frame `*8*2#1#…` comes (`answered_by` `ha` while Home
   Assistant answered the ring leg, else `station`), when it reports `7`

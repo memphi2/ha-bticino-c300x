@@ -22,10 +22,10 @@ _WHERE = re.compile(r"^[0-9][0-9#]{0,22}$")
 _CALL_ID = re.compile(r"^[0-9a-f]{8}-[0-9]{1,10}$")
 _CALL_STATES = frozenset({"ringing", "answered", "viewing", "ended"})
 _DOOR_STATES = frozenset({"open", "closed"})
-# The station's call states by name (bt_answering_machine's codes 0-9).
+# The station's call states by name (bt_answering_machine's codes 0-9 and 12).
 STATION_CALL_STATES = (
     "idle", "setup", "ringing", "viewing", "waiting", "calling",
-    "conversation", "answering_machine", "greeting", "recording",
+    "conversation", "answering_machine", "greeting", "recording", "playback",
 )
 
 

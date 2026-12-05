@@ -14,14 +14,22 @@ New:
   of the display; the other pages keep their settings. A sideways swipe
   switches between the HA dashboards set in the renderer, and a small
   round back button shows at the bottom left after each touch.
-- **Intercom calls become visible:** the indoor station has a new event
-  **Intercom call** for calls between the station and other indoor units.
-  It fires `incoming` or `outgoing` when a call starts, `answered` and
-  `ended`, with the direction, the kind of call (internal, external,
-  general, pager) and the address of the other indoor unit, for use in
-  automations; `peer_identified` fires when the other unit becomes known
-  after the start. The call itself stays on the station. Run the agent
-  update Repair after the update.
+- **Intercom calls:** the indoor station has a new event **Intercom call**
+  for calls between the station and other indoor units. It fires
+  `incoming` or `outgoing` when a call starts, `answered` and `ended`, with
+  the direction, the kind of call (internal, external, general, pager) and
+  the address of the other indoor unit, for use in automations;
+  `peer_identified` fires when the other unit becomes known after the
+  start. An internal intercom unit the station lists with its own bus
+  address has a **Call** button on its device: the station calls that unit
+  and you talk at the station; a refused call names the reason, for
+  example that the station is busy. The indoor station's button **Hang up
+  intercom call** ends its intercom call, ringing or in conversation, as
+  if you hung up at the station. The **Intercom** card of such a unit
+  shows its calls (calling, incoming, in conversation, or the last call
+  with direction, answer and time), calls it with its call button, which
+  waits while the station is in an intercom call, and hangs up a call with
+  this unit. Run the agent update Repair after the update.
 
 Changes:
 

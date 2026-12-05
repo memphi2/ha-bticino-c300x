@@ -189,6 +189,33 @@ then. An `ended` event with `answered: false` is a call nobody took. The
 call itself stays on the station: Home Assistant shows it and cannot
 answer it or talk ([event attributes](../reference.md#events)).
 
+An internal intercom unit (another indoor unit) that the station lists
+with its own bus address, for example `18`, has a **Call** button on its
+device. Pressing it makes the station call that unit: it rings there as
+for a call from the station's display, and you talk at the station. The
+**Intercom call** event follows the call with `peer` set to the unit's
+address. While the station is in a call, rings or shows a camera, the
+button is refused with a message saying why; so is a second press within
+5 seconds.
+
+**Hang up intercom call** on the indoor station ends the station's
+intercom call, whichever unit it is with: a call it places that still
+rings, an incoming one or a conversation. The station ends the call as if
+you hung up at the station. The button can be pressed only while Home
+Assistant has seen the call start and not end; it does not end door calls
+or camera views.
+
+The card type **Intercom** for such a unit shows its calls in the status
+line: **Idle**, **Calling** (the station calls the unit), **Incoming call**
+(the unit calls the station), **In conversation**, or the last call with
+its direction, whether it was answered and its time. While the station is
+in an intercom call with another unit, or before an incoming caller is
+known, it shows **Station in an intercom call**. Its call button presses
+the unit's **Call** button and waits while the station is in any intercom
+call. While the station's call is with this unit, the button becomes
+**Hang Up** and presses the station's **Hang up intercom call** button.
+The information button opens the device page.
+
 ### Separate Cameras and TVCC
 
 A camera wired to an audio entrance can supply its normal ring picture.

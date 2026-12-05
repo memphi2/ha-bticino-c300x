@@ -11,6 +11,26 @@
 #define RING_PREVIEW_PREFIX "/ring-preview/"
 #define RING_PREVIEW_TEARDOWN_MS 5000LL
 
+/* The station's video, then a silent PCMU track (media_ring_silence.h) for
+ * players that need an audio track; a client sets up the tracks it wants. */
+#define C300X_RING_PREVIEW_SDP \
+    "v=0\r\n" \
+    "o=- 0 0 IN IP4 127.0.0.1\r\n" \
+    "s=BTicino Doorbell\r\n" \
+    "c=IN IP4 0.0.0.0\r\n" \
+    "t=0 0\r\n" \
+    "m=video 0 RTP/AVP 96\r\n" \
+    "a=rtpmap:96 H264/90000\r\n" \
+    "a=fmtp:96 profile-level-id=42801F;packetization-mode=1\r\n" \
+    "a=rtcp-fb:* trr-int 5000\r\n" \
+    "a=rtcp-fb:* ccm tmmbr\r\n" \
+    "a=rtcp-fb:96 nack pli\r\n" \
+    "a=rtcp-fb:96 ccm fir\r\n" \
+    "a=control:streamid=1\r\n" \
+    "m=audio 0 RTP/AVP 0\r\n" \
+    "a=rtpmap:0 PCMU/8000\r\n" \
+    "a=control:streamid=0\r\n"
+
 /* The hub publishes only a confirmed caller of the current SIP ring; the
  * same SIP dialog cannot safely be rebound to a later press. */
 static inline void c300x_ring_preview_publish(media_bridge_t *b, const char *id, const char *unit)
@@ -47,7 +67,7 @@ static inline bool c300x_ring_preview_matches(media_bridge_t *b, const char *pat
         || strncmp(path, b->ring_preview_path, len)) return false;
     const char *suffix = path + len;
     if (!*suffix) return true;
-    if (!strcmp(method, "SETUP")) return !strcmp(suffix, "/streamid=1");
+    if (!strcmp(method, "SETUP")) return !strcmp(suffix, "/streamid=1") || !strcmp(suffix, "/streamid=0");
     /* Clients can use the advertised Content-Base for aggregate commands. */
     return !strcmp(suffix, "/") && (!strcmp(method, "PLAY") || !strcmp(method, "TEARDOWN")
         || !strcmp(method, "GET_PARAMETER"));

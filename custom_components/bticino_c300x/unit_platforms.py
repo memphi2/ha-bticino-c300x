@@ -219,6 +219,12 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
             return None
         return station_source_url(self._entry, f"/ring-preview/{call_id}/{self.unit_id}")
 
+    def _plain_source(self) -> str | None:
+        """While this unit rings, the ring preview: the agent refuses the unit's live view then."""
+        call = self._calls.current_call if self._calls is not None else None
+        preview = self._ring_preview_source(call.call_id) if call is not None else None
+        return preview or self._live_source()
+
     async def async_ring_preview_offer(
         self, call_id: str, offer: str, session_id: str, send_message: WebRTCSendMessage,
     ) -> None:
@@ -263,9 +269,7 @@ class C300XUnitCamera(_UnitCardControl, ScopedSourceCamera):
 
     @property
     def supported_features(self) -> CameraEntityFeature:
-        call = self._calls.current_call if self._calls is not None else None
-        supported = self._live_source() or (call is not None and self._ring_preview_source(call.call_id))
-        return CameraEntityFeature.STREAM if supported else CameraEntityFeature(0)
+        return CameraEntityFeature.STREAM if self._plain_source() else CameraEntityFeature(0)
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

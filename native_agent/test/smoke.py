@@ -28,6 +28,16 @@ TOKEN = "local-test-token"
 NATIVE_AGENT_DIR = Path(__file__).resolve().parents[1]
 EXPECTED_AGENT_VERSION = (NATIVE_AGENT_DIR / "VERSION").read_text(encoding="utf-8").strip()
 DOORBELL_PRESSED_DEDUPE_SECONDS = 1.1
+# A new station's id comes from wlan0; hosts have none, so agents get this one.
+STATION_WLAN0_MAC = "00:03:50:00:00:01"
+
+
+def fake_station_network(root: Path) -> Path:
+    """A /sys/class/net stand-in with the station's wlan0, for C300X_NET_CLASS_ROOT."""
+
+    (root / "wlan0").mkdir(parents=True, exist_ok=True)
+    (root / "wlan0" / "address").write_text(STATION_WLAN0_MAC + "\n", encoding="ascii")
+    return root
 
 
 class OpenWebNetServer(socketserver.ThreadingTCPServer):
@@ -146,6 +156,12 @@ def main() -> int:
     if not binary.exists():
         sys.stderr.write(f"missing native agent binary: {binary}\n")
         return 2
+    with tempfile.TemporaryDirectory(prefix="c300x-station-net-") as network:
+        os.environ.setdefault("C300X_NET_CLASS_ROOT", str(fake_station_network(Path(network))))
+        return run_all(binary)
+
+
+def run_all(binary: Path) -> int:
     assert_video_timer_preserves_existing_poll_timeout(binary)
     assert_rtsp_udp_is_rejected(binary)
     assert_overlong_activation_id_is_rejected(binary)

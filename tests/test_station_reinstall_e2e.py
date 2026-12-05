@@ -75,10 +75,12 @@ def network(monkeypatch, tmp_path) -> Network:
 
 
 def _station(network: Network, tmp_path, firmware: str, *names: str, login: str = "factory",
-             ip: str = IP, device_id: str = DEVICE) -> Station:
+             ip: str = IP, device_id: str = DEVICE, keys: tuple[str, str] = KEYS, wifi: str = "") -> Station:
     """A station with a running agent whose keys HA may or may not have."""
 
-    station = network.add(Station.with_agent(tmp_path, firmware, ip=ip, device_id=device_id, keys=KEYS), *names)
+    station = network.add(
+        Station.with_agent(tmp_path, firmware, ip=ip, device_id=device_id, keys=keys, wifi=wifi), *names,
+    )
     if login != "factory":
         # Rooted with a login of its own: the factory login is refused.
         station.accounts = {"root": Account("rooted-pw", keys=(SSH_KEY.strip(),))}
@@ -386,7 +388,8 @@ def _assert_installed_for_the_entry(ha: HA, flow: Any, installs: list[Any]) -> N
     assert ha.c100x_asked == 0
     assert flow._c100x_confirmed is False
     assert installs and all(
-        (request.station_id, request.require_station, request.c100x_confirmed) == (UNIQUE_ID, True, True)
+        (request.station_id, request.require_station, request.c100x_confirmed, request.new_station_id)
+        == (UNIQUE_ID, True, True, False)
         for request in installs
     )
 
@@ -472,7 +475,8 @@ def test_a_reflashed_station_that_cannot_be_identified_gets_nothing(network, tmp
 
     station = _station(network, tmp_path, firmware)
     _reflash(station)
-    station.path("/sys/class/net/eth0/address").unlink()
+    for interface in ("eth0", "wlan0"):
+        station.path(f"/sys/class/net/{interface}/address").unlink()
     files = station.files()
     entry = _saved_entry(UNIQUE_ID, IP)
     before = (dict(entry.data), dict(entry.options), entry.unique_id)
@@ -832,3 +836,106 @@ def test_a_failed_display_step_is_recorded_per_display_kind(network, tmp_path, f
         assert CONF_DISPLAY_FOLLOWUP_PENDING not in entry.data
     _assert_display_kept(station)
     _assert_keys_only_to(network, IP)
+
+
+# 9. The station id. Agents before 3.2.4 named every station after the same
+#    address (SHARED). A station set up as new gets the id of its own Wi-Fi
+#    address; a station that has an entry keeps the id the entry is named after.
+
+SHARED = "c300x-000350810210"
+SHARED_UNIQUE_ID = "c300x000350810210"
+SECOND_IP = "192.0.2.20"
+SECOND_WIFI = "00:03:50:9d:00:02"
+SECOND = "c300x-0003509d0002"
+SECOND_KEYS = (secrets.token_urlsafe(32), secrets.token_urlsafe(32))
+
+
+def _entry_with_the_keys(host: str, keys: tuple[str, str] = KEYS) -> Any:
+    """The entry of a station set up under the shared id; its keys are the station's."""
+
+    return station_flow_harness.entry("entry-first", SHARED_UNIQUE_ID, {
+        CONF_AGENT_HOST: host, CONF_AGENT_PORT: PORT, CONF_AGENT_TOKEN: keys[0],
+        CONF_MAINTENANCE_TOKEN: keys[1], "shared_secret": "kept",
+    }, title="First door")
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_second_station_under_the_shared_id_is_set_up_under_its_own(network, tmp_path, firmware, installs):
+    """The first station's entry carries the shared id; the second station is neither refused nor given that entry."""
+
+    first = _station(network, tmp_path, "1.7.19", device_id=SHARED, wifi="00:03:50:9d:00:01")
+    second = _station(network, tmp_path, firmware, ip=SECOND_IP, device_id=SHARED, keys=SECOND_KEYS,
+                      wifi=SECOND_WIFI)
+    first_files = first.files()
+    entry = _entry_with_the_keys(IP)
+    before = (dict(entry.data), dict(entry.options), entry.unique_id)
+    ha = HA([entry])
+    ha.station = second
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert result["type"] == "create_entry"
+    assert [request.new_station_id for request in installs] == [True] * len(installs)
+    assert len(ha.entries) == 2 and (entry.data, entry.options, entry.unique_id) == before
+    created = ha.entries[1]
+    assert (created.unique_id, created.data["station_id"]) == (SECOND.replace("-", ""), SECOND)
+    assert (created.data[CONF_AGENT_HOST], created.data[CONF_AGENT_TOKEN]) == (SECOND_IP, second.held_keys()[0])
+    # The agent made the id from its Wi-Fi address and stored it.
+    assert second.config()["device"]["stationId"] == SECOND
+    _assert_reinstalled(second, old_keys=SECOND_KEYS)
+    assert first.files() == first_files and first.config()["device"]["stationId"] == SHARED
+    assert ha.registry.reloaded == []
+    # Only the station being set up was asked whether it is an entry's.
+    assert {item.host for item in network.requests if item.path == "/api/v1/identity/proof"} == {SECOND_IP}
+    _assert_keys_only_to(network, SECOND_IP)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_station_that_proves_to_be_an_entry_s_keeps_its_id_when_added_at_a_new_address(
+    network, tmp_path, firmware, installs,
+):
+    """The entry still has the address the station left: the reinstall is for that entry, not a new station."""
+
+    station = _station(network, tmp_path, firmware, ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+    ha.station = station
+
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+    assert [request.new_station_id for request in installs] == [False] * len(installs)
+    assert ha.entries == [entry] and entry.unique_id == SHARED_UNIQUE_ID
+    assert station.config()["device"]["stationId"] == SHARED
+    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
+    _assert_reinstalled(station)
+    # The proof request carried no key; the old address got none either.
+    _assert_keys_only_to(network, SECOND_IP)
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reflashed_station_gets_back_the_id_its_entry_is_named_after(network, tmp_path, firmware, installs):
+    """The reflash took the stored id: the agent would make another one, and the entry would no longer name it."""
+
+    station = _station(network, tmp_path, firmware, device_id=SHARED, wifi=SECOND_WIFI)
+    _reflash(station)
+    entry = _saved_entry(SHARED_UNIQUE_ID, IP)
+    ha = HA([entry])
+    ha.station = station
+
+    _flow, result = asyncio.run(_readd_with_install(ha))
+    assert result["type"] == "abort" and result["reason"].startswith("reinstall_entry_updated")
+    assert ha.entries == [entry] and entry.unique_id == SHARED_UNIQUE_ID
+    loaded = station.loaded()
+    assert loaded is not None and loaded["device"]["stationId"] == SHARED
+    assert station.config()["device"]["stationId"] == SHARED
+
+
+@pytest.mark.parametrize("firmware", FIRMWARES)
+def test_a_reauth_reinstall_keeps_the_station_id_of_the_entry(network, tmp_path, firmware):
+    station = _station(network, tmp_path, firmware, device_id=SHARED, wifi=SECOND_WIFI)
+    entry = _saved_entry(SHARED_UNIQUE_ID, IP)
+    ha = HA([entry])
+
+    _flow, result = asyncio.run(ha.reauth(entry))
+    assert (result["type"], result["reason"]) == ("abort", "reauth_successful")
+    assert entry.unique_id == SHARED_UNIQUE_ID and station.config()["device"]["stationId"] == SHARED
+    _assert_reinstalled(station)

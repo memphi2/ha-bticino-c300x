@@ -1392,6 +1392,34 @@ def test_reinstall_preserves_station_id_without_preserving_old_device_metadata()
     }
 
 
+@pytest.mark.parametrize(("stored", "request_fields", "written"), [
+    # A new setup carries no stored id over: the agent makes its own.
+    ("c300x-000350810210", {"new_station_id": True}, None),
+    (None, {"new_station_id": True}, None),
+    # An install for an entry keeps what the station stored.
+    ("c300x-000350810210", {"station_id": "c300x0003504a1b2c"}, "c300x-000350810210"),
+    ("c300x-000350810210", {}, "c300x-000350810210"),
+    # A station that stored none gets the id of an entry named after a MAC address.
+    (None, {"station_id": "c300x0003504a1b2c"}, "c300x-0003504a1b2c"),
+    (None, {"station_id": "c300x-00:03:50:4A:1B:2C"}, "c300x-0003504a1b2c"),
+    (None, {"station_id": "c300x-BTicino"}, None),
+    (None, {"station_id": "bticino_c300x:192.0.2.10:8091"}, None),
+    (None, {}, None),
+])
+def test_the_station_id_of_the_written_config_follows_the_request(stored, request_fields, written) -> None:
+    template = device_installer._device_config_json(api_token="a", maintenance_token="m", agent_port=8091).encode()
+    existing = {"device": {"stationId": stored}} if stored else {}
+    request = device_installer.C300XDeviceInstallRequest(
+        host="192.0.2.10", ssh_username="root", ssh_password="pw", **request_fields,
+    )
+    merged = device_installer._merge_existing_device_config(template, existing)
+    config = json.loads(device_installer._apply_station_id(merged, request))
+    assert config["device"].get("stationId") == written
+    assert {key: value for key, value in config["device"].items() if key != "stationId"} == (
+        json.loads(template)["device"]
+    )
+
+
 def test_merge_existing_device_config_keeps_device_owned_sections() -> None:
     template = device_installer._device_config_json(
         api_token="new-api", maintenance_token="new-maint", agent_port=8089

@@ -1,7 +1,7 @@
 import {
   c300xLanguage,
   c300xLocalize,
-} from "./c300x-translations.js?v=be6d68743eceb74f";
+} from "./c300x-translations.js?v=20ae3e9ee519d595";
 import {
   C300X_CAMERA_KEY,
   C300X_DEFAULT_CONFIG,
@@ -10,10 +10,10 @@ import {
   c300xEntryId,
   c300xNeedsStationChoice,
   c300xResolveEntity,
-} from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
+} from "./c300x-entity-resolver.js?v=20ae3e9ee519d595";
 
-import { stationUnits } from "./c300x-unit-route.js?v=be6d68743eceb74f";
-import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=be6d68743eceb74f";
+import { stationUnits } from "./c300x-unit-route.js?v=20ae3e9ee519d595";
+import { EquipmentRegistry, equipmentChoices, equipmentIds } from "./c300x-equipment.js?v=20ae3e9ee519d595";
 
 const types = ["station","outdoor_unit","audio_unit","camera","intercom","actuator"];
 
@@ -315,10 +315,11 @@ export class C300XDoorbellCallCardEditor extends HTMLElement {
   }
 
   _equipmentChoices() {
+    // Every station's devices: the labels name the station, and a choice binds the card to its station.
     const type = this._type(), h = this._hass;
     const registry = this._equipmentRegistry ||= new EquipmentRegistry();
-    registry.prepare(h, equipmentIds(h, type, {entry_id:this._config.entry_id}), () => { if (this.isConnected !== false) this._render(); });
-    return equipmentChoices(h, type, registry, this._config.entry_id);
+    registry.prepare(h, equipmentIds(h, type), () => { if (this.isConnected !== false) this._render(); });
+    return equipmentChoices(h, type, registry);
   }
 
   _unitOptions() {

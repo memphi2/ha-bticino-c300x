@@ -15,6 +15,27 @@ New:
   switches between the HA dashboards set in the renderer, and a small
   round back button shows at the bottom left after each touch.
 
+Changes:
+
+- **Two stations in one Home Assistant** are now told apart. The device
+  agent could give two stations the same id, so adding the second one was
+  refused as already set up, or moved the first station's entry to it. A
+  station that is added now gets an id from its own Wi-Fi address. A station
+  that is already set up keeps its id and entities, also through agent
+  updates and reinstalls. After the update, add the second station by its
+  address; when the setup asks for its keys, choose **I do not have the keys:
+  reinstall the agent**. If adding it earlier moved the first station's entry
+  to it, that entry now belongs to the second station: add the first station
+  the same way.
+- **Repairs** now say which station they belong to: each title starts with
+  the station's name, so with two stations the two agent update Repairs, for
+  example, can be told apart.
+- **Card editor with two stations:** the device list of the outdoor unit,
+  audio unit, camera, intercom and actuator cards shows the devices of every
+  station, named with their station. Before, a card showed only the devices
+  of the station it was set up with, so a device of the other station could
+  not be chosen.
+
 ## v3.2.3 - 2026-12-05
 
 Changes:

@@ -687,6 +687,21 @@ CHANGED_SINCE_2_10_0 = frozenset({
     # reflashed station, where nothing failed: it says what is still to do (3.1.0).
     "issues/device_display_followup_pending/fix_flow/step/confirm/description",
     "issues/device_display_followup_pending/title",
+    # Repair titles start with the entry they belong to instead of the model (3.2.4).
+    *(f"issues/{key}/title" for key in (
+        "agent_capability_mismatch", "device_agent_update_required", "device_agent_startup_disabled",
+        "device_agent_self_test_failed", "device_agent_ui_event_watchdog", "device_display_unsupported",
+        "device_core_qml_hook_required", "device_qml_transaction_stuck", "device_user_required",
+        "media_setup_repair_required", "invalid_action_map", "missing_alarm_entity", "media_watchdog_timeout",
+        "frontend_card_setup_hint", "unsupported_callback_url",
+    )),
+    *(f"issues/{step}/title" for step in (
+        "device_agent_update_required/fix_flow/step/confirm", "device_agent_update_required/fix_flow/step/ssh_install",
+        "device_core_qml_hook_required/fix_flow/step/confirm", "device_display_followup_pending/fix_flow/step/confirm",
+        "device_user_required/fix_flow/step/confirm", "media_setup_repair_required/fix_flow/step/confirm",
+        "frontend_card_setup_hint/fix_flow/step/init", "frontend_card_setup_hint/fix_flow/step/confirm",
+        "unsupported_callback_url/fix_flow/step/configure",
+    )),
 })
 # Texts of 2.10.0 that are gone: 3.1.0 removed the agent event entity, the
 # doorbell state sensor, the station's door button (each unit has its own) and
@@ -822,11 +837,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "c000eaf30a11926d3fd349cc41e0bad9ecda0a88956d4000e9ff3bbcfb626936",
-    "en": "c000eaf30a11926d3fd349cc41e0bad9ecda0a88956d4000e9ff3bbcfb626936",
-    "de": "182366f74109203d034b414ca1193ef15cec0b9a7b00b217e61359550fb55e9a",
-    "it": "54313b65e4cdfe78670453aad4073c0c5748fb0c31519142a3729a5deae0558a",
-    "fr": "dfb402cabfaaad126a8c794e18f36aa93136c4a6bea2073e5567f8843afab291",
+    "base": "c7c36d428d27e2cbd33bee0ae844915f41d0e6bf349901d3192eb9b319dfecb5",
+    "en": "c7c36d428d27e2cbd33bee0ae844915f41d0e6bf349901d3192eb9b319dfecb5",
+    "de": "a10d9da84e4b431edaa25888389c64f2607d6350bf91b46bee612b298c0373b3",
+    "it": "0ac228383f9fa6110afc978c57d48eebc878665204b85961effe8205ae97e0f9",
+    "fr": "ab42d9ae9caab8479da13d0348ee20bf04700e0340ce9761de35c0bc6bbd0ecb",
 }
 
 
@@ -958,9 +973,15 @@ def test_repairs_name_the_model_of_their_entry(monkeypatch):
         )
         assert created.pop()["translation_placeholders"] == {"entry_title": "Front door", "model": model}
 
-    assert text("en", "issues", "device_user_required", "title", model="C100X") == "C100X media user setup required"
-    assert text("de", "issues", "device_user_required", "title", model="C100X") == "C100X Media-User-Setup erforderlich"
-    assert text("en", "issues", "frontend_card_setup_hint", "title", model="C100X") == "Add the C100X Lovelace card"
+    # The title names the entry; the description names the model.
+    assert text("en", "issues", "device_user_required", "title", model="C100X") == (
+        "{entry_title}: Media user setup required"
+    )
+    assert text("de", "issues", "device_user_required", "title", model="C100X") == (
+        "{entry_title}: Media-User-Setup erforderlich"
+    )
+    assert "C100X" in text("en", "issues", "device_user_required", "fix_flow", "step", "confirm", "description",
+                           model="C100X")
     assert text(
         "en", "issues", "device_user_required", "fix_flow", "error", "device_not_registered", model="C100X",
     ).startswith("The C100X has not been added in the manufacturer's app yet.")

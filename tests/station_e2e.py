@@ -147,6 +147,7 @@ class Station:
     root: Path
     state: Path
     ip: str
+    # The station id its agent stored when the station was built.
     device_id: str
     port: int = 8091
     accounts: dict[str, Account] = field(default_factory=dict)
@@ -162,8 +163,12 @@ class Station:
     @classmethod
     def with_agent(cls, base: Path, firmware: str, *, ip: str = "192.0.2.10",
                    device_id: str = "c300x-0003504a1b2c", keys: tuple[str, str] = ("old-access", "old-maint"),
-                   port: int = 8091) -> Station:
-        """A station with a running agent that holds ``keys``."""
+                   port: int = 8091, wifi: str = "") -> Station:
+        """A station with a running agent that holds ``keys`` and stored ``device_id``.
+
+        ``wifi`` is the address of its Wi-Fi interface, which a new agent
+        names the station after; by default the one ``device_id`` carries.
+        """
 
         station = cls(firmware, base / f"station-{ip}", base / f"state-{ip}", ip, device_id, port)
         station.root.mkdir(parents=True)
@@ -179,6 +184,7 @@ class Station:
         # The station's own network facts, which name it (station_identity.py).
         digits = device_id.removeprefix("c300x-")
         station.write("/sys/class/net/eth0/address", ":".join(digits[i:i + 2] for i in range(0, 12, 2)) + "\n")
+        station.write("/sys/class/net/wlan0/address", (wifi or station.read("/sys/class/net/eth0/address")).strip() + "\n")
         station.write("/sys/class/net/lo/address", "00:00:00:00:00:00\n")
         station.write("/proc/sys/kernel/hostname", "BTicino\n")
         for name in station.profile["files"]:
@@ -189,9 +195,14 @@ class Station:
         station.write("/etc/init.d/c300x-native-agent", init, mode=0o700)
         station.path("/etc/rc5.d").mkdir(parents=True)
         os.symlink(station.path("/etc/init.d/c300x-native-agent"), station.path("/etc/rc5.d/S40c300x-native-agent"))
-        station.write(f"{AGENT_DIR}/config.json", json.dumps(agent_config(*keys, port)), mode=0o600)
+        config = agent_config(*keys, port)
+        config["device"]["stationId"] = device_id
+        station.write(f"{AGENT_DIR}/config.json", json.dumps(config), mode=0o600)
         station.run_init("start")
         return station
+
+    def read(self, name: str) -> str:
+        return self.path(name).read_text()
 
     def path(self, name: str) -> Path:
         return self.root / name.lstrip("/")
@@ -246,10 +257,23 @@ class Station:
         return config["api"]["token"], config["maintenance"]["adminToken"]
 
     def loaded(self) -> dict[str, Any] | None:
-        """The configuration the running agent loaded; None when no agent runs."""
+        """The configuration the running agent loaded; None when no agent runs.
+
+        An agent started without a station id made one from the Wi-Fi
+        address and stored it, as the agent does at its first start.
+        """
 
         path = self.state / "agent.loaded"
-        return json.loads(path.read_text()) if path.exists() else None
+        if not path.exists():
+            return None
+        config: dict[str, Any] = json.loads(path.read_text())
+        if "stationId" not in config["device"]:
+            config["device"]["stationId"] = "c300x-" + self.read("/sys/class/net/wlan0/address").strip().replace(":", "")
+            path.write_text(json.dumps(config))
+            stored = self.config()
+            stored["device"]["stationId"] = config["device"]["stationId"]
+            self.path(f"{AGENT_DIR}/config.json").write_text(json.dumps(stored))
+        return config
 
     def files(self) -> dict[str, Any]:
         """Every file and link below the root, for a comparison before and after."""
@@ -282,10 +306,11 @@ class Station:
         if config is None or reached[1] != config["listen"]["apiPort"]:
             return None
         token, admin = config["api"]["token"], config["maintenance"]["adminToken"]
+        station_id = config["device"]["stationId"]
         if path == "/api/v1/identity/proof" and method == "POST":
             nonce = str((body or {}).get("nonce", ""))
-            return 200, {"ok": True, "id": self.device_id,
-                         "proof": identity_proof(token, self.device_id, *reached, nonce)}
+            return 200, {"ok": True, "id": station_id,
+                         "proof": identity_proof(token, station_id, *reached, nonce)}
         if path.startswith("/api/v1/maintenance/"):
             if headers.get(HEADER_MAINTENANCE_TOKEN) != admin:
                 return 403, {"error": "maintenance_unauthorized"}
@@ -302,7 +327,7 @@ class Station:
             return 200, {
                 "api_version": "1",
                 "agent": {"version": "3.0.0", "implementation": "native"},
-                "device": {"id": self.device_id, "model": self.profile["model"],
+                "device": {"id": station_id, "model": self.profile["model"],
                            "firmware": self.firmware.removeprefix("c100x-"),
                            "display_kind": self.profile["kind"]},
                 "capabilities": capabilities,

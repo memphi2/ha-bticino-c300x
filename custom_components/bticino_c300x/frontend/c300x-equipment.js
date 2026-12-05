@@ -1,4 +1,4 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=20ae3e9ee519d595";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
@@ -124,11 +124,11 @@ export function equipmentIds(h, type, config = {}) {
   });
 }
 
-export function equipmentChoices(h, type, registry, entryId) {
+export function equipmentChoices(h, type, registry) {
   const devices = new Map();
-  for (const id of equipmentIds(h, type, {entry_id:entryId})) {
+  for (const id of equipmentIds(h, type)) {
     const d = descriptor(h, id, registry, i => h.states?.[i]);
-    if (!d?.child || !roles[type]?.includes(d.kind) || (entryId && d.entry !== entryId)) continue;
+    if (!d?.child || !roles[type]?.includes(d.kind)) continue;
     const key = d.device, list = devices.get(key) || []; list.push(d); devices.set(key, list);
   }
   return [...devices.values()].flatMap(list => {

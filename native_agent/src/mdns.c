@@ -4,8 +4,6 @@
 #include "time_util.h"
 
 #include <arpa/inet.h>
-#include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <ifaddrs.h>
 #include <limits.h>
@@ -99,8 +97,6 @@ static void mdns_instance_name(
     char *out,
     size_t out_len
 );
-static int mdns_read_mac_suffix(char *out, size_t out_len);
-static int mdns_normalize_mac(const char *raw, char *out, size_t out_len);
 static void mdns_sanitize_label(const char *source, char *out, size_t out_len);
 static struct in_addr mdns_local_ipv4(void);
 static int mdns_local_ipv6(struct in6_addr *result);
@@ -754,92 +750,6 @@ static void mdns_instance_name(
         return;
     }
     c300x_copy_string(out, out_len, base);
-}
-
-int c300x_mdns_device_id(char *out, size_t out_len)
-{
-    char suffix[13];
-    if (out_len < C300X_STATION_ID_LEN || !mdns_read_mac_suffix(suffix, sizeof(suffix))) return 0;
-    c300x_join_suffix(out, out_len, "c300x-", suffix);
-    return 1;
-}
-
-static int mdns_read_mac_suffix(char *out, size_t out_len)
-{
-    DIR *dir;
-    struct dirent *entry;
-
-    if (out_len < 13) {
-        return 0;
-    }
-    dir = opendir("/sys/class/net");
-    if (dir == NULL) {
-        return 0;
-    }
-    while ((entry = readdir(dir)) != NULL) {
-        char path[PATH_MAX];
-        char raw[64];
-        FILE *file;
-        int ok;
-
-        if (
-            strcmp(entry->d_name, ".") == 0
-            || strcmp(entry->d_name, "..") == 0
-            || strcmp(entry->d_name, "lo") == 0
-        ) {
-            continue;
-        }
-        if (
-            snprintf(path, sizeof(path), "/sys/class/net/%s/address", entry->d_name)
-            >= (int)sizeof(path)
-        ) {
-            continue;
-        }
-        file = fopen(path, "r");
-        if (file == NULL) {
-            continue;
-        }
-        raw[0] = '\0';
-        if (fgets(raw, sizeof(raw), file) == NULL) {
-            fclose(file);
-            continue;
-        }
-        fclose(file);
-        ok = mdns_normalize_mac(raw, out, out_len);
-        if (ok) {
-            closedir(dir);
-            return 1;
-        }
-    }
-    closedir(dir);
-    return 0;
-}
-
-static int mdns_normalize_mac(const char *raw, char *out, size_t out_len)
-{
-    size_t written = 0;
-    int has_non_zero = 0;
-
-    if (out_len < 13) {
-        return 0;
-    }
-    for (size_t index = 0; raw[index] != '\0' && written < 12; index++) {
-        unsigned char ch = (unsigned char)raw[index];
-        if (!isxdigit(ch)) {
-            continue;
-        }
-        ch = (unsigned char)tolower(ch);
-        if (ch != '0') {
-            has_non_zero = 1;
-        }
-        out[written++] = (char)ch;
-    }
-    if (written != 12 || !has_non_zero) {
-        out[0] = '\0';
-        return 0;
-    }
-    out[written] = '\0';
-    return 1;
 }
 
 static void mdns_sanitize_label(const char *source, char *out, size_t out_len)

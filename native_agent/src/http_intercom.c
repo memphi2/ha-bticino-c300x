@@ -19,12 +19,13 @@
  * until then a second request would call again. */
 #define SENT_GUARD_MS 5000
 
-/* An indoor unit: 1 and its address, one or two digits. */
+/* An indoor unit: 1 and its address, one or two digits, and #2 behind it
+ * for a unit on the public riser, as the archive names it. */
 static int peer_valid(const char *peer)
 {
-    size_t length = strlen(peer);
+    size_t length = strspn(peer, "0123456789");
 
-    return length >= 2 && length <= 3 && peer[0] == '1' && strspn(peer, "0123456789") == length;
+    return length >= 2 && length <= 3 && peer[0] == '1' && (!peer[length] || !strcmp(peer + length, "#2"));
 }
 
 static void refuse(int client_fd, int status, const char *reason, const char *error)
@@ -54,6 +55,7 @@ static void send_call(int client_fd, struct c300x_call_hub *hub)
 {
     char reply[C300X_MAX_FRAME_LEN], error[C300X_MAX_ERROR_LEN];
     char error_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ERROR_LEN)], body[sizeof(error_json) + 32];
+    const char *kind = strncmp(hub->intercom_frame, "*8*1#7#", 7) == 0 ? "external" : "internal";
 
     if (!c300x_openwebnet_send(hub->config, hub->intercom_frame, reply, sizeof(reply), error, sizeof(error))) {
         if (c300x_openwebnet_deferred()) {
@@ -72,7 +74,7 @@ static void send_call(int client_fd, struct c300x_call_hub *hub)
         return;
     }
     hub->intercom_sent_ms = c300x_monotonic_ms();
-    snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":\"internal\",\"peer\":\"%s\"}\n", hub->intercom_peer);
+    snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":\"%s\",\"peer\":\"%s\"}\n", kind, hub->intercom_peer);
     c300x_http_send_json(client_fd, 200, "OK", body);
 }
 
@@ -82,7 +84,7 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
     int owns = routes->openwebnet != NULL && c300x_openwebnet_async_owns(routes->openwebnet);
     char peer[8], own[C300X_UNIT_WHERE_LEN], frame[sizeof(hub->intercom_frame)];
     long long now = c300x_monotonic_ms();
-    int state;
+    int state, kind;
 
     if (strcmp(request->path, CALL_PATH) != 0 || strcmp(request->method, "POST") != 0 || hub->config == NULL) {
         return 0;
@@ -108,7 +110,13 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
         refuse(client_fd, 503, "Service Unavailable", "own_where_unknown");
         return 1;
     }
-    if (strcmp(peer, own) == 0 || !c300x_inventory_internal_intercom(peer)) {
+    kind = strcmp(peer, own) == 0 ? 0 : c300x_inventory_intercom_kind(peer);
+    if (kind < 0) {
+        /* An internal and an external unit at this where: no guess. */
+        refuse(client_fd, 409, "Conflict", "ambiguous_peer");
+        return 1;
+    }
+    if (kind == 0) {
         refuse(client_fd, 404, "Not Found", "unknown_peer");
         return 1;
     }
@@ -124,7 +132,7 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
         refuse(client_fd, 409, "Conflict", "station_busy");
         return 1;
     }
-    snprintf(frame, sizeof(frame), "*8*1#6#2#%s*%s##", own, peer);
+    snprintf(frame, sizeof(frame), "*8*1#%d#2#%s*%s##", kind, own, peer);
     hub->intercom_fd = client_fd;
     c300x_copy_string(hub->intercom_frame, sizeof(hub->intercom_frame), frame);
     c300x_copy_string(hub->intercom_peer, sizeof(hub->intercom_peer), peer);

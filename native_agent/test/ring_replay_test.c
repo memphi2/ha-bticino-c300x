@@ -2733,12 +2733,12 @@ static void intercom_calls(void) {
 
     bus("*8*1#6#2#125*11##");
     wait_event("intercom.call", 1, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":null,\"call_seq\":1"));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1"));
     bus("*#8**35*1*0*0##");
     bus("*#8**35*2*0*0##");
     bus("*8*9#6#2*12##");
     wait_event("intercom.call", 2, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,"
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,"
                         "\"answered\":false,\"update\":true"));
     /* No call from Home Assistant while one rings, before any bus command. */
     assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"12\"}", data, sizeof(data)) == 409);
@@ -2746,11 +2746,11 @@ static void intercom_calls(void) {
     bus("*#8**35*6*0*0##");
     bus("*8*2#6#2*11##");
     wait_event("intercom.call", 3, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\""));
+    assert(strstr(data, "\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\""));
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"state\":\"conversation\""));
     assert(strstr(data, "\"calls\":[],\"intercom\":{\"phase\":\"answered\",\"direction\":\"incoming\","
-                        "\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"reason\":null,\"age_ms\":"));
+                        "\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"reason\":null,\"age_ms\":"));
     bus("*8*3#6#2*411##");
     bus("*#8**35*0*0*0##");
     wait_event("intercom.call", 4, data, sizeof(data));
@@ -2758,19 +2758,19 @@ static void intercom_calls(void) {
 
     bus_on("aswm", "*8*1#6#2#11*12##");
     wait_event("intercom.call", 5, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":2"));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2"));
     bus("*#8**35*5*0*0##");
     wait_event("station.call_state", 5, data, sizeof(data));
     assert(strstr(data, "\"code\":5,\"state\":\"calling\""));
     bus("*#8**35*0*0*0##");
     wait_event("intercom.call", 6, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":2")
+    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2")
            && strstr(data, "\"reason\":\"station_idle\""));
     bus("*8*3#6#2*411##");
     /* The display's frame was not seen: the call state alone. */
     bus("*#8**35*5*0*0##");
     wait_event("intercom.call", 7, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":3"));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":3"));
     bus("*#8**35*0*0*0##");
     wait_event("intercom.call", 8, NULL, 0);
 

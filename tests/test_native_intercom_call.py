@@ -1,7 +1,8 @@
 """The agent's intercom call tracker against the station's frame sequences.
 
 See native_agent/test/intercom_call_test.c: incoming, outgoing and general
-calls, the frames that go with every app call, and the lost end.
+calls, external calls the station placed as internal ones, the frames that
+go with every app call, and the lost end.
 """
 
 import subprocess
@@ -19,6 +20,7 @@ CASES = (
     "no_intercom_call",
     "gui_channel",
     "timeout_and_json",
+    "outgoing_external",
 )
 
 

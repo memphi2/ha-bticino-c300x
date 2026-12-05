@@ -20,8 +20,19 @@ static void refuse(int client_fd, int status, const char *reason, const char *er
     c300x_http_send_json(client_fd, status, reason, body);
 }
 
-/* The bus kind of the live call: 7 external, 14 pager, else 6 (internal,
- * general, or a call the station placed without the display's frame). */
+/* The kind the call started with: what ends it, as the station's display
+ * does. An external call that ran as an internal one (no apartment interface
+ * took it; the tracker reports it internal with requested_kind external) is
+ * ended with kind 7 too, the display's frame (owner's decision 2026-12-05;
+ * the other unit may ring on until its own timeout, as after the display's
+ * hang-up). */
+static const char *started_kind(const struct c300x_intercom *call)
+{
+    return call->requested_kind != NULL ? call->requested_kind : call->kind;
+}
+
+/* 7 external, 14 pager, else 6 (internal, general, or a call the station
+ * placed without the display's frame). */
 static int bus_kind(const char *kind)
 {
     if (kind != NULL && strcmp(kind, "external") == 0) return 7;
@@ -51,8 +62,9 @@ static void send_hangup(int client_fd, struct c300x_call_hub *hub)
         return;
     }
     /* kind: the agent's own word, or null. */
-    snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":%s%s%s}\n", hub->intercom.kind ? "\"" : "",
-             hub->intercom.kind ? hub->intercom.kind : "null", hub->intercom.kind ? "\"" : "");
+    const char *kind = started_kind(&hub->intercom);
+    snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":%s%s%s}\n", kind ? "\"" : "", kind ? kind : "null",
+             kind ? "\"" : "");
     c300x_http_send_json(client_fd, 200, "OK", body);
 }
 
@@ -91,7 +103,7 @@ int c300x_http_intercom_hangup_route(int client_fd, const struct c300x_call_rout
         return 1;
     }
     hub->intercom_fd = client_fd;
-    snprintf(hub->intercom_frame, sizeof(hub->intercom_frame), "*8*3#%d#2*4%s##", bus_kind(hub->intercom.kind), own);
+    snprintf(hub->intercom_frame, sizeof(hub->intercom_frame), "*8*3#%d#2*4%s##", bus_kind(started_kind(&hub->intercom)), own);
     send_hangup(client_fd, hub);
     return 1;
 }

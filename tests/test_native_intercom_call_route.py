@@ -6,7 +6,11 @@ the display's channel as the display's own, the station reports call state
 5 and the unit at 18 rings. POST /api/v1/intercom/actions/call sends exactly
 that frame, with the station's own where from conf.xml, for a unit the
 station's archive lists as an internal intercom unit (class 10052), and only
-while the station is idle. Also proven there: *8*3#6#2*411## the same way,
+while the station is idle. For an external intercom unit (class 10053) it
+sends kind 7 with the unit's where as the archive names it (1N#2 on the
+public riser, or 1N), the frame the display sends (firmware 1.7.19 = 2.0.2);
+without an apartment interface that takes it the station places that call
+as an internal one. Also proven there: *8*3#6#2*411## the same way,
 4 s into the call, ended it at once on both stations. POST
 /api/v1/intercom/actions/hangup sends it while the agent follows a live
 intercom call, and never for a door ring or a view.
@@ -19,6 +23,7 @@ bus that records the frames it is sent.
 from __future__ import annotations
 
 import json
+import socket
 import subprocess
 import time
 from collections.abc import Iterator
@@ -52,10 +57,14 @@ STATE_QUERY = "*#8**35##"
 CONF = ("<configuratore><setup><vdes><communication>{}<p_default><dev>2</dev><address>0</address></p_default>"
         "</communication></vdes></setup></configuratore>")
 OWN = "<dev>1</dev><address>1</address>"
-# Internal intercom units at 18 and 11 (the station itself), an external one
-# at 13, the general call and an outdoor unit.
+# Internal intercom units at 18, 11 (the station itself) and 16; external ones
+# at 18#2 (created on the display: on the public riser), 13 (written without
+# the level) and 16, the same where as an internal one; the general call and
+# an outdoor unit.
 ARCHIVE = ('<archive><obj id="10052" cid="10052" dev="1"><ist where="8" descr="Kitchen"/><ist where="1" descr="Hall"/>'
-           '</obj><obj id="10053" cid="10053" dev="1"><ist where="3" descr="Neighbour"/></obj>'
+           '<ist where="6" descr="Attic"/></obj>'
+           '<obj id="10053" cid="10053" descr="External intercom" where="0" dev="1"><ist where="8#2" descr="Across"/>'
+           '<ist where="3" descr="Neighbour"/><ist where="6" descr="Twin"/></obj>'
            '<obj id="10052" cid="10052" dev="" where="4" descr="Everyone"/>'
            '<obj id="10050" cid="10050" dev="2"><ist where="0"/></obj></archive>')
 
@@ -82,6 +91,12 @@ class Station:
             assert time.monotonic() < deadline, (frames, call)
             time.sleep(0.05)
         return call
+
+    def display(self, frame: str) -> None:
+        """A frame on the display's channel (aswm), as the station echoes a call it was sent."""
+        payload = b"\0" * 8 + b"aswm\0" + b"\0" * 12 + frame.encode() + b"\0"
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.sendto(payload, ("127.0.0.1", self.udp_port))
 
     def hangup(self, status: int = 200) -> tuple[dict, list[str]]:
         before = len(self.bus.frames)
@@ -125,15 +140,39 @@ def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Ite
                 process.wait(timeout=10)
 
 
-def test_the_station_calls_an_internal_unit_as_its_display_does(station: Station) -> None:
+@pytest.mark.parametrize(("peer", "kind", "frame"), [
+    ("18", "internal", "*8*1#6#2#11*18##"),
+    # An external unit: kind 7 and its where exactly as the archive names it.
+    ("18#2", "external", "*8*1#7#2#11*18#2##"),
+    ("13", "external", "*8*1#7#2#11*13##"),
+], ids=["internal", "external", "external-without-level"])
+def test_the_station_calls_a_unit_as_its_display_does(station: Station, peer: str, kind: str, frame: str) -> None:
     assert api_get(station.api_port, "/api/v1/capabilities")["capabilities"]["intercom_calls"] == {
-        "supported": True, "call": True, "hangup": True}
-    body, sent = station.call({"peer": "18"})
-    assert body == {"ok": True, "kind": "internal", "peer": "18"}
-    assert sent == [STATE_QUERY, "*8*1#6#2#11*18##"]
+        "supported": True, "call": True, "call_external": True, "hangup": True}
+    body, sent = station.call({"peer": peer})
+    assert body == {"ok": True, "kind": kind, "peer": peer}
+    assert sent == [STATE_QUERY, frame]
     # A second press before the station reports its call does not call again.
-    body, sent = station.call({"peer": "18"}, 409)
+    body, sent = station.call({"peer": peer}, 409)
     assert (body, sent) == ({"ok": False, "error": "station_busy"}, [])
+
+
+def test_an_internal_and_an_external_unit_at_one_where_are_not_guessed(station: Station) -> None:
+    body, sent = station.call({"peer": "16"}, 409)
+    assert (body, sent) == ({"ok": False, "error": "ambiguous_peer"}, [])
+
+
+def test_an_external_call_the_station_placed_as_internal_ends_as_the_display_ends_it(station: Station) -> None:
+    body, sent = station.call({"peer": "18#2"})
+    assert sent == [STATE_QUERY, "*8*1#7#2#11*18#2##"]
+    station.display("*8*1#7#2#11*18#2##")
+    call = station.frames("*#8**35*5*0*0##", phase="ringing")
+    assert (call["kind"], call["requested_kind"], call["peer"]) == ("external", None, "18#2")
+    # No apartment interface took it: the answer says kind 6.
+    call = station.frames("*8*2#6#2*18##", phase="answered")
+    assert (call["kind"], call["requested_kind"], call["peer"]) == ("internal", "external", "18#2")
+    # The hang-up sends the kind the call started with, as the station's display does.
+    assert station.hangup() == ({"ok": True, "kind": "external"}, ["*8*3#7#2*411##"])
 
 
 @pytest.mark.parametrize("code", [1, 2, 3, 5, 6, 12])
@@ -143,16 +182,19 @@ def test_no_call_while_the_station_is_not_idle(station: Station, code: int) -> N
     assert (body, sent) == ({"ok": False, "error": "station_busy"}, [STATE_QUERY])
 
 
-def test_only_the_stations_internal_units(station: Station) -> None:
-    # 19: none; 13: an external unit; 11: the station itself; 14: no unit (the general call is at 4).
-    for peer in ("19", "13", "11", "14"):
+def test_only_the_stations_intercom_units(station: Station) -> None:
+    # 19: none; 11: the station itself; 14: no unit (the general call is at 4); 13#2 and 16#2: the
+    # archive names those units without the level, 11#2 none.
+    for peer in ("19", "11", "14", "13#2", "16#2", "11#2"):
         body, sent = station.call({"peer": peer}, 404)
         assert (body, sent) == ({"ok": False, "error": "unknown_peer"}, []), peer
 
 
 def test_a_peer_must_be_an_indoor_where(station: Station) -> None:
     for payload in ({}, {"peer": ""}, {"peer": "8"}, {"peer": "4"}, {"peer": "20"}, {"peer": "1#8"},
-                    {"peer": "18*"}, {"peer": "1234"}, {"peer": 18}, {"peer": None}, {"peer": "18##*8*19*20"}):
+                    {"peer": "18*"}, {"peer": "1234"}, {"peer": 18}, {"peer": None}, {"peer": "18##*8*19*20"},
+                    {"peer": "18#"}, {"peer": "18#3"}, {"peer": "18#2#2"}, {"peer": "#2"}, {"peer": "1#2"},
+                    {"peer": "18#2*"}, {"peer": "199#2#"}):
         body, sent = station.call(payload, 400)
         assert (body, sent) == ({"ok": False, "error": "invalid_peer"}, []), payload
 

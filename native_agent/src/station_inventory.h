@@ -3,7 +3,8 @@
 
 void c300x_station_inventory_get(int client_fd);
 int c300x_inventory_unique_video(const char *where, const char *dial);
-/* 1: the archive has an internal intercom unit (10052) at this address. */
-int c300x_inventory_internal_intercom(const char *address);
+/* The call kind of the intercom unit the archive lists at exactly this
+ * address: 6 internal (10052), 7 external (10053), 0 none, -1 both. */
+int c300x_inventory_intercom_kind(const char *address);
 
 #endif

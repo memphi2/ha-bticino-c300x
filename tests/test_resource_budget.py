@@ -90,6 +90,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "file_atomic.c": (1_600, 60),
         # One intercom call from the bus frames and the station's call state.
         "intercom_call.c": (10_500, 300),
+        # The intercom bus frames the tracker reads.
+        "intercom_frame.c": (2_500, 80),
         # The station calls one of its internal intercom units on request.
         "http_intercom.c": (5_500, 150),
         # The station ends its live intercom call on request.

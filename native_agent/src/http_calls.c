@@ -745,7 +745,7 @@ static int ask_station_state(const struct c300x_call_routes *routes)
 /* "intercom" as the last field of the calls answer. */
 static int add_intercom(const struct c300x_call_hub *hub, char *body, size_t body_len)
 {
-    char call[256];
+    char call[320];
     size_t used = strlen(body);
 
     if (used < 2 || strcmp(body + used - 2, "}\n") != 0

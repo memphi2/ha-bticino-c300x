@@ -67,6 +67,11 @@ ARCHIVE = ('<archive><obj id="10052" cid="10052" dev="1"><ist where="8" descr="K
            '<ist where="3" descr="Neighbour"/><ist where="6" descr="Twin"/></obj>'
            '<obj id="10052" cid="10052" dev="" where="4" descr="Everyone"/>'
            '<obj id="10050" cid="10050" dev="2"><ist where="0"/></obj></archive>')
+# The same with the display's general call item and a pager.
+ARCHIVE_EVERY_UNIT = ARCHIVE.replace(
+    '<obj id="10052" cid="10052" dev="" where="4" descr="Everyone"/>',
+    '<obj id="10052" cid="10052" dev="" where="4"><ist descr="Everyone"/></obj>'
+    '<obj id="10059" cid="10059"><ist descr="Pager"/></obj>')
 
 
 @pytest.fixture(scope="module", params=list(DEVICES), ids=list(DEVICES))
@@ -112,9 +117,10 @@ class Station:
 
 @pytest.fixture
 def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Iterator[Station]:
-    """The agent on a station whose conf.xml names its own where (or not)."""
-    own = getattr(request, "param", OWN)
-    (tmp_path / "doors.xml").write_text(ARCHIVE)
+    """The agent on a station whose conf.xml names its own where (or not), or with another archive."""
+    param = getattr(request, "param", OWN)
+    own, archive = (OWN, param) if param.startswith("<archive>") else (param, ARCHIVE)
+    (tmp_path / "doors.xml").write_text(archive)
     (tmp_path / "station.xml").write_text(CONF.format(own))
     with managed_tcp_server(OpenWebNetServer()) as bus:
         bus.call_state = 0
@@ -148,13 +154,47 @@ def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Ite
 ], ids=["internal", "external", "external-without-level"])
 def test_the_station_calls_a_unit_as_its_display_does(station: Station, peer: str, kind: str, frame: str) -> None:
     assert api_get(station.api_port, "/api/v1/capabilities")["capabilities"]["intercom_calls"] == {
-        "supported": True, "call": True, "call_external": True, "hangup": True}
+        "supported": True, "call": True, "call_external": True, "call_general": True, "call_pager": True,
+        "hangup": True}
     body, sent = station.call({"peer": peer})
     assert body == {"ok": True, "kind": kind, "peer": peer}
     assert sent == [STATE_QUERY, frame]
     # A second press before the station reports its call does not call again.
     body, sent = station.call({"peer": peer}, 409)
     assert (body, sent) == ({"ok": False, "error": "station_busy"}, [])
+
+
+@pytest.mark.parametrize("station", [ARCHIVE_EVERY_UNIT], indirect=True, ids=["general-and-pager"])
+@pytest.mark.parametrize(("kind", "frame"), [
+    # The display's general call: every internal unit, target 4.
+    ("general", "*8*1#6#2#11*4##"),
+    # VideoDoorEntryDevice::pagerCall: *8*%1#%2#%3#%4*4## with kind 14.
+    ("pager", "*8*1#14#2#11*4##"),
+])
+def test_the_station_calls_every_unit_as_its_display_does(station: Station, kind: str, frame: str) -> None:
+    body, sent = station.call({"kind": kind})
+    assert body == {"ok": True, "kind": kind, "peer": None}
+    assert sent == [STATE_QUERY, frame]
+    body, sent = station.call({"kind": kind}, 409)
+    assert (body, sent) == ({"ok": False, "error": "station_busy"}, [])
+    # The station's echo starts the call; the hang-up ends it with its kind.
+    station.display(frame)
+    assert station.frames("*#8**35*5*0*0##", phase="ringing")["kind"] == kind
+    assert station.hangup() == ({"ok": True, "kind": kind}, [f"*8*3#{14 if kind == 'pager' else 6}#2*411##"])
+
+
+def test_no_general_call_or_pager_the_station_does_not_offer(station: Station) -> None:
+    # The archive has no general call item (its obj has no ist) and no pager.
+    for kind in ("general", "pager"):
+        body, sent = station.call({"kind": kind}, 404)
+        assert (body, sent) == ({"ok": False, "error": "not_configured"}, []), kind
+
+
+def test_a_kind_must_be_general_or_pager_alone(station: Station) -> None:
+    for payload in ({"kind": "internal"}, {"kind": "external"}, {"kind": ""}, {"kind": 6}, {"kind": None},
+                    {"kind": "general", "peer": "18"}, {"kind": "pager", "peer": ""}, {"kind": "General"}):
+        body, sent = station.call(payload, 400)
+        assert (body, sent) == ({"ok": False, "error": "invalid_kind"}, []), payload
 
 
 def test_an_internal_and_an_external_unit_at_one_where_are_not_guessed(station: Station) -> None:

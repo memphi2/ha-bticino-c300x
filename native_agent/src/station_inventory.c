@@ -186,6 +186,17 @@ int c300x_inventory_intercom_kind(const char *address)
     return found == 3 ? -1 : found == 2 ? 7 : found == 1 ? 6 : 0;
 }
 
+int c300x_inventory_has(const char *type)
+{
+    struct inventory *s = calloc(1, sizeof(*s));
+    int found = 0;
+    if (!s) return 0;
+    if (!strcmp(read_inventory(s), "ok"))
+        for (size_t i = 0; !found && i < s->count; i++) found = !strcmp(s->rows[i].type, type);
+    free(s);
+    return found;
+}
+
 void c300x_station_inventory_get(int client_fd)
 {
     struct inventory *s = calloc(1, sizeof(*s));

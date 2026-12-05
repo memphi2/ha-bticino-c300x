@@ -51,7 +51,8 @@ struct c300x_call_hub {
      * one was sent last. */
     int intercom_fd;
     char intercom_frame[48];
-    char intercom_peer[8];
+    char intercom_peer[8];   /* empty for every unit (general, pager) */
+    const char *intercom_kind;
     long long intercom_sent_ms;
 };
 

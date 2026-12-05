@@ -2141,8 +2141,10 @@ Page {
 
         Rectangle {
             id: streamBackButton
-            x: 12
-            y: 12
+            anchors.left: parent.left
+            anchors.leftMargin: 12
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 12
             width: 44
             height: 44
             radius: 22

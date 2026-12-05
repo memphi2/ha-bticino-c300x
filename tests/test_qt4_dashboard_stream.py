@@ -255,7 +255,7 @@ def around(back: list[float]) -> list[list[int]]:
             [0, bottom, WIDTH, HEIGHT - bottom]]
 
 
-CIRCLE = [12, 12, 44, 44]
+CIRCLE = [12, HEIGHT - 12 - 44, 44, 44]
 FULL = [0, 0, WIDTH, HEIGHT]
 
 
@@ -265,7 +265,7 @@ def circle_drawn(data: bytes) -> bool:
     emulator paints its mouse pointer where the test touched.)"""
     column, row = CIRCLE[0] + CIRCLE[2] // 2, CIRCLE[1] + CIRCLE[3] // 2
     at = (row * WIDTH + column) * 4
-    hole = sum(data[(y * WIDTH + x) * 4:(y * WIDTH + x + 1) * 4] != KEY for y in range(100) for x in range(100))
+    hole = sum(data[(y * WIDTH + x) * 4:(y * WIDTH + x + 1) * 4] != KEY for y in range(HEIGHT - 100, HEIGHT) for x in range(100))
     return data[at:at + 4] != KEY and not close_to(pixel(data, column, row), still_pixel(column, row)) and \
         CIRCLE[2] * CIRCLE[3] <= hole <= (CIRCLE[2] + 6) * (CIRCLE[3] + 6)
 

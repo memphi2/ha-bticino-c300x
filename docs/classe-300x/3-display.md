@@ -98,12 +98,12 @@ name or password).
   the newest position of a move follows, and none after the release.
   Without a touch address, touches do nothing. A touch after the stream
   ended starts it again and is not sent.
-- A small round back button shows at the top left when the page opens and
-  after every touch. It hides itself 3 seconds after the last touch, and
-  then the whole screen is the dashboard. A touch on it leaves the page and
-  ends the stream and is not sent to the touch address. A touch anywhere
-  else is sent as usual and brings the button back. Keep that corner (about
-  x 9 to 59, y 9 to 59) free of controls.
+- A small round back button shows at the bottom left when the page opens
+  and after every touch. It hides itself 3 seconds after the last touch,
+  and then the whole screen is the dashboard. A touch on it leaves the page
+  and ends the stream and is not sent to the touch address. A touch
+  anywhere else is sent as usual and brings the button back. Keep that
+  corner (about x 9 to 59, y 421 to 471) free of controls.
 - A sideways swipe goes to the station's next HA page (right to left) or
   the one before (left to right), as the page arrows do. A swipe moves at
   least 120 px sideways, at most half as far up or down, within one second.

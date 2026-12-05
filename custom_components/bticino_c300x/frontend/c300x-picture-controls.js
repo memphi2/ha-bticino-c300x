@@ -1,4 +1,4 @@
-import { mediaLocalize } from "./c300x-media-translations.js?v=5ecee4d3ae41ffdb";
+import { mediaLocalize } from "./c300x-media-translations.js?v=6c7066d176dc94b2";
 
 const keys = ["brightness", "contrast", "saturation"];
 

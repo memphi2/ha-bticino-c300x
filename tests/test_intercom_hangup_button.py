@@ -6,7 +6,6 @@ from __future__ import annotations
 import asyncio
 import json
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 
@@ -47,26 +46,6 @@ def _buttons(capabilities: dict[str, Any]) -> list[C300XIntercomHangupButton]:
     return [entity for entity in added if isinstance(entity, C300XIntercomHangupButton)]
 
 
-@pytest.fixture
-def timers(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    """The stale timers the button starts: (seconds, callback, cancelled)."""
-
-    started: list[Any] = []
-
-    def call_later(_hass: Any, seconds: float, action: Any) -> Any:
-        timer = {"seconds": seconds, "action": action, "cancelled": False}
-        started.append(timer)
-        return lambda: timer.update(cancelled=True)
-
-    monkeypatch.setattr(hangup_module, "async_call_later", call_later)
-    return started
-
-
-def _send(button: Any, phase: str, entry_id: str = "entry-1", key: str = "intercom_call", **extra: Any) -> None:
-    data = {"phase": phase, "direction": "outgoing", "kind": "internal", "peer": "18", **extra}
-    button._agent_event(SimpleNamespace(data={"event_type": key, "entry_id": entry_id, "data": data}))
-
-
 def test_the_hangup_capability_is_its_own_flag() -> None:
     assert intercom_hangup_supported({"intercom_calls": HANGUP})
     assert intercom_call_supported({"intercom_calls": HANGUP})
@@ -85,29 +64,16 @@ def test_one_hangup_button_on_the_station_only_with_the_capability() -> None:
     assert _buttons({}) == []
 
 
-def test_available_only_while_the_station_has_a_live_intercom_call(timers: list[Any]) -> None:
+def test_available_whenever_the_agent_is_connected() -> None:
+    """Also after a restart or a reload in a live call, which HA's own view misses.
+
+    The station knows whether a call is live: a press without one is refused
+    (``intercom_hangup_no_call``, below), and no timer ends the button.
+    """
+
     [button] = _buttons({"intercom_calls": HANGUP})
-    button.hass = SimpleNamespace()
-    assert button.available is False, "nothing to hang up before a call"
-    _send(button, "ringing")
-    assert button.available is True and timers[-1]["seconds"] == 600
-    _send(button, "answered", answered=True)
-    assert button.available is True
-    assert timers[0]["cancelled"] and not timers[1]["cancelled"], "each event restarts the guard"
-    _send(button, "ended", answered=True, reason="end_frame")
-    assert button.available is False and timers[1]["cancelled"]
-    # An incoming call before its caller is known can be hung up too.
-    _send(button, "ringing", direction="incoming", peer=None)
-    assert button.available is True
-    # Other stations, other events and malformed events change nothing.
-    _send(button, "ended", entry_id="entry-2")
-    _send(button, "ended", key="stair_light")
-    _send(button, "over")
-    assert button.available is True
-    # A call whose end Home Assistant missed does not keep it available.
-    timers[-1]["action"](None)
-    assert button.available is False
-    _send(button, "ringing")
+    assert button.available is True, "no intercom event needed"
+    assert not hasattr(button, "_agent_event") and not hasattr(hangup_module, "STALE_SECONDS")
     button._entry.runtime_data.connection_state.available = False
     assert button.available is False, "agent away"
 

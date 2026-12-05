@@ -1,5 +1,5 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=5ecee4d3ae41ffdb";
-import { callablePeer } from "./c300x-intercom.js?v=5ecee4d3ae41ffdb";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=6c7066d176dc94b2";
+import { callablePeer } from "./c300x-intercom.js?v=6c7066d176dc94b2";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
@@ -189,13 +189,13 @@ export function equipmentRoute(card, cfg = card._config) {
     && typeof h.callService === "function" && typeof h.callWS === "function" ? member.id : "";
   // The intercom unit the station can call: its Call button, the station's
   // Intercom call event, whose peer is this unit's bus address, the station's
-  // call state, and the station's Hang up button, usable only while the station's call is live.
+  // call state, and the station's Hang up button, usable while the agent is.
   const hangup = type === "intercom" && stationMember(h, d, registry, events, "button.", "intercom_hangup");
   const intercom = type === "intercom" && callablePeer(d.address, d.kind)
     ? {event: stationMember(h, d, registry, events, "event.", "intercom_call"), call: match ? member.id : "",
       callState: stationMember(h, d, registry, events, "sensor.", "station_call_state"),
-      hangup: hangup && read(hangup) && read(hangup).state !== "unavailable" && typeof h.callService === "function"
-        && typeof h.callWS === "function" ? hangup : ""} : null;
+      hangup: hangup && read(hangup) && typeof h.callService === "function" && typeof h.callWS === "function" ? hangup : "",
+      hangupReady: !!hangup && read(hangup)?.state !== "unavailable"} : null;
   return {...d, identity, stream, button, intercom, memberId:match ? member.id : "",
     scope:stream ? {source_id:member.source} : null};
 }

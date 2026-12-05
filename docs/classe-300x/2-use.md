@@ -230,9 +230,8 @@ set up. The **Intercom call** event follows them with `kind` `general` or
 **Hang up intercom call** on the indoor station ends the station's
 intercom call, whichever unit it is with: a call it places that still
 rings, an incoming one or a conversation. The station ends the call as if
-you hung up at the station. The button can be pressed only while Home
-Assistant has seen the call start and not end; it does not end door calls
-or camera views.
+you hung up at the station. Without an intercom call a press is refused
+with a message; it does not end door calls or camera views.
 
 The card type **Intercom** for such a unit shows whether it is an
 **Internal intercom** or an **External intercom**, and its calls in the
@@ -246,8 +245,9 @@ known, it shows **Station in an intercom call**. Its call button presses
 the unit's **Call** button and waits while the station is in any call: an
 intercom call, a door ring or call, a camera view or the answering
 machine. If the station refuses a press, the status line shows why for a
-moment. While the station's call is with this unit, the button becomes
-**Hang Up** and presses the station's **Hang up intercom call** button.
+moment. While the card shows a call with this unit, the button becomes
+**Hang Up** and presses the station's **Hang up intercom call** button; if
+the call is already over, the station's refusal shows for a moment.
 The information button opens the device page.
 
 ### Separate Cameras and TVCC

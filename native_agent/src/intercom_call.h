@@ -17,6 +17,10 @@
  * Answer: *8*2#<kind>#<mt>*<where>## or call state 6. End: *8*3#<kind>#..
  * or the station idle after it was not. */
 #define C300X_INTERCOM_WHERE_LEN 24
+/* The capability: the calls are followed (supported), and the station calls
+ * an internal unit (call) and ends its live intercom call (hangup) on request
+ * (http_intercom.c, http_intercom_hangup.c). */
+#define C300X_INTERCOM_CAPABILITY "\"intercom_calls\":{\"supported\":true,\"call\":true,\"hangup\":true}"
 /* A lost end: no frame and no call state for this long ends the call. */
 #define C300X_INTERCOM_RINGING_TIMEOUT_MS 90000
 #define C300X_INTERCOM_ANSWERED_TIMEOUT_MS 1800000

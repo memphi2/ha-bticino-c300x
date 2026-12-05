@@ -859,7 +859,8 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
 
     if (c300x_http_scoped_snapshot(client_fd, hub->config, request)
         || c300x_http_cameras(client_fd, routes, request)
-        || c300x_http_intercom_route(client_fd, routes, request)) return 1;
+        || c300x_http_intercom_route(client_fd, routes, request)
+        || c300x_http_intercom_hangup_route(client_fd, routes, request)) return 1;
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
         && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {

@@ -64,6 +64,37 @@ def test_ring_preview_advertises_only_admissible_press(press_seq):
     assert bool(camera.supported_features) is expected
 
 
+@pytest.mark.parametrize(("ring", "capability", "expected"), [
+    ({}, True, "/ring-preview/abcdef01-1/20"),
+    (None, True, "/outdoor-units/20/video"),
+    ({"unit": "21"}, True, "/outdoor-units/20/video"),
+    ({"press_seq": 2}, True, "/outdoor-units/20/video"),
+    ({"state": "answered"}, True, "/outdoor-units/20/video"),
+    ({}, None, "/outdoor-units/20/video"),
+])
+def test_plain_consumer_gets_the_ring_preview_while_the_unit_rings(ring, capability, expected):
+    # HomeKit opens stream_source() itself, outside any offer; the agent
+    # refuses the unit's live view (DESCRIBE 453) while this unit rings.
+    registry = C300XCallRegistry()
+    registry.set_units(_units(True))
+    if ring is not None:
+        fields = {"unit": "20", "state": "ringing", "press_seq": 1, **ring}
+        registry.calls["abcdef01-1"] = Call(
+            "abcdef01-1", "ring", fields["state"], fields["unit"], "caller_frame", None, None,
+            press_seq=fields["press_seq"],
+        )
+    capabilities = {"unit_stream": True, "ring_preview_scoped": capability}
+    entry = SimpleNamespace(
+        entry_id="entry", title="Front",
+        data={"station_id": "front", "agent_host": "front", "video_enabled": True}, options={},
+        runtime_data=SimpleNamespace(calls=registry, capabilities=capabilities,
+                                     connection_state=SimpleNamespace(available=True)),
+    )
+    camera = C300XUnitCamera(entry, registry.units["20"])
+    assert asyncio.run(camera.stream_source()) == f"rtsp://front:6554{expected}"
+    assert camera.supported_features
+
+
 @pytest.mark.parametrize("replacement", ["other_unit", "same_unit_repress"])
 def test_ring_preview_revokes_on_replacement(tmp_path, replacement):
     async def run():
@@ -100,7 +131,7 @@ def test_ring_preview_revokes_on_replacement(tmp_path, replacement):
                 await side.async_ring_preview_offer(call_id, "sdp", "wrong", send)
             await front.async_ring_preview_offer(call_id, "sdp", "preview", send)
             send.assert_called_once_with(WebRTCAnswer("answer"))
-            assert (await front.stream_source()).endswith("/outdoor-units/20/video")
+            assert (await front.stream_source()).endswith(f"/ring-preview/{call_id}/20")
             unit, seq = ("21", 1) if replacement == "other_unit" else ("20", 2)
             registry.calls[call_id] = Call(call_id, "ring", "ringing", unit, "caller_frame", None, None, press_seq=seq)
             front.async_write_ha_state = Mock()

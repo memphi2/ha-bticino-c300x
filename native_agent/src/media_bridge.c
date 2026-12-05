@@ -11,6 +11,7 @@
 #include "unit_media.h"
 #include "media_view_join.h"
 #include "media_ring_preview.h"
+#include "media_ring_silence.h"
 #include "media_audio.h"
 #include "talkback_g711.h"
 #include "media_base64.h"
@@ -130,6 +131,7 @@ typedef struct {
 #include "media_bridge_state.h"
 
 static bool start_talkback_proxy(media_bridge_t *bridge);
+static void stop_call_talkback(void);
 
 static pthread_mutex_t media_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
 static media_bridge_t g_bridge = {
@@ -1302,6 +1304,7 @@ static void ring_call_cleanup(media_bridge_t *bridge) {
     if (closed_owed) {
         c300x_video_dispatch_event(bridge->video, "doorbell.media.closed", C300X_VIDEO_EVENT_RING, 0);
     }
+    stop_call_talkback();
 }
 
 static void ring_media_loop(
@@ -1315,6 +1318,7 @@ static void ring_media_loop(
     media_srtp_state_t *srtp
 ) {
     struct c300x_talk_pace talk_pace = {0};
+    struct c300x_ring_silence silence = {0};
     long long next_rtcp = 0;
     long long next_stun = 0;
     long long started_at = c300x_monotonic_ms();
@@ -1402,7 +1406,9 @@ static void ring_media_loop(
             max_fd = video_rtcp_fd > max_fd ? video_rtcp_fd : max_fd;
         }
 
-        struct timeval timeout = c300x_talk_pace_wait(&talk_pace, c300x_monotonic_ms());
+        long long wait_from = c300x_monotonic_ms();
+        struct timeval timeout = answered ? c300x_talk_pace_wait(&talk_pace, wait_from)
+            : c300x_ring_silence_wait(&silence, wait_from);
         int ready = select(max_fd + 1, &readfds, NULL, NULL, &timeout);
         if (ready > 0) {
             if (FD_ISSET(sip_fd, &readfds)) {
@@ -1470,6 +1476,9 @@ static void ring_media_loop(
             send_stun_binding_request(video_fd, target_video_port);
             send_stun_binding_request(video_rtcp_fd, target_video_port + 1);
             next_stun = now + MEDIA_KEEPALIVE_MS;
+        }
+        if (!answered && !remote_ended) {
+            c300x_ring_silence_tick(bridge, &silence, now);
         }
         int talk_skipped = 0;
         int talk_slots = answered ? c300x_talk_pace_due(&talk_pace, now, &talk_skipped) : 0;
@@ -3249,6 +3258,7 @@ static void home_call_cleanup(media_bridge_t *bridge, int fd, int audio_fd, int 
         shutdown(fd, SHUT_RDWR);
         close(fd);
     }
+    stop_call_talkback();
 }
 
 static void drain_home_call_srtp_socket(
@@ -4343,6 +4353,34 @@ failed:
     return false;
 }
 
+/* The ring and the home call start the shared talkback proxy but never stop
+ * it; left running, it counts as a view and refuses every fixed view. The
+ * call that ends last stops it unless a view still uses it. */
+static void stop_call_talkback(void) {
+    pthread_mutex_lock(&media_lifecycle_mutex);
+    pthread_mutex_lock(&g_bridge.mutex);
+    bool leftover = g_bridge.talkback_started && !g_bridge.talkback_joining && !g_bridge.stop_in_progress
+        && !g_bridge.scoped_owner && !g_bridge.ring_call_active && !g_bridge.ring_media_active
+        && !g_bridge.home_call_started && !g_bridge.home_call_active
+        && !g_bridge.media_active && !g_bridge.media_starting && !g_bridge.relay_started
+        && !g_bridge.sip_monitor_started && !g_bridge.ondemand_media_started && g_bridge.sip_fd < 0;
+    pthread_t thread = g_bridge.talkback_thread;
+    if (leftover) {
+        g_bridge.talkback_stop = true;
+        g_bridge.talkback_joining = true;
+        g_bridge.talkback_started = false;
+    }
+    pthread_mutex_unlock(&g_bridge.mutex);
+    if (leftover) {
+        pthread_join(thread, NULL);
+        pthread_mutex_lock(&g_bridge.mutex);
+        g_bridge.talkback_joining = false;
+        g_bridge.talkback_stop = false;
+        pthread_mutex_unlock(&g_bridge.mutex);
+    }
+    pthread_mutex_unlock(&media_lifecycle_mutex);
+}
+
 static void stop_media_session(bool close_client, bool explicit_stop) {
     /* Invalidate in-flight setup before waiting for its owned resources. */
     pthread_mutex_lock(&g_bridge.mutex);
@@ -5180,7 +5218,7 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
                 "a=rtcp-fb:96 nack pli\r\n"
                 "a=rtcp-fb:96 ccm fir\r\n"
                 "a=control:streamid=1\r\n";
-            const char *sdp = sdp_video;
+            const char *sdp = ring_preview ? C300X_RING_PREVIEW_SDP : sdp_video;
             if (wants_audio && joined) {
                 sdp = C300X_SCOPED_SDP; /* Listen only: no backchannel track. */
             } else if (wants_audio) {
@@ -5218,10 +5256,12 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             bool is_audio = rtsp_audio_enabled
                 && !is_backchannel
                 && strstr(uri, "streamid=0") != NULL;
+            /* A ring preview's audio: the silent track, never the station's. */
+            bool ring_silence = ring_preview && !rtsp_audio_enabled && strstr(uri, "streamid=0") != NULL;
             if (interleaved_channel < 0) {
                 interleaved_channel = is_backchannel
                     ? 4
-                    : (is_audio ? 0 : (rtsp_audio_enabled ? 2 : 0));
+                    : (is_audio ? 0 : (rtsp_audio_enabled || ring_silence ? 2 : 0));
             }
             pthread_mutex_lock(&g_bridge.mutex);
             slot = rtsp_client_slot_for_fd_locked(
@@ -5239,11 +5279,14 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             if (is_backchannel) {
                 slot->backchannel_enabled = true;
                 slot->backchannel_interleaved_channel = interleaved_channel;
+            } else if (ring_silence) {
+                c300x_ring_silence_setup_locked(slot, interleaved_channel);
             } else if (is_audio) {
                 slot->audio_interleaved_channel = interleaved_channel;
             } else {
                 slot->video_interleaved_channel = interleaved_channel;
             }
+            unsigned long ssrc = ring_silence ? slot->silence_ssrc : 0x1A2B3C4DUL;
             memset(&slot->udp_client, 0, sizeof(slot->udp_client));
             snprintf(session_id, sizeof(session_id), "%s", slot->session_id);
             sync_rtsp_audio_enabled_locked(&g_bridge);
@@ -5253,9 +5296,10 @@ static void handle_rtsp_client(int fd, struct sockaddr_storage *peer) {
             snprintf(
                     headers,
                     sizeof(headers),
-                    "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d;ssrc=1A2B3C4D\r\nSession: %s;timeout=%d\r\n",
+                    "Transport: RTP/AVP/TCP;unicast;interleaved=%d-%d;ssrc=%08lX\r\nSession: %s;timeout=%d\r\n",
                     interleaved_channel,
                     interleaved_channel + 1,
+                    ssrc,
                     session_id,
                     RTSP_IDLE_TIMEOUT_SECONDS
                 );

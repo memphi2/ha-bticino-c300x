@@ -42,6 +42,8 @@ CASES = {
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
     "scoped_ring_register": 0, "scoped_ring_admit": 1,
+    "scoped_after_unanswered_ring": 1, "scoped_after_ring_preview_left": 1,
+    "scoped_after_home_call_station_hangup": 2, "scoped_after_home_call_ha_hangup": 2,
     "scoped_sip_change": 1,
     "generic_unusable_answer": 1, "scoped_gate": 2, "scoped_audio": 2, "scoped_audio_unit": 2, "scoped_audio_unit_camera": 1, "ring_audio_unit": 0, "ring_audio_invite": 0, "ring_video_invite": 0, "audio_unit_other_indoor": 0, "scoped_tvcc": 1, "scoped_vde": 1,
     "scoped_join_fixed": 1, "scoped_view_bye": 1, "scoped_direct_pull": 1, "scoped_direct_pull_other": 1,
@@ -139,7 +141,8 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",
-                "scoped_direct_pull", "scoped_direct_pull_other",
+                "scoped_direct_pull", "scoped_direct_pull_other", "scoped_after_unanswered_ring", "scoped_after_ring_preview_left",
+                "scoped_after_home_call_station_hangup", "scoped_after_home_call_ha_hangup",
                 "scoped_station_takes_unit", "scoped_station_takes_camera", "scoped_station_joins_default", "scoped_snapshot_gate",
                 "scoped_takeover_parked", "scoped_join_video_only", "scoped_join_starting", "scoped_station_wait", "scoped_start_failure_kept",
                 "unit_view_low"}:

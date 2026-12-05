@@ -7,32 +7,54 @@ const LIVE_PHASES = ["ringing", "answered"];
 // minute, and the agent reports every end it sees.
 const STALE_MS = 10 * 60 * 1000;
 
-export const callablePeer = address => typeof address === "string" && /^1[0-9]{1,2}$/.test(address);
+// The intercom units the station calls: an internal one at 1N, an external
+// one (another apartment) at 1N#2 on the public riser, or 1N when its archive
+// entry lacks the level.
+const PEERS = {internal_intercom: /^1[0-9]{1,2}$/, external_intercom: /^1[0-9]{1,2}(?:#2)?$/};
+export const callablePeer = (address, kind = "internal_intercom") =>
+  typeof address === "string" && !!PEERS[kind]?.test(address);
 
 export function intercomCall(state, now = Date.now()) {
   const attrs = state?.attributes || {}, at = Date.parse(state?.state || "");
   if (!Number.isFinite(at) || attrs.restored || !["incoming","outgoing"].includes(attrs.direction)) return null;
   const ended = attrs.event_type === "ended" || attrs.phase === "ended";
-  return {at, direction: attrs.direction, answered: attrs.answered === true, ended,
+  // An external call no apartment interface took: the station rang it as an internal one.
+  const downgraded = attrs.kind === "internal" && attrs.requested_kind === "external";
+  return {at, direction: attrs.direction, answered: attrs.answered === true, ended, downgraded,
+    external: attrs.kind === "external" || downgraded,
     peer: typeof attrs.peer === "string" ? attrs.peer : null,
     live: !ended && LIVE_PHASES.includes(attrs.phase) && now - at < STALE_MS,
     talking: attrs.phase === "answered"};
 }
 
+// The call's peer is this unit: the same where; for an external unit and an
+// external call also without the level, which one side's archive may lack.
+function samePeer(call, address, kind) {
+  if (call.peer === null || call.peer === address) return call.peer !== null;
+  return kind === "external_intercom" && call.external && call.peer.split("#")[0] === address.split("#")[0];
+}
+
 // busy: the station is in an intercom call, with this unit or another one.
-export function intercomStatus(state, address, now = Date.now()) {
-  const call = intercomCall(state, now);
-  if (!call || (!call.live && (!call.ended || call.peer !== address))) return {key: "idle", busy: false};
+export function intercomStatus(state, address, now = Date.now(), kind = "internal_intercom") {
+  const call = intercomCall(state, now), mine = !!call && samePeer(call, address, kind);
+  if (!call || (!call.live && (!call.ended || !mine))) return {key: "idle", busy: false};
+  const downgraded = mine && call.downgraded ? {downgraded: true} : {};
   if (call.live) {
     // An incoming call names its caller only a few seconds later.
-    const key = call.peer !== address ? "intercom_station_busy" : call.talking ? "intercom_conversation"
+    const key = !mine ? "intercom_station_busy" : call.talking ? "intercom_conversation"
       : call.direction === "outgoing" ? "calling" : "intercom_ringing";
-    return {key, busy: true, mine: call.peer === address};
+    return {key, busy: true, mine, ...downgraded};
   }
-  return {key: "intercom_last", busy: false, direction: call.direction, answered: call.answered, at: call.at};
+  return {key: "intercom_last", busy: false, direction: call.direction, answered: call.answered, at: call.at,
+    ...downgraded};
 }
 
 export function intercomStatusText(label, language, status, now = Date.now()) {
+  const text = statusText(label, language, status, now);
+  return status.downgraded ? text + ", " + label("intercom_downgraded") : text;
+}
+
+function statusText(label, language, status, now) {
   if (status.key !== "intercom_last") return label(status.key);
   const at = new Date(status.at), today = new Date(now).toDateString() === at.toDateString();
   let time;

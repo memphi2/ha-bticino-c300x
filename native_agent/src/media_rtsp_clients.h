@@ -8,6 +8,7 @@
 #include <netinet/in.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -21,6 +22,7 @@ typedef struct {
     bool parked;
     bool source_bound;
     bool ring_preview;
+    bool ring_silence; /* A ring preview client that set up its silent audio track. */
     bool transport_tcp;
     bool audio_enabled;
     bool recorder;
@@ -35,6 +37,8 @@ typedef struct {
     struct sockaddr_in udp_client;
     char session_id[32];
     unsigned long video_id; /* Unique per registration: the video cache's client. */
+    uint16_t silence_seq; /* The silent track's next packet: media_ring_silence.c. */
+    uint32_t silence_ts, silence_ssrc;
 } rtsp_client_slot_t;
 
 typedef struct {

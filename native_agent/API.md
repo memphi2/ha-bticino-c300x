@@ -2551,13 +2551,15 @@ The station's multicast has two channels: `OPEN`, which the agent reads for
 everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
 agent takes only the display's start frame of an outgoing intercom call, in
 exactly the form above, with the station's own where (from `conf.xml`) in
-front and another where as target; every other `aswm` frame is dropped.
+front and another where as target; every other `aswm` frame is dropped,
+except at the own where `125`.
 A station at address `25` has the own where `125`, the placeholder of an
 incoming internal, external or general call: there a start frame with `125`
-in front can be either. The station's call state tells: `5` makes it the
-station's own call, `1` or `2` an incoming one read from `OPEN`. A frame that
-comes before the state waits for it up to 5 s; a state `5` after that starts
-the call with `kind` and `peer` `null`, as without a frame.
+in front, on `aswm` or on `OPEN`, can be either, so it is held. The
+station's call state tells: `5` makes it the station's own call, `1` or `2`
+an incoming one, started only when the frame also came on `OPEN`. A frame
+that comes before the state waits for it up to 5 s; a state `5` after that
+starts the call with `kind` and `peer` `null`, as without a frame.
 `*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
 Assistant call: without a live intercom call they mean nothing. An answer
 frame of an incoming call can also be another unit at the same address

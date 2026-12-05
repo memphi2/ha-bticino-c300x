@@ -1147,14 +1147,30 @@
           "display": "Back"
         },
         "menu_option_descriptions": {
-          "ha_dashboard_page": "A Home Assistant dashboard on the whole display, from a renderer. Off by default.",
+          "ha_dashboard_page": "A Home Assistant dashboard on the whole display, from the C300X Dashboard Renderer add-on. Off by default.",
           "page_new": "Up to seven pages of your own.",
           "display": "Back to the Display menu."
         }
       },
       "ha_dashboard_page": {
         "title": "Page 0: HA dashboard",
-        "description": "A Home Assistant dashboard on the whole display, drawn by a renderer that offers it as a stream and as a still picture. While this page is on, it is the only page of the display.",
+        "description": "A Home Assistant dashboard on the whole display. The C300X Dashboard Renderer add-on draws it and offers it as a stream and as a still picture; installed on this Home Assistant, it fills in these addresses when this form opens. Without it, enter the addresses of a renderer of your own. While this page is on, it is the only page of the display.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "Optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Page 0: HA dashboard",
+        "description": "A Home Assistant dashboard on the whole display, drawn by the renderer add-on **{addon}** on this Home Assistant. Its addresses are filled in, with this host's address {host}; save to keep them. The add-on has to run for the display to show the dashboard. While this page is on, it is the only page of the display.",
         "data": {
           "enabled": "Show the HA dashboard page",
           "stream_url": "Stream address",

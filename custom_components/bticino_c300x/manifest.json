@@ -3,6 +3,7 @@
   "name": "BTicino C300X/C100X",
   "after_dependencies": [
     "energy",
+    "hassio",
     "http",
     "media_source",
     "recorder"
@@ -19,6 +20,7 @@
     "frontend",
     "go2rtc",
     "lovelace",
+    "network",
     "webhook",
     "websocket_api"
   ],

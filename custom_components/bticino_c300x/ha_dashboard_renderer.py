@@ -1,0 +1,135 @@
+"""The renderer add-on: where Page 0 takes its addresses from.
+
+The C300X Dashboard Renderer add-on draws the HA dashboard for Page 0. Its
+slug ends in ``_c300x_dashboard`` (the start names the add-on repository).
+It serves the stream over RTSP on host port 8564 at the path of its
+``rtsp_path`` option, and the still picture, the touch input and its health
+over HTTP on host port 8565. The ports are host ports, so the station
+reaches them at the LAN address of the Home Assistant host.
+
+When Home Assistant runs under the Supervisor and the add-on is installed,
+the Page 0 form opens with the addresses filled in from it: the add-on's
+options and port mapping from the Supervisor, and the host's IPv4 address on
+the route to the station from the network integration. Without the
+Supervisor or without the add-on, nothing is filled in and the addresses are
+typed as before. Nothing is read at runtime; the saved addresses are the ones
+the form showed.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import logging
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.hassio import is_hassio
+
+from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
+
+_LOGGER = logging.getLogger(__name__)
+
+RENDERER_SLUG_SUFFIX = "_c300x_dashboard"
+_RTSP_PORT = "8564/tcp"
+_HTTP_PORT = "8565/tcp"
+_DEFAULT_RTSP_PATH = "dash"
+# The add-on's own rule for the option.
+_RTSP_PATH_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
+
+
+@dataclass(frozen=True)
+class RendererAddon:
+    """The installed renderer add-on and the addresses the station reaches it at."""
+
+    name: str
+    host: str
+    addresses: dict[str, str]
+
+
+async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> RendererAddon | None:
+    """Return the renderer add-on with its addresses, or None where there is none to use."""
+
+    if not is_hassio(hass):
+        return None
+    info = await _async_addon_info(hass)
+    if info is None:
+        return None
+    host = await _async_host_address(hass, agent_host)
+    if host is None:
+        return None
+    network = info.get("network") or {}
+    rtsp_port = _host_port(network, _RTSP_PORT)
+    http_port = _host_port(network, _HTTP_PORT)
+    if rtsp_port is None or http_port is None:
+        # A port switched off in the add-on's network settings: the station cannot reach it.
+        return None
+    options = info.get("options") or {}
+    path = options.get("rtsp_path")
+    path = path if isinstance(path, str) and _RTSP_PATH_RE.fullmatch(path) else _DEFAULT_RTSP_PATH
+    addresses = {
+        STREAM_URL_KEY: f"rtsp://{host}:{rtsp_port}/{path}",
+        STILL_URL_KEY: f"http://{host}:{http_port}/still",
+    }
+    if options.get("touch_enabled", True) is not False:
+        addresses[TOUCH_URL_KEY] = f"http://{host}:{http_port}/touch"
+    return RendererAddon(name=str(info.get("name") or info["slug"]), host=host, addresses=addresses)
+
+
+async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
+    """Return slug, name, options and port mapping of the installed add-on, a started one first."""
+
+    from homeassistant.components.hassio import (
+        HassioNotReadyError,
+        SupervisorError,
+        get_addons_list,
+        get_supervisor_client,
+    )
+
+    try:
+        addons = get_addons_list(hass)
+    except HassioNotReadyError:
+        return None
+    found = sorted(
+        (addon for addon in addons if str(addon.get("slug", "")).endswith(RENDERER_SLUG_SUFFIX)),
+        key=lambda addon: addon.get("state") != "started",
+    )
+    if not found:
+        return None
+    slug = str(found[0]["slug"])
+    try:
+        info = await get_supervisor_client(hass).addons.addon_info(slug)
+    except SupervisorError as err:
+        _LOGGER.debug("The Supervisor did not describe the renderer add-on %s: %s", slug, err)
+        return None
+    return {"slug": slug, "name": info.name, "options": info.options, "network": info.network}
+
+
+def _host_port(network: Mapping[str, Any], container_port: str) -> int | None:
+    """Return the host port of an add-on port, or None where it is switched off."""
+
+    port = network.get(container_port, int(container_port.split("/", 1)[0]))
+    return port if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536 else None
+
+
+async def _async_host_address(hass: HomeAssistant, agent_host: str) -> str | None:
+    """Return the IPv4 address of this host on the route to the station."""
+
+    from homeassistant.components import network
+
+    try:
+        target = str(ipaddress.IPv4Address(agent_host.strip()))
+    except ValueError:
+        target = None
+    try:
+        source = (
+            await network.async_get_source_ip(hass, target) if target
+            else await network.async_get_source_ip(hass)
+        )
+        address = ipaddress.IPv4Address(source)
+    except (HomeAssistantError, ValueError):
+        return None
+    return None if address.is_loopback or address.is_unspecified or address.is_link_local else str(address)

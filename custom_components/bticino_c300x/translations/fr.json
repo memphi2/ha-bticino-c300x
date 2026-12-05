@@ -1147,14 +1147,30 @@
           "display": "Retour"
         },
         "menu_option_descriptions": {
-          "ha_dashboard_page": "Un tableau de bord Home Assistant sur tout l'écran, venant d'un moteur de rendu. Désactivée par défaut.",
+          "ha_dashboard_page": "Un tableau de bord Home Assistant sur tout l'écran, venant de l'add-on C300X Dashboard Renderer. Désactivée par défaut.",
           "page_new": "Jusqu'à sept pages personnelles.",
           "display": "Retour au menu Écran."
         }
       },
       "ha_dashboard_page": {
         "title": "Page 0 : tableau de bord HA",
-        "description": "Un tableau de bord Home Assistant sur tout l'écran, dessiné par un moteur de rendu qui le propose en flux et en image fixe. Tant que cette page est activée, c'est la seule page de l'écran.",
+        "description": "Un tableau de bord Home Assistant sur tout l'écran. L'add-on C300X Dashboard Renderer le dessine et le propose en flux et en image fixe ; installé dans ce Home Assistant, il remplit ces adresses à l'ouverture de ce formulaire. Sans lui, saisissez les adresses de votre propre moteur de rendu. Tant que cette page est activée, c'est la seule page de l'écran.",
+        "data": {
+          "enabled": "Afficher la page de tableau de bord HA",
+          "stream_url": "Adresse du flux",
+          "still_url": "Adresse de l'image fixe",
+          "touch_url": "Adresse tactile"
+        },
+        "data_description": {
+          "enabled": "Désactivée par défaut. Activée, c'est la seule page de l'écran ; les autres pages gardent leurs réglages.",
+          "stream_url": "Le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
+          "still_url": "L'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
+          "touch_url": "Facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
+        }
+      },
+      "ha_dashboard_page_renderer": {
+        "title": "Page 0 : tableau de bord HA",
+        "description": "Un tableau de bord Home Assistant sur tout l'écran, dessiné par l'add-on de rendu **{addon}** de ce Home Assistant. Ses adresses sont remplies, avec l'adresse de cet hôte {host} ; enregistrez pour les garder. L'add-on doit fonctionner pour que l'écran affiche le tableau de bord. Tant que cette page est activée, c'est la seule page de l'écran.",
         "data": {
           "enabled": "Afficher la page de tableau de bord HA",
           "stream_url": "Adresse du flux",

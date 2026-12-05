@@ -1,8 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=be6d68743eceb74f";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=be6d68743eceb74f";
-import { mediaLocalize } from "./c300x-media-translations.js?v=be6d68743eceb74f";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=be6d68743eceb74f";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=be6d68743eceb74f";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=944c96af17644140";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=944c96af17644140";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=944c96af17644140";
+import { mediaLocalize } from "./c300x-media-translations.js?v=944c96af17644140";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=944c96af17644140";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=944c96af17644140";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -30,8 +31,23 @@ export function handleUnitAction(card) {
 
 function equipmentAction(card, route) {
   if (!route) return null;
-  const control = route.stream ? card._unitPlayer ? "stop" : "play" : route.button ? "activate" : route.child ? "details" : "";
-  return control ? {control, identity:route.identity, stream:route.stream, button:route.button, device:route.device} : null;
+  // During a live call with this unit the station's Hang up button takes the
+  // place of its Call button, which otherwise stays, disabled, while it cannot be pressed.
+  const hangup = route.intercom?.hangup && intercomView(card, route)?.mine ? route.intercom.hangup : "";
+  const control = route.stream ? card._unitPlayer ? "stop" : "play" : hangup ? "hangup" : route.intercom?.call ? "call"
+    : route.button ? "activate" : route.child ? "details" : "";
+  return control ? {control, identity:route.identity, stream:route.stream, button:hangup || route.button,
+    device:hangup ? route.stationDevice : route.device} : null;
+}
+
+// The station's intercom calls with this unit; busy while it is in any intercom call.
+function intercomView(card, route) {
+  if (!route?.intercom) return null;
+  const event = route.intercom.event && card._entitySnapshot(route.intercom.event);
+  if (!event) return {busy: false, stamp: ""};
+  const status = intercomStatus(event, route.address);
+  return {...status, stamp: event.state, text: intercomStatusText(key => card._label(key),
+    card._hass?.language || card._hass?.locale?.language || "en", status)};
 }
 
 export async function handleEquipmentAction(card, details = false) {
@@ -44,17 +60,25 @@ export async function handleEquipmentAction(card, details = false) {
     window.dispatchEvent?.(new CustomEvent("location-changed"));
   } else if (action.control === "play") return startUnitPlayer(card, action.stream);
   else if (action.control === "stop") { stopUnitPlayer(card); card._updateState(); }
-  else if (action.control === "activate" && !card._equipmentPending) {
-    card._equipmentPending = action; card._error = ""; card._updateState();
+  else if (["activate","call","hangup"].includes(action.control) && !card._equipmentPending) {
+    const intercom = intercomView(card, route);
+    if ((action.control === "call" && intercom?.busy) || !action.button) return;
+    card._equipmentPending = action; card._error = ""; card._intercomError = null; card._updateState();
     try {
-      if (!await confirmEquipmentButton(card, route) || card._equipmentPending !== action
+      if (!await confirmEquipmentButton(card, route, action.button) || card._equipmentPending !== action
         || JSON.stringify(equipmentAction(card, card._equipmentRoute())) !== JSON.stringify(action)) {
         if (card._equipmentPending === action) card._error = card._label("unavailable");
         return;
       }
       await card._hass.callService("button", "press", {entity_id:action.button});
     }
-    catch { if (card._equipmentRoute()?.identity === action.identity) card._error = card._label("unavailable"); }
+    catch (err) {
+      if (card._equipmentRoute()?.identity !== action.identity) return;
+      // The refusal of the station ("busy", ...) until the next intercom event.
+      if (intercom) card._intercomError = {identity: action.identity, stamp: intercom.stamp,
+        text: typeof err?.message === "string" && err.message ? err.message : card._label("unavailable")};
+      else card._error = card._label("unavailable");
+    }
     finally {
       if (card._equipmentPending === action) { card._equipmentPending = null; if (!card._disposed) card._updateState(); }
     }
@@ -65,11 +89,14 @@ export async function handleEquipmentAction(card, details = false) {
 export function sourceView(card) {
   const role = card._sourceRole();
   if (role === "equipment") {
-    const route = card._equipmentRoute(), action = equipmentAction(card, route);
+    const route = card._equipmentRoute(), action = equipmentAction(card, route), intercom = intercomView(card, route);
+    const failed = card._intercomError, error = intercom && failed?.identity === route.identity
+      && failed.stamp === intercom.stamp ? failed.text : "";
     return {role, title:route?.name || card._label("unavailable"), action, address:route?.address,
       picture: route?.scope ? card._snapshotUrl || "" : "",
       hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,
-      showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : ""};
+      showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : "",
+      statusText: !card._equipmentPending && intercom?.text || "", blocked: action?.control === "call" && (!route.button || !!intercom?.busy), error};
   }
   if (role === "unit") {
     const route = card._unitRoute();
@@ -93,13 +120,14 @@ export function sourceView(card) {
 export function renderSource(card, view) {
   card._titleEl.textContent = view.title;
   const soundBlocked = !!view.playback && card._soundBlocked();
-  card._secondaryEl.textContent = card._error || card._notice || (soundBlocked ? card._label("tap_for_sound")
-    : view.playback ? mediaLocalize(card._hass, view.playback)
-    : view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable"));
+  const error = card._error || view.error || "";
+  card._secondaryEl.textContent = error || card._notice || (soundBlocked ? card._label("tap_for_sound")
+    : view.playback ? mediaLocalize(card._hass, view.playback) : view.statusText
+    || (view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable")));
   if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
   card._secondaryEl.title = card._secondaryEl.textContent;
-  card._secondaryEl.classList.toggle("error", !!card._error);
-  card._secondaryEl.classList.toggle("notice", !card._error && soundBlocked);
+  card._secondaryEl.classList.toggle("error", !!error);
+  card._secondaryEl.classList.toggle("notice", !error && soundBlocked);
   // A unit without a camera: this text in place of a picture, also while it rings or talks.
   const audio = !!view.audioOnly || view.playback === "audio_live";
   card._emptyEl.textContent = audio ? mediaLocalize(card._hass, "audio_only") : view.role === "equipment" ? ""
@@ -118,13 +146,16 @@ export function renderSource(card, view) {
   card._snapshotEl.setAttribute("aria-label", view.title);
   card._renderedSourceAction = JSON.stringify(view.action);
   card._actionButtonEl.hidden = !view.inspect && !view.action;
-  card._actionButtonEl.disabled = card._actionButtonEl.hidden || !!card._equipmentPending;
+  card._actionButtonEl.disabled = card._actionButtonEl.hidden || !!card._equipmentPending || !!view.blocked;
   const control = view.action?.control;
   card._actionButtonEl.title = control === "play" ? card._label("stream") : view.action?.ring ? card._label(control)
-    : ["details","activate"].includes(control) ? card._label(control) : control ? mediaLocalize(card._hass, control) : view.title;
+    : ["details","activate"].includes(control) ? card._label(control) : control === "call" ? card._label("intercom_call")
+    : control === "hangup" ? card._label("hang_up")
+    : control ? mediaLocalize(card._hass, control) : view.title;
   card._actionButtonEl.setAttribute("aria-label", card._actionButtonEl.title);
   const icons = {answer: "mdi:phone-in-talk", hang_up: "mdi:phone-hangup", open_station_call: "mdi:phone-forward",
-    details:"mdi:information-outline", activate:"mdi:gesture-tap-button"};
+    details:"mdi:information-outline", activate:"mdi:gesture-tap-button", call:"mdi:phone-outgoing",
+    hangup:"mdi:phone-hangup"};
   // A unit without a camera is a phone call, as on the station.
   const phone = control === "play" && !!view.audioOnly;
   const icon = audio && control === "stop" ? "mdi:phone-hangup" : phone ? "mdi:phone" : icons[control];

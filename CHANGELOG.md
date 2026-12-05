@@ -9,6 +9,10 @@ Changes:
   on in HomeKit; until now their stream did not start during a ring. The
   sound stays silent until the call is answered, as the station sends none
   before. Run the agent update Repair after the update.
+- **Outdoor unit live views after a ring:** the live view of an outdoor unit,
+  in the card or in an app such as HomeKit, no longer fails after the station
+  has rung; until now it was refused until the station's own camera view was
+  opened once. Run the agent update Repair after the update.
 
 ## v3.2.2 - 2026-12-04
 

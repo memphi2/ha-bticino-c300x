@@ -15,6 +15,7 @@ CASES = (
     "answered_elsewhere",
     "outgoing_with_gui_frame",
     "outgoing_without_gui_frame",
+    "outgoing_recorded",
     "no_intercom_call",
     "gui_channel",
     "timeout_and_json",

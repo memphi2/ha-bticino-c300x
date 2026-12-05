@@ -2506,7 +2506,8 @@ and no intercom call):
 | `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (a `#2` after the where, of an apartment interface, is dropped) |
 | `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
 | call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
-| `*8*2#<kind>#<mt>*<where>##` or call state `6` | answered; for an outgoing call without a peer, `<where>` is the peer |
+| `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer |
+| call state `6` | an incoming call was answered at this station; for an outgoing call it is no answer (the calling station also reports `6` when its user hangs up before an answer) |
 | `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended |
 
 The station's multicast has two channels: `OPEN`, which the agent reads for

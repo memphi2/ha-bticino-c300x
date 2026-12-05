@@ -240,7 +240,10 @@ void c300x_intercom_station(struct c300x_intercom *intercom, int code, long long
     if (code == 5 && !live(intercom)) {
         /* The station placed a call and the display's frame was not seen. */
         start(intercom, 1, NULL, "", now);
-    } else if (code == 6 && intercom->phase == C300X_INTERCOM_RINGING) {
+    } else if (code == 6 && intercom->phase == C300X_INTERCOM_RINGING && !intercom->outgoing) {
+        /* This station answered. A calling station also reports 6 when its
+         * user hangs up before an answer (5, 6, *8*3, 0 on a station): there
+         * only the answer frame *8*2 counts. */
         intercom->phase = C300X_INTERCOM_ANSWERED;
         intercom->answered = 1;
         publish(intercom, now);

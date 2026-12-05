@@ -1,6 +1,6 @@
 /* The intercom call tracker against the frame sequences of bt_vct and
- * bt_answering_machine (firmware analysis; the call state sequences are
- * those of two calls on a station at where 11). */
+ * bt_answering_machine (firmware analysis; the outgoing sequences were
+ * recorded on a station at where 11 calling one at where 18). */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -169,18 +169,58 @@ static void outgoing_without_gui_frame(void)
     state(5, 0);
     expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(6, 5000);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":true,\"update\":false}");
+    assert(event_count == 1);
     bus("*8*2#6#2*12##", 5020);
-    expect(3, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":true}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     state(0, 9000);
-    expect(4, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"station_idle\"}");
     /* Unanswered: 5, then idle. */
     state(5, 20000);
     state(0, 50000);
-    assert(event_count == 6);
-    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
+    assert(event_count == 5);
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
+}
+
+/* Recorded on a station at where 11 calling the station at where 18
+ * (2026-12-05): answered there, then a second call the caller ended before
+ * an answer. The caller's own state goes to 6 in both; only the answered
+ * call has the answer frame. */
+static void outgoing_recorded(void)
+{
+    reset();
+    gui("*8*80#6#2*11##", 0);
+    gui("*8*1#6#2#11*18##", 1060);
+    state(5, 1330);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    gui("*8*2#6#2*18##", 6140);
+    state(6, 6250);
+    bus("*8*2#6#2*18##", 6290);
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    gui("*8*84*11##", 12980);
+    gui("*8*85*11##", 13860);
+    gui("*8*3#6#2*411##", 14360);
+    bus("*8*3#6#2*411##", 14370);
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 14500);
+    assert(event_count == 3);
+
+    gui("*8*80#6#2*11##", 20920);
+    gui("*8*1#6#2#11*18##", 24530);
+    state(5, 24770);
+    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false}");
+    gui("*8*84*11##", 26550);
+    gui("*8*85*11##", 26840);
+    state(6, 26850);
+    assert(event_count == 4);
+    gui("*8*3#6#2*411##", 27260);
+    bus("*8*3#6#2*411##", 27270);
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 27390);
+    assert(event_count == 5);
 }
 
 /* Frames that go with every app, SIP and Home Assistant call, the home call
@@ -261,10 +301,10 @@ static void timeout_and_json(void)
     assert(!c300x_intercom_json(&intercom, 200000, json, 40));
 
     state(5, 300000);
-    state(6, 301000);
+    bus("*8*2#6#2*12##", 301000);
     assert(c300x_intercom_timeout_ms(&intercom, 301000) == C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
     c300x_intercom_tick(&intercom, 301000 + C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
-    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":true,\"update\":false,"
+    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":2,\"answered\":true,\"update\":false,"
               "\"reason\":\"timeout\"}");
 }
 
@@ -279,6 +319,7 @@ int main(int argc, char **argv)
         {"answered_elsewhere", answered_elsewhere},
         {"outgoing_with_gui_frame", outgoing_with_gui_frame},
         {"outgoing_without_gui_frame", outgoing_without_gui_frame},
+        {"outgoing_recorded", outgoing_recorded},
         {"no_intercom_call", no_intercom_call},
         {"gui_channel", gui_channel},
         {"timeout_and_json", timeout_and_json},

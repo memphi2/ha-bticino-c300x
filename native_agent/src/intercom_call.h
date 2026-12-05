@@ -12,8 +12,10 @@
  * Incoming, on the OPEN channel:  *8*1#<kind>#2#<placeholder>*<own|4>##,
  * the caller in *8*9#<kind>#2*<caller>[#2]##, up to 10 s later.
  * Outgoing: the display's *8*1#<kind>#2#<own>*<target>## on the aswm channel
- * (bt_vct's frames come there too, never with the own where in front), then
- * the station's call state 5; without that frame state 5 alone starts it.
+ * (bt_vct's frames come there too), then the station's call state 5; without
+ * that frame state 5 alone starts it. A station whose own where is the
+ * placeholder (125, address 25) reads the direction from its call state:
+ * 5 calling, 1 or 2 ringing here; a start frame before it waits for it.
  * Answer: *8*2#<kind>#<mt>*<where>## or call state 6. End: *8*3#<kind>#..
  * or the station idle after it was not. A unit on the public riser (an
  * external intercom) has the where 1N#2; the peer keeps the #2.
@@ -27,6 +29,8 @@
 #define C300X_INTERCOM_CAPABILITY \
     "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"call_general\":true," \
     "\"call_pager\":true,\"hangup\":true}"
+/* A start frame that waits for the call state is dropped after this long. */
+#define C300X_INTERCOM_HOLD_MS 5000
 /* A lost end: no frame and no call state for this long ends the call. */
 #define C300X_INTERCOM_RINGING_TIMEOUT_MS 90000
 #define C300X_INTERCOM_ANSWERED_TIMEOUT_MS 1800000
@@ -60,6 +64,12 @@ struct c300x_intercom {
     enum c300x_intercom_phase sent_phase;
     const char *sent_kind;
     char sent_peer[C300X_INTERCOM_WHERE_LEN];
+    /* A start frame whose direction the call state tells: its kind (NULL:
+     * none), target, whether it came on OPEN, and when. */
+    const char *held_kind;
+    char held_target[C300X_INTERCOM_WHERE_LEN];
+    int held_open;
+    long long held_ms;
     c300x_intercom_emit_fn emit;
     void *context;
 };

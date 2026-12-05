@@ -181,10 +181,11 @@ the **Station call state** sensor ([all entities](../reference.md#entities)).
 
 Through Home Assistant's own HomeKit Bridge, an outdoor unit's camera
 works as a HomeKit doorbell: HomeKit announces the ring, shows the visitor
-while the unit rings and opens the live view. The door's sound comes along
-when the camera is listed under **Cameras that support audio** in the
-HomeKit Bridge options; before the call is answered it stays silent, as the
-station sends none. HomeKit cannot answer a call or talk to the door, as
+while the unit rings and opens the live view. With the camera listed under
+**Cameras that support audio** in the HomeKit Bridge options, the live view
+has the door's sound; while the unit rings the sound is silent, as the
+station sends none before a call is answered, and answering the call ends
+the HomeKit view. HomeKit cannot answer a call or talk to the door, as
 the HomeKit Bridge does not pass the phone's microphone on: answer and talk
 in the doorbell card or on the station. A ring ends a live view that is
 open in HomeKit at that moment; open the camera again to see the visitor.

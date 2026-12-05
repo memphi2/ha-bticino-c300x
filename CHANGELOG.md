@@ -1,5 +1,20 @@
 # Changelog
 
+## v3.2.3 - 2026-12-05
+
+Changes:
+
+- **Outdoor unit cameras** in apps that open the stream directly, such as
+  HomeKit, now show the visitor while the unit rings, also with sound turned
+  on for the camera in HomeKit; until now their stream did not start during
+  a ring. The sound is silent during the ring, as the station sends none
+  before a call is answered. Run the agent update Repair after the update.
+- **After a ring or a call from the card to the station**, the live view of
+  an outdoor unit (in the card or in an app such as HomeKit), the **Camera
+  quality** option and Assist on the station were refused as busy until the
+  station's **Doorbell camera** had been opened once. They work again right
+  after the call. Run the agent update Repair after the update.
+
 ## v3.2.2 - 2026-12-04
 
 Changes:

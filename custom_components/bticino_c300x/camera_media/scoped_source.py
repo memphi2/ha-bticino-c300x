@@ -134,6 +134,10 @@ class ScopedSourceCamera(ManagedStreamCamera):
     def _live_source(self) -> str | None:
         return None if self._source_removed else self._source()
 
+    def _plain_source(self) -> str | None:
+        """The source for a consumer that opens the URL itself, outside an offer (HomeKit)."""
+        return self._live_source()
+
     async def stream_source(self) -> str | None:
         """The plain source URL, the same for every consumer whatever its offer.
 
@@ -146,7 +150,7 @@ class ScopedSourceCamera(ManagedStreamCamera):
         context = _OFFER_SOURCE.get()
         if context is not None and context[0] is self:
             return context[1]()
-        return self._live_source()
+        return self._plain_source()
 
     async def async_create_stream(self) -> Stream | None:
         """Do not create a PyAV worker for HA stream requests or preload."""

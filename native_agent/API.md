@@ -12,7 +12,7 @@ proxy if a site needs TLS.
 ## Versioning
 
 - HTTP base path: `/api/v1`
-- Current agent version: `3.2.2`
+- Current agent version: `3.2.3`
 - Self-test contract version: `api_version: "1.1"`
 - Normal payloads are JSON unless an endpoint explicitly returns binary media.
 
@@ -2029,13 +2029,26 @@ connection never does.
 #### Outdoor ring preview
 
 With `capabilities.ring_preview_scoped: true`, use
-`rtsp://<agent>/ring-preview/<call_id>/<unit_id>` for a video-only preview of
-an already active unanswered ring. Admission requires the current ring and
+`rtsp://<agent>/ring-preview/<call_id>/<unit_id>` for a preview of an already
+active unanswered ring. Admission requires the current ring and
 its confirmed caller, not a default attribution. DESCRIBE and PLAY cannot
 start another view. If the caller changes, another press invalidates that
 association, or the SIP dialog ends, the agent closes this preview. It
 does not rebind an ambiguous dialog to a different entrance. The station's
 ordinary ring stream is unchanged.
+
+The SDP has two tracks: the station's H.264 video (`streamid=1`) and a
+silent PCMU/8000 audio track (`streamid=0`, payload type 0). The station
+sends no door audio before the ring is answered; the audio track exists for
+players that do not start without one. Set up only the tracks you want,
+over TCP interleaved (`SETUP` over UDP is answered `461`). A client that
+sets up `streamid=0` receives one RTP packet every 20 ms: 160 bytes of
+`0xFF`, timestamps 160 apart on an 8 kHz clock, its own sequence numbers
+and SSRC (the one in the `SETUP` answer), no marker and no RTCP. Frames a
+late agent leaves out still advance the timestamp. A client that sets up
+video only receives no audio packets. The silent track does not depend on
+the station's talk codec (PCMU or Speex). When the ring is answered or ends,
+the preview closes as described above, its audio with it.
 
 #### Passive scoped snapshots
 

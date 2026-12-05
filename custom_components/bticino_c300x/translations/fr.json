@@ -1551,6 +1551,12 @@
       "intercom_call": {
         "name": "Appeler"
       },
+      "intercom_general_call": {
+        "name": "Appel général"
+      },
+      "intercom_pager_call": {
+        "name": "Appel pager"
+      },
       "intercom_hangup": {
         "name": "Raccrocher l'appel intercom"
       }
@@ -2121,6 +2127,15 @@
     },
     "intercom_call_failed": {
       "message": "Le {model} n'a pas pu lancer l'appel intercom vers l'adresse bus {peer} : l'agent n'était pas joignable ou le bus n'a pas accepté l'appel."
+    },
+    "intercom_general_not_configured": {
+      "message": "Aucun appel général n'est configuré sur la station."
+    },
+    "intercom_pager_not_configured": {
+      "message": "Aucun pager n'est configuré sur la station."
+    },
+    "intercom_every_unit_failed": {
+      "message": "Le {model} n'a pas pu lancer l'appel vers tous les postes intérieurs : l'agent n'était pas joignable ou le bus n'a pas accepté l'appel."
     },
     "intercom_hangup_no_call": {
       "message": "La station n'a aucun appel intercom à raccrocher."

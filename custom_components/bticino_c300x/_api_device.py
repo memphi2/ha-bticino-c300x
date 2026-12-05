@@ -135,6 +135,14 @@ class _ApiDeviceMixin(_C300XApiCore):
         )
         return _ok_response(data)
 
+    async def async_intercom_call_every_unit(self, kind: str) -> dict[str, Any]:
+        """Make the station call every indoor unit: ``kind`` ``general`` (general call) or ``pager``."""
+
+        data = await self._request_json(
+            "POST", "/api/v1/intercom/actions/call", json_data={"kind": kind}
+        )
+        return _ok_response(data)
+
     async def async_intercom_hangup(self) -> dict[str, Any]:
         """Make the station end its live intercom call, with whichever unit."""
 

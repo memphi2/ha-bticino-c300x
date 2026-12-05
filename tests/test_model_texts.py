@@ -639,6 +639,12 @@ ADDED_SINCE_2_10_0 = frozenset({
     # button and their refusals (3.3.0).
     "entity/button/intercom_call/name",
     "entity/button/intercom_hangup/name",
+    # The station's General call and Pager buttons and their refusals (3.3.0).
+    "entity/button/intercom_general_call/name",
+    "entity/button/intercom_pager_call/name",
+    "exceptions/intercom_general_not_configured/message",
+    "exceptions/intercom_pager_not_configured/message",
+    "exceptions/intercom_every_unit_failed/message",
     "exceptions/intercom_call_ambiguous_peer/message",
     "exceptions/intercom_call_busy/message",
     "exceptions/intercom_call_failed/message",

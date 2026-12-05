@@ -55,6 +55,7 @@ def _setup_flow(needs_token: bool) -> BticinoC300XConfigFlow:
     flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
     flow._setup_agent_needs_token = needs_token
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()
+    flow._async_find_entry_of_setup_station = AsyncMock()
     flow._async_adopt_agent_unique_id = AsyncMock()
     return flow
 

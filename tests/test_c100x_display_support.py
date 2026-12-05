@@ -278,6 +278,7 @@ def _flow_after_install(monkeypatch, display_kind):
     flow.context = {"source": "user"}
     flow._setup_connection = {"name": "Door", "agent_host": "a.local", "agent_port": 8091}
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()
+    flow._async_find_entry_of_setup_station = AsyncMock()
     flow._async_adopt_agent_unique_id = AsyncMock()
     flow.async_abort = lambda **kwargs: kwargs
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())

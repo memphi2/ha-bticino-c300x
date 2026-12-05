@@ -110,6 +110,7 @@ def test_setup_installs_with_the_key_and_keeps_it_nowhere(monkeypatch):
     flow.context = {"source": "user"}
     flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
     flow._async_abort_if_manual_setup_duplicate = AsyncMock()
+    flow._async_find_entry_of_setup_station = AsyncMock()
     flow._async_adopt_agent_unique_id = AsyncMock()
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent", installer)

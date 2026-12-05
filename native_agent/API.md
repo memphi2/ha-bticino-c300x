@@ -362,7 +362,8 @@ Important top-level fields:
   config. No other interface stands in (`usb0` has the same address on every
   station, `eth0` a random one): without `wlan0` or with a locally
   administered, group or zero address there, a first start ends with
-  `fatal: station_id_unavailable`. A stored id is never replaced.
+  `fatal: station_id_unavailable`. The agent never replaces a stored id; the
+  installer of a new setup writes the config without one.
 - `device.model`: `C300X` or `C100X`, read on the device, not taken from the
   agent config. The station names it in `<webserver_type>` of
   `/home/bticino/sp/dbfiles_ws.xml`; the display program (`BtClass100` on the

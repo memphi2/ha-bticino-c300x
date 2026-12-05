@@ -927,6 +927,7 @@ def _setup_flow(monkeypatch, info=None, hint=""):
     flow._setup_connection = {"agent_host": "station.invalid"}
     flow._setup_agent_info = dict(info or {})
     flow._model_hint = hint
+    flow._async_current_entries = lambda: []
     return flow
 
 

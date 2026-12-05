@@ -1,3 +1,6 @@
+// How long a short notice or a refused intercom request stays on the card.
+export const C300X_NOTICE_TIMEOUT_MS = 2000;
+
 export function c300xHomeCallStatusKey(cameraEntity) {
   const mediaState = c300xMediaState(cameraEntity);
   if (mediaState === "home_call_active") {

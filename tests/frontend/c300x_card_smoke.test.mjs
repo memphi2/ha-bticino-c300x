@@ -1589,7 +1589,13 @@ function intercomFixture(kind = "internal_intercom", address = "18") {
     h.states = {...h.states, [event]: {state: at.toISOString(), attributes: {event_type: type, kind: "internal",
       answered: false, reason: null, ...attrs}}};
   };
-  return {...f, call, event, fire, hangup, addHangup};
+  const callState = "sensor.indoor_station_call_state";
+  const setCallState = state => {
+    h.entities[callState] = {entity_id: callState, device_id: "device-1", config_entry_id: f.entry,
+      platform: "bticino_c300x", translation_key: "station_call_state", unique_id: station + "_station_call_state"};
+    h.states = {...h.states, [callState]: {state, attributes: {}}};
+  };
+  return {...f, call, event, fire, hangup, addHangup, setCallState};
 }
 
 test("an intercom card hangs up the station's live call with its unit through the station's HA button", async () => {
@@ -1640,7 +1646,7 @@ test("an intercom card hangs up the station's live call with its unit through th
   } finally { card.disconnectedCallback(); }
 });
 
-test("an intercom card shows the calls with its unit and calls it through its HA button", async () => {
+test("an intercom card shows the calls with its unit and calls it through its HA button", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-call");
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
@@ -1688,15 +1694,42 @@ test("an intercom card shows the calls with its unit and calls it through its HA
     card.hass = h;
     assert.equal(status(), "Idle");
     assert.equal(card._actionButtonEl.disabled, false);
-    // A refusal shows the translated error of HA until the next intercom event.
+    // A refusal shows the translated error of HA for a short time, without a new intercom event.
+    t.mock.timers.enable({apis: ["setTimeout"]});
+    const calls = h.callService;
     h.callService = async () => { throw {code: "home_assistant_error", message: "The station is busy."}; };
     await card._actionButtonEl.dispatch("click");
     assert.equal(status(), "The station is busy.");
     assert.equal(card._secondaryEl.classList.contains("error"), true);
+    t.mock.timers.tick(1999);
+    assert.equal(status(), "The station is busy.");
+    t.mock.timers.tick(1);
+    assert.equal(status(), "Idle");
+    assert.equal(card._secondaryEl.classList.contains("error"), false);
+    assert.equal(card._actionButtonEl.disabled, false);
+    // Or until the next intercom event.
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(status(), "The station is busy.");
     f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", reason: "timeout"}); card.hass = h;
     assert.match(status(), /^Last call: outgoing, not answered, /);
     assert.equal(card._secondaryEl.classList.contains("error"), false);
-  } finally { card.disconnectedCallback(); }
+    // The station in another call (a door ring, a view, the answering machine) refuses to call: no press.
+    h.callService = calls; f.calls.length = 0;
+    for (const state of ["ringing", "viewing", "conversation", "answering_machine", "playback"]) {
+      f.setCallState(state); card.hass = h;
+      assert.equal(card._actionButtonEl.disabled, true, state);
+      await card._actionButtonEl.dispatch("click");
+      assert.match(status(), /^Last call: /, state);
+    }
+    assert.deepEqual(f.calls, []);
+    // Idle, or not known (a code without a name, the agent restarted): the station decides.
+    for (const state of ["idle", "unknown"]) {
+      f.setCallState(state); card.hass = h;
+      assert.equal(card._actionButtonEl.disabled, false, state);
+    }
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+  } finally { t.mock.timers.reset(); card.disconnectedCallback(); }
 });
 
 test("an external intercom card says so, calls its unit and tells a call that rang as an internal one", async () => {

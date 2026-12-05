@@ -1,8 +1,12 @@
-"""The Call button of an internal intercom unit: the station calls that unit.
+"""The Call button of an intercom unit: the station calls that unit.
 
-The talk itself stays at the station; Home Assistant only starts the call.
-The station's ``intercom_call`` event entity follows it with ``peer`` set to
-the unit's bus address.
+An internal unit (10052) is called as an internal call, an external one
+(10053, another apartment) as an external call. The talk itself stays at
+the station; Home Assistant only starts the call. The station's
+``intercom_call`` event entity follows it with ``peer`` set to the unit's
+bus address. An external call needs an apartment interface in the
+installation: without one the station places it as an internal call, and
+the event reports ``kind: internal`` with ``requested_kind: external``.
 """
 
 from __future__ import annotations
@@ -17,47 +21,57 @@ from .api_errors import (
     C300XAgentApiError,
     C300XStationBusyError,
 )
-from .capabilities import intercom_call_supported
+from .capabilities import intercom_call_external_supported, intercom_call_supported
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .exceptions import home_assistant_error
 from .identity import station_unique_id
 from .inventory_devices import intercom_call_key, registered_device_info
 
-INTERCOM_KIND = "internal_intercom"
-# The where of an indoor unit the station can call: 1 and its address N.
-_PEER = re.compile(r"1[0-9]{1,2}")
+# The where of an indoor unit the station can call: 1 and its address N; an
+# external unit on the public riser also #2, as the station's archive names it.
+_PEERS = {
+    "internal_intercom": re.compile(r"1[0-9]{1,2}"),
+    "external_intercom": re.compile(r"1[0-9]{1,2}(?:#2)?"),
+}
 # The agent's refusal -> the translated exception.
 _REFUSALS = {
     "invalid_peer": "intercom_call_unknown_peer",
     "unknown_peer": "intercom_call_unknown_peer",
+    "ambiguous_peer": "intercom_call_ambiguous_peer",
     "own_where_unknown": "intercom_call_own_address_unknown",
     "station_state_unknown": "intercom_call_state_unknown",
 }
 
 
-def callable_peer(address: object) -> bool:
-    """Whether the station can call an indoor unit at this bus address."""
+def callable_peer(kind: str, address: object) -> bool:
+    """Whether the station can call the intercom unit ``kind`` at this bus address."""
 
-    return isinstance(address, str) and _PEER.fullmatch(address) is not None
+    pattern = _PEERS.get(kind)
+    return pattern is not None and isinstance(address, str) and pattern.fullmatch(address) is not None
 
 
 def intercom_call_buttons(entry: BticinoC300XConfigEntry) -> list[ButtonEntity]:
-    """A Call button on each registered internal intercom unit the station can call."""
+    """A Call button on each registered intercom unit the station can call."""
 
     runtime = entry.runtime_data
-    if not intercom_call_supported(getattr(runtime, "capabilities", {})):
-        return []
-    candidates = {address for kind, address in getattr(runtime, "inventory_devices", ()) if kind == INTERCOM_KIND}
+    capabilities = getattr(runtime, "capabilities", {})
+    kinds = {kind for kind, supported in (
+        ("internal_intercom", intercom_call_supported(capabilities)),
+        ("external_intercom", intercom_call_external_supported(capabilities)),
+    ) if supported}
+    candidates = {(kind, address) for kind, address in getattr(runtime, "inventory_devices", ()) if kind in kinds}
     candidates.update(
-        address for kind, address, _ in getattr(runtime, "saved_inventory_bindings", ()) if kind == INTERCOM_KIND
+        (kind, address) for kind, address, _ in getattr(runtime, "saved_inventory_bindings", ()) if kind in kinds
     )
     buttons: list[ButtonEntity] = []
-    for address in sorted(filter(callable_peer, candidates)):
-        unique_id = station_unique_id(entry, intercom_call_key(address))
-        info = registered_device_info(entry, INTERCOM_KIND, address, unique_id=unique_id)
+    for kind, address in sorted(candidates):
+        if not callable_peer(kind, address):
+            continue
+        unique_id = station_unique_id(entry, intercom_call_key(kind, address))
+        info = registered_device_info(entry, kind, address, unique_id=unique_id)
         if info is not None:
-            buttons.append(C300XIntercomCallButton(entry, address, info))
+            buttons.append(C300XIntercomCallButton(entry, kind, address, info))
     return buttons
 
 
@@ -66,8 +80,8 @@ class C300XIntercomCallButton(C300XEntity, ButtonEntity):
 
     _attr_translation_key = "intercom_call"
 
-    def __init__(self, entry: BticinoC300XConfigEntry, peer: str, info: DeviceInfo) -> None:
-        super().__init__(entry, intercom_call_key(peer))
+    def __init__(self, entry: BticinoC300XConfigEntry, kind: str, peer: str, info: DeviceInfo) -> None:
+        super().__init__(entry, intercom_call_key(kind, peer))
         self._peer = peer
         self._accessory_info = info
 

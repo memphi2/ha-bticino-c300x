@@ -1643,6 +1643,12 @@
               "pager": "Buscapersonas"
             }
           },
+          "requested_kind": {
+            "name": "Tipo solicitado",
+            "state": {
+              "external": "Externa (se hizo como llamada interna: ninguna interfaz de vivienda respondió)"
+            }
+          },
           "peer": {
             "name": "Otra unidad"
           },
@@ -2102,7 +2108,10 @@
       "message": "El videoportero está en una llamada, está sonando, muestra una cámara o acaba de iniciar una llamada de intercomunicación. Inténtalo de nuevo cuando esté libre."
     },
     "intercom_call_unknown_peer": {
-      "message": "El videoportero no tiene ningún intercomunicador interno con la dirección de bus {peer}."
+      "message": "El videoportero no tiene ninguna unidad de intercomunicación con la dirección de bus {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "El videoportero tiene la dirección de bus {peer} como unidad de intercomunicación interna y externa a la vez, así que no sabe a cuál llamar. Corrige la configuración del videoportero."
     },
     "intercom_call_own_address_unknown": {
       "message": "No se conoce la dirección de bus del propio videoportero, por lo que no puede iniciar ni terminar una llamada de intercomunicación."

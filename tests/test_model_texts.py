@@ -621,6 +621,9 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/event/intercom_call/state_attributes/kind/state/general",
     "entity/event/intercom_call/state_attributes/kind/state/internal",
     "entity/event/intercom_call/state_attributes/kind/state/pager",
+    # An external call the station placed as an internal one.
+    "entity/event/intercom_call/state_attributes/requested_kind/name",
+    "entity/event/intercom_call/state_attributes/requested_kind/state/external",
     "entity/event/intercom_call/state_attributes/peer/name",
     "entity/event/intercom_call/state_attributes/phase/name",
     "entity/event/intercom_call/state_attributes/phase/state/answered",
@@ -636,6 +639,7 @@ ADDED_SINCE_2_10_0 = frozenset({
     # button and their refusals (3.3.0).
     "entity/button/intercom_call/name",
     "entity/button/intercom_hangup/name",
+    "exceptions/intercom_call_ambiguous_peer/message",
     "exceptions/intercom_call_busy/message",
     "exceptions/intercom_call_failed/message",
     "exceptions/intercom_call_own_address_unknown/message",

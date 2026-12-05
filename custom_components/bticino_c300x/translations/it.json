@@ -1643,6 +1643,12 @@
               "pager": "Cercapersone"
             }
           },
+          "requested_kind": {
+            "name": "Tipo richiesto",
+            "state": {
+              "external": "Esterna (eseguita come chiamata interna: nessuna interfaccia appartamento ha risposto)"
+            }
+          },
           "peer": {
             "name": "Altro posto"
           },
@@ -2102,7 +2108,10 @@
       "message": "La stazione è in una chiamata, sta suonando, mostra una telecamera o ha appena avviato una chiamata intercom. Riprova quando è libera."
     },
     "intercom_call_unknown_peer": {
-      "message": "La stazione non elenca un intercom interno all'indirizzo bus {peer}."
+      "message": "La stazione non elenca un posto intercom all'indirizzo bus {peer}."
+    },
+    "intercom_call_ambiguous_peer": {
+      "message": "La stazione elenca l'indirizzo bus {peer} sia come posto intercom interno sia come esterno, quindi non sa quale chiamare. Correggi la configurazione della stazione."
     },
     "intercom_call_own_address_unknown": {
       "message": "L'indirizzo bus della stazione non è noto, quindi non può avviare né terminare una chiamata intercom."

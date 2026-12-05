@@ -13,8 +13,9 @@ _INTERCOM_PHASES = frozenset({"ringing", "answered", "ended"})
 _INTERCOM_DIRECTIONS = frozenset({"incoming", "outgoing"})
 _INTERCOM_KINDS = frozenset({"internal", "external", "general", "pager"})
 _INTERCOM_REASONS = frozenset({"end_frame", "station_idle", "timeout"})
-# The where of an indoor unit: bus digits.
-_INTERCOM_PEER = re.compile(r"[0-9]{1,23}")
+# The where of an indoor unit: bus digits, with #2 for a unit on the public
+# riser (an external intercom), as the station's archive names it.
+_INTERCOM_PEER = re.compile(r"[0-9]{1,20}(?:#[0-9]{1,2})?")
 
 
 def ring_press_seq(data: Mapping[str, Any]) -> int | None:
@@ -42,7 +43,10 @@ def intercom_call_event(data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] |
     """The event type and attributes of an ``intercom_call`` bus event, None when malformed.
 
     The agent's ``data``: ``phase`` (ringing, answered, ended), ``direction``,
-    ``kind``, ``peer``, ``answered``, ``update`` and, once ended, ``reason``.
+    ``kind`` (what the bus did), ``requested_kind`` (``external`` for an
+    external call the station placed as an internal one, no apartment
+    interface having taken it), ``peer``, ``answered``, ``update`` and, once
+    ended, ``reason``.
     A new phase fires ``incoming`` or ``outgoing`` (ringing), ``answered`` or
     ``ended``; an update of the same phase, which only fills in the peer or
     the kind, fires ``peer_identified``.
@@ -56,11 +60,13 @@ def intercom_call_event(data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] |
     if phase not in _INTERCOM_PHASES or direction not in _INTERCOM_DIRECTIONS:
         return None
     kind = payload.get("kind")
+    requested = payload.get("requested_kind")
     peer = payload.get("peer")
     reason = payload.get("reason")
     attributes = {
         "direction": direction,
         "kind": kind if kind in _INTERCOM_KINDS else None,
+        "requested_kind": requested if requested == "external" and kind == "internal" else None,
         "peer": peer if isinstance(peer, str) and _INTERCOM_PEER.fullmatch(peer) else None,
         "phase": phase,
         "answered": payload.get("answered") is True,

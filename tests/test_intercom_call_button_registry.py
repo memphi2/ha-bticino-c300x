@@ -7,12 +7,20 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import pytest
+
 from custom_components.bticino_c300x.const import DOMAIN
 
-CALL = {"supported": True, "call": True}
+CALL = {"supported": True, "call": True, "call_external": True}
 
 
-def test_the_button_stays_bound_to_its_device_and_goes_with_it(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("kind", "class_id", "address"), [
+    ("internal_intercom", 10052, "18"),
+    # An external unit on the public riser: its device and button keep the #2.
+    ("external_intercom", 10053, "18#2"),
+], ids=["internal", "external"])
+def test_the_button_stays_bound_to_its_device_and_goes_with_it(tmp_path: Path, kind: str, class_id: int,
+                                                               address: str) -> None:
     from homeassistant.helpers import device_registry as dr
     from homeassistant.helpers import entity_registry as er
 
@@ -29,7 +37,7 @@ def test_the_button_stays_bound_to_its_device_and_goes_with_it(tmp_path: Path) -
         hass = await _hass(tmp_path)
         try:
             entry = _entry(hass, {CONF_STATION_ID: OLD}, 2)
-            item = {"type": "internal_intercom", "class_id": 10052, "name": "Kitchen", "address": "18"}
+            item = {"type": kind, "class_id": class_id, "name": "Kitchen", "address": address}
             inventory = {"ok": True, "archive": "ok", "partial": False, "truncated": False, "items": [item]}
             read = AsyncMock(return_value=inventory)
             entry.runtime_data = SimpleNamespace(
@@ -39,10 +47,11 @@ def test_the_button_stays_bound_to_its_device_and_goes_with_it(tmp_path: Path) -
             await async_register_inventory_devices(hass, entry)
             devices, entities = dr.async_get(hass), er.async_get(hass)
             device = devices.async_get_device_by_identifier(
-                (DOMAIN, f"{OLD}:accessory:internal_intercom:18"), entry.entry_id)
+                (DOMAIN, f"{OLD}:accessory:{kind}:{address}"), entry.entry_id)
             [button] = intercom_call_buttons(entry)
             entities.async_get_or_create("button", DOMAIN, button.unique_id, config_entry=entry, device_id=device.id)
-            entities.async_get_or_create("sensor", DOMAIN, f"{OLD}_accessory_internal_intercom_18_bus_address",
+            assert button.unique_id == f"{OLD}_accessory_{kind}_{address}_call"
+            entities.async_get_or_create("sensor", DOMAIN, f"{OLD}_accessory_{kind}_{address}_bus_address",
                                          config_entry=entry, device_id=device.id)
             # The agent is away at the next setup: the bound button comes back.
             entry.runtime_data.connection_state.available = False

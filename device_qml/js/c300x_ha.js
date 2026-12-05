@@ -2001,9 +2001,6 @@ function dashboardStream(pages, index, key) {
 var DASHBOARD_TOUCH_MOVE = 40
 var DASHBOARD_TOUCH_WAIT = 2000
 var DASHBOARD_TOUCH_QUEUE = 16
-var DASHBOARD_SWIPE_DISTANCE = 120
-var DASHBOARD_SWIPE_TIME = 1000
-var dashboardSwipeFrom = null
 var dashboardTouchRequest = null
 var dashboardTouchSent = 0
 var dashboardTouchMoved = 0
@@ -2015,20 +2012,6 @@ function dashboardNow() {
 
 function dashboardPoint(value, size) {
     return Math.max(0, Math.min(size - 1, Math.round(Number(value) || 0)))
-}
-
-function dashboardSwipeStart(x, y) {
-    dashboardSwipeFrom = {x: Number(x) || 0, y: Number(y) || 0, at: dashboardNow()}
-}
-
-function dashboardSwipeEnd(x, y) {
-    var from = dashboardSwipeFrom
-    dashboardSwipeFrom = null
-    if (!from || dashboardNow() - from.at > DASHBOARD_SWIPE_TIME) return 0
-    var dx = (Number(x) || 0) - from.x
-    var dy = (Number(y) || 0) - from.y
-    if (Math.abs(dx) < DASHBOARD_SWIPE_DISTANCE || Math.abs(dy) * 2 > Math.abs(dx)) return 0
-    return dx < 0 ? 1 : -1
 }
 
 function dashboardTouch(url, type, x, y) {

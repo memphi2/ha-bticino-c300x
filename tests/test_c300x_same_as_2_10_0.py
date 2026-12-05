@@ -169,7 +169,7 @@ LIVE_CAMERA_INSERTIONS = {
 }
 # Where the added end of a file starts, and what closes the file after it.
 LIVE_CAMERA_ENDS = {
-    "HomeAssistant.qml": (b"\n    backButton.z: liveView.shown ? 21 : 0\n", b"}\n"),
+    "HomeAssistant.qml": (b"\n    backButton.z: liveView.shown ? 21 : streamView.visible ? 3 : 0\n", b"}\n"),
     "js/c300x_ha.js": (b"\nvar LIVE_CAMERA_QUIET = [", b""),
 }
 LIVE_CAMERA_TEXT = re.compile(rb'    "live_camera_(?:no_picture|unreachable)": "[^"\n]*",\n')
@@ -275,7 +275,7 @@ def test_only_the_live_camera_additions_are_taken_out() -> None:
             b"    function f() {\n        if (p && !liveView.shown) g()\n    }\n"
             b"    Column {\n        visible: !liveView.shown && !detailOpen\n    }\n"
             + LIVE_CAMERA_INSERTIONS["HomeAssistant.qml"][4] +
-            b"    Item {\n    }\n\n    backButton.z: liveView.shown ? 21 : 0\n\n    Item {\n        id: liveView\n    }\n}\n")
+            b"    Item {\n    }\n\n    backButton.z: liveView.shown ? 21 : streamView.visible ? 3 : 0\n\n    Item {\n        id: liveView\n    }\n}\n")
     assert _without_live_camera("HomeAssistant.qml", page) == (
         b"    onBackClicked: {\n        if (a) b\n    }\n    function aboutToHide() {\n        x = 1\n    }\n"
         b"    function f() {\n        if (p) g()\n    }\n    Column {\n        visible: !detailOpen\n    }\n"

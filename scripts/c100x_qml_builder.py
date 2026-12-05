@@ -144,7 +144,7 @@ def adapt_page(name: str, source: str) -> str:
                             }
 """):
             source = swap(source, insertion, "")
-        view = "\n    backButton.z: liveView.shown ? 21 : 0\n"
+        view = "\n    backButton.z: liveView.shown ? 21 : streamView.visible ? 3 : 0\n"
         if source.count(view) != 1 or not source.endswith("\n}\n"):
             raise ValueError("Shared page changed; review the C100X adaptation of the live camera view")
         source = source[:source.index(view)] + "}\n"

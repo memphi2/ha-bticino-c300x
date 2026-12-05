@@ -98,7 +98,13 @@ name or password).
   the newest position of a move follows, and none after the release.
   Without a touch address, touches do nothing. A touch after the stream
   ended starts it again and is not sent.
-- In this test version the page has no way back by touch.
+- The station's **Back** button stays over the picture, top left, as on
+  every page: it leaves the page and ends the stream. A touch on it is not
+  sent to the touch address, so keep that corner (about x 37 to 230, y 15
+  to 63) free of controls.
+- Switching between the views of the dashboard is the renderer's part: it
+  changes the view on a horizontal swipe. The display only passes the touch
+  on.
 - The screen going off, a door call and a display alert end the stream.
   With **Keep the page open on screen standby** the display shows the page
   again when it wakes, with the last still at once, and starts the stream

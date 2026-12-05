@@ -2299,7 +2299,8 @@ are true with configured video.
   null` while none was seen), and a later request asks. `state` by `code`:
   `0` `idle`, `1` `setup` (a ring or view is set up), `2` `ringing` (the ringtone plays), `3` `viewing` (a view
   without a ring), `4` `waiting` (the ringtone is over, timed out or muted,
-  and the call still waits), `6` `conversation`, `7` `answering_machine`
+  and the call still waits), `5` `calling` (the station placed a call itself,
+  an intercom call, and waits for the answer), `6` `conversation`, `7` `answering_machine`
   (it took the call), `8` `greeting`, `9` `recording`; any other code has
   `state: null`. A ringing call is answered when the station reports `6`
   or the answer frame `*8*2#1#…` comes (`answered_by` `ha` while Home

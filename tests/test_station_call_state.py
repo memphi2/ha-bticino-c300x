@@ -25,7 +25,7 @@ from custom_components.bticino_c300x.station_call_state import (
 )
 
 STATES = [
-    "idle", "setup", "ringing", "viewing", "waiting",
+    "idle", "setup", "ringing", "viewing", "waiting", "calling",
     "conversation", "answering_machine", "greeting", "recording",
 ]
 
@@ -79,6 +79,9 @@ def test_the_sensor_follows_the_seed_the_events_and_an_agent_restart(monkeypatch
     assert (SIGNAL_CALLS_CHANGED, "entry-1") in sent
     _apply(entry, "station_call_state", {"code": 7, "state": "answering_machine"})
     assert sensor.native_value == "answering_machine"
+    # 5: the station placed a call itself (an intercom call) and waits for the answer.
+    _apply(entry, "station_call_state", {"code": 5, "state": "calling"})
+    assert (sensor.native_value, sensor.extra_state_attributes) == ("calling", {"code": 5})
     _apply(entry, "station_call_state", {"code": 12, "state": None})
     assert (sensor.native_value, sensor.extra_state_attributes) == (None, {"code": 12})
 

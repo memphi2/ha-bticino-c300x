@@ -161,6 +161,7 @@ the captures and from the vendor functions that send each value:
 | `2` | `ringing` | with the caller frame, while the ringtone plays |
 | `3` | `viewing` | a view without a ring |
 | `4` | `waiting` | about 2.5 s after `2` with the ringtone's end (`*7*59#8…`), or when the ringer is muted; the call still waits |
+| `5` | `calling` | the station placed a call itself (an intercom call) and waits for the answer |
 | `6` | `conversation` | the display, the app or Home Assistant answered (`*8*2#…`), also an on-demand view (`*8*2#5#…`) |
 | `7` | `answering_machine` | it took the unanswered call (`*8*67*<unit>##`) |
 | `8` | `greeting` | it plays the greeting (`*7*58#…` audio path) |
@@ -170,7 +171,7 @@ Other codes (the vendor code also sends `10`, `11` and `12`) have no proven
 meaning: `state: null`, they change no call.
 
 Home Assistant shows it as the station's `sensor` `station_call_state`
-(enum of the nine states, attribute `code`): seeded from `station_state` of
+(enum of the ten states, attribute `code`): seeded from `station_state` of
 `GET /api/v1/calls`, then `station.call_state`. A code without a state, an
 agent restart (until the next answer or event) and a station that has not
 reported one read as unknown.

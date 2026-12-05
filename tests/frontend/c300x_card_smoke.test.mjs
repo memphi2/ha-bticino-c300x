@@ -1570,11 +1570,11 @@ test("intercom is exact device details only; actuator dispatches only its verifi
   } finally {card.disconnectedCallback();}
 });
 
-function intercomFixture() {
-  const f = equipmentFixture("internal_intercom", "18"), {h} = f, station = "c300x-001122334455";
+function intercomFixture(kind = "internal_intercom", address = "18") {
+  const f = equipmentFixture(kind, address), {h} = f, station = "c300x-001122334455";
   const call = "button.kitchen_call", event = "event.indoor_intercom_call";
   h.entities[call] = {entity_id: call, device_id: f.child, config_entry_id: f.entry, platform: "bticino_c300x",
-    translation_key: "intercom_call", unique_id: station + "_accessory_internal_intercom_18_call"};
+    translation_key: "intercom_call", unique_id: station + "_accessory_" + kind + "_" + address + "_call"};
   h.states[call] = {state: "unknown", attributes: {}};
   h.entities[event] = {entity_id: event, device_id: "device-1", config_entry_id: f.entry, platform: "bticino_c300x",
     translation_key: "intercom_call", unique_id: station + "_intercom_call"};
@@ -1650,7 +1650,7 @@ test("an intercom card shows the calls with its unit and calls it through its HA
     assert.equal(card._actionIconEl.attributes.get("icon"), "mdi:phone-outgoing");
     assert.equal(card._actionButtonEl.title, "Call");
     assert.equal(card._actionButtonEl.disabled, false);
-    assert.equal(card._secondaryEl.textContent, "Idle / Bus address: 18");
+    assert.equal(card._secondaryEl.textContent, "Idle / Internal intercom / Bus address: 18");
     await card._actionButtonEl.dispatch("click");
     assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
     // Outgoing to this unit: calling, then the talk; the button waits.
@@ -1696,6 +1696,55 @@ test("an intercom card shows the calls with its unit and calls it through its HA
     f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", reason: "timeout"}); card.hass = h;
     assert.match(status(), /^Last call: outgoing, not answered, /);
     assert.equal(card._secondaryEl.classList.contains("error"), false);
+  } finally { card.disconnectedCallback(); }
+});
+
+test("an external intercom card says so, calls its unit and tells a call that rang as an internal one", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-external");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture("external_intercom", "18#2");
+  const h = f.h, status = () => card._secondaryEl.textContent.split(" / ")[0];
+  const downgraded = "rang as an internal call: no apartment interface answered";
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    assert.equal(card._secondaryEl.textContent, "Idle / External intercom / Bus address: 18#2");
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(f.calls, [["button", "press", {entity_id: f.call}]]);
+    f.fire("outgoing", {direction: "outgoing", kind: "external", requested_kind: null, peer: "18#2", phase: "ringing"});
+    card.hass = h;
+    assert.equal(status(), "Calling");
+    assert.equal(card._actionButtonEl.disabled, true);
+    // No apartment interface took it: the station rang the unit as an internal call.
+    f.fire("answered", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "answered", answered: true}); card.hass = h;
+    assert.equal(status(), "In conversation, " + downgraded);
+    const at = new Date(), time = at.toLocaleString("en", {hour: "2-digit", minute: "2-digit"});
+    f.fire("ended", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "ended", answered: true, reason: "end_frame"}, at); card.hass = h;
+    assert.equal(status(), "Last call: outgoing, answered, " + time + ", " + downgraded);
+    // Through an apartment interface: an external call, nothing to add.
+    f.fire("ended", {direction: "outgoing", kind: "external", requested_kind: null, peer: "18#2",
+      phase: "ended", answered: false, reason: "end_frame"}, at); card.hass = h;
+    assert.equal(status(), "Last call: outgoing, not answered, " + time);
+    // A caller whose archive lacks the level is this unit in an external call, not in an internal one.
+    f.fire("peer_identified", {direction: "incoming", kind: "external", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Incoming call");
+    f.fire("peer_identified", {direction: "incoming", kind: "internal", peer: "18", phase: "ringing"}); card.hass = h;
+    assert.equal(status(), "Station in an intercom call");
+  } finally { card.disconnectedCallback(); }
+});
+
+test("an internal intercom card is not the external unit at the same number", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?intercom-internal-18");
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
+  try {
+    card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
+    f.fire("answered", {direction: "outgoing", kind: "internal", requested_kind: "external", peer: "18#2",
+      phase: "answered", answered: true}); card.hass = h;
+    assert.equal(card._secondaryEl.textContent.split(" / ")[0], "Station in an intercom call");
   } finally { card.disconnectedCallback(); }
 });
 

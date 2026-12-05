@@ -1,5 +1,5 @@
-import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=a72cdc032785f047";
-import { callablePeer } from "./c300x-intercom.js?v=a72cdc032785f047";
+import { C300X_UNIT_CARD_TYPES } from "./c300x-entity-resolver.js?v=0aea25b2854c24f6";
+import { callablePeer } from "./c300x-intercom.js?v=0aea25b2854c24f6";
 
 // Resolve only HA registry identities. An address, entity name or icon alone
 // is never a capability, and an indoor device is not an accessory fallback.
@@ -98,8 +98,8 @@ function descriptor(h, id, registry, read) {
         || ((available(state) || attrs.source_id != null) && source !== attrs.source_id)
         || ((available(state) || attrs.source_type != null) && kind !== attrs.source_type)) return null;
     } else if (e.translation_key === "intercom_call") {
-      // The station calls this indoor unit: its own Call button.
-      if (!child || kind !== "internal_intercom" || !callablePeer(address)
+      // The station calls this indoor unit, internal or external: its own Call button.
+      if (!child || !callablePeer(address, kind)
         || e.unique_id !== station + "_accessory_" + kind + "_" + address + "_call") return null;
     } else {
       const aid = "station_actuator_" + address?.replaceAll("#","_");
@@ -191,7 +191,7 @@ export function equipmentRoute(card, cfg = card._config) {
   // Intercom call event, whose peer is this unit's bus address, and the
   // station's Hang up button, usable only while the station's call is live.
   const hangup = type === "intercom" && stationMember(h, d, registry, events, "button.", "intercom_hangup");
-  const intercom = type === "intercom" && d.kind === "internal_intercom" && callablePeer(d.address)
+  const intercom = type === "intercom" && callablePeer(d.address, d.kind)
     ? {event: stationMember(h, d, registry, events, "event.", "intercom_call"), call: match ? member.id : "",
       hangup: hangup && read(hangup) && read(hangup).state !== "unavailable" && typeof h.callService === "function"
         && typeof h.callWS === "function" ? hangup : ""} : null;

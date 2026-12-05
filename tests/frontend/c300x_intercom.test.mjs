@@ -49,13 +49,39 @@ test("the last call names direction, answer and time, with the date when not tod
 
 test("only an indoor unit the station can dial is callable", () => {
   for (const address of ["10", "18", "105", "199"]) assert.equal(callablePeer(address), true, address);
-  for (const address of ["1", "1000", "28", "13#1", "", null, 18]) assert.equal(callablePeer(address), false, String(address));
+  for (const address of ["1", "1000", "28", "13#1", "18#2", "", null, 18]) assert.equal(callablePeer(address), false, String(address));
+  // An external unit: on the public riser (#2) or as its archive names it without the level.
+  for (const address of ["18", "18#2", "105#2"]) assert.equal(callablePeer(address, "external_intercom"), true, address);
+  for (const address of ["18#3", "18#", "1#2", "28#2", "18#2#2"]) {
+    assert.equal(callablePeer(address, "external_intercom"), false, address);
+  }
+  assert.equal(callablePeer("18", "switchboard"), false);
+});
+
+test("an external unit's call that rang as an internal one says so", () => {
+  const external = (type, attrs) => event(type, {kind: "internal", requested_kind: "external", ...attrs});
+  assert.deepEqual(intercomStatus(external("answered", {direction: "outgoing", peer: "18#2", phase: "answered", answered: true}),
+    "18#2", now, "external_intercom"), {key: "intercom_conversation", busy: true, mine: true, downgraded: true});
+  assert.deepEqual(intercomStatus(external("ended", {direction: "outgoing", peer: "18#2", phase: "ended", reason: "end_frame"}),
+    "18#2", now, "external_intercom"),
+  {key: "intercom_last", busy: false, direction: "outgoing", answered: false, at: now - 1000, downgraded: true});
+  // The internal unit at 18 is another unit.
+  assert.deepEqual(intercomStatus(external("ended", {direction: "outgoing", peer: "18#2", phase: "ended", reason: "end_frame"}),
+    "18", now), {key: "idle", busy: false});
+  const label = key => ({intercom_last: "Last call", intercom_outgoing: "outgoing", intercom_missed: "not answered",
+    intercom_downgraded: "rang as an internal call: no apartment interface answered"})[key] || key;
+  const at = now - 60 * 1000;
+  assert.equal(intercomStatusText(label, "en", {key: "intercom_last", direction: "outgoing", answered: false, at,
+    downgraded: true}, now), "Last call: outgoing, not answered, "
+    + new Date(at).toLocaleString("en", {hour: "2-digit", minute: "2-digit"})
+    + ", rang as an internal call: no apartment interface answered");
 });
 
 test("every card language names the intercom states", async () => {
   const {C300X_TRANSLATIONS} = await import("../../custom_components/bticino_c300x/frontend/c300x-translations.js");
   const keys = ["intercom_call", "intercom_ringing", "intercom_conversation", "intercom_station_busy", "intercom_last",
-    "intercom_incoming", "intercom_outgoing", "intercom_answered", "intercom_missed", "calling", "idle"];
+    "intercom_incoming", "intercom_outgoing", "intercom_answered", "intercom_missed", "calling", "idle",
+    "intercom_internal", "intercom_external", "intercom_downgraded"];
   for (const language of ["en", "de", "fr", "it", "es"]) {
     for (const key of keys) assert.ok(C300X_TRANSLATIONS[language][key], language + " " + key);
   }

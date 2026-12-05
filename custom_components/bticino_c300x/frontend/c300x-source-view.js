@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=a72cdc032785f047";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=a72cdc032785f047";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=a72cdc032785f047";
-import { mediaLocalize } from "./c300x-media-translations.js?v=a72cdc032785f047";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=a72cdc032785f047";
-import { c300xCardViewModel } from "./c300x-state-model.js?v=a72cdc032785f047";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=0aea25b2854c24f6";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=0aea25b2854c24f6";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=0aea25b2854c24f6";
+import { mediaLocalize } from "./c300x-media-translations.js?v=0aea25b2854c24f6";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=0aea25b2854c24f6";
+import { c300xCardViewModel } from "./c300x-state-model.js?v=0aea25b2854c24f6";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -45,7 +45,7 @@ function intercomView(card, route) {
   if (!route?.intercom) return null;
   const event = route.intercom.event && card._entitySnapshot(route.intercom.event);
   if (!event) return {busy: false, stamp: ""};
-  const status = intercomStatus(event, route.address);
+  const status = intercomStatus(event, route.address, Date.now(), route.kind);
   return {...status, stamp: event.state, text: intercomStatusText(key => card._label(key),
     card._hass?.language || card._hass?.locale?.language || "en", status)};
 }
@@ -92,7 +92,10 @@ export function sourceView(card) {
     const route = card._equipmentRoute(), action = equipmentAction(card, route), intercom = intercomView(card, route);
     const failed = card._intercomError, error = intercom && failed?.identity === route.identity
       && failed.stamp === intercom.stamp ? failed.text : "";
+    // An intercom unit of this apartment or of another one (an external intercom).
+    const kind = {internal_intercom: "intercom_internal", external_intercom: "intercom_external"}[route?.kind];
     return {role, title:route?.name || card._label("unavailable"), action, address:route?.address,
+      kindLabel: kind ? card._label(kind) : "",
       picture: route?.scope ? card._snapshotUrl || "" : "",
       hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,
       showMedia:!!(route?.stream || route?.scope), status:!route ? "unavailable" : card._equipmentPending ? "busy" : route.stream ? "idle" : "",
@@ -124,7 +127,8 @@ export function renderSource(card, view) {
   card._secondaryEl.textContent = error || card._notice || (soundBlocked ? card._label("tap_for_sound")
     : view.playback ? mediaLocalize(card._hass, view.playback) : view.statusText
     || (view.inspect || view.status === "" ? "" : card._label(view.status || "unavailable")));
-  if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
+  if (view.address) card._secondaryEl.textContent = [card._secondaryEl.textContent, view.kindLabel,
+    card._label("bus_address") + ": " + view.address].filter(Boolean).join(" / ");
   card._secondaryEl.title = card._secondaryEl.textContent;
   card._secondaryEl.classList.toggle("error", !!error);
   card._secondaryEl.classList.toggle("notice", !error && soundBlocked);

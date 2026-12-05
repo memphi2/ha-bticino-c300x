@@ -15,12 +15,17 @@
  * (bt_vct's frames come there too, never with the own where in front), then
  * the station's call state 5; without that frame state 5 alone starts it.
  * Answer: *8*2#<kind>#<mt>*<where>## or call state 6. End: *8*3#<kind>#..
- * or the station idle after it was not. */
+ * or the station idle after it was not. A unit on the public riser (an
+ * external intercom) has the where 1N#2; the peer keeps the #2.
+ * An external call (7) that no apartment interface takes within 220 ms
+ * bt_vct places as an internal one (6): its answer and end say kind 6. */
 #define C300X_INTERCOM_WHERE_LEN 24
 /* The capability: the calls are followed (supported), and the station calls
- * an internal unit (call) and ends its live intercom call (hangup) on request
- * (http_intercom.c, http_intercom_hangup.c). */
-#define C300X_INTERCOM_CAPABILITY "\"intercom_calls\":{\"supported\":true,\"call\":true,\"hangup\":true}"
+ * an internal unit (call) or an external one (call_external) and ends its
+ * live intercom call (hangup) on request (http_intercom.c,
+ * http_intercom_hangup.c). */
+#define C300X_INTERCOM_CAPABILITY \
+    "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"hangup\":true}"
 /* A lost end: no frame and no call state for this long ends the call. */
 #define C300X_INTERCOM_RINGING_TIMEOUT_MS 90000
 #define C300X_INTERCOM_ANSWERED_TIMEOUT_MS 1800000
@@ -40,6 +45,9 @@ struct c300x_intercom {
     int outgoing;
     int answered;       /* it was answered, also once it ended */
     const char *kind;   /* internal, external, general, pager; NULL while not known */
+    /* external: the call was placed as an external one and ran as an
+     * internal one (no apartment interface took it); else NULL. */
+    const char *requested_kind;
     const char *reason; /* ended: end_frame, station_idle, timeout */
     char peer[C300X_INTERCOM_WHERE_LEN]; /* empty while not known */
     unsigned long seq;  /* one-based since the agent started */

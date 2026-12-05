@@ -11,7 +11,7 @@
 #define OWN "11"
 
 static struct c300x_intercom intercom;
-static char events[MAX_EVENTS][256];
+static char events[MAX_EVENTS][320];
 static int event_count;
 
 static void emit(void *context, const char *type, const char *data)
@@ -44,40 +44,41 @@ static void incoming_internal_caller_late(void)
 {
     reset();
     bus("*8*1#6#2#125*11##", 1000);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(1, 1050);
     state(2, 1100);
     bus("*8*1#6#2#125*11##", 1200);
     assert(event_count == 1);
     bus("*8*9#6#2*12##", 3000);
-    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":true}");
+    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":true}");
     bus("*8*9#6#2*12##", 3100);
     assert(event_count == 2);
     /* Answered here: the call state and the answer frame, in either order, are one answer. */
     state(6, 8000);
     bus("*8*2#6#2*11##", 8010);
-    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     assert(event_count == 3);
     bus("*8*3#6#2*411##", 20000);
     state(0, 20050);
-    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"end_frame\"}");
     assert(event_count == 4);
     /* A caller frame after the end names nothing. */
     bus("*8*9#6#2*13##", 20100);
     assert(event_count == 4);
 
-    /* Behind an apartment interface the caller's where carries #2; the answer first. */
+    /* Behind an apartment interface the caller's where keeps its #2 (the
+     * public riser), as the external unit's where in the archive; the answer first. */
     reset();
     bus("*8*1#7#2#125*11##", 0);
     state(1, 100);
     bus("*8*2#7#2*11##", 500);
     bus("*8*9#7#2*13#2##", 900);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"external\",\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"external\",\"peer\":null,\"call_seq\":1,\"answered\":true,\"update\":false}");
-    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"external\",\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":true}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"13#2\",\"call_seq\":1,\"answered\":true,\"update\":true}");
     state(0, 1500);
-    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"external\",\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"13#2\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"station_idle\"}");
 }
 
@@ -86,19 +87,19 @@ static void incoming_general(void)
 {
     reset();
     bus("*8*1#6#2#125*4##", 0);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     bus("*8*9#6#2*13##", 400);
-    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"peer\":\"13\",\"call_seq\":1,\"answered\":false,\"update\":true}");
+    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":false,\"update\":true}");
     bus("*8*3#6#2*411##", 30000);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"general\",\"peer\":\"13\",\"call_seq\":1,\"answered\":false,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":false,\"update\":false,"
               "\"reason\":\"end_frame\"}");
     bus("*8*1#14#2#21*4##", 40000);
-    expect(4, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"pager\",\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
+    expect(4, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"pager\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
     state(0, 41000);
     assert(event_count == 4); /* idle before the call's own states ends nothing */
     state(1, 41100);
     state(0, 45000);
-    expect(5, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"pager\",\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"pager\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
 }
 
@@ -114,8 +115,8 @@ static void answered_elsewhere(void)
     bus("*8*3#6#2*411##", 4050);
     state(0, 4100);
     assert(event_count == 4);
-    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
-    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"end_frame\"}");
 }
 
@@ -124,34 +125,34 @@ static void outgoing_with_gui_frame(void)
 {
     reset();
     gui("*8*1#6#2#11*12##", 0);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(5, 100);
     bus("*8*1#6#2#11*12##", 150); /* an echo on OPEN is the same call */
     assert(event_count == 1);
     bus("*8*2#6#2*12##", 6000);
     state(6, 6050);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     state(0, 30000);
     bus("*8*3#6#2*411##", 30050);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"station_idle\"}");
     assert(event_count == 3);
 
     /* A general call has no peer until a unit answers; unanswered it never has one. */
     reset();
     gui("*8*1#6#2#11*4##", 0);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"general\",\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(5, 50);
     bus("*8*2#6#2*13##", 3000);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"general\",\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"general\",\"requested_kind\":null,\"peer\":\"13\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     state(0, 9000);
     gui("*8*1#14#2#11*4##", 10000);
-    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"pager\",\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
+    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"pager\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
     gui("*8*1#7#2#11*15##", 10100); /* one call at a time */
     assert(event_count == 4);
     state(5, 10200);
     state(0, 40000);
-    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"pager\",\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"pager\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
 
     /* The call state before the display's frame: the frame names the call. */
@@ -159,7 +160,7 @@ static void outgoing_with_gui_frame(void)
     state(5, 0);
     gui("*8*1#7#2#11*15##", 30);
     assert(event_count == 2);
-    expect(2, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"external\",\"peer\":\"15\",\"call_seq\":1,\"answered\":false,\"update\":true}");
+    expect(2, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"15\",\"call_seq\":1,\"answered\":false,\"update\":true}");
 }
 
 /* Without the display's frame the call state alone shows the call. */
@@ -167,19 +168,19 @@ static void outgoing_without_gui_frame(void)
 {
     reset();
     state(5, 0);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
     state(6, 5000);
     assert(event_count == 1);
     bus("*8*2#6#2*12##", 5020);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     state(0, 9000);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"station_idle\"}");
     /* Unanswered: 5, then idle. */
     state(5, 20000);
     state(0, 50000);
     assert(event_count == 5);
-    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"station_idle\"}");
 }
 
@@ -193,16 +194,16 @@ static void outgoing_recorded(void)
     gui("*8*80#6#2*11##", 0);
     gui("*8*1#6#2#11*18##", 1060);
     state(5, 1330);
-    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":1,\"answered\":false,\"update\":false}");
     gui("*8*2#6#2*18##", 6140);
     state(6, 6250);
     bus("*8*2#6#2*18##", 6290);
-    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false}");
     gui("*8*84*11##", 12980);
     gui("*8*85*11##", 13860);
     gui("*8*3#6#2*411##", 14360);
     bus("*8*3#6#2*411##", 14370);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":1,\"answered\":true,\"update\":false,"
               "\"reason\":\"end_frame\"}");
     state(0, 14500);
     assert(event_count == 3);
@@ -210,17 +211,71 @@ static void outgoing_recorded(void)
     gui("*8*80#6#2*11##", 20920);
     gui("*8*1#6#2#11*18##", 24530);
     state(5, 24770);
-    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false}");
+    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false}");
     gui("*8*84*11##", 26550);
     gui("*8*85*11##", 26840);
     state(6, 26850);
     assert(event_count == 4);
     gui("*8*3#6#2*411##", 27260);
     bus("*8*3#6#2*411##", 27270);
-    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false,"
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false,"
               "\"reason\":\"end_frame\"}");
     state(0, 27390);
     assert(event_count == 5);
+}
+
+/* An external call (kind 7) to the unit at 18 on the public riser. Without
+ * an apartment interface that takes it, bt_vct places it as an internal call
+ * (kind 6): its answer and end frames say 6. With one, they say 7. */
+static void outgoing_external(void)
+{
+    char json[320];
+
+    reset();
+    gui("*8*1#7#2#11*18#2##", 0);
+    state(5, 200);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"18#2\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    bus("*8*2#6#2*18##", 5000);
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":\"external\",\"peer\":\"18#2\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    bus("*8*2#6#2*18##", 5010);
+    state(6, 5050);
+    assert(event_count == 2);
+    assert(c300x_intercom_json(&intercom, 6000, json, sizeof(json)));
+    assert(strstr(json, "\"kind\":\"internal\",\"requested_kind\":\"external\",\"peer\":\"18#2\""));
+    bus("*8*3#6#2*411##", 9000);
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":\"external\",\"peer\":\"18#2\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 9100);
+    assert(event_count == 3);
+
+    /* An archive without the level; the caller hangs up before an answer. */
+    gui("*8*80#6#2*11##", 20000);
+    gui("*8*1#7#2#11*18##", 21000);
+    state(5, 21200);
+    expect(4, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false}");
+    gui("*8*84*11##", 23000);
+    gui("*8*3#7#2*411##", 23100);
+    state(6, 23200);
+    bus("*8*3#6#2*411##", 23300);
+    expect(5, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":\"external\",\"peer\":\"18\",\"call_seq\":2,\"answered\":false,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 23400);
+    assert(event_count == 5);
+
+    /* An apartment interface took it: the call stays external. */
+    gui("*8*1#7#2#11*18#2##", 30000);
+    state(5, 30100);
+    bus("*8*2#7#2*18#2##", 34000);
+    expect(7, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"18#2\",\"call_seq\":3,\"answered\":true,\"update\":false}");
+    bus("*8*3#7#2*411##", 40000);
+    expect(8, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"external\",\"requested_kind\":null,\"peer\":\"18#2\",\"call_seq\":3,\"answered\":true,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+
+    /* A new call starts without the last one's request. */
+    state(0, 40100);
+    gui("*8*1#6#2#11*18##", 50000);
+    bus("*8*2#6#2*18##", 52000);
+    expect(10, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"18\",\"call_seq\":4,\"answered\":true,\"update\":false}");
 }
 
 /* Frames that go with every app, SIP and Home Assistant call, the home call
@@ -290,10 +345,10 @@ static void timeout_and_json(void)
     c300x_intercom_tick(&intercom, 2000 + C300X_INTERCOM_RINGING_TIMEOUT_MS - 1);
     assert(event_count == 2);
     assert(c300x_intercom_json(&intercom, 3000, json, sizeof(json)));
-    assert(strcmp(json, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\","
+    assert(strcmp(json, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\","
                         "\"call_seq\":1,\"answered\":false,\"reason\":null,\"age_ms\":2000}") == 0);
     c300x_intercom_tick(&intercom, 2000 + C300X_INTERCOM_RINGING_TIMEOUT_MS);
-    expect(3, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":false,"
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":false,\"update\":false,"
               "\"reason\":\"timeout\"}");
     assert(c300x_intercom_timeout_ms(&intercom, 200000) == -1);
     assert(c300x_intercom_json(&intercom, 200000, json, sizeof(json)));
@@ -304,7 +359,7 @@ static void timeout_and_json(void)
     bus("*8*2#6#2*12##", 301000);
     assert(c300x_intercom_timeout_ms(&intercom, 301000) == C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
     c300x_intercom_tick(&intercom, 301000 + C300X_INTERCOM_ANSWERED_TIMEOUT_MS);
-    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":\"12\",\"call_seq\":2,\"answered\":true,\"update\":false,"
+    expect(6, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":null,\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":2,\"answered\":true,\"update\":false,"
               "\"reason\":\"timeout\"}");
 }
 
@@ -323,6 +378,7 @@ int main(int argc, char **argv)
         {"no_intercom_call", no_intercom_call},
         {"gui_channel", gui_channel},
         {"timeout_and_json", timeout_and_json},
+        {"outgoing_external", outgoing_external},
     };
 
     for (size_t index = 0; argc == 2 && index < sizeof(cases) / sizeof(cases[0]); index++) {

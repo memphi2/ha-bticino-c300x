@@ -248,7 +248,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls/doorbell` | API | None. |
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
-| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#6#2#<own where>*<peer>##`: the station calls one of its internal intercom units. |
+| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#<kind>#2#<own where>*<peer>##`: the station calls one of its internal (kind 6) or external (kind 7) intercom units. |
 | `POST` | `/api/v1/intercom/actions/hangup` | API | While the agent follows a live intercom call, sends `*8*3#<kind>#2*4<own where>##`: the station ends it. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
@@ -2267,9 +2267,10 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
 are true with configured video. `capabilities.intercom_calls` is
-`{"supported": true, "call": true, "hangup": true}`: `supported`, the agent
-reports the station's intercom calls; `call`, it offers `POST
-/api/v1/intercom/actions/call`; `hangup`, `POST
+`{"supported": true, "call": true, "call_external": true, "hangup": true}`:
+`supported`, the agent reports the station's intercom calls; `call`, it
+offers `POST /api/v1/intercom/actions/call`; `call_external`, that route also
+calls external intercom units; `hangup`, `POST
 /api/v1/intercom/actions/hangup` (see Intercom calls below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
@@ -2491,8 +2492,8 @@ no view, no snapshot and no entry in `calls`. The agent follows one intercom
 call at a time and sends the event `intercom.call` on every change:
 
 ```json
-{"phase": "ringing", "direction": "incoming", "kind": "internal", "peer": "12", "call_seq": 3,
- "answered": false, "update": true}
+{"phase": "ringing", "direction": "incoming", "kind": "internal", "requested_kind": null, "peer": "12",
+ "call_seq": 3, "answered": false, "update": true}
 ```
 
 - `phase`: `ringing` (the call was placed and nobody answered yet),
@@ -2502,11 +2503,20 @@ call at a time and sends the event `intercom.call` on every change:
   answered).
 - `direction`: `incoming` (another unit calls this station) or `outgoing`
   (this station calls).
-- `kind`: `internal` (one indoor unit of the same apartment), `external`
-  (another apartment), `general` (every indoor unit), `pager`; `null` for an
-  outgoing call whose start frame the agent did not see.
-- `peer`: the where of the other indoor unit (`1N` is indoor unit `N`),
-  `null` while it is not known. An incoming call starts with `null` and gets
+- `kind`: what the bus did: `internal` (one indoor unit of the same
+  apartment), `external` (another apartment, through an apartment
+  interface), `general` (every indoor unit), `pager`; `null` for an outgoing
+  call whose start frame the agent did not see.
+- `requested_kind`: `external` when the call was placed as an external call
+  and ran as an internal one, else `null`. bt_vct keeps kind `7` only when an
+  active apartment interface takes the call within 220 ms; otherwise it
+  places it as an ordinary internal call, and the answer and end frames of
+  that call say kind `6`. The first of them turns `kind` into `internal` and
+  sets `requested_kind` (an unanswered call that ends without an end frame
+  while it is live keeps `kind: "external"`).
+- `peer`: the where of the other indoor unit (`1N` is indoor unit `N`; a
+  unit on the public riser, an external intercom, is `1N#2`, as the station's
+  archive names it, and the `#2` is kept), `null` while it is not known. An incoming call starts with `null` and gets
   its caller up to 10 s later; an outgoing general or pager call has `null`
   until a unit answers. An event with the same `phase` and the peer filled
   in follows then (`update: true`); the same content is never sent twice.
@@ -2515,7 +2525,8 @@ call at a time and sends the event `intercom.call` on every change:
 - `answered`: whether the call was answered, also in its `ended` event: an
   `ended` call with `answered: false` was missed or not taken.
 - `update`: `false` for the event of a new `phase`, `true` when the phase is
-  the one already reported and only `peer` or `kind` were filled in.
+  the one already reported and only `peer` or `kind` were filled in or
+  changed.
 
 `intercom` of `GET /api/v1/calls` has the same fields without `update`, plus
 `reason` (`null` while the call is live) and `age_ms` since the call started.
@@ -2527,12 +2538,12 @@ and no intercom call):
 | Frame or state | Meaning |
 | --- | --- |
 | `*8*1#<kind>#2#<placeholder>*<own>##` on `OPEN` | incoming call; target `4` instead of the own where: general or pager call |
-| `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (a `#2` after the where, of an apartment interface, is dropped) |
+| `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (`<caller>` with its `#2` for a unit on the public riser) |
 | `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
 | call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
-| `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer |
+| `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer; kind `6` in a call that started as `external`: it runs as an internal call |
 | call state `6` | an incoming call was answered at this station; for an outgoing call it is no answer (the calling station also reports `6` when its user hangs up before an answer) |
-| `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended |
+| `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended (kind `6` in a call that started as `external`: as for the answer) |
 
 The station's multicast has two channels: `OPEN`, which the agent reads for
 everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
@@ -2546,34 +2557,51 @@ answering; the end frame follows it at once then.
 
 ### `POST /api/v1/intercom/actions/call`
 
-Authentication: normal API token. Body: `{"peer": "18"}`.
+Authentication: normal API token. Body: `{"peer": "18"}` or `{"peer": "18#2"}`.
 
-The station calls one of its internal intercom units, as its display's
-**Intercom** page does: the agent sends `*8*1#6#2#<own where>*<peer>##` on the
-OpenWebNet command port. The station takes it like the display's own frame
+The station calls one of its intercom units, as its display's **Intercom**
+page does: the agent sends `*8*1#<kind>#2#<own where>*<peer>##` on the
+OpenWebNet command port, kind `6` for an internal unit and `7` for an
+external one (the station's display chooses the kind the same way, by the
+unit's class only). The station takes it like the display's own frame
 (it goes to `aswm` as well), reports call state `5` and the unit rings;
 unanswered, the station ends the call after about 30 s. Talking happens at
 the station: the agent has no media of an intercom call. The call is followed
-like any other (`intercom.call` with `direction: "outgoing"`, `kind:
-"internal"`, `peer` the requested unit).
+like any other (`intercom.call` with `direction: "outgoing"`, the kind sent,
+`peer` the requested unit).
 
-`peer` is the where of an indoor unit (`1N` is unit `N`) that the station's
-`archive.xml` lists as an internal intercom unit (class `10052`, dev `1`); the
-own where is the station's from `conf.xml` (communication dev and address,
-`11` for dev 1, address 1). External, general and pager calls are not
-offered. Before sending, the agent asks the station for its call state
-(`*#8**35##`).
+`peer` is the where of an indoor unit exactly as the station's `archive.xml`
+lists it as an internal intercom unit (class `10052`, dev `1`) or an external
+one (class `10053`, dev `1`): `1N` is unit `N`; an external unit created on
+the display is on the public riser, `1N#2`, one written by the app may lack
+the `#2` and is `1N` then. The `#2` is sent as it is. An internal and an
+external unit can share `N`: `18` and `18#2` are two units. When the archive
+lists the same where in both classes the agent refuses instead of guessing
+(`ambiguous_peer`). The own where is the station's from `conf.xml`
+(communication dev and address, `11` for dev 1, address 1). General and pager
+calls are not offered. Before sending, the agent asks the station for its
+call state (`*#8**35##`).
+
+An external call needs an active apartment interface in the installation:
+without one that takes it within 220 ms, the station places the call as an
+internal one to the same where (bt_vct logs "Turn Interflat call in
+intercom call"); the request still answers `kind: "external"`, and the
+events report the call as it ran (`kind: "internal"`, `requested_kind:
+"external"`, see Intercom calls).
 
 ```json
-{"ok": true, "kind": "internal", "peer": "18"}
+{"ok": true, "kind": "external", "peer": "18#2"}
 ```
+
+`kind` is the kind sent, `internal` or `external`.
 
 Errors:
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_peer` | `peer` is missing, no string, or not `1` followed by one or two digits |
-| 404 | `unknown_peer` | the archive has no internal intercom unit at `peer`, or `peer` is the station itself |
+| 400 | `invalid_peer` | `peer` is missing, no string, or not `1` followed by one or two digits and optionally `#2` |
+| 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer`, or `peer` is the station itself |
+| 409 | `ambiguous_peer` | the archive lists `peer` both as an internal and as an external intercom unit |
 | 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
 | 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
 | 503 | `station_state_unknown` | the station did not answer the call state query |
@@ -2586,19 +2614,26 @@ Authentication: normal API token. Body: `{}`.
 
 The station ends its live intercom call, as its display does: the agent
 sends `*8*3#<kind>#2*4<own where>##` on the OpenWebNet command port, with the
-bus kind of the call the agent follows (`7` external, `14` pager, else `6`)
-and the station's own where from `conf.xml`. On a ringing call the station
+kind the call started with (`7` external, `14` pager, else `6`) and the
+station's own where from `conf.xml`. On a ringing call the station
 answers `*7*55*##` and goes to call state `0`, and the other unit stops
 ringing; the agent reports the end with `intercom.call` as for any other end
 (`reason: "station_idle"` or `"end_frame"`), not from the request. A door
 ring or a view is never ended through this route.
 
+An external call that ran as an internal one (`requested_kind:
+"external"`) is ended with kind `7` as well, the frame the station's display
+sends for it: the calling station ends the call at once, while the other
+unit, which rings an internal call, may ring on until its own timeout
+(about 30 s) when the call was not answered yet, exactly as after a hang-up
+at the display.
+
 ```json
 {"ok": true, "kind": "internal"}
 ```
 
-`kind` is the call's (`null` for a call the station placed without the
-display's frame).
+`kind` is the kind the call started with, the one sent (`null` for a call
+the station placed without the display's frame).
 
 Errors:
 

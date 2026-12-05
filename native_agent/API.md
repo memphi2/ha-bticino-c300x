@@ -2512,9 +2512,9 @@ call at a time and sends the event `intercom.call` on every change:
   and ran as an internal one, else `null`. bt_vct keeps kind `7` only when an
   active apartment interface takes the call within 220 ms; otherwise it
   places it as an ordinary internal call, and the answer and end frames of
-  that call say kind `6`. The first of them turns `kind` into `internal` and
-  sets `requested_kind` (an unanswered call that ends without an end frame
-  while it is live keeps `kind: "external"`).
+  that call say kind `6`. The answer turns `kind` into `internal` and sets
+  `requested_kind`. An unanswered call keeps `kind: "external"`: the calling
+  station sees no kind-`6` frame before an answer.
 - `peer`: the where of the other indoor unit (`1N` is indoor unit `N`; a
   unit on the public riser, an external intercom, is `1N#2`, as the station's
   archive names it, and the `#2` is kept), `null` while it is not known. An incoming call starts with `null` and gets
@@ -2606,8 +2606,8 @@ An external call needs an active apartment interface in the installation:
 without one that takes it within 220 ms, the station places the call as an
 internal one to the same where (bt_vct logs "Turn Interflat call in
 intercom call"); the request still answers `kind: "external"`, and the
-events report the call as it ran (`kind: "internal"`, `requested_kind:
-"external"`, see Intercom calls).
+events report the call as it ran once it is answered (`kind: "internal"`,
+`requested_kind: "external"`, see Intercom calls).
 
 ```json
 {"ok": true, "kind": "external", "peer": "18#2"}

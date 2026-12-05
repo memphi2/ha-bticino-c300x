@@ -168,10 +168,10 @@ The repair writes only to storage-mode dashboards. For manual setup:
    choose a camera entity as well. For an entrance without a camera, choose
    **Outdoor entrance without camera (audio only)**: its card calls and
    answers with sound only.
-   A stream-capable camera offers playback; an internal intercom with a
-   **Call** button shows its calls and offers **Call**: the station calls
-   that indoor unit, and **Hang Up** during a call with it. Other intercoms
-   offer device details.
+   A stream-capable camera offers playback; an internal or external
+   intercom with a **Call** button shows its calls and offers **Call**: the
+   station calls that indoor unit, and **Hang Up** during a call with it.
+   Other equipment offers device details.
 
 The station is one device; each outdoor unit is a device below it
 ([outdoor units](2-use.md#station-and-outdoor-units)).

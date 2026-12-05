@@ -216,7 +216,7 @@ An external call needs an apartment interface in the installation. Without
 one, the station makes the call as an internal call: the unit at the same
 number on your own riser rings, as when you call it from the station's
 display. The **Intercom call** event then shows `kind: internal` with
-`requested_kind: external` once the call is answered or ended. If such a
+`requested_kind: external` once the call is answered. If such a
 call is hung up before it is answered, the other unit can keep ringing for
 up to 30 seconds, the same as when you hang up at the station's display.
 

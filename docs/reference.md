@@ -21,6 +21,7 @@ confirmed on a device ([issue #51](https://github.com/memphi2/ha-bticino-c300x/i
 | Outdoor units as devices, door contact, station call state | Yes | In test |
 | Door unlock, stair light, activations | Yes | In test |
 | Live video, Ring Call, Home Call, talking | Yes | In test |
+| Intercom calls: Intercom call event, **Call** on an intercom, General call, Pager call, Hang up intercom call | Yes | In test |
 | Forwarding select | Yes | In test |
 | Picture controls | Yes; tested on `1.7.19` | In test |
 | Camera quality | Yes; `3.0.6` only the low stream | In test; low stream only |
@@ -453,7 +454,7 @@ actions:
 | Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `press_seq`, `last_ring_at`, `camera_entity_id` |
 | Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
 | Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
-| Intercom call (station) | `incoming` or `outgoing` when an intercom call starts, `peer_identified` when the other indoor unit becomes known after the start (the caller of an incoming call, or the unit that answered a general call), `answered`, `ended`. | `direction` (`incoming`, `outgoing`), `kind` (`internal`, `external`, `general`, `pager`; empty when the station did not show it), `requested_kind` (`external` when the station made an external call as an internal call because no apartment interface answered, else empty), `peer` (address of the other indoor unit, `18#2` for an external one; empty while not known), `phase` (`ringing`, `answered`, `ended`), `answered`, `reason` (of the end: `end_frame`, `station_idle`, `timeout`) |
+| Intercom call (station) | `incoming` or `outgoing` when an intercom call starts, `peer_identified` when the other indoor unit becomes known after the start (the caller of an incoming call, or the unit that answered a general call), `answered`, `ended`. | `direction` (`incoming`, `outgoing`), `kind` (`internal`, `external`, `general`, `pager`; empty when the station did not show it), `requested_kind` (`external` when the station made an external call as an internal call because no apartment interface answered, shown once the call is answered; else empty), `peer` (address of the other indoor unit, `18#2` for an external one; empty while not known), `phase` (`ringing`, `answered`, `ended`), `answered`, `reason` (of the end: `end_frame`, `station_idle`, `timeout`) |
 
 For a notification at the apartment door, select the indoor station's
 **Floor bell** event, not an outdoor unit's **Doorbell ring event**.
@@ -489,7 +490,7 @@ device.
 | `call_caller_identified` | The station named the unit that rings. |
 | `call_answered`, `call_view_started`, `call_ended` | A call was answered (`data.answered_by`: `ha`, `station` or `answering_machine`), a view started, a call ended (`data.reason`: `hangup`, `media_closed`, `superseded`, `station_idle` or `timeout`). |
 | `station_call_state` | The station's own call state changed (`data.state`, `data.code`). |
-| `intercom_call` | An intercom call started, was answered or ended, or its other unit became known (`data.phase`, `data.direction`, `data.kind`, `data.requested_kind`, `data.peer`, `data.answered`). The **Intercom call** event entity is the trigger for automations. |
+| `intercom_call` | An intercom call started, was answered or ended, or its other unit became known (`data.phase`, `data.direction`, `data.kind`, `data.requested_kind`, `data.peer`, `data.answered`, and `data.reason` once ended). The **Intercom call** event entity is the trigger for automations. |
 | `outdoor_units_changed` | The station's outdoor units changed. |
 | `door_opened`, `door_closed` | The door contact of an outdoor unit changed. |
 | `doorbell_view_requested`, `doorbell_media_closed` | The camera view started or ended. |

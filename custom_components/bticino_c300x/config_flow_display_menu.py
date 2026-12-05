@@ -11,9 +11,11 @@ are not on the form, so what the page asks of them is done for it: a new
 position numbers the pages anew around it, and an entity the page takes
 leaves the page that had it.
 
-Where the agent can play a live stream, a page of your own is either a page
-of tiles or an HA dashboard page, chosen when it is added: its form has the
-entities or the two addresses, not both.
+Where the agent can play a live stream, the list starts with Page 0, the HA
+dashboard page (config_flow_ha_dashboard.py). The other pages are numbered
+from 1. Page 0 fills the whole display, which offers no way from it to another
+page, so while it is switched on it is the only page: the list hides the
+others and the way to add one, and keeps their settings as they are.
 """
 
 from __future__ import annotations
@@ -32,7 +34,6 @@ from .config_flow_dashboard_pages import (
     PAGE_ENTITIES_FIELD,
     PAGE_NAME_FIELD,
     PAGE_POSITION_FIELD,
-    PAGE_STREAM_FIELDS,
     dashboard_page_layout,
     dashboard_pages_input,
     dashboard_pages_placeholders,
@@ -40,17 +41,17 @@ from .config_flow_dashboard_pages import (
     page_section_key,
 )
 from .config_flow_features import current_feature_options
-from .const import CONF_DEVICE_UI_ENABLED, CONF_ENERGY_PAGE
+from .config_flow_ha_dashboard import HA_DASHBOARD_STEP
+from .const import CONF_DEVICE_UI_ENABLED, CONF_ENERGY_PAGE, CONF_HA_DASHBOARD_PAGE
 from .dashboard_entities import DASHBOARD_PAGE_MAX_COUNT
 from .dashboard_page_order import SPECIAL_PAGE_ORDER, page_position
-from .dashboard_stream_pages import STREAM_PAGES_MAX, STREAM_URL_KEY
 from .display_support import entry_display_supported
+from .ha_dashboard_page import ENABLED_KEY, normalize_ha_dashboard_page
 from .live_cameras import entry_live_camera_supported
 from .schema_compat import vol
 
 PAGE_LIST_STEP = "dashboard_page_list"
 NEW_PAGE_STEP = "page_new"
-NEW_STREAM_PAGE_STEP = "page_new_stream"
 DISPLAY_STEP = "display"
 
 
@@ -74,44 +75,34 @@ def display_menu(config_entry: Any) -> list[str]:
     return menu
 
 
-def page_list(dashboard_input: dict[str, Any], *, live_pages: bool = False) -> list[str]:
+def page_list(dashboard_input: dict[str, Any], *, ha_dashboard: bool = False) -> list[str]:
     """Return the entries of the page list in the order of the display.
 
-    Every used page and every built-in page is an entry. The free sections
-    are one entry, which adds a page, as long as one is free; with
-    ``live_pages`` a second one adds an HA dashboard page, as long as there
-    are fewer than the most there may be.
+    With ``ha_dashboard`` the HA dashboard page comes first; switched on, it
+    is the only entry. Every used page and every built-in page is an entry.
+    The free sections are one entry, which adds a page, as long as one is
+    free.
     """
 
-    layout = dashboard_page_layout(dashboard_input)
-    used = len(layout)
-    entries = [
+    if ha_dashboard and normalize_ha_dashboard_page(dashboard_input.get(CONF_HA_DASHBOARD_PAGE))[ENABLED_KEY]:
+        return [HA_DASHBOARD_STEP]
+    used = len(dashboard_page_layout(dashboard_input))
+    entries = [HA_DASHBOARD_STEP] if ha_dashboard else []
+    entries += [
         key
         for key in map(str, dashboard_pages_schema(dashboard_input).schema)
         if not key.startswith("page_") or int(key.removeprefix("page_")) <= used
     ]
     if used < DASHBOARD_PAGE_MAX_COUNT:
         entries.append(NEW_PAGE_STEP)
-        if live_pages and sum(STREAM_URL_KEY in page for page in layout) < STREAM_PAGES_MAX:
-            entries.append(NEW_STREAM_PAGE_STEP)
     return entries
 
 
-def is_stream_page(dashboard_input: dict[str, Any], key: str) -> bool:
-    """Return whether the saved page of a section is an HA dashboard page."""
-
-    if not key.startswith("page_"):
-        return False
-    layout = dashboard_page_layout(dashboard_input)
-    slot = int(key.removeprefix("page_"))
-    return slot <= len(layout) and STREAM_URL_KEY in layout[slot - 1]
-
-
-def unchanged_pages_post(dashboard_input: dict[str, Any], *, live_pages: bool = False) -> dict[str, Any]:
+def unchanged_pages_post(dashboard_input: dict[str, Any]) -> dict[str, Any]:
     """Return what the whole pages form posts when it is sent as it opens."""
 
     post: dict[str, Any] = {}
-    for marker, fields in dashboard_pages_schema(dashboard_input, live_pages=live_pages).schema.items():
+    for marker, fields in dashboard_pages_schema(dashboard_input).schema.items():
         values: dict[str, Any] = {}
         for field in fields.schema.schema:
             default: Any = getattr(field, "default", vol.UNDEFINED)
@@ -125,7 +116,7 @@ def unchanged_pages_post(dashboard_input: dict[str, Any], *, live_pages: bool = 
 
 
 def single_page_post(
-    dashboard_input: dict[str, Any], key: str, user_input: dict[str, Any], *, live_pages: bool = False
+    dashboard_input: dict[str, Any], key: str, user_input: dict[str, Any]
 ) -> dict[str, Any]:
     """Complete the post of one page form with the other pages as saved.
 
@@ -137,7 +128,7 @@ def single_page_post(
 
     values = user_input.get(key)
     values = dict(values) if isinstance(values, dict) else {}
-    post = unchanged_pages_post(dashboard_input, live_pages=live_pages)
+    post = unchanged_pages_post(dashboard_input)
     taken = values.get(PAGE_ENTITIES_FIELD)
     taken = set(taken) if isinstance(taken, list) else set()
     for other_key, other in post.items():
@@ -186,33 +177,22 @@ def _position(value: Any) -> int | None:
 
 
 def single_page_schema(
-    dashboard_input: dict[str, Any], key: str, posted: dict[str, Any] | None,
-    *, live_pages: bool = False, stream: bool = False,
+    dashboard_input: dict[str, Any], key: str, posted: dict[str, Any] | None
 ) -> vol.Schema:
-    """Return the pages form reduced to the opened page, its section open.
-
-    With ``live_pages`` a page of your own has the fields of its kind: the
-    entities of a page of tiles or the addresses of an HA dashboard page.
-    """
+    """Return the pages form reduced to the opened page, its section open."""
 
     full = dashboard_pages_schema(
         dashboard_input,
-        None if posted is None else single_page_post(dashboard_input, key, posted, live_pages=live_pages),
-        live_pages=live_pages,
+        None if posted is None else single_page_post(dashboard_input, key, posted),
     )
-    left_out = (PAGE_ENTITIES_FIELD,) if stream else PAGE_STREAM_FIELDS
     for marker, fields in full.schema.items():
         if str(marker) == key:
-            kept = {
-                field: value for field, value in fields.schema.schema.items()
-                if key == page_section_key(1) or not live_pages or str(field) not in left_out
-            }
-            return vol.Schema({marker: section(vol.Schema(kept), {"collapsed": False})})
+            return vol.Schema({marker: section(fields.schema, {"collapsed": False})})
     raise KeyError(key)
 
 
 def single_page_errors(
-    dashboard_input: dict[str, Any], key: str, errors: dict[str, str], *, live_pages: bool = False
+    dashboard_input: dict[str, Any], key: str, errors: dict[str, str]
 ) -> dict[str, str]:
     """Return the errors for a form that shows the opened page only.
 
@@ -221,9 +201,7 @@ def single_page_errors(
     for, whichever page the check names, and is shown on the opened page.
     """
 
-    saved = dashboard_pages_input(
-        dashboard_input, unchanged_pages_post(dashboard_input, live_pages=live_pages), live_pages=live_pages,
-    )[1]
+    saved = dashboard_pages_input(dashboard_input, unchanged_pages_post(dashboard_input))[1]
     shown: dict[str, str] = {}
     for field, error in errors.items():
         shown.setdefault("base" if field != key and saved.get(field) == error else key, error)
@@ -236,7 +214,6 @@ def _open_page(key: str) -> Any:
             return cast(ConfigFlowResult, self.async_abort(reason="unsupported_display"))
         self._load_saved()
         self._page_key = key
-        self._page_stream = is_stream_page(self._dashboard_options, key)
         return cast(ConfigFlowResult, self._async_show_options_dashboard_pages_form(None, {}))
 
     step.__name__ = f"async_step_{key}"
@@ -247,13 +224,7 @@ class DisplayMenuSteps:
     """The Display submenu, the page list and the entry of each page."""
 
     _page_key: str | None = None
-    _page_stream = False
     _return_step = "init"
-
-    def _live_pages(self: Any) -> bool:
-        """Return whether the entry's agent can play the stream of an HA dashboard page."""
-
-        return entry_live_camera_supported(self._config_entry)
 
     async def async_step_display(
         self: Any, user_input: dict[str, Any] | None = None
@@ -280,7 +251,10 @@ class DisplayMenuSteps:
         self._return_step = PAGE_LIST_STEP
         return cast(ConfigFlowResult, self.async_show_menu(
             step_id=PAGE_LIST_STEP,
-            menu_options=[*page_list(self._dashboard_options, live_pages=self._live_pages()), DISPLAY_STEP],
+            menu_options=[
+                *page_list(self._dashboard_options, ha_dashboard=entry_live_camera_supported(self._config_entry)),
+                DISPLAY_STEP,
+            ],
             description_placeholders=dashboard_pages_placeholders(self._dashboard_options),
         ))
 
@@ -289,23 +263,14 @@ class DisplayMenuSteps:
     ) -> ConfigFlowResult:
         """Open the first free page section."""
 
-        return cast(ConfigFlowResult, await self._async_open_new_page(NEW_PAGE_STEP))
-
-    async def async_step_page_new_stream(
-        self: Any, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Open the first free page section as an HA dashboard page."""
-
-        return cast(ConfigFlowResult, await self._async_open_new_page(NEW_STREAM_PAGE_STEP))
-
-    async def _async_open_new_page(self: Any, step: str) -> ConfigFlowResult:
         if not entry_display_supported(self._config_entry):
             return cast(ConfigFlowResult, self.async_abort(reason="unsupported_display"))
         self._load_saved()
-        if step not in page_list(self._dashboard_options, live_pages=self._live_pages()):
+        used = len(dashboard_page_layout(self._dashboard_options))
+        live = entry_live_camera_supported(self._config_entry)
+        if NEW_PAGE_STEP not in page_list(self._dashboard_options, ha_dashboard=live):
             return cast(ConfigFlowResult, await self.async_step_dashboard_page_list())
-        self._page_key = page_section_key(len(dashboard_page_layout(self._dashboard_options)) + 1)
-        self._page_stream = step == NEW_STREAM_PAGE_STEP
+        self._page_key = page_section_key(used + 1)
         return cast(ConfigFlowResult, self._async_show_options_dashboard_pages_form(None, {}))
 
 

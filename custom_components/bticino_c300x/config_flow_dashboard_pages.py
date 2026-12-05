@@ -11,11 +11,6 @@ The entities are stored as before: the dashboard entity list in page order
 and the page name of each entity in its display overrides. The page list
 stores each page's name and its position, numbered from 1 in display order.
 
-Where the agent can play a live stream, a page of your own can instead be an
-HA dashboard page: a stream address, a still picture address and an optional
-touch address in place of its entities (dashboard_stream_pages.py). Forms without those fields keep the
-saved addresses of each page.
-
 Energy, Agenda, Leave home and Situations are independently enabled extra pages. They
 store absolute display positions; regular pages stay numbered among themselves.
 The shared layout helper converts between these positions for the form and
@@ -81,14 +76,6 @@ from .dashboard_page_order import (
 from .dashboard_page_order import (
     submitted_special_positions,
 )
-from .dashboard_stream_pages import (
-    STILL_URL_KEY,
-    STREAM_PAGES_MAX,
-    STREAM_URL_KEY,
-    TOUCH_URL_KEY,
-    still_picture_url,
-)
-from .live_cameras import LIVE_CAMERAS_MAX, live_camera_addresses, live_camera_url
 from .schema_compat import vol
 
 PAGE_NAME_FIELD = "name"
@@ -96,7 +83,6 @@ PAGE_POSITION_FIELD = "position"
 PAGE_ENTITIES_FIELD = "entities"
 PAGE_WEATHER_FIELD = CONF_WEATHER_ENTITY_ID
 PAGE_ENABLED_FIELD = "enabled"
-PAGE_STREAM_FIELDS = (STREAM_URL_KEY, STILL_URL_KEY, TOUCH_URL_KEY)
 ENERGY_ENABLED_FIELD = "enabled"
 
 
@@ -156,8 +142,7 @@ def dashboard_page_layout(dashboard_input: dict[str, Any]) -> list[dict[str, Any
         order = int(options.get("order", index * 10))
         members.setdefault(options.get("page", ""), []).append((order, index, entity_id))
 
-    saved = {page["name"]: page for page in normalize_dashboard_pages(dashboard_input.get(CONF_DASHBOARD_PAGES, []))}
-    names = list(saved)
+    names = [page["name"] for page in normalize_dashboard_pages(dashboard_input.get(CONF_DASHBOARD_PAGES, []))]
     if DASHBOARD_STATUS_PAGE not in names:
         names.insert(0, DASHBOARD_STATUS_PAGE)
     names += [name for name in members if name not in names]
@@ -166,7 +151,6 @@ def dashboard_page_layout(dashboard_input: dict[str, Any]) -> list[dict[str, Any
             "name": name,
             "order": position,
             "entities": [entity for _, _, entity in sorted(members.get(name, []))],
-            **{field: saved[name][field] for field in PAGE_STREAM_FIELDS if field in saved.get(name, {})},
         }
         for position, name in enumerate(names, start=1)
     ]
@@ -182,15 +166,11 @@ def dashboard_page_layout(dashboard_input: dict[str, Any]) -> list[dict[str, Any
 def dashboard_pages_schema(
     dashboard_input: dict[str, Any],
     posted: dict[str, Any] | None = None,
-    *,
-    live_pages: bool = False,
 ) -> vol.Schema:
     """Return the pages form, one section per page.
 
     The sections of used pages are open, and so is the first free one, where
-    a new page can be added; the other free sections are collapsed. With
-    ``live_pages`` each page of your own also has the two addresses of an HA
-    dashboard page.
+    a new page can be added; the other free sections are collapsed.
 
     A form shown again after an error passes what was sent as ``posted``.
     Each field then shows the sent value only. Home Assistant leaves an
@@ -241,11 +221,6 @@ def dashboard_pages_schema(
                 page["entities"] if page and page["entities"] else None,
             ),
         )] = _page_entity_selector()
-        if live_pages and slot > 1:
-            for field in PAGE_STREAM_FIELDS:
-                page_fields[_optional_suggested(
-                    field, shown(slot, field, page.get(field) if page else None),
-                )] = _page_name_selector()
         fields[vol.Required(page_section_key(slot))] = section(
             vol.Schema(page_fields),
             {"collapsed": slot > len(layout) + 1},
@@ -319,8 +294,6 @@ def dashboard_pages_placeholders(
 def dashboard_pages_input(
     dashboard_input: dict[str, Any],
     user_input: dict[str, Any],
-    *,
-    live_pages: bool = False,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Merge a posted pages form into the dashboard settings.
 
@@ -332,14 +305,11 @@ def dashboard_pages_input(
     the page without a title that the saved entities already form. Pages
     with the same position keep the order of their sections. The weather of
     the status page is stored with the pages; a post without that section
-    keeps the saved weather. With ``live_pages`` a page's posted addresses
-    make it an HA dashboard page, which needs a name, a stream and a still address;
-    without, each section keeps the addresses its page has saved. Returns the
-    settings and the form errors.
+    keeps the saved weather. Returns the settings and the form errors.
     """
 
     errors: dict[str, str] = optional_pages_errors(user_input)
-    pages: list[tuple[int, int, str, list[str], dict[str, str]]] = []
+    pages: list[tuple[int, int, str, list[str]]] = []
     seen_names: set[str] = set()
     seen_entities: set[str] = set()
     # Entities saved without a page sit on a page without a title. That page
@@ -364,20 +334,7 @@ def dashboard_pages_input(
         except ValueError:
             errors[key] = "invalid_dashboard_entities"
             continue
-        stream = _page_stream_fields(layout, slot, user_input.get(key), live_pages)
-        if stream and not _valid(live_camera_url, stream[STREAM_URL_KEY]):
-            errors[key] = "invalid_live_camera_address"
-            continue
-        if stream and not _valid(still_picture_url, stream[STILL_URL_KEY]):
-            errors[key] = "invalid_dashboard_still_address"
-            continue
-        if TOUCH_URL_KEY in stream and not _valid(still_picture_url, stream[TOUCH_URL_KEY]):
-            errors[key] = "invalid_dashboard_touch_address"
-            continue
-        if slot > 1 and not name and not entities and not stream:
-            continue
-        if stream and not name:
-            errors[key] = "dashboard_stream_page_name_missing"
+        if slot > 1 and not name and not entities:
             continue
         if not name and not set(entities) <= untitled_entities:
             errors[key] = "dashboard_page_name_missing"
@@ -394,12 +351,7 @@ def dashboard_pages_input(
         seen_names.add(name.casefold())
         seen_entities.update(entities)
         default = slot if slot <= len(layout) else POSITION_MAX
-        pages.append((_page_position(values.get(PAGE_POSITION_FIELD), default), slot, name, entities, stream))
-    streams = [page_section_key(slot) for _, slot, _, _, stream in pages if stream]
-    if live_pages and not errors and len(streams) > STREAM_PAGES_MAX:
-        errors[streams[-1]] = "too_many_dashboard_stream_pages"
-    elif live_pages and not errors and streams and len(streams) + _live_tiles(dashboard_input) > LIVE_CAMERAS_MAX:
-        errors[streams[-1]] = "too_many_live_streams"
+        pages.append((_page_position(values.get(PAGE_POSITION_FIELD), default), slot, name, entities))
     weather = str(dashboard_input.get(CONF_WEATHER_ENTITY_ID) or "")
     status = user_input.get(page_section_key(1))
     status_enabled = dashboard_input.get(CONF_DASHBOARD_STATUS_PAGE_ENABLED, True) is True
@@ -439,7 +391,7 @@ def dashboard_pages_input(
         str(dashboard_input.get(CONF_ALARM_PAGE_ENTITY_ID) or "")
     }
     ordered_entities: list[str] = []
-    for _, _, name, page_entities, _stream in pages:
+    for _, _, name, page_entities in pages:
         for entity_id in page_entities:
             options = {
                 key: value
@@ -461,40 +413,7 @@ def dashboard_pages_input(
             if entity_id in kept_entities and options
         },
         CONF_DASHBOARD_PAGES: [
-            {"name": name, "order": position, **stream}
-            for position, (_, _, name, _, stream) in enumerate(pages, start=1)
+            {"name": name, "order": position}
+            for position, (_, _, name, _) in enumerate(pages, start=1)
         ],
     }, errors
-
-
-def _page_stream_fields(
-    layout: list[dict[str, Any]], slot: int, values: Any, live_pages: bool,
-) -> dict[str, str]:
-    """Return the addresses of a posted page section, as typed; empty for a page of tiles."""
-
-    if slot == 1 or not isinstance(values, dict):
-        return {}
-    if not live_pages:
-        saved = layout[slot - 1] if slot <= len(layout) else {}
-        return {field: saved[field] for field in PAGE_STREAM_FIELDS if field in saved}
-    stream = {field: str(values.get(field) or "").strip() for field in PAGE_STREAM_FIELDS}
-    if not stream[TOUCH_URL_KEY]:
-        del stream[TOUCH_URL_KEY]
-    return stream if any(stream.values()) else {}
-
-
-def _valid(check: Any, value: str) -> bool:
-    try:
-        check(value)
-    except ValueError:
-        return False
-    return True
-
-
-def _live_tiles(dashboard_input: dict[str, Any]) -> int:
-    """Return how many camera tiles take one of the agent's places with their stream."""
-
-    return len(live_camera_addresses(
-        dashboard_input.get(CONF_DASHBOARD_ENTITIES, []),
-        dashboard_input.get(CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES, {}),
-    ))

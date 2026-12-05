@@ -94,11 +94,11 @@ from .dashboard_response import (
 )
 from .dashboard_select_texts import apply_select_texts
 from .dashboard_situations import situations_dashboard_page
-from .dashboard_stream_pages import configured_stream_pages, stream_page_display_data
 from .dashboard_weather import async_dashboard_weather_payload
 from .display_notifications import notification_payload
 from .display_settings import display_status_details
 from .entry_types import BticinoC300XConfigEntry
+from .ha_dashboard_page import configured_ha_dashboard_page, ha_dashboard_display_page
 from .live_cameras import live_camera_tile_id
 from .stair_light import STAIR_LIGHT_ON
 
@@ -181,7 +181,7 @@ async def async_status(
             or configured_agenda_page(entry)["enabled"]
             or configured_leave_home_page(entry)["enabled"]
             or configured_situations_page(entry)["enabled"]
-            or bool(configured_stream_pages(entry))
+            or configured_ha_dashboard_page(entry) is not None
             or bool(notification_payload(entry))
         ),
         **display_status_details(hass, entry),
@@ -206,6 +206,16 @@ async def async_dashboard_payload(
             "data": {"pages": []},
         }
     language = _dashboard_language(hass)
+    if (ha_dashboard := configured_ha_dashboard_page(entry)) is not None:
+        # Page 0: the renderer's picture of a Home Assistant dashboard fills the
+        # display, which has no way from it to another page; it is the only page.
+        return _fit_dashboard_response(entry, {
+            "preventReturnToHomepage": prevent_return,
+            "refreshInterval": 0,
+            "decimalComma": language != "en",
+            "notifications": notification_payload(entry),
+            "data": {"pages": [_finalize_dashboard_page(ha_dashboard_display_page(ha_dashboard))]},
+        })
     pages: dict[str, dict[str, Any]] = {}
     main_page = _dashboard_page(pages, _DASHBOARD_DEFAULT_PAGE)
     status_enabled = configured_status_page_enabled(entry)
@@ -287,10 +297,6 @@ async def async_dashboard_payload(
             continue
         page = _dashboard_page(pages, dashboard_item.get("_page"))
         page["items"].append(dashboard_item)
-
-    for stream_page in configured_stream_pages(entry):
-        # The renderer's picture of a Home Assistant dashboard fills the page.
-        _dashboard_page(pages, stream_page["name"])["stream"] = stream_page_display_data(stream_page)
 
     if weather is not None:
         # The card heads the status page, wherever that page is placed.
@@ -1128,7 +1134,7 @@ def _dashboard_page_has_content(page: dict[str, Any]) -> bool:
     """Return whether a page has something to show.
 
     The caller handles the independently enabled status page separately;
-    other pages need weather, tiles, a stream or the content of a built-in page.
+    other pages need weather, tiles or energy content.
     """
 
-    return any(bool(page.get(key)) for key in ("items", "weather", "energy", "agenda", "leave_home", "situations", "stream"))
+    return any(bool(page.get(key)) for key in ("items", "weather", "energy", "agenda", "leave_home", "situations"))

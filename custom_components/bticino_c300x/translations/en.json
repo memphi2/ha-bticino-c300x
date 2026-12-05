@@ -805,16 +805,12 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
-      "too_many_live_streams": "Camera tiles with a live stream address and HA dashboard pages together are limited to 8.",
-      "too_many_dashboard_stream_pages": "At most 2 pages can be HA dashboard pages.",
-      "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
-      "invalid_dashboard_touch_address": "A touch address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
       "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
-      "dashboard_stream_page_name_missing": "An HA dashboard page needs a name; the display shows it as the page heading.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",
       "wrong_device": "This address belongs to a different {model}. The existing device was not changed.",
@@ -1132,8 +1128,9 @@
       },
       "dashboard_page_list": {
         "title": "Display pages",
-        "description": "Pick a page to change it. The list follows the order of the display. A page without a number is not shown: it is switched off or has no entities.",
+        "description": "Pick a page to change it. The list follows the order of the display: Page 0 first, then the pages from 1. A page without a number is not shown: it is switched off or has no entities. While Page 0 is on, it is the only page: the display cannot reach other pages from it, so they are hidden; their settings stay.",
         "menu_options": {
+          "ha_dashboard_page": "Page 0: HA dashboard",
           "page_1": "Page{page_1_position}: Status page",
           "page_2": "Page{page_2_position}{page_2_name}",
           "page_3": "Page{page_3_position}{page_3_name}",
@@ -1147,13 +1144,28 @@
           "energy_page": "Page{energy_page_position}: Energy",
           "situations_page": "Page{situations_page_position}: Situations",
           "page_new": "Add a page",
-          "page_new_stream": "Add an HA dashboard page",
           "display": "Back"
         },
         "menu_option_descriptions": {
+          "ha_dashboard_page": "A Home Assistant dashboard on the whole display, from a renderer. Off by default.",
           "page_new": "Up to seven pages of your own.",
-          "page_new_stream": "A Home Assistant dashboard as a live picture from a separate renderer; up to two such pages.",
           "display": "Back to the Display menu."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Page 0: HA dashboard",
+        "description": "A Home Assistant dashboard on the whole display, drawn by a renderer that offers it as a stream and as a still picture. While this page is on, it is the only page of the display.",
+        "data": {
+          "enabled": "Show the HA dashboard page",
+          "stream_url": "Stream address",
+          "still_url": "Still picture address",
+          "touch_url": "Touch address"
+        },
+        "data_description": {
+          "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
+          "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
+          "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
+          "touch_url": "Optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
         }
       },
       "dashboard_alarm": {
@@ -1205,18 +1217,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_3": {
@@ -1224,18 +1230,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_4": {
@@ -1243,18 +1243,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_5": {
@@ -1262,18 +1256,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_6": {
@@ -1281,18 +1269,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_7": {
@@ -1300,18 +1282,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "page_8": {
@@ -1319,18 +1295,12 @@
             "data": {
               "name": "Name",
               "position": "Position",
-              "entities": "Entities",
-              "stream_url": "Stream address",
-              "still_url": "Still picture address",
-              "touch_url": "Touch address"
+              "entities": "Entities"
             },
             "data_description": {
               "name": "Heading of this page on the display",
               "position": "1 = first page",
-              "entities": "Order of the tiles; drag to reorder",
-              "stream_url": "HA dashboard page: the renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
-              "still_url": "HA dashboard page: the renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-              "touch_url": "HA dashboard page, optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+              "entities": "Order of the tiles; drag to reorder"
             }
           },
           "agenda_page": {
@@ -1473,16 +1443,15 @@
       "invalid_dashboard_entity_display_overrides": "A display setting is not valid. Check the custom names and the page names (up to 60 characters).",
       "invalid_live_camera_address": "A live stream address is not valid. It starts with `rtsp:` and two slashes, then optionally `name:password@`, the numeric IPv4 address of the camera, optionally `:port`, and a path that starts with a slash. It has at most 255 characters and holds no blank, quote or backslash.",
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
-      "too_many_live_streams": "Camera tiles with a live stream address and HA dashboard pages together are limited to 8.",
-      "too_many_dashboard_stream_pages": "At most 2 pages can be HA dashboard pages.",
+      "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
       "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
       "invalid_dashboard_touch_address": "A touch address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",
       "dashboard_entity_on_several_pages": "An entity is picked on more than one page; keep it on one page.",
       "invalid_dashboard_pages": "The saved display pages are invalid; set the pages again.",
       "dashboard_page_name_missing": "A page with entities needs a name; the display shows it as the page heading.",
-      "dashboard_stream_page_name_missing": "An HA dashboard page needs a name; the display shows it as the page heading.",
       "required": "This field is required.",
       "invalid_snapshot_option": "Enter whole numbers: 1-300 seconds, 1-365 days, width 64-800 and height 64-480. The picture is read from the 800×480 display.",
       "invalid_auth": "The {model} rejected the access key. Enter the current key.",

@@ -78,7 +78,7 @@ int c300x_capabilities_json(
         "\"stair_light\":{\"supported\":true,\"default_address\":\"%s\"},"
         "\"locks\":{\"supported\":true,\"default_id\":\"%s\",\"locks\":[{\"id\":\"%s\",\"name\":\"%s\"}]},"
         "\"activations\":{\"supported\":%s,\"count\":%d},"
-        "\"outdoor_units\":true,\"calls\":true,\"intercom_calls\":true,\"unit_stream\":%s,\"unit_stream_talk\":%s,\"ring_preview_scoped\":%s,%s"
+        "\"outdoor_units\":true,\"calls\":true,\"intercom_calls\":{\"supported\":true,\"call\":true},\"unit_stream\":%s,\"unit_stream_talk\":%s,\"ring_preview_scoped\":%s,%s"
         "\"announcements\":{\"supported\":%s},\"mic_capture\":{\"supported\":%s,\"cue\":%s},"
         "\"ringer\":{\"supported\":true,\"mute\":%s,\"volume\":%s,\"min_volume\":%d,\"max_volume\":%d,\"step\":%d},"
         "\"smartphone_forwarding\":{\"supported\":true,\"modes\":[\"enabled\",\"homeassistant\",\"blocked\"]},"

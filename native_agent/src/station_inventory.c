@@ -171,6 +171,18 @@ int c300x_inventory_unique_video(const char *where, const char *dial)
     return ok && matches == 1;
 }
 
+int c300x_inventory_internal_intercom(const char *address)
+{
+    struct inventory *s = calloc(1, sizeof(*s));
+    int found = 0;
+    if (!s) return 0;
+    if (!strcmp(read_inventory(s), "ok"))
+        for (size_t i = 0; !found && i < s->count; i++)
+            found = !strcmp(s->rows[i].type, "internal_intercom") && !strcmp(s->rows[i].address, address);
+    free(s);
+    return found;
+}
+
 void c300x_station_inventory_get(int client_fd)
 {
     struct inventory *s = calloc(1, sizeof(*s));

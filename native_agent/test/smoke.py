@@ -41,6 +41,10 @@ class OpenWebNetServer(socketserver.ThreadingTCPServer):
         self.ringer_volume_code = 20
         self.text_memos_root: Path | None = None
         self.records_dir: Path | None = None
+        # The station's call state (*#8**35##); None: the query gets only an ACK.
+        self.call_state: int | None = None
+        # Commands the station refuses (*#*0##).
+        self.refused: set[str] = set()
 
     def text_memo_numbers(self) -> list[int]:
         if self.text_memos_root is None:
@@ -2168,6 +2172,10 @@ def assert_runtime_bridge_binds_ui_when_disabled(
 
 
 def reply_for_openwebnet_frame(server: OpenWebNetServer, frame: str) -> str:
+    if frame in server.refused:
+        return "*#*0##"
+    if frame == "*#8**35##" and server.call_state is not None:
+        return f"*#8**35*{server.call_state}*0*0##"
     if frame == "*#8**100#3##":
         numbers = server.text_memo_numbers()
         if not numbers:

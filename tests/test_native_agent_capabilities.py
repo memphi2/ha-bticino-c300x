@@ -48,7 +48,9 @@ def test_native_capabilities_contract(tmp_path: Path) -> None:
         pcmu = bool(index % 2)
         maintenance = bool(index // 2)
         assert document["api_version"] == "2"
-        assert caps["outdoor_units"] is caps["calls"] is caps["intercom_calls"] is True
+        assert caps["outdoor_units"] is caps["calls"] is True
+        # The station follows its intercom calls and calls an internal unit on request.
+        assert caps["intercom_calls"] == {"supported": True, "call": True}
         assert document["device"] == {
             # The model is the detected one, not the configured C300X.
             "id": "synthetic-id", "model": "C100X", "display_kind": "qt5_ondisk", "camera": "high_res",

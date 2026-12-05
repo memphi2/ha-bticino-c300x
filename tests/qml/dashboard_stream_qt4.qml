@@ -102,8 +102,8 @@ Rectangle {
             if (@TOUCH@ > 0 && step === @TOUCH@ + 4) { finger.stop(); stream.release(100, finger.y) }
             if (@TOUCH@ > 0 && step === @TOUCH@ + 6) { report("touched"); askAgent("/probe/frame/touched") }
             if (step === @END@) askAgent("/probe/end")
-            if (@END@ > 0 && step === @END@ + 6) { report("ended"); askAgent("/probe/frame/ended") }
-            if (@END@ > 0 && step === @END@ + 8) {
+            if (@END@ > 0 && step === @END@ + 14) { report("ended"); askAgent("/probe/frame/ended") }
+            if (@END@ > 0 && step === @END@ + 16) {
                 stream.press(400, 240); stream.drag(300, 200); stream.release(300, 200); report("restarted")
             }
             if (step === @ALERT@) { report("before alert"); askAgent("/probe/alert") }

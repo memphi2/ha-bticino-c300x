@@ -139,7 +139,11 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
             if key == "/ui/livecam/keepalive":
                 if ended.is_set():
                     ended.clear()
-                    return 200, status("idle", end)
+                    # The station keys the screen before this request; the stand-in gets the key
+                    # request in parallel, so it lets that one land first.
+                    time.sleep(0.2)
+                    with lock:
+                        return 200, status("idle", end)
                 if playing.is_set() and not handover:
                     handover.append([])
                     threading.Thread(target=watch, daemon=True).start()
@@ -318,7 +322,7 @@ def test_without_a_touch_address_gestures_send_nothing_on_qt4(station):
 
 
 def test_a_ring_leaves_the_still_and_a_touch_starts_again_on_qt4(station):
-    shown = view(station, "preempted", end="preempted", end_at=20, last=32)
+    shown = view(station, "preempted", end="preempted", end_at=20, last=40)
     stages = shown["stages"]
     assert stages["ended"]["shown"] is False and stages["ended"]["pictures"] == 1
     assert keyed_count(shown["frames"]["ended"]) == 0, "the screen is painted again over the key"

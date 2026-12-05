@@ -9,8 +9,8 @@ New:
   shows a Home Assistant dashboard on the whole display, drawn by a renderer
   of your own that offers an RTSP stream and a still picture of it; with a
   touch address the dashboard can be used by touch. A sideways swipe goes to
-  the other display pages, and a small round back button shows after each
-  touch.
+  the other display pages, and a small round back button shows at the bottom
+  left after each touch.
 
 ## v3.2.2 - 2026-12-04
 

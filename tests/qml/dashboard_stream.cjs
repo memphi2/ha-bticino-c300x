@@ -18,9 +18,12 @@ const TOUCH = "http://192.0.2.30:8080/touch";
 // The page's own round back button, and the key around it while it is shown (as the live camera view
 // keys around the vendor's); hidden, the whole screen is keyed.
 const backBlock = qml.slice(qml.indexOf("            id: streamBackButton"), qml.indexOf("\n        }", qml.indexOf("            id: streamBackButton")));
-const geometry = name => Number(backBlock.match(new RegExp("\\n            " + name + ": (\\d+)\\n"))[1]);
-const CIRCLE = {x: geometry("x"), y: geometry("y"), width: geometry("width"), height: geometry("height")};
-const AROUND = [[0, 0, 800, 9], [0, 9, 9, 50], [59, 9, 741, 50], [0, 59, 800, 421]];
+const geometry = name => Number(backBlock.match(new RegExp("\\n            " + name.replace(".", "\\.") + ": (\\d+)\\n"))[1]);
+// Bottom left, clear of the dashboard's own controls at the top.
+assert.match(backBlock, /\n            anchors\.left: parent\.left\n            anchors\.leftMargin: 12\n            anchors\.bottom: parent\.bottom\n            anchors\.bottomMargin: 12\n/);
+const CIRCLE = {x: geometry("anchors.leftMargin"), y: 480 - geometry("anchors.bottomMargin") - geometry("height"),
+    width: geometry("width"), height: geometry("height")};
+const AROUND = [[0, 0, 800, 421], [0, 421, 9, 50], [59, 421, 741, 50], [0, 471, 800, 9]];
 const FULL = [[0, 0, 800, 480]];
 const GARDEN = {title: "Garden", stream: {camera: "ha_dashboard.0123456789abcdef", still: "http://192.0.2.30:8080/dashboard.png", touch: TOUCH}};
 const POOL = {title: "Pool", stream: {camera: "ha_dashboard.fedcba9876543210", still: "http://192.0.2.31:8080/pool.png"}};
@@ -473,11 +476,11 @@ for (const [result, key] of [["unreachable", "live_camera_unreachable"], ["no_h2
     assert.equal(s.view.backShown, false);
     run(100);
     assert.deepEqual(s.keyed.slice(-1), FULL);
-    s.press(30, 30);
+    s.press(30, 450);
     assert.equal(s.view.backShown, true, "a touch where it was brings it back");
-    assert.deepEqual(JSON.parse(s.touches()[s.touches().length - 1].body), {type: "down", x: 30, y: 30}, "and goes to the renderer");
+    assert.deepEqual(JSON.parse(s.touches()[s.touches().length - 1].body), {type: "down", x: 30, y: 450}, "and goes to the renderer");
     s.touches()[s.touches().length - 1].answer(204, {});
-    s.lift(30, 30);
+    s.lift(30, 450);
     s.touches()[s.touches().length - 1].answer(204, {});
     run(3000);
     assert.deepEqual(s.keyed.slice(-4), AROUND, "the next key leaves the button out");

@@ -94,7 +94,9 @@ still picture over HTTP (**Still picture address**,
 `http://a.b.c.d[:port]/path`, PNG or JPEG, no name or password). Several
 dashboards set in the renderer are switched there by a sideways swipe.
 
-- **C300X Dashboard Renderer add-on:** installed on this Home Assistant (with
+- **[C300X Dashboard Renderer app](https://github.com/memphi2/ha-c300x-dashboard#start-here):**
+  Choose the dashboard views in the app and check its still picture with
+  **Open Web UI** before setting up the monitor. When the app is installed on this Home Assistant (with
   the Supervisor), Page 0 opens with its addresses filled in and says so:
   `rtsp://HOST:8564/dash` (the add-on's **rtsp_path**), `http://HOST:8565/still`
   and `http://HOST:8565/touch` (not with the add-on's touch input off), with

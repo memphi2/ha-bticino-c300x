@@ -1,4 +1,4 @@
-import { C300X_PLATFORM } from "./c300x-entity-resolver.js?v=2d92858d1bd0adb3";
+import { C300X_PLATFORM } from "./c300x-entity-resolver.js?v=5b82770c3e79fb4b";
 
 // Home Assistant hands every card a new `hass` object for every state change
 // of the whole instance, and keeps the identity of everything that did not

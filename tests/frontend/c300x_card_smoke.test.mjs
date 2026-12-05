@@ -1729,6 +1729,14 @@ test("an intercom card shows the calls with its unit and calls it through its HA
     f.fire("ended", {direction: "outgoing", peer: "18", phase: "ended", reason: "timeout"}); card.hass = h;
     assert.match(status(), /^Last call: outgoing, not answered, /);
     assert.equal(card._secondaryEl.classList.contains("error"), false);
+    // A refusal does not outlive the card leaving the page and coming back.
+    await card._actionButtonEl.dispatch("click");
+    assert.equal(status(), "The station is busy.");
+    card.disconnectedCallback();
+    t.mock.timers.tick(500);
+    card.connectedCallback(); card.hass = h;
+    t.mock.timers.tick(60000);
+    assert.match(status(), /^Last call: outgoing, not answered, /);
     // The station in another call (a door ring, a view, the answering machine, a playback) refuses
     // to call: no press, and the status says why Call waits.
     h.callService = calls; f.calls.length = 0;

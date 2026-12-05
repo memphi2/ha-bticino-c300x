@@ -4294,11 +4294,13 @@ static void scoped_archive_evidence(const char *test) {
 }
 
 #include "ring_replay_talk_pace.h"
+#include "ring_replay_preview_audio.h"
 
 int main(int argc, char **argv) {
     bool talk_pace = !strncmp(argv[1], "talk_pace_", 10);
     assert(argc == (talk_pace ? 7 : 2));
     if (talk_pace && !strcmp(argv[6], "speex")) device_pcmu = 0;
+    if (!strcmp(argv[1], "ring_preview_silence_speex")) device_pcmu = 0;
     if (!strncmp(argv[1], "scoped_", 7)) real_srtp = getenv("C300X_TEST_LIBSRTP1");
     if (strcmp(argv[1], "lost_first_register") == 0) atomic_store(&lose_ring_register, 1);
     if (strcmp(argv[1], "ring_leg_idle") == 0) atomic_store(&idle_budget_ms, IDLE_SECONDS * 1000LL);
@@ -4498,6 +4500,8 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "station_busy_timeout") == 0) station_busy_case(false);
     else if (strcmp(argv[1], "station_freed_before_486") == 0) station_freed_during_start(true);
     else if (strcmp(argv[1], "station_freed_after_486") == 0) station_freed_during_start(false);
+    else if (!strncmp(argv[1], "ring_preview_silence", 20)) ring_preview_silence();
+    else if (strcmp(argv[1], "ring_preview_player") == 0) ring_preview_player();
     else if (strcmp(argv[1], "talk_pace_unit") == 0) talk_pace_unit(argv);
     else if (strcmp(argv[1], "talk_pace_ring") == 0) talk_pace_ring(argv);
     else if (strcmp(argv[1], "talk_pace_home") == 0) talk_pace_home(argv);

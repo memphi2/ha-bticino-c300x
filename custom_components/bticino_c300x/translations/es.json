@@ -805,16 +805,12 @@
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
       "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
       "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
-      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y las páginas de panel de HA son como máximo 8 en total.",
-      "too_many_dashboard_stream_pages": "Como máximo 2 páginas pueden ser páginas de panel de HA.",
-      "invalid_dashboard_still_address": "Una dirección de imagen fija no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
-      "invalid_dashboard_touch_address": "Una dirección táctil no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
+      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y la página de panel de HA son como máximo 8 en total.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
       "invalid_dashboard_pages": "Las páginas de pantalla guardadas no son válidas; vuelve a configurar las páginas.",
       "dashboard_page_name_missing": "Una página con entidades necesita un nombre; la pantalla lo muestra como título de la página.",
-      "dashboard_stream_page_name_missing": "Una página de panel de HA necesita un nombre; la pantalla lo muestra como título de la página.",
       "invalid_snapshot_option": "Introduce números enteros: 1-300 segundos, 1-365 días, ancho 64-800 y alto 64-480. La imagen se lee de la pantalla de 800×480.",
       "invalid_auth": "El {model} ha rechazado la clave de acceso. Introduce la clave actual.",
       "wrong_device": "Esta dirección pertenece a otro {model}. El dispositivo existente no se ha cambiado.",
@@ -1132,8 +1128,9 @@
       },
       "dashboard_page_list": {
         "title": "Páginas de pantalla",
-        "description": "Elige una página para cambiarla. La lista sigue el orden de la pantalla. Una página sin número no se muestra: está desactivada o no tiene entidades.",
+        "description": "Elige una página para cambiarla. La lista sigue el orden de la pantalla: primero la página 0, después las páginas desde 1. Una página sin número no se muestra: está desactivada o no tiene entidades. Mientras la página 0 está activada, es la única página: la pantalla no puede llegar a otra página desde ella, así que las demás se ocultan; sus ajustes se conservan.",
         "menu_options": {
+          "ha_dashboard_page": "Página 0: panel de HA",
           "page_1": "Página{page_1_position}: página de estado",
           "page_2": "Página{page_2_position}{page_2_name}",
           "page_3": "Página{page_3_position}{page_3_name}",
@@ -1147,13 +1144,28 @@
           "energy_page": "Página{energy_page_position}: Energía",
           "situations_page": "Página{situations_page_position}: Situaciones",
           "page_new": "Añadir una página",
-          "page_new_stream": "Añadir una página de panel de HA",
           "display": "Atrás"
         },
         "menu_option_descriptions": {
+          "ha_dashboard_page": "Un panel de Home Assistant en toda la pantalla, desde un renderizador. Desactivada por defecto.",
           "page_new": "Hasta siete páginas propias.",
-          "page_new_stream": "Un panel de Home Assistant como imagen en directo de un renderizador separado; hasta dos páginas de este tipo.",
           "display": "Volver al menú Pantalla."
+        }
+      },
+      "ha_dashboard_page": {
+        "title": "Página 0: panel de HA",
+        "description": "Un panel de Home Assistant en toda la pantalla, dibujado por un renderizador que lo ofrece como transmisión y como imagen fija. Mientras esta página está activada, es la única página de la pantalla.",
+        "data": {
+          "enabled": "Mostrar la página de panel de HA",
+          "stream_url": "Dirección de la transmisión",
+          "still_url": "Dirección de la imagen fija",
+          "touch_url": "Dirección táctil"
+        },
+        "data_description": {
+          "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
+          "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
+          "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
+          "touch_url": "Opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
         }
       },
       "dashboard_alarm": {
@@ -1205,18 +1217,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_3": {
@@ -1224,18 +1230,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_4": {
@@ -1243,18 +1243,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_5": {
@@ -1262,18 +1256,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_6": {
@@ -1281,18 +1269,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_7": {
@@ -1300,18 +1282,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "page_8": {
@@ -1319,18 +1295,12 @@
             "data": {
               "name": "Nombre",
               "position": "Posición",
-              "entities": "Entidades",
-              "stream_url": "Dirección de la transmisión",
-              "still_url": "Dirección de la imagen fija",
-              "touch_url": "Dirección táctil"
+              "entities": "Entidades"
             },
             "data_description": {
               "name": "Título de esta página en la pantalla",
               "position": "1 = primera página",
-              "entities": "Orden de los mosaicos; arrastra para reordenar",
-              "stream_url": "Página de panel de HA: la transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
-              "still_url": "Página de panel de HA: la imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-              "touch_url": "Página de panel de HA, opcional: la dirección del renderizador por HTTP, con una dirección IPv4 numérica, sin nombre ni contraseña, que recibe en JSON cada toque sobre la imagen mientras ocurre: pulsación, movimiento y liberación. Vacía: los toques no hacen nada."
+              "entities": "Orden de los mosaicos; arrastra para reordenar"
             }
           },
           "agenda_page": {
@@ -1473,16 +1443,15 @@
       "invalid_dashboard_entity_display_overrides": "Un ajuste de pantalla no es válido. Comprueba los nombres personalizados y los nombres de las páginas (hasta 60 caracteres).",
       "invalid_live_camera_address": "Una dirección de transmisión en directo no es válida. Empieza por `rtsp:` y dos barras, después opcionalmente `nombre:contraseña@`, la dirección IPv4 numérica de la cámara, opcionalmente `:puerto` y una ruta que empieza por una barra. Tiene como máximo 255 caracteres y no contiene espacios, comillas ni barras invertidas.",
       "too_many_live_cameras": "Como máximo 8 mosaicos de cámara pueden tener una dirección de transmisión en directo.",
-      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y las páginas de panel de HA son como máximo 8 en total.",
-      "too_many_dashboard_stream_pages": "Como máximo 2 páginas pueden ser páginas de panel de HA.",
+      "too_many_live_streams": "Los mosaicos de cámara con dirección de transmisión en directo y la página de panel de HA son como máximo 8 en total.",
       "invalid_dashboard_still_address": "Una dirección de imagen fija no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
       "invalid_dashboard_touch_address": "Una dirección táctil no es válida. Empieza por `http:` y dos barras, después la dirección IPv4 numérica del renderizador, opcionalmente `:puerto` y una ruta que empieza por una barra. No contiene nombre ni contraseña, espacios, comillas ni barras invertidas, y tiene como máximo 255 caracteres.",
+      "ha_dashboard_address_missing": "La página 0 necesita una dirección de transmisión y una dirección de imagen fija mientras está activada.",
       "dashboard_page_name_reserved": "C300X es el nombre interno de la página de estado; elige otro nombre de página.",
       "dashboard_page_name_duplicate": "Dos páginas tienen el mismo nombre; da a cada página el suyo.",
       "dashboard_entity_on_several_pages": "Una entidad está elegida en más de una página; mantenla en una sola.",
       "invalid_dashboard_pages": "Las páginas de pantalla guardadas no son válidas; vuelve a configurar las páginas.",
       "dashboard_page_name_missing": "Una página con entidades necesita un nombre; la pantalla lo muestra como título de la página.",
-      "dashboard_stream_page_name_missing": "Una página de panel de HA necesita un nombre; la pantalla lo muestra como título de la página.",
       "required": "Este campo es obligatorio.",
       "invalid_snapshot_option": "Introduce números enteros: 1-300 segundos, 1-365 días, ancho 64-800 y alto 64-480. La imagen se lee de la pantalla de 800×480.",
       "invalid_auth": "El {model} ha rechazado la clave de acceso. Introduce la clave actual.",

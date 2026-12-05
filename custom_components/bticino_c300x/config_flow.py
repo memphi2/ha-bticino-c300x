@@ -101,6 +101,7 @@ from .config_flow_forms import (
 from .config_flow_forms import (
     async_display_patch_status_text as _async_display_patch_status_text,
 )
+from .config_flow_ha_dashboard import HaDashboardPageSteps
 from .config_flow_identity import (
     async_existing_manual_discovery as _async_existing_manual_discovery,
 )
@@ -1318,7 +1319,8 @@ class BticinoC300XConfigFlow(
 
 class BticinoC300XOptionsFlow(
     ModelTextOptionsFlow, SnapshotOptionsStep, CameraQualityOptionsStep, AudioCodecOptionsStep,
-    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, OptionsMenuSteps, DevicesSteps,
+    VideoResolutionOptionsStep, SpeechOptionsStep, DisplayMenuSteps, HaDashboardPageSteps, OptionsMenuSteps,
+    DevicesSteps,
     config_entries.OptionsFlow,
 ):
     """Handle C300X options.
@@ -1521,12 +1523,11 @@ class BticinoC300XOptionsFlow(
             return self.async_abort(reason="unsupported_display")
         feature_defaults = self._load_saved()
         errors: dict[str, str] = {}
-        live = self._live_pages()
         if user_input is not None:
             posted = user_input
             if self._page_key is not None:
-                posted = single_page_post(self._dashboard_options, self._page_key, user_input, live_pages=live)
-            dashboard_input, errors = _dashboard_pages_input(self._dashboard_options, posted, live_pages=live)
+                posted = single_page_post(self._dashboard_options, self._page_key, user_input)
+            dashboard_input, errors = _dashboard_pages_input(self._dashboard_options, posted)
             if errors:
                 return self._async_show_options_dashboard_pages_form(user_input, errors)
             self._dashboard_options = dashboard_input
@@ -1541,15 +1542,12 @@ class BticinoC300XOptionsFlow(
         """Show the pages form, or the one page opened from the page list."""
 
         posted = user_input
-        live = self._live_pages()
-        schema = _dashboard_pages_schema(self._dashboard_options, user_input, live_pages=live)
+        schema = _dashboard_pages_schema(self._dashboard_options, user_input)
         if self._page_key is not None:
-            schema = single_page_schema(
-                self._dashboard_options, self._page_key, user_input, live_pages=live, stream=self._page_stream,
-            )
-            errors = single_page_errors(self._dashboard_options, self._page_key, errors, live_pages=live)
+            schema = single_page_schema(self._dashboard_options, self._page_key, user_input)
+            errors = single_page_errors(self._dashboard_options, self._page_key, errors)
             if user_input is not None:
-                posted = single_page_post(self._dashboard_options, self._page_key, user_input, live_pages=live)
+                posted = single_page_post(self._dashboard_options, self._page_key, user_input)
         return self.async_show_form(
             step_id="dashboard_pages",
             data_schema=schema,

@@ -49,6 +49,7 @@ from .const import (
     CONF_DEVICE_UI_ENABLED,
     CONF_DOOR_AUDIO_LEVEL_DB,
     CONF_ENERGY_PAGE,
+    CONF_HA_DASHBOARD_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_STAIR_LIGHT_ON_TIME,
@@ -76,6 +77,7 @@ from .dashboard_page_order import dashboard_navigation
 from .display_support import entry_display_supported
 from .entry_config import entry_config_value
 from .entry_types import BticinoC300XConfigEntry
+from .ha_dashboard_page import normalize_ha_dashboard_page
 from .schema_compat import vol
 
 CREATE_HOMEASSISTANT_USER_DEFAULT = True
@@ -97,6 +99,7 @@ RECONFIGURED_OPTION_KEYS = frozenset(
         CONF_DASHBOARD_NAVIGATION,
         CONF_DASHBOARD_PAGES,
         CONF_ENERGY_PAGE,
+        CONF_HA_DASHBOARD_PAGE,
         CONF_DASHBOARD_STATUS_PAGE_ENABLED,
         CONF_DASHBOARD_PREVENT_RETURN,
         CONF_DEVICE_ACTIVATION_MODE,
@@ -287,6 +290,9 @@ def current_feature_options(
         CONF_ENERGY_PAGE: normalize_energy_page(
             _config_default(config_entry, CONF_ENERGY_PAGE, {})
         ),
+        CONF_HA_DASHBOARD_PAGE: normalize_ha_dashboard_page(
+            _config_default(config_entry, CONF_HA_DASHBOARD_PAGE, {})
+        ),
         CONF_DASHBOARD_STATUS_PAGE_ENABLED: _config_default(
             config_entry, CONF_DASHBOARD_STATUS_PAGE_ENABLED, True
         ) is True,
@@ -476,6 +482,7 @@ def feature_input_defaults(
     data.setdefault(CONF_DASHBOARD_PAGES, defaults.get(CONF_DASHBOARD_PAGES, []))
     data.setdefault(CONF_DASHBOARD_NAVIGATION, dashboard_navigation(defaults.get(CONF_DASHBOARD_NAVIGATION)))
     data.setdefault(CONF_ENERGY_PAGE, defaults.get(CONF_ENERGY_PAGE, {}))
+    data.setdefault(CONF_HA_DASHBOARD_PAGE, defaults.get(CONF_HA_DASHBOARD_PAGE, {}))
     data.setdefault(CONF_DASHBOARD_STATUS_PAGE_ENABLED, defaults.get(CONF_DASHBOARD_STATUS_PAGE_ENABLED, True))
     data.setdefault(
         CONF_DASHBOARD_DYNAMIC_HOMEPAGE,

@@ -1,7 +1,7 @@
 """Live camera video on the station display.
 
 A camera tile of the display dashboard can carry the address of an H.264
-stream, and so does an HA dashboard page (dashboard_stream_pages.py). Home
+stream, and so does the HA dashboard page (ha_dashboard_page.py). Home
 Assistant names such a camera to the agent, which reads the stream itself
 when the display page starts a view by the camera's name. The agent keeps the
 names in memory only, so they are sent again after every registration pass
@@ -22,7 +22,6 @@ from typing import Any
 from .const import (
     CONF_DASHBOARD_ENTITIES,
     CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES,
-    CONF_DASHBOARD_PAGES,
     DOMAIN,
 )
 from .entry_config import entry_config_value
@@ -110,17 +109,13 @@ def entry_live_camera_supported(entry: Any) -> bool:
 def configured_live_cameras(entry: Any) -> dict[str, str]:
     """Return name -> address of the cameras the agent is to know.
 
-    The HA dashboard pages come first, then the camera tiles; the settings
+    The HA dashboard page comes first, then the camera tiles; the settings
     keep them within the agent's places together.
     """
 
-    from .dashboard_entities import normalize_dashboard_pages
-    from .dashboard_stream_pages import STREAM_URL_KEY, stream_pages
+    from .ha_dashboard_page import ha_dashboard_stream
 
-    cameras = {
-        page["camera"]: page[STREAM_URL_KEY]
-        for page in stream_pages(normalize_dashboard_pages(entry_config_value(entry, CONF_DASHBOARD_PAGES, [])))
-    }
+    cameras = ha_dashboard_stream(entry)
     addresses = live_camera_addresses(
         entry_config_value(entry, CONF_DASHBOARD_ENTITIES, []),
         entry_config_value(entry, CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES, {}),

@@ -60,14 +60,16 @@ ADDED_SINCE_2_10_0 = frozenset({
     "selector/tile_field/options/live",
     *(f"{flow}/error/{key}" for flow in ("config", "options")
       for key in ("invalid_live_camera_address", "too_many_live_cameras")),
-    # HA dashboard pages: a dashboard streamed onto the station display (3.3.0).
-    "options/step/dashboard_page_list/menu_options/page_new_stream",
-    "options/step/dashboard_page_list/menu_option_descriptions/page_new_stream",
-    *(f"options/step/dashboard_pages/sections/page_{slot}/{kind}/{field}" for slot in range(2, 9)
-      for kind in ("data", "data_description") for field in ("stream_url", "still_url", "touch_url")),
-    *(f"{flow}/error/{key}" for flow in ("config", "options")
-      for key in ("too_many_live_streams", "too_many_dashboard_stream_pages", "invalid_dashboard_still_address",
-                  "invalid_dashboard_touch_address", "dashboard_stream_page_name_missing")),
+    # Page 0, the HA dashboard page: a dashboard streamed onto the station display (3.3.0).
+    "options/step/dashboard_page_list/menu_options/ha_dashboard_page",
+    "options/step/dashboard_page_list/menu_option_descriptions/ha_dashboard_page",
+    "options/step/ha_dashboard_page/title",
+    "options/step/ha_dashboard_page/description",
+    *(f"options/step/ha_dashboard_page/{kind}/{field}" for kind in ("data", "data_description")
+      for field in ("enabled", "stream_url", "still_url", "touch_url")),
+    *(f"{flow}/error/too_many_live_streams" for flow in ("config", "options")),
+    *(f"options/error/{key}" for key in (
+        "invalid_dashboard_still_address", "invalid_dashboard_touch_address", "ha_dashboard_address_missing")),
     "entity/sensor/wifi_link_rate/name",
     "entity/sensor/wifi_signal/name",
     "entity/switch/wifi_power_save/name",
@@ -611,6 +613,8 @@ ADDED_SINCE_2_10_0 = frozenset({
 # URL error reads as in English in every language (no model), and the
 # services ask for a target instead of an entry id (3.1.0).
 CHANGED_SINCE_2_10_0 = frozenset({
+    # The page list names Page 0, the HA dashboard page, which hides the other pages (3.3.0).
+    "options/step/dashboard_page_list/description",
     # The tiles step of the options explains the live stream address (3.2.0).
     "options/step/dashboard_entity_display/description",
     # A still from the video is fitted into the size, one of the display resized to it (3.1.0).
@@ -818,11 +822,11 @@ REMOVED_SINCE_2_10_0 = frozenset({
 # ones, per file:
 #   json.dumps({"a/b/c": text}, sort_keys=True, ensure_ascii=False)
 DIGESTS_2_10_0 = {
-    "base": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
-    "en": "c890c110ba0563cca7fd0b28759a7401958a7bd6c718607b26846ad51ca574d8",
-    "de": "cc26e1061e93bfeeec936136d3ec823f5c556289200d4fe5e337db9bc2a110e2",
-    "it": "829b78b4eb2b9b376db4c2439e42c54c52d12880d8460e1f7d9e63ce434b6969",
-    "fr": "b2692d9a2b08e8575d5200eab58f87fd09b3cd4a991422cb4fc6fcf2b399f11c",
+    "base": "c000eaf30a11926d3fd349cc41e0bad9ecda0a88956d4000e9ff3bbcfb626936",
+    "en": "c000eaf30a11926d3fd349cc41e0bad9ecda0a88956d4000e9ff3bbcfb626936",
+    "de": "182366f74109203d034b414ca1193ef15cec0b9a7b00b217e61359550fb55e9a",
+    "it": "54313b65e4cdfe78670453aad4073c0c5748fb0c31519142a3729a5deae0558a",
+    "fr": "dfb402cabfaaad126a8c794e18f36aa93136c4a6bea2073e5567f8843afab291",
 }
 
 

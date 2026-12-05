@@ -97,7 +97,8 @@ Groups, scenes and call functions stay in the overview; they are not
 separate devices. An outdoor unit keeps its existing device and lock.
 
 Inventory and control are separate: seeing a camera or intercom in this
-list does not promise a playable stream or an HA call action. If the
+list does not promise a playable stream. Only an internal intercom with a
+bus address such as `18` gets a **Call** button. If the
 configuration cannot be fully read, the overview says so. You do not have
 to add those devices manually or change the stair light address.
 
@@ -180,6 +181,7 @@ Entities on configured equipment:
 | Entity | Type | Notes | Classe 100X |
 | --- | --- | --- | --- |
 | Bus address | sensor | Diagnostic on the equipment device. Its icon identifies the equipment type; the address is not a control. | In test |
+| Call | button | On an internal intercom device whose bus address is `1` and one or two digits (for example `18`). The station calls that indoor unit, which rings as for a call from the station's display; you talk at the station, Home Assistant carries no intercom sound. The station's **Intercom call** event follows the call with `peer` set to this address. Refused with the reason while the station is in a call, rings or shows a camera, within 5 seconds of a call started here, or when the station does not list the unit. | In test |
 | Configured camera | camera | Named VDE or TVCC camera that supports an addressed video stream. On demand, with any sound the station sends for it (listen only); neither a call nor a lock. It shows only its own saved still. A device listing alone does not imply stream support. | In test |
 | Save images | switch | Configuration, on a VDE or TVCC accessory device that holds a named camera. Saves and shows that camera's stills, as on an outdoor unit. A camera without a device of its own follows the station's switch. | In test |
 
@@ -196,7 +198,9 @@ Station entities:
 | Station ring | event | Fires `ring` for a call from any outdoor entrance, before the calling unit is known. | In test |
 | Floor bell | event | The separately wired apartment door button was pressed. Only shown when the agent detects a supported input; disabled by default, enable it when a floor bell is wired. | In test |
 | Stair light | event | Fires `activated` with every stair light press on the bus and, when timed tracking is enabled, `deactivated` when that address's timer ends. | In test |
-| Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `conversation`, `answering_machine`, `greeting`, `recording`; attribute `code`. | In test |
+| Intercom call | event | A call between the station and another indoor unit: fires `incoming` or `outgoing`, `peer_identified`, `answered` and `ended`. An internal intercom's **Call** button starts one and **Hang up intercom call** ends it; Home Assistant cannot answer it or talk. | In test |
+| Hang up intercom call | button | Ends the station's intercom call, with whichever unit, ringing or in conversation. Available only while Home Assistant has seen the call start and not end (at most 10 minutes after its last event). It does not end door calls or camera views. | In test |
+| Station call state | sensor | What the station does with a call: `idle`, `setup`, `ringing`, `viewing`, `waiting`, `calling` (the station placed a call itself, for example an intercom call), `conversation`, `answering_machine`, `greeting`, `recording`, `playback` (it plays a stored message or a stream to an app); attribute `code`. | In test |
 | Media readiness | sensor | Ready, Warning, Blocked or Unavailable. | In test |
 | Device agent status, Device agent diagnostics | sensor | Agent health; diagnostics disabled by default. | In test |
 | Device CPU, Device temperature, Device load, Device memory | sensor | Load and memory disabled by default. | In test |
@@ -447,6 +451,7 @@ actions:
 | Doorbell ring event (outdoor unit) | `ring` when the station names the calling unit. | `call_id`, `unit`, `unit_name`, `attribution`, `press_seq`, `last_ring_at`, `camera_entity_id` |
 | Door (outdoor unit) | `opened` when the unit's lock opened. | `call_id` while the unit has a call |
 | Stair light (station) | `activated` with every stair light press. With **Stair light on time** enabled, `deactivated` at the end of that address's timer. | `address`; `stair_light_on` (only with timed tracking) |
+| Intercom call (station) | `incoming` or `outgoing` when an intercom call starts, `peer_identified` when the other indoor unit becomes known after the start (the caller of an incoming call, or the unit that answered a general call), `answered`, `ended`. | `direction` (`incoming`, `outgoing`), `kind` (`internal`, `external`, `general`, `pager`; empty when the station did not show it), `peer` (address of the other indoor unit, empty while not known), `phase` (`ringing`, `answered`, `ended`), `answered`, `reason` (of the end: `end_frame`, `station_idle`, `timeout`) |
 
 For a notification at the apartment door, select the indoor station's
 **Floor bell** event, not an outdoor unit's **Doorbell ring event**.
@@ -482,6 +487,7 @@ device.
 | `call_caller_identified` | The station named the unit that rings. |
 | `call_answered`, `call_view_started`, `call_ended` | A call was answered (`data.answered_by`: `ha`, `station` or `answering_machine`), a view started, a call ended (`data.reason`: `hangup`, `media_closed`, `superseded`, `station_idle` or `timeout`). |
 | `station_call_state` | The station's own call state changed (`data.state`, `data.code`). |
+| `intercom_call` | An intercom call started, was answered or ended, or its other unit became known (`data.phase`, `data.direction`, `data.kind`, `data.peer`, `data.answered`). The **Intercom call** event entity is the trigger for automations. |
 | `outdoor_units_changed` | The station's outdoor units changed. |
 | `door_opened`, `door_closed` | The door contact of an outdoor unit changed. |
 | `doorbell_view_requested`, `doorbell_media_closed` | The camera view started or ended. |

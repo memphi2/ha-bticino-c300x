@@ -1547,6 +1547,12 @@
       },
       "assist_listen": {
         "name": "Parla con Assist"
+      },
+      "intercom_call": {
+        "name": "Chiama"
+      },
+      "intercom_hangup": {
+        "name": "Riaggancia chiamata intercom"
       }
     },
     "camera": {
@@ -1605,6 +1611,58 @@
             "state": {
               "activated": "Accesa",
               "deactivated": "Spenta"
+            }
+          }
+        }
+      },
+      "intercom_call": {
+        "name": "Chiamata intercom",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Chiamata in arrivo",
+              "outgoing": "Chiamata in uscita",
+              "peer_identified": "Altro posto identificato",
+              "answered": "Risposta",
+              "ended": "Terminata"
+            }
+          },
+          "direction": {
+            "name": "Direzione",
+            "state": {
+              "incoming": "In arrivo",
+              "outgoing": "In uscita"
+            }
+          },
+          "kind": {
+            "name": "Tipo",
+            "state": {
+              "internal": "Interna",
+              "external": "Esterna",
+              "general": "Chiamata generale",
+              "pager": "Cercapersone"
+            }
+          },
+          "peer": {
+            "name": "Altro posto"
+          },
+          "phase": {
+            "name": "Fase",
+            "state": {
+              "ringing": "Squilla",
+              "answered": "Risposta",
+              "ended": "Terminata"
+            }
+          },
+          "answered": {
+            "name": "Risposta"
+          },
+          "reason": {
+            "name": "Motivo della fine",
+            "state": {
+              "end_frame": "Fine della chiamata",
+              "station_idle": "Stazione a riposo",
+              "timeout": "Nessuna fine vista"
             }
           }
         }
@@ -1753,10 +1811,12 @@
           "ringing": "Squilla",
           "viewing": "Visione",
           "waiting": "In attesa",
+          "calling": "Chiamata in corso",
           "conversation": "Conversazione",
           "answering_machine": "Segreteria",
           "greeting": "Annuncio",
-          "recording": "Registrazione"
+          "recording": "Registrazione",
+          "playback": "Riproduzione"
         }
       }
     },
@@ -2037,6 +2097,30 @@
     },
     "assist_mic_unsupported": {
       "message": "L'agente di questa stazione non può acquisire il microfono."
+    },
+    "intercom_call_busy": {
+      "message": "La stazione è in una chiamata, sta suonando, mostra una telecamera o ha appena avviato una chiamata intercom. Riprova quando è libera."
+    },
+    "intercom_call_unknown_peer": {
+      "message": "La stazione non elenca un intercom interno all'indirizzo bus {peer}."
+    },
+    "intercom_call_own_address_unknown": {
+      "message": "L'indirizzo bus della stazione non è noto, quindi non può avviare né terminare una chiamata intercom."
+    },
+    "intercom_call_state_unknown": {
+      "message": "La stazione non ha comunicato lo stato della chiamata. Riprova tra un momento."
+    },
+    "intercom_call_failed": {
+      "message": "Il {model} non è riuscito ad avviare la chiamata intercom all'indirizzo bus {peer}: l'agente non era raggiungibile o il bus non ha accettato la chiamata."
+    },
+    "intercom_hangup_no_call": {
+      "message": "La stazione non ha nessuna chiamata intercom da riagganciare."
+    },
+    "intercom_hangup_busy": {
+      "message": "La stazione è in una chiamata dal posto esterno o mostra una telecamera; questo pulsante termina solo le chiamate intercom."
+    },
+    "intercom_hangup_failed": {
+      "message": "Il {model} non è riuscito a terminare la chiamata intercom: l'agente non era raggiungibile o il bus non ha accettato il comando."
     }
   },
   "issues": {

@@ -127,6 +127,20 @@ class _ApiDeviceMixin(_C300XApiCore):
         )
         return _ok_response(data)
 
+    async def async_intercom_call(self, peer: str) -> dict[str, Any]:
+        """Make the station call the indoor unit at bus address ``peer``; the talk stays at the station."""
+
+        data = await self._request_json(
+            "POST", "/api/v1/intercom/actions/call", json_data={"peer": peer}
+        )
+        return _ok_response(data)
+
+    async def async_intercom_hangup(self) -> dict[str, Any]:
+        """Make the station end its live intercom call, with whichever unit."""
+
+        data = await self._request_json("POST", "/api/v1/intercom/actions/hangup", json_data={})
+        return _ok_response(data)
+
     async def async_ringer_status(self) -> dict[str, Any]:
         """Return ringer mute and volume status."""
 

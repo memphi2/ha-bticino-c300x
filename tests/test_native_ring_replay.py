@@ -73,7 +73,7 @@ CASES = {
     "station_unit_fallback_fails": 2, "station_unit_conf_default": 1, "view_wait_ring": 1,
     "station_unit_default_listed": 1, "station_unit_default_rang": 1, "scoped_station_ring_ends": 3,
     "view_unit_no_answer": 2, "view_unit_retry_wait": 3, "scoped_station_wait": 3, "scoped_start_failure_kept": 4,
-    "door_contacts": 0, "audio_unit_frames": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
+    "door_contacts": 0, "intercom_calls": 0, "audio_unit_frames": 0, "unit_switch_during_play": 2, "unviewable_unit_during_view": 1,
     "lost_first_register": 0, "view_during_bus_ring": 1, "agent_answer_is_ha": 0, "own_ring_answer_is_ha": 0,
     "view_close_keeps_ring": 1, "display_view_end_keeps_ring": 0, "display_view_hangup": 0,
     "unanswered_bus_ring_end_frame": 0, "display_answered_hangup": 0, "bus_ring_hangup_during_view": 1, "view_state6_during_bus_ring": 1,
@@ -166,6 +166,12 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><dev>1</dev><address>12</address>"
                                        "<p_default><dev>2</dev><address>3</address></p_default>"
                                        "</communication></vdes></setup></configuratore>")
+    if case == "intercom_calls":
+        # The owner's station: where 11 (dev 1, address 1), its default unit 20.
+        cwd = tmp_path
+        (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><dev>1</dev><address>1</address>"
+                                         "<p_default><dev>2</dev><address>0</address></p_default>"
+                                         "</communication></vdes></setup></configuratore>")
     if case.startswith("station_unit_") or case in {"scoped_station_heard", "scoped_station_ring_ends"}:
         cwd = tmp_path
         listed = case not in {"station_unit_conf_default", "scoped_station_heard"}

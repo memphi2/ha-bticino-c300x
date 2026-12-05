@@ -560,6 +560,9 @@ ROUTES_ADDED = frozenset({
     # and the prefix of the display page's loopback routes for it.
     "/api/v1/display/live-cameras",
     "/ui/livecam/",
+    # 3.3.0: the station calls one of its internal intercom units and ends its intercom call.
+    "/api/v1/intercom/actions/call",
+    "/api/v1/intercom/actions/hangup",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -624,6 +627,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("unit_stream_talk") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
+        # 3.3.0: the station's intercom calls as intercom.call, a call to an internal unit and its hang-up.
+        assert capabilities.pop("intercom_calls") == {"supported": True, "call": True, "hangup": True}
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.
@@ -724,6 +729,13 @@ ADDED_IN_3_1_0 = {"event": [
 ], "sensor": [
     ["C300XStationCallStateSensor", "entry_station_call_state", "station_call_state", None, "True", "enum"],
 ]}
+# 3.3.0: the station's intercom calls as an event entity, and its button
+# that hangs up its intercom call.
+ADDED_IN_3_3_0 = {"event": [
+    ["C300XIntercomCallEventEntity", "entry_intercom_call", "intercom_call", None, "True", None],
+], "button": [
+    ["C300XIntercomHangupButton", "entry_intercom_hangup", "intercom_hangup", None, "True", None],
+]}
 # 3.1.0: the Wi-Fi power save switch on every station, the Wi-Fi sensors where
 # the agent samples system metrics (not the last document).
 WIFI_SWITCH = ["C300XWifiPowerSaveSwitch", "entry_wifi_power_save", "wifi_power_save", "config", "True", None]
@@ -771,7 +783,7 @@ def as_in_2_10_0(
     inventory: dict[str, list], had_doorbell_state: bool, had_codec_select: bool, had_resolution: bool,
     metrics: bool,
 ) -> dict[str, list]:
-    """The inventory with the declared 3.1.0 and 3.2.0 changes taken back."""
+    """The inventory with the declared 3.1.0, 3.2.0 and 3.3.0 changes taken back."""
 
     for rows in inventory.values():
         for row in rows:
@@ -780,9 +792,10 @@ def as_in_2_10_0(
                 assert row[0] == current, row
                 row[0] = historical
         rows.sort(key=json.dumps)
-    for platform, rows in ADDED_IN_3_1_0.items():
-        for row in rows:
-            inventory[platform].remove(row)
+    for added in (ADDED_IN_3_1_0, ADDED_IN_3_3_0):
+        for platform, rows in added.items():
+            for row in rows:
+                inventory[platform].remove(row)
     inventory["switch"].remove(WIFI_SWITCH)
     for row in WIFI_SENSORS:
         if metrics:

@@ -560,6 +560,8 @@ ROUTES_ADDED = frozenset({
     # and the prefix of the display page's loopback routes for it.
     "/api/v1/display/live-cameras",
     "/ui/livecam/",
+    # 3.3.0: the station calls one of its internal intercom units.
+    "/api/v1/intercom/actions/call",
 })
 # 3.1.0: answer and hang-up name the call (/api/v1/calls/{call_id}/actions/...).
 ROUTES_REMOVED = frozenset({
@@ -624,8 +626,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         assert capabilities.pop("unit_stream_talk") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("ring_preview_scoped") is capabilities["doorbell_video"]["supported"]
         assert capabilities.pop("outdoor_units") is True and capabilities.pop("calls") is True
-        # 3.3.0: the station's intercom calls as intercom.call.
-        assert capabilities.pop("intercom_calls") is True
+        # 3.3.0: the station's intercom calls as intercom.call, and a call to an internal unit.
+        assert capabilities.pop("intercom_calls") == {"supported": True, "call": True}
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.

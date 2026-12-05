@@ -1,0 +1,12 @@
+#ifndef C300X_HTTP_INTERCOM_H
+#define C300X_HTTP_INTERCOM_H
+
+#include "http_calls.h"
+
+/* POST /api/v1/intercom/actions/call {"peer":"<where>"}: the station calls
+ * one of its internal intercom units (kind 6) as its display does, with
+ * *8*1#6#2#<own where>*<peer>## on the OpenWebNet command port. Talking
+ * happens at the station. Zero when the request is not this route. */
+int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *routes, const struct request *request);
+
+#endif

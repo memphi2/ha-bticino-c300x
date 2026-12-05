@@ -985,6 +985,10 @@ static void two_units(bool scoped_preview) {
     assert(strstr(data, "\"press_seq\":1"));
     assert(strstr(data, "\"unit\":\"21\"") && strstr(data, "\"attribution\":\"caller_frame\""));
     sscanf(strstr(data, "\"call_id\":\"") + 11, "%31[^\"]", id);
+    /* No intercom call from Home Assistant during a ring. */
+    char refusal[1024];
+    assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"18\"}", refusal, sizeof(refusal)) == 409);
+    assert(strstr(refusal, "{\"ok\":false,\"error\":\"station_busy\"}"));
     if (scoped_preview) {
         snprintf(path, sizeof(path), "/ring-preview/%s/22", id);
         int wrong = rtsp_open();
@@ -2729,6 +2733,9 @@ static void intercom_calls(void) {
     wait_event("intercom.call", 2, data, sizeof(data));
     assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,"
                         "\"answered\":false,\"update\":true"));
+    /* No call from Home Assistant while one rings, before any bus command. */
+    assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"12\"}", data, sizeof(data)) == 409);
+    assert(strstr(data, "{\"ok\":false,\"error\":\"station_busy\"}"));
     bus("*#8**35*6*0*0##");
     bus("*8*2#6#2*11##");
     wait_event("intercom.call", 3, data, sizeof(data));

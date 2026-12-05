@@ -248,6 +248,7 @@ for example `config_error`, `api_token_missing`, `api_bind_failed`,
 | `GET` | `/api/v1/calls/doorbell` | API | None. |
 | `GET` | `/api/v1/calls/doorbell/status` | API | None. |
 | `GET` | `/api/v1/calls` | API | Asks the station for its call state (`*#8**35##`) once, while none was seen since the agent started. |
+| `POST` | `/api/v1/intercom/actions/call` | API | Asks the station for its call state (`*#8**35##`) and, while it is idle, sends `*8*1#6#2#<own where>*<peer>##`: the station calls one of its internal intercom units. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer` | API | Answers the current ring call locally. |
 | `POST` | `/api/v1/calls/{call_id}/actions/hangup` | API | Hangs up the current ring call or stops the current view; none when the agent holds no leg of the call. |
 | `POST` | `/api/v1/calls/{call_id}/actions/answer-capture`, `.../hangup-capture` | API | Acts only on the current ring matching `press_seq` in the JSON body. Optional `unit` also requires that entrance to be confirmed by a caller frame. |
@@ -2245,8 +2246,10 @@ specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
-are true with configured video. `capabilities.intercom_calls` is true when
-the agent reports the station's intercom calls (see Intercom calls below).
+are true with configured video. `capabilities.intercom_calls` is
+`{"supported": true, "call": true}`: `supported`, the agent reports the
+station's intercom calls; `call`, it offers `POST
+/api/v1/intercom/actions/call` (see Intercom calls below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
@@ -2519,6 +2522,42 @@ front and another where as target; every other `aswm` frame is dropped.
 Assistant call: without a live intercom call they mean nothing. An answer
 frame of an incoming call can also be another unit at the same address
 answering; the end frame follows it at once then.
+
+### `POST /api/v1/intercom/actions/call`
+
+Authentication: normal API token. Body: `{"peer": "18"}`.
+
+The station calls one of its internal intercom units, as its display's
+**Intercom** page does: the agent sends `*8*1#6#2#<own where>*<peer>##` on the
+OpenWebNet command port. The station takes it like the display's own frame
+(it goes to `aswm` as well), reports call state `5` and the unit rings;
+unanswered, the station ends the call after about 30 s. Talking happens at
+the station: the agent has no media of an intercom call. The call is followed
+like any other (`intercom.call` with `direction: "outgoing"`, `kind:
+"internal"`, `peer` the requested unit).
+
+`peer` is the where of an indoor unit (`1N` is unit `N`) that the station's
+`archive.xml` lists as an internal intercom unit (class `10052`, dev `1`); the
+own where is the station's from `conf.xml` (communication dev and address,
+`11` for dev 1, address 1). External, general and pager calls are not
+offered. Before sending, the agent asks the station for its call state
+(`*#8**35##`).
+
+```json
+{"ok": true, "kind": "internal", "peer": "18"}
+```
+
+Errors:
+
+| Status | `error` | When |
+| --- | --- | --- |
+| 400 | `invalid_peer` | `peer` is missing, no string, or not `1` followed by one or two digits |
+| 404 | `unknown_peer` | the archive has no internal intercom unit at `peer`, or `peer` is the station itself |
+| 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
+| 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
+| 503 | `station_state_unknown` | the station did not answer the call state query |
+| 502 | `command_refused` | the station answered the command with `*#*0##` |
+| 502 | bus error, e.g. `openwebnet_command_timeout` | the command did not reach the station |
 
 ### `POST /api/v1/calls/doorbell/actions/capture`
 

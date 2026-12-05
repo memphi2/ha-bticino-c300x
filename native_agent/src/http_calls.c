@@ -3,6 +3,7 @@
 #include "media_default_route.h"
 #include "media_bridge.h"
 #include "http_cameras.h"
+#include "http_intercom.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -427,6 +428,17 @@ static void tick(struct c300x_call_hub *hub)
     scoped_call_state(hub);
 }
 
+int c300x_call_hub_busy(struct c300x_call_hub *hub)
+{
+    struct c300x_call_media media;
+
+    tick(hub);
+    c300x_intercom_tick(&hub->intercom, c300x_monotonic_ms());
+    media_state(hub, &media);
+    return c300x_calls_current(&hub->calls) != NULL || media.ring_leg || media.external || media.agent
+        || hub->intercom.phase == C300X_INTERCOM_RINGING || hub->intercom.phase == C300X_INTERCOM_ANSWERED;
+}
+
 void c300x_call_hub_tick(struct c300x_call_hub *hub)
 {
     if (c300x_calls_timeout_ms(&hub->calls, c300x_monotonic_ms()) == 0) {
@@ -846,7 +858,8 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
     int post = strcmp(request->method, "POST") == 0;
 
     if (c300x_http_scoped_snapshot(client_fd, hub->config, request)
-        || c300x_http_cameras(client_fd, routes, request)) return 1;
+        || c300x_http_cameras(client_fd, routes, request)
+        || c300x_http_intercom_route(client_fd, routes, request)) return 1;
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
         && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {

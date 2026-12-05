@@ -46,6 +46,13 @@ struct c300x_call_hub {
     char ring_media[C300X_CALL_ID_LEN + 16 + C300X_UNIT_WHERE_LEN]; /* the ring press whose media was read */
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
+    /* The intercom call of the call route (http_intercom.c): its command
+     * while the request of client intercom_fd waits for the answer, and when
+     * one was sent last. */
+    int intercom_fd;
+    char intercom_frame[48];
+    char intercom_peer[4];
+    long long intercom_sent_ms;
 };
 
 void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *config,
@@ -69,6 +76,8 @@ int c300x_call_hub_event(struct c300x_call_hub *hub, const char *type, const cha
 void c300x_call_hub_media_closed(struct c300x_call_hub *hub, const char *data, int station_holds_media);
 int c300x_call_hub_timeout_ms(struct c300x_call_hub *hub);
 void c300x_call_hub_tick(struct c300x_call_hub *hub);
+/* A ring, a view, an intercom call or the agent's media is live. */
+int c300x_call_hub_busy(struct c300x_call_hub *hub);
 /* The outdoor units, read again from the station's files. */
 const struct c300x_outdoor_units *c300x_call_hub_load_units(struct c300x_call_hub *hub);
 

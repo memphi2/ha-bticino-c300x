@@ -1,5 +1,13 @@
 # Changelog
 
+## v3.2.3 - Unreleased
+
+Changes:
+
+- **Outdoor unit cameras** in apps that open the stream directly, such as
+  HomeKit, now show the visitor while the unit rings; until now their
+  stream did not start during a ring.
+
 ## v3.2.2 - 2026-12-04
 
 Changes:

@@ -75,8 +75,13 @@ Rectangle {
     function touchAt(x, y, buttons) {
         askAgent("/probe/mouse/" + [Math.round(x), Math.round(y), buttons].join(","))
     }
-    function backAt(buttons) {
-        var at = page.backButton.mapToItem(null, page.backButton.width / 2, page.backButton.height / 2)
+    function circle() {
+        return find(stream, function(item) { return item.radius === 22 })
+    }
+    function circleAt(buttons) {
+        var button = circle()
+        if (!button) return
+        var at = button.mapToItem(null, button.width / 2, button.height / 2)
         touchAt(at.x, at.y, buttons)
     }
     function report(stage) {
@@ -92,8 +97,8 @@ Rectangle {
             area: box(stream), z: stream.z, pictures: pictures, picture: picture ? picture.status : -1,
             pictureSource: picture ? String(picture.source) : "", textShown: line.visible, title: page.headerLabel,
             index: page.currentPageIndex, pages: page.pageCount, active: page.pageActive, online: page.dashboardOnline,
-            alert: c300xAlerts.notice ? c300xAlerts.notice.title : "", back: box(page.backButton), backZ: page.backButton.z,
-            backShown: page.backButton.visible && page.backButton.item !== null, pageVisible: page.visible}))
+            alert: c300xAlerts.notice ? c300xAlerts.notice.title : "", vendorZ: page.backButton.z, circle: box(circle()),
+            backShown: stream.backShown === true, circleVisible: circle() ? circle().visible : false, pageVisible: page.visible}))
     }
     Timer {
         id: finger
@@ -127,9 +132,12 @@ Rectangle {
             if (@ALERT@ > 0 && step === @ALERT@ + 12) { report("alert"); askAgent("/probe/frame/alert") }
             if (step === @OFF@) { report("before off"); page.handleScreenOff(); report("off") }
             if (@OFF@ > 0 && step === @OFF@ + 4) { page.screenStateChanged(ScreenState.Normal); askAgent("/probe/frame/wake"); report("wake") }
-            if (@BACK@ > 0 && step === @BACK@) { report("before back"); backAt(1) }
-            if (@BACK@ > 0 && step === @BACK@ + 1) backAt(0)
-            if (@BACK@ > 0 && step === @BACK@ + 6) report("back")
+            if (@BACK@ > 0 && step === @BACK@) { report("hidden"); askAgent("/probe/frame/hidden"); touchAt(400, 300, 1) }
+            if (@BACK@ > 0 && step === @BACK@ + 1) touchAt(400, 300, 0)
+            if (@BACK@ > 0 && step === @BACK@ + 3) { report("shown again"); askAgent("/probe/frame/shown") }
+            if (@BACK@ > 0 && step === @BACK@ + 4) circleAt(1)
+            if (@BACK@ > 0 && step === @BACK@ + 5) circleAt(0)
+            if (@BACK@ > 0 && step === @BACK@ + 10) report("back")
             if (@HELD@ > 0 && step === @HELD@) touchAt(100, 300, 1)
             if (@HELD@ > 0 && step === @HELD@ + 2) touchAt(100, 250, 1)
             if (@HELD@ > 0 && step === @HELD@ + 4) { report("held"); page.backClicked() }

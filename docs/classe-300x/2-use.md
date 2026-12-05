@@ -194,20 +194,38 @@ open in HomeKit at that moment; open the camera again to see the visitor.
 calls with other indoor units, for automations: it fires `incoming` or
 `outgoing` when a call starts, `answered` and `ended`, with the attributes
 `direction`, `kind` (`internal`, `external`, `general`, `pager`) and `peer`,
-the address of the other indoor unit. The caller of an incoming call can
+the address of the other indoor unit (`18`, or `18#2` for an external unit). The caller of an incoming call can
 become known a few seconds after the call started; `peer_identified` fires
 then. An `ended` event with `answered: false` is a call nobody took. The
 call itself stays on the station: Home Assistant shows it and cannot
 answer it or talk ([event attributes](../reference.md#events)).
 
-An internal intercom unit (another indoor unit) that the station lists
-with its own bus address, for example `18`, has a **Call** button on its
-device. Pressing it makes the station call that unit: it rings there as
-for a call from the station's display, and you talk at the station. The
-**Intercom call** event follows the call with `peer` set to the unit's
-address. While the station is in a call, rings or shows a camera, the
-button is refused with a message saying why; so is a second press within
-5 seconds.
+An intercom unit that the station lists with its own bus address has a
+**Call** button on its device: an internal one (another indoor unit of
+your apartment, for example `18`) and an external one (an indoor unit of
+another apartment, for example `18#2`). Pressing it makes the station call
+that unit: it rings there as for a call from the station's display, and
+you talk at the station. The **Intercom call** event follows the call with
+`peer` set to the unit's address. While the station is in a call, rings or
+shows a camera, the button is refused with a message saying why; so is a
+second press within 5 seconds. If the station lists the same address both
+as an internal and as an external unit, the call is refused rather than
+guessed; correct the station's configuration.
+
+An external call needs an apartment interface in the installation. Without
+one, the station makes the call as an internal call: the unit at the same
+number on your own riser rings, as when you call it from the station's
+display. The **Intercom call** event then shows `kind: internal` with
+`requested_kind: external` once the call is answered or ended. If such a
+call is hung up before it is answered, the other unit can keep ringing for
+up to 30 seconds, the same as when you hang up at the station's display.
+
+**General call** and **Pager call** on the indoor station make the
+station call every indoor unit at once, as its display's general call and
+pager do; the first unit that answers talks with the station. Each is
+refused with a message when the station has no general call or no pager
+set up. The **Intercom call** event follows them with `kind` `general` or
+`pager`.
 
 **Hang up intercom call** on the indoor station ends the station's
 intercom call, whichever unit it is with: a call it places that still
@@ -216,10 +234,13 @@ you hung up at the station. The button can be pressed only while Home
 Assistant has seen the call start and not end; it does not end door calls
 or camera views.
 
-The card type **Intercom** for such a unit shows its calls in the status
-line: **Idle**, **Calling** (the station calls the unit), **Incoming call**
-(the unit calls the station), **In conversation**, or the last call with
-its direction, whether it was answered and its time. While the station is
+The card type **Intercom** for such a unit shows whether it is an
+**Internal intercom** or an **External intercom**, and its calls in the
+status line: **Idle**, **Calling** (the station calls the unit), **Incoming
+call** (the unit calls the station), **In conversation**, or the last call
+with its direction, whether it was answered and its time. When the station
+made a call to an external unit as an internal call, the line adds **rang
+as an internal call: no apartment interface answered**. While the station is
 in an intercom call with another unit, or before an incoming caller is
 known, it shows **Station in an intercom call**. Its call button presses
 the unit's **Call** button and waits while the station is in any intercom

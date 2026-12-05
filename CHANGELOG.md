@@ -62,7 +62,8 @@ Changes:
   the same way.
 - **Repairs** now say which station they belong to: each title starts with
   the station's name, so with two stations the two agent update Repairs, for
-  example, can be told apart.
+  example, can be told apart. A second station set up with the default name
+  gets a number: **BTicino C300X 2**.
 - **Card editor with two stations:** the device list of the outdoor unit,
   audio unit, camera, intercom and actuator cards shows the devices of every
   station, named with their station. Before, a card showed only the devices

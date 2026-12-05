@@ -289,7 +289,7 @@ class BticinoC300XConfigFlow(
                 return self.async_show_form(
                     step_id="user",
                     data_schema=_setup_connection_schema(
-                        user_input.get(CONF_NAME, DEFAULT_NAME),
+                        user_input.get(CONF_NAME, self._proposed_name or DEFAULT_NAME),
                         user_input.get(CONF_AGENT_HOST, ""),
                         int(user_input.get(CONF_AGENT_PORT, DEFAULT_AGENT_PORT)),
                         str(user_input.get(CONF_CALLBACK_BASE_URL, "")),
@@ -310,7 +310,7 @@ class BticinoC300XConfigFlow(
         return self.async_show_form(
             step_id="user",
             data_schema=_setup_connection_schema(
-                DEFAULT_NAME,
+                self._propose_name(DEFAULT_NAME),
                 "",
                 DEFAULT_AGENT_PORT,
             ),
@@ -561,10 +561,10 @@ class BticinoC300XConfigFlow(
         ))
         if existing_entry_abort is not None:
             return existing_entry_abort
-        display_name = discovery_display_name(
+        display_name = self._discovery_name(discovery_display_name(
             properties,
             getattr(discovery_info, "name", DEFAULT_NAME),
-        )
+        ), model)
         self.context["title_placeholders"] = {
             "name": display_name,
         }

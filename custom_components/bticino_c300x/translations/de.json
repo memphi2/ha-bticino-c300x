@@ -1608,6 +1608,58 @@
             }
           }
         }
+      },
+      "intercom_call": {
+        "name": "Intercom-Ruf",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Eingehender Ruf",
+              "outgoing": "Ausgehender Ruf",
+              "peer_identified": "Gegenstelle erkannt",
+              "answered": "Angenommen",
+              "ended": "Beendet"
+            }
+          },
+          "direction": {
+            "name": "Richtung",
+            "state": {
+              "incoming": "Eingehend",
+              "outgoing": "Ausgehend"
+            }
+          },
+          "kind": {
+            "name": "Art",
+            "state": {
+              "internal": "Intern",
+              "external": "Extern",
+              "general": "Allgemeiner Ruf",
+              "pager": "Pager"
+            }
+          },
+          "peer": {
+            "name": "Gegenstelle"
+          },
+          "phase": {
+            "name": "Phase",
+            "state": {
+              "ringing": "Ruft",
+              "answered": "Angenommen",
+              "ended": "Beendet"
+            }
+          },
+          "answered": {
+            "name": "Angenommen"
+          },
+          "reason": {
+            "name": "Grund des Endes",
+            "state": {
+              "end_frame": "Ende des Rufs",
+              "station_idle": "Station im Ruhezustand",
+              "timeout": "Kein Ende gesehen"
+            }
+          }
+        }
       }
     },
     "media_player": {

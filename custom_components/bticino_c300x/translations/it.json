@@ -1608,6 +1608,58 @@
             }
           }
         }
+      },
+      "intercom_call": {
+        "name": "Chiamata intercom",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Chiamata in arrivo",
+              "outgoing": "Chiamata in uscita",
+              "peer_identified": "Altro posto identificato",
+              "answered": "Risposta",
+              "ended": "Terminata"
+            }
+          },
+          "direction": {
+            "name": "Direzione",
+            "state": {
+              "incoming": "In arrivo",
+              "outgoing": "In uscita"
+            }
+          },
+          "kind": {
+            "name": "Tipo",
+            "state": {
+              "internal": "Interna",
+              "external": "Esterna",
+              "general": "Chiamata generale",
+              "pager": "Cercapersone"
+            }
+          },
+          "peer": {
+            "name": "Altro posto"
+          },
+          "phase": {
+            "name": "Fase",
+            "state": {
+              "ringing": "Squilla",
+              "answered": "Risposta",
+              "ended": "Terminata"
+            }
+          },
+          "answered": {
+            "name": "Risposta"
+          },
+          "reason": {
+            "name": "Motivo della fine",
+            "state": {
+              "end_frame": "Fine della chiamata",
+              "station_idle": "Stazione a riposo",
+              "timeout": "Nessuna fine vista"
+            }
+          }
+        }
       }
     },
     "media_player": {

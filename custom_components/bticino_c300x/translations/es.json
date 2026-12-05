@@ -1608,6 +1608,58 @@
             }
           }
         }
+      },
+      "intercom_call": {
+        "name": "Llamada de intercomunicación",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "incoming": "Llamada entrante",
+              "outgoing": "Llamada saliente",
+              "peer_identified": "Otra unidad identificada",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "direction": {
+            "name": "Dirección",
+            "state": {
+              "incoming": "Entrante",
+              "outgoing": "Saliente"
+            }
+          },
+          "kind": {
+            "name": "Tipo",
+            "state": {
+              "internal": "Interna",
+              "external": "Externa",
+              "general": "Llamada general",
+              "pager": "Buscapersonas"
+            }
+          },
+          "peer": {
+            "name": "Otra unidad"
+          },
+          "phase": {
+            "name": "Fase",
+            "state": {
+              "ringing": "Sonando",
+              "answered": "Contestada",
+              "ended": "Finalizada"
+            }
+          },
+          "answered": {
+            "name": "Contestada"
+          },
+          "reason": {
+            "name": "Motivo del fin",
+            "state": {
+              "end_frame": "Fin de la llamada",
+              "station_idle": "Estación en reposo",
+              "timeout": "No se vio el fin"
+            }
+          }
+        }
       }
     },
     "media_player": {

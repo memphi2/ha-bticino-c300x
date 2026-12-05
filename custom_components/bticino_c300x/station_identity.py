@@ -1,11 +1,11 @@
 """Which station an installer's SSH session reached, read without the agent.
 
 An entry is named after its station: the agent derives that name from the
-MAC address of a network interface, or from the host name when no interface
-has one (native_agent/src/mdns.c, c300x_mdns_device_id). The installer reads
-the same facts over SSH, so a reinstall for an entry finds out before any
-write whether the address now leads to another station, also when the agent
-there is missing or broken.
+MAC address of wlan0 (native_agent/src/station_id.c); an entry may also carry
+a name an earlier agent took from another interface or the host name. The
+installer reads those facts over SSH, so a reinstall for an entry finds out
+before any write whether the address now leads to another station, also when
+the agent there is missing or broken.
 """
 
 from __future__ import annotations

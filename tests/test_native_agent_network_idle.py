@@ -123,8 +123,8 @@ def test_mdns_advertises_home_assistant_zeroconf_shape() -> None:
     )
     assert '"id=%s"' in build_body
     assert '"name=%s"' in build_body
-    assert "/sys/class/net" in text
-    assert 'c300x_join_suffix(out, out_len, "c300x-", suffix)' in text
+    # The id is made once at the first start (station_id.c), never per announcement.
+    assert "/sys/class/net" not in text
     assert "mdns_put_u16(buffer, buffer_len, &offset, 2)" in build_body
     assert "3 + (has_ipv6 ? 1 : 0)" in build_body
     assert "C300X_MDNS_CLASS_IN" in build_body

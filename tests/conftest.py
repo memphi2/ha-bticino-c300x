@@ -183,3 +183,18 @@ def native_build_directories(tmp_path_factory):
     import native_build
 
     native_build.use_run_directories(tmp_path_factory)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def station_network(tmp_path_factory):
+    """Agents started by tests read the station's wlan0 from here, not the host's interfaces."""
+    from native_agent.test.smoke import fake_station_network
+
+    root = fake_station_network(tmp_path_factory.mktemp("station-net"))
+    previous = os.environ.get("C300X_NET_CLASS_ROOT")
+    os.environ["C300X_NET_CLASS_ROOT"] = str(root)
+    yield root
+    if previous is None:
+        os.environ.pop("C300X_NET_CLASS_ROOT", None)
+    else:
+        os.environ["C300X_NET_CLASS_ROOT"] = previous

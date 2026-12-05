@@ -47,7 +47,7 @@ not verified on a station yet.
 - Home Assistant devices:
   - station: identifiers `{(bticino_c300x, <station_id>)}`, connections
     `{(mac, <mac>)}` when `station_id` carries the MAC (`c300x-` and twelve
-    hex digits, as the agent builds it from the network interface);
+    hex digits, as the agent builds it from `wlan0`'s address);
   - outdoor unit: identifiers `{(bticino_c300x, "<station_id>:unit:<unit_id>")}`,
     `via_device` the station, model `Outdoor unit`.
 - Entity unique ids: station `"<station_id>_<key>"`, unit

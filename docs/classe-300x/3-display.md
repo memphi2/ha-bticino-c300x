@@ -104,10 +104,9 @@ name or password).
   and ends the stream and is not sent to the touch address. A touch
   anywhere else is sent as usual and brings the button back. Keep that
   corner (about x 9 to 59, y 421 to 471) free of controls.
-- A sideways swipe goes to the station's next HA page (right to left) or
-  the one before (left to right), as the page arrows do. A swipe moves at
-  least 120 px sideways, at most half as far up or down, within one second.
-  The renderer still gets the touch and should do nothing more with it.
+- A sideways swipe is sent to the renderer like any other touch, so it can
+  switch between the HA dashboards set in the renderer. It does not change
+  the station's own pages; the back button leads out of the page.
 - The screen going off, a door call and a display alert end the stream.
   With **Keep the page open on screen standby** the display shows the page
   again when it wakes, with the last still at once, and starts the stream

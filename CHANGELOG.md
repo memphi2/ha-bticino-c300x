@@ -8,9 +8,9 @@ New:
   1.7.19 or 2.0.2): **Add an HA dashboard page** (options, **Display pages**)
   shows a Home Assistant dashboard on the whole display, drawn by a renderer
   of your own that offers an RTSP stream and a still picture of it; with a
-  touch address the dashboard can be used by touch. A sideways swipe goes to
-  the other display pages, and a small round back button shows at the bottom
-  left after each touch.
+  touch address the dashboard can be used by touch. A sideways swipe switches
+  between the HA dashboards set in the renderer, and a small round back
+  button shows at the bottom left after each touch.
 
 ## v3.2.2 - 2026-12-04
 

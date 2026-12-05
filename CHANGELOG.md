@@ -5,8 +5,10 @@
 Changes:
 
 - **Outdoor unit cameras** in apps that open the stream directly, such as
-  HomeKit, now show the visitor while the unit rings; until now their
-  stream did not start during a ring.
+  HomeKit, now show the visitor while the unit rings, also with sound turned
+  on in HomeKit; until now their stream did not start during a ring. The
+  sound stays silent until the call is answered, as the station sends none
+  before. Run the agent update Repair after the update.
 
 ## v3.2.2 - 2026-12-04
 

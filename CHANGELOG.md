@@ -14,6 +14,20 @@ New:
   of the display; the other pages keep their settings. A sideways swipe
   switches between the HA dashboards set in the renderer, and a small
   round back button shows at the bottom left after each touch.
+- **Intercom calls become visible:** the indoor station has a new event
+  **Intercom call** for calls between the station and other indoor units.
+  It fires `incoming` or `outgoing` when a call starts, `answered` and
+  `ended`, with the direction, the kind of call (internal, external,
+  general, pager) and the address of the other indoor unit, for use in
+  automations; `peer_identified` fires when the other unit becomes known
+  after the start. The call itself stays on the station. Run the agent
+  update Repair after the update.
+
+Changes:
+
+- **Station call state:** while the station places a call itself, for
+  example an intercom call, the sensor shows the new state **Calling**
+  instead of "Unknown".
 
 ## v3.2.2 - 2026-12-04
 

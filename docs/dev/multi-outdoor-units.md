@@ -369,6 +369,7 @@ All carry the 3.0 envelope (`event_id`, `type`, `occurred_at`, `data`).
 | `call.view_started` | `call_id`, `unit` (a view frame `*8*1#5#4#<where>*…##` opened a view) |
 | `call.ended` | `call_id`, `unit`, `kind`, `reason` |
 | `station.call_state` | `code`, `state` (see Station call state; `null` for a code without a proven meaning), on every change |
+| `intercom.call` | `phase`, `direction`, `kind`, `peer`, `call_seq`, `answered`, `update`, and `reason` once ended: an intercom call between indoor units, never a call of this table's `call.*` events (native_agent/API.md, Intercom calls) |
 | `door.opened`, `door.closed` | `unit`, `where`, `raw`; on a change of the unit's door state. The first door frame of a unit also sends `outdoor_units.changed`. |
 | `doorbell.view_requested` | adds `call_id` and `unit` of the current call when it has a unit. A view frame (`*8*1#5#…`) also carries `shows`, what the display shows as the agent resolved that frame: `unit` (with `shows_unit`, the unit id), `camera`, or `unknown` |
 | `doorbell.media.closed` | adds `kind` (`ring` or `view`: whose media closed, see End of a call) and `call_id` of the live call it belongs to (the ring call, or the newest view; `null` when none is live). The visitor journal ends a visit, and the visitor image its capture, only on the close of its ring. |

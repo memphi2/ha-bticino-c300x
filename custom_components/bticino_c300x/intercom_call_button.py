@@ -6,7 +6,8 @@ the station; Home Assistant only starts the call. The station's
 ``intercom_call`` event entity follows it with ``peer`` set to the unit's
 bus address. An external call needs an apartment interface in the
 installation: without one the station places it as an internal call, and
-the event reports ``kind: internal`` with ``requested_kind: external``.
+the event reports ``kind: internal`` with ``requested_kind: external`` once
+the call is answered.
 """
 
 from __future__ import annotations

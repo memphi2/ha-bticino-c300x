@@ -635,8 +635,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "entity/event/intercom_call/state_attributes/reason/state/timeout",
     "entity/sensor/station_call_state/state/calling",
     "entity/sensor/station_call_state/state/playback",
-    # The Call button of an internal intercom unit, the station's Hang up
-    # button and their refusals (3.3.0).
+    # The Call button of an internal or external intercom unit, the station's
+    # Hang up button and their refusals (3.3.0).
     "entity/button/intercom_call/name",
     "entity/button/intercom_hangup/name",
     # The station's General call and Pager buttons and their refusals (3.3.0).
@@ -736,7 +736,7 @@ CHANGED_SINCE_2_10_0 = frozenset({
     # reflashed station, where nothing failed: it says what is still to do (3.1.0).
     "issues/device_display_followup_pending/fix_flow/step/confirm/description",
     "issues/device_display_followup_pending/title",
-    # Repair titles start with the entry they belong to instead of the model (3.2.4).
+    # Repair titles start with the entry they belong to instead of the model (3.3.0).
     *(f"issues/{key}/title" for key in (
         "agent_capability_mismatch", "device_agent_update_required", "device_agent_startup_disabled",
         "device_agent_self_test_failed", "device_agent_ui_event_watchdog", "device_display_unsupported",

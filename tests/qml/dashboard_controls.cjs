@@ -174,9 +174,9 @@ Api.dashboardControl(normalized, normalized.controls[0], "green", p.status, p);
 assert.equal(queue.length, 1, "a swatch sends one atomic color command");
 assert.match(queue.shift().url, /light.room%3Acolor&option=green$/);
 p.aboutToHide();
-assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 8, "recovery, command watchdog, feedback expiry, the error-line hold, the live camera view's keepalive and its screen hold, the HA dashboard page's keepalive and its finger only");
+assert.equal((qml.match(/\bTimer\s*\{/g) || []).length, 9, "recovery, command watchdog, feedback expiry, the error-line hold, the live camera view's keepalive and its screen hold, the HA dashboard page's keepalive, its finger and its round back button only");
 assert.ok(qml.includes("Timer { interval: 30000; running: status.held; onTriggered: status.held = false }"), "the hold timer runs once and reads nothing");
-assert.equal((qml.match(/repeat: false/g) || []).length, 6, "all dashboard timers are one-shot but the finger's");
+assert.equal((qml.match(/repeat: false/g) || []).length, 7, "all dashboard timers are one-shot but the finger's");
 assert.deepEqual(qml.match(/\n( +)repeat: true\n\1running: .+\n/g), ["\n            repeat: true\n            running: streamView.touching\n"],
     "the HA dashboard page's move timer repeats only while a finger is down");
 assert.match(qml, /anchors.top: entitySummary.bottom/);

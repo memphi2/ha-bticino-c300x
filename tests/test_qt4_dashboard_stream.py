@@ -85,7 +85,7 @@ class Touches:
 
 # Where the handover is watched: the middle, the heading, the tab bar and a corner of the screen. The
 # emulator draws its mouse pointer at (400, 240), so the middle is read beside it.
-SAMPLES = ((300, 200), (400, 40), (400, 450), (10, 10))
+SAMPLES = ((300, 200), (400, 40), (400, 450), (790, 10))
 
 
 def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = True, gestures: int = 0, end: str = "",
@@ -247,7 +247,7 @@ def keyed_count(data: bytes) -> int:
 
 
 def around(back: list[float]) -> list[list[int]]:
-    """The four keys around the back button and its 3 px margin, as the live camera view keys."""
+    """The four keys around the round back button and its 3 px margin, as the live camera view keys."""
     x, y, wide, high = back
     left, top = max(0, math.floor(x) - 3), max(0, math.floor(y) - 3)
     right, bottom = min(WIDTH, math.ceil(x + wide) + 3), min(HEIGHT, math.ceil(y + high) + 3)
@@ -255,38 +255,50 @@ def around(back: list[float]) -> list[list[int]]:
             [0, bottom, WIDTH, HEIGHT - bottom]]
 
 
-def unkeyed_hole(keys: list[list[int]]) -> int:
-    """The pixels the four keys around the back button leave out."""
-    return (keys[2][0] - keys[1][2]) * keys[1][3]
+CIRCLE = [12, 12, 44, 44]
+FULL = [0, 0, WIDTH, HEIGHT]
+
+
+def circle_drawn(data: bytes) -> bool:
+    """The round back button is on screen: its middle is neither the video nor the still, and only
+    its square with the 3 px margin at most is left out of the key in that corner. (Elsewhere the
+    emulator paints its mouse pointer where the test touched.)"""
+    column, row = CIRCLE[0] + CIRCLE[2] // 2, CIRCLE[1] + CIRCLE[3] // 2
+    at = (row * WIDTH + column) * 4
+    hole = sum(data[(y * WIDTH + x) * 4:(y * WIDTH + x + 1) * 4] != KEY for y in range(100) for x in range(100))
+    return data[at:at + 4] != KEY and not close_to(pixel(data, column, row), still_pixel(column, row)) and \
+        CIRCLE[2] * CIRCLE[3] <= hole <= (CIRCLE[2] + 6) * (CIRCLE[3] + 6)
 
 
 def test_the_still_fills_the_screen_at_once_on_qt4(station):
-    shown = view(station, "still", play=0, last=12)
+    shown = view(station, "still", play=0, last=20)
     page = shown["stages"]["page"]
     assert page["shown"] and page["visible"] and not page["playing"] and page["camera"] == CAMERA
     assert page["area"] == [0, 0, WIDTH, HEIGHT] and page["pictures"] == 1 and page["picture"] == 1
     assert shown["stills"] == 1
     assert full_still(shown["frames"]["page"]), "the still covers the heading and the tab bar too"
+    assert page["backShown"] and page["circleVisible"] and page["circle"] == CIRCLE, "the round back button when the page opens"
+    assert page["vendorZ"] < page["z"], "the vendor's back button stays under the stream"
+    middle = (CIRCLE[0] + CIRCLE[2] // 2, CIRCLE[1] + CIRCLE[3] // 2)
+    assert not close_to(pixel(shown["frames"]["page"], *middle), still_pixel(*middle)), "drawn over the still"
+    last = shown["stages"]["last"]
+    assert last["backShown"] is False and last["circleVisible"] is False, "hidden 3 s later"
+    assert full_still(shown["frames"]["last"]) and close_to(pixel(shown["frames"]["last"], *middle), still_pixel(*middle))
     assert shown["asked"][0] == "/ui/livecam/start" and set(shown["asked"][1:]) == {"/ui/livecam/keepalive"}
     assert shown["keyed"] == [], "nothing is keyed before the stream plays"
     assert shown["held"] == [], "the screen is not held on"
     assert warnings(shown["output"]) == []
 
 
-def test_the_stream_is_keyed_on_the_whole_screen_but_the_back_button_on_qt4(station):
+def test_the_stream_is_keyed_around_the_round_back_button_then_on_the_whole_screen_on_qt4(station):
     shown = view(station, "playing", last=26)
     playing = shown["stages"]["playing"]
     assert playing["shown"] and playing["playing"]
-    x, y, wide, high = back = playing["back"]
-    assert playing["backShown"] and playing["backZ"] > playing["z"], "the vendor back button lies over the stream"
-    assert x < 60 and y < 30 and wide > 100 and high > 30, back
-    keys = around(back)
-    assert len(shown["keyed"]) >= 8 and shown["keyed"] == keys * (len(shown["keyed"]) // 4), shown["keyed"]
-    data = shown["frames"]["playing"]
-    assert keyed_count(data) == WIDTH * HEIGHT - unkeyed_hole(keys), "every pixel but the back button shows the video"
-    column, row = round(x + wide / 2), round(y + high / 2)
-    at = (row * WIDTH + column) * 4
-    assert data[at:at + 4] != KEY and not close_to(pixel(data, column, row), still_pixel(column, row)), "the button shows"
+    assert playing["backShown"] is False, "hidden 3 s after the page opened"
+    keys = shown["keyed"]
+    assert keys[:4] == around(CIRCLE), "while the button is shown, everything but the button is keyed"
+    assert len(keys) >= 6 and all(key == FULL for key in keys[4:]), keys
+    assert keyed_count(shown["frames"]["playing"]) == WIDTH * HEIGHT, "hidden: every pixel shows the video"
     assert shown["lost"] == [[]], "nothing painted over the video between two keys"
     assert playing["pictures"] == 1, "the still stays painted under the key"
     assert shown["held"] == []
@@ -329,7 +341,7 @@ def test_a_finger_goes_to_the_touch_address_as_it_moves_on_qt4(station):
     assert (moves[-1] - moves[0]) / (len(moves) - 1) >= 0.04, gaps
     touched = shown["stages"]["touched"]
     assert touched["shown"] and touched["playing"] and shown["asked"].count("/ui/livecam/start") == 1
-    assert keyed_count(shown["frames"]["touched"]) == WIDTH * HEIGHT - unkeyed_hole(shown["keyed"][:4])
+    assert circle_drawn(shown["frames"]["touched"]), "the touch brought the round back button back"
     assert warnings(shown["output"]) == []
 
 
@@ -343,17 +355,22 @@ def test_a_slow_renderer_gets_one_request_at_a_time_and_the_newest_position_on_q
     assert warnings(shown["output"]) == []
 
 
-def test_back_over_the_stream_leaves_the_page_and_its_touch_is_not_sent_on_qt4(station):
-    shown = view(station, "back", back=20, last=30)
+def test_a_touch_shows_the_round_back_button_and_a_press_on_it_leaves_the_page_on_qt4(station):
+    shown = view(station, "back", back=20, last=34)
     stages = shown["stages"]
-    assert stages["before back"]["playing"] is True and stages["before back"]["backZ"] > stages["before back"]["z"]
+    hidden = stages["hidden"]
+    assert hidden["playing"] is True and hidden["backShown"] is False and hidden["circleVisible"] is False
+    assert keyed_count(shown["frames"]["hidden"]) == WIDTH * HEIGHT, "hidden: the whole screen is the dashboard"
+    again = stages["shown again"]
+    assert again["backShown"] is True and again["circleVisible"] is True and again["index"] == 0
+    assert circle_drawn(shown["frames"]["shown"]), "a touch on the stream brings the button back"
+    assert [body for _, _, body in shown["touches"]] == [{"type": "down", "x": 400, "y": 300}, {"type": "up", "x": 400, "y": 300}], \
+        "the touch that brings it back goes to the renderer; the press on the button does not"
     assert shown["tabs"] == ["home"], "back goes to the station's home page, as on any page"
     left = stages["back"]
     assert left["shown"] is False and left["playing"] is False and left["pageVisible"] is False and left["active"] is False
     assert shown["asked"].count("/ui/livecam/stop") == 1 and shown["asked"].count("/ui/livecam/start") == 1
-    assert shown["touches"] == [], "the touch on the back button does not reach the renderer"
     lines = shown["output"].splitlines()
-    assert [line.split("PROBE_MOUSE ", 1)[1] for line in lines if "PROBE_MOUSE " in line][-1].endswith(" 0")
     at = next(index for index, line in enumerate(lines) if '"stage":"back"' in line)
     assert not any("C300X_STREAM_QT4_KEY " in line for line in lines[at:]), "nothing is keyed after the page was left"
     assert warnings(shown["output"]) == []

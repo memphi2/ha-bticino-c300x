@@ -1959,15 +1959,15 @@ Page {
         Timer { interval: 30000; running: status.held; onTriggered: status.held = false }
     }
 
-    backButton.z: liveView.shown ? 21 : streamView.visible ? 3 : 0
+    backButton.z: liveView.shown ? 21 : 0
     waitIcon.z: 21
     waitIcon.visible: liveView.shown && !liveView.playing && liveView.reason === ""
 
-    function revealAroundBackButton() {
-        var left = Math.max(0, Math.floor(backButton.x) - 3)
-        var top = Math.max(0, Math.floor(backButton.y) - 3)
-        var right = Math.min(width, Math.ceil(backButton.x + backButton.width) + 3)
-        var bottom = Math.min(height, Math.ceil(backButton.y + backButton.height) + 3)
+    function revealAround(item) {
+        var left = Math.max(0, Math.floor(item.x) - 3)
+        var top = Math.max(0, Math.floor(item.y) - 3)
+        var right = Math.min(width, Math.ceil(item.x + item.width) + 3)
+        var bottom = Math.min(height, Math.ceil(item.y + item.height) + 3)
         global.clearScreenForVde(0, 0, width, top)
         global.clearScreenForVde(0, top, left, bottom - top)
         global.clearScreenForVde(right, top, width - right, bottom - top)
@@ -1991,6 +1991,7 @@ Page {
         property real sentX: 0
         property real sentY: 0
         property alias tick: streamTick
+        property bool backShown: false
         onWantedChanged: wanted ? open() : leave()
         onCameraChanged: if (shown) { leave(); open() }
         anchors.fill: parent
@@ -2005,6 +2006,7 @@ Page {
             back.source = ""
             back.source = Api.dashboardStream(dashboardPages, currentPageIndex, "still")
             shown = true
+            showBack()
             Api.liveCameraStart(streamView, camera)
         }
 
@@ -2021,11 +2023,29 @@ Page {
         }
 
         function reveal() {
-            page.revealAroundBackButton()
+            if (backShown) page.revealAround(streamBackButton)
+            else global.clearScreenForVde(0, 0, page.width, page.height)
+        }
+
+        function showBack() {
+            backShown = true
+            streamBack.interval = 3000
+            streamBack.restart()
+        }
+
+        function backTick() {
+            if (backShown) {
+                backShown = false
+                streamBack.interval = 100
+                streamBack.restart()
+            } else if (playing) {
+                reveal()
+            }
         }
 
         function press(x, y) {
             touching = false
+            showBack()
             Api.dashboardSwipeStart(x, y)
             if (!shown) {
                 open()
@@ -2119,6 +2139,39 @@ Page {
             onCanceled: streamView.release(streamView.moveX, streamView.moveY)
         }
 
+        Rectangle {
+            id: streamBackButton
+            x: 12
+            y: 12
+            width: 44
+            height: 44
+            radius: 22
+            color: "#73000000"
+            border.width: 1
+            border.color: "#40ffffff"
+            visible: streamView.backShown
+
+            Image {
+                anchors.centerIn: parent
+                anchors.horizontalCenterOffset: -2
+                source: streamBackMouse.pressed ? "images/arrow-left_icon_p.svg" : "images/arrow-left_icon.svg"
+            }
+
+            BeepingMouseArea {
+                id: streamBackMouse
+                anchors.fill: parent
+                onClicked: page.backClicked()
+            }
+        }
+
+        Timer {
+            id: streamBack
+            repeat: false
+            property bool due: false
+            onTriggered: due = true
+            onRunningChanged: if (!running && due) { due = false; streamView.backTick() }
+        }
+
         Timer {
             interval: 40
             repeat: true
@@ -2171,7 +2224,7 @@ Page {
         }
 
         function reveal() {
-            page.revealAroundBackButton()
+            page.revealAround(page.backButton)
         }
 
         Rectangle {

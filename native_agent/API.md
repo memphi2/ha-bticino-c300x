@@ -2245,7 +2245,8 @@ specified in [Outdoor Units and Calls](../docs/dev/multi-outdoor-units.md).
 Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
-are true with configured video.
+are true with configured video. `capabilities.intercom_calls` is true when
+the agent reports the station's intercom calls (see Intercom calls below).
 
 - `GET /api/v1/outdoor-units`: the units (`id`, `where`, `action_where`,
   `on_demand_supported` (boolean: configured video and a supported target),
@@ -2322,7 +2323,10 @@ are true with configured video.
   (`reason: "timeout"`). A call
   the station holds stays live while its state is not `idle`; once it is `idle`, a call that was live
   then and that nothing else ended within 1.5 s ends with
-  `reason: "station_idle"`.
+  `reason: "station_idle"`. `intercom` is the station's intercom call: the
+  live one, else the last one since the agent started, `null` before the
+  first (see Intercom calls below). An intercom call is never in `calls`
+  and never `current_call_id`.
 - `POST /api/v1/calls/{call_id}/actions/answer`, `.../hangup`: answer or hang
   up the current call: the live ring call, else the live on-demand view, which
   a hang-up stops (an answer of a view gets `409 call_not_ringing`). A
@@ -2434,6 +2438,7 @@ Match the caller event by both fields; duplicate bus frames are not new presses.
 Other events are
 `call.caller_identified`, `call.answered`, `call.view_started`, `call.ended`,
 `station.call_state` (`code`, `state` as above, on every change),
+`intercom.call` (see Intercom calls),
 `door.opened` and `door.closed` (`unit`, `where`, `raw`; on a change of the
 unit's door state, the first frame of a unit also sends
 `outdoor_units.changed`) and `outdoor_units.changed` (also when a unit's
@@ -2451,6 +2456,67 @@ belongs to (the ring call, or the newest view), `null` when none is live.
 (`attribution: "caller_frame"`), else 1 s after the ring the default unit
 (`"default_fallback"`, `raw: null`), whether the call still rings or was
 answered before then.
+
+### Intercom calls
+
+A call between indoor units (the station's **Intercom** page, or another
+indoor unit calling the station) is no door call: it has audio on the bus
+only, the agent has no media of it, and it creates no ring, no ring preview,
+no view, no snapshot and no entry in `calls`. The agent follows one intercom
+call at a time and sends the event `intercom.call` on every change:
+
+```json
+{"phase": "ringing", "direction": "incoming", "kind": "internal", "peer": "12", "call_seq": 3,
+ "answered": false, "update": true}
+```
+
+- `phase`: `ringing` (the call was placed and nobody answered yet),
+  `answered`, `ended`. An `ended` event also carries `reason`: `end_frame`
+  (the bus end frame), `station_idle` (the station's call state went back to
+  `idle`) or `timeout` (neither came: 90 s while ringing, 30 min once
+  answered).
+- `direction`: `incoming` (another unit calls this station) or `outgoing`
+  (this station calls).
+- `kind`: `internal` (one indoor unit of the same apartment), `external`
+  (another apartment), `general` (every indoor unit), `pager`; `null` for an
+  outgoing call whose start frame the agent did not see.
+- `peer`: the where of the other indoor unit (`1N` is indoor unit `N`),
+  `null` while it is not known. An incoming call starts with `null` and gets
+  its caller up to 10 s later; an outgoing general or pager call has `null`
+  until a unit answers. An event with the same `phase` and the peer filled
+  in follows then (`update: true`); the same content is never sent twice.
+- `call_seq`: counts the intercom calls since the agent started; all events
+  of one call carry the same number.
+- `answered`: whether the call was answered, also in its `ended` event: an
+  `ended` call with `answered: false` was missed or not taken.
+- `update`: `false` for the event of a new `phase`, `true` when the phase is
+  the one already reported and only `peer` or `kind` were filled in.
+
+`intercom` of `GET /api/v1/calls` has the same fields without `update`, plus
+`reason` (`null` while the call is live) and `age_ms` since the call started.
+
+What the agent reads (bt_vct call kinds `6` internal and general, `7`
+external, `14` pager, media type `2`; the home call of the app is kind `15`
+and no intercom call):
+
+| Frame or state | Meaning |
+| --- | --- |
+| `*8*1#<kind>#2#<placeholder>*<own>##` on `OPEN` | incoming call; target `4` instead of the own where: general or pager call |
+| `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (a `#2` after the where, of an apartment interface, is dropped) |
+| `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
+| call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
+| `*8*2#<kind>#<mt>*<where>##` or call state `6` | answered; for an outgoing call without a peer, `<where>` is the peer |
+| `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended |
+
+The station's multicast has two channels: `OPEN`, which the agent reads for
+everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
+agent takes only the display's start frame of an outgoing intercom call, in
+exactly the form above, with the station's own where (from `conf.xml`) in
+front and another where as target; every other `aswm` frame is dropped.
+`*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
+Assistant call: without a live intercom call they mean nothing. An answer
+frame of an incoming call can also be another unit at the same address
+answering; the end frame follows it at once then.
 
 ### `POST /api/v1/calls/doorbell/actions/capture`
 

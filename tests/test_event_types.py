@@ -73,3 +73,19 @@ def test_the_call_hub_events_reach_home_assistant() -> None:
         assert event in HA_EVENT_TYPES, event
     assert HA_EVENT_TYPES["station.call_state"] == "station_call_state"
     assert (HA_EVENT_TYPES["door.opened"], HA_EVENT_TYPES["door.closed"]) == ("door_opened", "door_closed")
+
+
+def test_the_intercom_call_event_reaches_home_assistant() -> None:
+    """Subscribed with the agent's intercom_calls capability only."""
+
+    from custom_components.bticino_c300x.capabilities import (
+        event_label,
+        events_for_capabilities,
+    )
+
+    assert "intercom.call" in events_for_capabilities({"intercom_calls": True})
+    assert "intercom.call" not in events_for_capabilities({"calls": True, "outdoor_units": True})
+    assert HA_EVENT_TYPES["intercom.call"] == "intercom_call"
+    assert event_label("intercom_call", "en") == "Intercom call"
+    for language in ("de", "it", "fr", "es"):
+        assert event_label("intercom_call", language) not in (None, "Intercom call"), language

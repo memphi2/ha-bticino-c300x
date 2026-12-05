@@ -693,10 +693,11 @@ static void *agent_loop(void *arg) {
     return NULL;
 }
 
-static void bus(const char *frame) {
+/* A frame on one channel of the station's multicast: OPEN, or aswm. */
+static void bus_on(const char *channel, const char *frame) {
     unsigned char payload[256] = {0};
     size_t length = 8 + 5 + 12;
-    memcpy(payload + 8, "OPEN", 4);
+    memcpy(payload + 8, channel, 4);
     memcpy(payload + length, frame, strlen(frame));
     length += strlen(frame) + 1;
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -706,6 +707,8 @@ static void bus(const char *frame) {
     close(fd);
     usleep(30000);
 }
+
+static void bus(const char *frame) { bus_on("OPEN", frame); }
 
 /* ---- RTSP consumer (HA's go2rtc) ---- */
 
@@ -2693,6 +2696,83 @@ static void door_contacts(void) {
     assert(count_events("door.closed") == 1 && count_events("call.caller_identified") == 0);
 }
 
+/* Intercom calls of a station at where 11: an incoming call of unit 12 and
+ * an outgoing one the display starts (its frame on the aswm channel). They
+ * are reported as intercom.call and are no door call: no ring, no call in
+ * the table, no media. The frames that go with every app call, the home
+ * call and every other aswm frame start nothing. */
+static void intercom_calls(void) {
+    char data[4096];
+    struct c300x_video_status video;
+
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"calls\":[],\"intercom\":null}"));
+    bus("*8*80#6#2*11##");
+    bus("*8*3#6#2*411##");
+    bus("*8*1#15#2*11##");
+    bus("*8*2#15#2*11##");
+    bus("*8*3#15#2*411##");
+    bus_on("aswm", "*8*1#1#4#21*11##");
+    bus_on("aswm", "*8*9#1#4*20##");
+    bus_on("aswm", "*8*19*20##");
+    bus_on("aswm", "*8*66*20##");
+    bus_on("aswm", "*#8**35*2*0*0##");
+    bus_on("aswm", "*8*1#6#2#125*11##");
+    assert(count_events("intercom.call") == 0 && count_events("station.call_state") == 0);
+
+    bus("*8*1#6#2#125*11##");
+    wait_event("intercom.call", 1, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":null,\"call_seq\":1"));
+    bus("*#8**35*1*0*0##");
+    bus("*#8**35*2*0*0##");
+    bus("*8*9#6#2*12##");
+    wait_event("intercom.call", 2, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,"
+                        "\"answered\":false,\"update\":true"));
+    bus("*#8**35*6*0*0##");
+    bus("*8*2#6#2*11##");
+    wait_event("intercom.call", 3, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"peer\":\"12\""));
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"state\":\"conversation\""));
+    assert(strstr(data, "\"calls\":[],\"intercom\":{\"phase\":\"answered\",\"direction\":\"incoming\","
+                        "\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"reason\":null,\"age_ms\":"));
+    bus("*8*3#6#2*411##");
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 4, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"incoming\"") && strstr(data, "\"reason\":\"end_frame\""));
+
+    bus_on("aswm", "*8*1#6#2#11*12##");
+    wait_event("intercom.call", 5, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":2"));
+    bus("*#8**35*5*0*0##");
+    wait_event("station.call_state", 5, data, sizeof(data));
+    assert(strstr(data, "\"code\":5,\"state\":\"calling\""));
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 6, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"peer\":\"12\",\"call_seq\":2")
+           && strstr(data, "\"reason\":\"station_idle\""));
+    bus("*8*3#6#2*411##");
+    /* The display's frame was not seen: the call state alone. */
+    bus("*#8**35*5*0*0##");
+    wait_event("intercom.call", 7, data, sizeof(data));
+    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":null,\"peer\":null,\"call_seq\":3"));
+    bus("*#8**35*0*0*0##");
+    wait_event("intercom.call", 8, NULL, 0);
+
+    assert(count_events("intercom.call") == 8);
+    assert(count_events("doorbell.pressed") == 0 && count_events("doorbell.view_requested") == 0
+           && count_events("doorbell.media.closed") == 0 && count_events("video.view_changed") == 0);
+    assert(count_events("call.caller_identified") == 0 && count_events("call.answered") == 0
+           && count_events("call.view_started") == 0 && count_events("call.ended") == 0);
+    assert(count_events("door_unlock.started") == 0 && count_events("door.opened") == 0
+           && count_events("outdoor_units.changed") == 0);
+    status(&video);
+    assert(!video.ring_call_active && !video.call_active && !video.bridge_media_active && !video.media_starting);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"calls\":[],\"intercom\":{\"phase\":\"ended\""));
+}
+
 /* The station never answers the first ring REGISTER, as on a loaded host
  * where the 200 comes too late: the agent registers on its retry and the
  * ring leg works. */
@@ -4408,6 +4488,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
+    else if (strcmp(argv[1], "intercom_calls") == 0) intercom_calls();
     else if (strcmp(argv[1], "audio_unit_frames") == 0) audio_unit_frames();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();
     else if (strcmp(argv[1], "unviewable_unit_during_view") == 0) unviewable_unit_during_view();

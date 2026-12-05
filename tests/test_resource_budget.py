@@ -88,6 +88,8 @@ def test_extracted_http_modules_have_separate_budgets() -> None:
         "media_srtp.c": (15_500, 470),
         "media_ids.c": (5_500, 200),
         "file_atomic.c": (1_600, 60),
+        # One intercom call from the bus frames and the station's call state.
+        "intercom_call.c": (10_500, 300),
     }
     for name, (size, lines) in limits.items():
         path = ROOT / "native_agent" / "src" / name

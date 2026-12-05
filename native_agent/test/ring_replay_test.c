@@ -2878,8 +2878,13 @@ static void scoped_after_home_call(bool station_hangs_up) {
     atomic_store(&station_audio_port, bound_port(audio));
     assert(c300x_video_home_call_start(runtime->video, 0));
     wait_event("home_call.answered", 1, NULL, 0);
-    status(&s);
-    assert(s.home_call_answered && s.talkback_running);
+    /* The event leaves before the call thread has started the proxy. */
+    for (long long limit = __real_c300x_monotonic_ms() + WAIT_MS;;) {
+        status(&s);
+        if (s.home_call_answered && s.talkback_running) break;
+        assert(__real_c300x_monotonic_ms() < limit);
+        usleep(10000);
+    }
     if (station_hangs_up) {
         assert(c300x_media_sip_send_all(atomic_load(&scoped_sip_fd), scoped_peer_bye, strlen(scoped_peer_bye)) > 0);
         long long deadline = __real_c300x_monotonic_ms() + WAIT_MS;

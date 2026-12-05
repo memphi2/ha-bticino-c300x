@@ -56,6 +56,7 @@ FRONTEND_MODULE_SOURCES = (
     CARD_RESOLVER_SOURCE,
     FRONTEND_DIR / "c300x-equipment.js",
     FRONTEND_DIR / "c300x-hass-changes.js",
+    FRONTEND_DIR / "c300x-intercom.js",
     CARD_MEDIA_ATTACH_SOURCE,
     FRONTEND_DIR / "c300x-media-controls.js",
     FRONTEND_DIR / "c300x-picture-controls.js",

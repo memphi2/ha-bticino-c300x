@@ -5,12 +5,15 @@
 New:
 
 - **HA dashboard page on the station display** (Classe 300X with firmware
-  1.7.19 or 2.0.2): **Add an HA dashboard page** (options, **Display pages**)
-  shows a Home Assistant dashboard on the whole display, drawn by a renderer
-  of your own that offers an RTSP stream and a still picture of it; with a
-  touch address the dashboard can be used by touch. A sideways swipe switches
-  between the HA dashboards set in the renderer, and a small round back
-  button shows at the bottom left after each touch.
+  1.7.19 or 2.0.2): **Page 0: HA dashboard** at the top of the page list
+  (options, **Display pages**), off by default, shows a Home Assistant
+  dashboard on the whole display, drawn by a renderer that offers an RTSP
+  stream and a still picture of it; with a touch address the dashboard can
+  be used by touch. With the C300X Dashboard Renderer add-on installed, the
+  addresses are filled in from it. While Page 0 is on, it is the only page
+  of the display; the other pages keep their settings. A sideways swipe
+  switches between the HA dashboards set in the renderer, and a small
+  round back button shows at the bottom left after each touch.
 
 ## v3.2.2 - 2026-12-04
 

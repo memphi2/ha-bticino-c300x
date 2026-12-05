@@ -53,8 +53,12 @@ Turning the pages off, or removing the agent, restores every original file.
 
 ## Pages
 
-**Configure > Display > Display pages** lists the pages in display order.
-Pick one to change it; **Add a page** adds one of your own (up to seven).
+**Configure > Display > Display pages** lists the pages in display order,
+numbered 1, 2, 3 ... as the display shows them. A page without a number is
+not shown: it is switched off or has no entities. Pick one to change it;
+**Add a page** adds one of your own (up to seven). On a C300X with firmware
+`1.7.19` or `2.0.2` the list starts with **Page 0: HA dashboard**
+([below](#page-0-ha-dashboard)).
 
 | Page | Shows |
 | --- | --- |
@@ -64,7 +68,6 @@ Pick one to change it; **Add a page** adds one of your own (up to seven).
 | **Leave home** | Open doors and windows, lights on, and actions to run before leaving. Off by default. |
 | **Situations** | Only the entities that need attention. Off by default. |
 | Your own pages | A **Name** and the **Entities** you pick, in the order you pick them. |
-| HA dashboard pages | A **Name**, a **Stream address**, a **Still picture address** and an optional **Touch address**: a Home Assistant dashboard on the whole display (firmware `1.7.19` and `2.0.2`, see below). |
 
 - **Position** (1-12) sets where a page appears; the others move around it.
 - An entity can be on one page only.
@@ -73,15 +76,34 @@ Pick one to change it; **Add a page** adds one of your own (up to seven).
 With **Favourites bar**, the bar at the bottom has one button per page; with
 more than four pages the fourth is **More**, which lists the rest.
 
-**HA dashboard page (firmware `1.7.19` and `2.0.2`):** **Add an HA dashboard
-page** in the page list adds a page that shows a Home Assistant dashboard on
-the whole display. It needs a renderer of your own, not part of this
-integration, that opens the dashboard in a browser and offers the same full
-800x480 picture twice: as an H.264 stream over RTSP (**Stream address**, with
-the rules of a **Live stream address**) and as a still picture over HTTP
-(**Still picture address**, `http://a.b.c.d[:port]/path`, PNG or JPEG, no
-name or password).
+### Page 0: HA dashboard
 
+On a C300X with firmware `1.7.19` or `2.0.2`, **Page 0: HA dashboard** shows a
+Home Assistant dashboard on the whole display. It is off by default; switch
+it on with **Show the HA dashboard page**.
+
+While Page 0 is on, it is the only page: the display has no way from it to
+another page, so the display shows no other page and the page list shows
+only Page 0. The other pages keep their settings and are back as they were
+when Page 0 is switched off.
+
+The dashboard is drawn by a renderer that opens it in a browser and offers
+the same full 800x480 picture twice: as an H.264 stream over RTSP
+(**Stream address**, with the rules of a **Live stream address**) and as a
+still picture over HTTP (**Still picture address**,
+`http://a.b.c.d[:port]/path`, PNG or JPEG, no name or password). Several
+dashboards set in the renderer are switched there by a sideways swipe.
+
+- **C300X Dashboard Renderer add-on:** installed on this Home Assistant (with
+  the Supervisor), Page 0 opens with its addresses filled in and says so:
+  `rtsp://HOST:8564/dash` (the add-on's **rtsp_path**), `http://HOST:8565/still`
+  and `http://HOST:8565/touch` (not with the add-on's touch input off), with
+  the ports the add-on is mapped to and HOST the IPv4 address of this Home
+  Assistant host on the way to the station. Save to keep them; they are
+  taken when the form opens, so open and save Page 0 again after the host's
+  address or the add-on's ports change. The add-on has to run for the
+  display to show the dashboard.
+- **Renderer of your own:** without the add-on, enter its addresses.
 - The page shows the still picture at once on the whole screen and the
   stream as soon as it plays.
 - With a **Touch address** (`http://a.b.c.d[:port]/path`, no name or
@@ -100,20 +122,18 @@ name or password).
   ended starts it again and is not sent.
 - A small round back button shows at the bottom left when the page opens
   and after every touch. It hides itself 3 seconds after the last touch,
-  and then the whole screen is the dashboard. A touch on it leaves the page
-  and ends the stream and is not sent to the touch address. A touch
-  anywhere else is sent as usual and brings the button back. Keep that
-  corner (about x 9 to 59, y 421 to 471) free of controls.
-- A sideways swipe is sent to the renderer like any other touch, so it can
-  switch between the HA dashboards set in the renderer. It does not change
-  the station's own pages; the back button leads out of the page.
+  and then the whole screen is the dashboard. A touch on it leaves the Home
+  Assistant page and ends the stream and is not sent to the touch address.
+  A touch anywhere else is sent as usual and brings the button back. Keep
+  that corner (about x 9 to 59, y 421 to 471) free of controls.
+- A sideways swipe is sent to the renderer like any other touch.
 - The screen going off, a door call and a display alert end the stream.
   With **Keep the page open on screen standby** the display shows the page
   again when it wakes, with the last still at once, and starts the stream
   again. The screen is not held on.
-- Up to 2 such pages. Each takes one of the 8 live streams the station can
-  name, shared with camera tiles that have a **Live stream address**.
-- On firmware `3.0.6` the entry is not offered.
+- The page takes one of the 8 live streams the station can name, shared
+  with camera tiles that have a **Live stream address**.
+- On firmware `3.0.6` and on the Classe 100X there is no Page 0.
 
 ## Tiles
 

@@ -87,6 +87,30 @@ another page, so the display shows no other page and the page list shows
 only Page 0. The other pages keep their settings and are back as they were
 when Page 0 is switched off.
 
+#### Renderer setup
+
+1. Install the [Dashboard Renderer](https://github.com/memphi2/ha-c300x-dashboard)
+   on your HA host, not on the monitor. The app-store repository button in
+   the [README](../../README.md) adds its public source repository and lets
+   Home Assistant offer app updates. For a manual installation use the [local app instructions](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/other-installs.md#local-app-on-home-assistant-os).
+2. Select your dashboard in the renderer and start it. Leave **Touch input**
+   off for view-only operation.
+3. In the integration open **Display > Display pages > Page 0: HA dashboard**,
+   turn the page on, check the addresses, and save. Live video and the still
+   picture travel unencrypted: keep both on your trusted LAN.
+4. For interactive use, follow the renderer's [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
+   Reserve the monitor's IPv4 address. Beside the agent's `config.json` on
+   the monitor, install a private `renderer-touch/` directory (agent owner,
+   mode 0700). Use mode 0600 for all three files:
+   - `url`: the exact touch URL shown in Page 0, e.g. `https://192.0.2.10:8566/touch`;
+   - `ca.pem`: the issuing CA of the renderer's certificate (the server certificate
+     must list the renderer IPv4 address as an IP subject alternative name);
+   - `station.token`: this monitor's 64-character lowercase hex token, mode 0600.
+   Transfer the files over a trusted administrative connection. Never enter
+   the token in a URL or HA option. Restart the agent to load the pairing;
+   enable Touch input on the renderer, then reopen and save Page 0.
+   Without a valid pairing, the dashboard remains view-only.
+
 The dashboard is drawn by a renderer that opens it in a browser and offers
 the same full 800x480 picture twice: as an H.264 stream over RTSP
 (**Stream address**, with the rules of a **Live stream address**) and as a
@@ -99,7 +123,7 @@ dashboards set in the renderer are switched there by a sideways swipe.
   **Open Web UI** before setting up the monitor. When the app is installed on this Home Assistant (with
   the Supervisor), Page 0 opens with its addresses filled in and says so:
   `rtsp://HOST:8564/dash` (the add-on's **rtsp_path**), `http://HOST:8565/still`
-  and `http://HOST:8565/touch` (not with the add-on's touch input off), with
+  and `https://HOST:8566/touch` (not with the add-on's touch input off), with
   the ports the add-on is mapped to and HOST the IPv4 address of this Home
   Assistant host on the way to the station. Save to keep them; they are
   taken when the form opens, so open and save Page 0 again after the host's
@@ -108,9 +132,9 @@ dashboards set in the renderer are switched there by a sideways swipe.
 - **Renderer of your own:** without the add-on, enter its addresses.
 - The page shows the still picture at once on the whole screen and the
   stream as soon as it plays.
-- With a **Touch address** (`http://a.b.c.d[:port]/path`, no name or
+- With a **Touch address** (`https://a.b.c.d[:port]/touch`, no name or
   password) the display sends every touch on the picture there while it
-  happens, as HTTP POSTs with a JSON body in the coordinates of the 800x480
+  happens, as authenticated HTTPS POSTs with a JSON body in the coordinates of the 800x480
   picture, so the renderer can pass it to the browser as a real touch:
   - `{"type": "down", "x": X, "y": Y}` when the finger touches the screen;
   - `{"type": "move", "x": X, "y": Y}` while it moves, at most every 40 ms;

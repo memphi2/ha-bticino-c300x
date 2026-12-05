@@ -58,7 +58,7 @@ from tests.test_config_flow_helpers import _options_flow
 ROOT = Path(__file__).resolve().parents[1]
 STREAM = "rtsp://viewer:s3cr3t-pass@192.0.2.30:8554/dashboard"
 STILL = "http://192.0.2.30:8080/dashboard.png"
-TOUCH = "http://192.0.2.30:8080/touch"
+TOUCH = "https://192.0.2.30:8566/touch"
 LIVE = {"display": {"live_camera": True}}
 ON = {"enabled": True, "stream_url": STREAM, "still_url": STILL}
 
@@ -379,7 +379,7 @@ def test_every_language_has_page_0_its_fields_and_the_errors():
         assert "RTSP" in page["data_description"]["stream_url"] and "HTTP" in page["data_description"]["still_url"]
         errors = texts["options"]["error"]
         assert "`http:`" in errors["invalid_dashboard_still_address"], path.name
-        assert "`http:`" in errors["invalid_dashboard_touch_address"], path.name
+        assert "https://" in errors["invalid_dashboard_touch_address"], path.name
         for flow in ("config", "options"):
             assert "8" in texts[flow]["error"]["too_many_live_streams"], path.name
         assert " 0" in texts["options"]["error"]["ha_dashboard_address_missing"], path.name

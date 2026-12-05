@@ -24,6 +24,7 @@ struct curl_api {
     CURLcode (*easy_setopt)(CURL *, CURLoption, ...);
     CURLcode (*easy_perform)(CURL *);
     CURLcode (*easy_getinfo)(CURL *, CURLINFO, ...);
+    void (*easy_reset)(CURL *);
     void (*easy_cleanup)(CURL *);
     struct curl_slist *(*slist_append)(struct curl_slist *, const char *);
     void (*slist_free_all)(struct curl_slist *);
@@ -53,7 +54,7 @@ static void load_curl(void)
 #define LOAD(name) load_symbol(handle, "curl_" #name, &api.name, sizeof(api.name))
     if (!(LOAD(global_init) && LOAD(version_info) && LOAD(easy_init)
         && LOAD(easy_setopt) && LOAD(easy_perform) && LOAD(easy_getinfo)
-        && LOAD(easy_cleanup) && LOAD(slist_append) && LOAD(slist_free_all))) {
+        && LOAD(easy_reset) && LOAD(easy_cleanup) && LOAD(slist_append) && LOAD(slist_free_all))) {
         dlclose(handle);
         return;
     }
@@ -121,7 +122,15 @@ static size_t receive_body(char *data, size_t size, size_t count, void *user)
     return bytes;
 }
 
-int c300x_https_post(
+static CURL *touch_easy;
+
+int c300x_https_touch_init(void)
+{
+    pthread_once(&curl_once, load_curl);
+    return api.available;
+}
+
+static int post(CURL **session, const char *ca,
     const char *url, const char *token_header, const char *token, const char *body,
     char *response, size_t response_len, int timeout_ms,
     long *http_status, const char **error
@@ -147,12 +156,12 @@ int c300x_https_post(
         || snprintf(token_line, sizeof(token_line), "%s: %s", token_header, token) >= (int)sizeof(token_line)) {
         return 0;
     }
-    if (!c300x_https_available()) {
+    if (session ? !api.available : !c300x_https_available()) {
         *error = "https_unavailable";
         return 0;
     }
     *error = "https_allocation_failed";
-    easy = api.easy_init();
+    easy = session && *session ? *session : api.easy_init();
     if (easy == NULL) {
         return 0;
     }
@@ -179,7 +188,7 @@ int c300x_https_post(
     SET(CURLOPT_SSLVERSION, (long)CURL_SSLVERSION_TLSv1_2);
     SET(CURLOPT_SSL_VERIFYPEER, 1L);
     SET(CURLOPT_SSL_VERIFYHOST, 2L);
-    SET(CURLOPT_CAINFO, C300X_CALLBACK_CA_FILE);
+    SET(CURLOPT_CAINFO, ca);
     SET(CURLOPT_WRITEFUNCTION, receive_body);
     SET(CURLOPT_WRITEDATA, &output);
 #undef SET
@@ -198,10 +207,38 @@ int c300x_https_post(
     ok = status >= 200 && status < 300;
     *error = ok ? NULL : "https_http_status";
 cleanup:
+    if (session && ok) {
+        api.easy_reset(easy);
+        *session = easy;
+    } else {
+        api.easy_cleanup(easy);
+        if (session) *session = NULL;
+    }
     api.slist_free_all(headers);
-    api.easy_cleanup(easy);
     if (!ok && response != NULL && response_len > 0) {
         response[0] = '\0';
     }
     return ok;
+}
+
+int c300x_https_post(const char *url, const char *token_header, const char *token, const char *body,
+    char *response, size_t response_len, int timeout_ms, long *http_status, const char **error)
+{
+    return post(NULL, C300X_CALLBACK_CA_FILE, url, token_header, token, body, response,
+        response_len, timeout_ms, http_status, error);
+}
+
+int c300x_https_touch_post(const char *url, const char *bearer, const char *body, const char *ca)
+{
+    long status;
+    const char *error;
+    char response[2];
+    return post(&touch_easy, ca, url, "Authorization", bearer, body, response, sizeof(response),
+        1500, &status, &error) && status == 204;
+}
+
+void c300x_https_touch_close(void)
+{
+    if (touch_easy) api.easy_cleanup(touch_easy);
+    touch_easy = NULL;
 }

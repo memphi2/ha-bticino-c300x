@@ -1165,7 +1165,7 @@
           "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
           "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
           "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-          "touch_url": "Optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+          "touch_url": "Optional: HTTPS touch endpoint of the paired renderer. Leave empty for view-only. The station sends JSON gestures; never enter a token here."
         }
       },
       "ha_dashboard_page_renderer": {
@@ -1181,7 +1181,7 @@
           "enabled": "Off by default. On, it is the display's only page; the other pages keep their settings.",
           "stream_url": "The renderer's H.264 stream of the dashboard over RTSP, 800x480, with a numeric IPv4 address. The display shows it on the whole screen.",
           "still_url": "The renderer's still picture of the same dashboard over HTTP (PNG or JPEG), with a numeric IPv4 address and no name or password. The display shows it until the stream plays.",
-          "touch_url": "Optional: the renderer's address over HTTP, with a numeric IPv4 address and no name or password, that gets every touch on the picture as JSON while it happens: press, movement and release. Empty: touches do nothing."
+          "touch_url": "Optional: HTTPS touch endpoint of the paired renderer. Leave empty for view-only. The station sends JSON gestures; never enter a token here."
         }
       },
       "dashboard_alarm": {
@@ -1461,7 +1461,7 @@
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
       "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
-      "invalid_dashboard_touch_address": "A touch address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "invalid_dashboard_touch_address": "Use https://IPv4:port/touch with the renderer’s numeric IPv4 address. Do not include credentials.",
       "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",
       "dashboard_page_name_reserved": "C300X is the internal name of the status page; choose another page name.",
       "dashboard_page_name_duplicate": "Two pages have the same name; give each page its own.",

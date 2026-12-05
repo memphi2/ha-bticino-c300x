@@ -352,7 +352,7 @@ PATCH_OUTPUT_SHA256 = {
     "js/c300x_energy.js": "2c870b4e39fb41718421394f4afa35df8116e9ae247031a688f831506a823af2",
     "js/c300x_energy_consumers.js": "f4128432b1990bebb79eae88daafe54481e953ad621fcf758e685ad57f0b4377",
     "js/c300x_ringer.js": "8fb62cd682e7cf0559f08b365b24ffc8634e60e0c1d70becdddfce14ad5b3136",
-    "js/c300x_ha.js": "80617a6309145957d42fe2fb0f55c6f04946077c4aee19818d5aa98e1f67c04b",
+    "js/c300x_ha.js": "24a4bc1a06266ed60a4643f8bd5a2ae96cd3836b21a03dbfa3b486f790b5746d",
     "js/c300x_i18n.js": "160b646cbf5f612d79b4aaabb0cb406c8ed0b0ba73dc2b84e1cd00073b03e33f",
     "js/c300x_memos.js": "b6dbff893e4632a58b3328141707a82e71332fb91c4e81c869a5deb1ab5d0dde",
 }

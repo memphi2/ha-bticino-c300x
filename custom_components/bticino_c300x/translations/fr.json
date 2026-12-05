@@ -1165,7 +1165,7 @@
           "enabled": "Désactivée par défaut. Activée, c'est la seule page de l'écran ; les autres pages gardent leurs réglages.",
           "stream_url": "Le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
           "still_url": "L'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-          "touch_url": "Facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
+          "touch_url": "Facultatif : adresse HTTPS du moteur de rendu associé. Laissez vide pour afficher sans interaction. La station envoie les gestes en JSON ; ne saisissez pas de jeton."
         }
       },
       "ha_dashboard_page_renderer": {
@@ -1181,7 +1181,7 @@
           "enabled": "Désactivée par défaut. Activée, c'est la seule page de l'écran ; les autres pages gardent leurs réglages.",
           "stream_url": "Le flux H.264 du tableau de bord venant du moteur de rendu, en RTSP, 800x480, avec une adresse IPv4 numérique. L'écran l'affiche en plein écran.",
           "still_url": "L'image fixe du même tableau de bord venant du moteur de rendu, en HTTP (PNG ou JPEG), avec une adresse IPv4 numérique, sans nom ni mot de passe. L'écran l'affiche jusqu'à ce que le flux soit lu.",
-          "touch_url": "Facultatif : l'adresse du moteur de rendu en HTTP, avec une adresse IPv4 numérique, sans nom ni mot de passe, qui reçoit en JSON chaque toucher sur l'image pendant qu'il a lieu : appui, mouvement et relâchement. Vide : les touchers n'ont aucun effet."
+          "touch_url": "Facultatif : adresse HTTPS du moteur de rendu associé. Laissez vide pour afficher sans interaction. La station envoie les gestes en JSON ; ne saisissez pas de jeton."
         }
       },
       "dashboard_alarm": {
@@ -1461,7 +1461,7 @@
       "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
       "too_many_live_streams": "Les tuiles de caméra avec une adresse de flux en direct et la page de tableau de bord HA sont limitées à 8 ensemble.",
       "invalid_dashboard_still_address": "Une adresse d'image fixe n'est pas valide. Elle commence par `http:` et deux barres obliques, puis l'adresse IPv4 numérique du moteur de rendu, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle ne contient ni nom ni mot de passe, ni espace, ni guillemet, ni barre oblique inverse, et compte au plus 255 caractères.",
-      "invalid_dashboard_touch_address": "Une adresse tactile n'est pas valide. Elle commence par `http:` et deux barres obliques, puis l'adresse IPv4 numérique du moteur de rendu, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle ne contient ni nom ni mot de passe, ni espace, ni guillemet, ni barre oblique inverse, et compte au plus 255 caractères.",
+      "invalid_dashboard_touch_address": "Utilisez https://IPv4:port/touch avec l’adresse IPv4 numérique du moteur de rendu, sans identifiants.",
       "ha_dashboard_address_missing": "La page 0 a besoin d'une adresse de flux et d'une adresse d'image fixe tant qu'elle est activée.",
       "dashboard_page_name_reserved": "C300X est le nom interne de la page d'état ; choisissez un autre nom de page.",
       "dashboard_page_name_duplicate": "Deux pages ont le même nom ; donnez à chaque page le sien.",

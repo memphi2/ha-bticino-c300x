@@ -66,7 +66,16 @@ def still_picture_url(value: Any) -> str:
     return url
 
 
-_CHECKS = {STREAM_URL_KEY: live_camera_url, STILL_URL_KEY: still_picture_url, TOUCH_URL_KEY: still_picture_url}
+def touch_url(value: Any) -> str:
+    """Only the HTTPS touch route on a numeric renderer address."""
+    url = str(value or "").strip()
+    if not url.startswith("https://") or url[8:].partition("/")[2] != "touch":
+        raise ValueError("invalid touch address")
+    still_picture_url("http://" + url[8:])
+    return url
+
+
+_CHECKS = {STREAM_URL_KEY: live_camera_url, STILL_URL_KEY: still_picture_url, TOUCH_URL_KEY: touch_url}
 
 
 def valid_address(key: str, value: Any) -> bool:

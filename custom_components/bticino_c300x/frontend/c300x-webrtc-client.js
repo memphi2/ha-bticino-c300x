@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=9955c7692591e94a";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=faf8830560cc751e";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=9955c7692591e94a";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=faf8830560cc751e";
 
 export class C300XWebrtcClient {
   constructor({
@@ -200,20 +200,20 @@ export class C300XWebrtcClient {
     }
   }
 
-  // What has arrived so far: door audio packets, decoded video frames.
+  // Keep the receiver IDs: cumulative packet counts are comparable only on the same receiver.
   async receivedMedia() {
-    const media = { audio: false, video: false };
+    const media = { audioPackets: new Map(), video: false };
     let stats = null;
     try {
       stats = await this._pc?.getStats?.();
     } catch (_err) {}
-    stats?.forEach?.((report) => {
+    stats?.forEach?.((report, id) => {
       if (report.type !== "inbound-rtp") {
         return;
       }
       const kind = report.kind || report.mediaType;
-      if (kind === "audio" && report.packetsReceived > 0) {
-        media.audio = true;
+      if (kind === "audio" && Number.isSafeInteger(report.packetsReceived) && report.packetsReceived >= 0) {
+        media.audioPackets.set(id, report.packetsReceived);
       }
       if (kind === "video" && report.framesDecoded > 0) {
         media.video = true;

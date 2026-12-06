@@ -146,8 +146,8 @@ def test_reinstalled_station_confirms_new_renderer_key(monkeypatch):
     entry = _entry()
     entry.unique_id = entry.data[CONF_STATION_ID] = ID
     entry.options[CONF_HA_DASHBOARD_PAGE] = {
-        "enabled": True, "stream_url": "rtsp://192.0.2.10/dash",
-        "still_url": "http://192.0.2.10/still", "touch_url": URL,
+        "enabled": True, "stream_url": "rtsp://192.0.2.10:8564/dash",
+        "still_url": "http://192.0.2.10:8565/still", "touch_url": URL,
     }
     flow = _reauth_flow(entry)
     flow.hass.data = {}
@@ -167,6 +167,7 @@ def test_reinstalled_station_confirms_new_renderer_key(monkeypatch):
     original = {"touch_enabled": True, "touch_station": ID, "touch_psk": "old-psk", "fps": 15}
     addons.addon_info.return_value = SimpleNamespace(
         repository="local", url="https://github.com/memphi2/ha-c300x-dashboard",
+        state="started", network={"8566/tcp": 8566},
         options=original, schema=[{"name": "touch_psk"}],
     )
     monkeypatch.setitem(sys.modules, "homeassistant.components.hassio", SimpleNamespace(

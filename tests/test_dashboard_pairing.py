@@ -33,7 +33,8 @@ async def _configure():
     api, agent = AsyncMock(), AsyncMock()
     hass = SimpleNamespace(data={})
     options = {"touch_enabled": True, "fps": 15}
-    api.addon_info.return_value = SimpleNamespace(repository="local", url=PROJECT, options=options, schema=[{"name":"touch_psk"}])
+    api.addon_info.return_value = SimpleNamespace(repository="local", url=PROJECT, options=options,
+                                                 state="started", network={"8566/tcp": 8566}, schema=[{"name":"touch_psk"}])
     with patch.dict(sys.modules, {"homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)), "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace)}):
         await p.configure_touch(hass, TARGET, "a"*64, agent)
         options.update(api.set_addon_options.await_args.args[1].config)
@@ -85,6 +86,37 @@ def test_configuration_refusals_do_not_change_renderer_or_contact_station():
                 with pytest.raises(error):
                     await p.configure_touch(SimpleNamespace(data={}), TARGET, admin, agent)
         api.set_addon_options.assert_not_awaited()
+        agent.async_check_dashboard_touch.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("change", ["stream", "touch", "stopped"])
+def test_changed_instance_after_discovery_cannot_receive_a_key(change):
+    async def run():
+        api, agent = AsyncMock(), AsyncMock()
+        info = SimpleNamespace(repository="local", url=PROJECT, state="started", schema=[{"name": "touch_psk"}],
+                               options={"touch_enabled": True}, network={"8566/tcp": 8566})
+        addresses = {"stream_url": "rtsp://192.0.2.10:8564/dash", "still_url": "http://192.0.2.10:8565/still",
+                     "touch_url": URL}
+        target = p.Target(TARGET.station, ID, RendererAddon("Renderer", TARGET.addon.host, addresses, True, TARGET.addon.slug))
+        if change == "stream":
+            info.options["rtsp_path"] = "other"
+        elif change == "touch":
+            info.network["8566/tcp"] += 1
+        else:
+            info.state = "stopped"
+        api.addon_info.return_value = info
+        with (
+            patch.dict(sys.modules, {
+                "homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)),
+                "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace),
+            }),
+            pytest.raises(ValueError),
+        ):
+            await p.configure_touch(SimpleNamespace(data={}), target, "a" * 64, agent)
+        api.set_addon_options.assert_not_awaited()
+        api.restart_addon.assert_not_awaited()
         agent.async_check_dashboard_touch.assert_not_awaited()
 
     asyncio.run(run())

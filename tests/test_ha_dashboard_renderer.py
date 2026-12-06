@@ -573,4 +573,3 @@ def test_changed_renderer_never_saves_unconfirmed_touch(supervisor, change):
     result = _step(flow, "ha_dashboard_page_renderer", values)
     assert result["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
     assert CONF_HA_DASHBOARD_PAGE not in entry.options
-

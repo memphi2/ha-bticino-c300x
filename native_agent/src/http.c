@@ -7389,7 +7389,7 @@ static int handle_ui_request(
         return handle_ui_alerts(client_fd, runtime, request);
     if (!strcmp(request->path, "/ui/dashboard-touch"))
         return c300x_dashboard_touch_route(client_fd, request, client_is_loopback(client_fd)
-            && runtime->livecam.state == C300X_LIVECAM_PLAYING && !strcmp(runtime->livecam.camera, "ha_dashboard"), config);
+            && runtime->livecam.state == C300X_LIVECAM_PLAYING ? runtime->livecam.touch_view : NULL, config);
     if (c300x_http_livecam_ui(&runtime->livecam, client_fd, request, client_is_loopback(client_fd)))
         return 1;
     if (strcmp(request->method, "GET") != 0) {

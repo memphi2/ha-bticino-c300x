@@ -1979,6 +1979,7 @@ Page {
         property string camera: Api.dashboardStream(dashboardPages, currentPageIndex, "camera")
         property string still: Api.dashboardStream(dashboardPages, currentPageIndex, "still")
         property string touch: Api.dashboardStream(dashboardPages, currentPageIndex, "touch")
+        property string touchView: ""
         property bool wanted: camera !== "" && pageActive && page.visible && scroll.parent.visible && !liveView.alertShown
         property bool shown: false
         property bool playing: false
@@ -2007,7 +2008,7 @@ Page {
             back.source = Api.dashboardStream(dashboardPages, currentPageIndex, "still")
             shown = true
             showBack()
-            Api.liveCameraStart(streamView, camera)
+            Api.liveCameraStart(streamView, camera, true)
         }
 
         function close() {
@@ -2015,7 +2016,7 @@ Page {
         }
 
         function leave() {
-            release(moveX, moveY)
+            touching = false
             if (!shown) return
             shown = false
             playing = false
@@ -2050,13 +2051,13 @@ Page {
                 open()
                 return
             }
-            if (touch === "") return
+            if (!playing || touch === "") return
             touching = true
             moveX = x
             moveY = y
             sentX = x
             sentY = y
-            Api.dashboardTouch(touch, "down", x, y)
+            Api.dashboardTouch(streamView, touch, "down", x, y)
         }
 
         function drag(x, y) {
@@ -2072,13 +2073,13 @@ Page {
             }
             sentX = moveX
             sentY = moveY
-            Api.dashboardTouch(touch, "move", moveX, moveY)
+            Api.dashboardTouch(streamView, touch, "move", moveX, moveY)
         }
 
         function release(x, y) {
             if (!touching) return
             touching = false
-            Api.dashboardTouch(touch, "up", x, y)
+            Api.dashboardTouch(streamView, touch, "up", x, y)
         }
 
         Rectangle {

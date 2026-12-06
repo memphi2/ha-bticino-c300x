@@ -364,10 +364,10 @@ def test_a_touch_shows_the_round_back_button_and_a_press_on_it_leaves_the_page_o
     assert warnings(shown["output"]) == []
 
 
-def test_a_finger_on_the_stream_gets_its_release_when_the_page_is_left_on_qt4(station):
+def test_leaving_a_held_finger_to_the_native_view_stop_on_qt4(station):
     shown = view(station, "held", held=20, last=32)
     assert [body for _, _, body in shown["touches"]] == [
-        {"type": "down", "x": 100, "y": 300}, {"type": "move", "x": 100, "y": 250}, {"type": "up", "x": 100, "y": 250}]
+        {"type": "down", "x": 100, "y": 300}, {"type": "move", "x": 100, "y": 250}]
     assert shown["tabs"] == ["home"]
     assert shown["stages"]["held"]["playing"] is True and shown["stages"]["left"]["shown"] is False
     assert shown["asked"].count("/ui/livecam/stop") == 1

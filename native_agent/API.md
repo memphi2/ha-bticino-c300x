@@ -3698,10 +3698,10 @@ requests to Home Assistant require an active display bridge.
 | `GET` | `/ui/touch-tone/next` | One sleeping GUI command connection; initial `enabled=0/1`, then matching `completed` ID and actual state acknowledge a command. |
 | `POST` | `/ui/touch-tone/state` | Reports changes to the original GUI setting as `{"enabled":true}`. |
 | `GET` | `/ui/livecam/status` | The live camera view's state and the names of the cameras, as `GET /api/v1/display/live-cameras`. |
-| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. |
+| `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. Page 0 binds `X-C300X-Touch-View` here and repeats it on keepalive and stop. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |
-| `POST` | `/ui/dashboard-touch` | Only on loopback while `ha_dashboard` is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, no query or Origin. |
+| `POST` | `/ui/dashboard-touch` | Only on loopback while the bound `ha_dashboard` page is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, and `X-C300X-Gesture: <view>/<finger>`. No query or Origin. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3868,11 +3868,26 @@ its own), `502 livecam_plane_failed`, `502 livecam_player_failed`, `502
 livecam_unreachable`, `502 livecam_out_of_memory`. A camera that cannot be
 reached is otherwise told by the view's `result`, not by the start.
 
-`POST /ui/dashboard-touch` accepts a JSON gesture such as
-`{"type":"down","x":799,"y":479}`: type is `down`, `move` or `up`;
-coordinates are integers in 0–799 and 0–479. The relay returns `204` on
-delivery, `400` for invalid gesture data, `403` for failed request guards,
-`409` when busy, or `502` when the renderer request fails.
+For touch, Page 0 starts `ha_dashboard` with `"plane":"page"` and a fresh
+`X-C300X-Touch-View` (32 lowercase hex digits). Its keepalive and stop use
+that same header; a missing or mismatched ID cannot keep or stop the active
+bound view (`409 livecam_replaced`). Starting without a view ID enables no touch.
+
+`POST /ui/dashboard-touch` takes `{"type":"down","x":799,"y":479}`, then
+`move` or `up`; coordinates are integers in 0–799 and 0–479. For each down
+the GUI increases its positive decimal finger number (1–10 digits, no leading
+zero); old numbers cannot reopen a finger. All events for that finger carry `X-C300X-Gesture: <view>/<finger>`
+and the original `X-C300X-Touch-URL`. A `204` means the paired renderer
+accepted the event. Invalid data gives `400`; a stopped/foreign view or
+failed request guard gives `403`; a busy relay or no matching held finger
+gives `409`; renderer failure gives `502`.
+
+A ring, page exit, replacement or player stop discards unsent input. If the
+renderer acknowledged down, the relay ends that finger with one ordinary
+`up` at its last acknowledged coordinates on the original TLS connection.
+It waits for an in-flight down or move result, never releases an unconfirmed
+down, and never repeats an attempted up. A lost connection is not reopened
+to finish a gesture on a possibly different renderer.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

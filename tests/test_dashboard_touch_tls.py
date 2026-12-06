@@ -19,7 +19,8 @@ def test_dashboard_touch_routes_document_the_two_listener_contracts():
     check = api.split("POST /api/v1/display/dashboard-touch/check", 1)[1].split("\n\n", 2)
     assert all(term in " ".join(check[:2]) for term in ("bearer", "proof", "pair_check"))
     ui = next(line for line in api.splitlines() if "| `/ui/dashboard-touch` |" in line)
-    assert all(term in ui for term in ("`POST`", "loopback", "X-C300X-UI", "X-C300X-Touch-URL"))
+    assert all(term in ui for term in ("`POST`", "loopback", "X-C300X-UI", "X-C300X-Touch-URL", "X-C300X-Gesture: <view>/<finger>"))
+    assert "X-C300X-Touch-View" in next(line for line in api.splitlines() if "| `/ui/livecam/start` |" in line)
 
 
 @pytest.fixture(scope="module")

@@ -268,6 +268,10 @@ function playing(pages) {
     assert.equal(down.method, "POST");
     assert.equal(down.headers["X-C300X-Touch-URL"], TOUCH);
     assert.equal(down.headers["X-C300X-UI"], "1");
+    const view = s.livecam()[0].headers["X-C300X-Touch-View"];
+    assert.match(view, /^[a-f0-9]{32}$/);
+    assert.equal(s.livecam()[1].headers["X-C300X-Touch-View"], view);
+    assert.equal(down.headers["X-C300X-Gesture"], view + "/1");
     assert.equal(down.headers["Content-Type"], "application/json");
     assert.deepEqual(body(down), {type: "down", x: 400, y: 241});
     down.answer(200, {});
@@ -504,8 +508,7 @@ for (const [result, key] of [["unreachable", "live_camera_unreachable"], ["no_h2
     assert.equal(s.touches().length, sent, "the button's touch is not the renderer's");
 }
 
-// A finger on the picture when the stream ends (the page left, a ring, an alert): the renderer gets the
-// release at once, and the finger lifted later sends nothing more.
+// The native view stop owns the release. A late move or finger lift is not new page input.
 for (const [name, end] of [
     ["hidden", s => s.set(s.page, {visible: false})],
     ["aboutToHide", s => s.set(s.page, {pageActive: false})],
@@ -523,14 +526,61 @@ for (const [name, end] of [
     end(s);
     assert.equal(s.view.shown, false, name);
     const types = () => s.touches().map(request => JSON.parse(request.body).type);
-    assert.deepEqual(types(), ["down", "move", "up"], name);
-    assert.deepEqual(JSON.parse(s.touches()[2].body), {type: "up", x: 100, y: 240}, name);
-    s.touches()[2].answer(204, {});
+    assert.deepEqual(types(), ["down", "move"], name);
     s.drag(100, 200);
     s.advance(400);
     s.lift(100, 200);
     s.advance(400);
-    assert.deepEqual(types(), ["down", "move", "up"], name + ": one release");
+    assert.deepEqual(types(), ["down", "move"], name + ": no second release");
+}
+
+// Changing the touch address does not move a finger. Queued work and a late
+// acknowledgment from the old view cannot advance the new view's queue.
+{
+    const s = playing();
+    s.press(10, 20);
+    s.view.touch = "https://192.0.2.31:8566/touch";
+    s.touches()[0].answer(204, {});
+    s.lift(10, 20);
+    const old = s.touches()[1];
+    assert.equal(old.headers["X-C300X-Touch-URL"], TOUCH);
+    const first = s.livecam()[0].headers["X-C300X-Touch-View"];
+    assert.equal(old.headers["X-C300X-Gesture"], first + "/1");
+    s.press(30, 40);
+    s.lift(30, 40);
+    s.set(s.page, {pageActive: false});
+    s.set(s.page, {pageActive: true});
+    assert.equal(s.livecam().at(-2).headers["X-C300X-Touch-View"], first);
+    const second = s.livecam().at(-1).headers["X-C300X-Touch-View"];
+    assert.notEqual(first, second);
+    s.livecam().at(-1).answer(200, s.status("starting"));
+    s.advance(500);
+    s.livecam().at(-1).answer(200, s.status("playing"));
+    s.press(50, 60);
+    s.lift(50, 60);
+    old.answer(204, {});
+    assert.equal(s.touches().length, 3);
+    s.touches()[2].answer(204, {});
+    assert.deepEqual(s.touches().slice(2).map(r => [r.headers["X-C300X-Gesture"], JSON.parse(r.body).type]),
+        [[second + "/1", "down"], [second + "/1", "up"]]);
+}
+
+// A late hide/lift from a different QML page instance must not use the new owner's token.
+{
+    const s = playing();
+    s.press(10, 20);
+    s.touches()[0].answer(204, {});
+    const other = {shown: true, reason: "", tick: {restart() {}, stop() {}}};
+    s.Api.liveCameraStart(other, "ha_dashboard", true);
+    s.Api.dashboardTouch(other, TOUCH, "down", 50, 60);
+    const down = s.touches().at(-1);
+    down.answer(204, {});
+    s.lift(10, 20);
+    s.view.leave();
+    assert.equal(s.touches().at(-1), down);
+    assert.equal(s.stops(), 0);
+    s.Api.dashboardTouch(other, TOUCH, "up", 50, 60);
+    assert.equal(s.touches().at(-1).headers["X-C300X-Gesture"], down.headers["X-C300X-Gesture"]);
 }
 
 // A sideways swipe is the renderer's, which switches between its own dashboards: it gets the whole

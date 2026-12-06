@@ -181,7 +181,8 @@ the **Station call state** sensor ([all entities](../reference.md#entities)).
 
 Through Home Assistant's own HomeKit Bridge, an outdoor unit's camera
 works as a HomeKit doorbell: HomeKit announces the ring, shows the visitor
-while the unit rings and opens the live view. With the camera listed under
+while the unit rings and opens the live view. If the ringing unit is known
+to have no camera, HomeKit gets no preview stream. With the camera listed under
 **Cameras that support audio** in the HomeKit Bridge options, the live view
 has the door's sound; while the unit rings the sound is silent, as the
 station sends none before a call is answered, and answering the call ends

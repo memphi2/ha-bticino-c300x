@@ -55,7 +55,6 @@ void c300x_http_intercom_hangup(int client_fd, const struct c300x_call_routes *r
     const struct c300x_openwebnet_async *bus = routes->openwebnet;
     char own[C300X_UNIT_WHERE_LEN], frame[sizeof(hub->intercom_frame)];
 
-    struct c300x_openwebnet_scope scope = {0};
     /* The worker retains this request's only command until completion or abandonment. */
     if (bus && c300x_openwebnet_async_owns(bus)) {
         send_hangup(client_fd, hub, bus->job.first, bus->job.scope);
@@ -89,11 +88,10 @@ void c300x_http_intercom_hangup(int client_fd, const struct c300x_call_routes *r
         return;
     }
     hub->intercom_kind = c300x_intercom_end_frame(&hub->intercom, own, frame, sizeof(frame));
-    if (id) {
-        long long now = c300x_monotonic_ms();
-        scope = (struct c300x_openwebnet_scope){&hub->hangup_guard, hub->intercom.seq};
-        c300x_openwebnet_guard_set(&hub->hangup_guard, scope.generation,
-                                   now + c300x_intercom_timeout_ms(&hub->intercom, now));
-    }
+    /* A manual request selects the current instance here, not after the handshake. */
+    long long now = c300x_monotonic_ms();
+    struct c300x_openwebnet_scope scope = {&hub->hangup_guard, hub->intercom.seq};
+    c300x_openwebnet_guard_set(&hub->hangup_guard, scope.generation,
+                               now + c300x_intercom_timeout_ms(&hub->intercom, now));
     send_hangup(client_fd, hub, frame, scope);
 }

@@ -161,7 +161,8 @@ static inline size_t c300x_rtsp_client_slots_send_targets(
         if (!slot->active || slot->source_bound || slot->fd < 0 || slot->parked || !slot->played || slot->writer == NULL) {
             continue;
         }
-        if ((audio && !slot->audio_enabled) || (slot->ring_preview && !ring_video)) {
+        if ((audio && !slot->audio_enabled)
+            || (slot->ring_preview && (!ring_video || slot->video_interleaved_channel < 0))) {
             continue;
         }
         /* Retain the socket while the caller still holds the ownership lock.

@@ -75,6 +75,48 @@ static void scoped_neg_late_listener(void) {
     close(clients[2]);
 }
 
+static void ring_preview_neg_audio(void) {
+    char id[32], path[96];
+    int station, channel;
+    size_t len;
+    unsigned char packet[2048];
+    ring_with_caller(id, &station);
+    snprintf(path, sizeof(path), "/ring-preview/%s/20", id);
+    int video = rtsp_open(), audio = rtsp_open();
+    assert(rtsp_request(video, "DESCRIBE", path, "") == 200 && neg_setup(video, path, 1, 4) == 200);
+    /* A repeated DESCRIBE must not replace the channel selected by SETUP. */
+    assert(rtsp_request(video, "DESCRIBE", path, "") == 200);
+    assert(rtsp_request(video, "PLAY", path, "") == 200);
+    rtsp_playing(video, path);
+    assert(rtsp_request(audio, "DESCRIBE", path, "") == 200 && neg_setup(audio, path, 0, 0) == 200);
+    assert(rtsp_request(audio, "PLAY", path, "") == 200);
+    bool audio_info = strstr(rtsp_response, "/streamid=0;") != NULL;
+    assert(preview_frame(audio, &channel, packet, sizeof(packet), &len) && len == 172);
+    unsigned ts = 0;
+    preview_ring_video(&ts);
+    assert(preview_frame(video, &channel, packet, sizeof(packet), &len) && channel == 4 && (packet[1] & 127) == 96);
+    /* The same ring IDR went through fanout. Only silent PCMU belongs on this socket. */
+    long long until = preview_now_us() + 120000;
+    do {
+        assert(preview_frame(audio, &channel, packet, sizeof(packet), &len));
+        assert(channel == 0 && (packet[1] & 127) == 0 && len == 172);
+        for (size_t n = 12; n < len; ++n) assert(packet[n] == 0xff);
+    } while (preview_now_us() < until);
+    assert(audio_info);
+    close(video);
+    wait_clients(2);
+    int none = rtsp_open();
+    assert(rtsp_request(none, "DESCRIBE", path, "") == 200);
+    assert(rtsp_request(none, "PLAY", path, "") == 455);
+    /* An aggregate SETUP does not select the ring's video track. */
+    assert(rtsp_request(none, "SETUP", path, "Transport: RTP/AVP/TCP;unicast;interleaved=0-1\r\n") != 200);
+    close(none);
+    station_send("CANCEL", 1, NULL);
+    wait_ring_code(200, 1);
+    close(audio);
+    close(station);
+}
+
 /* The reverse case: the first client's SDP was audio only, but SIP accepted
  * video. A late listener can select it without sending it to the owner. */
 static void scoped_neg_late_camera(void) {

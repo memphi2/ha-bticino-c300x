@@ -40,6 +40,7 @@ CASES = {
     "scoped_bad_video_key": 1,
     "scoped_neg_first_audio_declined": 1, "scoped_neg_first_audio_accepted": 1,
     "scoped_neg_late_listener": 1, "scoped_neg_late_camera": 1,
+    "ring_preview_neg_audio": 0,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,

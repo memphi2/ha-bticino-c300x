@@ -14,6 +14,12 @@ SYSTEM_LIBRARIES = ("libc.so.6", "libpthread.so.0", "libdl.so.2", "ld-linux-armh
 # What the agent loads with dlopen/dlsym at run time. A firmware that lacks one
 # of these functions fails only when the feature is used, so it is checked here.
 RUNTIME_SYMBOLS: dict[str, tuple[str, ...]] = {
+    "libgnutls.so.30": (
+        "gnutls_global_init", "gnutls_init", "gnutls_deinit", "gnutls_priority_set_direct",
+        "gnutls_psk_allocate_client_credentials", "gnutls_psk_free_client_credentials",
+        "gnutls_psk_set_client_credentials", "gnutls_credentials_set", "gnutls_transport_set_int2",
+        "gnutls_handshake", "gnutls_record_send", "gnutls_record_recv", "gnutls_record_get_direction",
+    ),
     "libcurl.so.4": (
         "curl_easy_cleanup", "curl_easy_getinfo", "curl_easy_init", "curl_easy_perform",
         "curl_easy_setopt", "curl_global_init", "curl_slist_append", "curl_slist_free_all",

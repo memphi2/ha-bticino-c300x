@@ -788,7 +788,7 @@
       "device_install_failed": "Die SSH-Installation ist fehlgeschlagen. Prüfe den SSH-Zugriff und versuche es erneut.",
       "device_display_timeout": "Die Display-Dateien wurden nicht innerhalb der Zeitgrenze geschrieben; das Gerät wurde angewiesen, die vorherigen Dateien wiederherzustellen. Prüfe, ob das Display funktioniert, und versuche es erneut.",
       "device_install_verify_failed": "Die Installation ist fertig, aber der native Agent antwortet nicht mit dem generierten Zugangsschlüssel.",
-      "reinstall_identity_unavailable": "Home Assistant konnte den Monitor nicht eindeutig zuordnen. Es wurde nichts geändert. Prüfe die IP-Adresse und verwende für die Neuinstallation den vorhandenen Eintrag des Monitors. Die gemeinsame USB-Adresse allein reicht nicht aus.",
+      "reinstall_identity_unavailable": "Home Assistant konnte die Station keinem Eintrag zuordnen. Es wurde nichts geändert. Hat die Station einen Eintrag, prüfe ihre IP-Adresse und installiere den Agent über diesen Eintrag neu. Wird das Hinzufügen einer zweiten Station abgelehnt, lösche die erste Station, füge sie erneut hinzu und füge dann die zweite hinzu.",
       "invalid_agent_port": "Gib einen gültigen Device-Agent-Port ein.",
       "invalid_agent_host": "Gib den Device-Agent-Host ein.",
       "invalid_callback_base_url": "Eine erreichbare HTTP- oder HTTPS-Basis-URL von Home Assistant eingeben oder leer lassen.",

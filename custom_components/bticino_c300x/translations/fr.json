@@ -788,7 +788,7 @@
       "device_install_failed": "L'installation SSH a échoué. Vérifiez l'accès SSH et réessayez.",
       "device_display_timeout": "Les fichiers de l'écran n'ont pas été écrits dans le délai imparti ; l'appareil a reçu l'ordre de remettre les fichiers précédents. Vérifiez que l'écran fonctionne et réessayez.",
       "device_install_verify_failed": "L'installation est terminée, mais l'agent natif ne répond pas avec la clé d'accès générée.",
-      "reinstall_identity_unavailable": "Home Assistant ne peut pas associer ce moniteur à une entrée avec certitude. Rien n’a été modifié. Vérifiez son adresse IP et utilisez son entrée existante pour réinstaller l’agent. L’adresse USB partagée ne suffit pas à l’identifier.",
+      "reinstall_identity_unavailable": "Home Assistant ne peut pas associer la station à une entrée. Rien n’a été modifié. Si la station a une entrée, vérifiez son adresse IP et réinstallez l’agent depuis cette entrée. Si l’ajout d’une deuxième station est refusé, supprimez la première station, ajoutez-la à nouveau, puis ajoutez la deuxième.",
       "invalid_agent_port": "Saisissez un port valide pour l'agent appareil.",
       "invalid_agent_host": "Saisissez l'hôte de l'agent appareil.",
       "invalid_callback_base_url": "Saisir une URL de base HTTP ou HTTPS de Home Assistant accessible, ou laisser vide.",

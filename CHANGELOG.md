@@ -52,11 +52,11 @@ Changes:
   1.7.19 or 2.0.2): a camera tile with a **Live stream address** no longer
   falls seconds behind the camera. Run the agent update Repair after the
   update.
-- **Two stations in one Home Assistant:** a new monitor gets an ID based on
-  its own Wi-Fi hardware address. Adding a known monitor at a new address
+- **Two stations in one Home Assistant:** a new station gets an ID based on
+  its own Wi-Fi hardware address. Adding a known station at a new address
   with its saved keys keeps the existing entry and does not reinstall the
-  agent. If two monitors share an old USB-based ID, that ID alone cannot
-  transfer an entry or its keys to another monitor.
+  agent. If adding a second station is refused, delete the first station,
+  add it again, then add the second one.
 - **Repairs** now say which station they belong to: each title starts with
   the station's name, so with two stations the two agent update Repairs, for
   example, can be told apart. A second station set up with the default name

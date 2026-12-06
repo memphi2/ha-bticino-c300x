@@ -788,7 +788,7 @@
       "device_install_failed": "Installazione SSH non riuscita. Controlla l'accesso SSH e riprova.",
       "device_display_timeout": "I file del display non sono stati scritti entro il tempo limite; al dispositivo è stato chiesto di ripristinare i file precedenti. Controlla che il display funzioni e riprova.",
       "device_install_verify_failed": "L'installazione è terminata, ma l'agent nativo non risponde con la chiave di accesso generata.",
-      "reinstall_identity_unavailable": "Home Assistant non è riuscito ad associare con certezza il monitor a una voce. Non è stato modificato nulla. Controlla l’indirizzo IP e usa la voce esistente del monitor per reinstallare l’agente. Il solo indirizzo USB condiviso non basta a identificarlo.",
+      "reinstall_identity_unavailable": "Home Assistant non è riuscito ad associare la stazione a una voce. Non è stato modificato nulla. Se la stazione ha una voce, controlla il suo indirizzo IP e reinstalla l’agente da quella voce. Se l’aggiunta di una seconda stazione viene rifiutata, elimina la prima stazione, aggiungila di nuovo e poi aggiungi la seconda.",
       "invalid_agent_port": "Inserisci una porta valida per il device agent.",
       "invalid_agent_host": "Inserisci l'host del device agent.",
       "invalid_callback_base_url": "Inserire un URL di base HTTP o HTTPS di Home Assistant raggiungibile, oppure lasciare vuoto.",

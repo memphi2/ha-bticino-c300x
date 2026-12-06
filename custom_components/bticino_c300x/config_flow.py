@@ -1306,7 +1306,7 @@ class BticinoC300XConfigFlow(
             data_updates[CONF_SHARED_SECRET] = secrets.token_urlsafe(32)
             data_updates[CONF_EVENT_WEBHOOK_TOKEN] = secrets.token_urlsafe(32)
 
-        return self._async_update_reconfigured_entry(entry, data_updates, _RECONFIGURED_OPTION_KEYS)
+        return await self._async_update_reconfigured_entry(entry, data_updates, _RECONFIGURED_OPTION_KEYS)
 
     @staticmethod
     @callback

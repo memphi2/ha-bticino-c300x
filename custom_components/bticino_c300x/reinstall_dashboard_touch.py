@@ -1,4 +1,4 @@
-"""Recover a saved Page 0 renderer pairing after installing new station keys."""
+"""Recover a saved Page 0 renderer pairing after a station credential change."""
 
 from __future__ import annotations
 
@@ -44,6 +44,13 @@ def _touch_addresses(entry: Any) -> dict[str, str]:
     return {key: page[key] for key in ADDRESS_KEYS}
 
 
+async def async_restore_changed_touch_key(hass: Any, entry: Any, previous: str) -> None:
+    """Only a change of the effective, saved maintenance key invalidates the pairing."""
+    admin = entry_config_value(entry, CONF_MAINTENANCE_TOKEN, "")
+    if admin != previous:
+        await async_restore_touch(hass, entry, admin, install_verified=bool(admin))
+
+
 async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_verified: bool) -> None:
     addresses = _touch_addresses(entry)
     if not addresses:
@@ -85,6 +92,6 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
                 async_create_touch_repair(hass, entry)
             raise
         except Exception as err:
-            _LOGGER.debug("Dashboard touch pairing failed after reinstall: %s", type(err).__name__)
+            _LOGGER.debug("Dashboard touch pairing failed: %s", type(err).__name__)
     if current():
         async_create_touch_repair(hass, entry)

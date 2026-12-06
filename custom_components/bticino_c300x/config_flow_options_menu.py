@@ -14,11 +14,13 @@ from .config_flow_entry_update import async_ensure_entry_reload
 from .config_flow_features import current_connection_options
 from .config_flow_input import _feature_input
 from .const import (
+    CONF_MAINTENANCE_TOKEN,
     CONF_NATIVE_TWO_WAY_AUDIO,
     CONF_VIDEO_ENABLED,
     RETIRED_AUDIO_OPTION_KEYS,
 )
 from .entry_config import entry_config_value
+from .reinstall_dashboard_touch import async_restore_changed_touch_key
 
 
 class OptionsMenuSteps:
@@ -52,6 +54,7 @@ class OptionsMenuSteps:
 
         flow: Any = self
         entry = flow._config_entry
+        previous = entry_config_value(entry, CONF_MAINTENANCE_TOKEN, "")
         had_listeners = bool(entry.update_listeners)
         changed = False
         if options != self._unchanged_options or (
@@ -87,6 +90,8 @@ class OptionsMenuSteps:
             not had_listeners or getattr(state, "authentication_failed", False)
         )
         async_ensure_entry_reload(flow.hass, entry, changed=changed, had_listeners=had_listeners, force=recover)
+        if self._connection_validated and changed:
+            await async_restore_changed_touch_key(flow.hass, entry, previous)
         # The next area starts from what is saved now.
         self._unchanged_options = None
         self._connection_validated = False

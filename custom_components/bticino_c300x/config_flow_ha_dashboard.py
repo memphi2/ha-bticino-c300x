@@ -1,14 +1,8 @@
-"""Page 0 of the page list: the form of the HA dashboard page.
+"""Configure Page 0 for standalone viewing or verified touch with the renderer app.
 
-The page is the first entry of the page list where the agent can play its
-stream. Its form has a switch, off by default, and the renderer's addresses.
-Saving it saves all settings, as every area of the settings does, and returns
-to the page list.
-
-Where the renderer add-on is installed (ha_dashboard_renderer.py), the form
-opens as its own step with the add-on's addresses filled in and a text that
-says so; it is saved the same way. Otherwise it opens with the saved
-addresses, to be typed.
+Both forms accept stream and still picture addresses. A saved touch address
+survives discovery failures; saving an enabled page with touch requires a
+fresh match to the running app and confirmation from the monitor.
 """
 
 from __future__ import annotations
@@ -177,5 +171,5 @@ class HaDashboardPageSteps:
             description_placeholders=placeholders,
         ))
 
-    # The form filled in from the renderer add-on is sent to its own step.
+    # The prefilled form has its own translated description.
     async_step_ha_dashboard_page_renderer = async_step_ha_dashboard_page

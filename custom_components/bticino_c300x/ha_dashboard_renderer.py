@@ -1,19 +1,10 @@
-"""The renderer add-on: where Page 0 takes its addresses from.
+"""Discover the Page 0 renderer and the addresses the monitor can reach.
 
-The C300X Dashboard Renderer add-on draws the HA dashboard for Page 0. Its
-slug ends in ``_c300x_dashboard`` (the start names the add-on repository).
-It serves the stream over RTSP on host port 8564 at the path of its
-``rtsp_path`` option, and the still picture and health
-over HTTP on host port 8565. Optional authenticated touch uses HTTPS on 8566. The ports are host ports, so the station
-reaches them at the LAN address of the Home Assistant host.
-
-When Home Assistant runs under the Supervisor and the add-on is installed,
-the Page 0 form opens with the addresses filled in from it: the add-on's
-options and port mapping from the Supervisor, and the host's IPv4 address on
-the route to the station from the network integration. Without the
-Supervisor or without the add-on, nothing is filled in and the addresses are
-typed as before. Nothing is read at runtime; the saved addresses are the ones
-the form showed.
+Supervisor supplies the stream path and port mappings; Home Assistant supplies
+the IPv4 address on the route to the monitor. Touch pairing requires the
+verified renderer app to be running with touch enabled and its HTTPS port mapped.
+A standalone renderer can provide the RTSP stream and HTTP still picture,
+but entering a touch address does not pair it.
 """
 
 from __future__ import annotations
@@ -38,13 +29,13 @@ _PROJECT = "https://github.com/memphi2/ha-c300x-dashboard"
 _RTSP_PORT = "8564/tcp"
 _HTTP_PORT = "8565/tcp"
 _DEFAULT_RTSP_PATH = "dash"
-# The add-on's own rule for the option.
+# The renderer app's rule for the stream path.
 _RTSP_PATH_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
 
 @dataclass(frozen=True)
 class RendererAddon:
-    """The installed renderer add-on and the addresses the station reaches it at."""
+    """The installed renderer app and its station-facing addresses."""
 
     name: str
     host: str
@@ -54,7 +45,7 @@ class RendererAddon:
 
 
 async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> RendererAddon | None:
-    """Return the renderer add-on with its addresses, or None where there is none to use."""
+    """Return an installed renderer app with usable picture addresses, if available."""
 
     if not is_hassio(hass):
         return None
@@ -68,7 +59,7 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
     rtsp_port = _host_port(network, _RTSP_PORT)
     http_port = _host_port(network, _HTTP_PORT)
     if rtsp_port is None or http_port is None:
-        # A port switched off in the add-on's network settings: the station cannot reach it.
+        # Both picture ports must be reachable from the station.
         return None
     options = info.get("options") or {}
     path = options.get("rtsp_path")
@@ -89,7 +80,7 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
 
 
 async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
-    """Return slug, name, options and port mapping of the installed add-on, a started one first."""
+    """Read the installed renderer's options and port mapping, preferring a running app."""
 
     from homeassistant.components.hassio import (
         HassioNotReadyError,
@@ -150,7 +141,7 @@ async def async_is_project_renderer(client: Any, slug: str, info: Any) -> bool:
 
 
 def _host_port(network: Mapping[str, Any], container_port: str) -> int | None:
-    """Return the host port of an add-on port, or None where it is switched off."""
+    """Return the mapped host port, or None if the port is disabled."""
 
     port = network.get(container_port, int(container_port.split("/", 1)[0]))
     return port if isinstance(port, int) and not isinstance(port, bool) and 0 < port < 65536 else None

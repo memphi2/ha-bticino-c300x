@@ -70,7 +70,10 @@ def test_page_zero_explains_managed_touch_and_standalone_viewing():
     guide = section("classe-300x/3-display.md", "Page 0: HA dashboard")
     readme = (ROOT / "README.md").read_text().split("### Use Your Home Assistant Dashboard", 1)[1].split("\n## ", 1)[0]
     release = (ROOT / "CHANGELOG.md").read_text().split("## v3.3.0 -", 1)[1].split("\n- **Intercom", 1)[0]
-    for text in (guide, readme, release):
+    reference = next(line for line in (DOCS / "reference.md").read_text().splitlines()
+                     if line.startswith("| Display > Display pages > **Page 0: HA dashboard**"))
+    assert "Leave **Touch address** empty" in reference
+    for text in (guide, readme, release, reference):
         assert "standalone" in text.lower() and "view-only" in text.lower()
         assert "add-on" not in text.lower()
     assert "maintenance credential" in guide and "Touch input" in guide

@@ -1147,14 +1147,14 @@
           "display": "Zurück"
         },
         "menu_option_descriptions": {
-          "ha_dashboard_page": "Ein Home-Assistant-Dashboard auf dem ganzen Display, vom Add-on C300X Dashboard Renderer. Standardmäßig aus.",
+          "ha_dashboard_page": "Zeigt ein Home-Assistant-Dashboard im Vollbild, mit der App C300X Dashboard Renderer oder einem eigenen Renderer. Standardmäßig aus.",
           "page_new": "Bis zu sieben eigene Seiten.",
           "display": "Zurück zum Display-Menü."
         }
       },
       "ha_dashboard_page": {
         "title": "Seite 0: HA-Dashboard",
-        "description": "Ein Home-Assistant-Dashboard auf dem ganzen Display. Das Add-on C300X Dashboard Renderer zeichnet es und bietet es als Stream und als Standbild an; ist es in diesem Home Assistant installiert, trägt es diese Adressen beim Öffnen des Formulars ein. Ohne das Add-on gib die Adressen eines eigenen Renderers ein. Solange diese Seite an ist, ist sie die einzige Seite des Displays.",
+        "description": "Mit einem eigenen Renderer kannst du das Dashboard nur anzeigen. Gib seine Stream- und Standbild-Adresse ein. Für Touch brauchst du Home Assistant mit Supervisor und die laufende App C300X Dashboard Renderer.",
         "data": {
           "enabled": "HA-Dashboard-Seite zeigen",
           "stream_url": "Stream-Adresse",
@@ -1165,12 +1165,12 @@
           "enabled": "Standardmäßig aus. Eingeschaltet ist sie die einzige Seite des Displays; die anderen Seiten behalten ihre Einstellungen.",
           "stream_url": "Der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
           "still_url": "Das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-          "touch_url": "Optional: HTTPS-Touch-Adresse des gekoppelten Renderers. Zum reinen Anzeigen leer lassen. Die Station sendet Gesten als JSON; hier kein Token eingeben."
+          "touch_url": "Bei einem eigenen Renderer leer lassen. War Touch bereits eingerichtet, behalte die gespeicherte Adresse und warte mit dem Speichern, bis die Renderer-App wieder läuft."
         }
       },
       "ha_dashboard_page_renderer": {
         "title": "Seite 0: HA-Dashboard",
-        "description": "Ein Home-Assistant-Dashboard auf dem ganzen Display, gezeichnet vom Renderer-Add-on **{addon}** in diesem Home Assistant. Seine Adressen sind eingetragen, mit der Adresse dieses Hosts {host}; speichere, um sie zu übernehmen. Das Add-on muss laufen, damit das Display das Dashboard zeigt. Solange diese Seite an ist, ist sie die einzige Seite des Displays.",
+        "description": "Home Assistant hat die Renderer-App **{addon}** unter {host} gefunden und die Stream- und die Standbild-Adresse eingetragen. Die App muss laufen, damit der Monitor das Dashboard anzeigt.",
         "data": {
           "enabled": "HA-Dashboard-Seite zeigen",
           "stream_url": "Stream-Adresse",
@@ -1181,7 +1181,7 @@
           "enabled": "Standardmäßig aus. Eingeschaltet ist sie die einzige Seite des Displays; die anderen Seiten behalten ihre Einstellungen.",
           "stream_url": "Der H.264-Stream des Dashboards vom Renderer über RTSP, 800x480, mit numerischer IPv4-Adresse. Das Display zeigt ihn auf dem ganzen Bildschirm.",
           "still_url": "Das Standbild desselben Dashboards vom Renderer über HTTP (PNG oder JPEG), mit numerischer IPv4-Adresse, ohne Name und Passwort. Das Display zeigt es, bis der Stream läuft.",
-          "touch_url": "Optional: HTTPS-Touch-Adresse des gekoppelten Renderers. Zum reinen Anzeigen leer lassen. Die Station sendet Gesten als JSON; hier kein Token eingeben."
+          "touch_url": "Für verschlüsselte Touch-Eingaben aktiviere die Touch-Eingabe in der Renderer-App und übernimm alle erkannten Adressen unverändert, auch die HTTPS-Touch-Adresse. Zum reinen Anzeigen leer lassen."
         }
       },
       "dashboard_alarm": {

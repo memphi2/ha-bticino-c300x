@@ -211,9 +211,15 @@ static void caller_capacity(struct c300x_config *config)
         struct sink sink = {0};
         char xml[1024] = "<archive><obj id='10050' cid='10050' dev='2'><ist where='1#2'/><ist where='0'/>";
         size_t used = strlen(xml);
-        for (int door = 2; door < 16; door++)
-            used += (size_t)snprintf(xml + used, sizeof(xml) - used, "<ist where='%d'/>", door);
-        snprintf(xml + used, sizeof(xml) - used, "%s</obj></archive>", cases[i].tail);
+        for (int door = 2; door < 16; door++) {
+            size_t remaining = sizeof(xml) - used;
+            int written = snprintf(xml + used, remaining, "<ist where='%d'/>", door);
+            assert(written >= 0 && (size_t)written < remaining);
+            used += (size_t)written;
+        }
+        size_t remaining = sizeof(xml) - used;
+        int written = snprintf(xml + used, remaining, "%s</obj></archive>", cases[i].tail);
+        assert(written >= 0 && (size_t)written < remaining);
         c300x_station_archive_parse(&archive, xml, NULL);
         unlink(media);
         c300x_call_hub_init(&hub, config, emit, &sink);

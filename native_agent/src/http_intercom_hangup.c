@@ -40,29 +40,25 @@ static int bus_kind(const char *kind)
     return 6;
 }
 
-/* hub->intercom_frame, once checked: its answer goes out whatever the call
- * did since. */
-static void send_hangup(int client_fd, struct c300x_call_hub *hub)
+static void send_hangup(int client_fd, const struct c300x_call_hub *hub, const char *frame)
 {
     char reply[C300X_MAX_FRAME_LEN], error[C300X_MAX_ERROR_LEN];
     char error_json[C300X_JSON_QUOTED_LEN(C300X_MAX_ERROR_LEN)], body[sizeof(error_json) + 32];
 
-    if (!c300x_openwebnet_send(hub->config, hub->intercom_frame, reply, sizeof(reply), error, sizeof(error))) {
+    if (!c300x_openwebnet_send(hub->config, frame, reply, sizeof(reply), error, sizeof(error))) {
         if (c300x_openwebnet_deferred()) {
             return;
         }
     } else {
         c300x_copy_string(error, sizeof(error), strcmp(reply, "*#*1##") == 0 ? "" : "command_refused");
     }
-    hub->intercom_frame[0] = '\0';
     if (error[0] != '\0') {
         snprintf(body, sizeof(body), "{\"ok\":false,\"error\":%s}\n",
                  c300x_json_string(error, error_json, sizeof(error_json)));
         c300x_http_send_json(client_fd, 502, "Bad Gateway", body);
         return;
     }
-    /* kind: the agent's own word, or null. */
-    const char *kind = started_kind(&hub->intercom);
+    const char *kind = hub->intercom_kind;
     snprintf(body, sizeof(body), "{\"ok\":true,\"kind\":%s%s%s}\n", kind ? "\"" : "", kind ? kind : "null",
              kind ? "\"" : "");
     c300x_http_send_json(client_fd, 200, "OK", body);
@@ -72,19 +68,16 @@ int c300x_http_intercom_hangup_route(int client_fd, const struct c300x_call_rout
                                      const struct request *request)
 {
     struct c300x_call_hub *hub = routes->hub;
-    int owns = routes->openwebnet != NULL && c300x_openwebnet_async_owns(routes->openwebnet);
-    char own[C300X_UNIT_WHERE_LEN];
+    const struct c300x_openwebnet_async *bus = routes->openwebnet;
+    char own[C300X_UNIT_WHERE_LEN], frame[sizeof(hub->intercom_frame)];
 
     if (strcmp(request->path, HANGUP_PATH) != 0 || strcmp(request->method, "POST") != 0 || hub->config == NULL) {
         return 0;
     }
-    /* Its command is out: only its answer counts now. */
-    if (owns && hub->intercom_fd == client_fd && hub->intercom_frame[0] != '\0') {
-        send_hangup(client_fd, hub);
+    /* The worker retains this request's only command until completion or abandonment. */
+    if (bus && c300x_openwebnet_async_owns(bus)) {
+        send_hangup(client_fd, hub, bus->job.first);
         return 1;
-    }
-    if (hub->intercom_fd == client_fd) {
-        hub->intercom_frame[0] = '\0';
     }
     /* The tracker's and the call table's timeouts first. */
     (void)c300x_call_hub_busy(hub);
@@ -97,13 +90,20 @@ int c300x_http_intercom_hangup_route(int client_fd, const struct c300x_call_rout
         refuse(client_fd, 409, "Conflict", "station_busy");
         return 1;
     }
+    /* The end frame has no call ID. Do not queue it for a later call or
+     * replace an in-flight command's kind while its reply is pending. */
+    if (bus && (c300x_request_worker_owned_by_other(&bus->worker, client_fd)
+                || c300x_request_queue_first(bus->worker.queue, &bus->worker) >= 0)) {
+        refuse(client_fd, 502, "Bad Gateway", "openwebnet_busy");
+        return 1;
+    }
     if (!c300x_station_own_where(C300X_CONF_XML_PATH, own, sizeof(own)) || strlen(own) > 4
         || strspn(own, "0123456789") != strlen(own)) {
         refuse(client_fd, 503, "Service Unavailable", "own_where_unknown");
         return 1;
     }
-    hub->intercom_fd = client_fd;
-    snprintf(hub->intercom_frame, sizeof(hub->intercom_frame), "*8*3#%d#2*4%s##", bus_kind(started_kind(&hub->intercom)), own);
-    send_hangup(client_fd, hub);
+    hub->intercom_kind = started_kind(&hub->intercom);
+    snprintf(frame, sizeof(frame), "*8*3#%d#2*4%s##", bus_kind(hub->intercom_kind), own);
+    send_hangup(client_fd, hub, frame);
     return 1;
 }

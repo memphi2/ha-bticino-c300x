@@ -8,7 +8,11 @@
 #include "../src/openwebnet_async.h"
 
 #define CALLS "/api/v1/calls"
+#define START "/api/v1/intercom/actions/call"
 #define QUERY "*#8**35##"
+#define HANGUP "/api/v1/intercom/actions/hangup"
+#define EXTERNAL_END "*8*3#7#2*411##"
+#define PAGER_END "*8*3#14#2*411##"
 
 static struct c300x_config config;
 static struct c300x_call_hub hub;
@@ -24,6 +28,17 @@ void __wrap_c300x_openwebnet_execute(struct c300x_openwebnet_call *call)
     ssize_t n = read(replies[0], call->reply, sizeof(call->reply));
     assert(n > 0 && call->reply[n - 1] == '\0');
     call->ok = 1;
+}
+
+int __wrap_c300x_station_own_where(const char *path, char *out, size_t len)
+{
+    (void)path;
+    return snprintf(out, len, "11") == 2 && len > 2;
+}
+
+int __wrap_c300x_inventory_has(const char *kind)
+{
+    return !strcmp(kind, "general_intercom");
 }
 
 void __wrap_c300x_http_send_json(int fd, int code, const char *reason, const char *json)
@@ -48,6 +63,7 @@ static int dispatch(int fd, const char *method, const char *path)
     struct request req = {0};
     snprintf(req.method, sizeof(req.method), "%s", method);
     snprintf(req.path, sizeof(req.path), "%s", path);
+    if (!strcmp(path, START)) snprintf(req.body, sizeof(req.body), "{\"kind\":\"general\"}");
     expected_fd = fd;
     status = 0;
     body[0] = '\0';
@@ -95,6 +111,85 @@ static void initial_state(int newer_idle)
     }
 }
 
+static void replace_with_pager(void)
+{
+    c300x_call_hub_frame(&hub, EXTERNAL_END);
+    c300x_call_hub_frame(&hub, "*8*1#14#2#125*4##");
+    assert(!strcmp(hub.intercom.kind, "pager"));
+}
+
+static void end_pager(int fd)
+{
+    assert(dispatch(fd, "POST", HANGUP) == 0);
+    finish(PAGER_END, "*#*1##");
+    assert(dispatch(fd, "POST", HANGUP) == 200 && strstr(body, "\"kind\":\"pager\""));
+}
+
+static void hangup_overlap(int nack)
+{
+    c300x_call_hub_frame(&hub, "*8*1#7#2#125*11##");
+    assert(dispatch(11, "POST", HANGUP) == 0);
+    replace_with_pager();
+    int second = dispatch(12, "POST", HANGUP);
+    int busy = second == 502 && strstr(body, "\"error\":\"openwebnet_busy\"");
+    finish(EXTERNAL_END, nack ? "*#*0##" : "*#*1##");
+    /* No revalidation or second bus job: the first result belongs to fd 11. */
+    assert(dispatch(11, "POST", HANGUP) == (nack ? 502 : 200));
+    assert(strstr(body, nack ? "\"error\":\"command_refused\"" : "\"kind\":\"external\""));
+    assert(busy && !queue.count && !bus.result_count);
+    end_pager(12);
+}
+
+static void hangup_abandoned(void)
+{
+    c300x_call_hub_frame(&hub, "*8*1#7#2#125*11##");
+    assert(dispatch(11, "POST", HANGUP) == 0);
+    c300x_openwebnet_async_abandon(&bus, 11);
+    replace_with_pager();
+    /* Same fd number, different request. Do not retain it until the old ACK. */
+    assert(dispatch(11, "POST", HANGUP) == 502 && strstr(body, "openwebnet_busy"));
+    finish(EXTERNAL_END, "*#*1##");
+    assert(!bus.result_count);
+    end_pager(11);
+}
+
+static void hangup_behind_waiter(void)
+{
+    /* Worker is free, but an older request is next. Hangup must neither
+     * overtake that request nor wait to end whichever call is live later. */
+    assert(c300x_request_queue_add(&queue, &bus.worker, 12));
+    c300x_call_hub_frame(&hub, "*8*1#14#2#125*4##");
+    assert(dispatch(11, "POST", HANGUP) == 502 && strstr(body, "openwebnet_busy"));
+    assert(queue.count == 1 && c300x_request_queue_remove(&queue, &bus.worker, 12));
+    end_pager(11);
+}
+
+static void hangup_during_start(void)
+{
+    const char *start = "*8*1#6#2#11*4##";
+    assert(dispatch(11, "POST", START) == 0);
+    finish(QUERY, "*#8**35*0*0*0##");
+    assert(dispatch(11, "POST", START) == 0);
+    c300x_call_hub_gui_frame(&hub, start);
+    assert(dispatch(12, "POST", HANGUP) == 502 && strstr(body, "openwebnet_busy"));
+    finish(start, "*#*1##");
+    assert(dispatch(11, "POST", START) == 200 && strstr(body, "\"kind\":\"general\",\"peer\":null"));
+}
+
+static void hangup_door_priority(void)
+{
+    char event[256];
+    c300x_call_hub_frame(&hub, "*#8**35*5*0*0##");
+    assert(dispatch(11, "POST", HANGUP) == 0);
+    assert(dispatch(11, "POST", HANGUP) == 0); /* same request offered again, no ACK yet */
+    assert(dispatch(12, "POST", HANGUP) == 502 && strstr(body, "openwebnet_busy"));
+    c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+    assert(dispatch(12, "POST", HANGUP) == 409 && strstr(body, "station_busy"));
+    finish("*8*3#6#2*411##", "*#*1##");
+    assert(dispatch(11, "POST", HANGUP) == 200 && strstr(body, "\"kind\":null"));
+    assert(dispatch(12, "POST", HANGUP) == 409 && strstr(body, "station_busy"));
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2 && pipe(replies) == 0);
@@ -103,6 +198,12 @@ int main(int argc, char **argv)
     assert(c300x_openwebnet_async_init(&bus, &queue));
     if (!strcmp(argv[1], "initial_calling")) initial_state(0);
     else if (!strcmp(argv[1], "newer_idle")) initial_state(1);
+    else if (!strcmp(argv[1], "hangup_overlap_ack")) hangup_overlap(0);
+    else if (!strcmp(argv[1], "hangup_overlap_nack")) hangup_overlap(1);
+    else if (!strcmp(argv[1], "hangup_abandoned")) hangup_abandoned();
+    else if (!strcmp(argv[1], "hangup_behind_waiter")) hangup_behind_waiter();
+    else if (!strcmp(argv[1], "hangup_during_start")) hangup_during_start();
+    else if (!strcmp(argv[1], "hangup_door_priority")) hangup_door_priority();
     else assert(0);
     assert(!bus.worker.running && bus.worker.owner_fd == C300X_REQUEST_WORKER_FREE && !queue.count);
     c300x_openwebnet_async_close(&bus);

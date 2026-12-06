@@ -76,11 +76,13 @@ def network(monkeypatch, tmp_path) -> Network:
 
 
 def _station(network: Network, tmp_path, firmware: str, *names: str, login: str = "factory",
-             ip: str = IP, device_id: str = DEVICE, keys: tuple[str, str] = KEYS, wifi: str = "") -> Station:
+             ip: str = IP, device_id: str = DEVICE, keys: tuple[str, str] = KEYS, wifi: str = "",
+             legacy_identity: bool = False) -> Station:
     """A station with a running agent whose keys HA may or may not have."""
 
     station = network.add(
-        Station.with_agent(tmp_path, firmware, ip=ip, device_id=device_id, keys=keys, wifi=wifi), *names,
+        Station.with_agent(tmp_path, firmware, ip=ip, device_id=device_id, keys=keys, wifi=wifi,
+                           legacy_identity=legacy_identity), *names,
     )
     if login != "factory":
         # Rooted with a login of its own: the factory login is refused.
@@ -894,10 +896,14 @@ def test_moved_monitor_waits_for_identity_before_reinstall(network, tmp_path, mo
     assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
 
 
-def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy_identity", [False, True], ids=["stored", "derived-v3.0.0"])
+def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path, monkeypatch, legacy_identity):
     other_ip, name = "192.0.2.77", "hall.local"
     other = _station(network, tmp_path, "1.7.19", name, ip=other_ip, device_id=SHARED, keys=SECOND_KEYS)
-    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI,
+                      legacy_identity=legacy_identity)
+    if legacy_identity:
+        assert "stationId" not in target.config()["device"] and "stationId" not in target.loaded()["device"]
     files = other.files()
     entry = _entry_with_the_keys(IP)
     ha = HA([entry])
@@ -910,12 +916,120 @@ def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path,
 
     monkeypatch.setattr(socket, "getaddrinfo", addresses)
     _flow, result = asyncio.run(ha.setup(name))
+    assert target.config()["device"]["stationId"] == SHARED
     assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
     assert network.ssh_hosts and set(network.ssh_hosts) == {SECOND_IP}
     _assert_keys_only_to(network, SECOND_IP)
     _nothing_written(other, files, keys=SECOND_KEYS)
-    assert ha.entries == [entry] and entry.data[CONF_AGENT_HOST] == SECOND_IP
+    assert ha.entries == [entry] and (entry.unique_id, entry.data[CONF_AGENT_HOST]) == (SHARED_UNIQUE_ID, SECOND_IP)
     assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == target.held_keys()
+    _assert_reinstalled(target)
+
+
+@pytest.mark.parametrize("change", ["remove", "replace", "rotate"])
+def test_a_stale_entry_proof_cannot_authorize_install(network, tmp_path, monkeypatch, change):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    files = target.files()
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+    answer = target.answer
+
+    def reply(method, path, *args):
+        response = answer(method, path, *args)
+        if path == "/api/v1/identity/proof":
+            if change == "rotate":
+                entry.options[CONF_AGENT_TOKEN] = SECOND_KEYS[0]
+            else:
+                ha.entries[:] = [] if change == "remove" else [_entry_with_the_keys(IP, SECOND_KEYS)]
+        return response
+
+    monkeypatch.setattr(target, "answer", reply)
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    _nothing_written(target, files)
+    assert ha.registry.reloaded == []
+    assert len(ha.entries) == (0 if change == "remove" else 1)
+    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+
+
+def test_entry_removed_while_install_dependencies_load_is_not_installed(network, tmp_path, monkeypatch):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED)
+    files = target.files()
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+
+    async def remove_entry(hass):
+        await hass.config_entries.async_remove(entry.entry_id)
+
+    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", remove_entry)
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert network.ssh_hosts == [] and ha.entries == []
+    assert result["type"] == "abort" and result["reason"] == "reinstall_entry_removed"
+    _nothing_written(target, files)
+
+
+@pytest.mark.parametrize("changed", ["key", "stored_id"])
+def test_another_monitor_at_the_proven_ip_gets_no_install(network, tmp_path, monkeypatch, changed):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    keys, device_id = (SECOND_KEYS, SHARED) if changed == "key" else (KEYS, SECOND)
+    other = Station.with_agent(tmp_path / "replacement", "1.7.19", ip=SECOND_IP, device_id=device_id, keys=keys)
+    before = target.files(), other.files()
+    install = config_flow.async_install_device_agent
+
+    async def replaced(request, **kwargs):
+        network.add(other)
+        return await install(request, **kwargs)
+
+    monkeypatch.setattr(config_flow, "async_install_device_agent", replaced)
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    _nothing_written(target, before[0])
+    _nothing_written(other, before[1], keys=keys)
+    assert result["type"] == "form" and result["errors"] == {"base": "reinstall_identity_unavailable"}
+    assert ha.entries == [entry] and ha.registry.reloaded == []
+    assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == KEYS
+
+
+@pytest.mark.parametrize("restart_fails", [False, True])
+def test_install_does_not_hand_proven_keys_to_replacement_entry(network, tmp_path, monkeypatch, restart_fails):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, legacy_identity=True)
+    if restart_fails:
+        target.fail_next("restart")
+    entry, replacement = _entry_with_the_keys(IP), _entry_with_the_keys(IP, SECOND_KEYS)
+    ha = HA([entry])
+    install = config_flow.async_install_device_agent
+
+    async def replaced(request, **kwargs):
+        try:
+            return await install(request, **kwargs)
+        finally:
+            ha.entries[:] = [replacement]
+
+    monkeypatch.setattr(config_flow, "async_install_device_agent", replaced)
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert (replacement.data[CONF_AGENT_TOKEN], replacement.data[CONF_MAINTENANCE_TOKEN]) == SECOND_KEYS
+    assert result["type"] == "abort" and result["reason"] == "reinstall_entry_removed"
+    assert ha.entries == [replacement] and ha.registry.reloaded == []
+    assert target.config()["device"]["stationId"] == SHARED and target.held_keys() != KEYS
+
+
+def test_moved_entry_requires_the_restarted_agent_to_report_the_same_identity(network, tmp_path, monkeypatch):
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED)
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+    answer = target.answer
+
+    def reply(method, path, *args):
+        response = answer(method, path, *args)
+        if path == "/api/v1/capabilities" and response[0] == 200 and "restart" in target.log("init"):
+            response[1]["device"]["id"] = SECOND
+        return response
+
+    monkeypatch.setattr(target, "answer", reply)
+    _flow, result = asyncio.run(ha.setup(SECOND_IP))
+    assert result["type"] == "abort" and result["reason"] == "unique_id_mismatch"
+    assert ha.entries == [entry] and ha.registry.reloaded == []
+    assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (IP, KEYS[0])
 
 
 def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_path):

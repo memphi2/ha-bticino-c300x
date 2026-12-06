@@ -163,7 +163,7 @@ class Station:
     @classmethod
     def with_agent(cls, base: Path, firmware: str, *, ip: str = "192.0.2.10",
                    device_id: str = "c300x-0003504a1b2c", keys: tuple[str, str] = ("old-access", "old-maint"),
-                   port: int = 8091, wifi: str = "") -> Station:
+                   port: int = 8091, wifi: str = "", legacy_identity: bool = False) -> Station:
         """A station with a running agent that holds ``keys`` and stored ``device_id``.
 
         ``wifi`` is the address of its Wi-Fi interface, which a new agent
@@ -196,7 +196,10 @@ class Station:
         station.path("/etc/rc5.d").mkdir(parents=True)
         os.symlink(station.path("/etc/init.d/c300x-native-agent"), station.path("/etc/rc5.d/S40c300x-native-agent"))
         config = agent_config(*keys, port)
-        config["device"]["stationId"] = device_id
+        if legacy_identity:
+            station.write("/sys/class/net/usb0/address", station.read("/sys/class/net/eth0/address"))
+        else:
+            config["device"]["stationId"] = device_id
         station.write(f"{AGENT_DIR}/config.json", json.dumps(config), mode=0o600)
         station.run_init("start")
         return station
@@ -267,7 +270,7 @@ class Station:
         if not path.exists():
             return None
         config: dict[str, Any] = json.loads(path.read_text())
-        if "stationId" not in config["device"]:
+        if "stationId" not in config["device"] and self.path(f"{AGENT_DIR}/c300x-agent-native").exists():
             config["device"]["stationId"] = "c300x-" + self.read("/sys/class/net/wlan0/address").strip().replace(":", "")
             path.write_text(json.dumps(config))
             stored = self.config()
@@ -306,7 +309,10 @@ class Station:
         if config is None or reached[1] != config["listen"]["apiPort"]:
             return None
         token, admin = config["api"]["token"], config["maintenance"]["adminToken"]
-        station_id = config["device"]["stationId"]
+        # v3.0.0 derived its advertised/proven ID without writing the config.
+        station_id = config["device"].get("stationId") or (
+            "c300x-" + self.read("/sys/class/net/usb0/address").strip().replace(":", "")
+        )
         if path == "/api/v1/identity/proof" and method == "POST":
             nonce = str((body or {}).get("nonce", ""))
             return 200, {"ok": True, "id": station_id,

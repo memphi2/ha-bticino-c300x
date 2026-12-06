@@ -45,6 +45,7 @@ from .device_ssh_login import SSH_UNREACHABLE
 from .discovery import discovery_matches_entry
 from .discovery_move import (
     EntryProofUnavailable,
+    StationEntryProof,
     async_entry_proven_at,
     async_identity_proven,
     async_ipv4_addresses,
@@ -52,7 +53,7 @@ from .discovery_move import (
 from .entry_config import entry_config_value
 from .factory_login import login_model
 from .reinstall_dashboard_touch import async_restore_touch
-from .station_identity import STATION_UNREADABLE, WRONG_STATION
+from .station_identity import STATION_UNREADABLE, WRONG_STATION, agent_station_id
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
 ENTRY_UPDATED = "reinstall_entry_updated"
@@ -199,7 +200,7 @@ class StationEntrySteps:
 
     # The station at the setup's address proved, before the install, that an
     # entry saved under another address is its own.
-    _setup_station_has_entry: bool = False
+    _setup_entry_proof: StationEntryProof | None = None
     _setup_require_missing_config: bool = False
 
     def _setup_reinstall_target(self: Any) -> Any | None:
@@ -241,13 +242,26 @@ class StationEntrySteps:
         """
 
         entry = self._setup_reinstall_target()
-        if entry is None:
-            return {
-                "c100x_confirmed": self._c100x_confirmed,
-                "new_station_id": not self._setup_station_has_entry,
-                "require_missing_config": self._setup_require_missing_config,
-            }
-        return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
+        if entry is not None:
+            return {"station_id": str(entry.unique_id or ""), "require_station": True, "c100x_confirmed": True}
+        proof = self._setup_entry_proof
+        scope: dict[str, Any] = {
+            "c100x_confirmed": self._c100x_confirmed,
+            "new_station_id": proof is None,
+            "require_missing_config": self._setup_require_missing_config,
+        }
+        if proof is not None:
+            self._setup_proven_target()
+            scope.update(station_id=proof.unique_id, proven_api_token=proof.saved[CONF_AGENT_TOKEN])
+        return scope
+
+    def _setup_proven_target(self: Any) -> Any | None:
+        """Do not install for, or hand the new keys to, a replacement entry."""
+
+        proof = self._setup_entry_proof
+        if proof is not None and (not proof.is_current(self.hass) or proof.endpoint != self._setup_install_endpoint()):
+            raise AbortFlow(REINSTALL_ENTRY_REMOVED)
+        return proof.entry if proof is not None else None
 
     async def _async_find_entry_of_setup_station(self: Any) -> None:
         """Note, before an install, whether the station at the setup's address has an entry.
@@ -261,7 +275,7 @@ class StationEntrySteps:
         configuration may be installed.
         """
 
-        self._setup_station_has_entry = False
+        self._setup_entry_proof = None
         self._setup_require_missing_config = False
         if self._setup_reinstall_entry is not None:
             # The install is for the entry at this address already.
@@ -279,9 +293,13 @@ class StationEntrySteps:
                 self._setup_require_missing_config = True
                 continue
             if match is not None:
+                # The agent can only persist a canonical MAC-based station ID.
+                if agent_station_id(match.unique_id) is None:
+                    self._setup_require_missing_config = True
+                    continue
                 # The proof names this address, not every host behind a DNS name.
                 self._setup_connection[CONF_AGENT_HOST] = address
-                self._setup_station_has_entry = True
+                self._setup_entry_proof = match
                 self._setup_require_missing_config = False
                 return
 
@@ -315,7 +333,11 @@ class StationEntrySteps:
 
         entry = self._setup_reinstall_target()
         if entry is None:
-            return None
+            entry = self._setup_proven_target()
+            # A successful install at a proven new address still verifies the
+            # restarted agent. On a partial write we already know whose keys they are.
+            if entry is None or install_verified:
+                return None
         connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
         await async_hand_keys_to_entry(
             self.hass, entry, connection, unique_id=None, display_pending=display_pending,
@@ -353,7 +375,7 @@ class StationEntrySteps:
         if not getattr(err, "keys_written", False):
             return
         self._setup_written_keys = (*self._setup_install_endpoint(), api_token, maintenance_token)
-        if self._setup_reinstall_target() is not None:
+        if self._setup_entry_proof is not None or self._setup_reinstall_target() is not None:
             # Written after the station was proven to be the entry's.
             await self._async_hand_keys_to_reinstalled_entry(
                 api_token, maintenance_token, display_pending=False, install_verified=False,
@@ -384,14 +406,16 @@ class StationEntrySteps:
         ends such a setup as already configured, unchanged.
         """
 
+        typed = install_result is None
         unique_id = self._setup_unique_id
         if unique_id is None:
             return None
-        entries = self._async_current_entries()
-        typed = install_result is None
-        if typed and any(discovery_matches_entry(unique_id, getattr(entry, "unique_id", None)) for entry in entries):
-            return None
-        entry = await async_station_entry(self.hass, entries, unique_id, self._setup_connection)
+        entry = None if typed else self._setup_proven_target()
+        if entry is None:
+            entries = self._async_current_entries()
+            if typed and any(discovery_matches_entry(unique_id, getattr(e, "unique_id", None)) for e in entries):
+                return None
+            entry = await async_station_entry(self.hass, entries, unique_id, self._setup_connection)
         if entry is None or not await async_hand_keys_to_entry(
             self.hass, entry, self._setup_connection, unique_id=unique_id,
             display_pending=bool(getattr(install_result, "display_pending", False)),

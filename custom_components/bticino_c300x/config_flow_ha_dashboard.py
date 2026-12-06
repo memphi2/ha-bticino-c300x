@@ -116,12 +116,10 @@ class HaDashboardPageSteps:
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
             renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
             if renderer is not None:
-                saved_touch = values.get(TOUCH_URL_KEY)
-                saved_view_only = values[ENABLED_KEY] and not saved_touch
-                values = {ENABLED_KEY: values[ENABLED_KEY], **renderer.addresses}
-                if saved_view_only or not renderer.managed_touch:
-                    # A renderer restart is not a request to switch to view-only.
-                    values[TOUCH_URL_KEY] = saved_touch
+                if renderer.managed_touch:
+                    values[TOUCH_URL_KEY] = renderer.addresses[TOUCH_URL_KEY]
+                values[STREAM_URL_KEY] = renderer.addresses[STREAM_URL_KEY]
+                values[STILL_URL_KEY] = renderer.addresses[STILL_URL_KEY]
                 self._ha_dashboard_form = (
                     HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
                 )

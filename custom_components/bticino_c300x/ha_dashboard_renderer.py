@@ -23,9 +23,11 @@ from homeassistant.helpers.hassio import is_hassio
 from .discovery_move import async_ipv4_addresses
 from .ha_dashboard_page import (
     ADDRESS_KEYS,
+    ENABLED_KEY,
     STILL_URL_KEY,
     STREAM_URL_KEY,
     TOUCH_URL_KEY,
+    ha_dashboard_page_active,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -112,9 +114,9 @@ async def async_renderer_addon(
     best: RendererAddon | None = None
     best_rank: tuple[bool, bool, bool, bool, bool] | None = None
     for addon in found:
-        started = addon.get("state") == "started"
+        listed_started = addon.get("state") == "started"
         # A stopped instance cannot beat a running match unless it owns this station.
-        if not started and best_rank and best_rank[2] and (not station_id or best_rank[0]):
+        if not listed_started and best_rank and best_rank[2] and (not station_id or best_rank[0]):
             break
         slug = str(addon["slug"])
         try:
@@ -131,7 +133,14 @@ async def async_renderer_addon(
             continue
         # A foreign owner can only match an explicitly requested touch URL. Pairing
         # will explain that refusal; it must never be suggested for a new page.
+        started = listed_started and info.state == "started"
         managed = project and started and TOUCH_URL_KEY in mapped
+        if managed and addresses and addresses.get(ENABLED_KEY) is True and TOUCH_URL_KEY not in expected:
+            # Offer to add touch to an existing view only if both picture URLs
+            # matched and the app can accept the station credential.
+            managed = ha_dashboard_page_active(addresses) and any(
+                field.get("name") == "touch_psk" for field in info.schema or []
+            )
         rank = (mine, not owner, started, project, managed)
         if best_rank is None or rank > best_rank:
             best_rank = rank

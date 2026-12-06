@@ -379,7 +379,7 @@ def test_every_language_has_page_0_its_fields_and_the_errors():
         assert "RTSP" in page["data_description"]["stream_url"] and "HTTP" in page["data_description"]["still_url"]
         errors = texts["options"]["error"]
         assert "`http:`" in errors["invalid_dashboard_still_address"], path.name
-        assert "https://" in errors["invalid_dashboard_touch_address"], path.name
+        assert "`https:`" in errors["invalid_dashboard_touch_address"], path.name
         for flow in ("config", "options"):
             assert "8" in texts[flow]["error"]["too_many_live_streams"], path.name
         assert " 0" in texts["options"]["error"]["ha_dashboard_address_missing"], path.name

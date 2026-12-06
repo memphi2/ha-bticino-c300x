@@ -79,6 +79,7 @@ def test_configuration_refusals_do_not_change_renderer_or_contact_station():
                 ("short", {}, [], p.InvalidStationCredential),
                 ("a"*64, {"touch_enabled": True, "touch_station": "c300x-abcdef123456"}, [{"name": "touch_psk"}], p.RendererAssigned),
                 ("a"*64, {"touch_enabled": True}, [], p.RendererNeedsUpdate),
+                ("a"*64, {"touch_enabled": True, "height": 600}, [{"name": "touch_psk"}], ValueError),
             ):
                 api.addon_info.return_value = SimpleNamespace(repository="local", url=PROJECT, options=options, schema=schema)
                 with pytest.raises(error):

@@ -11,7 +11,7 @@ from typing import Any
 
 from .api_errors import C300XAgentApiConnectionError
 from .ha_dashboard_page import TOUCH_URL_KEY
-from .ha_dashboard_renderer import RendererAddon, async_is_project_renderer
+from .ha_dashboard_renderer import RendererAddon, async_is_project_renderer, supports_station_touch
 
 
 class InvalidStationCredential(ValueError):
@@ -72,8 +72,8 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
         if not await async_is_project_renderer(client, slug, info):
             raise ValueError("renderer install source is not verified")
         options = dict(info.options)
-        if options.get("touch_enabled") is not True:
-            raise ValueError("renderer touch disabled")
+        if not supports_station_touch(options):
+            raise ValueError("renderer touch disabled or incompatible picture size")
         if options.get("touch_station") not in (None, "", target.identity):
             raise RendererAssigned("renderer belongs to another station")
         if not any(item.get("name") == "touch_psk" for item in info.schema or []):

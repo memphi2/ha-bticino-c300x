@@ -43,11 +43,22 @@ void c300x_unit_action_where(const char *where, char *out, size_t out_len)
     }
 }
 
+static void note_omitted_seen(struct c300x_outdoor_units *units, const char *where)
+{
+    if (units->omitted_count < 0) return;
+    for (int i = 0; i < units->omitted_count; i++)
+        if (!strcmp(units->omitted_seen[i], where)) return;
+    if (units->omitted_count == C300X_MAX_OUTDOOR_UNITS) units->omitted_count = -1;
+    else c300x_copy_string(units->omitted_seen[units->omitted_count++], C300X_UNIT_WHERE_LEN, where);
+}
+
 static int add_unit(struct c300x_outdoor_units *units, const char *where, const char *name, const char *source)
 {
     struct c300x_outdoor_unit *unit;
 
-    if (units->count >= C300X_MAX_OUTDOOR_UNITS || !c300x_unit_where_valid(where)) {
+    if (!c300x_unit_where_valid(where)) return -1;
+    if (units->count >= C300X_MAX_OUTDOOR_UNITS) {
+        if (!strcmp(source, "seen")) note_omitted_seen(units, where);
         return -1;
     }
     unit = &units->items[units->count];
@@ -82,10 +93,12 @@ void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c
     }
     units->count = 0;
     units->default_index = -1;
+    if (!units->loaded) units->omitted_count = 0;
     units->loaded = 1;
     c300x_copy_string(units->archive, sizeof(units->archive), archive_state);
     for (int index = 0; index < station->unit_count; index++) {
-        add_unit(units, station->units[index].where, station->units[index].name, "archive");
+        int i = add_unit(units, station->units[index].where, station->units[index].name, "archive");
+        if (i >= 0) units->items[i].omitted_sibling = station->omitted_sibling[index];
     }
     if (units->count == 0 && strcmp(archive_state, "ok") == 0) {
         c300x_copy_string(units->archive, sizeof(units->archive), "empty");
@@ -117,10 +130,13 @@ void c300x_outdoor_units_build(struct c300x_outdoor_units *units, const struct c
                                      sizeof(units->items[0].id));
         }
     }
-    for (int index = 0; index < seen_count && units->count < C300X_MAX_OUTDOOR_UNITS; index++) {
-        if (c300x_outdoor_units_find_id(units, seen[index].id) < 0) {
-            units->items[units->count++] = seen[index];
-        }
+    for (int index = 0; index < seen_count; index++) {
+        int kept = c300x_outdoor_units_find_id(units, seen[index].id);
+        if (kept < 0) {
+            if (units->count < C300X_MAX_OUTDOOR_UNITS) units->items[units->count++] = seen[index];
+            else note_omitted_seen(units, seen[index].where);
+        } else if (strcmp(units->items[kept].where, seen[index].where))
+            note_omitted_seen(units, seen[index].where);
     }
 }
 
@@ -166,10 +182,15 @@ int c300x_outdoor_units_unique_caller(const struct c300x_outdoor_units *units, c
 {
     int found = -1;
     const int qualified = strchr(where, '#') != NULL;
+    if (!qualified && units->omitted_count < 0) return -1;
     for (int i = 0; i < units->count; i++) {
         if (strcmp(qualified ? units->items[i].where : units->items[i].action_where, where)) continue;
-        if (found >= 0) return -1;
+        if (found >= 0 || (!qualified && units->items[i].omitted_sibling)) return -1;
         found = i;
+    }
+    for (int i = 0; !qualified && found >= 0 && i < units->omitted_count; i++) {
+        const char *omitted = units->omitted_seen[i];
+        if (c300x_unit_same_action(omitted, where) && strcmp(omitted, units->items[found].where)) return -1;
     }
     return found;
 }
@@ -222,6 +243,9 @@ int c300x_outdoor_units_note_caller(struct c300x_outdoor_units *units, const cha
         if (strcmp(action, where) != 0 && strcmp(unit->source, "archive") != 0) {
             c300x_copy_string(unit->where, sizeof(unit->where), where);
             *changed = 1;
+        } else if (strcmp(action, where) != 0 && units->count == C300X_MAX_OUTDOOR_UNITS) {
+            /* The full table kept the archive's plain address, not this caller's qualifier. */
+            note_omitted_seen(units, where);
         }
         return index;
     }
@@ -292,8 +316,9 @@ void c300x_outdoor_units_load_seen(struct c300x_outdoor_units *units, const char
         }
         /* Its id is its where's, or its plain address once it learned a
          * qualifier. A unit the station's files name now is not added again. */
-        int known = (strcmp(id, own) != 0 && strcmp(id, plain) != 0)
-            || unit != NULL
+        int valid_id = !strcmp(id, own) || !strcmp(id, plain);
+        if (valid_id && unit && strcmp(where, unit->where)) note_omitted_seen(units, where);
+        int known = !valid_id || unit != NULL
             || (strcmp(where, plain) == 0 && find_action(units, plain, 0) >= 0);
         for (int index = 0; !known && index < units->count; index++) {
             known = strcmp(units->items[index].where, where) == 0;

@@ -108,17 +108,34 @@ static int place_address(const struct place *place, char *out, size_t out_len)
         && c300x_unit_where_valid(out);
 }
 
-static void add_entry(struct c300x_archive_entry *entries, int *count, const char *where, const char *name)
+static int add_entry(struct c300x_archive_entry *entries, int *count, const char *where, const char *name)
 {
     for (int index = 0; index < *count; index++) {
         if (strcmp(entries[index].where, where) == 0) {
-            return;
+            return 1;
         }
     }
     if (*count < C300X_ARCHIVE_MAX_ENTRIES) {
         c300x_copy_string(entries[*count].where, sizeof(entries[0].where), where);
         c300x_copy_string(entries[*count].name, sizeof(entries[0].name), name);
         (*count)++;
+        return 1;
+    }
+    return 0;
+}
+
+int c300x_unit_same_action(const char *first, const char *second)
+{
+    size_t n = strcspn(first, "#");
+    return !strncmp(first, second, n) && (!second[n] || second[n] == '#');
+}
+
+static void add_outdoor(struct c300x_station_archive *archive, const char *where, const char *name)
+{
+    if (add_entry(archive->units, &archive->unit_count, where, name)) return;
+    /* A distinct omitted address can still disqualify a retained plain caller. */
+    for (int i = 0; i < archive->unit_count; i++) {
+        if (c300x_unit_same_action(archive->units[i].where, where)) archive->omitted_sibling[i] = 1;
     }
 }
 
@@ -155,7 +172,7 @@ static void archive_start(void *context, const char *tag, const char **attribute
     char address[C300X_UNIT_WHERE_LEN];
     if (!place_address(&place, address, sizeof(address))) return;
     if (units && !place.has_cid) {
-        add_entry(archive->units, &archive->unit_count, address, place.name);
+        add_outdoor(archive, address, place.name);
     } else if (units && strcmp(place.cid, DOOR_LOCK_CID) == 0 && strcmp(place.dev, CLOUD_LOCK_DEV) != 0) {
         add_entry(archive->locks, &archive->lock_count, address, place.name);
     } else if (actuators) {

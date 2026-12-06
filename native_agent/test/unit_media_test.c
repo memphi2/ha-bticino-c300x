@@ -79,7 +79,7 @@ static void frames(void)
 
 static void store(void)
 {
-    struct c300x_outdoor_units units;
+    struct c300x_outdoor_units units = {0};
     static const struct c300x_station_archive nothing;
     char json[C300X_OUTDOOR_UNITS_JSON_SIZE];
     int changed;
@@ -153,6 +153,71 @@ static int fake_play(struct c300x_scoped_view *view, int fd, char *reason)
     (void)view, (void)fd, (void)reason;
     played++;
     return 1;
+}
+
+/* The bus, the SIP leg and the parsed archive are synthetic. 21#2 is
+ * visible, while the other entrance at 21#3 is the seventeenth row. */
+static void caller_capacity(struct c300x_config *config)
+{
+    static const struct {
+        const char *tail, *frame, *id;
+        int video, omitted_seen;
+    } cases[] = {
+        {"", "*8*9#1#3*21##", "21_2", 0, 0},                        /* complete, exactly 16 */
+        {"<ist where='1#3'/>", "*8*9#1#3*21##", "21_2", -1, 0},     /* SIP audio only */
+        {"<ist where='1#3'/>", "*8*9#1#4*21##", "21_2", -1, 0},     /* explicit bus video */
+        {"<ist where='1#3'/>", "*8*9#1#2*21##", "21_2", -1, 0},     /* explicit bus audio */
+        {"<ist where='1#3'/>", "*8*9#1#3*21#2##", "21_2", 0, 0},   /* exact caller */
+        {"<ist where='1#3'/>", "*8*9#1#3*21#3##", "21_2", -1, 0},  /* unlisted exact caller */
+        {"<ist where='1#3'/>", "*8*9#1#4*22##", "22", 1, 0},        /* unrelated plain address */
+        {"", "*8*9#1#4*21##", "21_2", -1, 1},                       /* a bus-learned sibling did not fit */
+        {"", "*8*9#1#4*21#2##", "21_2", 1, 1},
+        {"", "*8*9#1#4*22##", "22", 1, 16},
+        {"", "*8*9#1#4*22##", "22", -1, 17},                       /* even the exclusion list is incomplete */
+        {"", "*8*9#1#4*21#2##", "21_2", 1, 17},
+    };
+    config->video_enabled = 0;
+    struct c300x_video *video = c300x_video_create(config, NULL, 0);
+    assert(video);
+    simulated = video;
+    sip_session = 1;
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        struct c300x_station_archive archive;
+        static struct c300x_call_hub hub;
+        struct sink sink = {0};
+        char xml[1024] = "<archive><obj id='10050' cid='10050' dev='2'><ist where='1#2'/><ist where='0'/>";
+        size_t used = strlen(xml);
+        for (int door = 2; door < 16; door++)
+            used += (size_t)snprintf(xml + used, sizeof(xml) - used, "<ist where='%d'/>", door);
+        snprintf(xml + used, sizeof(xml) - used, "%s</obj></archive>", cases[i].tail);
+        c300x_station_archive_parse(&archive, xml, NULL);
+        unlink(media);
+        c300x_call_hub_init(&hub, config, emit, &sink);
+        c300x_outdoor_units_build(&hub.units, &archive, "ok", "20");
+        assert(hub.units.count == 16);
+        if (cases[i].omitted_seen) {
+            for (int j = 0; j < cases[i].omitted_seen; j++) {
+                char where[24];
+                int changed = 0;
+                snprintf(where, sizeof(where), "21#%d", 3 + j);
+                assert(c300x_outdoor_units_note_caller(&hub.units, where, &changed) < 0 && !changed);
+            }
+            c300x_outdoor_units_build(&hub.units, &archive, "ok", "20");
+        }
+        c300x_call_hub_bind(&hub, &video, NULL);
+        char event[256];
+        c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+        c300x_call_hub_frame(&hub, cases[i].frame);
+        int learned = c300x_unit_media_get(media, cases[i].id);
+        if (learned != cases[i].video)
+            fprintf(stderr, "%s: %s persisted video=%d, expected %d\n", cases[i].frame, cases[i].id, learned, cases[i].video);
+        assert(learned == cases[i].video);
+        assert(sink.changed == (learned >= 0));
+        if (learned < 0) assert(access(media, F_OK) != 0);
+    }
+    simulated = NULL;
+    c300x_video_destroy(video);
+    config->video_enabled = 1;
 }
 
 static void ring_backend(struct c300x_config *config)
@@ -288,6 +353,7 @@ int main(void)
     store();
     hub(&config);
     ring_backend(&config);
+    caller_capacity(&config);
     answers();
     view(&config, -1, 0);
     view(&config, 1, 0);

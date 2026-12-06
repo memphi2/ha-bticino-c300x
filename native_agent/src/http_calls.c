@@ -164,8 +164,9 @@ static void media_frame(struct c300x_call_hub *hub, const char *frame, struct c3
     if (unit == NULL) return;
     if (!hub->own_where[0] && hub->config != NULL && strncmp(frame, "*8*1#5#", 7) == 0)
         (void)c300x_station_own_where(C300X_CONF_XML_PATH, hub->own_where, sizeof(hub->own_where));
-    if (c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))
-        && c300x_unit_media_learn(hub->media_path, unit->id, video)) {
+    if (!c300x_unit_media_frame(frame, hub->own_where, &video, where, sizeof(where))) return;
+    int index = c300x_outdoor_units_unique_caller(&hub->units, where);
+    if (index >= 0 && unit == &hub->units.items[index] && c300x_unit_media_learn(hub->media_path, unit->id, video)) {
         unit->video = video;
         snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
         hub_emit(hub, "outdoor_units.changed", data);

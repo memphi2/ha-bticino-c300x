@@ -46,6 +46,7 @@ from .live_cameras import (
     entry_live_camera_supported,
     live_camera_addresses,
 )
+from .reinstall_dashboard_touch import clear_touch_repair
 from .schema_compat import vol
 
 _LOGGER = logging.getLogger(__name__)
@@ -160,8 +161,12 @@ class HaDashboardPageSteps:
                     if errors:
                         _LOGGER.debug("Page 0 touch was not saved: %s", next(iter(errors.values())))
                 if not errors:
-                    self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
-                    return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
+                    page = normalize_ha_dashboard_page(values)
+                    self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = page
+                    result = cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
+                    if result.get("type") == "menu" and self._config_entry.options.get(CONF_HA_DASHBOARD_PAGE) == page:
+                        clear_touch_repair(self.hass, self._config_entry)
+                    return result
         step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
             step_id=step_id,

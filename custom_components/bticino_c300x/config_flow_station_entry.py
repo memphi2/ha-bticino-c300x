@@ -279,6 +279,8 @@ class StationEntrySteps:
                 self._setup_require_missing_config = True
                 continue
             if match is not None:
+                # The proof names this address, not every host behind a DNS name.
+                self._setup_connection[CONF_AGENT_HOST] = address
                 self._setup_station_has_entry = True
                 self._setup_require_missing_config = False
                 return

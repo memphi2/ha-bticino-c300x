@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+import socket
 from typing import Any
 
 import pytest
@@ -233,9 +234,9 @@ def _assert_display_kept(station: Station) -> None:
     assert station.path(PAGES).read_bytes() == PATCHED_PAGES
 
 
-def _nothing_written(station: Station, files: dict[str, Any]) -> None:
+def _nothing_written(station: Station, files: dict[str, Any], *, keys: tuple[str, str] = KEYS) -> None:
     assert station.files() == files
-    assert station.held_keys() == KEYS and station.loaded() is not None
+    assert station.held_keys() == keys and station.loaded() is not None
     assert station.log("init") == ["start"] and station.log("display") == []
 
 
@@ -891,6 +892,30 @@ def test_moved_monitor_waits_for_identity_before_reinstall(network, tmp_path, mo
         SHARED_UNIQUE_ID, SHARED,
     )
     assert (entry.data[CONF_AGENT_HOST], entry.data[CONF_AGENT_TOKEN]) == (SECOND_IP, station.held_keys()[0])
+
+
+def test_install_uses_the_proven_address_of_a_multihomed_name(network, tmp_path, monkeypatch):
+    other_ip, name = "192.0.2.77", "hall.local"
+    other = _station(network, tmp_path, "1.7.19", name, ip=other_ip, device_id=SHARED, keys=SECOND_KEYS)
+    target = _station(network, tmp_path, "1.7.19", ip=SECOND_IP, device_id=SHARED, wifi=SECOND_WIFI)
+    files = other.files()
+    entry = _entry_with_the_keys(IP)
+    ha = HA([entry])
+    resolve = socket.getaddrinfo
+
+    def addresses(host, *args, **kwargs):
+        if host == name:
+            return resolve(other_ip, *args, **kwargs) + resolve(SECOND_IP, *args, **kwargs)
+        return resolve(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", addresses)
+    _flow, result = asyncio.run(ha.setup(name))
+    assert (result["type"], result["reason"]) == ("abort", "reinstall_entry_updated")
+    assert network.ssh_hosts and set(network.ssh_hosts) == {SECOND_IP}
+    _assert_keys_only_to(network, SECOND_IP)
+    _nothing_written(other, files, keys=SECOND_KEYS)
+    assert ha.entries == [entry] and entry.data[CONF_AGENT_HOST] == SECOND_IP
+    assert (entry.data[CONF_AGENT_TOKEN], entry.data[CONF_MAINTENANCE_TOKEN]) == target.held_keys()
 
 
 def test_factory_monitor_with_no_saved_config_can_still_be_added(network, tmp_path):

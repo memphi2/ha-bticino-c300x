@@ -14,6 +14,7 @@ from typing import Any
 
 _PYTHON_PACKAGES = {
     "PIL": False,
+    "aiohasupervisor": True,
     "aiohttp": False,
     "av": True,
     "homeassistant": False,
@@ -128,6 +129,7 @@ def runtime_inventory(
             ("libsrtp", "libsrtp.so.1", True),
             ("speex", "libspeex.so.1", True),
             ("curl", "libcurl.so.4", True),
+            ("gnutls", "libgnutls.so.30", True),
             ("expat", "libexpat.so.1", True),
             ("zlib", "libz.so.1", True),
         ):

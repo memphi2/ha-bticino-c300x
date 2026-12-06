@@ -671,6 +671,7 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
             "from webrtc_models import RTCIceCandidateInit\n",
         )
         archive.writestr("announcements.py", "")
+        archive.writestr("dashboard_pairing.py", "from aiohasupervisor.models.addons import AddonsOptions\n")
         archive.writestr("device_agent/bundle.json", '{"agent_version":"1.9.11"}')
         archive.writestr("device_agent/armhf/c300x-agent-native", b"synthetic-test-agent")
     writer.write_release_assets(
@@ -694,7 +695,13 @@ def test_sbom_distinguishes_packaged_and_external_runtime_dependencies(tmp_path:
         assert "versionInfo" not in packages[name]
         assert packages[name]["filesAnalyzed"] is False
         assert packages[name]["licenseDeclared"] == "NOASSERTION"
-    for name, soname in (("expat", "libexpat.so.1"), ("zlib", "libz.so.1")):
+    assert packages["aiohasupervisor"]["externalRefs"][0]["referenceLocator"] == "pkg:pypi/aiohasupervisor"
+    assert {
+        "spdxElementId": packages["aiohasupervisor"]["SPDXID"],
+        "relationshipType": "OPTIONAL_DEPENDENCY_OF",
+        "relatedSpdxElement": sbom["packages"][0]["SPDXID"],
+    } in sbom["relationships"]
+    for name, soname in (("expat", "libexpat.so.1"), ("zlib", "libz.so.1"), ("gnutls", "libgnutls.so.30")):
         assert soname in packages[name]["comment"]
         assert {
             "spdxElementId": packages[name]["SPDXID"],

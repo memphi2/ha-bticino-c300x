@@ -2,18 +2,20 @@
 
 import socket
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 
 import pytest
 from native_build import station_agent
-from test_native_intercom_call_route import HANGUP, running_station
+from test_native_intercom_call_route import CALL, HANGUP, STATE_QUERY, running_station
 
 from native_agent.test import smoke
 
 HANDSHAKE = "*99*0##"
 INCOMING = "*8*1#6#2#125*11##"
 END = "*8*3#6#2*411##"
+DIAL = "*8*1#6#2#11*18##"
 
 
 @pytest.fixture(scope="module", params=[False, True], ids=["host", "asan-ubsan"])
@@ -67,3 +69,59 @@ def test_manual_hangup_binds_the_admitted_instance(station, monkeypatch, after_w
     assert station.bus.frames[mark:] == ([END] if after_write else [])
     assert response.result() == ({"ok": True, "kind": "internal"} if after_write
                                  else {"ok": False, "error": "call_not_current"})
+
+
+def wait_calls(station, predicate):
+    until = time.monotonic() + 2
+    while not predicate(report := smoke.api_get(station.api_port, "/api/v1/calls")):
+        assert time.monotonic() < until, report
+        time.sleep(0.01)
+
+
+def report_busy(station, activity):
+    if activity == "intercom":
+        station.display("*8*1#6#2#11*19##")
+        wait_calls(station, lambda r: r["intercom"] and r["intercom"]["phase"] == "ringing")
+    elif activity == "station_state":
+        smoke.send_udp_event(station.udp_port, "*#8**35*3*0*0##")
+        wait_calls(station, lambda r: r["station_state"]["code"] == 3)
+    else:
+        ring = activity == "door"
+        smoke.send_udp_event(station.udp_port, "*8*1#1#4#20*11##" if ring else "*8*1#5#4#20*11##")
+        wait_calls(station, lambda r: any(c["state"] == ("ringing" if ring else "viewing") for c in r["calls"]))
+
+
+@pytest.mark.parametrize("activity", ["door", "intercom", "view", "station_state"])
+def test_busy_during_dial_handshake_sends_no_call(station, monkeypatch, activity):
+    mark = len(station.bus.frames)
+    with held_post(station, monkeypatch, CALL, {"peer": "18"}, HANDSHAKE, 409, occurrence=2) as response:
+        assert station.bus.frames[mark:] == [STATE_QUERY]
+        report_busy(station, activity)
+    assert station.bus.frames[mark:] == [STATE_QUERY]
+    assert response.result() == {"ok": False, "error": "station_busy"}
+
+
+@pytest.mark.parametrize("stage", ["idle-query", "dial-handshake"])
+def test_return_to_idle_needs_a_fresh_request(station, monkeypatch, stage):
+    mark = len(station.bus.frames)
+    query = stage == "idle-query"
+    with held_post(station, monkeypatch, CALL, {"peer": "18"}, STATE_QUERY if query else HANDSHAKE,
+                   409, occurrence=1 if query else 2) as response:
+        report_busy(station, "station_state")
+        smoke.send_udp_event(station.udp_port, "*#8**35*0*0*0##")
+        wait_calls(station, lambda r: r["station_state"]["code"] == 0)
+    assert station.bus.frames[mark:] == [STATE_QUERY]
+    assert response.result() == {"ok": False, "error": "station_busy"}
+    assert station.call({"peer": "18"}) == ({"ok": True, "kind": "internal", "peer": "18"}, [STATE_QUERY, DIAL])
+
+
+@pytest.mark.parametrize("ack", [True, False], ids=["ack", "nack"])
+def test_busy_after_dial_write_returns_its_original_result(station, monkeypatch, ack):
+    if not ack:
+        station.bus.refused.add(DIAL)
+    mark = len(station.bus.frames)
+    with held_post(station, monkeypatch, CALL, {"peer": "18"}, DIAL, 200 if ack else 502) as response:
+        report_busy(station, "door")
+    assert station.bus.frames[mark:] == [STATE_QUERY, DIAL]
+    assert response.result() == ({"ok": True, "kind": "internal", "peer": "18"} if ack
+                                 else {"ok": False, "error": "command_refused"})

@@ -27,10 +27,17 @@
 #define REQUEST_CALL_ID_LEN ((int)sizeof(((struct c300x_unlock_resolved *)0)->call_id))
 #define UNITS_PREFIX "/api/v1/outdoor-units/"
 
+static void revoke_dial(struct c300x_call_hub *hub)
+{
+    if (hub->dial_guard.generation) c300x_openwebnet_guard_set(&hub->dial_guard, 0, 0);
+}
+
 /* The RTSP threads do not read the event loop's mutable call table. */
 static void scoped_call_state(struct c300x_call_hub *hub)
 {
     struct c300x_video *video = hub && hub->video ? *hub->video : NULL;
+    if (hub && hub->dial_guard.generation && (hub->camera_view || c300x_calls_current(&hub->calls)))
+        revoke_dial(hub);
     if (hub && hub->hangup_guard.generation && c300x_calls_current(&hub->calls))
         c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
     if (!video) return;
@@ -59,8 +66,10 @@ static void hub_emit(void *context, const char *type, const char *data)
 {
     struct c300x_call_hub *hub = context;
 
-    if (!strcmp(type, "intercom.call") && hub->intercom.phase == C300X_INTERCOM_ENDED)
-        c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
+    if (!strcmp(type, "intercom.call")) {
+        if (hub->intercom.phase == C300X_INTERCOM_ENDED) c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
+        else revoke_dial(hub);
+    }
     if (strcmp(type, "outdoor_units.changed") == 0 && hub->seen_path[0] != '\0') {
         (void)c300x_outdoor_units_save_seen(&hub->units, hub->seen_path);
     }
@@ -225,6 +234,7 @@ static void apply_station_state(struct c300x_call_hub *hub, int code)
     struct c300x_call_media media;
     long long now = c300x_monotonic_ms();
 
+    if (code > 0) revoke_dial(hub);
     media_state(hub, &media);
     c300x_calls_station(&hub->calls, &hub->sink, &media, code, now);
     c300x_intercom_station(&hub->intercom, code, now);

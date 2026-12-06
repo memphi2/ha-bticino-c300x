@@ -3,6 +3,11 @@
 
 #include "http_calls.h"
 
+#define C300X_INTERCOM_COMMAND_LEN 48
+/* Return true only for the original command's ACK. Otherwise defer or answer the request. */
+int c300x_http_intercom_command(int fd, const struct c300x_call_hub *hub, const char *frame,
+                                struct c300x_openwebnet_scope scope, const char *revoked);
+
 /* POST /api/v1/intercom/actions/call {"peer":"<where>"}: the station calls
  * one of its internal (kind 6) or external (kind 7) intercom units as its
  * display does, with *8*1#<kind>#2#<own where>*<peer>## on the OpenWebNet

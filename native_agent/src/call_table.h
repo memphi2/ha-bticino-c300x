@@ -96,9 +96,10 @@ void c300x_calls_init(struct c300x_calls *calls, const char *boot_id);
 /* A ring the duplicate filter let through: the live ring call, else a new one. */
 const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struct c300x_call_sink *sink,
                                           long long now);
-/* Caller and view frames: they name the unit of a call. */
-void c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
-                       const char *frame, long long now);
+/* The outdoor unit this caller or view frame actually identified; NULL for
+ * ignored frames and camera views. Only that unit may learn from the frame. */
+struct c300x_outdoor_unit *c300x_calls_frame(struct c300x_calls *calls, const struct c300x_call_sink *sink,
+                                             const char *frame, long long now);
 /* The station's call state (*#8**35, repeats ignored): its conversation or
  * its answering machine answers the ringing call, the conversation not while
  * the agent's own on-demand view runs without its ring leg (that view

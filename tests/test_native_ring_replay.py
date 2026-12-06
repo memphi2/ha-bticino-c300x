@@ -65,6 +65,7 @@ CASES = {
     "call_id_lengths": 0, "pending_unit_video": 1, "boot_id_at_start": 0,
     "capture_answer_checks_press": 0,
     "capture_without_caller_frame": 0,
+    "ignored_caller_units": 0,
     "ring_preview_teardown_after_cancel": 0,
     "pending_unit_repeat_press": 0,
     "display_answer_without_preview": 0, "app_answer_end_frame_first": 0,
@@ -140,7 +141,7 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
     cwd = replay_binary.parent / "camera-station" if case in {"named_camera", "camera_archive_reappears"} else replay_binary.parent
     # A case that writes its own station files runs in its own directory.
     if case.startswith("scoped_") or case in {"unit_view_low", "ring_audio_unit", "audio_unit_other_indoor",
-                                              "ring_audio_invite", "ring_video_invite"}:
+                                              "ring_audio_invite", "ring_video_invite", "ignored_caller_units"}:
         cwd = tmp_path
         (cwd / "cameras.xml").write_bytes((replay_binary.parent / "camera-station/cameras.xml").read_bytes())
     if case in {"scoped_gate", "scoped_audio", "scoped_talk", "scoped_ring_talkback_unit", "scoped_join_fixed", "scoped_view_bye", "scoped_join_shared",

@@ -90,12 +90,14 @@ static void hub(const struct c300x_config *config)
 {
     static struct c300x_call_hub hub;
     struct sink sink = {0};
+    char event[256];
 
     unlink(media);
     c300x_call_hub_init(&hub, config, emit, &sink);
     assert(!strcmp(hub.media_path, media));
     /* The audio unit rings: its caller frame says mode 2. */
     c300x_call_hub_frame(&hub, "*8*1#1#2#23*11##");
+    assert(c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event)) == 2);
     c300x_call_hub_frame(&hub, "*8*9#1#2*23##");
     assert(c300x_unit_media_get(media, "23") == 0 && sink.changed >= 1);
     int before = sink.changed;
@@ -105,14 +107,14 @@ static void hub(const struct c300x_config *config)
     c300x_call_hub_frame(&hub, "*8*9#1#4*20##");
     assert(c300x_unit_media_get(media, "20") == 1);
     /* Another indoor unit (12) talks to 20 with audio only: 20 keeps its camera.
-     * This station's own audio view of 21 tells that 21 has none. */
+     * This station's own audio view of a known unit does report its capability. */
     strcpy(hub.own_where, "11");
     before = sink.changed;
     c300x_call_hub_frame(&hub, "*8*1#5#2#20*12##");
     c300x_call_hub_frame(&hub, "*8*9#5#2*20##");
     assert(c300x_unit_media_get(media, "20") == 1 && sink.changed == before);
-    c300x_call_hub_frame(&hub, "*8*1#5#2#21*11##");
-    assert(c300x_unit_media_get(media, "21") == 0 && sink.changed == before + 1);
+    c300x_call_hub_frame(&hub, "*8*1#5#2#20*11##");
+    assert(c300x_unit_media_get(media, "20") == 0 && sink.changed == before + 1);
     const struct c300x_outdoor_units *units = c300x_call_hub_load_units(&hub);
     int unit = c300x_outdoor_units_find_id(units, "23");
     assert(unit >= 0 && units->items[unit].video == 0);

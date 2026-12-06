@@ -214,9 +214,18 @@ void c300x_call_hub_gui_frame(struct c300x_call_hub *hub, const char *frame)
     if (hub != NULL && frame != NULL) intercom_frame(hub, frame, 1);
 }
 
-void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
+static void apply_station_state(struct c300x_call_hub *hub, int code)
 {
     struct c300x_call_media media;
+    long long now = c300x_monotonic_ms();
+
+    media_state(hub, &media);
+    c300x_calls_station(&hub->calls, &hub->sink, &media, code, now);
+    c300x_intercom_station(&hub->intercom, code, now);
+}
+
+void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
+{
     char where[C300X_UNIT_WHERE_LEN];
     int code, open;
 
@@ -227,9 +236,7 @@ void c300x_call_hub_frame(struct c300x_call_hub *hub, const char *frame)
         return;
     }
     if (hub != NULL && c300x_station_state_parse(frame, &code)) {
-        media_state(hub, &media);
-        c300x_calls_station(&hub->calls, &hub->sink, &media, code, c300x_monotonic_ms());
-        c300x_intercom_station(&hub->intercom, code, c300x_monotonic_ms());
+        apply_station_state(hub, code);
         scoped_call_state(hub);
         return;
     }
@@ -733,7 +740,6 @@ static int ask_station_state(const struct c300x_call_routes *routes)
     struct c300x_call_hub *hub = routes->hub;
     int owns = routes->openwebnet != NULL && c300x_openwebnet_async_owns(routes->openwebnet);
     char reply[64], error[C300X_MAX_ERROR_LEN];
-    struct c300x_call_media media;
     int code;
 
     /* Once its query is out, only its answer ends the request. */
@@ -746,8 +752,7 @@ static int ask_station_state(const struct c300x_call_routes *routes)
             return routes->openwebnet != NULL && c300x_openwebnet_async_drop_refusal(routes->openwebnet);
         }
     } else if (c300x_station_state_parse(reply, &code) && hub->calls.station_state == C300X_STATION_STATE_UNKNOWN) {
-        media_state(hub, &media);
-        c300x_calls_station(&hub->calls, &hub->sink, &media, code, c300x_monotonic_ms());
+        apply_station_state(hub, code);
     }
     hub->station_asked = 1;
     return 1;

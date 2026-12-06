@@ -11,7 +11,7 @@ from typing import Any
 
 from .api_errors import C300XAgentApiConnectionError
 from .ha_dashboard_page import TOUCH_URL_KEY
-from .ha_dashboard_renderer import RendererAddon
+from .ha_dashboard_renderer import RendererAddon, async_is_project_renderer
 
 
 class InvalidStationCredential(ValueError):
@@ -65,9 +65,12 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
     if not target.addon.managed_touch:
         raise ValueError("renderer is not managed")
     async with hass.data.setdefault("bticino_c300x.renderer_touch_lock", asyncio.Lock()):
-        api = get_supervisor_client(hass).addons
+        client = get_supervisor_client(hass)
+        api = client.addons
         slug = target.addon.slug
         info = await api.addon_info(slug)
+        if not await async_is_project_renderer(client, slug, info):
+            raise ValueError("renderer install source is not verified")
         options = dict(info.options)
         if options.get("touch_enabled") is not True:
             raise ValueError("renderer touch disabled")

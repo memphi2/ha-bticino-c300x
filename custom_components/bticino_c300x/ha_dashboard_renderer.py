@@ -34,6 +34,7 @@ from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
 _LOGGER = logging.getLogger(__name__)
 
 RENDERER_SLUG_SUFFIX = "_c300x_dashboard"
+_PROJECT = "https://github.com/memphi2/ha-c300x-dashboard"
 _RTSP_PORT = "8564/tcp"
 _HTTP_PORT = "8565/tcp"
 _DEFAULT_RTSP_PATH = "dash"
@@ -80,9 +81,7 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
     if options.get("touch_enabled") is True and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
     managed = (
-        (info["slug"] == "f2ff750e_c300x_dashboard" or
-         (info["slug"] == "local_c300x_dashboard" and
-          info.get("url") == "https://github.com/memphi2/ha-c300x-dashboard"))
+        info["project"]
         and info.get("started") is True
         and TOUCH_URL_KEY in addresses
     )
@@ -109,14 +108,45 @@ async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
     )
     if not found:
         return None
-    slug = str(found[0]["slug"])
-    try:
-        info = await get_supervisor_client(hass).addons.addon_info(slug)
-    except SupervisorError as err:
-        _LOGGER.debug("The Supervisor did not describe the renderer add-on %s: %s", slug, err)
-        return None
-    return {"slug": slug, "url": getattr(info, "url", None), "started": found[0].get("state") == "started",
-            "name": info.name, "options": info.options, "network": info.network}
+    client = get_supervisor_client(hass)
+    fallback = None
+    for addon in found:
+        started = addon.get("state") == "started"
+        if fallback and not started:
+            break
+        slug = str(addon["slug"])
+        try:
+            info = await client.addons.addon_info(slug)
+        except SupervisorError:
+            continue
+        project = await async_is_project_renderer(client, slug, info)
+        result = {"slug": slug, "project": project, "started": started,
+                  "name": info.name, "options": info.options, "network": info.network}
+        if project:
+            return result
+        if fallback is None:
+            fallback = result
+    return fallback
+
+
+async def async_is_project_renderer(client: Any, slug: str, info: Any) -> bool:
+    """Only the Supervisor's installed source, not a third-party homepage, can authorize pairing."""
+    repository = info.repository
+    if not repository or slug != f"{repository}{RENDERER_SLUG_SUFFIX}":
+        return False
+    if repository == "local":
+        # A local export has no repository URL; the administrator installed it directly.
+        source = info.url
+    else:
+        from homeassistant.components.hassio import SupervisorError
+
+        try:
+            repo = await client.store.repository_info(repository)
+        except SupervisorError:
+            _LOGGER.debug("Cannot verify the Supervisor repository of %s", slug)
+            return False
+        source = repo.source if repo.slug == repository else None
+    return isinstance(source, str) and source.lower().rstrip("/").removesuffix(".git") == _PROJECT
 
 
 def _host_port(network: Mapping[str, Any], container_port: str) -> int | None:

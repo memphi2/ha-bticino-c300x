@@ -123,7 +123,10 @@ def test_reinstalled_station_confirms_new_renderer_key(monkeypatch):
     monkeypatch.setattr(ha_dashboard_renderer, "async_renderer_addon", AsyncMock(return_value=renderer))
     addons = AsyncMock()
     original = {"touch_enabled": True, "touch_station": ID, "touch_psk": "old-psk", "fps": 15}
-    addons.addon_info.return_value = SimpleNamespace(options=original, schema=[{"name": "touch_psk"}])
+    addons.addon_info.return_value = SimpleNamespace(
+        repository="local", url="https://github.com/memphi2/ha-c300x-dashboard",
+        options=original, schema=[{"name": "touch_psk"}],
+    )
     monkeypatch.setitem(sys.modules, "homeassistant.components.hassio", SimpleNamespace(
         get_supervisor_client=lambda _: SimpleNamespace(addons=addons)))
     monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))

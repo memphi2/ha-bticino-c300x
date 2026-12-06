@@ -25,6 +25,7 @@ from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _ste
 ROOT = Path(__file__).resolve().parents[1]
 SLUG = "a0d7b954_c300x_dashboard"
 HOST = "192.0.2.10"
+PROJECT = "https://github.com/memphi2/ha-c300x-dashboard"
 
 
 class _NotReady(Exception):
@@ -40,6 +41,7 @@ class _Supervisor:
         self.addons_list = addons
         self.infos = infos
         self.asked: list[str] = []
+        self.sources: dict[str, str] = {"f2ff750e": PROJECT}
 
     def module(self) -> ModuleType:
         module = ModuleType("homeassistant.components.hassio")
@@ -47,7 +49,7 @@ class _Supervisor:
         module.SupervisorError = _SupervisorError  # type: ignore[attr-defined]
         module.get_addons_list = self.get_addons_list  # type: ignore[attr-defined]
         module.get_supervisor_client = lambda _hass: SimpleNamespace(  # type: ignore[attr-defined]
-            addons=SimpleNamespace(addon_info=self.addon_info),
+            addons=SimpleNamespace(addon_info=self.addon_info), store=SimpleNamespace(repository_info=self.repository_info),
         )
         return module
 
@@ -62,7 +64,11 @@ class _Supervisor:
         if isinstance(info, Exception):
             raise info
         return SimpleNamespace(name=info.get("name", "C300X Dashboard Renderer"), options=info.get("options", {}),
+                               url=info.get("url", PROJECT), repository=slug.split("_", 1)[0],
                                network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566}))
+
+    async def repository_info(self, slug: str) -> Any:
+        return SimpleNamespace(slug=slug, source=self.sources.get(slug, "https://example.org/foreign"))
 
 
 @pytest.fixture
@@ -151,6 +157,29 @@ def test_a_started_add_on_comes_before_a_stopped_one(supervisor):
     supervisor.infos["local_c300x_dashboard"] = {"options": {}}
     _open(_entry())
     assert supervisor.asked == [SLUG]
+
+
+@pytest.mark.parametrize("suffix", [".git", "/", ".git/"])
+def test_managed_touch_recognizes_the_installed_repository_source(supervisor, suffix):
+    import hashlib
+
+    source = PROJECT + suffix
+    prefix = hashlib.sha1(source.encode(), usedforsecurity=False).hexdigest()[:8]
+    slug = prefix + "_c300x_dashboard"
+    supervisor.addons_list.append({"slug": slug, "state": "started"})
+    supervisor.sources[prefix] = source
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    # A same-name foreign repository also declares PROJECT as its homepage.
+    # Only the Supervisor's install source identifies our managed renderer.
+    assert _shown(_open(_entry())[1])["touch_url"] == f"https://{HOST}:18566/touch"
+
+
+def test_wrong_repository_cannot_receive_touch_even_with_official_name_and_homepage(supervisor):
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"url": PROJECT, "options": {"touch_enabled": True}}
+    supervisor.sources["f2ff750e"] = PROJECT + "-other"
+    assert _shown(_open(_entry())[1])["touch_url"] is None
 
 
 def test_a_station_named_by_host_name_takes_the_hosts_default_address(supervisor):

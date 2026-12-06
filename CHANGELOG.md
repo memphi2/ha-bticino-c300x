@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.3.0 - 2026-12-05
+## v3.3.0 - 2026-12-06
 
 New:
 
@@ -29,7 +29,8 @@ New:
   the last call with direction, answer and time, and when an answered
   external call rang as an internal call), calls it with its call button,
   which waits while the station is in a call, and hangs up a call with this
-  unit. Run the agent update Repair after the update.
+  unit. If another call replaces the one shown, **Hang up** does not end
+  the new call. Run the agent update Repair after the update.
 
 Changes:
 
@@ -55,7 +56,9 @@ Changes:
 - **Two stations in one Home Assistant:** a new station gets an ID based on
   its own Wi-Fi hardware address. Adding a known station at a new address
   with its saved keys keeps the existing entry and does not reinstall the
-  agent. If adding a second station is refused, delete the first station,
+  agent. After reinstalling the agent, if it is still starting, retry
+  verification without reinstalling again or entering the SSH login again.
+  If adding a second station is refused, delete the first station,
   add it again, then add the second one.
 - **Repairs** now say which station they belong to: each title starts with
   the station's name, so with two stations the two agent update Repairs, for

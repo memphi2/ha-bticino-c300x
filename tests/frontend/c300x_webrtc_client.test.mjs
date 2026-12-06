@@ -4,6 +4,27 @@ import test from "node:test";
 import { C300XWebrtcDebugCollector } from "../../custom_components/bticino_c300x/frontend/c300x-webrtc-debug.js";
 import { C300XWebrtcClient } from "../../custom_components/bticino_c300x/frontend/c300x-webrtc-client.js";
 
+test("only a negotiated receiving audio track without any receiving video is audio-only", () => {
+  const c = new C300XWebrtcClient({});
+  const track = (kind, currentDirection) => ({receiver: {track: {kind}}, currentDirection});
+  const audio = track("audio", "sendrecv");
+  let tracks = [audio];
+  c._pc = {getTransceivers: () => tracks};
+  assert.equal(c.negotiatedAudioOnly, false);
+  c._pc.currentRemoteDescription = {type: "answer"};
+  assert.equal(c.negotiatedAudioOnly, true);
+  for (const dir of ["recvonly", "sendrecv", null]) {
+    tracks = [audio, track("video", dir)];
+    assert.equal(c.negotiatedAudioOnly, false);
+  }
+  for (const dir of ["inactive", "sendonly", "stopped"]) {
+    tracks = [audio, track("video", dir)];
+    assert.equal(c.negotiatedAudioOnly, true);
+  }
+  tracks = [track("audio", "sendonly"), track("video", "inactive")];
+  assert.equal(c.negotiatedAudioOnly, false);
+});
+
 test("WebRTC client start accepts omitted options", async () => {
   const calls = [];
   globalThis.window = {

@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=faf8830560cc751e";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=58189fa41c207b0b";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=faf8830560cc751e";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=58189fa41c207b0b";
 
 export class C300XWebrtcClient {
   constructor({
@@ -41,6 +41,15 @@ export class C300XWebrtcClient {
 
   get pc() {
     return this._pc;
+  }
+
+  get negotiatedAudioOnly() {
+    const pc = this._pc;
+    if (pc?.currentRemoteDescription?.type !== "answer") return false;
+    const tracks = pc.getTransceivers();
+    return tracks.some(t => t.receiver?.track?.kind === "audio" && ["recvonly", "sendrecv"].includes(t.currentDirection))
+      && tracks.every(t => t.receiver?.track?.kind === "audio" || (t.receiver?.track?.kind === "video"
+        && ["inactive", "sendonly", "stopped"].includes(t.currentDirection)));
   }
 
   refreshPlayback() {

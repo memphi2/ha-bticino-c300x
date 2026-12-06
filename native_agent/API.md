@@ -1361,8 +1361,16 @@ The HA dashboard page of the display (Page 0) plays its stream as such a
 view. Home Assistant names it among the cameras, before the camera tiles, as
 `ha_dashboard`. That page keys the
 whole screen, except the page's round back button while it shows, and does not
-hold it on. Touches on it, except on that button, go from the display page
-straight to the renderer's touch address, not through the agent.
+hold it on. Touches on it, except on that button, go through the agent's
+loopback relay to the paired renderer over TLS-PSK.
+
+`POST /api/v1/display/dashboard-touch/check` requires the configured API bearer
+even in no-auth mode. The JSON body contains the renderer `url` and a 64-character
+hex `proof`. The agent verifies the proof before sending a non-gesture
+`pair_check` to the renderer. The URL must be HTTPS with a numeric IPv4 host
+and path `/touch`. Never send the maintenance credential in this request.
+Success returns `200 {"ok":true}`; missing or invalid bearer returns `401`,
+invalid proof or target `403`, busy relay `409`, and relay failure `502`.
 
 The agent reads the stream itself (RTSP over one TCP connection, H.264 only)
 and feeds the station's own decoder, which draws on the video plane
@@ -3678,6 +3686,7 @@ requests to Home Assistant require an active display bridge.
 | `POST` | `/ui/livecam/start` | Starts the view of a named camera: `{"id":"camera.front_door"}`, optionally `"plane":"alpha"` or `"page"`. |
 | `POST` | `/ui/livecam/keepalive` | Says that the page still shows the view; returns the state. |
 | `POST` | `/ui/livecam/stop` | Ends the view. |
+| `POST` | `/ui/dashboard-touch` | Only on loopback while `ha_dashboard` is playing; requires `X-C300X-UI: 1`, the renderer URL in `X-C300X-Touch-URL`, no query or Origin. |
 | `GET` | `/ui/c100x/presence/next`, `/status`, `/probe` | C100X display adapter only, loopback: the adapter's sleeping presence lease, its status and the readiness challenge the trial boot checks. |
 | `GET` | `/ui/state` | Display bridge state. |
 | `GET` | `/ui/alarm/status` | Alarm status alias. |
@@ -3843,6 +3852,12 @@ livecam_unsupported`, `409 livecam_device_busy` (the station shows a video of
 its own), `502 livecam_plane_failed`, `502 livecam_player_failed`, `502
 livecam_unreachable`, `502 livecam_out_of_memory`. A camera that cannot be
 reached is otherwise told by the view's `result`, not by the start.
+
+`POST /ui/dashboard-touch` accepts a JSON gesture such as
+`{"type":"down","x":799,"y":479}`: type is `down`, `move` or `up`;
+coordinates are integers in 0–799 and 0–479. The relay returns `204` on
+delivery, `400` for invalid gesture data, `403` for failed request guards,
+`409` when busy, or `502` when the renderer request fails.
 
 The core `/ui/ringer/next` endpoint is independent of display-bridge registration.
 It accepts only loopback GETs with `X-C300X-GUI: ringer-v1`; no CORS preflight

@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import hmac
+import logging
 import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -10,7 +11,11 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.bticino_c300x import dashboard_pairing, ha_dashboard_renderer
+from custom_components.bticino_c300x import (
+    dashboard_pairing,
+    ha_dashboard_renderer,
+    reinstall_dashboard_touch,
+)
 from custom_components.bticino_c300x.api import C300XAgentApi
 from custom_components.bticino_c300x.const import (
     CONF_HA_DASHBOARD_PAGE,
@@ -21,6 +26,43 @@ from tests.test_agent_reinstall import _entry, _reauth_flow, _reinstall
 
 ID = "c300x-001122334455"
 URL = "https://192.0.2.10:8566/touch"
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, asyncio.CancelledError])
+def test_restore_touch_pairing_error_logging(monkeypatch, caplog, error_type):
+    entry = _entry()
+    addresses = {"stream_url": "rtsp://192.0.2.10/dash", "still_url": "http://192.0.2.10/still", "touch_url": URL}
+    entry.options[CONF_HA_DASHBOARD_PAGE] = {"enabled": True, **addresses}
+    hass = _reauth_flow(entry).hass
+    hass.config_entries.async_get_entry = Mock(return_value=entry)
+    renderer = SimpleNamespace(managed_touch=True, addresses=addresses)
+    monkeypatch.setattr(ha_dashboard_renderer, "async_renderer_addon", AsyncMock(return_value=renderer))
+    monkeypatch.setattr("homeassistant.helpers.aiohttp_client.async_get_clientsession", Mock())
+    admin = entry.data["maintenance_token"]
+    pair = AsyncMock(side_effect=error_type(f"private pairing failure: {admin} {entry.options}"))
+    monkeypatch.setattr(dashboard_pairing, "configure_touch", pair)
+    notices = Mock()
+    monkeypatch.setattr(ir, "async_create_issue", notices)
+    caplog.set_level(logging.DEBUG, logger=reinstall_dashboard_touch.__name__)
+
+    restore = reinstall_dashboard_touch.async_restore_touch(hass, entry, admin, install_verified=True)
+    if error_type is asyncio.CancelledError:
+        with pytest.raises(asyncio.CancelledError):
+            asyncio.run(restore)
+    else:
+        asyncio.run(restore)
+
+    pair.assert_awaited_once()
+    notices.assert_called_once()
+    assert notices.call_args.kwargs["issue_id"] == f"dashboard_touch_repair_required_{entry.entry_id}"
+    records = [record for record in caplog.records if record.name == reinstall_dashboard_touch.__name__]
+    if error_type is asyncio.CancelledError:
+        assert not records
+    else:
+        (record,) = records
+        assert record.levelno == logging.DEBUG
+        assert record.getMessage() == "Dashboard touch pairing failed after reinstall: RuntimeError"
+        assert record.exc_info is None and record.stack_info is None
 
 
 @pytest.mark.parametrize("flow_kind", ["reauth", "setup"])

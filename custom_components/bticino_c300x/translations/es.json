@@ -1147,14 +1147,14 @@
           "display": "Atrás"
         },
         "menu_option_descriptions": {
-          "ha_dashboard_page": "Un panel de Home Assistant en toda la pantalla, desde el complemento C300X Dashboard Renderer. Desactivada por defecto.",
+          "ha_dashboard_page": "Muestra un panel de Home Assistant a pantalla completa con la aplicación C300X Dashboard Renderer o con un renderizador independiente. Desactivado de forma predeterminada.",
           "page_new": "Hasta siete páginas propias.",
           "display": "Volver al menú Pantalla."
         }
       },
       "ha_dashboard_page": {
         "title": "Página 0: panel de HA",
-        "description": "Un panel de Home Assistant en toda la pantalla. El complemento C300X Dashboard Renderer lo dibuja y lo ofrece como transmisión y como imagen fija; si está instalado en este Home Assistant, rellena estas direcciones al abrir este formulario. Sin él, introduce las direcciones de un renderizador propio. Mientras esta página está activada, es la única página de la pantalla.",
+        "description": "Con un renderizador independiente solo puedes ver el panel. Introduce las direcciones de la transmisión y de la imagen fija. El control táctil requiere Home Assistant con Supervisor y la aplicación C300X Dashboard Renderer en ejecución.",
         "data": {
           "enabled": "Mostrar la página de panel de HA",
           "stream_url": "Dirección de la transmisión",
@@ -1165,12 +1165,12 @@
           "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
           "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
           "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-          "touch_url": "Opcional: dirección HTTPS del renderizador vinculado. Déjala vacía para solo mostrar la imagen. La estación envía los gestos en JSON; no introduzcas ningún token."
+          "touch_url": "Deja este campo vacío si usas un renderizador independiente. Si ya tenías control táctil, conserva la dirección guardada y espera a que la aplicación del renderizador vuelva a funcionar antes de guardar."
         }
       },
       "ha_dashboard_page_renderer": {
         "title": "Página 0: panel de HA",
-        "description": "Un panel de Home Assistant en toda la pantalla, dibujado por el complemento renderizador **{addon}** de este Home Assistant. Sus direcciones están rellenadas, con la dirección de este host {host}; guarda para conservarlas. El complemento tiene que estar en marcha para que la pantalla muestre el panel. Mientras esta página está activada, es la única página de la pantalla.",
+        "description": "Home Assistant ha encontrado la aplicación del renderizador **{addon}** en {host} y ha rellenado las direcciones de la transmisión y de la imagen fija. Mantén la aplicación en marcha para ver el panel.",
         "data": {
           "enabled": "Mostrar la página de panel de HA",
           "stream_url": "Dirección de la transmisión",
@@ -1181,7 +1181,7 @@
           "enabled": "Desactivada por defecto. Activada, es la única página de la pantalla; las demás páginas conservan sus ajustes.",
           "stream_url": "La transmisión H.264 del panel desde el renderizador, por RTSP, 800x480, con una dirección IPv4 numérica. La pantalla la muestra a pantalla completa.",
           "still_url": "La imagen fija del mismo panel desde el renderizador, por HTTP (PNG o JPEG), con una dirección IPv4 numérica, sin nombre ni contraseña. La pantalla la muestra hasta que la transmisión se reproduce.",
-          "touch_url": "Opcional: dirección HTTPS del renderizador vinculado. Déjala vacía para solo mostrar la imagen. La estación envía los gestos en JSON; no introduzcas ningún token."
+          "touch_url": "Para usar el control táctil cifrado, activa la entrada táctil en la aplicación del renderizador y guarda sin cambiar las direcciones detectadas, incluida la dirección HTTPS del control táctil. Deja el campo vacío para solo ver el panel."
         }
       },
       "dashboard_alarm": {

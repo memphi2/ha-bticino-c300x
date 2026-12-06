@@ -105,6 +105,8 @@ when Page 0 is switched off.
    The monitor checks the encrypted connection without tapping the dashboard.
    No SSH login or manual key transfer is needed. Open and save Page 0 again
    if the host address, mapped ports or maintenance credential change.
+   If the renderer is stopped or updating, keep the saved touch address and
+   wait until the renderer is running again before saving.
    For view-only use, turn off **Touch input** in the renderer and leave **Touch address**
    empty. See [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
 

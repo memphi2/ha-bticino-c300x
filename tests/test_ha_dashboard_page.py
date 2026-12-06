@@ -386,7 +386,7 @@ def test_every_language_has_page_0_its_fields_and_the_errors():
         assert " 0" in steps["dashboard_page_list"]["description"], path.name
         page = steps["ha_dashboard_page"]
         assert set(page["data"]) == set(page["data_description"]) == {"enabled", "stream_url", "still_url", "touch_url"}
-        assert "JSON" in page["data_description"]["touch_url"], path.name
+        assert all(page["data_description"].values()), path.name
         assert "RTSP" in page["data_description"]["stream_url"] and "HTTP" in page["data_description"]["still_url"]
         errors = texts["options"]["error"]
         assert "`http:`" in errors["invalid_dashboard_still_address"], path.name

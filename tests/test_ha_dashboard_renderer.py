@@ -1,11 +1,4 @@
-"""Page 0 takes its addresses from the renderer add-on where it is installed.
-
-Under the Supervisor, the form of Page 0 opens with the stream, still and
-touch addresses of the C300X Dashboard Renderer add-on: its options and port
-mapping from the Supervisor, the host's IPv4 address on the route to the
-station from the network integration. Without the Supervisor or the add-on
-the form is the one to type the addresses in.
-"""
+"""Page 0 renderer discovery, view-only configuration and verified touch pairing."""
 
 from __future__ import annotations
 
@@ -21,7 +14,11 @@ from homeassistant.components import network
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.bticino_c300x.const import CONF_HA_DASHBOARD_PAGE, CONF_MAINTENANCE_TOKEN, CONF_STATION_ID
+from custom_components.bticino_c300x.const import (
+    CONF_HA_DASHBOARD_PAGE,
+    CONF_MAINTENANCE_TOKEN,
+    CONF_STATION_ID,
+)
 from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _step
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -245,16 +242,23 @@ def test_without_a_usable_add_on_the_addresses_are_typed(supervisor, monkeypatch
     assert _shown(form) == {"enabled": False, "stream_url": None, "still_url": None, "touch_url": None}
 
 
-def test_every_language_tells_about_the_add_on():
+def test_every_language_distinguishes_standalone_viewing_from_renderer_app_touch():
     base = ROOT / "custom_components" / "bticino_c300x"
+    empty_field = {"strings": "empty", "en": "empty", "de": "leer", "es": "vacío", "fr": "vide", "it": "vuoto"}
     for path in (base / "strings.json", *sorted((base / "translations").glob("*.json"))):
         steps = json.loads(path.read_text(encoding="utf-8"))["options"]["step"]
         manual, renderer = steps["ha_dashboard_page"], steps["ha_dashboard_page_renderer"]
         assert "C300X Dashboard Renderer" in manual["description"], path.name
+        assert "Supervisor" in manual["description"], path.name
         assert "{addon}" in renderer["description"] and "{host}" in renderer["description"], path.name
         assert "{" not in manual["description"], path.name
         assert renderer["title"] == manual["title"], path.name
-        assert renderer["data"] == manual["data"] and renderer["data_description"] == manual["data_description"]
+        assert renderer["data"] == manual["data"], path.name
+        assert renderer["data_description"].keys() == manual["data_description"].keys(), path.name
+        manual_touch = manual["data_description"]["touch_url"]
+        app_touch = renderer["data_description"]["touch_url"]
+        assert empty_field[path.stem] in manual_touch.lower(), path.name
+        assert manual_touch != app_touch and "HTTPS" in app_touch, path.name
         assert "C300X Dashboard Renderer" in steps["dashboard_page_list"]["menu_option_descriptions"]["ha_dashboard_page"]
 
 

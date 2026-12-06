@@ -301,7 +301,7 @@ def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monke
     entry.data.update({CONF_STATION_ID: identity, CONF_MAINTENANCE_TOKEN: "a" * 64})
     if operation in ("saved", "view_only", "restore"):
         entry.options[CONF_HA_DASHBOARD_PAGE] = saved.copy()
-    if operation == "station":
+    if operation in ("station", "restore"):
         supervisor.infos[second]["options"]["touch_station"] = identity
     pair = AsyncMock()
     monkeypatch.setattr(dashboard_pairing, "configure_touch", pair)

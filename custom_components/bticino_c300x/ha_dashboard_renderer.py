@@ -50,6 +50,7 @@ class RendererAddon:
     addresses: dict[str, str]
     managed_touch: bool = False
     slug: str = ""
+    assigned_station: str = ""
 
 
 def supports_station_touch(options: Mapping[str, Any]) -> bool:
@@ -84,9 +85,10 @@ def renderer_addresses(host: str, info: Any) -> dict[str, str]:
 
 async def async_renderer_addon(
     hass: HomeAssistant, agent_host: str, *, addresses: Mapping[str, Any] | None = None, station_id: str = "",
+    assigned_only: bool = False,
 ) -> RendererAddon | None:
-    """Match the page's actual addresses; never choose by Supervisor's list order."""
-    if not is_hassio(hass):
+    """Find a saved touch page by assignment; match other pages by their addresses."""
+    if not is_hassio(hass) or (assigned_only and not station_id):
         return None
 
     from homeassistant.components.hassio import (
@@ -109,8 +111,10 @@ async def async_renderer_addon(
     host = await _async_host_address(hass, agent_host)
     if host is None:
         return None
-    expected = {key: addresses[key] for key in ADDRESS_KEYS if addresses and addresses.get(key)}
     client = get_supervisor_client(hass)
+    if assigned_only:
+        return await _async_assigned_renderer(client, found, host, station_id)
+    expected = {key: addresses[key] for key in ADDRESS_KEYS if addresses and addresses.get(key)}
     best: RendererAddon | None = None
     best_rank: tuple[bool, bool, bool, bool, bool] | None = None
     for addon in found:
@@ -144,13 +148,41 @@ async def async_renderer_addon(
         rank = (mine, not owner, started, project, managed)
         if best_rank is None or rank > best_rank:
             best_rank = rank
-            best = RendererAddon(str(info.name or slug), host, mapped, managed, slug)
+            best = RendererAddon(str(info.name or slug), host, mapped, managed, slug, station_id if mine else "")
         elif rank == best_rank:
             best = None
     return best
 
 
-async def async_is_project_renderer(client: Any, slug: str, info: Any) -> bool:
+async def _async_assigned_renderer(
+    client: Any, addons: list[dict[str, Any]], host: str, station_id: str,
+) -> RendererAddon | None:
+    """Recover one verified assignment, even if a different app has taken its old ports."""
+    from homeassistant.components.hassio import SupervisorError
+
+    match = None
+    for addon in addons:
+        slug = addon["slug"]
+        try:
+            info = await client.addons.addon_info(slug)
+            if (info.options or {}).get("touch_station") != station_id:
+                continue
+            if not await async_is_project_renderer(client, slug, info, raise_if_unavailable=True):
+                continue
+        except SupervisorError:
+            # An unreadable instance may be a second assignment.
+            return None
+        mapped = renderer_addresses(host, info)
+        if (
+            match is not None or addon.get("state") != "started" or info.state != "started"
+            or TOUCH_URL_KEY not in mapped or not any(field.get("name") == "touch_psk" for field in info.schema or [])
+        ):
+            return None
+        match = RendererAddon(str(info.name or slug), host, mapped, True, slug, station_id)
+    return match
+
+
+async def async_is_project_renderer(client: Any, slug: str, info: Any, *, raise_if_unavailable: bool = False) -> bool:
     """Only the Supervisor's installed source, not a third-party homepage, can authorize pairing."""
     repository = info.repository
     if not repository or slug != f"{repository}{RENDERER_SLUG_SUFFIX}":
@@ -164,6 +196,8 @@ async def async_is_project_renderer(client: Any, slug: str, info: Any) -> bool:
         try:
             repo = await client.store.repository_info(repository)
         except SupervisorError:
+            if raise_if_unavailable:
+                raise
             _LOGGER.debug("Cannot verify the Supervisor repository of %s", slug)
             return False
         source = repo.source if repo.slug == repository else None

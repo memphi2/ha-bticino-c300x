@@ -10,6 +10,7 @@ from homeassistant.helpers import aiohttp_client
 
 from . import dashboard_pairing, ha_dashboard_renderer
 from .api import C300XAgentApi, build_agent_base_url
+from .config_flow_entry_update import async_ensure_entry_reload
 from .const import (
     CONF_AGENT_HOST,
     CONF_AGENT_PORT,
@@ -76,15 +77,25 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
         try:
             async with asyncio.timeout(90):
                 renderer = await ha_dashboard_renderer.async_renderer_addon(
-                    hass, host, addresses=addresses, station_id=identity,
+                    hass, host, station_id=identity, assigned_only=True,
                 )
-                if renderer and renderer.managed_touch and renderer.addresses == addresses and current():
+                if renderer and renderer.managed_touch and current():
+                    moved = renderer.addresses != addresses
+                    if moved and not (identity and renderer.assigned_station == identity):
+                        raise ValueError("renderer assignment does not authorize an address change")
                     agent = C300XAgentApi(aiohttp_client.async_get_clientsession(hass),
                                           build_agent_base_url(host, port), token, admin)
                     await dashboard_pairing.configure_touch(
                         hass, dashboard_pairing.Target(host, identity, renderer, current=current), admin, agent,
                     )
                     if current():
+                        if moved:
+                            page = {**entry_config_value(entry, CONF_HA_DASHBOARD_PAGE), **renderer.addresses}
+                            had_listeners = bool(entry.update_listeners)
+                            changed = hass.config_entries.async_update_entry(
+                                entry, options={**entry.options, CONF_HA_DASHBOARD_PAGE: page},
+                            )
+                            async_ensure_entry_reload(hass, entry, changed=changed, had_listeners=had_listeners)
                         clear_touch_repair(hass, entry)
                     return
         except asyncio.CancelledError:

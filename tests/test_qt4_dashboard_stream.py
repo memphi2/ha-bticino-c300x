@@ -78,7 +78,7 @@ SAMPLES = ((300, 200), (400, 40), (400, 450), (790, 10))
 
 def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = True, gestures: int = 0, end: str = "",
          end_at: int = 0, alert: int = 0, off: int = 0, last: int = 24, touch_delay: float = 0.0, back: int = 0,
-         held: int = 0, swipe: int = 0, swipe_points: str = "") -> dict[str, object]:
+         held: int = 0, swipe: int = 0, swipe_points: str = "", stationary: int = 0) -> dict[str, object]:
     """Open the page on the HA dashboard page and tell what it showed, asked for and sent.
 
     The stream plays from step ``play`` on (each step is 250 ms); before that the agent answers "starting".
@@ -197,7 +197,7 @@ def view(station, name: str, *, play: int = 10, shot: int = 18, touch: bool = Tr
         source = (ROOT / "tests/qml/dashboard_stream_qt4.qml").read_text()
         values = {"LANGUAGE": "de", "BASE": agent.url, "PLAY": str(play), "SHOT": str(shot), "TOUCH": str(gestures),
                   "END": str(end_at), "ALERT": str(alert), "OFF": str(off), "LAST": str(last), "BACK": str(back),
-                  "HELD": str(held), "SWIPE": str(swipe), "SWIPE_POINTS": swipe_points}
+                  "HELD": str(held), "SWIPE": str(swipe), "SWIPE_POINTS": swipe_points, "STATIONARY": str(stationary)}
         for key, value in values.items():
             source = source.replace(f"@{key}@", value)
         picture = Path(shots) / f"{name}-qt.png" if shots else None
@@ -371,6 +371,15 @@ def test_leaving_a_held_finger_to_the_native_view_stop_on_qt4(station):
     assert shown["tabs"] == ["home"]
     assert shown["stages"]["held"]["playing"] is True and shown["stages"]["left"]["shown"] is False
     assert shown["asked"].count("/ui/livecam/stop") == 1
+    assert warnings(shown["output"]) == []
+
+
+def test_stationary_finger_keeps_the_connection_until_physical_lift_on_qt4(station):
+    shown = view(station, "stationary", stationary=20, last=60)
+    bodies = [body for _, _, body in shown["touches"]]
+    assert bodies[0] == {"type": "down", "x": 100, "y": 300}
+    assert bodies[-1] == {"type": "up", "x": 100, "y": 300}
+    assert 2 <= len(bodies[1:-1]) <= 3 and all(body == {"type": "hold"} for body in bodies[1:-1]), bodies
     assert warnings(shown["output"]) == []
 
 

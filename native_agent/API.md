@@ -3883,6 +3883,13 @@ accepted the event. Invalid data gives `400`; a stopped/foreign view or
 failed request guard gives `403`; a busy relay or no matching held finger
 gives `409`; renderer failure gives `502`.
 
+While a confirmed finger rests, Page 0 sends `{"type":"hold"}` after 2.4
+seconds without touch traffic. The same view, finger, URL and credentials
+must still own the held connection. The relay sends only a non-input
+`pair_check` on that TLS connection, never a new connection or a synthetic
+move. It does not change the last acknowledged coordinates. There are no
+hold requests before an acknowledged touch or after the finger is lifted.
+
 A ring, page exit, replacement or player stop discards unsent input. If the
 renderer acknowledged down, the relay ends that finger with one ordinary
 `up` at its last acknowledged coordinates on the original TLS connection.

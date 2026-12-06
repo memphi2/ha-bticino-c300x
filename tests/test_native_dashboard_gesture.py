@@ -7,6 +7,7 @@ import secrets
 import signal
 import ssl
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +36,8 @@ def station(binary, preload, tmp_path):
 class Renderer:
     def __init__(self):
         self.events = []
+        self.peers = []
+        self.idle_timeout = None
         self.received = threading.Event()
         self.end = threading.Event()
         self.ack = threading.Event()
@@ -45,10 +48,15 @@ class Renderer:
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
 
+            def setup(self):
+                super().setup()
+                self.connection.settimeout(renderer.idle_timeout)
+
             def do_POST(self):
                 assert self.path == "/touch"
                 event = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 renderer.events.append(event)
+                renderer.peers.append(self.client_address)
                 renderer.received.set()
                 if event["type"] == "up":
                     renderer.end.set()
@@ -103,7 +111,8 @@ def view_headers(view):
 def touch(station, renderer, view, phase, x=10, y=20, finger=1, **headers):
     conn = HTTPConnection("127.0.0.1", station.ui_port, timeout=5)
     try:
-        conn.request("POST", "/ui/dashboard-touch", json.dumps({"type": phase, "x": x, "y": y}), {
+        body = {"type": phase} if phase == "hold" else {"type": phase, "x": x, "y": y}
+        conn.request("POST", "/ui/dashboard-touch", json.dumps(body), {
             "X-C300X-UI": "1", "X-C300X-Touch-URL": renderer.url, "X-C300X-Gesture": f"{view}/{finger}",
             **headers,
         })
@@ -162,12 +171,15 @@ def test_only_the_original_view_finger_and_renderer_can_continue(station, render
     other = Renderer()
     try:
         assert touch(station, other, a, "up") == 409
+        assert touch(station, other, a, "hold") == 409
+        assert touch(station, renderer, a, "hold", finger=2) == 409
         assert touch(station, renderer, a, "up", finger=2) == 409
         assert touch(station, renderer, a, "down", finger=2) == 409
         # Replace the *same* dashboard camera and touch URL. Finger numbers restart per view.
         b = start(station)
         assert b != a and renderer.end.wait(1)
         assert touch(station, renderer, a, "down") == 403
+        assert touch(station, renderer, a, "hold") == 403
         assert touch(station, renderer, b, "down", Origin="http://localhost") == 403
         assert touch(station, renderer, b, "down", **{"X-C300X-Gesture": ""}) == 403
         assert touch(station, renderer, b, "down") == 204
@@ -188,7 +200,7 @@ def test_only_the_original_view_finger_and_renderer_can_continue(station, render
         other.close()
 
 
-@pytest.mark.parametrize("phase", ["move", "up"])
+@pytest.mark.parametrize("phase", ["move", "up", "hold"])
 def test_stop_while_the_last_event_is_in_flight(station, renderer, phase):
     view = start(station)
     assert touch(station, renderer, view, "down") == 204
@@ -201,8 +213,28 @@ def test_stop_while_the_last_event_is_in_flight(station, renderer, phase):
         renderer.ack.set()
         assert last.result() == 204
     assert renderer.end.wait(1)
-    assert renderer.events[-1] == {"type": "up", "x": 35, "y": 45}
-    assert [e["type"] for e in renderer.events] == (["down", "move", "up"] if phase == "move" else ["down", "up"])
+    x, y = (10, 20) if phase == "hold" else (35, 45)
+    assert renderer.events[-1] == {"type": "up", "x": x, "y": y}
+    middle = {"move": ["move"], "up": [], "hold": ["pair_check"]}[phase]
+    assert [e["type"] for e in renderer.events] == ["down", *middle, "up"]
+
+
+def test_stationary_press_releases_on_its_original_tls_connection(station, renderer):
+    renderer.idle_timeout = 5.0
+    view = start(station)
+    assert touch(station, renderer, view, "down") == 204
+    replies = []
+    for _ in range(3):
+        time.sleep(2.1)
+        station.ui("keepalive", headers=view_headers(view))
+        replies.append(touch(station, renderer, view, "hold"))
+    assert touch(station, renderer, view, "up") == 204, "the original connection expired during a stationary press"
+    assert replies == [204, 204, 204]
+    assert len(set(renderer.peers)) == 1
+    assert renderer.events == [
+        {"type": "down", "x": 10, "y": 20}, *[{"type": "pair_check"}] * 3, {"type": "up", "x": 10, "y": 20},
+    ]
+    assert touch(station, renderer, view, "hold") == 409
 
 
 def test_a_lost_peer_is_not_replaced_for_the_final_release(station, renderer):
@@ -211,6 +243,7 @@ def test_a_lost_peer_is_not_replaced_for_the_final_release(station, renderer):
     renderer.status = 400
     assert touch(station, renderer, view, "move") == 502
     renderer.status = 204
+    assert touch(station, renderer, view, "hold") == 502
     station.ui("stop", headers=view_headers(view))
     assert not renderer.end.wait(0.3)
     assert [e["type"] for e in renderer.events] == ["down", "move"]

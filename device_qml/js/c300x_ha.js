@@ -2011,6 +2011,7 @@ function dashboardStream(pages, index, key) {
 
 var DASHBOARD_TOUCH_MOVE = 40
 var DASHBOARD_TOUCH_WAIT = 2000
+var DASHBOARD_TOUCH_HOLD = 2400
 var DASHBOARD_TOUCH_QUEUE = 16
 var dashboardTouchRequest = null
 var dashboardTouchSent = 0
@@ -2019,6 +2020,7 @@ var dashboardTouchQueue = []
 var dashboardTouchView = ""
 var dashboardTouchFinger = 0
 var dashboardTouchTarget = ""
+var dashboardTouchConfirmed = ""
 var dashboardViewSerial = 0
 
 function newDashboardTouchView() {
@@ -2033,6 +2035,7 @@ function dashboardTouchReset() {
     dashboardTouchRequest = null
     dashboardTouchQueue = []
     dashboardTouchTarget = ""
+    dashboardTouchConfirmed = ""
     dashboardTouchView = ""
     dashboardTouchFinger = 0
     if (pending) pending.abort()
@@ -2087,15 +2090,22 @@ function dashboardTouchPump() {
     if (dashboardTouchQueue.length === 0) return
     if (dashboardTouchRequest && now - dashboardTouchSent < DASHBOARD_TOUCH_WAIT) return
     if (dashboardTouchQueue[0].type === "move" && dashboardTouchQueue.length === 1 && now - dashboardTouchMoved < DASHBOARD_TOUCH_MOVE) return
-    dashboardTouchSend()
+    dashboardTouchSend(dashboardTouchQueue.shift())
 }
 
-function dashboardTouchSend() {
+function dashboardTouchStationary(owner) {
+    if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
+    dashboardTouchPump()
+    if (!dashboardTouchTarget || dashboardTouchRequest || dashboardTouchQueue.length ||
+        dashboardTouchConfirmed !== dashboardTouchView + "/" + dashboardTouchFinger ||
+        dashboardNow() - dashboardTouchSent < DASHBOARD_TOUCH_HOLD) return
+    dashboardTouchSend({url: dashboardTouchTarget, gesture: dashboardTouchConfirmed, type: "hold", body: '{"type":"hold"}'})
+}
+
+function dashboardTouchSend(next) {
     var old = dashboardTouchRequest
     dashboardTouchRequest = null
     if (old) old.abort()
-    var next = dashboardTouchQueue[0]
-    dashboardTouchQueue = dashboardTouchQueue.slice(1)
     var request = new XMLHttpRequest()
     dashboardTouchRequest = request
     dashboardTouchSent = dashboardNow()
@@ -2103,6 +2113,7 @@ function dashboardTouchSend() {
     request.onreadystatechange = function() {
         if (request.readyState !== 4 || dashboardTouchRequest !== request) return
         dashboardTouchRequest = null
+        dashboardTouchConfirmed = request.status === 204 && next.type !== "up" ? next.gesture : ""
         dashboardTouchPump()
     }
     request.open("POST", BASE_URL + "/ui/dashboard-touch", true)

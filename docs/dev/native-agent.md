@@ -264,7 +264,9 @@ threshold of the display library from 4 to 16 pixels, so a tap with a slightly
 moving finger stays a tap. The helper calls the agent binary
 (`--display-touch apply` or `restore`): the library is recognised by its
 SHA-256, changed once in one place, written through a temporary file and
-restored by the Display restore. A library of another build is left alone, and a
+restored by the Display restore. An existing 16-pixel patch is not rewritten.
+The known 12-pixel version is replaced only from a verified stock backup;
+a missing or invalid backup leaves it unchanged. A library of another build is left alone, and a
 display that does not start with the changed library gets the original back at
 once.
 

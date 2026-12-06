@@ -44,6 +44,7 @@ class _Device:
     def __init__(self, folder: Path, patched_sha256: str | None = None) -> None:
         self.stock = bytes(OFFSET + 64)
         self.patched = self.stock[:OFFSET] + OURS + self.stock[OFFSET + len(OURS):]
+        self.legacy = self.patched[:OFFSET] + bytes([12]) + self.patched[OFFSET + 1:]
         self.target = folder / "lib" / NAME
         self.backup = folder / "backup" / NAME
         self.target.parent.mkdir()
@@ -53,6 +54,7 @@ class _Device:
             "C300X_DISPLAY_TOUCH_BACKUP_DIR": str(self.backup.parent),
             "C300X_DISPLAY_TOUCH_STOCK_SHA256": _sha(self.stock),
             "C300X_DISPLAY_TOUCH_PATCHED_SHA256": patched_sha256 or _sha(self.patched),
+            "C300X_DISPLAY_TOUCH_LEGACY_SHA256": _sha(self.legacy),
             "C300X_DISPLAY_TOUCH_STOCK_RANGE_SHA256": _sha(self.stock[OFFSET:OFFSET + 8]),
         })
 
@@ -85,6 +87,31 @@ def test_the_patch_is_applied_once_and_restored_from_the_stock_backup(device: _D
     assert (restored["ok"], restored["state"], restored["changed"]) == (True, "stock", True)
     assert device.target.read_bytes() == device.stock
     assert device.run("restore")["changed"] is False
+
+
+@pytest.mark.parametrize("backup", ["stock", "missing", "foreign"])
+def test_legacy_threshold_is_upgraded_only_from_stock_backup(device: _Device, backup: str) -> None:
+    device.target.write_bytes(device.legacy)
+    if backup != "missing":
+        device.backup.parent.mkdir()
+        device.backup.write_bytes(device.stock if backup == "stock" else b"not original")
+    before = device.backup.stat() if device.backup.exists() else None
+    result = device.run("apply")
+    if backup == "stock":
+        assert result["ok"] and result["changed"] and result["patched"]
+        assert device.target.read_bytes() == device.patched
+        stamp = device.target.stat()
+        assert not device.run("apply")["changed"]
+        assert device.target.stat().st_ino == stamp.st_ino
+        assert device.target.stat().st_mtime_ns == stamp.st_mtime_ns
+    else:
+        assert not result["ok"] and result["error"] == "touch_backup_invalid"
+        assert device.target.read_bytes() == device.legacy
+    if before:
+        assert device.backup.stat().st_ino == before.st_ino
+        assert device.backup.stat().st_mtime_ns == before.st_mtime_ns
+    else:
+        assert not device.backup.exists()
 
 
 def test_a_file_of_another_build_is_left_alone(device: _Device) -> None:
@@ -149,6 +176,12 @@ def test_the_real_library_becomes_the_pinned_patched_file(tmp_path: Path) -> Non
     result = json.loads(subprocess.run([str(binary), "apply"], capture_output=True, text=True, env=env).stdout)
     assert (result["ok"], result["state"]) == (True, "patched")
     assert _sha(target.read_bytes()) == PATCHED_SHA256
+    assert _sha((tmp_path / "backup" / NAME).read_bytes()) == STOCK_SHA256
+    with target.open("r+b") as output:
+        output.seek(OFFSET)
+        output.write(bytes([12]))
+    result = json.loads(subprocess.run([str(binary), "apply"], check=True, capture_output=True, text=True, env=env).stdout)
+    assert result["changed"] and _sha(target.read_bytes()) == PATCHED_SHA256
     assert _sha((tmp_path / "backup" / NAME).read_bytes()) == STOCK_SHA256
     json.loads(subprocess.run([str(binary), "restore"], capture_output=True, text=True, env=env).stdout)
     assert _sha(target.read_bytes()) == STOCK_SHA256

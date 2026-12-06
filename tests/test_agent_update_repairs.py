@@ -11,6 +11,7 @@ from typing import Any
 
 import pytest
 from homeassistant.components.lovelace.const import ConfigNotFound
+from installer_station import WLAN_ID
 
 IGNORED_ISSUES: list[tuple[str, str, bool]] = []
 
@@ -22,6 +23,11 @@ from custom_components.bticino_c300x.const import (  # noqa: E402
     CONF_FRONTEND_CARD_SETUP_DISMISSED,
     CONF_FRONTEND_CARD_SETUP_REPAIR_VERSION,
     FRONTEND_CARD_SETUP_REPAIR_VERSION,
+)
+from custom_components.bticino_c300x.install_identity import (  # noqa: E402
+    CONF_STATION_WLAN_ID,
+    InstallBinding,
+    install_intent,
 )
 from custom_components.bticino_c300x.repair_flows_frontend import (  # noqa: E402
     _LOVELACE_DASHBOARD_FIELD,
@@ -226,6 +232,10 @@ class FakeConfigEntries:
 
     def async_get_entry(self, entry_id: str) -> Any:
         return self._entry
+
+    def async_entries(self, domain: str, include_ignore: bool = True) -> list[Any]:
+        assert domain == "bticino_c300x"
+        return [self._entry] if self._entry and (include_ignore or getattr(self._entry, "source", None) != "ignore") else []
 
     async def async_reload(self, entry_id: str) -> bool:
         self.reloads.append(entry_id)
@@ -631,10 +641,12 @@ def test_agent_update_repair_ssh_install_success(monkeypatch) -> None:
     calls: list[str] = []
 
     async def install_agent(request: Any, *, api_token: str, maintenance_token: str) -> Any:
+        assert request.identity == install_intent((entry,), entry.entry_id)
+        assert request.c100x_confirmed
         calls.append(
             f"install:{request.host}:{request.ssh_username}:{api_token}:{maintenance_token}"
         )
-        return types.SimpleNamespace(changed_files=())
+        return types.SimpleNamespace(changed_files=(), binding=InstallBinding(entry.entry_id, WLAN_ID, wlan_id=WLAN_ID))
 
     async def ensure_installer_dependencies(_hass: Any) -> None:
         calls.append("ensure_deps")
@@ -681,6 +693,7 @@ def test_agent_update_repair_ssh_install_success(monkeypatch) -> None:
         "apply_setup",
     ]
     assert hass.config_entries.reloads == ["entry-1"]
+    assert entry.data[CONF_STATION_WLAN_ID] == WLAN_ID
 
 
 def test_ssh_install_retry_runs_the_follow_up_steps_of_the_first_attempt(
@@ -707,7 +720,7 @@ def test_ssh_install_retry_runs_the_follow_up_steps_of_the_first_attempt(
             # The first install replaced the config, so the device no longer
             # reports the IPv6 firewall as patched.
             api.ipv6_firewall_status = {"available": True, "patched": False}
-        return types.SimpleNamespace(changed_files=changed)
+        return types.SimpleNamespace(changed_files=changed, binding=InstallBinding(entry.entry_id, WLAN_ID))
 
     async def ensure_installer_dependencies(_hass: Any) -> None:
         return None
@@ -769,7 +782,7 @@ def test_ssh_install_retry_after_a_failed_installer_runs_every_follow_up_step(
         if len(attempts) == 1:
             # The files are on the device, then the restart check fails.
             raise RuntimeError("startup verification failed")
-        return types.SimpleNamespace(changed_files=())
+        return types.SimpleNamespace(changed_files=(), binding=InstallBinding(entry.entry_id, WLAN_ID))
 
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None

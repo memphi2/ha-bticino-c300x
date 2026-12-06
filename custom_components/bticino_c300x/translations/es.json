@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Pega la clave privada completa (OpenSSH o PEM). Tipo de clave: RSA o ECDSA en 1.7.x, 2.0.2 y C100X 1.5.8; ed25519 solo en 3.0.6. Con una clave y sin usuario se usa root; una contraseña introducida además se prueba si la clave es rechazada."
         }
       },
+      "bootstrap_verify": {
+        "title": "Verificar la estación",
+        "description": "Envía el formulario para volver a comprobar el agente en ejecución. No se reinstalará el agente ni se cambiarán las claves."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: en pruebas",
         "description": "Este videoportero es un Classe 100X. Su compatibilidad con el firmware 1.5.8 está en pruebas: la instalación y la tarjeta del timbre funcionan en videoporteros Classe 100X, pero aún no todas las funciones están confirmadas en un videoportero y no todas las funciones del Classe 300X están disponibles. No se cambia nada en el videoportero antes de que confirmes; cierra este diálogo para dejarlo como está.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "El agente se ha vuelto a instalar en una estación que ya está configurada como {name}. Esa entrada usa ahora las nuevas claves y esta dirección; no se ha creado una segunda entrada. Si el C100X muestra su pantalla original, pulsa **Activar páginas de pantalla** en su página del dispositivo; las páginas de Home Assistant vuelven con un reinicio del C100X.",
       "address_of_another_station": "Esta dirección lleva ahora a otra estación distinta de la configurada como {name}. No se ha escrito nada en ella y esa entrada no se ha cambiado. Si el {model} de {name} tiene ahora otra dirección, introdúcela con **Reconfigurar** en esa entrada. Elimina esa entrada solo si su estación se ha sustituido. Después añade la estación de esta dirección.",
       "reinstall_ssh_unreachable": "La estación de esta dirección no responde por SSH. La instalación del agente para {name} necesita acceso root por SSH a la estación. No se ha escrito nada y la entrada no se ha cambiado. Comprueba que la estación está encendida y accesible por SSH, y después añade de nuevo la integración.",
-      "reinstall_station_unreadable": "La estación de esta dirección no se ha podido identificar por SSH, así que no se sabe si es la estación configurada como {name}. No se ha escrito nada y la entrada no se ha cambiado. Inténtalo de nuevo; si persiste, notifícalo.",
+      "reinstall_station_unreadable": "Home Assistant no ha podido confirmar que este monitor corresponde a {name}. No se ha cambiado nada. Comprueba su dirección IP. Tras un restablecimiento de fábrica, la dirección USB compartida no basta para identificar el monitor original.",
       "reinstall_entry_removed": "La entrada para la que esta configuración instalaba el agente se ha eliminado entretanto, así que la configuración ha terminado sin crear ninguna entrada. Para configurar la estación como una entrada nueva, añade de nuevo la integración.",
       "station_entry_updated": "Esta estación ya está configurada como {name}. Esa entrada usa ahora estas claves y esta dirección; no se ha creado una segunda entrada.",
       "unsupported_display": "Este dispositivo no admite páginas de pantalla de Home Assistant ni notificaciones en pantalla. Los diseños guardados no se han cambiado."
@@ -784,7 +788,7 @@
       "device_install_failed": "La instalación por SSH ha fallado. Comprueba el acceso SSH e inténtalo de nuevo.",
       "device_display_timeout": "Los archivos de pantalla no se han escrito dentro del tiempo límite; se ha indicado al dispositivo que reponga los archivos anteriores. Comprueba que la pantalla funciona y vuelve a intentarlo.",
       "device_install_verify_failed": "El instalador ha terminado, pero el agente nativo no ha respondido con la clave de acceso generada.",
-      "reinstall_identity_unavailable": "No se ha podido confirmar la identidad de la estación. No se ha modificado la estación ni su entrada en Home Assistant. Comprueba que el agente esté en marcha y vuelve a intentarlo.",
+      "reinstall_identity_unavailable": "Home Assistant no ha podido asociar el monitor a una entrada con certeza. No se ha cambiado nada. Comprueba su dirección IP y usa su entrada existente para reinstalar el agente. La dirección USB compartida no basta para identificarlo.",
       "invalid_agent_port": "Introduce un puerto válido del agente del dispositivo.",
       "invalid_agent_host": "Introduce el host del agente del dispositivo.",
       "invalid_callback_base_url": "Introduce una URL base HTTP o HTTPS de Home Assistant accesible, o déjala vacía.",
@@ -2205,6 +2209,7 @@
           "firewall_hook_changed": "El script de arranque del cortafuegos del {model} (/etc/network/if-pre-up.d/iptables) fue modificado por otra cosa después de que el agente añadiera sus puertos; el original guardado ya no coincide. El script se dejó como estaba. Restáuralo, o quita de él el bloque del agente, y vuelve a intentarlo.",
           "not_a_bticino_station": "El dispositivo de esta dirección no es un videoportero BTicino. No se ha escrito nada en él. Comprueba la dirección.",
           "c3x2_not_supported": "Este videoportero es un Classe 300X2. Se reconoce, pero todavía no es compatible. No se ha instalado ni escrito nada en él.",
+          "reinstall_identity_unavailable": "No se ha podido confirmar la identidad de la estación. No se ha modificado la estación ni su entrada en Home Assistant. Comprueba que el agente esté en marcha y vuelve a intentarlo.",
           "wrong_device": "Esta dirección lleva ahora a otra estación. No se ha cambiado nada en ella."
         },
         "abort": {

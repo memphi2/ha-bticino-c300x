@@ -78,6 +78,10 @@ Setup creates two keys: the **Access key** for daily use and the
 - **Keys lost:** in the key dialog, tick **I do not have the keys: reinstall
   the agent**. Home Assistant reinstalls the agent over SSH with new keys. The
   old keys stop working; display pages and settings on the station stay.
+- **After a factory reset:** use the existing station entry when recovering
+  the agent. Its saved Wi-Fi hardware address can identify the monitor even
+  after its keys are gone. If Home Assistant only knows the shared USB
+  address, it cannot identify that monitor and does not overwrite it.
 - **New webhook secret:** **Reconfigure > Rotate shared secret**.
 
 ## Maintenance Switches and Buttons

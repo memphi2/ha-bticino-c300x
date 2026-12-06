@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 
 from custom_components.bticino_c300x import device_installer as installer
 
@@ -33,6 +34,8 @@ def test_startup_failures_propagate_and_stop_install(
 
         def run(self, command: str, input_data: bytes | None = None) -> str:
             commands.append(command)
+            if command == WLAN_READ:
+                return WLAN_MAC
             if command.startswith("mount -o remount,rw /;"):
                 # Never execute mount, chmod, mv or ln against the host filesystem.
                 doubles = '''
@@ -75,7 +78,7 @@ rm() {
     monkeypatch.setattr(installer, "_connect_device_client", lambda _request: client)
     # Isolate startup failures after admission; model rejection is tested
     # separately with real manifests in test_c100x_ssh_admission.
-    monkeypatch.setattr(installer, "_admit_station_sync", lambda *_args: "qt4_ondisk")
+    monkeypatch.setattr(installer, "_station_kind_sync", lambda *_args: "qt4_ondisk")
     monkeypatch.setattr(installer, "_read_remote_config_sync", lambda *_args: {})
     monkeypatch.setattr(installer, "_write_remote_file_sync", lambda *_args, **_kwargs: False)
     monkeypatch.setattr(installer, "_remote_content_matches_sync", lambda *_args: not init_changed)
@@ -93,7 +96,7 @@ rm() {
         assert not any(command.endswith(" restart") for command in commands)
         assert not any("qml_patch.sh" in command for command in commands)
     else:
-        changed = installer._install_device_agent_sync(request, bundle, b"{}")
+        changed = installer._install_device_agent_sync(request, bundle, b"{}").changed_files
         assert changed == (
             (installer.REMOTE_INIT_SCRIPT, installer.REMOTE_INIT_LINK)
             if init_changed else (installer.REMOTE_INIT_LINK,)

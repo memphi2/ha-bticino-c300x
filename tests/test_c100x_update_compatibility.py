@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from installer_station import WLAN_MAC, WLAN_READ
 from test_native_agent_update_legacy_bootstrap import _compile_updater
 
 from custom_components.bticino_c300x import agent_update, device_installer
@@ -50,6 +51,8 @@ def test_ssh_guard_before_first_write_and_successful_retry(tmp_path, monkeypatch
 
     def first_write(command):
         commands.append(command)
+        if command == WLAN_READ:
+            return WLAN_MAC
         if command == hook_probe:
             return ""
         raise RuntimeError("reached first write")
@@ -67,11 +70,11 @@ def test_ssh_guard_before_first_write_and_successful_retry(tmp_path, monkeypatch
     if variant != "compatible":
         with pytest.raises(device_installer.C300XDeviceInstallError, match="device_model_incompatible"):
             device_installer._install_device_agent_sync(request, bundle, b"{}")
-        assert commands == ["closed"]
+        assert commands == [WLAN_READ, "closed"]
     else:
         with pytest.raises(RuntimeError, match="reached first write"):
             device_installer._install_device_agent_sync(request, bundle, b"{}")
-        assert commands == [hook_probe, f"mkdir -p {remote_dir}", "closed"]
+        assert commands == [WLAN_READ, hook_probe, f"mkdir -p {remote_dir}", "closed"]
 
 
 @pytest.mark.parametrize("sanitize", [False, True])

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from installer_station import WLAN_ID, WLAN_MAC, WLAN_READ
 
 from custom_components.bticino_c300x import (
     config_flow,
@@ -33,6 +34,15 @@ from custom_components.bticino_c300x.device_installer import (
     DEFAULT_REMOTE_DIR,
     C300XDeviceInstallError,
     C300XDeviceInstallRequest,
+)
+from custom_components.bticino_c300x.install_identity import (
+    CONF_STATION_WLAN_ID,
+    InstallBinding,
+    install_intent,
+)
+from custom_components.bticino_c300x.station_identity import (
+    STATION_UNREADABLE,
+    WRONG_STATION,
 )
 from tests.test_agent_init_script import (
     FIRMWARES,
@@ -141,11 +151,14 @@ def _entry(**data):
     )
 
 
-def _reauth_flow(existing):
+def _reauth_flow(existing, *others):
     flow = BticinoC300XConfigFlow()
     flow.context = {"source": "reauth", "entry_id": "entry"}
     flow._get_reauth_entry = lambda: existing
-    flow.hass = SimpleNamespace(config_entries=SimpleNamespace(async_schedule_reload=Mock()))
+    flow.hass = SimpleNamespace(config_entries=SimpleNamespace(
+        async_schedule_reload=Mock(), async_get_entry=lambda eid: existing if existing.entry_id == eid else None,
+        async_entries=lambda domain, include_ignore: [existing, *others],
+    ))
     flow.async_update_and_abort = Mock(return_value={"type": "abort", "reason": "reauth_successful"})
     return flow
 
@@ -166,10 +179,16 @@ def test_reauth_offers_the_reinstall():
     assert list(_fields(form)) == [CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN, CONF_REINSTALL_AGENT]
 
 
+def _installed_for(entry, *, display_pending=False):
+    return SimpleNamespace(binding=InstallBinding(entry.entry_id, entry.unique_id, wlan_id=WLAN_ID),
+                           display_pending=display_pending)
+
+
 def test_reauth_reinstall_stores_the_new_keys_in_the_entry(monkeypatch):
     existing = _entry()
+    existing.unique_id = "c300x-000350810210"
     flow = _reauth_flow(existing)
-    installer = AsyncMock(return_value=SimpleNamespace(display_pending=False))
+    installer = AsyncMock(return_value=_installed_for(existing))
     result, _ = _reinstall(monkeypatch, flow, installer)
     assert result["reason"] == "reauth_successful"
     request, keys = installer.await_args.args[0], installer.await_args.kwargs
@@ -180,20 +199,23 @@ def test_reauth_reinstall_stores_the_new_keys_in_the_entry(monkeypatch):
     saved = flow.async_update_and_abort.call_args.kwargs
     assert saved["data_updates"] == {
         CONF_AGENT_TOKEN: keys["api_token"], CONF_MAINTENANCE_TOKEN: keys["maintenance_token"],
+        CONF_STATION_WLAN_ID: WLAN_ID,
     }
     assert saved["options"] == {CONF_DEVICE_ACTIVATION_MODE: "manual"}
     flow.hass.config_entries.async_schedule_reload.assert_called_once_with("entry")
 
 
 def test_reauth_reinstall_records_a_display_step_the_install_owes(monkeypatch):
-    flow = _reauth_flow(_entry())
-    result, _ = _reinstall(monkeypatch, flow, AsyncMock(return_value=SimpleNamespace(display_pending=True)))
+    entry = _entry()
+    flow = _reauth_flow(entry)
+    result, _ = _reinstall(monkeypatch, flow, AsyncMock(return_value=_installed_for(entry, display_pending=True)))
     assert result["reason"] == "reauth_successful"
     assert flow.async_update_and_abort.call_args.kwargs["data_updates"][CONF_DISPLAY_FOLLOWUP_PENDING] is False
 
 
 def test_reauth_reinstall_asks_for_the_ssh_login_once_the_factory_login_is_refused(monkeypatch):
-    flow = _reauth_flow(_entry())
+    existing = _entry()
+    flow = _reauth_flow(existing)
     installer = AsyncMock(side_effect=C300XDeviceInstallError("ssh_login_refused"))
     result, _ = _reinstall(monkeypatch, flow, installer)
     assert result["step_id"] == "reauth_reinstall"
@@ -201,7 +223,7 @@ def test_reauth_reinstall_asks_for_the_ssh_login_once_the_factory_login_is_refus
     assert result["description_placeholders"]["name"] == "Door"
     flow.async_update_and_abort.assert_not_called()
     installer.side_effect = None
-    installer.return_value = SimpleNamespace(display_pending=False)
+    installer.return_value = _installed_for(existing)
     typed = {CONF_BOOTSTRAP_SSH_USERNAME: "ssh-user", CONF_BOOTSTRAP_SSH_PASSWORD: "ssh-secret"}
     result, _ = _reinstall(monkeypatch, flow, installer, user_input=typed, first=False)
     assert result["reason"] == "reauth_successful"
@@ -213,23 +235,29 @@ def test_reauth_reinstall_asks_for_the_ssh_login_once_the_factory_login_is_refus
 def test_reauth_reinstall_names_the_entry_s_station_and_asks_its_agent_nothing(monkeypatch):
     existing = _entry()
     existing.unique_id = "c300x-aabbccddeeff"
-    flow = _reauth_flow(existing)
-    installer = AsyncMock(return_value=SimpleNamespace(display_pending=False))
+    other = _entry()
+    other.entry_id, other.unique_id = "other", WLAN_ID
+    flow = _reauth_flow(existing, other)
+    installer = AsyncMock(return_value=_installed_for(existing))
     result, validate = _reinstall(monkeypatch, flow, installer)
     assert result["reason"] == "reauth_successful"
     # The installer compares the station it reached over SSH with this name
     # before it writes; the agent there may be missing or broken.
-    assert installer.await_args.args[0].station_id == "c300x-aabbccddeeff"
+    assert installer.await_args.args[0].identity == install_intent((existing, other), existing.entry_id)
     validate.assert_not_called()
 
 
-def test_reauth_reinstall_saves_no_keys_for_an_entry_moved_meanwhile(monkeypatch):
+@pytest.mark.parametrize("change", ["moved", "removed", "replaced"])
+def test_reauth_reinstall_saves_no_keys_for_a_stale_entry(monkeypatch, change):
     existing = _entry()
     flow = _reauth_flow(existing)
 
     async def install(*_args, **_kwargs):
-        existing.data = {**existing.data, CONF_AGENT_HOST: "elsewhere.local"}
-        return SimpleNamespace(display_pending=False)
+        if change == "moved":
+            existing.data = {**existing.data, CONF_AGENT_HOST: "elsewhere.local"}
+        else:
+            flow.hass.config_entries.async_get_entry = Mock(return_value=None if change == "removed" else _entry())
+        return _installed_for(existing)
 
     result, _ = _reinstall(monkeypatch, flow, AsyncMock(side_effect=install))
     assert result["reason"] == "reauth_wrong_device"
@@ -246,8 +274,8 @@ def test_reauth_reinstall_keeps_the_keys_on_the_station_when_a_later_step_fails(
         return True
 
     flow.hass.config_entries.async_update_entry = Mock(side_effect=update)
-    failure = C300XDeviceInstallError("device_install_verify_failed")
-    failure.keys_written = written
+    failure = C300XDeviceInstallError("device_install_verify_failed", keys_written=written,
+                                      binding=_installed_for(existing).binding if written else None)
     installer = AsyncMock(side_effect=failure)
     result, _ = _reinstall(monkeypatch, flow, installer)
     # The failure is shown either way.
@@ -256,14 +284,29 @@ def test_reauth_reinstall_keeps_the_keys_on_the_station_when_a_later_step_fails(
     flow.async_update_and_abort.assert_not_called()
     keys = installer.await_args.kwargs
     if written:
+        assert existing.data[CONF_STATION_WLAN_ID] == WLAN_ID
         assert existing.data[CONF_AGENT_TOKEN] == keys["api_token"]
         assert existing.data[CONF_MAINTENANCE_TOKEN] == keys["maintenance_token"]
         assert existing.data["shared_secret"] == "keep"
         assert existing.options == {CONF_DEVICE_ACTIVATION_MODE: "manual"}
         flow.hass.config_entries.async_schedule_reload.assert_called_once_with("entry")
     else:
+        assert CONF_STATION_WLAN_ID not in existing.data
         assert existing.data[CONF_AGENT_TOKEN] == "lost"
         flow.hass.config_entries.async_update_entry.assert_not_called()
+
+
+@pytest.mark.parametrize("reason", [WRONG_STATION, STATION_UNREADABLE, "reinstall_identity_unavailable"])
+def test_reauth_identity_refusal_is_translated_and_saves_nothing(monkeypatch, reason):
+    entry = _entry()
+    flow = _reauth_flow(entry)
+    result, _ = _reinstall(monkeypatch, flow, AsyncMock(side_effect=C300XDeviceInstallError(reason)))
+    if reason == WRONG_STATION:
+        assert result == flow.async_abort(reason="reauth_another_station")
+    else:
+        assert result["errors"] == {"base": "reinstall_identity_unavailable"}
+    flow.async_update_and_abort.assert_not_called()
+    flow.hass.config_entries.async_schedule_reload.assert_not_called()
 
 
 def test_reauth_with_keys_is_as_before(monkeypatch):
@@ -317,6 +360,8 @@ class _Station:
         return output
 
     def _run(self, command: str, input_data: bytes | None) -> str:
+        if command == WLAN_READ:
+            return WLAN_MAC
         if command.startswith("if [ -e "):
             return "M" if self.existing is None else "F" + json.dumps(self.existing)
         if command.startswith("sh -s stop"):
@@ -350,21 +395,22 @@ class _Station:
 
 
 def _install(monkeypatch, tmp_path, existing, api="new-access", maintenance="new-maintenance", fail="",
-             kind="qt4_ondisk", firewall=False, display=None):
+             kind="qt4_ondisk", firewall=False):
     station = _Station(existing, fail)
     init_script = tmp_path / "c300x-native-agent"
     init_script.write_text(f'#!/bin/sh\nDEFAULT_AGENT_DIR="{DEFAULT_REMOTE_DIR}"\n', encoding="utf-8")
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: kind)
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: kind)
+    monkeypatch.setattr(device_installer, "_admit_c100x_install", lambda *_: None)
     monkeypatch.setattr(device_installer, "_connect_device_client", lambda _r: station)
     monkeypatch.setattr(device_installer, "_verify_startup_sync", lambda _c: None)
     config = device_installer._device_config_json(
         api_token=api, maintenance_token=maintenance, agent_port=8091,
     ).encode()
-    device_installer._install_device_agent_sync(
+    station.result = device_installer._install_device_agent_sync(
         C300XDeviceInstallRequest(
             host="c300x.local", ssh_username="root", ssh_password="secret", apply_firewall_patch=firewall,
         ),
-        device_installer._ResolvedBundle((), init_script), config, display,
+        device_installer._ResolvedBundle((), init_script), config,
     )
     return station
 
@@ -418,6 +464,7 @@ def test_a_failed_install_tells_whether_the_station_holds_its_keys(monkeypatch, 
     with pytest.raises(C300XDeviceInstallError) as raised:
         _install(monkeypatch, tmp_path, _installed("old-access", "old-maintenance"), fail=failing)
     assert raised.value.keys_written is written
+    assert raised.value.binding == (InstallBinding(None, WLAN_ID, wlan_id=WLAN_ID) if written else None)
 
 
 # The same on every display kind: 1.7.19/2.0.2 (Qt 4 on disk), 3.0.6 (Qt 5
@@ -430,11 +477,10 @@ DISPLAY_STEPS = {"qt4_ondisk": ["core-apply"], "qt5_rcc": ["core-apply"], "qt5_o
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("old", [("old-access", "old-maintenance"), ("new-access", "old-maintenance")])
 def test_every_display_kind_stops_the_old_agent_before_its_keys_are_replaced(monkeypatch, tmp_path, kind, old):
-    display = device_installer._DisplaySteps()
-    station = _install(monkeypatch, tmp_path, _installed(*old), kind=kind, firewall=True, display=display)
+    station = _install(monkeypatch, tmp_path, _installed(*old), kind=kind, firewall=True)
     assert station.steps == ["stop", "config", "firewall", "restart"]
     assert station.display == DISPLAY_STEPS[kind]
-    assert (display.kind, display.pending) == (kind, False)
+    assert (station.result.display_kind, station.result.display_pending) == (kind, False)
     assert json.loads(station.config)["api"]["token"] == "new-access"
     # Only the C100X firewall step carries the video settings of the new configuration.
     assert ("C300X_VIDEO_ENABLED=" in station.firewall[0]) is (kind == "qt5_ondisk")
@@ -455,16 +501,15 @@ def test_every_display_kind_starts_the_agent_again_after_a_failure(monkeypatch, 
 
 @pytest.mark.parametrize("kind", ["qt4_ondisk", "qt5_rcc"])
 def test_a_failed_display_step_is_owed_only_on_the_qt5_display(monkeypatch, tmp_path, kind):
-    display = device_installer._DisplaySteps()
     existing = _installed("old-access", "old-maintenance")
     if kind == "qt4_ondisk":
         with pytest.raises(C300XDeviceInstallError) as raised:
-            _install(monkeypatch, tmp_path, existing, fail="display", kind=kind, display=display)
+            _install(monkeypatch, tmp_path, existing, fail="display", kind=kind)
         assert raised.value.keys_written is True
     else:
         # 3.0.6: the agent runs with its new keys, the core Repair owes the display step.
-        _install(monkeypatch, tmp_path, existing, fail="display", kind=kind, display=display)
-        assert display.pending is True
+        station = _install(monkeypatch, tmp_path, existing, fail="display", kind=kind)
+        assert station.result.display_pending is True
     station = _Station.last
     assert station.steps == ["stop", "config", "restart"]
     assert station.display == ["core-apply"]
@@ -475,6 +520,8 @@ class _Shell:
         self.env = env
 
     def run(self, command: str, input_data: bytes | None = None) -> str:
+        if command == WLAN_READ:
+            return WLAN_MAC
         result = subprocess.run(["sh", "-c", command], input=input_data or b"", capture_output=True,
                                 check=False, env=self.env, timeout=120)
         if result.returncode:
@@ -599,7 +646,8 @@ def test_a_reinstall_over_an_old_init_script_never_signals_a_stale_pid(tmp_path,
            "NOLOCALE": "1"}
     monkeypatch.setattr(device_installer, "REMOTE_INIT_SCRIPT", str(tmp_path / "init"))
     monkeypatch.setattr(device_installer, "REMOTE_INIT_LINK", str(tmp_path / "S40c300x-native-agent"))
-    monkeypatch.setattr(device_installer, "_admit_station_sync", lambda *_: FIRMWARE_KINDS[firmware])
+    monkeypatch.setattr(device_installer, "_station_kind_sync", lambda *_: FIRMWARE_KINDS[firmware])
+    monkeypatch.setattr(device_installer, "_admit_c100x_install", lambda *_: None)
     monkeypatch.setattr(device_installer, "_display_actions", lambda *_: ())
     monkeypatch.setattr(device_installer, "_connect_device_client", lambda _r: _Shell(env))
     # A program with a name of its own: the agent stopped long ago, its PID is

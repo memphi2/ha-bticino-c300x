@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Incolla l'intera chiave privata (OpenSSH o PEM). Tipo di chiave: RSA o ECDSA su 1.7.x, 2.0.2 e C100X 1.5.8; ed25519 solo su 3.0.6. Con una chiave e senza utente viene usato root; una password inserita in aggiunta viene provata se la chiave è rifiutata."
         }
       },
+      "bootstrap_verify": {
+        "title": "Verifica la stazione",
+        "description": "Conferma per verificare di nuovo l’agente in esecuzione. L’agente non verrà reinstallato e le chiavi non cambieranno."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: in prova",
         "description": "Questa stazione è un Classe 100X. Il suo supporto per il firmware 1.5.8 è in prova: l'installazione e la scheda del campanello funzionano su stazioni Classe 100X, ma non tutte le funzioni sono ancora confermate su una stazione, e non tutte le funzioni del Classe 300X sono disponibili. Prima della tua conferma non viene modificato nulla sulla stazione; chiudi questa finestra per lasciarla com'è.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "L'agente è stato reinstallato su una stazione già configurata come {name}. Questa voce ora usa le nuove chiavi e questo indirizzo; non è stata creata una seconda voce. Se il C100X mostra il display originale, premi **Attiva pagine del display** nella sua pagina del dispositivo; le pagine di Home Assistant tornano con un riavvio del C100X.",
       "address_of_another_station": "Questo indirizzo ora porta a un'altra stazione rispetto a quella configurata come {name}. Non vi è stato scritto nulla e quella voce non è stata modificata. Se il {model} di {name} ora ha un altro indirizzo, inseriscilo con **Riconfigura** su quella voce. Rimuovi quella voce solo se la sua stazione è stata sostituita. Poi aggiungi la stazione a questo indirizzo.",
       "reinstall_ssh_unreachable": "La stazione a questo indirizzo non risponde via SSH. L'installazione dell'agent per {name} richiede l'accesso root SSH alla stazione. Non è stato scritto nulla e la voce non è stata modificata. Verifica che la stazione sia accesa e raggiungibile via SSH, poi aggiungi di nuovo l'integrazione.",
-      "reinstall_station_unreadable": "La stazione a questo indirizzo non è stata identificata via SSH, quindi non si sa se è la stazione configurata come {name}. Non è stato scritto nulla e la voce non è stata modificata. Riprova; se resta, segnalalo.",
+      "reinstall_station_unreadable": "Home Assistant non può confermare che questo monitor corrisponda a {name}. Non è stato modificato nulla. Controlla l’indirizzo IP. Dopo un ripristino di fabbrica, il solo indirizzo USB condiviso non identifica il monitor originale.",
       "reinstall_entry_removed": "La voce per cui questa configurazione installava l'agent è stata rimossa nel frattempo, quindi la configurazione è terminata senza creare una voce. Per configurare la stazione come nuova voce, aggiungi di nuovo l'integrazione.",
       "station_entry_updated": "Questa stazione è già configurata come {name}. Questa voce ora usa queste chiavi e questo indirizzo; non è stata creata una seconda voce.",
       "unsupported_display": "Questo dispositivo non supporta le pagine Home Assistant o le notifiche sul display. I layout salvati non sono stati modificati."
@@ -784,7 +788,7 @@
       "device_install_failed": "Installazione SSH non riuscita. Controlla l'accesso SSH e riprova.",
       "device_display_timeout": "I file del display non sono stati scritti entro il tempo limite; al dispositivo è stato chiesto di ripristinare i file precedenti. Controlla che il display funzioni e riprova.",
       "device_install_verify_failed": "L'installazione è terminata, ma l'agent nativo non risponde con la chiave di accesso generata.",
-      "reinstall_identity_unavailable": "Non è stato possibile verificare l’identità della stazione. La stazione e la sua voce in Home Assistant non sono state modificate. Verifica che l’agente sia in esecuzione e riprova.",
+      "reinstall_identity_unavailable": "Home Assistant non è riuscito ad associare con certezza il monitor a una voce. Non è stato modificato nulla. Controlla l’indirizzo IP e usa la voce esistente del monitor per reinstallare l’agente. Il solo indirizzo USB condiviso non basta a identificarlo.",
       "invalid_agent_port": "Inserisci una porta valida per il device agent.",
       "invalid_agent_host": "Inserisci l'host del device agent.",
       "invalid_callback_base_url": "Inserire un URL di base HTTP o HTTPS di Home Assistant raggiungibile, oppure lasciare vuoto.",
@@ -2205,6 +2209,7 @@
           "firewall_hook_changed": "Lo script di avvio del firewall del {model} (/etc/network/if-pre-up.d/iptables) è stato modificato da altro dopo che l'agent ha aggiunto le sue porte; l'originale salvato non corrisponde più. Lo script è rimasto invariato. Ripristinalo, o rimuovi da esso il blocco dell'agent, poi riprova.",
           "not_a_bticino_station": "Il dispositivo a questo indirizzo non è una stazione BTicino. Non è stato scritto nulla. Controlla l'indirizzo.",
           "c3x2_not_supported": "Questa stazione è una Classe 300X2. Viene riconosciuta, ma non è ancora supportata. Non è stato installato né scritto nulla.",
+          "reinstall_identity_unavailable": "Non è stato possibile verificare l’identità della stazione. La stazione e la sua voce in Home Assistant non sono state modificate. Verifica che l’agente sia in esecuzione e riprova.",
           "wrong_device": "Questo indirizzo ora porta a un'altra stazione. Su di essa non è stato modificato nulla."
         },
         "abort": {

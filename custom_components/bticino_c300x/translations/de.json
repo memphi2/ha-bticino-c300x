@@ -43,6 +43,10 @@
           "bootstrap_ssh_key": "Den ganzen privaten Schlüssel einfügen (OpenSSH oder PEM). Schlüsseltyp: RSA oder ECDSA bei 1.7.x, 2.0.2 und C100X 1.5.8; ed25519 nur bei 3.0.6. Mit Schlüssel und ohne User wird root verwendet; ein zusätzlich eingegebenes Passwort wird versucht, wenn der Schlüssel abgelehnt wird."
         }
       },
+      "bootstrap_verify": {
+        "title": "Station prüfen",
+        "description": "Mit Absenden prüft Home Assistant den laufenden Agenten erneut. Der Agent wird nicht neu installiert und die Schlüssel bleiben unverändert."
+      },
       "c100x_experimental": {
         "title": "Classe 100X: im Test",
         "description": "Diese Station ist eine Classe 100X. Ihre Unterstützung für Firmware 1.5.8 ist im Test: Einrichtung und Türklingel-Karte laufen auf Classe-100X-Stationen, aber noch nicht jede Funktion ist auf einer Station bestätigt, und nicht jede Funktion der Classe 300X ist verfügbar. Vor deiner Bestätigung wird an der Station nichts geändert; schließe diesen Dialog, um sie zu lassen, wie sie ist.",
@@ -772,7 +776,7 @@
       "reinstall_entry_updated_c100x": "Der Agent wurde auf einer Station neu installiert, die bereits als {name} eingerichtet ist. Dieser Eintrag verwendet jetzt die neuen Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt. Wenn der C100X sein Original-Display zeigt, drücke **Displayseiten aktivieren** auf seiner Geräteseite; die Home-Assistant-Seiten kommen mit einem Neustart des C100X zurück.",
       "address_of_another_station": "Diese Adresse führt jetzt zu einer anderen Station als der, die als {name} eingerichtet ist. Auf sie wurde nichts geschrieben, und dieser Eintrag wurde nicht geändert. Wenn der {model} von {name} jetzt eine andere Adresse hat, trag sie mit **Neu konfigurieren** an diesem Eintrag ein. Entferne den Eintrag nur, wenn seine Station ersetzt wurde. Füge danach die Station unter dieser Adresse hinzu.",
       "reinstall_ssh_unreachable": "Die Station unter dieser Adresse antwortet nicht über SSH. Die Installation des Agents für {name} braucht SSH-Root-Zugriff auf die Station. Es wurde nichts geschrieben und der Eintrag nicht geändert. Prüfe, ob die Station eingeschaltet und über SSH erreichbar ist, und füge die Integration dann erneut hinzu.",
-      "reinstall_station_unreadable": "Die Station unter dieser Adresse konnte über SSH nicht identifiziert werden. Deshalb ist nicht bekannt, ob es die als {name} eingerichtete Station ist. Es wurde nichts geschrieben und der Eintrag nicht geändert. Versuche es erneut; bleibt es so, melde es.",
+      "reinstall_station_unreadable": "Home Assistant konnte nicht bestätigen, dass dieser Monitor zu {name} gehört. Es wurde nichts geändert. Prüfe die IP-Adresse des Monitors. Nach einem Werksreset reicht die gemeinsame USB-Adresse nicht aus, um den ursprünglichen Monitor zu erkennen.",
       "reinstall_entry_removed": "Der Eintrag, für den diese Einrichtung den Agent installieren sollte, wurde inzwischen entfernt. Die Einrichtung wurde beendet, ohne einen Eintrag anzulegen. Um die Station als neuen Eintrag einzurichten, füge die Integration erneut hinzu.",
       "station_entry_updated": "Diese Station ist bereits als {name} eingerichtet. Dieser Eintrag verwendet jetzt diese Schlüssel und diese Adresse; es wurde kein zweiter Eintrag angelegt.",
       "unsupported_display": "Dieses Geraet unterstuetzt keine Home-Assistant-Displayseiten oder Display-Benachrichtigungen. Gespeicherte Layouts bleiben unveraendert."
@@ -784,7 +788,7 @@
       "device_install_failed": "Die SSH-Installation ist fehlgeschlagen. Prüfe den SSH-Zugriff und versuche es erneut.",
       "device_display_timeout": "Die Display-Dateien wurden nicht innerhalb der Zeitgrenze geschrieben; das Gerät wurde angewiesen, die vorherigen Dateien wiederherzustellen. Prüfe, ob das Display funktioniert, und versuche es erneut.",
       "device_install_verify_failed": "Die Installation ist fertig, aber der native Agent antwortet nicht mit dem generierten Zugangsschlüssel.",
-      "reinstall_identity_unavailable": "Die Station konnte nicht eindeutig zugeordnet werden. Die Station und ihr Eintrag in Home Assistant wurden nicht verändert. Prüfe, ob der Agent läuft, und versuche es erneut.",
+      "reinstall_identity_unavailable": "Home Assistant konnte den Monitor nicht eindeutig zuordnen. Es wurde nichts geändert. Prüfe die IP-Adresse und verwende für die Neuinstallation den vorhandenen Eintrag des Monitors. Die gemeinsame USB-Adresse allein reicht nicht aus.",
       "invalid_agent_port": "Gib einen gültigen Device-Agent-Port ein.",
       "invalid_agent_host": "Gib den Device-Agent-Host ein.",
       "invalid_callback_base_url": "Eine erreichbare HTTP- oder HTTPS-Basis-URL von Home Assistant eingeben oder leer lassen.",
@@ -2205,6 +2209,7 @@
           "firewall_hook_changed": "Das Firewall-Startscript des {model} (/etc/network/if-pre-up.d/iptables) wurde nach dem Eintrag der Agent-Ports von etwas anderem geändert; das gesicherte Original passt nicht mehr dazu. Das Script blieb unverändert. Stelle es wieder her oder entferne den Block des Agents daraus und versuche es erneut.",
           "not_a_bticino_station": "Das Gerät unter dieser Adresse ist keine BTicino-Station. Es wurde nichts darauf geschrieben. Prüfe die Adresse.",
           "c3x2_not_supported": "Diese Station ist eine Classe 300X2. Sie wird erkannt, aber noch nicht unterstützt. Es wurde nichts darauf installiert oder geschrieben.",
+          "reinstall_identity_unavailable": "Die Station konnte nicht eindeutig zugeordnet werden. Die Station und ihr Eintrag in Home Assistant wurden nicht verändert. Prüfe, ob der Agent läuft, und versuche es erneut.",
           "wrong_device": "Diese Adresse führt jetzt zu einer anderen Station. An ihr wurde nichts geändert."
         },
         "abort": {

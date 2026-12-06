@@ -63,13 +63,15 @@ ADDED_SINCE_2_10_0 = frozenset({
     # Page 0, the HA dashboard page: a dashboard streamed onto the station display (3.3.0).
     "options/step/dashboard_page_list/menu_options/ha_dashboard_page",
     "options/step/dashboard_page_list/menu_option_descriptions/ha_dashboard_page",
-    # Its form, typed or filled in from the renderer add-on.
+    # Its form, typed or filled in from the renderer app.
     *(f"options/step/{step}/{text}" for step in ("ha_dashboard_page", "ha_dashboard_page_renderer")
       for text in ("title", "description", *(f"{kind}/{field}" for kind in ("data", "data_description")
                                              for field in ("enabled", "stream_url", "still_url", "touch_url")))),
     *(f"{flow}/error/too_many_live_streams" for flow in ("config", "options")),
     *(f"options/error/{key}" for key in (
-        "invalid_dashboard_still_address", "invalid_dashboard_touch_address", "ha_dashboard_address_missing")),
+        "invalid_dashboard_still_address", "invalid_dashboard_touch_address", "ha_dashboard_address_missing",
+        "dashboard_pair_failed", "dashboard_touch_unmanaged", "dashboard_touch_credential",
+        "dashboard_touch_assigned", "dashboard_touch_update")),
     "entity/sensor/wifi_link_rate/name",
     "entity/sensor/wifi_signal/name",
     "entity/switch/wifi_power_save/name",

@@ -66,17 +66,15 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_page_zero_explains_managed_touch_and_standalone_viewing():
-    guide = section("classe-300x/3-display.md", "Page 0: HA dashboard")
-    readme = (ROOT / "README.md").read_text().split("### Use Your Home Assistant Dashboard", 1)[1].split("\n## ", 1)[0]
-    release = (ROOT / "CHANGELOG.md").read_text().split("## v3.3.0 -", 1)[1].split("\n- **Intercom", 1)[0]
-    reference = next(line for line in (DOCS / "reference.md").read_text().splitlines()
-                     if line.startswith("| Display > Display pages > **Page 0: HA dashboard**"))
-    assert "Leave **Touch address** empty" in reference
-    for text in (guide, readme, release, reference):
-        assert "standalone" in text.lower() and "view-only" in text.lower()
-        assert "add-on" not in text.lower()
-    assert "maintenance credential" in guide and "Touch input" in guide
+def test_330_release_announces_intercom_without_the_monitor_dashboard():
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    changes = changelog.split("## v3.3.0 -", 1)[1].split("\n## ", 1)[0]
+    notes = (ROOT / ".github/release-notes/v3.3.0.md").read_text(encoding="utf-8")
+    for text in (changes, notes):
+        assert "**Intercom calls:**" in text
+        summary = flat(text).lower()
+        for marker in ("page 0", "dashboard on the station display", "dashboard renderer", "ha-c300x-dashboard"):
+            assert marker not in summary
 
 
 @pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])

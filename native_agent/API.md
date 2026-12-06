@@ -1357,12 +1357,8 @@ off after the station's usual time without a touch, counted from then; the
 screen going off ends the view (`stopped`). The agent does not touch the
 backlight.
 
-The HA dashboard page of the display (Page 0) plays its stream as such a
-view. Home Assistant names it among the cameras, before the camera tiles, as
-`ha_dashboard`. That page keys the
-whole screen, except the page's round back button while it shows, and does not
-hold it on. Touches on it, except on that button, go through the agent's
-loopback relay to the paired renderer over TLS-PSK.
+The reserved `ha_dashboard` view does not keep the screen on. Only while
+this view is playing does the loopback touch relay accept gestures.
 
 `POST /api/v1/display/dashboard-touch/check` requires the configured API bearer
 even in no-auth mode. The JSON body contains the renderer `url` and a 64-character

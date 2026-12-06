@@ -53,12 +53,10 @@ Turning the pages off, or removing the agent, restores every original file.
 
 ## Pages
 
-**Configure > Display > Display pages** lists the pages in display order,
-numbered 1, 2, 3 ... as the display shows them. A page without a number is
-not shown: it is switched off or has no entities. Pick one to change it;
-**Add a page** adds one of your own (up to seven). On a C300X with firmware
-`1.7.19` or `2.0.2` the list starts with **Page 0: HA dashboard**
-([below](#page-0-ha-dashboard)).
+In **Configure > Display > Display pages**, the numbers show the order of
+the tile pages on the display. An unnumbered tile page is switched off or
+has no entities. Select a page to change it, or use **Add a page** to add
+one of your own (up to seven).
 
 | Page | Shows |
 | --- | --- |
@@ -75,84 +73,6 @@ not shown: it is switched off or has no entities. Pick one to change it;
 
 With **Favourites bar**, the bar at the bottom has one button per page; with
 more than four pages the fourth is **More**, which lists the rest.
-
-### Page 0: HA dashboard
-
-On a C300X with firmware `1.7.19` or `2.0.2`, **Page 0: HA dashboard** shows a
-Home Assistant dashboard on the whole display. It is off by default; switch
-it on with **Show the HA dashboard page**.
-
-While Page 0 is on, it is the only page: the display has no way from it to
-another page, so the display shows no other page and the page list shows
-only Page 0. The other pages keep their settings and are back as they were
-when Page 0 is switched off.
-
-#### Renderer setup
-
-**Home Assistant app (view-only or touch)**
-
-1. Install the [C300X Dashboard Renderer app](https://github.com/memphi2/ha-c300x-dashboard#start-here)
-   on the Home Assistant host, not the monitor. The [repository button](../../README.md#use-your-home-assistant-dashboard-on-the-c300x)
-   adds it to Home Assistant's app store. Select your dashboard views, enable **Touch input**
-   if you want to operate them from the monitor, and start the renderer. Check the
-   picture with **Open Web UI**.
-2. In the integration open **Display > Display pages > Page 0: HA dashboard**.
-   The form fills in the renderer's stream and still addresses and, if touch is
-   enabled and its port is mapped, the HTTPS touch address. Turn the page on
-   and save with the detected addresses unchanged.
-3. For touch, Home Assistant configures the running app using the existing
-   station maintenance credential, restarting the renderer if its settings change.
-   The monitor checks the encrypted connection without tapping the dashboard.
-   No SSH login or manual key transfer is needed. Open and save Page 0 again
-   if the host address, mapped ports or maintenance credential change.
-   If the renderer is stopped or updating, keep the saved touch address and
-   wait until the renderer is running again before saving.
-   For view-only use, turn off **Touch input** in the renderer and leave **Touch address**
-   empty. See [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
-
-**Standalone renderer (view-only)**
-
-For a [Docker or Node installation](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/other-installs.md),
-enter the renderer host's numeric LAN IPv4 address in both picture URLs, for
-example `rtsp://192.0.2.10:8564/dash` and `http://192.0.2.10:8565/still`.
-Use the actual mapped ports and stream path. Leave **Touch address** empty:
-Home Assistant cannot provision standalone touch by saving a URL.
-
-Both setups use an 800x480 H.264 RTSP stream and an HTTP still picture (PNG
-or JPEG). Neither picture is encrypted; keep both on your trusted LAN.
-
-#### Using the page
-
-- The page shows the still picture at once on the whole screen and the
-  stream as soon as it plays.
-- With a **Touch address** (`https://a.b.c.d[:port]/touch`, no name or
-  password) the display sends every touch on the picture there while it
-  happens, as authenticated HTTPS POSTs with a JSON body in the coordinates of the 800x480
-  picture, so the renderer can pass it to the browser as a real touch:
-  - `{"type": "down", "x": X, "y": Y}` when the finger touches the screen;
-  - `{"type": "move", "x": X, "y": Y}` while it moves, at most every 40 ms;
-  - `{"type": "up", "x": X, "y": Y}` when it is lifted.
-
-  The browser decides itself what a touch is: tap, long press, scroll or
-  swipe. The display reads no answer and ignores its status. It sends one
-  request at a time and gives one up after 2 seconds; while one waits, only
-  the newest position of a move follows, and none after the release.
-  Without a touch address, touches do nothing. A touch after the stream
-  ended starts it again and is not sent.
-- A small round back button shows at the bottom left when the page opens
-  and after every touch. It hides itself 3 seconds after the last touch,
-  and then the whole screen is the dashboard. A touch on it leaves the Home
-  Assistant page and ends the stream and is not sent to the touch address.
-  A touch anywhere else is sent as usual and brings the button back. Keep
-  that corner (about x 9 to 59, y 421 to 471) free of controls.
-- A sideways swipe is sent to the renderer like any other touch.
-- The screen going off, a door call and a display alert end the stream.
-  With **Keep the page open on screen standby** the display shows the page
-  again when it wakes, with the last still at once, and starts the stream
-  again. The screen is not held on.
-- The page takes one of the 8 live streams the station can name, shared
-  with camera tiles that have a **Live stream address**.
-- On firmware `3.0.6` and on the Classe 100X there is no Page 0.
 
 ## Tiles
 

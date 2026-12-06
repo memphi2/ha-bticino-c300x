@@ -1,11 +1,8 @@
 // The station's intercom calls as one intercom card sees them: from the
 // station's Intercom call event entity, whose peer is the other unit's bus
 // address. Only the last event is known; nothing is fetched from the history.
-const LIVE_PHASES = ["ringing", "answered"];
-// A live call whose end Home Assistant missed (a restart in the call) does
-// not keep the card busy: the station ends an unanswered call within a
-// minute, and the agent reports every end it sees.
-const STALE_MS = 10 * 60 * 1000;
+// If HA missed the end, age the last event by the native intercom_call.h deadlines.
+const LOST_END_MS = {ringing: 90_000, answered: 30 * 60_000};
 
 // The intercom units the station calls: an internal one at 1N, an external
 // one (another apartment) at 1N#2 on the public riser, or 1N when its archive
@@ -18,12 +15,13 @@ export function intercomCall(state, now = Date.now()) {
   const attrs = state?.attributes || {}, at = Date.parse(state?.state || "");
   if (!Number.isFinite(at) || attrs.restored || !["incoming","outgoing"].includes(attrs.direction)) return null;
   const ended = attrs.event_type === "ended" || attrs.phase === "ended";
+  const timeout = LOST_END_MS[attrs.phase];
   // An external call no apartment interface took: the station rang it as an internal one.
   const downgraded = attrs.kind === "internal" && attrs.requested_kind === "external";
   return {at, direction: attrs.direction, answered: attrs.answered === true, ended, downgraded,
     targetKind: downgraded ? "external" : attrs.kind,
     peer: typeof attrs.peer === "string" ? attrs.peer : null,
-    live: !ended && LIVE_PHASES.includes(attrs.phase) && now - at < STALE_MS,
+    live: !ended && Number.isFinite(timeout) && now - at < timeout,
     talking: attrs.phase === "answered"};
 }
 

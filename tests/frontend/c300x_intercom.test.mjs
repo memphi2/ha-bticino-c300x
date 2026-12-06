@@ -25,12 +25,25 @@ test("the status of one intercom unit follows the station's last intercom event"
       {key: "intercom_last", busy: false, direction: "outgoing", answered: true, at: now - 1000}],
     [event("ended", {direction: "incoming", peer: "18", phase: "ended", reason: "timeout"}),
       {key: "intercom_last", busy: false, direction: "incoming", answered: false, at: now - 1000}],
-    // A call whose end HA missed (a restart in the call) is over after ten minutes.
-    [event("outgoing", {direction: "outgoing", peer: "18", phase: "ringing"}, now - 10 * 60 * 1000 - 1),
-      {key: "idle", busy: false}],
     [event("outgoing", {direction: "sideways", peer: "18", phase: "ringing"}), {key: "idle", busy: false}],
   ];
   for (const [state, expected] of cases) assert.deepEqual(intercomStatus(state, "18", now), expected, JSON.stringify(state));
+});
+
+test("the card uses the native lost-end deadline of each intercom phase", () => {
+  const status = (phase, age) => intercomStatus(event("peer_identified", {
+    direction: "incoming", peer: "18", phase, answered: phase === "answered",
+  }, now - age), "18", now);
+  assert.equal(status("ringing", 90_000 - 1).key, "intercom_ringing");
+  assert.equal(status("ringing", 90_000).key, "idle");
+  assert.equal(status("answered", 30 * 60_000 - 1).key, "intercom_conversation");
+  assert.equal(status("answered", 30 * 60_000).key, "idle");
+  const ended = event("ended", {direction: "incoming", peer: "18", phase: "ended", answered: true});
+  for (const age of [0, 31 * 60_000]) {
+    assert.deepEqual(intercomStatus(ended, "18", now + age), {
+      key: "intercom_last", busy: false, direction: "incoming", answered: true, at: now - 1000,
+    });
+  }
 });
 
 test("the last call names direction, answer and time, with the date when not today", () => {

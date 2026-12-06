@@ -219,4 +219,3 @@ def test_name_icon_and_errors_exist_in_every_language() -> None:
             assert ("{peer}" in message) is (key in ("intercom_call_unknown_peer", "intercom_call_ambiguous_peer",
                                                      "intercom_call_failed")), (
                 path.name, key)
-

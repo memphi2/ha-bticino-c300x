@@ -2,6 +2,7 @@
 #define C300X_OPENWEBNET_CALL_H
 
 #include "c300x_agent.h"
+#include "openwebnet_guard.h"
 
 enum {
     C300X_OPENWEBNET_SEND,
@@ -12,6 +13,7 @@ enum {
 /* One OpenWebNet exchange with everything it needs and returns, so it can
  * run away from the thread that asked for it. */
 struct c300x_openwebnet_call {
+    struct c300x_openwebnet_scope scope;
     int kind;
     char host[C300X_MAX_HOST_LEN];
     int port;
@@ -38,6 +40,8 @@ extern void (*c300x_openwebnet_before_inline)(void);
  * called again and gets the result from the same call. */
 extern int c300x_openwebnet_call_deferred;
 int c300x_openwebnet_deferred(void);
+int c300x_openwebnet_send_scoped(const struct c300x_config *config, struct c300x_openwebnet_scope scope,
+    const char *command, char *reply, size_t reply_len, char *error, size_t error_len);
 
 void c300x_openwebnet_execute(struct c300x_openwebnet_call *call);
 /* The same exchange: kind, target, commands and delay. */

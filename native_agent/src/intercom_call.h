@@ -28,7 +28,7 @@
  * request (http_intercom.c, http_intercom_hangup.c). */
 #define C300X_INTERCOM_CAPABILITY \
     "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"call_general\":true," \
-    "\"call_peer_kind\":true,\"call_pager\":true,\"hangup\":true}"
+    "\"call_peer_kind\":true,\"call_pager\":true,\"hangup\":true,\"hangup_instance\":true}"
 /* A start frame that waits for the call state is dropped after this long. */
 #define C300X_INTERCOM_HOLD_MS 5000
 /* A lost end: no frame and no call state for this long ends the call. */
@@ -56,6 +56,8 @@ struct c300x_intercom {
     const char *reason; /* ended: end_frame, station_idle, timeout */
     char peer[C300X_INTERCOM_WHERE_LEN]; /* empty while not known */
     unsigned long seq;  /* one-based since the agent started */
+    const char *boot_id; /* owned by the call hub for the lifetime of the tracker */
+    char id[32];        /* agent boot id and intercom sequence, not a door call */
     long long started_ms;
     long long updated_ms;
     int station_code;   /* the last call state, -1 before the first */
@@ -74,7 +76,7 @@ struct c300x_intercom {
     void *context;
 };
 
-void c300x_intercom_init(struct c300x_intercom *intercom, c300x_intercom_emit_fn emit, void *context);
+void c300x_intercom_init(struct c300x_intercom *intercom, const char *boot_id, c300x_intercom_emit_fn emit, void *context);
 /* 1 for a frame that can start an intercom call (*8*1# with kind 6, 7 or 14). */
 int c300x_intercom_start_frame(const char *frame);
 /* A bus frame. gui: it came on the aswm channel, where only the display's

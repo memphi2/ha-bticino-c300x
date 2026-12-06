@@ -46,6 +46,12 @@ def valid_press_seq(value: Any) -> int | None:
     return value if type(value) is int and 0 < value <= 0xFFFFFFFF else None
 
 
+def valid_intercom_call_id(value: Any) -> str | None:
+    """The boot id plus the positive, canonical native intercom sequence."""
+    ident = valid_call_id(value)
+    return ident if ident and ident[9] != "0" and int(ident[9:]) <= 0xFFFFFFFF else None
+
+
 def _text(value: Any, limit: int = 64) -> str:
     return value.strip()[:limit] if isinstance(value, str) else ""
 

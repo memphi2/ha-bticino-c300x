@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=0e7eeb8ee3d1cad9";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=0e7eeb8ee3d1cad9";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=0e7eeb8ee3d1cad9";
-import { mediaLocalize } from "./c300x-media-translations.js?v=0e7eeb8ee3d1cad9";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=0e7eeb8ee3d1cad9";
-import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=0e7eeb8ee3d1cad9";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=859947d7efd5d7a6";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=859947d7efd5d7a6";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=859947d7efd5d7a6";
+import { mediaLocalize } from "./c300x-media-translations.js?v=859947d7efd5d7a6";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=859947d7efd5d7a6";
+import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=859947d7efd5d7a6";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -33,12 +33,13 @@ function equipmentAction(card, route) {
   if (!route) return null;
   // During a live call with this unit the station's Hang up button takes the
   // place of its Call button, which otherwise stays, disabled, while it cannot be pressed.
-  // The station refuses a hang-up when its call is already over.
-  const hangup = route.intercom?.hangup && intercomView(card, route)?.mine ? route.intercom.hangup : "";
+  const id = route.intercom?.event && card._entitySnapshot(route.intercom.event)?.attributes?.intercom_call_id;
+  const hangup = typeof id === "string" && /^[0-9a-f]{8}-[1-9][0-9]{0,9}$/.test(id)
+    && route.intercom.hangup && intercomView(card, route)?.mine ? route.intercom.hangup : "";
   const control = route.stream ? card._unitPlayer ? "stop" : "play" : hangup ? "hangup" : route.intercom?.call ? "call"
     : route.button ? "activate" : route.child ? "details" : "";
   return control ? {control, identity:route.identity, stream:route.stream, button:hangup || route.button,
-    device:hangup ? route.stationDevice : route.device} : null;
+    device:hangup ? route.stationDevice : route.device, ...(hangup ? {intercom_call_id:id, entry_id:route.entry} : {})} : null;
 }
 
 // The station's intercom calls with this unit; busy while it is in any intercom
@@ -75,8 +76,10 @@ function showRefusal(card, identity, stamp, text) {
 
 export async function handleEquipmentAction(card, details = false) {
   if (card._sourceRole() !== "equipment") return;
-  const route = card._equipmentRoute(), action = equipmentAction(card, route);
-  if (!action || card._renderedSourceAction !== JSON.stringify(action)) return;
+  const route = card._equipmentRoute(), displayed = card._renderedSourceAction;
+  if (!route || !displayed || displayed !== JSON.stringify(equipmentAction(card, route))) return;
+  const action = JSON.parse(displayed);
+  if (!action) return;
   if (details || action.control === "details") {
     if (!route.child || !/^[a-zA-Z0-9_-]{1,64}$/.test(route.device)) return;
     history.pushState(null, "", "/config/devices/device/" + encodeURIComponent(route.device));
@@ -93,7 +96,10 @@ export async function handleEquipmentAction(card, details = false) {
         if (card._equipmentPending === action) card._error = card._label("unavailable");
         return;
       }
-      await card._hass.callService("button", "press", {entity_id:action.button});
+      if (action.control === "hangup") {
+        await card._hass.callWS({type:"bticino_c300x/intercom/hangup", entity_id:action.button,
+          entry_id:action.entry_id, intercom_call_id:action.intercom_call_id});
+      } else await card._hass.callService("button", "press", {entity_id:action.button});
     }
     catch (err) {
       if (card._equipmentRoute()?.identity !== action.identity) return;

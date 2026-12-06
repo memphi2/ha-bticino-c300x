@@ -10,6 +10,9 @@ stale after a restart or a reload in the call.
 
 from __future__ import annotations
 
+from collections.abc import Awaitable
+from typing import Any
+
 from homeassistant.components.button import ButtonEntity
 
 from .api_errors import (
@@ -23,6 +26,7 @@ from .entry_types import BticinoC300XConfigEntry
 from .exceptions import home_assistant_error
 
 _REFUSALS = {
+    "call_not_current": "call_not_current",
     "no_intercom_call": "intercom_hangup_no_call",
     "own_where_unknown": "intercom_call_own_address_unknown",
 }
@@ -48,8 +52,15 @@ class C300XIntercomHangupButton(C300XEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Ask the station to end its intercom call; a refusal names its cause."""
 
+        await self._report(self._entry.runtime_data.api.async_intercom_hangup())
+
+    async def async_hangup_instance(self, call_id: str) -> None:
+        """Only the card's displayed call; never substitute the manual press."""
+        await self._report(self._entry.runtime_data.api.async_intercom_hangup_call(call_id))
+
+    async def _report(self, request: Awaitable[dict[str, Any]]) -> None:
         try:
-            await self._entry.runtime_data.api.async_intercom_hangup()
+            await request
         except C300XAgentApiConnectionError as err:
             if isinstance(err, C300XStationBusyError) or (
                 err.http_status == 502 and err.agent_state == "openwebnet_busy"

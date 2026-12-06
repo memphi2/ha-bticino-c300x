@@ -31,6 +31,8 @@
 static void scoped_call_state(struct c300x_call_hub *hub)
 {
     struct c300x_video *video = hub && hub->video ? *hub->video : NULL;
+    if (hub && hub->hangup_guard.generation && c300x_calls_current(&hub->calls))
+        c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
     if (!video) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
     int confirmed = call && call->state == C300X_CALL_RINGING && call->press_seq == 1
@@ -57,6 +59,8 @@ static void hub_emit(void *context, const char *type, const char *data)
 {
     struct c300x_call_hub *hub = context;
 
+    if (!strcmp(type, "intercom.call") && hub->intercom.phase == C300X_INTERCOM_ENDED)
+        c300x_openwebnet_guard_set(&hub->hangup_guard, 0, 0);
     if (strcmp(type, "outdoor_units.changed") == 0 && hub->seen_path[0] != '\0') {
         (void)c300x_outdoor_units_save_seen(&hub->units, hub->seen_path);
     }
@@ -70,7 +74,7 @@ void c300x_call_hub_init(struct c300x_call_hub *hub, const struct c300x_config *
 {
     memset(hub, 0, sizeof(*hub));
     c300x_calls_init(&hub->calls, NULL);
-    c300x_intercom_init(&hub->intercom, hub_emit, hub);
+    c300x_intercom_init(&hub->intercom, hub->calls.boot_id, hub_emit, hub);
     hub->config = config;
     hub->emit = emit;
     hub->context = context;
@@ -876,8 +880,17 @@ int c300x_http_calls_route(int client_fd, const struct c300x_call_routes *routes
 
     if (c300x_http_scoped_snapshot(client_fd, hub->config, request)
         || c300x_http_cameras(client_fd, routes, request)
-        || c300x_http_intercom_route(client_fd, routes, request)
-        || c300x_http_intercom_hangup_route(client_fd, routes, request)) return 1;
+        || c300x_http_intercom_route(client_fd, routes, request)) return 1;
+    if (post && hub->config) {
+        if (path_segment(request->path, "/api/v1/intercom/calls/", "/actions/hangup", segment, sizeof(segment))) {
+            c300x_http_intercom_hangup(client_fd, routes, segment);
+            return 1;
+        }
+        if (!strcmp(request->path, "/api/v1/intercom/actions/hangup")) {
+            c300x_http_intercom_hangup(client_fd, routes, NULL);
+            return 1;
+        }
+    }
     if (post && strcmp(request->path, UNITS_PREFIX "current/actions/unlock") == 0
         && (c300x_media_camera_selected() || hub->camera_view)
         && !(routes->openwebnet && c300x_openwebnet_async_owns(routes->openwebnet))) {

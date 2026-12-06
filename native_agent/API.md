@@ -2310,6 +2310,12 @@ the general call and the pager call; `hangup`, `POST
   it declines the video, else `true`, which also corrects a unit kept as
   audio-only. The view frames of another indoor unit and a view's caller
   frame (`*8*9#5#2*<where>##`, it names no indoor unit) count for nothing.
+  Learning from a caller or view frame requires an exact qualified address
+  or a unique plain one. An archive sibling beyond the 16 listed outdoor
+  units still makes its plain address ambiguous. The agent also remembers
+  up to 16 omitted bus-discovered addresses in memory to reject conflicting
+  plain callers. Beyond that bound only qualified addresses can establish
+  media capability from frames or ring audio for the rest of that agent run.
   The agent keeps it in `outdoor-units-media` next to its configuration.
   `500 out_of_memory` when the agent cannot allocate the answer.
 - `GET /api/v1/calls`: `boot_id` (drawn at agent start), `current_call_id`,

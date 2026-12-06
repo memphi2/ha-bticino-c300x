@@ -23,6 +23,7 @@ struct c300x_outdoor_unit {
     char name[C300X_UNIT_NAME_LEN];
     char source[8]; /* archive, default, seen */
     int video;      /* 1 a camera, 0 audio only, -1 unknown: unit_media.h */
+    int omitted_sibling; /* the archive has another where at this action_where outside the table */
 };
 
 struct c300x_outdoor_units {
@@ -30,6 +31,9 @@ struct c300x_outdoor_units {
     int count;
     int default_index;
     int loaded;
+    /* Vetoes only: observed addresses outside the unit table. Never published or persisted. */
+    char omitted_seen[C300X_MAX_OUTDOOR_UNITS][C300X_UNIT_WHERE_LEN];
+    int omitted_count; /* -1 when even these addresses could not all be retained */
     char archive[12]; /* ok, empty, missing, unreadable */
 };
 

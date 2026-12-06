@@ -68,7 +68,9 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
     if install_verified and current():
         try:
             async with asyncio.timeout(90):
-                renderer = await ha_dashboard_renderer.async_renderer_addon(hass, host)
+                renderer = await ha_dashboard_renderer.async_renderer_addon(
+                    hass, host, addresses=addresses, station_id=identity,
+                )
                 if renderer and renderer.managed_touch and renderer.addresses == addresses and current():
                     agent = C300XAgentApi(aiohttp_client.async_get_clientsession(hass),
                                           build_agent_base_url(host, port), token, admin)

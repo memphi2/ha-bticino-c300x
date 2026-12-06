@@ -21,7 +21,12 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.hassio import is_hassio
 
 from .discovery_move import async_ipv4_addresses
-from .ha_dashboard_page import STILL_URL_KEY, STREAM_URL_KEY, TOUCH_URL_KEY
+from .ha_dashboard_page import (
+    ADDRESS_KEYS,
+    STILL_URL_KEY,
+    STREAM_URL_KEY,
+    TOUCH_URL_KEY,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -54,24 +59,15 @@ def supports_station_touch(options: Mapping[str, Any]) -> bool:
     )
 
 
-async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> RendererAddon | None:
-    """Return an installed renderer app with usable picture addresses, if available."""
-
-    if not is_hassio(hass):
-        return None
-    info = await _async_addon_info(hass)
-    if info is None:
-        return None
-    host = await _async_host_address(hass, agent_host)
-    if host is None:
-        return None
-    network = info.get("network") or {}
+def renderer_addresses(host: str, info: Any) -> dict[str, str]:
+    """Derive the station-facing addresses from this instance's effective options and ports."""
+    network = info.network or {}
     rtsp_port = _host_port(network, _RTSP_PORT)
     http_port = _host_port(network, _HTTP_PORT)
     if rtsp_port is None or http_port is None:
         # Both picture ports must be reachable from the station.
-        return None
-    options = info.get("options") or {}
+        return {}
+    options = info.options or {}
     path = options.get("rtsp_path")
     path = path if isinstance(path, str) and _RTSP_PATH_RE.fullmatch(path) else _DEFAULT_RTSP_PATH
     addresses = {
@@ -81,16 +77,15 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if supports_station_touch(options) and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
-    managed = (
-        info["project"]
-        and info.get("started") is True
-        and TOUCH_URL_KEY in addresses
-    )
-    return RendererAddon(str(info.get("name") or info["slug"]), host, addresses, managed, info["slug"])
+    return addresses
 
 
-async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
-    """Read the installed renderer's options and port mapping, preferring a running app."""
+async def async_renderer_addon(
+    hass: HomeAssistant, agent_host: str, *, addresses: Mapping[str, Any] | None = None, station_id: str = "",
+) -> RendererAddon | None:
+    """Match the page's actual addresses; never choose by Supervisor's list order."""
+    if not is_hassio(hass):
+        return None
 
     from homeassistant.components.hassio import (
         HassioNotReadyError,
@@ -109,25 +104,41 @@ async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
     )
     if not found:
         return None
+    host = await _async_host_address(hass, agent_host)
+    if host is None:
+        return None
+    expected = {key: addresses[key] for key in ADDRESS_KEYS if addresses and addresses.get(key)}
     client = get_supervisor_client(hass)
-    fallback = None
+    best: RendererAddon | None = None
+    best_rank: tuple[bool, bool, bool, bool, bool] | None = None
     for addon in found:
         started = addon.get("state") == "started"
-        if fallback and not started:
+        # A stopped instance cannot beat a running match unless it owns this station.
+        if not started and best_rank and best_rank[2] and (not station_id or best_rank[0]):
             break
         slug = str(addon["slug"])
         try:
             info = await client.addons.addon_info(slug)
         except SupervisorError:
             continue
+        mapped = renderer_addresses(host, info)
+        if not mapped or any(mapped.get(key) != value for key, value in expected.items()):
+            continue
         project = await async_is_project_renderer(client, slug, info)
-        result = {"slug": slug, "project": project, "started": started,
-                  "name": info.name, "options": info.options, "network": info.network}
-        if project:
-            return result
-        if fallback is None:
-            fallback = result
-    return fallback
+        owner = info.options.get("touch_station") if project else None
+        mine = bool(owner) and owner == station_id
+        if (owner and not mine and TOUCH_URL_KEY not in expected) or (not project and TOUCH_URL_KEY in expected):
+            continue
+        # A foreign owner can only match an explicitly requested touch URL. Pairing
+        # will explain that refusal; it must never be suggested for a new page.
+        managed = project and started and TOUCH_URL_KEY in mapped
+        rank = (mine, not owner, started, project, managed)
+        if best_rank is None or rank > best_rank:
+            best_rank = rank
+            best = RendererAddon(str(info.name or slug), host, mapped, managed, slug)
+        elif rank == best_rank:
+            best = None
+    return best
 
 
 async def async_is_project_renderer(client: Any, slug: str, info: Any) -> bool:

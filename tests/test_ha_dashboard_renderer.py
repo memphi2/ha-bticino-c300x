@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from homeassistant.components import network
@@ -149,10 +149,60 @@ def test_the_add_ons_options_and_ports_make_the_addresses(supervisor):
     assert _shown(_open(_entry())[1])["stream_url"] == f"rtsp://{HOST}:8564/dash"
 
 
-def test_the_add_on_fills_in_its_addresses_and_keeps_the_saved_switch(supervisor):
-    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: {**ON, "touch_url": "https://192.0.2.30:8566/touch"}})
-    shown = _shown(_open(entry)[1])
-    assert shown["enabled"] is True and shown["stream_url"] == f"rtsp://{HOST}:8564/dash"
+def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
+    saved = {**ON, "touch_url": "https://192.0.2.30:8566/touch"}
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved})
+    assert _shown(_open(entry)[1]) == saved
+
+
+@pytest.mark.parametrize("operation", ["saved", "view_only", "save", "restore", "station", "ambiguous"])
+def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monkeypatch, operation):
+    from custom_components.bticino_c300x import (
+        dashboard_pairing,
+        reinstall_dashboard_touch,
+    )
+
+    identity = "c300x-001122334455"
+    first, second = "local_c300x_dashboard", "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"} for slug in (first, second)]
+    for slug, base in ((first, 10000), (second, 20000)):
+        supervisor.infos[slug] = {
+            "options": {"touch_enabled": True},
+            "network": {f"{port}/tcp": base + port for port in (8564, 8565, 8566)},
+        }
+    saved = {"enabled": True, "stream_url": f"rtsp://{HOST}:28564/dash",
+             "still_url": f"http://{HOST}:28565/still", "touch_url": f"https://{HOST}:28566/touch"}
+    if operation == "view_only":
+        saved.pop("touch_url")
+    entry = _entry()
+    entry.data.update({CONF_STATION_ID: identity, CONF_MAINTENANCE_TOKEN: "a" * 64})
+    if operation in ("saved", "view_only", "restore"):
+        entry.options[CONF_HA_DASHBOARD_PAGE] = saved.copy()
+    if operation == "station":
+        supervisor.infos[second]["options"]["touch_station"] = identity
+    pair = AsyncMock()
+    monkeypatch.setattr(dashboard_pairing, "configure_touch", pair)
+    if operation == "restore":
+        hass = _flow(entry).hass
+        hass.config_entries.async_get_entry = Mock(return_value=entry)
+        monkeypatch.setattr("homeassistant.helpers.aiohttp_client.async_get_clientsession", Mock())
+        asyncio.run(reinstall_dashboard_touch.async_restore_touch(hass, entry, "a" * 64, install_verified=True))
+    else:
+        flow, form = _open(entry)
+        if operation != "save":
+            shown = _shown(form)
+            if operation == "ambiguous":
+                assert form["step_id"] == "ha_dashboard_page"
+                assert not any(shown.values())
+            else:
+                assert shown == {**saved, "enabled": operation != "station", "touch_url": saved.get("touch_url")}
+            pair.assert_not_awaited()
+            return
+        entry.runtime_data.api = AsyncMock()
+        assert _step(flow, form["step_id"], saved)["step_id"] == "dashboard_page_list"
+    pair.assert_awaited_once()
+    target = pair.await_args.args[1]
+    assert target.identity == identity and target.addon.slug == second
 
 
 @pytest.mark.parametrize("availability", ["stopped", "missing_touch_port", "info_unavailable"])
@@ -361,8 +411,13 @@ def test_pairing_refusal_shows_its_own_form_error_without_logging_credentials(su
     caplog.set_level(logging.DEBUG)
     flow, form = _open(entry)
     values = {**_shown(form), "enabled": True}
+    if cause == "assigned":
+        # A foreign assignment is not suggested, but explicit pairing explains the refusal.
+        assert not _shown(form)["touch_url"]
+        values.update(stream_url=f"rtsp://{HOST}:8564/dash", still_url=f"http://{HOST}:8565/still",
+                      touch_url=f"https://{HOST}:18566/touch")
     refused = _step(flow, form["step_id"], values)
-    assert refused["step_id"] == "ha_dashboard_page_renderer"
+    assert refused["step_id"] == form["step_id"]
     assert refused["errors"] == {"base": expected}
     assert _shown(refused) == values
     assert CONF_HA_DASHBOARD_PAGE not in entry.options

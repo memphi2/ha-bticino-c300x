@@ -109,12 +109,12 @@ class HaDashboardPageSteps:
         if not entry_live_camera_supported(self._config_entry):
             return cast(ConfigFlowResult, await self.async_step_dashboard_page_list())
         errors: dict[str, str] = {}
+        host = str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or "")
+        identity = str(entry_config_value(self._config_entry, CONF_STATION_ID, "") or "")
         if user_input is None:
             values = normalize_ha_dashboard_page(self._dashboard_options.get(CONF_HA_DASHBOARD_PAGE))
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
-            renderer = await async_renderer_addon(
-                self.hass, str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or ""),
-            )
+            renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
             if renderer is not None:
                 saved_touch = values.get(TOUCH_URL_KEY)
                 saved_view_only = values[ENABLED_KEY] and not saved_touch
@@ -131,15 +131,13 @@ class HaDashboardPageSteps:
                 if not values[ENABLED_KEY]:
                     values.pop(TOUCH_URL_KEY, None)
                 elif values.get(TOUCH_URL_KEY):
-                    host = str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or "")
-                    renderer = await async_renderer_addon(self.hass, host)
+                    renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
                     if not renderer or not renderer.managed_touch or any(
                         values.get(key) != renderer.addresses.get(key) for key in ADDRESS_KEYS
                     ):
                         errors[TOUCH_URL_KEY] = "dashboard_touch_unmanaged"
                     else:
-                        target = pairing.Target(host, str(entry_config_value(
-                            self._config_entry, CONF_STATION_ID, "") or ""), renderer)
+                        target = pairing.Target(host, identity, renderer)
                         try:
                             await pairing.configure_touch(self.hass, target, str(
                                 entry_config_value(self._config_entry, CONF_MAINTENANCE_TOKEN, "") or ""

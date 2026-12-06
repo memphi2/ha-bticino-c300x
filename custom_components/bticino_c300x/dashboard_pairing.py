@@ -11,7 +11,12 @@ from typing import Any
 
 from .api_errors import C300XAgentApiConnectionError
 from .ha_dashboard_page import TOUCH_URL_KEY
-from .ha_dashboard_renderer import RendererAddon, async_is_project_renderer, supports_station_touch
+from .ha_dashboard_renderer import (
+    RendererAddon,
+    async_is_project_renderer,
+    renderer_addresses,
+    supports_station_touch,
+)
 
 
 class InvalidStationCredential(ValueError):
@@ -78,6 +83,9 @@ async def configure_touch(hass: Any, target: Target, admin: str, agent: Any) -> 
             raise RendererAssigned("renderer belongs to another station")
         if not any(item.get("name") == "touch_psk" for item in info.schema or []):
             raise RendererNeedsUpdate("renderer needs update")
+        mapped = renderer_addresses(target.addon.host, info)
+        if info.state != "started" or any(mapped.get(k) != v for k, v in target.addon.addresses.items()):
+            raise ValueError("renderer changed since discovery")
         restarted = options.get("touch_psk") != psk or options.get("touch_station") != target.identity
         if restarted:
             await api.set_addon_options(slug, AddonsOptions(config={**options, "touch_station": target.identity, "touch_psk": psk}))

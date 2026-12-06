@@ -2078,6 +2078,7 @@ Page {
 
         function release(x, y) {
             if (!touching) return
+            if (moveX !== sentX || moveY !== sentY) moveTick()
             touching = false
             Api.dashboardTouch(streamView, touch, "up", x, y)
         }

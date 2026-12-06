@@ -8,11 +8,12 @@ import logging
 import socket
 import sys
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import MappingProxyType, ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, Mock
 
 import pytest
+from homeassistant import bootstrap, config_entries, core, loader
 from homeassistant.components import network
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import issue_registry as ir
@@ -21,6 +22,7 @@ from custom_components.bticino_c300x.const import (
     CONF_HA_DASHBOARD_PAGE,
     CONF_MAINTENANCE_TOKEN,
     CONF_STATION_ID,
+    DOMAIN,
 )
 from tests.test_ha_dashboard_page import ON, _entry, _options_flow, _shown, _step
 
@@ -28,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SLUG = "a0d7b954_c300x_dashboard"
 HOST = "192.0.2.10"
 PROJECT = "https://github.com/memphi2/ha-c300x-dashboard"
+VIEW_ONLY = {"enabled": True, "stream_url": f"rtsp://{HOST}:8564/dash", "still_url": f"http://{HOST}:8565/still"}
+MANAGED_TOUCH = f"https://{HOST}:18566/touch"
 
 
 class _NotReady(Exception):
@@ -65,7 +69,9 @@ class _Supervisor:
         info = self.infos[slug]
         if isinstance(info, Exception):
             raise info
+        state = next(addon["state"] for addon in self.addons_list if addon["slug"] == slug)
         return SimpleNamespace(name=info.get("name", "C300X Dashboard Renderer"), options=info.get("options", {}),
+                               state=info.get("state", state),
                                schema=info.get("schema", []),
                                url=info.get("url", PROJECT), repository=slug.split("_", 1)[0],
                                network=info.get("network", {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 18566}))
@@ -156,6 +162,121 @@ def test_an_unrelated_add_on_does_not_overwrite_a_saved_page(supervisor):
     assert _shown(_open(entry)[1]) == saved
 
 
+def test_reopen_clear_and_confirm_managed_touch_in_ha_options_flow(supervisor, monkeypatch, tmp_path):
+    identity = "c300x-001122334455"
+    supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
+    info = supervisor.infos[SLUG]
+    info["schema"] = [{"name": "touch_psk"}]
+    module = sys.modules["homeassistant.components.hassio"]
+    addons = module.get_supervisor_client(None).addons
+
+    def set_options(slug, payload):
+        assert slug == SLUG
+        info["options"] = payload.config
+
+    addons.set_addon_options = AsyncMock(side_effect=set_options)
+    addons.restart_addon = AsyncMock()
+    monkeypatch.setattr(module, "get_supervisor_client", lambda _: SimpleNamespace(addons=addons, store=supervisor))
+    monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))
+    check = AsyncMock(side_effect=[RuntimeError("monitor could not confirm"), None])
+
+    async def run():
+        (tmp_path / "custom_components").symlink_to(ROOT / "custom_components", target_is_directory=True)
+        hass = core.HomeAssistant(str(tmp_path))
+        hass.config.skip_pip = True
+        loader.async_setup(hass)
+        hass.config_entries = config_entries.ConfigEntries(hass, {})
+        await bootstrap.async_load_base_functionality(hass)
+        try:
+            integration = await loader.async_get_integration(hass, DOMAIN)
+            await integration.async_get_platform("config_flow")
+            hass.config.components.add("hassio")
+            stored = _entry(**{CONF_HA_DASHBOARD_PAGE: VIEW_ONLY.copy()})
+            entry = config_entries.ConfigEntry(
+                version=1, minor_version=1, domain=DOMAIN, title="Station", source="user",
+                data={**stored.data, CONF_STATION_ID: identity, CONF_MAINTENANCE_TOKEN: "a" * 64},
+                options=stored.options, unique_id=identity, discovery_keys=MappingProxyType({}), subentries_data=None,
+            )
+            hass.config_entries._entries[entry.entry_id] = entry
+            entry.runtime_data = stored.runtime_data
+            entry.runtime_data.api = SimpleNamespace(async_check_dashboard_touch=check)
+            entry.add_update_listener(AsyncMock())
+            manager = hass.config_entries.options
+            before = entry.options
+            form = await manager.async_init(entry.entry_id)
+            flow_id = form["flow_id"]
+            for step in ("display", "dashboard_page_list", "ha_dashboard_page"):
+                form = await manager.async_configure(flow_id, {"next_step_id": step})
+            assert form["step_id"] == "ha_dashboard_page_renderer"
+            assert _shown(form) == {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}
+            assert entry.options is before and entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+            # HA omits a cleared optional field, even when it had a suggestion.
+            saved = await manager.async_configure(flow_id, VIEW_ONLY.copy())
+            assert saved["step_id"] == "dashboard_page_list"
+            assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+            addons.set_addon_options.assert_not_awaited()
+            addons.restart_addon.assert_not_awaited()
+            check.assert_not_awaited()
+
+            form = await manager.async_configure(flow_id, {"next_step_id": "ha_dashboard_page"})
+            values = _shown(form)
+            refused = await manager.async_configure(flow_id, values)
+            assert refused["errors"] == {"base": "dashboard_pair_failed"}
+            assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+            assert "touch_station" not in info["options"]
+            saved = await manager.async_configure(flow_id, values)
+            assert saved["step_id"] == "dashboard_page_list"
+            assert entry.options[CONF_HA_DASHBOARD_PAGE] == {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}
+            assert info["options"]["touch_station"] == identity
+            assert [call.args[0] for call in check.await_args_list] == [MANAGED_TOUCH, MANAGED_TOUCH]
+            form = await manager.async_configure(flow_id, {"next_step_id": "ha_dashboard_page"})
+            assert _shown(form) == {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}
+            assert (await manager.async_configure(flow_id, VIEW_ONLY.copy()))["step_id"] == "dashboard_page_list"
+            assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+            assert check.await_count == 2
+            form = await manager.async_configure(flow_id, {"next_step_id": "ha_dashboard_page"})
+            assert _shown(form)["touch_url"] == MANAGED_TOUCH
+            assert entry.options[CONF_HA_DASHBOARD_PAGE] == VIEW_ONLY
+        finally:
+            await hass.async_stop(force=True)
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("page", "options", "state", "source"), [
+    ({}, {"touch_station": "c300x-abcdef123456"}, "started", PROJECT),
+    ({}, {"width": 1280}, "started", PROJECT),
+    ({}, {"touch_enabled": False}, "started", PROJECT),
+    ({}, {}, "stopped", PROJECT),
+    ({}, {}, "started", PROJECT + "-other"),
+    ({"stream_url": f"rtsp://{HOST}:8564/custom"}, {}, "started", PROJECT),
+    ({"still_url": f"http://{HOST}:8565/custom"}, {}, "started", PROJECT),
+], ids=["foreign_owner", "wrong_geometry", "touch_disabled", "stale_started_list", "foreign_repo",
+        "custom_stream", "custom_still"])
+def test_view_only_page_never_suggests_unsuitable_touch(supervisor, page, options, state, source):
+    supervisor.sources[SLUG.split("_", 1)[0]] = source
+    supervisor.infos[SLUG] = {"options": {"touch_enabled": True, **options}, "state": state,
+                              "schema": [{"name": "touch_psk"}]}
+    saved = {**VIEW_ONLY, **page}
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved.copy()})
+    entry.data[CONF_STATION_ID] = "c300x-001122334455"
+    assert _shown(_open(entry)[1]) == {**saved, "touch_url": None}
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == saved
+
+
+@pytest.mark.parametrize("missing", ["stream_url", "still_url", "touch_schema", "touch_port"])
+def test_adding_touch_requires_the_complete_view_and_a_pairable_renderer(supervisor, missing):
+    supervisor.sources[SLUG.split("_", 1)[0]] = PROJECT
+    info = supervisor.infos[SLUG]
+    info["schema"] = [] if missing == "touch_schema" else [{"name": "touch_psk"}]
+    if missing == "touch_port":
+        info["network"] = {"8564/tcp": 8564, "8565/tcp": 8565}
+    saved = {k: v for k, v in VIEW_ONLY.items() if k != missing}
+    entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved.copy()})
+    assert _shown(_open(entry)[1]) == {**VIEW_ONLY, "touch_url": None}
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == saved
+
+
 @pytest.mark.parametrize("operation", ["saved", "view_only", "save", "restore", "station", "ambiguous"])
 def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monkeypatch, operation):
     from custom_components.bticino_c300x import (
@@ -169,6 +290,7 @@ def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monke
     for slug, base in ((first, 10000), (second, 20000)):
         supervisor.infos[slug] = {
             "options": {"touch_enabled": True},
+            "schema": [{"name": "touch_psk"}],
             "network": {f"{port}/tcp": base + port for port in (8564, 8565, 8566)},
         }
     saved = {"enabled": True, "stream_url": f"rtsp://{HOST}:28564/dash",
@@ -196,7 +318,9 @@ def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monke
                 assert form["step_id"] == "ha_dashboard_page"
                 assert not any(shown.values())
             else:
-                assert shown == {**saved, "enabled": operation != "station", "touch_url": saved.get("touch_url")}
+                assert shown == {**saved, "enabled": operation != "station", "touch_url": f"https://{HOST}:28566/touch"}
+                if operation == "view_only":
+                    assert entry.options[CONF_HA_DASHBOARD_PAGE] == saved
             pair.assert_not_awaited()
             return
         entry.runtime_data.api = AsyncMock()
@@ -206,10 +330,10 @@ def test_multiple_installed_renderers_use_the_page_and_station(supervisor, monke
     assert target.identity == identity and target.addon.slug == second
 
 
-@pytest.mark.parametrize("availability", ["stopped", "missing_touch_port", "info_unavailable"])
+@pytest.mark.parametrize("availability", ["stopped", "missing_touch_port", "info_unavailable", "mismatched_touch"])
 def test_unavailable_renderer_keeps_saved_touch_until_explicitly_cleared(supervisor, availability):
     slug = "f2ff750e_c300x_dashboard"
-    saved = {**ON, "touch_url": f"https://{HOST}:8566/touch"}
+    saved = {**VIEW_ONLY, "touch_url": MANAGED_TOUCH}
     entry = _entry(**{CONF_HA_DASHBOARD_PAGE: saved.copy()})
     supervisor.addons_list = [{"slug": slug, "state": "stopped" if availability == "stopped" else "started"}]
     supervisor.infos[slug] = {"options": {"touch_enabled": True}}
@@ -217,6 +341,8 @@ def test_unavailable_renderer_keeps_saved_touch_until_explicitly_cleared(supervi
         supervisor.infos[slug]["network"] = {"8564/tcp": 8564, "8565/tcp": 8565}
     elif availability == "info_unavailable":
         supervisor.infos[slug] = _SupervisorError("updating")
+    elif availability == "mismatched_touch":
+        supervisor.infos[slug]["network"] = {"8564/tcp": 8564, "8565/tcp": 8565, "8566/tcp": 28566}
 
     flow, form = _open(entry)
     registry = flow.hass.data[ir.DATA_REGISTRY]

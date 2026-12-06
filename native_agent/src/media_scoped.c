@@ -188,7 +188,8 @@ int c300x_scoped_request(struct c300x_scoped_view *v, media_bridge_t *bridge,
             retry = !strstr(transport, "RTP/AVP/TCP");
         } else if (aggregate && v->setup) {
             snprintf(headers, sizeof(headers), "Session: u%lu\r\n", v->owner);
-            if (!strcmp(method, "PLAY") && !v->playing && (v->setup & (v->audio_only ? 2 : 1))) {
+            bool receive_track = (v->setup & 1) || (v->unit[0] && (v->setup & 2));
+            if (!strcmp(method, "PLAY") && !v->playing && receive_track) {
                 if (resolve(config, v->path, target, dial, &video, unit) && !strcmp(target, v->target) && !strcmp(dial, v->unit_dial))
                     code = play(v, fd, reason) ? 200 : 503;
                 else strcpy(reason, "scoped_source_unavailable");

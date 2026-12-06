@@ -38,6 +38,7 @@ CASES = {
     "scoped_sip_register_403": 0, "scoped_sip_answer_486": 1, "scoped_sip_answer_timeout": 1,
     "scoped_bad_audio_suite": 1, "scoped_bad_video_suite": 1, "scoped_bad_video_tag": 1,
     "scoped_bad_video_key": 1,
+    "scoped_neg_first_audio_declined": 1, "scoped_neg_first_audio_accepted": 1,
     "scoped_auth": 0, "scoped_disappears": 0,
     "scoped_bus_switch": 1,
     "scoped_ring_talkback": 1, "scoped_ring_talkback_unit": 1, "scoped_talk": 1,
@@ -149,7 +150,9 @@ def test_ring_replay(replay_binary, case, invites, tmp_path):
         (cwd / "doors.xml").write_text("<archive/>")
         (cwd / "station.xml").write_text("<configuratore><setup><vdes><communication><p_default><dev>2</dev>"
                                        "<address>0</address></p_default></communication></vdes></setup></configuratore>")
-    if case in {"scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor"}:
+    if case.startswith("scoped_neg_") or case in {
+        "scoped_audio_unit", "scoped_audio_unit_camera", "ring_audio_unit", "audio_unit_other_indoor",
+    }:
         # A tester's C300X 1.7.x: three units, "Scala A" at 23 without a camera.
         (cwd / "doors.xml").write_text('<archive><obj id="10050" cid="10050" dev="2"><ist where="0" descr="Esterna"/>'
                                        '<ist where="1" descr="Atrio"/><ist where="3" descr="Scala A"/></obj></archive>')

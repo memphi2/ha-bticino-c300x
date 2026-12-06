@@ -96,6 +96,7 @@ def supervisor(monkeypatch):
 
 def _flow(entry: Any, hassio: bool = True) -> Any:
     flow = _options_flow(entry)
+    flow.hass.config_entries.async_get_entry = lambda eid: entry if eid == entry.entry_id else None
     flow.hass.config = SimpleNamespace(components={"hassio"} if hassio else set())
     return flow
 

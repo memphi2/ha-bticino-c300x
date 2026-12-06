@@ -66,15 +66,18 @@ def flat(text: str) -> str:
     return " ".join(text.split())
 
 
-def test_330_release_announces_intercom_without_the_monitor_dashboard():
+def test_330_release_announces_intercom_and_outdoor_calls_without_the_monitor_dashboard():
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     changes = changelog.split("## v3.3.0 -", 1)[1].split("\n## ", 1)[0]
     notes = (ROOT / ".github/release-notes/v3.3.0.md").read_text(encoding="utf-8")
     for text in (changes, notes):
         assert "**Intercom calls:**" in text
-        summary = flat(text).lower()
+        summary = flat(text)
+        for marker in ("**Outdoor units without a camera:**", "**Connected, audio only**", "HomeKit",
+                       "**Outdoor unit discovery:**", "outside a doorbell ring"):
+            assert marker in summary
         for marker in ("page 0", "dashboard on the station display", "dashboard renderer", "ha-c300x-dashboard"):
-            assert marker not in summary
+            assert marker not in summary.lower()
 
 
 @pytest.mark.parametrize("model", ["classe-300x", "classe-100x"])

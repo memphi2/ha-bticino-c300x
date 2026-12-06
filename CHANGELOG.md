@@ -32,12 +32,17 @@ New:
 
 Changes:
 
-- **Outdoor units without a camera:** the audio-only card can start its
-  first call before the station has learned the unit's media type. Answering
-  an audio-only ring switches from the preview to sound without hanging up.
-  An unconfirmed default entrance no longer hides a different caller's video.
-- **Outdoor unit discovery:** a caller message that the station ignores
-  no longer adds an entrance to Home Assistant.
+- **Outdoor units without a camera:** you can start a call from the audio-only
+  card before the station knows whether the entrance has a camera. Answering
+  an audio-only ring switches from the preview to sound without ending the
+  call. If the entrance is still unidentified, the station card shows
+  **Connected, audio only** when the answered call has sound but no video.
+  The default entrance's media type does not override the actual caller's.
+  While a known audio-only entrance rings, HomeKit gets no preview stream
+  from that entrance.
+- **Outdoor unit discovery:** the agent ignores caller messages on the shared
+  bus outside a doorbell ring, so those messages do not add entrances to
+  Home Assistant.
 - **Station call state:** while the station places a call itself, for
   example an intercom call, the sensor shows the new state **Calling**
   instead of "Unknown"; while it plays a stored message or a stream to the

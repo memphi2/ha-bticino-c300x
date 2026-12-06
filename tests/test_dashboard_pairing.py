@@ -63,3 +63,20 @@ def test_probe_retries_transient_refusal_only_after_restart():
                 sleep.assert_not_awaited()
 
     asyncio.run(run())
+
+def test_configuration_refusals_do_not_change_renderer_or_contact_station():
+    async def run():
+        api, agent = AsyncMock(), AsyncMock()
+        with patch.dict(sys.modules, {"homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)), "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace)}):
+            for admin, options, schema, error in (
+                ("short", {}, [], p.InvalidStationCredential),
+                ("a"*64, {"touch_enabled": True, "touch_station": "c300x-abcdef123456"}, [{"name": "touch_psk"}], p.RendererAssigned),
+                ("a"*64, {"touch_enabled": True}, [], p.RendererNeedsUpdate),
+            ):
+                api.addon_info.return_value = SimpleNamespace(options=options, schema=schema)
+                with pytest.raises(error):
+                    await p.configure_touch(SimpleNamespace(data={}), TARGET, admin, agent)
+        api.set_addon_options.assert_not_awaited()
+        agent.async_check_dashboard_touch.assert_not_awaited()
+
+    asyncio.run(run())

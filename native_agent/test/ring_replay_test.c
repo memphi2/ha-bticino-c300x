@@ -2678,6 +2678,35 @@ static void audio_unit_frames(void) {
     assert(count_events("doorbell.view_requested") == 3 && count_events("doorbell.media.closed") == 2);
 }
 
+static void ignored_caller_units(void) {
+    char data[4096];
+    bus("*8*9#1#2*25##");
+    bus("*8*9#1#4*26#2##");
+    bus("*8*9#1#4*20##"); /* Even the known default gets no capability from an ignored caller. */
+    bus("*#8**35*1*0*0##");
+    wait_event("station.call_state", 1, NULL, 0);
+    assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
+    assert(strstr(data, "\"caller_frames_ignored\":3") && strstr(data, "\"current_call_id\":null"));
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    assert(!strstr(data, "\"id\":\"25\"") && !strstr(data, "\"id\":\"26_2\""));
+    assert(strstr(data, "\"default\":true,\"video\":null"));
+    assert(count_events("outdoor_units.changed") == 0 && count_events("call.caller_identified") == 0);
+    assert(access("outdoor-units-seen", F_OK) != 0 && access("outdoor-units-media", F_OK) != 0);
+    assert(calls_api("POST", "/api/v1/outdoor-units/26_2/actions/unlock", "{}", data, sizeof(data)) == 404);
+    assert(strstr(data, "\"error\":\"unknown_unit\""));
+
+    bus("*8*1#1#2#21*11##");
+    wait_event("doorbell.pressed", 1, NULL, 0);
+    bus("*8*9#1#2*26#2##");
+    wait_event("call.caller_identified", 1, data, sizeof(data));
+    assert(strstr(data, "\"unit\":\"26_2\",\"where\":\"26#2\""));
+    wait_event("outdoor_units.changed", 2, NULL, 0);
+    assert(calls_api("GET", "/api/v1/outdoor-units", "", data, sizeof(data)) == 200);
+    const char *unit = strstr(data, "\"id\":\"26_2\"");
+    assert(unit && strstr(unit, "\"source\":\"seen\"") && strstr(unit, "\"video\":false"));
+    assert(access("outdoor-units-seen", F_OK) == 0 && access("outdoor-units-media", F_OK) == 0);
+}
+
 /* Door contact frames of bt_vct (*8*66 opened, *8*65 closed) on the
  * multicast: per unit, repeats change nothing; the first frame of a unit
  * gives it a contact (outdoor_units.changed). A frame with the qualified
@@ -4510,7 +4539,8 @@ int main(int argc, char **argv) {
         strcpy(config.device_firmware, "1.7.19");
     if (!strncmp(argv[1], "scoped_", 7) || talk_pace || !strcmp(argv[1], "ring_audio_unit")
         || !strcmp(argv[1], "audio_unit_other_indoor") || !strcmp(argv[1], "ring_audio_invite")
-        || !strcmp(argv[1], "ring_video_invite")) snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
+        || !strcmp(argv[1], "ring_video_invite") || !strcmp(argv[1], "ignored_caller_units"))
+        snprintf(config.config_path, sizeof(config.config_path), "./agent.json");
     if (!strncmp(argv[1], "scoped_snapshot_", 16) || !strncmp(argv[1], "scoped_archive_", 15)
         || !strcmp(argv[1], "sip_high_ring") || !strcmp(argv[1], "unit_view_low") || !strcmp(argv[1], "ring_low_flip_on")
         || !strcmp(argv[1], "unit_view_high"))
@@ -4599,6 +4629,7 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[1], "live_quality_kept") == 0) live_quality_kept();
     else if (strcmp(argv[1], "ondemand_units") == 0) ondemand_units();
     else if (strcmp(argv[1], "door_contacts") == 0) door_contacts();
+    else if (strcmp(argv[1], "ignored_caller_units") == 0) ignored_caller_units();
     else if (strcmp(argv[1], "intercom_calls") == 0) intercom_calls();
     else if (strcmp(argv[1], "audio_unit_frames") == 0) audio_unit_frames();
     else if (strcmp(argv[1], "unit_switch_during_play") == 0) unit_switch_during_play();

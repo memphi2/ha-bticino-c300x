@@ -27,6 +27,7 @@ def binary(request, tmp_path_factory):
 @pytest.mark.parametrize("case", [
     "initial_calling", "newer_idle", "hangup_overlap_ack", "hangup_overlap_nack", "hangup_abandoned",
     "hangup_behind_waiter", "hangup_during_start", "hangup_door_priority",
+    "foreign_open_does_not_grant_hangup",
 ])
 def test_intercom_request(binary, case, tmp_path):
     subprocess.run([binary, case], cwd=tmp_path, check=True, timeout=10)

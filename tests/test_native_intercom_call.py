@@ -23,6 +23,12 @@ CASES = (
     "timeout_and_json",
     "outgoing_external",
     "own_where_is_placeholder",
+    "foreign_open_target",
+    "wrong_open_placeholder",
+    "external_is_not_collective",
+    "own_where_unavailable",
+    "foreign_unicast_at_25",
+    "held_open_age_at_25",
 )
 
 

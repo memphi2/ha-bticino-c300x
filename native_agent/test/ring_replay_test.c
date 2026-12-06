@@ -2742,11 +2742,13 @@ static void door_contacts(void) {
  * the table, no media. The frames that go with every app call, the home
  * call and every other aswm frame start nothing. */
 static void intercom_calls(void) {
-    char data[4096];
+    char data[4096], boot[16] = "", expected[256];
     struct c300x_video_status video;
 
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"calls\":[],\"intercom\":null}"));
+    const char *at = strstr(data, "\"boot_id\":\"");
+    assert(at && sscanf(at + strlen("\"boot_id\":\""), "%15[0-9a-f]", boot) == 1 && strlen(boot) == 8);
     bus("*8*80#6#2*11##");
     bus("*8*3#6#2*411##");
     bus("*8*1#15#2*11##");
@@ -2758,6 +2760,8 @@ static void intercom_calls(void) {
     bus_on("aswm", "*8*66*20##");
     bus_on("aswm", "*#8**35*2*0*0##");
     bus_on("aswm", "*8*1#6#2#125*11##");
+    bus("*8*1#6#2#125*12##"); /* same bus, other station */
+    bus("*8*1#7#2#13*11##");  /* not the incoming placeholder */
     assert(count_events("intercom.call") == 0 && count_events("station.call_state") == 0);
 
     bus("*8*1#6#2#125*11##");
@@ -2767,8 +2771,9 @@ static void intercom_calls(void) {
     bus("*#8**35*2*0*0##");
     bus("*8*9#6#2*12##");
     wait_event("intercom.call", 2, data, sizeof(data));
-    assert(strstr(data, "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,"
-                        "\"answered\":false,\"update\":true"));
+    snprintf(expected, sizeof(expected), "\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\","
+             "\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"intercom_call_id\":\"%s-1\",\"answered\":false,\"update\":true", boot);
+    assert(strstr(data, expected));
     /* No call from Home Assistant while one rings, before any bus command. */
     assert(calls_api("POST", "/api/v1/intercom/actions/call", "{\"peer\":\"12\"}", data, sizeof(data)) == 409);
     assert(strstr(data, "{\"ok\":false,\"error\":\"station_busy\"}"));
@@ -2778,8 +2783,10 @@ static void intercom_calls(void) {
     assert(strstr(data, "\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\""));
     assert(calls_api("GET", "/api/v1/calls", "", data, sizeof(data)) == 200);
     assert(strstr(data, "\"current_call_id\":null") && strstr(data, "\"state\":\"conversation\""));
-    assert(strstr(data, "\"calls\":[],\"intercom\":{\"phase\":\"answered\",\"direction\":\"incoming\","
-                        "\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"answered\":true,\"reason\":null,\"age_ms\":"));
+    snprintf(expected, sizeof(expected), "\"calls\":[],\"intercom\":{\"phase\":\"answered\",\"direction\":\"incoming\","
+             "\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"12\",\"call_seq\":1,\"intercom_call_id\":\"%s-1\","
+             "\"answered\":true,\"reason\":null,\"age_ms\":", boot);
+    assert(strstr(data, expected));
     bus("*8*3#6#2*411##");
     bus("*#8**35*0*0*0##");
     wait_event("intercom.call", 4, data, sizeof(data));

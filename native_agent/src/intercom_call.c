@@ -3,16 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "intercom_frame.h"
+#include "intercom_address.h"
 #include "string_util.h"
-
-/* Target 4 calls every unit. */
-static const char *kind_name(int kind, const char *target)
-{
-    if (kind == 7) return "external";
-    if (kind == 14) return "pager";
-    return strcmp(target, "4") == 0 ? "general" : "internal";
-}
 
 static int live(const struct c300x_intercom *intercom)
 {
@@ -113,8 +105,9 @@ static void start_frame(struct c300x_intercom *intercom, const struct c300x_inte
                         long long now)
 {
     int outgoing = own != NULL && own[0] != '\0' && strcmp(frame->head, own) == 0 && strcmp(frame->tail, own) != 0;
-    const char *kind = kind_name(frame->kind, frame->tail);
-    int code = intercom->station_code, held;
+    const char *kind = c300x_intercom_call_kind(frame);
+    int incoming = c300x_intercom_incoming_target(frame, own);
+    int code = intercom->station_code;
 
     if (frame->mode != 2 || frame->head[0] == '\0') {
         return;
@@ -122,15 +115,19 @@ static void start_frame(struct c300x_intercom *intercom, const struct c300x_inte
     if (outgoing && code != 5 && c300x_intercom_placeholder(frame)) {
         outgoing = 0;
         if (code != 1 && code != 2 && !live(intercom)) {
-            held = intercom->held_kind != NULL && now - intercom->held_ms <= C300X_INTERCOM_HOLD_MS;
-            intercom->held_open = !gui || (held && intercom->held_open);
+            /* ASWM can name an outgoing call but cannot extend the incoming OPEN evidence. */
+            if (!gui) {
+                intercom->held_open_until_ms = incoming ? now + C300X_INTERCOM_HOLD_MS : 0;
+            } else if (kind != intercom->held_kind || strcmp(frame->tail, intercom->held_target)) {
+                intercom->held_open_until_ms = 0;
+            }
             intercom->held_kind = kind;
             c300x_copy_string(intercom->held_target, sizeof(intercom->held_target), frame->tail);
             intercom->held_ms = now;
             return;
         }
     }
-    if (gui && !outgoing) {
+    if (!outgoing && (gui || !incoming)) {
         return;
     }
     if (!live(intercom)) {
@@ -200,7 +197,8 @@ void c300x_intercom_station(struct c300x_intercom *intercom, int code, long long
     if (code == 5 && !live(intercom)) {
         /* The station placed a call: the held frame names it, else none was seen. */
         start(intercom, 1, held, held != NULL ? target_peer(intercom->held_target) : "", now);
-    } else if ((code == 1 || code == 2) && !live(intercom) && held != NULL && intercom->held_open) {
+    } else if ((code == 1 || code == 2) && !live(intercom) && held != NULL
+               && intercom->held_open_until_ms && now <= intercom->held_open_until_ms) {
         start(intercom, 0, held, "", now);
     } else if (code == 6 && intercom->phase == C300X_INTERCOM_RINGING && !intercom->outgoing) {
         /* This station answered. A calling station also reports 6 when its

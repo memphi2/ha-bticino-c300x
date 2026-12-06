@@ -10,7 +10,9 @@
  * Call kinds (bt_vct): 6 internal (general with target 4), 7 external, 14
  * pager; the media type is always 2 (audio). Kind 15 is the app's home call.
  * Incoming, on the OPEN channel:  *8*1#<kind>#2#<placeholder>*<own|4>##,
- * the caller in *8*9#<kind>#2*<caller>[#2]##, up to 10 s later.
+ * 125 is the placeholder for 6/7, 21 for pager. A directed call must name
+ * the exact known own where; only general (6) and pager (14) target 4.
+ * The caller is in *8*9#<kind>#2*<caller>[#2]##, up to 10 s later.
  * Outgoing: the display's *8*1#<kind>#2#<own>*<target>## on the aswm channel
  * (bt_vct's frames come there too), then the station's call state 5; without
  * that frame state 5 alone starts it. A station whose own where is the
@@ -66,11 +68,11 @@ struct c300x_intercom {
     enum c300x_intercom_phase sent_phase;
     const char *sent_kind;
     char sent_peer[C300X_INTERCOM_WHERE_LEN];
-    /* A start frame whose direction the call state tells: its kind (NULL:
-     * none), target, whether it came on OPEN, and when. */
+    /* A held start names an outgoing call; only a fresh matching OPEN
+     * destination can also identify an incoming call. */
     const char *held_kind;
     char held_target[C300X_INTERCOM_WHERE_LEN];
-    int held_open;
+    long long held_open_until_ms;
     long long held_ms;
     c300x_intercom_emit_fn emit;
     void *context;

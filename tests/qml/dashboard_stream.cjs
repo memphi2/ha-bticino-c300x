@@ -155,7 +155,7 @@ function station(pages = [GARDEN, HALL, POOL]) {
         plane: state === "idle" ? null : "page", result, max_cameras: 8, cameras: [GARDEN.stream.camera]});
     update();
     return {Api, page, view, column, sent, keyed, loads, screen, tick, set, update, advance, livecam, touches, stops, status,
-        picture, loaded, touchScreen, press, drag, lift, now: () => now};
+        picture, loaded, touchScreen, press, drag, lift, cancel: () => finger("Canceled"), now: () => now};
 }
 
 function shown(pages) {
@@ -343,6 +343,57 @@ function playing(pages) {
         request.answer(204, {});
     }
     assert.equal(s.touches().length, 6);
+}
+
+// Backpressure may discard whole unsent gestures, never the release of a finger already on the wire.
+for (const pending of ["down", "move"]) {
+    const s = playing();
+    s.press(11, 12);
+    if (pending === "move") {
+        s.touches()[0].answer(204, {});
+        s.drag(21, 22);
+        s.advance(40);
+    }
+    s.lift(23, 24);
+    const count = 32;
+    for (let n = 2; n <= count; n++) {
+        s.press(n, 30);
+        s.drag(n, 40);
+        if (n === count) s.cancel(); else s.lift(n, 42);
+        assert.ok(s.Api.dashboardTouchQueue.length <= s.Api.DASHBOARD_TOUCH_QUEUE);
+    }
+    for (let i = s.touches().length - 1; i < s.touches().length; i++) s.touches()[i].answer(204, {});
+    const byFinger = new Map(), view = s.livecam()[0].headers["X-C300X-Touch-View"];
+    for (const request of s.touches()) {
+        const [owner, finger] = request.headers["X-C300X-Gesture"].split("/");
+        assert.equal(owner, view);
+        const n = Number(finger);
+        if (!byFinger.has(n)) byFinger.set(n, []);
+        byFinger.get(n).push(JSON.parse(request.body));
+    }
+    assert.deepEqual(byFinger.get(1).at(-1), {type: "up", x: 23, y: 24}, "keep the started finger's release");
+    const kept = [...byFinger.keys()].slice(1);
+    assert.ok(kept.length > 1 && kept.length < count - 1);
+    assert.deepEqual(kept, Array.from({length: kept.length}, (_, i) => count - kept.length + 1 + i));
+    for (const n of kept) {
+        assert.deepEqual(byFinger.get(n), [
+            {type: "down", x: n, y: 30}, {type: "move", x: n, y: 40}, {type: "up", x: n, y: n === count ? 40 : 42},
+        ]);
+    }
+}
+
+// A stray second press cannot replace the first finger or its last physical position on cancel.
+{
+    const s = playing();
+    s.press(10, 20);
+    s.drag(30, 40);
+    s.press(80, 90);
+    s.cancel();
+    for (let i = 0; i < s.touches().length; i++) s.touches()[i].answer(204, {});
+    assert.deepEqual(s.touches().map(r => JSON.parse(r.body)), [
+        {type: "down", x: 10, y: 20}, {type: "move", x: 30, y: 40}, {type: "up", x: 30, y: 40},
+    ]);
+    assert.equal(new Set(s.touches().map(r => r.headers["X-C300X-Gesture"])).size, 1);
 }
 
 // A slow renderer: one request at a time, the newest position only, the release after the move

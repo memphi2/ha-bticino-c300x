@@ -2046,9 +2046,28 @@ function dashboardPoint(value, size) {
     return Math.max(0, Math.min(size - 1, Math.round(Number(value) || 0)))
 }
 
+function reserveDashboardGesture() {
+    var queue = dashboardTouchQueue
+    while (queue.length + 3 > DASHBOARD_TOUCH_QUEUE) {
+        var down = -1
+        var up = -1
+        for (var i = 0; i < queue.length; i++) {
+            if (queue[i].type === "down") down = i
+            else if (down >= 0 && queue[i].type === "up" && queue[i].gesture === queue[down].gesture) {
+                up = i
+                break
+            }
+        }
+        if (up < 0) return false
+        queue.splice(down, up - down + 1)
+    }
+    return true
+}
+
 function dashboardTouch(owner, url, type, x, y) {
     if (!dashboardTouchView || owner.touchView !== dashboardTouchView) return
     if (type === "down") {
+        if (dashboardTouchTarget || !reserveDashboardGesture()) return
         dashboardTouchFinger++
         dashboardTouchTarget = url
     }
@@ -2060,7 +2079,6 @@ function dashboardTouch(owner, url, type, x, y) {
     queue.push({url: dashboardTouchTarget, gesture: gesture,
         type: type, body: JSON.stringify({type: type, x: dashboardPoint(x, 800), y: dashboardPoint(y, 480)})})
     if (type === "up") dashboardTouchTarget = ""
-    dashboardTouchQueue = queue.slice(-DASHBOARD_TOUCH_QUEUE)
     dashboardTouchPump()
 }
 

@@ -50,6 +50,7 @@ from .discovery_move import (
 )
 from .entry_config import entry_config_value
 from .factory_login import login_model
+from .reinstall_dashboard_touch import async_restore_touch
 from .station_identity import STATION_UNREADABLE, WRONG_STATION
 
 KEYS = (CONF_AGENT_TOKEN, CONF_MAINTENANCE_TOKEN)
@@ -147,6 +148,7 @@ async def async_hand_keys_to_entry(
     unique_id: str | None,
     display_pending: bool,
     pages_owed: bool = False,
+    install_verified: bool | None = None,
 ) -> bool:
     """Save the keys on the station and the address that reached it in the entry.
 
@@ -176,6 +178,8 @@ async def async_hand_keys_to_entry(
     had_listeners = bool(entry.update_listeners)
     changed = hass.config_entries.async_update_entry(entry, **updates)
     async_ensure_entry_reload(hass, entry, changed=bool(changed), had_listeners=had_listeners, force=True)
+    if install_verified is not None:
+        await async_restore_touch(hass, entry, connection[CONF_MAINTENANCE_TOKEN], install_verified=install_verified)
     return True
 
 
@@ -274,6 +278,7 @@ class StationEntrySteps:
 
     async def _async_hand_keys_to_reinstalled_entry(
         self: Any, api_token: str, maintenance_token: str, *, display_pending: bool, display_kind: str = "",
+        install_verified: bool = True,
     ) -> ConfigFlowResult | None:
         """Give the entry the keys its station now holds and end the setup.
 
@@ -295,6 +300,7 @@ class StationEntrySteps:
         await async_hand_keys_to_entry(
             self.hass, entry, connection, unique_id=None, display_pending=display_pending,
             pages_owed=display_kind in (QT4_ONDISK, QT5_RCC) and entry_device_ui_configured(entry) is True,
+            install_verified=install_verified,
         )
         self._setup_keys_entry = entry.entry_id
         return cast(ConfigFlowResult, self.async_abort(
@@ -329,7 +335,9 @@ class StationEntrySteps:
         self._setup_written_keys = (*self._setup_install_endpoint(), api_token, maintenance_token)
         if self._setup_reinstall_target() is not None:
             # Written after the station was proven to be the entry's.
-            await self._async_hand_keys_to_reinstalled_entry(api_token, maintenance_token, display_pending=False)
+            await self._async_hand_keys_to_reinstalled_entry(
+                api_token, maintenance_token, display_pending=False, install_verified=False,
+            )
             return
         connection = {**self._setup_connection, CONF_AGENT_TOKEN: api_token, CONF_MAINTENANCE_TOKEN: maintenance_token}
         try:
@@ -341,7 +349,7 @@ class StationEntrySteps:
             return
         entry = await async_station_entry(self.hass, self._async_current_entries(), unique_id, connection)
         if entry is not None and await async_hand_keys_to_entry(
-            self.hass, entry, connection, unique_id=unique_id, display_pending=False,
+            self.hass, entry, connection, unique_id=unique_id, display_pending=False, install_verified=False,
         ):
             self._setup_keys_entry = entry.entry_id
 
@@ -367,6 +375,7 @@ class StationEntrySteps:
         if entry is None or not await async_hand_keys_to_entry(
             self.hass, entry, self._setup_connection, unique_id=unique_id,
             display_pending=bool(getattr(install_result, "display_pending", False)),
+            install_verified=None if typed else True,
         ):
             return None
         return cast(ConfigFlowResult, self.async_abort(

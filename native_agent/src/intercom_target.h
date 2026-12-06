@@ -16,7 +16,7 @@ struct c300x_intercom_target {
 /* The request body: NULL, or the refusal (invalid_peer, invalid_kind). */
 const char *c300x_intercom_target_parse(const char *body, struct c300x_intercom_target *target);
 /* The station's archive and own where: NULL, or the refusal with *status
- * (404 unknown_peer, not_configured; 409 ambiguous_peer, peer_kind_mismatch). */
+ * (404 unknown_peer, not_configured; 409 ambiguous_peer, peer_inventory_incomplete, peer_kind_mismatch). */
 const char *c300x_intercom_target_check(struct c300x_intercom_target *target, const char *own, int *status);
 
 #endif

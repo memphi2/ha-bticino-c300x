@@ -230,6 +230,35 @@ def test_catalog_kind_rechecked_after_idle_query(station: Station, tmp_path: Pat
         {"ok": False, "error": "peer_kind_mismatch"}, [STATE_QUERY])
 
 
+_AT_ROW_LIMIT = ('<archive><obj id="2003">' + '<ist where="2"/>' * 127 + '</obj>'
+                 '<obj id="10052" dev="1"><ist where="8"/></obj>')
+
+
+@pytest.mark.parametrize(("extra", "partial", "truncated"), [
+    ('<obj id="10053" dev="1"><ist where="8"/></obj>', True, True),
+    ('<obj id="99999"><ist where="8"/></obj>', True, False),
+], ids=["opposite-kind-at-129", "unclassified-after-128"])
+def test_incomplete_inventory_never_authorizes_a_peer_call(station: Station, tmp_path: Path,
+                                                           extra: str, partial: bool, truncated: bool) -> None:
+    archive = tmp_path / "doors.xml"
+    archive.write_text(_AT_ROW_LIMIT + extra + "</archive>")
+    report = api_get(station.api_port, "/api/v1/station/inventory")
+    assert len(report["items"]) == 128 and report["items"][-1]["address"] == "18"
+    assert (report["partial"], report["truncated"]) == (partial, truncated)
+    for body in ({"peer": "18"}, {"kind": "internal", "address": "18"}):
+        assert station.call(body, 409) == ({"ok": False, "error": "peer_inventory_incomplete"}, [])
+    # Exactly 128 complete instances is not an overflow. No restart is required.
+    archive.write_text(_AT_ROW_LIMIT + "</archive>")
+    assert station.call({"kind": "internal", "address": "18"}) == (
+        {"ok": True, "kind": "internal", "peer": "18"}, [STATE_QUERY, "*8*1#6#2#11*18##"])
+
+
+def test_unresolved_peer_address_cannot_prove_uniqueness(station: Station, tmp_path: Path) -> None:
+    (tmp_path / "doors.xml").write_text('<archive><obj id="10052" dev="1"><ist where="8"/></obj>'
+                                        '<obj id="10053" dev="1"><ist where="?"/></obj></archive>')
+    assert station.call({"peer": "18"}, 409) == ({"ok": False, "error": "peer_inventory_incomplete"}, [])
+
+
 def test_an_external_call_the_station_placed_as_internal_ends_as_the_display_ends_it(station: Station) -> None:
     body, sent = station.call({"peer": "18#2"})
     assert sent == [STATE_QUERY, "*8*1#7#2#11*18#2##"]

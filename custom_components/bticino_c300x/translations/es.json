@@ -2123,7 +2123,7 @@
       "message": "El videoportero no tiene una unidad de intercomunicación del tipo solicitado en la dirección de bus {peer}."
     },
     "intercom_call_ambiguous_peer": {
-      "message": "El videoportero tiene la dirección de bus {peer} como unidad de intercomunicación interna y externa a la vez, así que no sabe a cuál llamar. Corrige la configuración del videoportero."
+      "message": "El videoportero no puede identificar un destino único en la dirección de bus {peer}. Comprueba si hay datos incompletos o contradictorios en su inventario."
     },
     "intercom_call_own_address_unknown": {
       "message": "No se conoce la dirección de bus del propio videoportero, por lo que no puede iniciar ni terminar una llamada de intercomunicación."

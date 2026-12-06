@@ -2643,6 +2643,7 @@ Errors:
 | 409 | `peer_kind_mismatch` | the exact address now has a different kind from the requested one |
 | 404 | `not_configured` | the archive has no general intercom item (`general`) or no pager (`pager`) |
 | 409 | `ambiguous_peer` | the archive lists `peer` both as an internal and as an external intercom unit |
+| 409 | `peer_inventory_incomplete` | an individual peer's kind cannot be verified because the inventory is partial, exceeds 128 rows, or an intercom row has no usable address |
 | 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |
 | 503 | `own_where_unknown` | `conf.xml` has no own where of the station |
 | 503 | `station_state_unknown` | the station did not answer the call state query |

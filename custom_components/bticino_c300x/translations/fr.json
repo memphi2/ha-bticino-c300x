@@ -2123,7 +2123,7 @@
       "message": "La station ne connaît aucun poste d'interphone du type demandé à l'adresse bus {peer}."
     },
     "intercom_call_ambiguous_peer": {
-      "message": "La station liste l'adresse bus {peer} à la fois comme poste d'interphone interne et externe ; elle ne sait donc pas lequel appeler. Corrigez la configuration de la station."
+      "message": "La station ne peut pas identifier un seul poste d'interphone à l'adresse bus {peer}. Vérifiez si son inventaire contient des entrées incomplètes ou contradictoires."
     },
     "intercom_call_own_address_unknown": {
       "message": "L'adresse bus de la station n'est pas connue, elle ne peut donc ni lancer ni terminer d'appel intercom."

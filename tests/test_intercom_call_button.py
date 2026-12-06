@@ -154,6 +154,8 @@ def test_no_address_only_agent_can_receive_a_button_call(old_flag: object) -> No
      "intercom_call_unknown_peer"),
     (C300XAgentApiConnectionError("409", http_status=409, agent_state="ambiguous_peer"),
      "intercom_call_ambiguous_peer"),
+    (C300XAgentApiConnectionError("409", http_status=409, agent_state="peer_inventory_incomplete"),
+     "intercom_call_ambiguous_peer"),
     (C300XAgentApiConnectionError("503", http_status=503, agent_state="own_where_unknown"),
      "intercom_call_own_address_unknown"),
     (C300XAgentApiConnectionError("503", http_status=503, agent_state="station_state_unknown"),

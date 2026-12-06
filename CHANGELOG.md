@@ -4,17 +4,6 @@
 
 New:
 
-- **HA dashboard page on the station display** (Classe 300X with firmware
-  1.7.19 or 2.0.2): **Page 0: HA dashboard** at the top of the page list
-  (options, **Display pages**), off by default, shows a Home Assistant
-  dashboard on the whole display, drawn by a renderer that offers an RTSP
-  stream and a still picture. With **Touch input** enabled in the running
-  C300X Dashboard Renderer app, saving the detected addresses sets up
-  encrypted touch. For a standalone renderer, enter the stream and still
-  addresses for a view-only page. While Page 0 is on, it is the only page
-  of the display; the other pages keep their settings. A sideways swipe
-  switches between the HA dashboards set in the renderer, and a small
-  round back button shows at the bottom left after each touch.
 - **Intercom calls:** the indoor station has a new event **Intercom call**
   for calls between the station and other indoor units. It fires `incoming`
   or `outgoing` when a call starts, `answered` and `ended`, with the

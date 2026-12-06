@@ -12,7 +12,7 @@
 
 ## Supported Release Line
 
-- `3.3.x`: current stable (3.3.0): intercom calls, two stations in one Home Assistant and the HA dashboard page on the station display (Classe 300X 1.7.19/2.0.2), tested on a Classe 300X with firmware 1.7.19, the other firmwares and the Classe 100X checked offline only; includes 3.2.x ([version history](CHANGELOG.md))
+- `3.3.x`: current stable (3.3.0): intercom calls and support for two stations in one Home Assistant installation. Tested on a Classe 300X with firmware 1.7.19; other firmware and the Classe 100X were checked offline only. Includes 3.2.x ([version history](CHANGELOG.md)).
 - `3.2.x`: previous stable; upgrade to 3.3.x for maintenance fixes
 - `3.1.x`: no longer maintained; upgrade to 3.3.x
 - `3.0.x`: no longer maintained; upgrade to 3.3.x

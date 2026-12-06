@@ -42,6 +42,7 @@ from .device_installer import (
 )
 from .entry_config import entry_config_value
 from .factory_login import install_login, login_model
+from .reinstall_dashboard_touch import async_restore_touch
 from .station_identity import WRONG_STATION
 
 _LOGGER = logging.getLogger(__name__)
@@ -116,6 +117,7 @@ class ReinstallSteps:
                     # The station holds these keys now: the entry keeps them
                     # while the form shows what failed after they were written.
                     _async_keep_keys(self.hass, entry, keys)
+                    await async_restore_touch(self.hass, entry, keys[CONF_MAINTENANCE_TOKEN], install_verified=False)
             else:
                 if current_connection_options(entry) != connection:
                     # The entry was pointed elsewhere while the install ran.
@@ -132,6 +134,7 @@ class ReinstallSteps:
                 async_ensure_entry_reload(
                     self.hass, entry, changed=True, had_listeners=had_listeners, force=True,
                 )
+                await async_restore_touch(self.hass, entry, keys[CONF_MAINTENANCE_TOKEN], install_verified=True)
                 return cast(ConfigFlowResult, result)
         return cast(ConfigFlowResult, self.async_show_form(
             step_id="reauth_reinstall", data_schema=_bootstrap_install_schema(), errors=errors,

@@ -590,7 +590,7 @@ test("a unit without a camera is a call with audio only, also when the station t
   }
 });
 
-test("a camera unit whose first picture comes after 4 s of audio goes back to its picture", async (t) => {
+test("a unit waits for 4 s of incoming audio, not stale stats, and returns to a late picture", async (t) => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-picture");
   const card = new (registry.get("c300x-doorbell-call-card"))();
@@ -598,7 +598,7 @@ test("a camera unit whose first picture comes after 4 s of audio goes back to it
   trackStreams();
   const microphones = fakeMicrophones({granted: true});
   t.mock.timers.enable({apis: ["setInterval"]});
-  let frames = 0;
+  let packets = 25, frames = 0;
   const probe = async () => {
     t.mock.timers.tick(500);
     for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve));
@@ -613,10 +613,22 @@ test("a camera unit whose first picture comes after 4 s of audio goes back to it
     const video = {kind: "video", id: "v", stop() {}}, audio = {kind: "audio", id: "a", stop() {}};
     peer.ontrack({track: video, streams: [new MediaStream([video, audio])]});
     const player = card._mediaEl.lastChild;
-    peer.getStats = async () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: 25}],
+    let finishStats, reads = 0;
+    peer.getStats = () => { reads++; return new Promise(resolve => { finishStats = resolve; }); };
+    await probe();
+    await probe();
+    assert.equal(reads, 1, "do not compare counter samples out of order");
+    finishStats(new Map());
+    await tick();
+    peer.getStats = async () => new Map([["a", {type: "inbound-rtp", kind: "audio", packetsReceived: packets}],
       ["v", {type: "inbound-rtp", kind: "video", framesDecoded: frames}]]);
-    for (let i = 0; i < 7; i++) await probe();
+    for (let i = 0; i < 8; i++) await probe();
+    assert.equal(card._secondaryEl.textContent, "Connecting", "a single burst is not four seconds of received audio");
+    for (let i = 0; i < 3; i++) { packets += 25; await probe(); }
+    await probe(); // The stream stalled. Wait for continuous progress again.
+    for (let i = 0; i < 7; i++) { packets += 25; await probe(); }
     assert.equal(card._secondaryEl.textContent, "Connecting");
+    packets += 25;
     await probe();
     assert.equal(card._secondaryEl.textContent, "Connected, audio only", "4 s of audio without a picture");
     assert.equal(player.hidden, true);

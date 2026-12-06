@@ -301,6 +301,21 @@ agent update Repair again; an update cut off by a power loss is finished or
 undone by the next one. If removal fails, the agent starts again so you can
 retry; follow the message.
 
+## Start Over After a Failed Repair
+
+Try **Settings > Repairs** first. If you still cannot use the station and want
+a clean installation, no factory reset is needed:
+
+1. Back up Home Assistant and export any visitor images or recordings you want
+   to keep. Stop calls and recordings.
+2. [Remove the device agent](5-update-and-removal.md#remove-the-device-agent)
+   **before deleting the HA entry**. Wait for removal to succeed and the
+   station to restart. If removal fails, keep the entry and its recovery files.
+3. [Delete only this station's HA entry](5-update-and-removal.md#remove-the-integration).
+   Reinstall the integration package only if needed and no other station uses it.
+4. Follow [Setup](1-setup.md) to add the station and install the agent bundled
+   with the integration. Check your cards and automations against the new entry.
+
 ## Reporting a Problem
 
 Open an issue at <https://github.com/memphi2/ha-bticino-c300x/issues> with:

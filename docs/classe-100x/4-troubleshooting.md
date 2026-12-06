@@ -17,6 +17,20 @@ of the station it belongs to; this page names the part after it.
 | Repairs: **Call routing was replaced by another tool** (`foreign_active_route`) | Another tool, for example BTicino Companion, replaced the station's call routing file. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | Only a reflash of the station's firmware brings back the stock call routing. A reflash also removes the agent; SSH root access on the station is needed again to install it. Afterwards add the integration again with the station's address and tick **Install native agent on the C100X**; the existing entry takes over the new agent, and Home Assistant then sets up the media user. If you used the Home Assistant display pages, press **Activate display pages** on the device page after the install; they come back with one reboot of the C100X. |
 | Repairs: **Call routing cannot be read** (`unsupported_active_route`) | The agent cannot read the station's call routing or finds one it does not know. Nothing was written. The integration can no longer manage the call routing or check that ring calls reach Home Assistant. | If it stays, report it with the agent diagnostics. |
 
+## Start Over After a Failed Repair
+
+If **Settings > Repairs** does not restore the station, back up Home Assistant
+and export any visitor media you want to keep. Then follow the
+[Classe 100X removal steps](5-update-and-removal.md#go-back-to-the-original-station):
+restore the original display if active, turn off **Home Assistant media user**,
+and remove the agent while its HA entry still exists. If removal fails, keep
+the entry and follow the recovery instructions there.
+
+After successful removal and restart, [delete only this station's HA entry](../classe-300x/5-update-and-removal.md#remove-the-integration).
+Only uninstall and reinstall the integration package if needed and no other
+station uses it. Follow [Setup](1-setup.md) to install the matching agent,
+then check cards and automations. No factory reset is needed.
+
 ## Stream Shows No Picture
 
 Go through

@@ -1,8 +1,8 @@
-import { C300XMediaAttachment } from "./c300x-media-attach.js?v=71a41f8c0858c2a3";
+import { C300XMediaAttachment } from "./c300x-media-attach.js?v=9955c7692591e94a";
 
 const C300X_WEBRTC_DISCONNECTED_GRACE_MS = 10000;
 const C300X_WEBRTC_DEBUG_STATUS_COMMAND = "bticino_c300x/debug/status";
-const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=71a41f8c0858c2a3";
+const C300X_WEBRTC_DEBUG_MODULE = "./c300x-webrtc-debug.js?v=9955c7692591e94a";
 
 export class C300XWebrtcClient {
   constructor({
@@ -127,12 +127,14 @@ export class C300XWebrtcClient {
     }
 
     pc.ontrack = (event) => {
+      if (generation !== this._generation || this._pc !== pc) return;
       const tracks = event.streams?.[0]?.getTracks?.() || [event.track];
       for (const track of tracks) {
         if (!this._remoteStream.getTracks().some((item) => item.id === track.id)) {
           this._remoteStream.addTrack(track);
         }
       }
+      if (this._audioOnlyPlayback) this.playAudioOnly();
       mediaAttachment.play();
       this._onTrack?.();
     };
@@ -184,10 +186,17 @@ export class C300XWebrtcClient {
   // Chromium starts no element whose stream holds a video track that never
   // gets a picture: the view of an outdoor unit without a camera.
   playAudioOnly(audioOnly = true) {
+    this._audioOnlyPlayback = audioOnly;
     const stream = this._remoteStream;
-    if (stream) {
-      const split = audioOnly && stream.getVideoTracks().length > 0;
-      this._mediaAttachment?.show(split ? new MediaStream(stream.getAudioTracks()) : stream);
+    if (!stream) return;
+    if (audioOnly && stream.getVideoTracks().length) {
+      this._audioPlayback ??= new MediaStream();
+      for (const track of stream.getAudioTracks()) {
+        if (!this._audioPlayback.getTracks().includes(track)) this._audioPlayback.addTrack(track);
+      }
+      this._mediaAttachment?.show(this._audioPlayback);
+    } else {
+      this._mediaAttachment?.show(stream);
     }
   }
 
@@ -215,6 +224,8 @@ export class C300XWebrtcClient {
 
   close() {
     this._generation++;
+    this._audioPlayback = null;
+    this._audioOnlyPlayback = false;
     this._closing = true;
     this._stopStatsDebug("close");
     if (this._pc) {

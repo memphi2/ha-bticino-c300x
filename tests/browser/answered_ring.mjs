@@ -64,6 +64,39 @@ async function reloadDuringRing(page, lastChanged, callId) {
 
 const settle = (page) => page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
 
+export async function checkLateAudioRing(page) {
+  await page.reload();
+  await page.waitForFunction(() => !!window.lab);
+  await page.evaluate(() => {
+    sessionStorage.clear();
+    const h = lab.hass;
+    h.entities = {...h.entities, "camera.front_unit": {...h.entities[lab.camera],
+      device_id: "front-unit", translation_key: "unit_camera"}};
+    h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20"}},
+      [lab.camera]: {state: "streaming", attributes: {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+        call_id: "abcdef01-5", call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "20"}}};
+    lab.card.hass = {...h};
+  });
+  await page.waitForFunction(() => lab.card._lifecycle.ringPreviewActive && lab.card._videoEl.videoWidth > 0);
+  await page.evaluate(() => {
+    const h = lab.hass;
+    h.states = {...h.states, "camera.front_unit": {state: "idle", attributes: {unit_id: "20", video: false}}};
+    lab.card.hass = {...h};
+  });
+  await page.waitForFunction(() => !lab.peers.size && lab.card._videoEl.hidden);
+  assert.deepEqual(await page.evaluate(() => lab.calls), []);
+  await page.evaluate(() => { lab.withAudio = true; lab.card._actionButtonEl.click(); });
+  await page.waitForFunction(async () => {
+    const card = lab.card, player = card._videoEl;
+    if (!card._lifecycle.doorbellAnswered || !player.srcObject || player.paused || player.muted
+      || player.srcObject.getVideoTracks().length || !player.srcObject.getAudioTracks().length) return false;
+    const reports = await card._webrtc.pc.getStats();
+    return [...reports.values()].some(r => r.type === "inbound-rtp" && r.kind === "audio" && r.totalAudioEnergy > 0)
+      && player.currentTime > 0.1;
+  });
+  assert.deepEqual(await page.evaluate(() => lab.calls.map(c => [c.service, c.data.call_id])), [["answer_call", "abcdef01-5"]]);
+}
+
 export async function checkAnsweredRing(page) {
   // A dropped peer keeps the hang-up and connects once more.
   await setUp(page);
@@ -117,6 +150,7 @@ export async function checkAnsweredRing(page) {
     return { button: lab.button(), calls: lab.calls.length, stored: lab.stored() };
   }, RING);
   assert.deepEqual(elsewhere, { button: await page.evaluate(() => lab.busy), calls: 0, stored: null });
+  await checkLateAudioRing(page);
   await page.evaluate(() => sessionStorage.clear());
   await page.reload();
   await page.waitForFunction(() => !!window.lab);

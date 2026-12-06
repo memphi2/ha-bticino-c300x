@@ -718,6 +718,101 @@ test("the ring of a unit without a camera shows no picture and starts no video p
   } finally { card.disconnectedCallback(); microphones.restore(); }
 });
 
+for (const timing of ["preview starting", "preview", "answer pending", "answer before preview", "answer negotiated", "answer playing"]) {
+  test(`late audio-only caller information during ${timing} preserves the call and plays its audio`, async () => {
+    const registry = installFakeDom();
+    await import(`../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-audio-${timing}`);
+    const card = new (registry.get("c300x-doorbell-call-card"))();
+    const {h, attrs, peers, calls} = pinFixture();
+    trackStreams();
+    const microphones = fakeMicrophones({granted: true});
+    const callId = "abcdef01-3";
+    Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+      call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: callId});
+    let acknowledge, answering;
+    if (timing === "answer pending") {
+      h.callService = (...args) => { calls.push(args); return new Promise(resolve => { acknowledge = resolve; }); };
+    }
+    let latePreviewAnswer;
+    if (timing === "preview starting" || timing === "answer before preview") {
+      const subscribe = h.connection.subscribeMessage;
+      h.connection.subscribeMessage = async (...args) => {
+        if (latePreviewAnswer) return subscribe(...args);
+        latePreviewAnswer = () => args[0]({type: "answer", answer: "late preview"});
+        return () => {};
+      };
+    }
+    const door = {kind: "audio", id: "door", stop() {}};
+    const video = {kind: "video", id: "video", stop() {}};
+    try {
+      card.setConfig({entity: stationCamera});
+      card.hass = h;
+      await tick();
+      const preview = peers[0];
+      assert.deepEqual(preview.tracks, [{kind: "video", direction: "recvonly"}]);
+      if (!timing.startsWith("preview")) answering = card._actionButtonEl.dispatch("click");
+      const negotiated = ["answer before preview", "answer negotiated", "answer playing"].includes(timing);
+      if (negotiated) {
+        await answering;
+        const peer = peers[1];
+        assert.deepEqual(peer.tracks.map(t => t.kind), ["video", "audio"]);
+        const tracks = timing === "answer negotiated" ? [door] : [video, door];
+        peer.ontrack({track: door, streams: [new MediaStream(tracks)]});
+      }
+      // Only the child inventory changed; the ring's HA state did not.
+      h.states["camera.garten_camera"].attributes.video = false;
+      card.hass = h;
+      assert.equal(preview.closed, true, "retire the passive video peer");
+      assert.equal(card._videoEl.hidden, true);
+      if (timing.startsWith("preview")) answering = card._actionButtonEl.dispatch("click");
+      latePreviewAnswer?.();
+      preview.ontrack({track: video, streams: []}); // A queued event from the retired preview.
+      acknowledge?.();
+      await answering;
+      assert.equal(peers.length, 2, "one preview and one answer");
+      const peer = peers[1];
+      if (!negotiated) {
+        assert.deepEqual(peer.tracks, [{kind: "audio", direction: "sendrecv"}]);
+        peer.ontrack({track: door, streams: [new MediaStream([door])]});
+      }
+      Object.assign(attrs, {media_state: "ring_active", media_primary_action: "hangup", call_state: "answered"});
+      card.hass = h;
+      assert.deepEqual(card._videoEl.srcObject?.getTracks(), [door], "do not wait for or attach an empty video track");
+      assert.equal(card._webrtc.pc, peer);
+      assert.equal(card._transitionWebrtc, null);
+      assert.equal(card._actionButtonEl.title, "Hang Up");
+      assert.equal(microphones.streams[0].getTracks()[0].stopped, false);
+      assert.deepEqual(calls, [["bticino_c300x", "answer_call", {device_id: "device-1", call_id: callId}]]);
+    } finally { acknowledge?.(); card.disconnectedCallback(); microphones.restore(); }
+  });
+}
+
+test("a late audio-only caller retires the silent preview of a ring answered elsewhere", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?late-passive-audio");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers, calls} = pinFixture();
+  trackStreams();
+  Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+    call_kind: "ring", call_state: "ringing", call_attribution: "caller_frame", call_unit: "21", call_id: "abcdef01-3"});
+  try {
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    await tick();
+    Object.assign(attrs, {media_state: "ring_active", media_primary_action: "wait", call_state: "answered"});
+    card.hass = h;
+    await tick();
+    assert.equal(peers.length, 2);
+    h.states["camera.garten_camera"].attributes.video = false;
+    card.hass = h;
+    await tick();
+    assert.ok(peers.every(p => p.closed));
+    assert.equal(peers.length, 2, "do not listen in on another answer");
+    assert.deepEqual(calls, []);
+    assert.equal(card._error, "");
+  } finally { card.disconnectedCallback(); }
+});
+
 // A card of one outdoor unit as the card editor saves it: card_type
 // outdoor_unit, or audio_unit for a unit without a camera.
 function unitCardConfig(h, cardType, name = "garten", unit = "21") {

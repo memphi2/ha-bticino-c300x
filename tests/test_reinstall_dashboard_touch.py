@@ -12,6 +12,7 @@ import pytest
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.bticino_c300x import (
+    config_flow,
     dashboard_pairing,
     ha_dashboard_renderer,
     reinstall_dashboard_touch,
@@ -22,7 +23,14 @@ from custom_components.bticino_c300x.const import (
     CONF_STATION_ID,
 )
 from custom_components.bticino_c300x.device_installer import C300XDeviceInstallError
-from tests.test_agent_reinstall import _entry, _installed_for, _reauth_flow, _reinstall
+from tests.test_agent_reinstall import (
+    _entry,
+    _installed_for,
+    _reauth_flow,
+    _reinstall,
+    _setup_flow,
+    _setup_verification,
+)
 
 ID = "c300x-001122334455"
 URL = "https://192.0.2.10:8566/touch"
@@ -77,7 +85,7 @@ def test_rotated_maintenance_key_and_existing_touch(monkeypatch, flow_kind, case
     if case != "view_only":
         page["touch_url"] = URL
     entry.options[CONF_HA_DASHBOARD_PAGE] = page.copy()
-    flow = _reauth_flow(entry)
+    flow = _reauth_flow(entry) if flow_kind == "reauth" else _setup_flow(True, [entry])
     manager = flow.hass.config_entries
     manager.async_get_entry = lambda eid: entry if eid == entry.entry_id else None
 
@@ -86,10 +94,13 @@ def test_rotated_maintenance_key_and_existing_touch(monkeypatch, flow_kind, case
         return True
 
     manager.async_update_entry = update
-    flow.async_update_and_abort.side_effect = lambda entry, *, data_updates, options: (
-        update(entry, data={**entry.data, **data_updates}, options=options)
-        and {"reason": "reauth_successful"}
-    )
+    if flow_kind == "reauth":
+        flow.async_update_and_abort.side_effect = lambda entry, *, data_updates, options: (
+            update(entry, data={**entry.data, **data_updates}, options=options)
+            and {"reason": "reauth_successful"}
+        )
+    else:
+        manager.async_schedule_reload = Mock(wraps=manager.async_schedule_reload)
     notices = Mock()
     monkeypatch.setattr(ir, "async_create_issue", notices)
     cleared = Mock()
@@ -106,17 +117,17 @@ def test_rotated_maintenance_key_and_existing_touch(monkeypatch, flow_kind, case
     error = C300XDeviceInstallError("device_install_verify_failed")
     error.keys_written = True
     error.binding = _installed_for(entry).binding
+    installer = AsyncMock(return_value=_installed_for(entry), side_effect=error if case == "written_error" else None)
     if flow_kind == "reauth":
-        installer = AsyncMock(return_value=_installed_for(entry), side_effect=error if case == "written_error" else None)
         result, _ = _reinstall(monkeypatch, flow, installer)
         assert result.get("reason") == "reauth_successful" or result["errors"] == {"base": error.reason}
     else:
-        flow._setup_reinstall_target = lambda: entry
-        flow._setup_connection = {"agent_host": "c300x.local", "agent_port": 8091}
-        if case == "written_error":
-            asyncio.run(flow._async_keep_written_keys(error, "api", "a" * 48))
-        else:
-            asyncio.run(flow._async_hand_keys_to_reinstalled_entry("api", "a" * 48, display_pending=False))
+        flow._setup_expect_entry(entry)
+        monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
+        monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
+        _setup_verification(monkeypatch, ID)
+        result = asyncio.run(flow.async_step_bootstrap_install())
+        assert result.get("reason") == "reinstall_entry_updated" or result["errors"] == {"base": error.reason}
     assert entry.options[CONF_HA_DASHBOARD_PAGE] == page
     manager.async_schedule_reload.assert_called_once_with(entry.entry_id)
     if case == "view_only":

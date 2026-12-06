@@ -15,6 +15,7 @@ import types
 from typing import Any
 
 import pytest
+from installer_station import WLAN_ID
 from test_agent_update_repairs import (
     FakeAgentUpdateState,
     FakeEntry,
@@ -34,6 +35,11 @@ from custom_components.bticino_c300x.const import (
     CONF_AGENT_UPDATE_QML_PENDING,
     CONF_DEVICE_UI_ENABLED,
 )
+from custom_components.bticino_c300x.device_installer import (
+    C300XDeviceInstallRequest,
+    C300XDeviceInstallResult,
+)
+from custom_components.bticino_c300x.install_identity import decide_install
 
 BUNDLE = {"agent_version": "1.1.0", "bundle_hash": "sha256:new"}
 SSH_LOGIN = {"bootstrap_ssh_username": "root", "bootstrap_ssh_password": "secret"}
@@ -175,6 +181,7 @@ def _start(
     runtime.agent_info = station.setup()
     entry = FakeEntry(
         runtime_data=runtime,
+        unique_id=WLAN_ID,
         data={"agent_host": "192.0.2.60", "agent_token": "token", **(data or {})},
         options=options,
     )
@@ -539,18 +546,22 @@ def ssh_station(monkeypatch) -> _Station:
     station.self_update = False
     station.update_changes_display = True
 
-    async def install(*_args: Any, **_kwargs: Any) -> Any:
+    async def install(request: C300XDeviceInstallRequest, **_kwargs: Any) -> C300XDeviceInstallResult:
         ends, station.installer_ends = station.installer_ends, "ok"
         if ends == "login":
             raise RuntimeError("login refused")
+        binding = decide_install(request.identity, {"device": {"stationId": WLAN_ID}}, WLAN_ID)
         answer = station.install_bundle()
         if ends == "stop":
             raise _HomeAssistantStopped("installer")
         if ends == "fails":
             # The files are on the station, then the restart check fails.
             raise RuntimeError("startup verification failed")
-        changed = ["/home/bticino/cfg/extra/c300x/qml/HomeAssistant.qml"]
-        return types.SimpleNamespace(changed_files=changed if answer["qml_patch_changed"] else [])
+        files = (f"{request.remote_dir}/qml/HomeAssistant.qml",)
+        return C300XDeviceInstallResult(
+            request.remote_dir, files, files if answer["qml_patch_changed"] else (), binding,
+            display_kind="qt4_ondisk",
+        )
 
     async def nothing(*_args: Any, **_kwargs: Any) -> None:
         return None

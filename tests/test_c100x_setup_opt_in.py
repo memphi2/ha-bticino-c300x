@@ -10,6 +10,8 @@ from unittest.mock import AsyncMock
 import pytest
 import station_flow_harness
 from homeassistant.const import CONF_NAME
+from test_config_flow_bootstrap_retry import _bootstrap_flow as _bound_flow
+from test_config_flow_bootstrap_retry import _installed
 
 from custom_components.bticino_c300x import config_flow, config_flow_auth
 from custom_components.bticino_c300x.config_flow import BticinoC300XConfigFlow
@@ -86,23 +88,14 @@ def test_a_c100x_with_a_running_agent_waits_for_the_confirmation(monkeypatch, se
     asyncio.run(exercise())
 
 
-def _bootstrap_flow(monkeypatch, installer):
-    flow = BticinoC300XConfigFlow()
-    flow.hass = station_flow_harness.hass()
-    flow.context = {"source": "user"}
-    flow._setup_connection = dict(CONNECTION)
-    flow._async_abort_if_manual_setup_duplicate = AsyncMock()
-    flow._async_adopt_agent_unique_id = AsyncMock()
+def _bootstrap_flow(monkeypatch, installer, *, model="C300X"):
+    flow = _bound_flow(monkeypatch, installer, model=model)
     flow.async_step_user_features = AsyncMock(return_value={"step_id": "user_features"})
-    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
-    monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
-    monkeypatch.setattr(config_flow, "_async_probe_agent", AsyncMock(return_value="reachable"))
-    monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
     return flow
 
 
 def test_a_c300x_is_installed_without_the_question(monkeypatch):
-    installer = AsyncMock()
+    installer = AsyncMock(side_effect=_installed)
     flow = _bootstrap_flow(monkeypatch, installer)
     result = asyncio.run(flow.async_step_agent_missing({"bootstrap_install_agent": True}))
     assert result == {"step_id": "user_features"}
@@ -116,7 +109,7 @@ def test_the_installer_stops_at_a_c100x_until_the_user_confirmed(monkeypatch, ty
     from custom_components.bticino_c300x.factory_login import factory_ssh_login
 
     installer = AsyncMock(side_effect=C100X_REFUSAL)
-    flow = _bootstrap_flow(monkeypatch, installer)
+    flow = _bootstrap_flow(monkeypatch, installer, model="C100X")
 
     async def exercise():
         if typed is None:
@@ -130,7 +123,7 @@ def test_the_installer_stops_at_a_c100x_until_the_user_confirmed(monkeypatch, ty
         result = await flow.async_step_c100x_experimental({})
         assert result["errors"] == {"base": "c100x_confirmation_required"}
         assert installer.await_count == 1
-        installer.side_effect = None
+        installer.side_effect = _installed
         result = await flow.async_step_c100x_experimental({CONF_C100X_EXPERIMENTAL: True})
         assert result == {"step_id": "user_features"}
         assert installer.await_count == 2
@@ -165,11 +158,8 @@ def test_an_update_of_an_existing_entry_needs_no_question():
     builder = (COMPONENT / "config_flow_reinstall.py").read_text(encoding="utf-8")
     assert builder.count("c100x_confirmed=True") == 1
     flow = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
-    # The setup's install takes the confirmation from its scope: a new setup's
-    # own answer, or the existing entry's at its address (config_flow_station_entry).
-    assert "c100x_confirmed" not in flow and flow.count("**self._setup_install_scope()") == 1
-    scope = (COMPONENT / "config_flow_station_entry.py").read_text(encoding="utf-8")
-    assert scope.count('"c100x_confirmed": self._c100x_confirmed') == 1
+    # Only the user's answer or an explicit existing-entry install carries confirmation.
+    assert flow.count("c100x_confirmed=self._c100x_confirmed or self._setup_expected is not None") == 1
     assert 'setdefault("model", "C100X")' not in flow
 
 

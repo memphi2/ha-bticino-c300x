@@ -210,6 +210,30 @@ def test_wrong_repository_cannot_receive_touch_even_with_official_name_and_homep
     assert _shown(_open(_entry())[1])["touch_url"] is None
 
 
+@pytest.mark.parametrize(("size", "touch"), [
+    ({}, True), ({"width": 800, "height": 480, "zoom": 1.5}, True),
+    ({"width": 1280}, False), ({"height": 720}, False), ({"width": 400, "height": 240}, False),
+])
+def test_touch_needs_display_picture_coordinates_but_viewing_does_not(supervisor, size, touch):
+    slug = "local_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True, **size}}
+    entry = _entry()
+    flow, form = _open(entry)
+    values = {**_shown(form), "enabled": True}
+    url = f"https://{HOST}:18566/touch"
+    assert values["touch_url"] == (url if touch else None)
+    if not touch:
+        refused = _step(flow, form["step_id"], {**values, "touch_url": url})
+        assert refused["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
+        assert CONF_HA_DASHBOARD_PAGE not in entry.options
+    result = _step(flow, form["step_id"], {k: v for k, v in values.items() if k != "touch_url"})
+    assert result["step_id"] == "dashboard_page_list"
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == {
+        "enabled": True, "stream_url": f"rtsp://{HOST}:8564/dash", "still_url": f"http://{HOST}:8565/still",
+    }
+
+
 def test_a_station_named_by_host_name_takes_the_hosts_default_address(supervisor):
     entry = _entry()
     entry.data["agent_host"] = "station.local"

@@ -44,6 +44,15 @@ class RendererAddon:
     slug: str = ""
 
 
+def supports_station_touch(options: Mapping[str, Any]) -> bool:
+    """Station touches use 800x480 picture pixels, before renderer crop and zoom."""
+    return (
+        options.get("touch_enabled") is True
+        and options.get("width", 800) == 800
+        and options.get("height", 480) == 480
+    )
+
+
 async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> RendererAddon | None:
     """Return an installed renderer app with usable picture addresses, if available."""
 
@@ -69,7 +78,7 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
         STILL_URL_KEY: f"http://{host}:{http_port}/still",
     }
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
-    if options.get("touch_enabled") is True and touch_port is not None:
+    if supports_station_touch(options) and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
     managed = (
         info["project"]

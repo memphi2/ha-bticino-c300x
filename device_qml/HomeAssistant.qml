@@ -2045,7 +2045,7 @@ Page {
         }
 
         function press(x, y) {
-            touching = false
+            if (touching) return
             showBack()
             if (!shown) {
                 open()

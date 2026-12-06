@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import socket
 import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.components import network
@@ -234,11 +237,27 @@ def test_touch_needs_display_picture_coordinates_but_viewing_does_not(supervisor
     }
 
 
-def test_a_station_named_by_host_name_takes_the_hosts_default_address(supervisor):
+@pytest.mark.parametrize("route", ["station_lan", "unresolved", "conflicting"])
+def test_hostname_uses_only_the_route_to_its_resolved_station_ipv4(supervisor, monkeypatch, route):
     entry = _entry()
     entry.data["agent_host"] = "station.local"
-    _open(entry)
-    assert supervisor.targets == [None]
+    stations = ["192.0.2.21", "192.0.2.22"]
+    resolve = AsyncMock(return_value=[
+        (socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0)) for ip in stations
+    ], side_effect=socket.gaierror() if route == "unresolved" else None)
+    monkeypatch.setattr(asyncio.BaseEventLoop, "getaddrinfo", resolve)
+
+    async def source_ip(_hass, target_ip=None):
+        supervisor.targets.append(target_ip)
+        if target_ip is None or (route == "conflicting" and target_ip == stations[1]):
+            return "198.51.100.10"
+        return HOST
+
+    monkeypatch.setattr(network, "async_get_source_ip", source_ip)
+    _, form = _open(entry)
+    resolve.assert_awaited_once_with("station.local", None, family=socket.AF_INET, type=socket.SOCK_STREAM)
+    assert supervisor.targets == ([] if route == "unresolved" else stations)
+    assert _shown(form)["stream_url"] == (f"rtsp://{HOST}:8564/dash" if route == "station_lan" else None)
 
 
 @pytest.mark.parametrize("case", ["no_supervisor", "no_add_on", "not_ready", "supervisor_error", "port_off",

@@ -1,0 +1,45 @@
+"""The renderer receives only a station- and URL-specific key."""
+import asyncio
+import sys
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from custom_components.bticino_c300x import dashboard_pairing as p
+from custom_components.bticino_c300x.ha_dashboard_renderer import RendererAddon
+
+ID = "c300x-001122334455"
+URL = "https://192.0.2.10:8566/touch"
+TARGET = p.Target("192.0.2.20", ID, RendererAddon("Renderer", "192.0.2.10", {"touch_url": URL}, True, "local_c300x_dashboard"))
+
+
+def test_touch_key_is_not_a_maintenance_credential():
+    key = "a" * 64
+    derived = p.touch_psk(key, ID, URL)
+    assert derived != key and len(derived) == 64
+    assert derived != p.touch_psk(key, "c300x-001122334456", URL)
+    assert derived != p.touch_psk(key, ID, URL.replace("8566", "8567"))
+    with pytest.raises(ValueError):
+        p.touch_psk("weak", ID, URL)
+
+
+def test_configure_once_and_never_steal_another_station():
+    asyncio.run(_configure())
+
+
+async def _configure():
+    api, agent = AsyncMock(), AsyncMock()
+    hass = SimpleNamespace(data={})
+    options = {"touch_enabled": True, "fps": 15}
+    api.addon_info.return_value = SimpleNamespace(options=options, schema=[{"name":"touch_psk"}])
+    with patch.dict(sys.modules, {"homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)), "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace)}):
+        await p.configure_touch(hass, TARGET, "a"*64, agent)
+        options.update(api.set_addon_options.await_args.args[1].config)
+        await p.configure_touch(hass, TARGET, "a"*64, agent)
+        api.restart_addon.assert_awaited_once()
+        assert agent.async_check_dashboard_touch.await_count == 2
+        assert options["fps"] == 15 and options["touch_station"] == ID
+        options["touch_station"] = "c300x-001122334456"
+        with pytest.raises(ValueError):
+            await p.configure_touch(hass, TARGET, "a"*64, agent)

@@ -1461,6 +1461,8 @@
       "too_many_live_cameras": "Höchstens 8 Kamera-Kacheln können eine Adresse eines Live-Streams haben.",
       "too_many_live_streams": "Kamera-Kacheln mit Adresse eines Live-Streams und die HA-Dashboard-Seite sind zusammen auf 8 begrenzt.",
       "invalid_dashboard_still_address": "Eine Standbild-Adresse ist ungültig. Sie beginnt mit `http:` und zwei Schrägstrichen, dann die numerische IPv4-Adresse des Renderers, wahlweise `:Port` und ein Pfad, der mit einem Schrägstrich beginnt. Sie enthält keinen Namen und kein Passwort, kein Leerzeichen, Anführungszeichen oder Backslash und hat höchstens 255 Zeichen.",
+      "dashboard_pair_failed": "Touch konnte nicht eingerichtet werden. Prüfe, ob der Renderer läuft, oder lösche die Touch-Adresse für die reine Anzeige.",
+      "dashboard_trust_missing": "Dem Monitor fehlen die Touch-Zugangsdaten für diese Adresse. Die reguläre Agent-Installation richtet sie ein. Für die reine Anzeige die Touch-Adresse löschen.",
       "invalid_dashboard_touch_address": "Verwende https://IPv4:Port/touch mit der numerischen IPv4-Adresse des Renderers, ohne Zugangsdaten.",
       "ha_dashboard_address_missing": "Seite 0 braucht eine Stream-Adresse und eine Standbild-Adresse, solange sie an ist.",
       "dashboard_page_name_reserved": "C300X ist der interne Name der Statusseite; wähle einen anderen Seitennamen.",

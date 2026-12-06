@@ -204,3 +204,29 @@ def test_the_manifest_names_the_integrations_it_reads():
     manifest = json.loads((ROOT / "custom_components" / "bticino_c300x" / "manifest.json").read_text())
     assert "network" in manifest["dependencies"] and "hassio" in manifest["after_dependencies"]
 
+@pytest.mark.parametrize("outcome", ["ok", "missing", "unreachable"])
+def test_managed_page_saves_only_after_monitor_confirmation(supervisor, monkeypatch, outcome):
+    from unittest.mock import AsyncMock
+
+    from custom_components.bticino_c300x import dashboard_pairing
+
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    entry = _entry()
+    entry.unique_id = "c300x-001122334455"
+    probe = AsyncMock(side_effect=RuntimeError() if outcome == "unreachable" else None)
+    entry.runtime_data.api = SimpleNamespace(async_check_dashboard_touch=probe)
+    configure = AsyncMock(side_effect=RuntimeError() if outcome != "ok" else None)
+    monkeypatch.setattr(dashboard_pairing, "configure_touch", configure)
+    flow, form = _open(entry)
+    configure.assert_not_awaited()
+    result = _step(flow, "ha_dashboard_page_renderer", {**_shown(form), "enabled": True})
+    configure.assert_awaited_once()
+    if outcome == "ok":
+        assert result["step_id"] == "dashboard_page_list"
+        assert "paired_renderer" not in entry.options[CONF_HA_DASHBOARD_PAGE]
+    else:
+        assert result["step_id"] == "ha_dashboard_page_renderer"
+        assert result["errors"]["base"] == "dashboard_pair_failed"
+

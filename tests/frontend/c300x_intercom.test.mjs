@@ -27,7 +27,10 @@ test("the status of one intercom unit follows the station's last intercom event"
       {key: "intercom_last", busy: false, direction: "incoming", answered: false, at: now - 1000}],
     [event("outgoing", {direction: "sideways", peer: "18", phase: "ringing"}), {key: "idle", busy: false}],
   ];
-  for (const [state, expected] of cases) assert.deepEqual(intercomStatus(state, "18", now), expected, JSON.stringify(state));
+  for (const [state, expected] of cases) {
+    if (expected.busy) expected.expiresAt = Date.parse(state.state) + (state.attributes.phase === "answered" ? 1_800_000 : 90_000);
+    assert.deepEqual(intercomStatus(state, "18", now), expected, JSON.stringify(state));
+  }
 });
 
 test("the card uses the native lost-end deadline of each intercom phase", () => {
@@ -74,7 +77,8 @@ test("only an indoor unit the station can dial is callable", () => {
 test("an external unit's call that rang as an internal one says so", () => {
   const external = (type, attrs) => event(type, {kind: "internal", requested_kind: "external", ...attrs});
   assert.deepEqual(intercomStatus(external("answered", {direction: "outgoing", peer: "18#2", phase: "answered", answered: true}),
-    "18#2", now, "external_intercom"), {key: "intercom_conversation", busy: true, mine: true, downgraded: true});
+    "18#2", now, "external_intercom"), {key: "intercom_conversation", busy: true, mine: true,
+    expiresAt: now - 1000 + 1_800_000, downgraded: true});
   assert.deepEqual(intercomStatus(external("ended", {direction: "outgoing", peer: "18#2", phase: "ended", reason: "end_frame"}),
     "18#2", now, "external_intercom"),
   {key: "intercom_last", busy: false, direction: "outgoing", answered: false, at: now - 1000, downgraded: true});
@@ -99,7 +103,8 @@ test("known local-riser peers and the external #2 alias do not grant other cards
     assert.equal(status(kind, "18", "external_intercom", "18").mine, false, kind);
   }
   for (const cardKind of ["internal_intercom", "external_intercom"]) {
-    assert.deepEqual(status(null, "18", cardKind, "18"), {key: "intercom_station_busy", busy: true, mine: false});
+    assert.deepEqual(status(null, "18", cardKind, "18"),
+      {key: "intercom_station_busy", busy: true, mine: false, expiresAt: now - 1000 + 1_800_000});
   }
   for (const [peer, address] of [["18#2", "18"], ["18", "18#2"]]) {
     assert.equal(status("external", peer, "external_intercom", address).mine, true);

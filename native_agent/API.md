@@ -2271,10 +2271,11 @@ Capabilities report `api_version: "2"`, `capabilities.outdoor_units` and
 `capabilities.calls`; `capabilities.unit_stream` and
 `capabilities.unit_stream_talk` (the backchannel of an outdoor unit's view)
 are true with configured video. `capabilities.intercom_calls` is
-`{"supported": true, "call": true, "call_external": true, "call_general": true, "call_pager": true, "hangup": true}`:
+`{"supported": true, "call": true, "call_external": true, "call_peer_kind": true, "call_general": true, "call_pager": true, "hangup": true}`:
 `supported`, the agent reports the station's intercom calls; `call`, it
 offers `POST /api/v1/intercom/actions/call`; `call_external`, that route also
-calls external intercom units; `call_general` and `call_pager`, it also makes
+calls external intercom units; `call_peer_kind`, it checks a peer's expected
+kind and address before dialing; `call_general` and `call_pager`, it also makes
 the general call and the pager call; `hangup`, `POST
 /api/v1/intercom/actions/hangup` (see Intercom calls below).
 
@@ -2573,8 +2574,16 @@ answering; the end frame follows it at once then.
 
 ### `POST /api/v1/intercom/actions/call`
 
-Authentication: normal API token. Body: `{"peer": "18"}` or `{"peer": "18#2"}`
-for one unit, `{"kind": "general"}` or `{"kind": "pager"}` for every unit.
+Authentication: normal API token. For one unit, send
+`{"kind": "internal", "address": "18"}` or `{"kind": "external", "address": "18#2"}`.
+The kind and exact address must still match in the archive when the station is
+ready to dial. Home Assistant's individual Call buttons require
+`intercom_calls.call_peer_kind: true` and never retry with an untyped address.
+Older agents cannot dial this form: it has no legacy `peer` field.
+
+Direct clients may still send `{"peer": "18"}` or `{"peer": "18#2"}` to let
+the current archive select the kind. For every unit, use `{"kind": "general"}`
+or `{"kind": "pager"}` alone.
 
 The station calls one of its intercom units, as its display's **Intercom**
 page does: the agent sends `*8*1#<kind>#2#<own where>*<peer>##` on the
@@ -2628,9 +2637,10 @@ Errors:
 
 | Status | `error` | When |
 | --- | --- | --- |
-| 400 | `invalid_peer` | `peer` is missing, no string, or not `1` followed by one or two digits and optionally `#2` |
+| 400 | `invalid_peer` | the individual address is not a string of the form `1` followed by one or two digits and optionally `#2`, or no target was supplied |
 | 404 | `unknown_peer` | the archive has no internal or external intercom unit at exactly `peer`, or `peer` is the station itself |
-| 400 | `invalid_kind` | `kind` is not `general` or `pager`, or comes with `peer` |
+| 400 | `invalid_kind` | the kind is unknown or the request mixes target forms |
+| 409 | `peer_kind_mismatch` | the exact address now has a different kind from the requested one |
 | 404 | `not_configured` | the archive has no general intercom item (`general`) or no pager (`pager`) |
 | 409 | `ambiguous_peer` | the archive lists `peer` both as an internal and as an external intercom unit |
 | 409 | `station_busy` | a ring, a view, an intercom call or the agent's media is live, the station's call state is not `0` (`idle`), or a call of this route went out less than 5 s ago (before the station reports it) |

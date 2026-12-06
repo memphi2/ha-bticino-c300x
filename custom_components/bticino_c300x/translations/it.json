@@ -2120,7 +2120,7 @@
       "message": "La stazione è in una chiamata, sta suonando, mostra una telecamera o ha appena avviato una chiamata intercom. Riprova quando è libera."
     },
     "intercom_call_unknown_peer": {
-      "message": "La stazione non elenca un posto intercom all'indirizzo bus {peer}."
+      "message": "La stazione non elenca un posto intercom del tipo richiesto all'indirizzo bus {peer}."
     },
     "intercom_call_ambiguous_peer": {
       "message": "La stazione elenca l'indirizzo bus {peer} sia come posto intercom interno sia come esterno, quindi non sa quale chiamare. Correggi la configurazione della stazione."

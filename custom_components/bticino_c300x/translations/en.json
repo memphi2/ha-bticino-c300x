@@ -2120,7 +2120,7 @@
       "message": "The station is in a call, is ringing, shows a camera or has just started an intercom call. Try again when it is idle."
     },
     "intercom_call_unknown_peer": {
-      "message": "The station does not list an intercom unit at bus address {peer}."
+      "message": "The station does not list a matching intercom unit at bus address {peer}."
     },
     "intercom_call_ambiguous_peer": {
       "message": "The station lists bus address {peer} both as an internal and as an external intercom unit, so it does not know which one to call. Correct the station's configuration."

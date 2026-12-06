@@ -36,8 +36,8 @@ from tests.test_button import _FakeEntry, _FakeHass, _FakeRuntimeData
 
 COMPONENT = Path(__file__).resolve().parents[1] / "custom_components" / "bticino_c300x"
 STATION = "c300x-0123456789ab"
-CALL = {"supported": True, "call": True}
-CALL_EXTERNAL = {"supported": True, "call": True, "call_external": True}
+CALL = {"supported": True, "call": True, "call_peer_kind": True}
+CALL_EXTERNAL = {**CALL, "call_external": True}
 EXCEPTIONS = (
     "intercom_call_busy", "intercom_call_unknown_peer", "intercom_call_ambiguous_peer",
     "intercom_call_own_address_unknown",
@@ -91,7 +91,7 @@ def test_a_call_button_on_each_callable_external_intercom_unit_with_its_capabili
     api = button._entry.runtime_data.api
     api.async_intercom_call.return_value = {"ok": True, "kind": "external", "peer": "18#2"}
     asyncio.run(button.async_press())
-    api.async_intercom_call.assert_awaited_once_with("18#2")
+    api.async_intercom_call.assert_awaited_once_with("18#2", kind="external")
     # An agent that calls internal units only: no button on an external one.
     assert [button._peer for button in _buttons({"intercom_calls": CALL}, inventory)] == ["18"]
     uid = f"{STATION}_accessory_external_intercom_18#2_call"
@@ -129,13 +129,29 @@ def test_pressing_asks_the_station_to_call_the_unit() -> None:
     api = button._entry.runtime_data.api
     api.async_intercom_call.return_value = {"ok": True, "kind": "internal", "peer": "18"}
     asyncio.run(button.async_press())
-    api.async_intercom_call.assert_awaited_once_with("18")
+    api.async_intercom_call.assert_awaited_once_with("18", kind="internal")
+
+
+@pytest.mark.parametrize("old_flag", [None, False, 1, "true"])
+def test_no_address_only_agent_can_receive_a_button_call(old_flag: object) -> None:
+    inventory = {("internal_intercom", "18"), ("external_intercom", "15")}
+    caps = {"supported": True, "call": True, "call_external": True}
+    old = {"intercom_calls": caps if old_flag is None else {**caps, "call_peer_kind": old_flag}}
+    assert _buttons(old, inventory) == []
+    for button in _buttons({"intercom_calls": CALL_EXTERNAL}, inventory):
+        button._entry.runtime_data.capabilities = old
+        assert not button.available
+        with pytest.raises(HomeAssistantError):
+            asyncio.run(button.async_press())
+        button._entry.runtime_data.api.async_intercom_call.assert_not_awaited()
 
 
 @pytest.mark.parametrize(("error", "key"), [
     (C300XStationBusyError("409"), "intercom_call_busy"),
     (C300XAgentApiConnectionError("404", http_status=404, agent_state="unknown_peer"), "intercom_call_unknown_peer"),
     (C300XAgentApiConnectionError("400", http_status=400, agent_state="invalid_peer"), "intercom_call_unknown_peer"),
+    (C300XAgentApiConnectionError("409", http_status=409, agent_state="peer_kind_mismatch"),
+     "intercom_call_unknown_peer"),
     (C300XAgentApiConnectionError("409", http_status=409, agent_state="ambiguous_peer"),
      "intercom_call_ambiguous_peer"),
     (C300XAgentApiConnectionError("503", http_status=503, agent_state="own_where_unknown"),
@@ -160,10 +176,14 @@ def test_a_refusal_raises_its_translated_error(error: Exception, key: str) -> No
 def test_the_client_posts_the_peer_and_maps_the_agent_refusals() -> None:
     session = _QueuedSession([(200, '{"ok":true,"kind":"internal","peer":"18"}')])
     api = C300XAgentApi(session, "http://agent.local:8080", "agent-token")  # type: ignore[arg-type]
-    assert asyncio.run(api.async_intercom_call("18")) == {"ok": True, "kind": "internal", "peer": "18"}
+    assert asyncio.run(api.async_intercom_call("18", kind="internal")) == {"ok": True, "kind": "internal", "peer": "18"}
     [request] = session.requests
     assert request["args"] == ("POST", "http://agent.local:8080/api/v1/intercom/actions/call")
-    assert request["kwargs"]["json"] == {"peer": "18"}
+    # No legacy "peer": old agents that ignore extra fields must not be able to dial.
+    assert request["kwargs"]["json"] == {"kind": "internal", "address": "18"}
+    with pytest.raises(C300XAgentApiError):
+        asyncio.run(api.async_intercom_call("18", kind="general"))
+    assert session.requests == [request]
     for status, body, expected, state in (
         (404, '{"ok":false,"error":"unknown_peer"}', C300XAgentApiConnectionError, "unknown_peer"),
         (409, '{"ok":false,"error":"station_busy"}', C300XStationBusyError, None),
@@ -171,6 +191,7 @@ def test_the_client_posts_the_peer_and_maps_the_agent_refusals() -> None:
         (503, '{"ok":false,"error":"station_state_unknown"}', C300XAgentApiConnectionError, "station_state_unknown"),
         (400, '{"ok":false,"error":"invalid_peer"}', C300XAgentApiConnectionError, "invalid_peer"),
         (409, '{"ok":false,"error":"ambiguous_peer"}', C300XAgentApiConnectionError, "ambiguous_peer"),
+        (409, '{"ok":false,"error":"peer_kind_mismatch"}', C300XAgentApiConnectionError, "peer_kind_mismatch"),
         (502, '{"ok":false,"error":"no_ack"}', C300XAgentApiConnectionError, "no_ack"),
     ):
         with pytest.raises(expected) as raised:

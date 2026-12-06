@@ -632,7 +632,8 @@ def test_a_c300x_answers_capabilities_as_2_10_0(tmp_path: Path, display_kind: st
         # 3.3.0: the station's intercom calls as intercom.call, a call to an internal or an external unit,
         # the general call, the pager and its hang-up.
         assert capabilities.pop("intercom_calls") == {"supported": True, "call": True, "call_external": True,
-                                                      "call_general": True, "call_pager": True, "hangup": True}
+                                                      "call_peer_kind": True, "call_general": True, "call_pager": True,
+                                                      "hangup": True}
         # 3.1.0: the Wi-Fi link and its power save setting, on every station.
         assert capabilities.pop("wifi") == {"supported": True, "power_save": True}
         # 3.1.0: the microphone capture; the fixture has none of its sound tools.

@@ -11,7 +11,7 @@ import pytest
 
 from custom_components.bticino_c300x.const import DOMAIN
 
-CALL = {"supported": True, "call": True, "call_external": True}
+CALL = {"supported": True, "call": True, "call_external": True, "call_peer_kind": True}
 
 
 @pytest.mark.parametrize(("kind", "class_id", "address"), [

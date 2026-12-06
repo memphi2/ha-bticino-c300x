@@ -2301,9 +2301,11 @@ the general call and the pager call; `hangup`, `POST
   takes it per call from the mode of the bus frames (`4` audio and video,
   `2` audio only; the view, answer and end frames of such a unit carry `2`
   too, for example `*8*1#5#2#23*112##` and `*8*3#5#2*4112##`). The agent
-  learns it only from calls of this station: `false` from a ring whose
-  INVITE has no video, for the unit its call names (the caller frame or the
-  default unit), while it still rings, from a ring's caller
+  learns it only from calls of this station. A ring INVITE without video can
+  fill an unknown capability with `false` only for the uniquely identified
+  caller of the first press. It does not update a default fallback, a later
+  press or a different caller, or override known media capabilities.
+  The agent also learns `false` from an accepted ring's caller
   frame in mode `2` (`*8*9#1#2*<where>##`) and from a mode `2` view frame
   that names the station's own internal unit (`*8*1#5#2#<where>*<own>##`,
   `<own>` from `conf.xml`), `true` from a ring's caller frame in mode `4`,

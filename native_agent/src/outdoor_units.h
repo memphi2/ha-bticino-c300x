@@ -44,6 +44,8 @@ void c300x_outdoor_units_load(struct c300x_outdoor_units *units, const char *arc
                               const char *conf_path, const char *fallback_devaddr);
 int c300x_outdoor_units_find_id(const struct c300x_outdoor_units *units, const char *id);
 int c300x_outdoor_units_find_lock(const struct c300x_outdoor_units *units, const char *address);
+/* Non-mutating: a qualified caller must match exactly, a plain one must be unique. */
+int c300x_outdoor_units_unique_caller(const struct c300x_outdoor_units *units, const char *where);
 int c300x_outdoor_unit_viewable(const struct c300x_outdoor_units *units, int index);
 int c300x_outdoor_unit_stream_supported(const struct c300x_outdoor_units *units, int index, int video_enabled);
 /* The unit a caller or view frame names, by its full or its plain address;

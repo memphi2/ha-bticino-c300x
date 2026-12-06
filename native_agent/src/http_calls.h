@@ -43,7 +43,9 @@ struct c300x_call_hub {
     char doors_path[C300X_UNIT_PATH_LEN]; /* empty: door contacts are not kept */
     char media_path[C300X_UNIT_PATH_LEN]; /* empty: no unit's media is kept */
     char own_where[C300X_UNIT_WHERE_LEN]; /* the station's internal unit, empty while not read */
-    char ring_media[C300X_CALL_ID_LEN + 16 + C300X_UNIT_WHERE_LEN]; /* the ring press whose media was read */
+    char ring_media_call[C300X_CALL_ID_LEN]; /* current bus ring; no SIP dialog may be rebound to its successor */
+    unsigned long retired_ring_session; /* zero is never a usable media generation */
+    int ring_media_read;
     int seen_loaded;
     int station_asked; /* the station was asked for its call state */
     /* The intercom call of the call route (http_intercom.c): its command

@@ -30,13 +30,27 @@
 /* The RTSP threads do not read the event loop's mutable call table. */
 static void scoped_call_state(struct c300x_call_hub *hub)
 {
-    if (!hub || !hub->video || !*hub->video) return;
+    struct c300x_video *video = hub && hub->video ? *hub->video : NULL;
+    if (!video) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
     int confirmed = call && call->state == C300X_CALL_RINGING && call->press_seq == 1
         && c300x_calls_confirmed_ring(&hub->calls, call->id, call->unit);
     bool ring = call && !call->view;
-    c300x_media_scoped_call_state(call != NULL, ring ? call->id : NULL, ring ? call->press_seq : 0,
+    const char *ring_id = ring ? call->id : "";
+    c300x_media_scoped_call_state(call != NULL, ring ? ring_id : NULL, ring ? call->press_seq : 0,
                                  confirmed ? call->id : NULL, confirmed ? call->unit : NULL);
+    if (strcmp(hub->ring_media_call, ring_id) != 0) {
+        if (hub->ring_media_call[0]) {
+            /* Sample after publishing the transition: even a SIP leg that
+             * started just before the old call retired cannot be reused. */
+            struct c300x_video_status status = {0};
+            c300x_media_bridge_status(video, &status);
+            if (status.ring_call_active && status.picture_session)
+                hub->retired_ring_session = status.picture_session;
+        }
+        c300x_copy_string(hub->ring_media_call, sizeof(hub->ring_media_call), ring_id);
+        hub->ring_media_read = 0;
+    }
 }
 
 static void hub_emit(void *context, const char *type, const char *data)
@@ -158,28 +172,29 @@ static void media_frame(struct c300x_call_hub *hub, const char *frame, struct c3
     }
 }
 
-/* bt_answering_machine invites the ring leg without video only for a unit
- * without a camera (media_bridge.c, ring_audio_only). The ring's unit keeps
- * that once its call names the unit, by the caller frame or the default unit
- * after it, so Home Assistant has it before anyone answers. Once per press:
- * a ring with video tells nothing new. */
+/* An INVITE names no entrance. Only the first press's unambiguous caller
+ * can learn from its leg; the default and a later press cannot inherit it. */
 static void ring_media(struct c300x_call_hub *hub)
 {
+    if (!hub->ring_media_call[0] || hub->ring_media_read) return;
     const struct c300x_call *call = c300x_calls_current(&hub->calls);
-    struct c300x_video_status status;
-    char key[sizeof(hub->ring_media)], data[32];
+    struct c300x_video *video = hub->video ? *hub->video : NULL;
+    char data[32];
 
-    if (call == NULL || call->view || call->state == C300X_CALL_ENDED || call->unit[0] == '\0'
-        || hub->video == NULL || *hub->video == NULL) {
+    if (!video || !call || call->press_seq != 1 || call->display_other
+        || !c300x_calls_confirmed_ring(&hub->calls, hub->ring_media_call, call->unit)) {
         return;
     }
-    snprintf(key, sizeof(key), "%s %u %s", call->id, call->press_seq, call->unit);
-    if (strcmp(key, hub->ring_media) == 0) return;
-    c300x_video_status(*hub->video, &status);
-    if (!status.ring_call_active) return;
-    c300x_copy_string(hub->ring_media, sizeof(hub->ring_media), key);
-    int index = c300x_outdoor_units_find_id(&hub->units, call->unit);
-    if (status.ring_audio_only && index >= 0 && c300x_unit_media_learn(hub->media_path, call->unit, 0)) {
+    struct c300x_video_status status = {0};
+    c300x_media_bridge_status(video, &status);
+    if (!status.bridge_running || status.bridge_stop_in_progress || !status.ring_call_active
+        || !status.ring_media_active || status.ring_hangup_requested || !status.picture_session
+        || status.picture_session == hub->retired_ring_session) return;
+    hub->ring_media_read = 1;
+    if (!status.ring_audio_only) return;
+    int index = c300x_outdoor_units_unique_caller(&hub->units, call->caller_where);
+    if (index >= 0 && !strcmp(hub->units.items[index].id, call->unit)
+        && c300x_unit_media_learn_ring_audio(hub->media_path, call->unit)) {
         hub->units.items[index].video = 0;
         snprintf(data, sizeof(data), "{\"count\":%d}", hub->units.count);
         hub_emit(hub, "outdoor_units.changed", data);

@@ -141,6 +141,7 @@ const struct c300x_call *c300x_calls_ring(struct c300x_calls *calls, const struc
     }
     /* An accepted second press may be a different entrance on the same call. */
     call->unit[0] = '\0';
+    call->caller_where[0] = '\0';
     call->attribution = "pending";
     call->press_ms = now;
     ++call->press_seq;
@@ -223,6 +224,7 @@ static struct c300x_outdoor_unit *caller(struct c300x_calls *calls, const struct
         calls->caller_frames_ignored++;
         return NULL;
     }
+    c300x_copy_string(call->caller_where, sizeof(call->caller_where), where);
     name_unit(call, sink, unit, "caller_frame", raw);
     return unit;
 }

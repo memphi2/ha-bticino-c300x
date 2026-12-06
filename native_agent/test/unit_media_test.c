@@ -14,9 +14,37 @@
 #include "../src/media_scoped.h"
 #include "../src/outdoor_units.h"
 #include "../src/unit_media.h"
+#include "../src/video_rtsp.h"
 
 static char dir[128], media[300];
 static int played;
+static const struct c300x_video *simulated;
+static unsigned long sip_session, session_at_end;
+
+void __real_c300x_media_scoped_call_state(bool, const char *, unsigned int, const char *, const char *);
+void __wrap_c300x_media_scoped_call_state(bool busy, const char *ring_id, unsigned int press,
+                                          const char *preview_id, const char *unit)
+{
+    /* The receiver accepts A's SIP leg immediately before A's end is published. */
+    if (!ring_id && session_at_end) {
+        sip_session = session_at_end;
+        session_at_end = 0;
+    }
+    __real_c300x_media_scoped_call_state(busy, ring_id, press, preview_id, unit);
+}
+
+void __real_c300x_media_bridge_status(const struct c300x_video *, struct c300x_video_status *);
+void __wrap_c300x_media_bridge_status(const struct c300x_video *video, struct c300x_video_status *status)
+{
+    assert(video != NULL);
+    if (video != simulated) {
+        __real_c300x_media_bridge_status(video, status);
+        return;
+    }
+    if (session_at_end) return;
+    status->bridge_running = status->ring_call_active = status->ring_media_active = status->ring_audio_only = 1;
+    status->picture_session = sip_session;
+}
 
 static void frames(void)
 {
@@ -127,6 +155,57 @@ static int fake_play(struct c300x_scoped_view *view, int fd, char *reason)
     return 1;
 }
 
+static void ring_backend(struct c300x_config *config)
+{
+    static struct c300x_call_hub hub;
+    char event[256];
+    config->video_enabled = 0;
+    struct c300x_video *disabled = c300x_video_create(config, NULL, 0), *video;
+    assert(disabled);
+    unlink(media);
+    /* A bus ring can end with no bound backend, a bound NULL slot, or an
+     * existing video object whose media bridge has never run. */
+    for (int kind = 0; kind < 3; kind++) {
+        video = disabled;
+        c300x_call_hub_init(&hub, config, NULL, NULL);
+        c300x_call_hub_bind(&hub, &video, NULL);
+        c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+        c300x_call_hub_event(&hub, "doorbell.view_requested", C300X_VIDEO_EVENT_RING, event, sizeof(event));
+        if (kind == 0) c300x_call_hub_bind(&hub, NULL, NULL);
+        if (kind == 1) video = NULL;
+        c300x_call_hub_media_closed(&hub, C300X_VIDEO_EVENT_RING, 0);
+        assert(!c300x_calls_current(&hub.calls));
+        c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+        c300x_call_hub_frame(&hub, "*8*9#1#3*20##");
+        assert(c300x_unit_media_get(media, "20") == -1);
+    }
+    simulated = video = disabled;
+    c300x_call_hub_init(&hub, config, NULL, NULL);
+    c300x_call_hub_bind(&hub, &video, NULL);
+    session_at_end = 7;
+    c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+    c300x_call_hub_event(&hub, "doorbell.view_requested", C300X_VIDEO_EVENT_RING, event, sizeof(event));
+    c300x_call_hub_media_closed(&hub, C300X_VIDEO_EVENT_RING, 0);
+    c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+    c300x_call_hub_frame(&hub, "*8*9#1#3*20##");
+    assert(c300x_unit_media_get(media, "20") == -1); /* Previous call's SIP leg is still up. */
+    sip_session = 0;
+    c300x_call_hub_tick(&hub);
+    assert(c300x_unit_media_get(media, "20") == -1); /* Zero is not evidence, even after 7 was retired. */
+    c300x_call_hub_event(&hub, "doorbell.view_requested", C300X_VIDEO_EVENT_RING, event, sizeof(event));
+    c300x_call_hub_media_closed(&hub, C300X_VIDEO_EVENT_RING, 0);
+    sip_session = 7;
+    c300x_call_hub_event(&hub, "doorbell.pressed", "{}", event, sizeof(event));
+    c300x_call_hub_frame(&hub, "*8*9#1#3*20##");
+    assert(c300x_unit_media_get(media, "20") == -1); /* An unavailable generation cannot unretire 7. */
+    sip_session = 8;
+    c300x_call_hub_tick(&hub);
+    assert(c300x_unit_media_get(media, "20") == 0); /* This call's actual leg can still identify it. */
+    simulated = NULL;
+    c300x_video_destroy(disabled);
+    config->video_enabled = 1;
+}
+
 static int request(struct c300x_scoped_view *view, media_bridge_t *bridge, struct c300x_rtsp_writer *writer,
                    int pair[2], const char *method, const char *uri, const char *transport, char *out, size_t len)
 {
@@ -208,6 +287,7 @@ int main(void)
     frames();
     store();
     hub(&config);
+    ring_backend(&config);
     answers();
     view(&config, -1, 0);
     view(&config, 1, 0);

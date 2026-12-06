@@ -28,7 +28,7 @@
  * request (http_intercom.c, http_intercom_hangup.c). */
 #define C300X_INTERCOM_CAPABILITY \
     "\"intercom_calls\":{\"supported\":true,\"call\":true,\"call_external\":true,\"call_general\":true," \
-    "\"call_pager\":true,\"hangup\":true}"
+    "\"call_peer_kind\":true,\"call_pager\":true,\"hangup\":true}"
 /* A start frame that waits for the call state is dropped after this long. */
 #define C300X_INTERCOM_HOLD_MS 5000
 /* A lost end: no frame and no call state for this long ends the call. */

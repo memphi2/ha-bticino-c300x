@@ -2120,7 +2120,7 @@
       "message": "La station est en communication, sonne, affiche une caméra ou vient de lancer un appel intercom. Réessayez lorsqu'elle est libre."
     },
     "intercom_call_unknown_peer": {
-      "message": "La station ne connaît aucun poste d'interphone à l'adresse bus {peer}."
+      "message": "La station ne connaît aucun poste d'interphone du type demandé à l'adresse bus {peer}."
     },
     "intercom_call_ambiguous_peer": {
       "message": "La station liste l'adresse bus {peer} à la fois comme poste d'interphone interne et externe ; elle ne sait donc pas lequel appeler. Corrigez la configuration de la station."

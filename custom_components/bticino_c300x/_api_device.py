@@ -127,11 +127,13 @@ class _ApiDeviceMixin(_C300XApiCore):
         )
         return _ok_response(data)
 
-    async def async_intercom_call(self, peer: str) -> dict[str, Any]:
-        """Make the station call the indoor unit at bus address ``peer``; the talk stays at the station."""
+    async def async_intercom_call(self, peer: str, *, kind: str) -> dict[str, Any]:
+        """Call only an intercom unit of the expected kind at the exact address."""
 
+        if kind not in ("internal", "external"):
+            raise C300XAgentApiError("A peer call requires an internal or external intercom unit")
         data = await self._request_json(
-            "POST", "/api/v1/intercom/actions/call", json_data={"peer": peer}
+            "POST", "/api/v1/intercom/actions/call", json_data={"kind": kind, "address": peer}
         )
         return _ok_response(data)
 

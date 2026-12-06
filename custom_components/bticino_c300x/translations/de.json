@@ -2120,7 +2120,7 @@
       "message": "Die Station ist in einem Gespräch, klingelt, zeigt eine Kamera oder hat gerade einen Intercom-Ruf gestartet. Versuche es erneut, wenn sie frei ist."
     },
     "intercom_call_unknown_peer": {
-      "message": "Die Station führt unter der Busadresse {peer} keine Sprechstelle."
+      "message": "Die Station führt unter der Busadresse {peer} keine passende Sprechstelle."
     },
     "intercom_call_ambiguous_peer": {
       "message": "Die Station führt die Busadresse {peer} sowohl als interne als auch als externe Sprechstelle und weiß daher nicht, welche sie rufen soll. Korrigiere die Konfiguration der Station."

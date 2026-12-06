@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 from native_build import station_agent
 
+from native_agent.test import smoke
 from native_agent.test.smoke import (
     TOKEN,
     OpenWebNetServer,
@@ -155,7 +156,7 @@ def station(binary: Path, tmp_path: Path, request: pytest.FixtureRequest) -> Ite
 def test_the_station_calls_a_unit_as_its_display_does(station: Station, peer: str, kind: str, frame: str) -> None:
     assert api_get(station.api_port, "/api/v1/capabilities")["capabilities"]["intercom_calls"] == {
         "supported": True, "call": True, "call_external": True, "call_general": True, "call_pager": True,
-        "hangup": True}
+        "call_peer_kind": True, "hangup": True}
     body, sent = station.call({"peer": peer})
     assert body == {"ok": True, "kind": kind, "peer": peer}
     assert sent == [STATE_QUERY, frame]
@@ -192,7 +193,9 @@ def test_no_general_call_or_pager_the_station_does_not_offer(station: Station) -
 
 def test_a_kind_must_be_general_or_pager_alone(station: Station) -> None:
     for payload in ({"kind": "internal"}, {"kind": "external"}, {"kind": ""}, {"kind": 6}, {"kind": None},
-                    {"kind": "general", "peer": "18"}, {"kind": "pager", "peer": ""}, {"kind": "General"}):
+                    {"kind": "general", "peer": "18"}, {"kind": "pager", "peer": ""}, {"kind": "General"},
+                    {"kind": "general", "address": "18"}, {"kind": "external", "peer": "18", "address": "18"},
+                    {"peer": "18", "address": "18"}, {"address": "18"}):
         body, sent = station.call(payload, 400)
         assert (body, sent) == ({"ok": False, "error": "invalid_kind"}, []), payload
 
@@ -200,6 +203,31 @@ def test_a_kind_must_be_general_or_pager_alone(station: Station) -> None:
 def test_an_internal_and_an_external_unit_at_one_where_are_not_guessed(station: Station) -> None:
     body, sent = station.call({"peer": "16"}, 409)
     assert (body, sent) == ({"ok": False, "error": "ambiguous_peer"}, [])
+
+
+@pytest.mark.parametrize(("kind", "address", "wire_kind"), [("internal", "18", 6), ("external", "18#2", 7)])
+def test_typed_peer_requires_both_exact_address_and_kind(station: Station, kind: str, address: str,
+                                                        wire_kind: int) -> None:
+    other_kind = "external" if kind == "internal" else "internal"
+    assert station.call({"kind": other_kind, "address": address}, 409) == (
+        {"ok": False, "error": "peer_kind_mismatch"}, [])
+    assert station.call({"kind": kind, "address": "16"}, 409) == ({"ok": False, "error": "ambiguous_peer"}, [])
+    assert station.call({"kind": kind, "address": address}) == (
+        {"ok": True, "kind": kind, "peer": address}, [STATE_QUERY, f"*8*1#{wire_kind}#2#11*{address}##"])
+
+
+def test_catalog_kind_rechecked_after_idle_query(station: Station, tmp_path: Path,
+                                                 monkeypatch: pytest.MonkeyPatch) -> None:
+    reply = smoke.reply_for_openwebnet_frame
+
+    def replace_before_reply(bus: OpenWebNetServer, frame: str) -> str:
+        if frame == STATE_QUERY:
+            (tmp_path / "doors.xml").write_text('<archive><obj id="10053" dev="1"><ist where="8"/></obj></archive>')
+        return reply(bus, frame)
+
+    monkeypatch.setattr(smoke, "reply_for_openwebnet_frame", replace_before_reply)
+    assert station.call({"kind": "internal", "address": "18"}, 409) == (
+        {"ok": False, "error": "peer_kind_mismatch"}, [STATE_QUERY])
 
 
 def test_an_external_call_the_station_placed_as_internal_ends_as_the_display_ends_it(station: Station) -> None:

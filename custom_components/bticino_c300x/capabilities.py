@@ -307,6 +307,17 @@ def intercom_call_external_supported(capabilities: Mapping[str, Any]) -> bool:
         and intercom.get("call_external") is True
 
 
+def intercom_peer_call_supported(capabilities: Mapping[str, Any], kind: str) -> bool:
+    """Whether an individual call can require the peer's archive class as well as its address."""
+
+    intercom = capabilities.get("intercom_calls") if isinstance(capabilities, Mapping) else None
+    if not isinstance(intercom, Mapping) or intercom.get("call_peer_kind") is not True:
+        return False
+    if kind == "external":
+        return intercom_call_external_supported(capabilities)
+    return kind == "internal" and intercom_call_supported(capabilities)
+
+
 def intercom_call_every_unit_supported(capabilities: Mapping[str, Any], kind: str) -> bool:
     """Return whether the station calls every indoor unit with ``kind`` (general, pager) on request."""
 

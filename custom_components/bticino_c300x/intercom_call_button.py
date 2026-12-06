@@ -22,7 +22,7 @@ from .api_errors import (
     C300XAgentApiError,
     C300XStationBusyError,
 )
-from .capabilities import intercom_call_external_supported, intercom_call_supported
+from .capabilities import intercom_peer_call_supported
 from .entity import C300XEntity
 from .entry_types import BticinoC300XConfigEntry
 from .exceptions import home_assistant_error
@@ -39,6 +39,7 @@ _PEERS = {
 _REFUSALS = {
     "invalid_peer": "intercom_call_unknown_peer",
     "unknown_peer": "intercom_call_unknown_peer",
+    "peer_kind_mismatch": "intercom_call_unknown_peer",
     "ambiguous_peer": "intercom_call_ambiguous_peer",
     "own_where_unknown": "intercom_call_own_address_unknown",
     "station_state_unknown": "intercom_call_state_unknown",
@@ -57,10 +58,7 @@ def intercom_call_buttons(entry: BticinoC300XConfigEntry) -> list[ButtonEntity]:
 
     runtime = entry.runtime_data
     capabilities = getattr(runtime, "capabilities", {})
-    kinds = {kind for kind, supported in (
-        ("internal_intercom", intercom_call_supported(capabilities)),
-        ("external_intercom", intercom_call_external_supported(capabilities)),
-    ) if supported}
+    kinds = {kind for kind in _PEERS if intercom_peer_call_supported(capabilities, kind.removesuffix("_intercom"))}
     candidates = {(kind, address) for kind, address in getattr(runtime, "inventory_devices", ()) if kind in kinds}
     candidates.update(
         (kind, address) for kind, address, _ in getattr(runtime, "saved_inventory_bindings", ()) if kind in kinds
@@ -84,6 +82,7 @@ class C300XIntercomCallButton(C300XEntity, ButtonEntity):
     def __init__(self, entry: BticinoC300XConfigEntry, kind: str, peer: str, info: DeviceInfo) -> None:
         super().__init__(entry, intercom_call_key(kind, peer))
         self._peer = peer
+        self._kind = kind.removesuffix("_intercom")
         self._accessory_info = info
 
     @property
@@ -92,12 +91,20 @@ class C300XIntercomCallButton(C300XEntity, ButtonEntity):
 
         return self._accessory_info
 
+    @property
+    def available(self) -> bool:
+        """A reconnected agent must still support this kind of pinned call."""
+
+        return super().available and intercom_peer_call_supported(self._entry.runtime_data.capabilities, self._kind)
+
     async def async_press(self) -> None:
         """Ask the station to call the unit; a refusal names its cause."""
 
         placeholders = {"peer": self._peer}
+        if not self.available:
+            raise home_assistant_error("intercom_call_failed", placeholders, entry=self._entry)
         try:
-            await self._entry.runtime_data.api.async_intercom_call(self._peer)
+            await self._entry.runtime_data.api.async_intercom_call(self._peer, kind=self._kind)
         except C300XStationBusyError as err:
             raise home_assistant_error("intercom_call_busy", placeholders, entry=self._entry) from err
         except C300XAgentApiConnectionError as err:

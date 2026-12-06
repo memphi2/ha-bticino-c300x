@@ -71,6 +71,14 @@ static void send_call(int client_fd, struct c300x_call_hub *hub)
     c300x_http_send_json(client_fd, 200, "OK", body);
 }
 
+static int target_allowed(int fd, struct c300x_intercom_target *target, const char *own)
+{
+    int status;
+    const char *error = c300x_intercom_target_check(target, own, &status);
+    if (error) refuse(fd, status, status == 409 ? "Conflict" : "Not Found", error);
+    return !error;
+}
+
 int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *routes, const struct request *request)
 {
     struct c300x_call_hub *hub = routes->hub;
@@ -79,7 +87,7 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
     char own[C300X_UNIT_WHERE_LEN], frame[sizeof(hub->intercom_frame)];
     const char *refusal;
     long long now = c300x_monotonic_ms();
-    int state, status;
+    int state;
 
     if (strcmp(request->path, CALL_PATH) != 0 || strcmp(request->method, "POST") != 0 || hub->config == NULL) {
         return 0;
@@ -105,10 +113,7 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
         refuse(client_fd, 503, "Service Unavailable", "own_where_unknown");
         return 1;
     }
-    if ((refusal = c300x_intercom_target_check(&target, own, &status)) != NULL) {
-        refuse(client_fd, status, status == 409 ? "Conflict" : "Not Found", refusal);
-        return 1;
-    }
+    if (!owns && !target_allowed(client_fd, &target, own)) return 1;
     state = station_state(hub->config);
     if (state == -1) {
         return 1;
@@ -121,6 +126,8 @@ int c300x_http_intercom_route(int client_fd, const struct c300x_call_routes *rou
         refuse(client_fd, 409, "Conflict", "station_busy");
         return 1;
     }
+    /* The archive can change while the bus answers the idle query. */
+    if (!target_allowed(client_fd, &target, own)) return 1;
     snprintf(frame, sizeof(frame), "*8*1#%d#2#%s*%s##", target.kind, own, target.where);
     hub->intercom_fd = client_fd;
     c300x_copy_string(hub->intercom_frame, sizeof(hub->intercom_frame), frame);

@@ -1,10 +1,12 @@
 /* The intercom call tracker against the frame sequences of bt_vct and
  * bt_answering_machine (firmware analysis; the outgoing sequences were
- * recorded on a station at where 11 calling one at where 18). */
+ * recorded on a station at where 11 calling one at where 18, the
+ * same-address ones on two stations at where 11). */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
 
+#include "../src/intercom_address.h"
 #include "../src/intercom_call.h"
 
 #define MAX_EVENTS 16
@@ -480,6 +482,152 @@ static void held_open_age_at_25(void)
     assert(event_count == 1 && intercom.outgoing && !strcmp(intercom.kind, "general"));
 }
 
+/* Two stations at where 11 (both ring for the door) call each other with
+ * *8*1#6#2#11*11##: the frame names no direction. Recorded 2026-12-06 on the
+ * calling station: the start on aswm only, then state 5; the other station
+ * answers (its where is the own one), then the caller hangs up. */
+static void expect_end_frame(void)
+{
+    char frame[32];
+
+    assert(!strcmp(c300x_intercom_end_frame(&intercom, OWN, frame, sizeof(frame)), "internal"));
+    assert(!strcmp(frame, "*8*3#6#2*411##"));
+}
+
+static void same_address_caller_answered(void)
+{
+    reset();
+    gui("*8*80#6#2*11##", 21690);
+    gui("*8*1#6#2#11*11##", 23340);
+    gui("*8*1#6#2#11*11##", 23340);
+    assert(event_count == 0);
+    state(5, 23580);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect_end_frame();
+    gui("*8*2#6#2*11##", 29570);
+    state(6, 29800);
+    gui("*8*2#6#2*11##", 29800);
+    assert(event_count == 1);
+    bus("*8*2#6#2*11##", 29820);
+    expect(2, "{\"phase\":\"answered\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    expect_end_frame();
+    gui("*8*84*11##", 32990);
+    gui("*8*85*11##", 33350);
+    gui("*8*3#6#2*411##", 33850);
+    gui("*8*3#6#2*411##", 33850);
+    bus("*8*3#6#2*411##", 33860);
+    expect(3, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 33990);
+    gui("*8*3#6#2*411##", 34010);
+    bus("*8*3#6#2*411##", 34020);
+    assert(event_count == 3);
+
+    /* The call state before the display's frame: the frame names the call. */
+    state(5, 50000);
+    gui("*8*1#6#2#11*11##", 50030);
+    expect(5, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":2,\"answered\":false,\"update\":true}");
+}
+
+/* The second recorded call: the caller hangs up before an answer (5, 6, end, 0). */
+static void same_address_caller_unanswered(void)
+{
+    reset();
+    gui("*8*80#6#2*11##", 39800);
+    gui("*8*1#6#2#11*11##", 40930);
+    gui("*8*1#6#2#11*11##", 40940);
+    state(5, 41210);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":false,\"update\":false}");
+    gui("*8*84*11##", 45350);
+    gui("*8*85*11##", 45620);
+    state(6, 45630);
+    assert(event_count == 1 && intercom.phase == C300X_INTERCOM_RINGING);
+    gui("*8*3#6#2*411##", 46040);
+    gui("*8*3#6#2*411##", 46040);
+    bus("*8*3#6#2*411##", 46050);
+    expect(2, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":false,\"update\":false,"
+              "\"reason\":\"end_frame\"}");
+    state(0, 46170);
+    gui("*8*3#6#2*411##", 46190);
+    bus("*8*3#6#2*411##", 46200);
+    assert(event_count == 2);
+
+    /* Without an end frame the idle state ends it. */
+    gui("*8*1#6#2#11*11##", 60000);
+    state(5, 60200);
+    state(6, 64000);
+    state(0, 64500);
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"outgoing\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":2,\"answered\":false,\"update\":false,"
+              "\"reason\":\"station_idle\"}");
+}
+
+/* The same two calls on the called station: the start on aswm, state 1, the
+ * start on OPEN, the caller in *8*9, answered here (state 6) and ended by the
+ * caller; then the unanswered one. */
+static void same_address_callee(void)
+{
+    reset();
+    gui("*8*1#6#2#11*11##", 23910);
+    state(1, 23910);
+    gui("*8*1#6#2#11*11##", 23970);
+    assert(event_count == 0);
+    bus("*8*1#6#2#11*11##", 23980);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    expect_end_frame();
+    gui("*8*9#6#2*11##", 25770);
+    state(2, 25780);
+    bus("*8*9#6#2*11##", 25800);
+    expect(2, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":false,\"update\":true}");
+    state(4, 27060);
+    gui("*8*84*11##", 29190);
+    gui("*8*85*11##", 29560);
+    gui("*8*2#6#2*11##", 29570);
+    gui("*8*100#6#2*11##", 29660);
+    state(6, 29870);
+    expect(3, "{\"phase\":\"answered\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":true,\"update\":false}");
+    bus("*8*2#6#2*11##", 29900);
+    bus("*8*100#6#2*11##", 29930);
+    assert(event_count == 3);
+    expect_end_frame();
+    gui("*8*3#6#2*411##", 33950);
+    state(0, 34120);
+    expect(4, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":1,\"answered\":true,\"update\":false,"
+              "\"reason\":\"station_idle\"}");
+    bus("*8*3#6#2*411##", 34150);
+    assert(event_count == 4);
+
+    gui("*8*1#6#2#11*11##", 41530);
+    state(1, 41530);
+    gui("*8*1#6#2#11*11##", 41550);
+    bus("*8*1#6#2#11*11##", 41560);
+    expect(5, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":2,\"answered\":false,\"update\":false}");
+    gui("*8*9#6#2*11##", 43430);
+    state(2, 43440);
+    bus("*8*9#6#2*11##", 43470);
+    state(4, 44600);
+    gui("*8*3#6#2*411##", 46150);
+    state(0, 46180);
+    bus("*8*3#6#2*411##", 46180);
+    assert(event_count == 7);
+    expect(6, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":2,\"answered\":false,\"update\":true}");
+    expect(7, "{\"phase\":\"ended\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":\"11\",\"call_seq\":2,\"answered\":false,\"update\":false,"
+              "\"reason\":\"station_idle\"}");
+
+    /* The OPEN start before the call state: a call to this station. */
+    reset();
+    bus("*8*1#6#2#11*11##", 100);
+    expect(1, "{\"phase\":\"ringing\",\"direction\":\"incoming\",\"kind\":\"internal\",\"requested_kind\":null,\"peer\":null,\"call_seq\":1,\"answered\":false,\"update\":false}");
+    state(1, 150);
+    assert(event_count == 1);
+    /* The aswm start alone, without state 5, names no call. */
+    reset();
+    gui("*8*1#6#2#11*11##", 100);
+    state(1, 150);
+    state(2, 200);
+    state(0, 300);
+    assert(event_count == 0 && intercom.phase == C300X_INTERCOM_NONE);
+}
+
 /* A lost end frame and a lost idle state do not leave the call open. */
 static void timeout_and_json(void)
 {
@@ -534,6 +682,9 @@ int main(int argc, char **argv)
         {"own_where_unavailable", own_where_unavailable},
         {"foreign_unicast_at_25", foreign_unicast_at_25},
         {"held_open_age_at_25", held_open_age_at_25},
+        {"same_address_caller_answered", same_address_caller_answered},
+        {"same_address_caller_unanswered", same_address_caller_unanswered},
+        {"same_address_callee", same_address_callee},
     };
 
     for (size_t index = 0; argc == 2 && index < sizeof(cases) / sizeof(cases[0]); index++) {

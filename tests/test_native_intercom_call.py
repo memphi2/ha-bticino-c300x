@@ -2,8 +2,9 @@
 
 See native_agent/test/intercom_call_test.c: incoming, outgoing and general
 calls, external calls the station placed as internal ones, a station whose
-own where is the placeholder of incoming calls, the frames that
-go with every app call, and the lost end.
+own where is the placeholder of incoming calls, two stations at the same
+address calling each other (both sides as recorded), the frames that go with
+every app call, and the lost end.
 """
 
 import subprocess
@@ -29,6 +30,9 @@ CASES = (
     "own_where_unavailable",
     "foreign_unicast_at_25",
     "held_open_age_at_25",
+    "same_address_caller_answered",
+    "same_address_caller_unanswered",
+    "same_address_callee",
 )
 
 

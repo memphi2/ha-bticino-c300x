@@ -2568,6 +2568,7 @@ and no intercom call):
 | `*8*1#<kind>#2#<placeholder>*<own>##` on `OPEN` | incoming call; target `4` instead of the own where: general or pager call |
 | `*8*9#<kind>#2*<caller>##` | the caller of the incoming call (`<caller>` with its `#2` for a unit on the public riser) |
 | `*8*1#<kind>#2#<own>*<target>##` on `aswm` | the display starts an outgoing call (target `4`: general or pager) |
+| `*8*1#<kind>#2#<own>*<own>##` | a call between two stations at the same address, see below: on `aswm` with call state `5` this station calls (`peer` the own where), on `OPEN` the other station calls this one |
 | call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
 | call state `1` or `2` | an incoming call rings at this station (read only at the own where `125`, see below) |
 | `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer; kind `6` in a call that started as `external`: it runs as an internal call |
@@ -2579,7 +2580,7 @@ everything, and `aswm` (what bt_answering_machine is sent). From `aswm` the
 agent takes only the display's start frame of an outgoing intercom call, in
 exactly the form above, with the station's own where (from `conf.xml`) in
 front and another where as target; every other `aswm` frame is dropped,
-except at the own where `125`.
+except at the own where `125` and for a call to the same address.
 A station at address `25` has the own where `125`, the placeholder of an
 incoming internal, external or general call: there a start frame with `125`
 in front and another target can also be the station's outgoing call, so
@@ -2592,6 +2593,15 @@ the call with `kind` and `peer` `null`.
 Incoming starts require the stock placeholder (`125` for kinds `6` and
 `7`, `21` for pager) and the exact local where, or target `4` for a general
 call or pager. Without a known local where only the latter can be identified.
+Two stations at one address (several stations at one address all ring for
+the door) call each other with `*8*1#6#2#<own>*<own>##`, which names no
+direction. The calling station has it on `aswm` only, then call state `5`:
+the frame waits for the state as at `125`, and the call is outgoing with
+`peer` the own where. The called station has it on `aswm`, call state `1`
+and the same frame on `OPEN`: incoming, its caller follows in `*8*9`. In the
+outgoing call the answer frame `*8*2#6#2*<own>##` is the other station's
+answer; both sides end with `*8*3#6#2*4<own>##` or call state `0`, and the
+hang-up sends that frame on either side.
 `*8*80#6#2*<own>##` and `*8*3#6#2*4<own>##` also go with every app and Home
 Assistant call: without a live intercom call they mean nothing. An answer
 frame of an incoming call can also be another unit at the same address

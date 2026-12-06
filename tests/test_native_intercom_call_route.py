@@ -305,6 +305,43 @@ def test_the_station_calls_a_unit_at_its_own_address_its_archive_lists(station: 
     assert station.call(payload) == ({"ok": True, "kind": "internal", "peer": "11"}, [STATE_QUERY, "*8*1#6#2#11*11##"])
 
 
+def test_a_call_to_the_station_at_its_own_address_is_followed_and_hung_up(station: Station) -> None:
+    """The recorded caller side: the start on aswm only (twice), state 5, the
+    other station's answer naming the own where, the hang-up."""
+    start = "*8*1#6#2#11*11##"
+    assert station.call({"kind": "internal", "address": "11"})[1] == [STATE_QUERY, start]
+    station.display(start)
+    station.display(start)
+    call = station.frames("*#8**35*5*0*0##", phase="ringing")
+    assert (call["direction"], call["kind"], call["peer"]) == ("outgoing", "internal", "11")
+    station.display("*8*2#6#2*11##")
+    call = station.frames("*#8**35*6*0*0##", "*8*2#6#2*11##", phase="answered")
+    assert (call["direction"], call["peer"], call["answered"]) == ("outgoing", "11", True)
+    assert station.hangup() == ({"ok": True, "kind": "internal"}, ["*8*3#6#2*411##"])
+    call = station.frames("*8*3#6#2*411##", "*#8**35*0*0*0##", phase="ended")
+    assert (call["direction"], call["peer"], call["answered"], call["reason"]) == ("outgoing", "11", True, "end_frame")
+
+
+@pytest.mark.parametrize("answered", [False, True], ids=["ringing", "conversation"])
+def test_a_call_from_the_station_at_the_own_address_is_followed_and_hung_up(station: Station, answered: bool) -> None:
+    """The recorded called side: the start on aswm, state 1, the start on OPEN,
+    the caller, then a hang-up while it rings or in conversation."""
+    start = "*8*1#6#2#11*11##"
+    station.display(start)
+    station.frames("*#8**35*1*0*0##", start, phase="ringing")
+    station.frames("*#8**35*2*0*1##", "*8*9#6#2*11##", phase="ringing")
+    deadline = time.monotonic() + 5
+    while (call := api_get(station.api_port, "/api/v1/calls")["intercom"])["peer"] is None:
+        assert time.monotonic() < deadline, call
+        time.sleep(0.05)
+    assert (call["direction"], call["kind"], call["peer"]) == ("incoming", "internal", "11")
+    if answered:
+        assert station.frames("*#8**35*6*0*1##", "*8*2#6#2*11##", phase="answered")["direction"] == "incoming"
+    assert station.hangup() == ({"ok": True, "kind": "internal"}, ["*8*3#6#2*411##"])
+    call = station.frames("*#8**35*0*0*1##", phase="ended")
+    assert (call["direction"], call["peer"], call["answered"]) == ("incoming", "11", answered)
+
+
 @pytest.mark.parametrize("station", [ARCHIVE.replace('<ist where="1" descr="Hall"/>', "")], indirect=True,
                          ids=["no-unit-at-own-address"])
 def test_no_call_to_its_own_address_without_a_unit_there(station: Station) -> None:

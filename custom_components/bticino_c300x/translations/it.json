@@ -2153,6 +2153,10 @@
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Ripristina il tocco sulla pagina 0",
+      "description": "Dopo la reinstallazione, la stazione non ha potuto confermare il tocco cifrato. Avvia il renderer, apri le pagine del display nelle impostazioni di questa stazione e salva di nuovo la pagina 0. Per la sola visualizzazione, cancella prima l’indirizzo touch."
+    },
     "c100x_display_boot_check_failed": {
       "title": "{entry_title}: Controllo del display non riuscito all'avvio della stazione",
       "description": "{entry_title}: all'avvio della stazione l'agente del dispositivo non ha potuto controllare l'attivazione del display in sospeso (il pacchetto del display mancava o il controllo non è riuscito, per esempio dopo un aggiornamento del firmware). L'agente è stato avviato comunque. L'attivazione del display resta disattivata e le copie delle pagine originali vengono conservate. Premi Ripristina display originale per tornarci; se non riesce, aggiorna prima l'agente del dispositivo con la sua riparazione. Se succede di nuovo, segnalalo con la diagnostica dell'agente."

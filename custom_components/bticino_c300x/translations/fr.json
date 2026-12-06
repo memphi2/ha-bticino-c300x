@@ -2153,6 +2153,10 @@
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title} : Rétablir le tactile sur la page 0",
+      "description": "Après la réinstallation, la station n’a pas pu confirmer le tactile chiffré. Démarrez le moteur de rendu, puis ouvrez les pages de l’écran dans les réglages de cette station et enregistrez à nouveau la page 0. Pour l’affichage seul, effacez d’abord l’adresse tactile."
+    },
     "c100x_display_boot_check_failed": {
       "title": "{entry_title} : Échec du contrôle de l’écran au démarrage du poste",
       "description": "{entry_title} : au démarrage du poste, l’agent de l’appareil n’a pas pu contrôler l’activation de l’écran en attente (le paquet de l’écran manquait ou le contrôle a échoué, par exemple après une mise à jour du micrologiciel). L’agent a quand même démarré. L’activation de l’écran reste désactivée et les sauvegardes des pages d’origine sont conservées. Appuyez sur Restaurer l'écran d'origine pour y revenir ; en cas d’échec, mettez d’abord à jour l’agent de l’appareil avec sa réparation. Si cela se reproduit, signalez-le avec les diagnostics de l’agent."

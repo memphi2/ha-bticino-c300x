@@ -2153,6 +2153,10 @@
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Restablecer el control táctil en la página 0",
+      "description": "Después de la reinstalación, la estación no pudo confirmar el control táctil cifrado. Inicia el renderizador, abre las páginas de pantalla en los ajustes de esta estación y vuelve a guardar la página 0. Para solo visualizar, borra primero la dirección táctil."
+    },
     "c100x_display_boot_check_failed": {
       "title": "{entry_title}: La comprobación de la pantalla ha fallado al arrancar el videoportero",
       "description": "{entry_title}: al arrancar el videoportero, el agente del dispositivo no ha podido comprobar la activación de pantalla pendiente (faltaba su paquete de pantalla o la comprobación ha fallado, por ejemplo tras una actualización de firmware). El agente se ha iniciado igualmente. La activación de pantalla sigue desactivada y se conservan las copias de seguridad de las páginas originales. Pulsa Restaurar pantalla original para volver a ella; si falla, actualiza primero el agente del dispositivo con su reparación. Si vuelve a ocurrir, notifícalo con el diagnóstico del agente."

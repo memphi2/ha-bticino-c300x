@@ -352,6 +352,8 @@ ADDED_SINCE_2_10_0 = frozenset({
     "exceptions/unit_video_unsupported/message",
     "exceptions/unknown_unit/message",
     "exceptions/view_unit_retry_wait/message",
+    "issues/dashboard_touch_repair_required/description",
+    "issues/dashboard_touch_repair_required/title",
     "issues/c100x_display_boot_check_failed/description",
     "issues/c100x_display_boot_check_failed/title",
     "issues/c100x_display_rolled_back/description",

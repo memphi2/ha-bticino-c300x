@@ -2153,6 +2153,10 @@
     }
   },
   "issues": {
+    "dashboard_touch_repair_required": {
+      "title": "{entry_title}: Restore touch on Page 0",
+      "description": "After reinstallation the station could not confirm encrypted touch. Start the renderer, then open Display → Display pages in this station’s settings and save Page 0 again. For view-only use, clear the touch address before saving."
+    },
     "c100x_display_boot_check_failed": {
       "title": "{entry_title}: Display check failed at the station start",
       "description": "{entry_title}: when the station started, the device agent could not check the pending display activation (its display package was missing or the check failed, for example after a firmware update). The agent started anyway. Display activation stays off and the backups of the original pages are kept. Press Restore original display to go back to it; if that fails, update the device agent with its repair first. If it happens again, report it with the agent diagnostics."

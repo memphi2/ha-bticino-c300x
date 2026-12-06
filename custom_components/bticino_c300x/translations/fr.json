@@ -1461,6 +1461,7 @@
       "too_many_live_cameras": "Au plus 8 tuiles de caméra peuvent avoir une adresse de flux en direct.",
       "too_many_live_streams": "Les tuiles de caméra avec une adresse de flux en direct et la page de tableau de bord HA sont limitées à 8 ensemble.",
       "invalid_dashboard_still_address": "Une adresse d'image fixe n'est pas valide. Elle commence par `http:` et deux barres obliques, puis l'adresse IPv4 numérique du moteur de rendu, éventuellement `:port` et un chemin qui commence par une barre oblique. Elle ne contient ni nom ni mot de passe, ni espace, ni guillemet, ni barre oblique inverse, et compte au plus 255 caractères.",
+      "dashboard_touch_unmanaged": "Pour le tactile, démarrez le moteur de rendu installé et utilisez les adresses détectées. Pour l’affichage seul, effacez l’adresse tactile.",
       "dashboard_pair_failed": "Impossible de configurer le tactile. Vérifiez le renderer ou effacez l’adresse tactile pour afficher uniquement l’image.",
       "invalid_dashboard_touch_address": "Commencez par `https:` et deux barres obliques, puis l’adresse IPv4 numérique, un port facultatif et `/touch`. N’incluez pas d’identifiants.",
       "ha_dashboard_address_missing": "La page 0 a besoin d'une adresse de flux et d'une adresse d'image fixe tant qu'elle est activée.",

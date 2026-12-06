@@ -1461,6 +1461,7 @@
       "too_many_live_cameras": "At most 8 camera tiles can have a live stream address.",
       "too_many_live_streams": "Camera tiles with a live stream address and the HA dashboard page together are limited to 8.",
       "invalid_dashboard_still_address": "A still picture address is not valid. It starts with `http:` and two slashes, then the numeric IPv4 address of the renderer, optionally `:port`, and a path that starts with a slash. It holds no name or password, no blank, quote or backslash, and has at most 255 characters.",
+      "dashboard_touch_unmanaged": "For touch, start the installed renderer and use its detected addresses. For a view-only display, clear the touch address.",
       "dashboard_pair_failed": "Touch was not set up. Check that the renderer is running or clear the touch URL to save a view-only page.",
       "invalid_dashboard_touch_address": "Start with `https:` and two slashes, then the numeric IPv4 address, an optional port and `/touch`. Do not include credentials.",
       "ha_dashboard_address_missing": "Page 0 needs a stream address and a still picture address while it is on.",

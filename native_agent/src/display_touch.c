@@ -43,16 +43,13 @@ _Static_assert(sizeof(struct stat64) == 104, "struct stat64 must match the kerne
 #endif
 #define C300X_DISPLAY_TOUCH_TARGET_MASK "l?bQ?Gu?E.so.4.8.7"
 
-/* One build of the display library serves firmware 1.7.x and 2.0.2. The
- * stock and each supported patch are identified by their whole-file hashes. */
+/* One build of the display library serves firmware 1.7.x and 2.0.2. Both
+ * whole-file hashes are known, so a file is stock, patched or left alone. */
 #ifndef C300X_DISPLAY_TOUCH_STOCK_SHA256
 #define C300X_DISPLAY_TOUCH_STOCK_SHA256 "bdbff744eebe0f8acbf13d9aebb7868e2f60c9cfc9ffd1a7014abbee86701fe4"
 #endif
 #ifndef C300X_DISPLAY_TOUCH_PATCHED_SHA256
 #define C300X_DISPLAY_TOUCH_PATCHED_SHA256 "8088d9cdc83aaecb875357becb1579be273e9c34fa28c2dadb470db6d4080b5e"
-#endif
-#ifndef C300X_DISPLAY_TOUCH_LEGACY_SHA256
-#define C300X_DISPLAY_TOUCH_LEGACY_SHA256 "fd04b3ae4f514501a0904e6bdf0a8eac9adf5e578b64d9858fd6b34c403233ee"
 #endif
 #ifndef C300X_DISPLAY_TOUCH_STOCK_RANGE_SHA256
 #define C300X_DISPLAY_TOUCH_STOCK_RANGE_SHA256 "228b6d667b0c836d8ae73142d09a4adcd682a0dc12a9556833d22bb2dd007490"
@@ -128,8 +125,6 @@ int c300x_display_touch_read_status(struct c300x_display_touch_status *status)
     } else if (strcmp(status->file_sha256, C300X_DISPLAY_TOUCH_PATCHED_SHA256) == 0) {
         status->patched = 1;
         c300x_copy_string(status->state, sizeof(status->state), "patched");
-    } else if (strcmp(status->file_sha256, C300X_DISPLAY_TOUCH_LEGACY_SHA256) == 0) {
-        c300x_copy_string(status->state, sizeof(status->state), "legacy_12px");
     } else {
         c300x_copy_string(status->state, sizeof(status->state), "unsupported");
     }
@@ -299,8 +294,7 @@ int c300x_display_touch_apply(
     if (status->patched) {
         return 1;
     }
-    int legacy = strcmp(status->state, "legacy_12px") == 0;
-    if (!legacy && strcmp(status->state, "stock") != 0) {
+    if (strcmp(status->state, "stock") != 0) {
         set_error(error, error_len, "unsupported_touch_target_hash");
         return 0;
     }
@@ -312,18 +306,17 @@ int c300x_display_touch_apply(
         set_error(error, error_len, "touch_target_stat_failed");
         return 0;
     }
-    if (!file_has_sha256(backup_path, C300X_DISPLAY_TOUCH_STOCK_SHA256)) {
-        if (legacy) {
-            set_error(error, error_len, "touch_backup_invalid");
-            return 0;
-        }
-        if (!c300x_patch_copy_file_exact(target_path, backup_path, mode)
-            || !file_has_sha256(backup_path, C300X_DISPLAY_TOUCH_STOCK_SHA256)) {
-            set_error(error, error_len, "touch_backup_failed");
-            return 0;
-        }
+    if (
+        !file_has_sha256(backup_path, C300X_DISPLAY_TOUCH_STOCK_SHA256)
+        && (
+            !c300x_patch_copy_file_exact(target_path, backup_path, mode)
+            || !file_has_sha256(backup_path, C300X_DISPLAY_TOUCH_STOCK_SHA256)
+        )
+    ) {
+        set_error(error, error_len, "touch_backup_failed");
+        return 0;
     }
-    if (!patched_content(backup_path, &data, &len)) {
+    if (!patched_content(target_path, &data, &len)) {
         set_error(error, error_len, "touch_ranges_mismatch");
         return 0;
     }
@@ -350,7 +343,7 @@ int c300x_display_touch_apply(
         set_error(error, error_len, "touch_write_failed");
         return 0;
     }
-    if (!status->patched && strcmp(status->state, "legacy_12px") != 0) {
+    if (!status->patched) {
         set_error(error, error_len, "touch_patched_hash_mismatch");
         return 0;
     }

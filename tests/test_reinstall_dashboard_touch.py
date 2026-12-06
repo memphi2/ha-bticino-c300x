@@ -168,8 +168,9 @@ def test_reinstalled_station_confirms_new_renderer_key(monkeypatch):
     addons.addon_info.return_value = SimpleNamespace(
         repository="local", url="https://github.com/memphi2/ha-c300x-dashboard",
         state="started", network={"8566/tcp": 8566},
-        options=original, schema=[{"name": "touch_psk"}],
+        options=original.copy(), schema=[{"name": "touch_psk"}],
     )
+    addons.set_addon_options.side_effect = lambda _slug, posted: setattr(addons.addon_info.return_value, "options", posted.config)
     monkeypatch.setitem(sys.modules, "homeassistant.components.hassio", SimpleNamespace(
         get_supervisor_client=lambda _: SimpleNamespace(addons=addons)))
     monkeypatch.setitem(sys.modules, "aiohasupervisor.models.addons", SimpleNamespace(AddonsOptions=SimpleNamespace))

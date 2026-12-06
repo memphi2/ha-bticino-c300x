@@ -35,9 +35,9 @@ async def _configure():
     options = {"touch_enabled": True, "fps": 15}
     api.addon_info.return_value = SimpleNamespace(repository="local", url=PROJECT, options=options,
                                                  state="started", network={"8566/tcp": 8566}, schema=[{"name":"touch_psk"}])
+    api.set_addon_options.side_effect = lambda _slug, posted: options.update(posted.config)
     with patch.dict(sys.modules, {"homeassistant.components.hassio": SimpleNamespace(get_supervisor_client=lambda _: SimpleNamespace(addons=api)), "aiohasupervisor.models.addons": SimpleNamespace(AddonsOptions=SimpleNamespace)}):
         await p.configure_touch(hass, TARGET, "a"*64, agent)
-        options.update(api.set_addon_options.await_args.args[1].config)
         await p.configure_touch(hass, TARGET, "a"*64, agent)
         api.restart_addon.assert_awaited_once()
         assert agent.async_check_dashboard_touch.await_count == 2

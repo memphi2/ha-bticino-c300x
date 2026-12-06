@@ -131,13 +131,23 @@ class HaDashboardPageSteps:
                 if not values[ENABLED_KEY]:
                     values.pop(TOUCH_URL_KEY, None)
                 elif values.get(TOUCH_URL_KEY):
+                    entry = self._config_entry
+                    data, options, runtime = entry.data, entry.options, entry.runtime_data
+
+                    def current() -> bool:
+                        return (
+                            self.hass.config_entries.async_get_entry(entry.entry_id) is entry
+                            and entry.data is data and entry.options is options
+                            and getattr(entry, "runtime_data", None) is runtime
+                        )
+
                     renderer = await async_renderer_addon(self.hass, host, addresses=values, station_id=identity)
                     if not renderer or not renderer.managed_touch or any(
                         values.get(key) != renderer.addresses.get(key) for key in ADDRESS_KEYS
                     ):
                         errors[TOUCH_URL_KEY] = "dashboard_touch_unmanaged"
                     else:
-                        target = pairing.Target(host, identity, renderer)
+                        target = pairing.Target(host, identity, renderer, current=current)
                         try:
                             await pairing.configure_touch(self.hass, target, str(
                                 entry_config_value(self._config_entry, CONF_MAINTENANCE_TOKEN, "") or ""

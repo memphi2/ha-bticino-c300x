@@ -75,7 +75,7 @@ async def async_restore_touch(hass: Any, entry: Any, admin: str, *, install_veri
                     agent = C300XAgentApi(aiohttp_client.async_get_clientsession(hass),
                                           build_agent_base_url(host, port), token, admin)
                     await dashboard_pairing.configure_touch(
-                        hass, dashboard_pairing.Target(host, identity, renderer), admin, agent,
+                        hass, dashboard_pairing.Target(host, identity, renderer, current=current), admin, agent,
                     )
                     if current():
                         clear_touch_repair(hass, entry)

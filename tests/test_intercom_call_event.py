@@ -165,6 +165,20 @@ def test_other_events_other_stations_and_malformed_events_fire_nothing() -> None
         "incoming", _attributes("incoming", "internal", "12", "ringing", False))
 
 
+@pytest.mark.parametrize("value", [[], {}], ids=["list", "object"])
+@pytest.mark.parametrize("field", ["direction", "phase", "kind", "reason"])
+def test_non_string_intercom_fields(value: object, field: str) -> None:
+    entity = _entity(_entry({"intercom_calls": True}))
+    payload = _call("ended", "incoming", "18", kind="external", answered=True, reason="station_idle")
+    _send(entity, **{**payload, field: value})
+    if field in {"direction", "phase"}:
+        assert entity.fired == []
+    else:
+        (event_type, attributes), = entity.fired
+        assert event_type == "ended" and attributes[field] is None
+        assert attributes["peer"] == "18" and attributes["answered"] is True
+
+
 def test_an_intercom_call_fires_no_other_station_event() -> None:
     entry = _entry({"intercom_calls": True, "stair_light": True})
     added: list[Any] = []

@@ -39,6 +39,10 @@ def ring_media_closed(data: Mapping[str, Any], call_id: Any) -> bool:
     return closed is None or call_id is None or closed == call_id
 
 
+def _intercom_value(value: object, choices: frozenset[str]) -> str | None:
+    return value if isinstance(value, str) and value in choices else None
+
+
 def intercom_call_event(data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] | None:
     """The event type and attributes of an ``intercom_call`` bus event, None when malformed.
 
@@ -55,22 +59,21 @@ def intercom_call_event(data: Mapping[str, Any]) -> tuple[str, dict[str, Any]] |
     payload = data.get("data")
     if not isinstance(payload, Mapping):
         return None
-    phase = payload.get("phase")
-    direction = payload.get("direction")
-    if phase not in _INTERCOM_PHASES or direction not in _INTERCOM_DIRECTIONS:
+    phase = _intercom_value(payload.get("phase"), _INTERCOM_PHASES)
+    direction = _intercom_value(payload.get("direction"), _INTERCOM_DIRECTIONS)
+    if phase is None or direction is None:
         return None
-    kind = payload.get("kind")
+    kind = _intercom_value(payload.get("kind"), _INTERCOM_KINDS)
     requested = payload.get("requested_kind")
     peer = payload.get("peer")
-    reason = payload.get("reason")
     attributes = {
         "direction": direction,
-        "kind": kind if kind in _INTERCOM_KINDS else None,
+        "kind": kind,
         "requested_kind": requested if requested == "external" and kind == "internal" else None,
         "peer": peer if isinstance(peer, str) and _INTERCOM_PEER.fullmatch(peer) else None,
         "phase": phase,
         "answered": payload.get("answered") is True,
-        "reason": reason if phase == "ended" and reason in _INTERCOM_REASONS else None,
+        "reason": _intercom_value(payload.get("reason"), _INTERCOM_REASONS) if phase == "ended" else None,
     }
     if payload.get("update") is True and phase != "ended":
         return "peer_identified", attributes

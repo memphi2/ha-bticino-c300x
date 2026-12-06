@@ -21,17 +21,21 @@ export function intercomCall(state, now = Date.now()) {
   // An external call no apartment interface took: the station rang it as an internal one.
   const downgraded = attrs.kind === "internal" && attrs.requested_kind === "external";
   return {at, direction: attrs.direction, answered: attrs.answered === true, ended, downgraded,
-    external: attrs.kind === "external" || downgraded,
+    targetKind: downgraded ? "external" : attrs.kind,
     peer: typeof attrs.peer === "string" ? attrs.peer : null,
     live: !ended && LIVE_PHASES.includes(attrs.phase) && now - at < STALE_MS,
     talking: attrs.phase === "answered"};
 }
 
-// The call's peer is this unit: the same where; for an external unit and an
-// external call also without the level, which one side's archive may lack.
+// The same address can name a unit on either riser. Only an external
+// peer can be written with or without the public-riser suffix.
 function samePeer(call, address, kind) {
-  if (call.peer === null || call.peer === address) return call.peer !== null;
-  return kind === "external_intercom" && call.external && call.peer.split("#")[0] === address.split("#")[0];
+  if (!callablePeer(address, kind)) return false;
+  if (kind === "external_intercom") {
+    return call.targetKind === "external" && call.peer?.replace(/#2$/, "") === address.replace(/#2$/, "");
+  }
+  // General and pager calls reach only the station's own riser.
+  return ["internal", "general", "pager"].includes(call.targetKind) && call.peer === address;
 }
 
 // busy: the station is in an intercom call, with this unit or another one.

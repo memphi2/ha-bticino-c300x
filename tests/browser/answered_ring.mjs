@@ -113,6 +113,10 @@ async function checkUnidentifiedAudioRing(page, preview) {
     lab.card.hass = {...h};
   }, preview);
   if (preview) await page.waitForFunction(() => lab.card._lifecycle.ringPreviewActive && lab.card._videoEl.videoWidth > 0);
+  await page.waitForFunction(() => {
+    const button = lab.card.shadowRoot.querySelector(".row-action");
+    return button.checkVisibility() && !button.disabled && button.getAttribute("aria-label") === lab.card._label("answer");
+  }, {timeout: 3000});
   await page.evaluate(() => {
     lab.source.captureStream = () => new MediaStream();
     lab.withAudio = true;
@@ -135,6 +139,10 @@ async function checkUnidentifiedAudioRing(page, preview) {
         && t.sender.track?.readyState === "live")
       && [...(await pc.getStats()).values()].some(r => r.type === "inbound-rtp" && r.kind === "audio" && r.totalAudioEnergy > 0);
   }, {timeout: 8000});
+  await page.waitForFunction(() => {
+    const label = lab.card.shadowRoot.querySelector(".empty");
+    return label.checkVisibility() && label.textContent === "Verbunden, nur Ton";
+  }, {timeout: 3000});
   assert.deepEqual(await page.evaluate(() => lab.calls.map(c => [c.service, c.data.call_id])), [["answer_call", "abcdef01-6"]]);
 }
 

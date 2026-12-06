@@ -207,11 +207,14 @@ your apartment, for example `18`) and an external one (an indoor unit of
 another apartment, for example `18#2`). Pressing it makes the station call
 that unit: it rings there as for a call from the station's display, and
 you talk at the station. The **Intercom call** event follows the call with
-`peer` set to the unit's address. While the station is in a call, rings or
-shows a camera, the button is refused with a message saying why; so is a
-second press within 5 seconds. If the station lists the same address both
-as an internal and as an external unit, the call is refused rather than
-guessed; correct the station's configuration.
+`peer` set to the unit's address. Two stations with the same address, which
+both ring for the door, list each other at that address and can call each
+other this way; the event then shows the shared address as `peer`. While
+the station is in a call, rings or shows a camera, the button is refused
+with a message saying why; so is a second press within 5 seconds. If the
+station lists the same address both as an internal and as an external
+unit, the call is refused rather than guessed; correct the station's
+configuration.
 
 An external call needs an apartment interface in the installation. Without
 one, the station makes the call as an internal call: the unit at the same

@@ -13,22 +13,23 @@ New:
   An internal or external intercom unit the station lists with its own bus
   address has a **Call** button on its device: the station calls that unit
   and you talk at the station; a refused call names the reason, for example
-  that the station is busy. External units (indoor units of other
-  apartments) need an apartment interface in the installation: without one,
-  the station makes the call as an internal call to the same number, the
-  event shows it with `requested_kind: external` once it is answered, and a
-  call hung up before it is answered can keep the other unit ringing for up
-  to 30 seconds, as when hanging up at the station's display. The indoor
-  station's buttons **General call** and **Pager call** call every indoor
-  unit at once, as the display's general call and pager do, and **Hang up
-  intercom call** ends its intercom call, ringing or in conversation, as if
-  you hung up at the station. The **Intercom** card of such a unit shows
-  whether it is an internal or an external intercom and its calls (calling,
-  incoming, in conversation, or the last call with direction, answer and
-  time, and when an answered external call rang as an internal call), calls
-  it with its call button, which waits while the station is in a call, and
-  hangs up a call with this unit. Run the agent update Repair after the
-  update.
+  that the station is busy. Two stations with the same address, which both
+  ring for the door, can call each other this way. External units (indoor
+  units of other apartments) need an apartment interface in the
+  installation: without one, the station makes the call as an internal call
+  to the same number, the event shows it with `requested_kind: external`
+  once it is answered, and a call hung up before it is answered can keep the
+  other unit ringing for up to 30 seconds, as when hanging up at the
+  station's display. The indoor station's buttons **General call** and
+  **Pager call** call every indoor unit at once, as the display's general
+  call and pager do, and **Hang up intercom call** ends its intercom call,
+  ringing or in conversation, as if you hung up at the station. The
+  **Intercom** card of such a unit shows whether it is an internal or an
+  external intercom and its calls (calling, incoming, in conversation, or
+  the last call with direction, answer and time, and when an answered
+  external call rang as an internal call), calls it with its call button,
+  which waits while the station is in a call, and hangs up a call with this
+  unit. Run the agent update Repair after the update.
 
 Changes:
 

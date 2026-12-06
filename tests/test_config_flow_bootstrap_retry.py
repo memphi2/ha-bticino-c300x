@@ -17,24 +17,19 @@ from custom_components.bticino_c300x.const import (
     CONF_MAINTENANCE_TOKEN,
     CONF_VIDEO_ENABLED,
 )
+from custom_components.bticino_c300x.device_installer import C300XDeviceInstallResult
+from custom_components.bticino_c300x.install_identity import decide_install
+
+_STATION = "c300x-0003504a1b2c"
 
 
 @pytest.mark.parametrize("failure", ["cannot_connect", "invalid_auth", "invalid_maintenance_auth"])
 @pytest.mark.parametrize("replace_access", [False, True])
 def test_bootstrap_final_validation_retry_retains_generated_keys(monkeypatch, failure, replace_access):
-    flow = BticinoC300XConfigFlow()
-    flow.hass = station_flow_harness.hass()
-    flow.context = {"source": "user"}
-    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
-    flow._async_abort_if_manual_setup_duplicate = AsyncMock()
-    flow._async_adopt_agent_unique_id = AsyncMock()
+    installer = AsyncMock(side_effect=_installed)
+    flow = _bootstrap_flow(monkeypatch, installer)
     flow.async_set_unique_id = AsyncMock()
     flow._abort_if_unique_id_configured = Mock()
-    installer = AsyncMock()
-    monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
-    monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
-    monkeypatch.setattr(config_flow, "_async_probe_agent", AsyncMock(return_value="reachable"))
-    monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
     validator = AsyncMock(return_value=({}, {"base": failure}))
     monkeypatch.setattr(config_flow_auth, "async_validate_connection", validator)
 
@@ -60,7 +55,7 @@ def test_bootstrap_final_validation_retry_retains_generated_keys(monkeypatch, fa
         async def validated(_hass, candidate):
             assert candidate[CONF_AGENT_TOKEN] == expected_access
             assert candidate[CONF_MAINTENANCE_TOKEN] == generated[CONF_MAINTENANCE_TOKEN]
-            return {"device_id": "device-a"}, {}
+            return {"device_id": _STATION}, {}
 
         validator.side_effect = validated
         result = await flow.async_step_agent_auth(submitted)
@@ -345,16 +340,30 @@ def test_keys_accepted_before_a_wrong_device_answer_are_kept(monkeypatch):
     asyncio.run(exercise())
 
 
-def _bootstrap_flow(monkeypatch, installer):
-    flow = BticinoC300XConfigFlow()
-    flow.hass = station_flow_harness.hass()
-    flow.context = {"source": "user"}
-    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: "a.local", CONF_AGENT_PORT: 8091}
-    flow._async_abort_if_manual_setup_duplicate = AsyncMock()
-    flow._async_adopt_agent_unique_id = AsyncMock()
+def _installed(request, **_keys):
+    binding = decide_install(request.identity, None, _STATION)
+    return C300XDeviceInstallResult("/agent", (), (), binding)
+
+
+def _bootstrap_flow(monkeypatch, installer=None, *, model="C300X"):
+    flow = station_flow_harness.attach(BticinoC300XConfigFlow(), station_flow_harness.hass())
+    host, port = "192.0.2.10", 8091
+    flow._setup_connection = {"name": "Door", CONF_AGENT_HOST: host, CONF_AGENT_PORT: port}
+    if installer is None:
+        installer = AsyncMock(side_effect=_installed)
+    bundle = {"agent_version": "3.3.0", "api_version": "2", "bundle_hash": "test-bundle"}
+
+    async def proof(_hass, address, agent_port, station_id, key):
+        return (address, agent_port, station_id, key) == (host, port, _STATION, installer.await_args.kwargs["api_token"])
+
     monkeypatch.setattr(config_flow, "async_ensure_installer_dependencies", AsyncMock())
     monkeypatch.setattr(config_flow, "async_install_device_agent", installer)
-    monkeypatch.setattr(config_flow, "_async_probe_agent", AsyncMock(return_value="reachable"))
+    monkeypatch.setattr(config_flow, "async_identity_proven", proof)
+    monkeypatch.setattr(config_flow, "_async_agent_ready_for_setup", AsyncMock(return_value={
+        "device_id": _STATION, "model": model, "version": bundle["agent_version"],
+        "api_version": bundle["api_version"], "agent": {"bundle_hash": bundle["bundle_hash"]},
+    }))
+    monkeypatch.setattr(config_flow, "load_packaged_bundle_metadata", lambda: bundle)
     monkeypatch.setattr(config_flow, "async_migrate_legacy_mqtt_for_connection", AsyncMock())
     return flow
 
@@ -363,7 +372,7 @@ def _bootstrap_flow(monkeypatch, installer):
 def test_bootstrap_installs_with_the_factory_login_without_asking(monkeypatch, model):
     from custom_components.bticino_c300x.factory_login import factory_ssh_login
 
-    installer = AsyncMock()
+    installer = AsyncMock(side_effect=_installed)
     flow = _bootstrap_flow(monkeypatch, installer)
     flow._setup_agent_info = {"device": {"model": model}}
     result = asyncio.run(flow.async_step_agent_missing({"bootstrap_install_agent": True}))
@@ -387,7 +396,7 @@ def test_bootstrap_asks_for_a_login_only_after_the_factory_login_was_refused(mon
         assert result["errors"] == {"base": "ssh_login_refused"}
         request = installer.call_args.args[0]
         assert (request.ssh_username, request.ssh_password) == factory_ssh_login()
-        installer.side_effect = None
+        installer.side_effect = _installed
         result = await flow.async_step_bootstrap_install({
             CONF_BOOTSTRAP_SSH_USERNAME: " admin ", CONF_BOOTSTRAP_SSH_PASSWORD: "typed",
         })
@@ -403,7 +412,7 @@ def test_bootstrap_asks_for_a_login_only_after_the_factory_login_was_refused(mon
 def test_a_new_entry_applies_its_display_setting_at_the_first_start(monkeypatch):
     from custom_components.bticino_c300x.const import CONF_DISPLAY_SETTING_PENDING
 
-    flow = _bootstrap_flow(monkeypatch, AsyncMock())
+    flow = _bootstrap_flow(monkeypatch)
     flow.async_set_unique_id = AsyncMock()
     flow._abort_if_unique_id_configured = Mock()
     monkeypatch.setattr(

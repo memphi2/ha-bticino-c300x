@@ -154,26 +154,16 @@ void c300x_intercom_frame(struct c300x_intercom *intercom, const char *text, int
     if (gui || !live(intercom) || frame.head[0] != '\0') {
         return;
     }
-    /* No apartment interface took the external call: bt_vct placed it as
-     * an internal one, and its answer and end frames say kind 6. */
-    if ((frame.what == 2 || frame.what == 3) && frame.kind == 6 && intercom->kind != NULL
-        && strcmp(intercom->kind, "external") == 0) {
-        intercom->requested_kind = intercom->kind;
-        intercom->kind = "internal";
-    }
     if (frame.what == 9 && !intercom->outgoing) {
         c300x_copy_string(intercom->peer, sizeof(intercom->peer), frame.tail);
         publish(intercom, now);
+    } else if (!c300x_intercom_accept_follow(intercom, &frame, own)) {
+        return;
     } else if (frame.what == 2) {
-        /* Its where is the unit that answered: the peer of an outgoing call
-         * that named none. */
-        if (intercom->outgoing && intercom->peer[0] == '\0') {
-            c300x_copy_string(intercom->peer, sizeof(intercom->peer), frame.tail);
-        }
         intercom->phase = C300X_INTERCOM_ANSWERED;
         intercom->answered = 1;
         publish(intercom, now);
-    } else if (frame.what == 3) {
+    } else {
         end(intercom, "end_frame", now);
     }
 }

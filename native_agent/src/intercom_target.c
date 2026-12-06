@@ -2,18 +2,10 @@
 
 #include <string.h>
 
+#include "intercom_address.h"
 #include "json_util.h"
 #include "station_inventory.h"
 #include "string_util.h"
-
-/* An indoor unit: 1 and its address, one or two digits, and #2 behind it
- * for a unit on the public riser, as the archive names it. */
-static int peer_valid(const char *peer)
-{
-    size_t length = strspn(peer, "0123456789");
-
-    return length >= 2 && length <= 3 && peer[0] == '1' && (!peer[length] || !strcmp(peer + length, "#2"));
-}
 
 const char *c300x_intercom_target_parse(const char *body, struct c300x_intercom_target *target)
 {
@@ -26,13 +18,13 @@ const char *c300x_intercom_target_parse(const char *body, struct c300x_intercom_
     addressed = c300x_json_string_field_checked(body, "address", address, sizeof(address));
     if (addressed != 0) {
         if (peer != 0 || named != 1 || (strcmp(kind, "internal") && strcmp(kind, "external"))) return "invalid_kind";
-        if (addressed != 1 || !peer_valid(address)) return "invalid_peer";
+        if (addressed != 1 || !c300x_intercom_peer_valid(address)) return "invalid_peer";
         c300x_copy_string(target->where, sizeof(target->where), address);
         target->kind = !strcmp(kind, "external") ? 7 : 6;
         return NULL;
     }
     if (named == 0) {
-        return peer == 1 && peer_valid(target->where) ? NULL : "invalid_peer";
+        return peer == 1 && c300x_intercom_peer_valid(target->where) ? NULL : "invalid_peer";
     }
     /* Every unit: the general call (kind 6) or the pager (kind 14), target 4. */
     if (named != 1 || peer != 0 || (strcmp(kind, "general") != 0 && strcmp(kind, "pager") != 0)) {

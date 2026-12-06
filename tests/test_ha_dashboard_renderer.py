@@ -107,7 +107,7 @@ def test_the_form_opens_with_the_addresses_of_the_installed_add_on(supervisor):
         "enabled": False,
         "stream_url": f"rtsp://{HOST}:8564/dash",
         "still_url": f"http://{HOST}:8565/still",
-        "touch_url": f"https://{HOST}:18566/touch",
+        "touch_url": None,
     }
     # The address on the route to the station, which the station can reach.
     assert supervisor.targets == ["192.0.2.20"] and supervisor.asked == [SLUG]
@@ -118,7 +118,6 @@ def test_the_form_opens_with_the_addresses_of_the_installed_add_on(supervisor):
         "enabled": True,
         "stream_url": f"rtsp://{HOST}:8564/dash",
         "still_url": f"http://{HOST}:8565/still",
-        "touch_url": f"https://{HOST}:18566/touch",
     }
 
 
@@ -229,4 +228,24 @@ def test_managed_page_saves_only_after_monitor_confirmation(supervisor, monkeypa
     else:
         assert result["step_id"] == "ha_dashboard_page_renderer"
         assert result["errors"]["base"] == "dashboard_pair_failed"
+
+@pytest.mark.parametrize("change", ["stopped", "uninstalled", "custom_stream", "custom_touch"])
+def test_changed_renderer_never_saves_unconfirmed_touch(supervisor, change):
+    slug = "f2ff750e_c300x_dashboard"
+    supervisor.addons_list = [{"slug": slug, "state": "started"}]
+    supervisor.infos[slug] = {"options": {"touch_enabled": True}}
+    entry = _entry()
+    flow, form = _open(entry)
+    values = {**_shown(form), "enabled": True}
+    if change == "uninstalled":
+        supervisor.addons_list = []
+    elif change == "stopped":
+        supervisor.addons_list[0]["state"] = "stopped"
+    elif change == "custom_stream":
+        values["stream_url"] += "-other"
+    else:
+        values["touch_url"] = "https://192.0.2.90:8566/touch"
+    result = _step(flow, "ha_dashboard_page_renderer", values)
+    assert result["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
+    assert CONF_HA_DASHBOARD_PAGE not in entry.options
 

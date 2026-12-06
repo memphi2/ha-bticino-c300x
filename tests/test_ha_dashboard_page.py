@@ -161,13 +161,15 @@ def test_page_0_is_off_by_default_and_has_its_switch_and_addresses_only():
 
 def test_page_0_is_saved_and_opens_again_with_its_addresses():
     entry = _entry()
-    result = _saved(entry, {**ON, "stream_url": f" {STREAM} ", "touch_url": TOUCH})
+    refused = _saved(entry, {**ON, "touch_url": TOUCH})
+    assert refused["errors"] == {"touch_url": "dashboard_touch_unmanaged"}
+    result = _saved(entry, {**ON, "stream_url": f" {STREAM} "})
     assert (result["type"], result["step_id"]) == ("menu", "dashboard_page_list")
-    assert entry.options[CONF_HA_DASHBOARD_PAGE] == {**ON, "touch_url": TOUCH}
+    assert entry.options[CONF_HA_DASHBOARD_PAGE] == ON
     flow = _options_flow(entry)
     _step(flow, "dashboard_page_list")
     shown = _shown(_step(flow, "ha_dashboard_page"))
-    assert shown == {**ON, "touch_url": TOUCH}
+    assert shown == {**ON, "touch_url": None}
     # Home Assistant leaves an emptied field out of what it sends: the touch address goes.
     shown.pop("touch_url")
     _step(flow, "ha_dashboard_page", shown)

@@ -1461,6 +1461,7 @@
       "too_many_live_cameras": "Al massimo 8 riquadri di telecamera possono avere un indirizzo del flusso dal vivo.",
       "too_many_live_streams": "I riquadri delle telecamere con indirizzo del flusso dal vivo e la pagina dashboard HA sono al massimo 8 insieme.",
       "invalid_dashboard_still_address": "Un indirizzo dell'immagine fissa non è valido. Inizia con `http:` e due barre, poi l'indirizzo IPv4 numerico del renderer, facoltativamente `:porta` e un percorso che inizia con una barra. Non contiene nome né password, spazi, virgolette o barre rovesciate e ha al massimo 255 caratteri.",
+      "dashboard_touch_unmanaged": "Per il tocco, avvia il renderer installato e usa gli indirizzi rilevati. Per la sola visualizzazione, cancella l’indirizzo touch.",
       "dashboard_pair_failed": "Impossibile configurare il tocco. Verifica il renderer o cancella l’indirizzo touch per la sola visualizzazione.",
       "invalid_dashboard_touch_address": "Inizia con `https:` e due barre, poi l’indirizzo IPv4 numerico, una porta facoltativa e `/touch`. Non includere credenziali.",
       "ha_dashboard_address_missing": "La pagina 0 ha bisogno di un indirizzo del flusso e di un indirizzo dell'immagine fissa finché è attiva.",

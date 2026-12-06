@@ -48,6 +48,8 @@ class RendererAddon:
     name: str
     host: str
     addresses: dict[str, str]
+    managed_touch: bool = False
+    slug: str = ""
 
 
 async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> RendererAddon | None:
@@ -77,7 +79,14 @@ async def async_renderer_addon(hass: HomeAssistant, agent_host: str) -> Renderer
     touch_port = _host_port(network, "8566/tcp") if "8566/tcp" in network else None
     if options.get("touch_enabled") is True and touch_port is not None:
         addresses[TOUCH_URL_KEY] = f"https://{host}:{touch_port}/touch"
-    return RendererAddon(name=str(info.get("name") or info["slug"]), host=host, addresses=addresses)
+    managed = (
+        (info["slug"] == "f2ff750e_c300x_dashboard" or
+         (info["slug"] == "local_c300x_dashboard" and
+          info.get("url") == "https://github.com/memphi2/ha-c300x-dashboard"))
+        and info.get("started") is True
+        and TOUCH_URL_KEY in addresses
+    )
+    return RendererAddon(str(info.get("name") or info["slug"]), host, addresses, managed, info["slug"])
 
 
 async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
@@ -106,7 +115,8 @@ async def _async_addon_info(hass: HomeAssistant) -> dict[str, Any] | None:
     except SupervisorError as err:
         _LOGGER.debug("The Supervisor did not describe the renderer add-on %s: %s", slug, err)
         return None
-    return {"slug": slug, "name": info.name, "options": info.options, "network": info.network}
+    return {"slug": slug, "url": getattr(info, "url", None), "started": found[0].get("state") == "started",
+            "name": info.name, "options": info.options, "network": info.network}
 
 
 def _host_port(network: Mapping[str, Any], container_port: str) -> int | None:

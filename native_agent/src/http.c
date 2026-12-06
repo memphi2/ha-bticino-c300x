@@ -7389,7 +7389,7 @@ static int handle_ui_request(
         return handle_ui_alerts(client_fd, runtime, request);
     if (!strcmp(request->path, "/ui/dashboard-touch"))
         return c300x_dashboard_touch_route(client_fd, request, client_is_loopback(client_fd)
-            && runtime->livecam.state == C300X_LIVECAM_PLAYING && !strcmp(runtime->livecam.camera, "ha_dashboard"));
+            && runtime->livecam.state == C300X_LIVECAM_PLAYING && !strcmp(runtime->livecam.camera, "ha_dashboard"), config);
     if (c300x_http_livecam_ui(&runtime->livecam, client_fd, request, client_is_loopback(client_fd)))
         return 1;
     if (strcmp(request->method, "GET") != 0) {
@@ -7632,6 +7632,11 @@ static int handle_client(int client_fd, int kind, char *buffer, void *context)
     }
 
     if (kind == LISTENER_API) {
+        if (!strcmp(request->method,"POST") && !strcmp(request->path,"/api/v1/display/dashboard-touch/check")) {
+            if (!api_bearer_authorized(config,request)) send_auth_required(client_fd);
+            else close_client=c300x_dashboard_touch_probe(client_fd,request,config);
+            goto cleanup;
+        }
         if (c300x_http_service_commands_defer(&runtime->maintenance, config, request)) {
             free(request);
             return 0;

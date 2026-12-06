@@ -1,7 +1,7 @@
 """Station pairing and the native UI route, including a real verified TLS connection."""
 
+import hmac
 import json
-import secrets
 import ssl
 import subprocess
 import threading
@@ -22,57 +22,43 @@ def client(tmp_path_factory):
     return path
 
 
-@pytest.mark.parametrize("case", ["paired", "wrong_ca", "wrong_address", "revoked", "unpaired", "other_target"])
-def test_only_paired_authenticated_touches_are_delivered(client, tmp_path, case):
-    pairing = tmp_path / "renderer-touch"
-    pairing.mkdir(mode=0o700)
-    token = secrets.token_hex(32)
-    key, cert = tmp_path / "server.key", tmp_path / "server.crt"
-    subprocess.run(["openssl", "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-keyout", str(key),
-                    "-out", str(cert), "-days", "1", "-subj", "/CN=renderer", "-addext",
-                    "subjectAltName=IP:" + ("127.0.0.2" if case == "wrong_address" else "127.0.0.1")],
-                   capture_output=True, check=True)
+@pytest.mark.parametrize("case", ["valid", "wrong_key", "invalid_path"])
+def test_authenticated_touch(client, case):
     seen = []
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def do_POST(self):
-            seen.append((self.client_address, self.path, self.headers.get_all("Authorization"),
-                         json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
-            self.send_response(401 if case == "revoked" else 204)
-            self.send_header("Content-Length", "0")
+            seen.append((self.client_address, self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            assert self.headers.get("Authorization") is None
+            self.send_response(204)
             self.end_headers()
 
         def log_message(self, *_):
             pass
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        url = f"https://127.0.0.1:{server.server_port}/touch"
+        secret = b"0123456789abcdef" * 2
+        identity = "c300x-000000000001"
+        key = hmac.digest(secret, f"c300x-dashboard-touch-psk-v1\n{identity}\n{url}".encode(), "sha256")
+        proof = hmac.digest(key.hex().encode(), b"c300x-dashboard-touch-check-v1", "sha256").hex()
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(cert, key)
+        ctx.minimum_version = ctx.maximum_version = ssl.TLSVersion.TLSv1_2
+        ctx.set_ciphers("PSK-AES128-GCM-SHA256")
+        ctx.set_psk_server_callback(lambda who: key if who == identity and case != "wrong_key" else b"")
         server.socket = ctx.wrap_socket(server.socket, server_side=True)
         thread = threading.Thread(target=server.serve_forever)
         thread.start()
         try:
-            url = f"https://127.0.0.1:{server.server_port}/touch"
-            (pairing / "url").write_text(url)
-            (pairing / "station.token").write_text(token)
-            (pairing / "station.token").chmod(0o644 if case == "unpaired" else 0o600)
-            (pairing / "ca.pem").write_bytes(cert.read_bytes() if case != "wrong_ca" else b"")
-            for name in ("url", "ca.pem"):
-                (pairing / name).chmod(0o600)
-            status = "204" if case == "paired" else "403" if case in {"unpaired", "other_target"} else "502"
-            subprocess.run([client, tmp_path / "config.json", url + ("/else" if case == "other_target" else ""),
-                            status], check=True, timeout=8)
+            status = {"valid": "204", "wrong_key": "502", "invalid_path": "403"}[case]
+            subprocess.run([client, proof, url + ("/else" if case == "invalid_path" else ""), status],
+                           check=True, timeout=10)
         finally:
             server.shutdown()
             thread.join()
-    if case in {"paired", "revoked"}:
-        assert len(seen) == 2
-        for _, path, auth, body in seen:
-            assert path == "/touch" and auth == [f"Bearer {token}"]
-            assert body == {"type": "down", "x": 799, "y": 479}
-        if case == "paired":
-            assert seen[0][0] == seen[1][0]
-    else:
-        assert not seen
+    assert len(seen) == (3 if case == "valid" else 0)
+    if seen:
+        assert len({address for address, _, _ in seen}) == 1
+        assert seen[-1][1:] == ("/touch", {"type": "pair_check"})

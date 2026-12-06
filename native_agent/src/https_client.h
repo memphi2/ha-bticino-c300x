@@ -6,9 +6,6 @@
 /* Call only at startup, before creating worker threads. Getters never load TLS. */
 void c300x_https_init(int enabled);
 int c300x_https_enabled(void);
-int c300x_https_touch_init(void);
-int c300x_https_touch_post(const char *url, const char *bearer, const char *body, const char *ca);
-void c300x_https_touch_close(void);
 int c300x_https_available(void);
 
 /* Errors are fixed identifiers; URLs, tokens and server bodies are never logged. */

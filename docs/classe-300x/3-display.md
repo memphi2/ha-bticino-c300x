@@ -98,18 +98,11 @@ when Page 0 is switched off.
 3. In the integration open **Display > Display pages > Page 0: HA dashboard**,
    turn the page on, check the addresses, and save. Live video and the still
    picture travel unencrypted: keep both on your trusted LAN.
-4. For interactive use, follow the renderer's [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
-   Reserve the monitor's IPv4 address. Beside the agent's `config.json` on
-   the monitor, install a private `renderer-touch/` directory (agent owner,
-   mode 0700). Use mode 0600 for all three files:
-   - `url`: the exact touch URL shown in Page 0, e.g. `https://192.0.2.10:8566/touch`;
-   - `ca.pem`: the issuing CA of the renderer's certificate (the server certificate
-     must list the renderer IPv4 address as an IP subject alternative name);
-   - `station.token`: this monitor's 64-character lowercase hex token, mode 0600.
-   Transfer the files over a trusted administrative connection. Never enter
-   the token in a URL or HA option. Restart the agent to load the pairing;
-   enable Touch input on the renderer, then reopen and save Page 0.
-   Without a valid pairing, the dashboard remains view-only.
+4. Saving Page 0 configures encrypted touch using the existing station
+   maintenance credential. Home Assistant may restart the renderer once and
+   then verifies the connection from the monitor. No SSH login, certificates
+   or key transfer are needed. Clear the touch URL for a view-only page.
+   See the renderer's [secure touch setup](https://github.com/memphi2/ha-c300x-dashboard/blob/main/docs/secure-touch.md).
 
 The dashboard is drawn by a renderer that opens it in a browser and offers
 the same full 800x480 picture twice: as an H.264 stream over RTSP

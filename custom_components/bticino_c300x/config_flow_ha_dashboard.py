@@ -18,12 +18,15 @@ from typing import Any, cast
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers import selector
 
+from . import dashboard_pairing as pairing
 from .config_flow_forms import optional_suggested
 from .const import (
     CONF_AGENT_HOST,
     CONF_DASHBOARD_ENTITIES,
     CONF_DASHBOARD_ENTITY_DISPLAY_OVERRIDES,
     CONF_HA_DASHBOARD_PAGE,
+    CONF_MAINTENANCE_TOKEN,
+    CONF_STATION_ID,
 )
 from .display_support import entry_display_supported
 from .entry_config import entry_config_value
@@ -96,6 +99,7 @@ class HaDashboardPageSteps:
     """The form of Page 0, opened from the page list."""
 
     _ha_dashboard_form: tuple[str, dict[str, str]] = (HA_DASHBOARD_STEP, {})
+    _pair_target: pairing.Target | None = None
 
     async def async_step_ha_dashboard_page(
         self: Any, user_input: dict[str, Any] | None = None
@@ -109,12 +113,18 @@ class HaDashboardPageSteps:
             return cast(ConfigFlowResult, await self.async_step_dashboard_page_list())
         errors: dict[str, str] = {}
         if user_input is None:
+            self._pair_target = None
             values = normalize_ha_dashboard_page(self._dashboard_options.get(CONF_HA_DASHBOARD_PAGE))
             self._ha_dashboard_form = (HA_DASHBOARD_STEP, {})
             renderer = await async_renderer_addon(
                 self.hass, str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "") or ""),
             )
             if renderer is not None:
+                if getattr(renderer, "managed_touch", False):
+                    self._pair_target = pairing.Target(
+                        str(entry_config_value(self._config_entry, CONF_AGENT_HOST, "")),
+                        str(entry_config_value(self._config_entry, CONF_STATION_ID, "") or ""), renderer,
+                    )
                 values = {ENABLED_KEY: values[ENABLED_KEY], **renderer.addresses}
                 self._ha_dashboard_form = (
                     HA_DASHBOARD_RENDERER_STEP, {"addon": renderer.name, "host": renderer.host},
@@ -122,8 +132,21 @@ class HaDashboardPageSteps:
         else:
             values, errors = ha_dashboard_input(self._dashboard_options, user_input)
             if not errors:
-                self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
-                return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
+                target = self._pair_target
+                if (values[ENABLED_KEY] and target and
+                        all(values.get(k) == v for k, v in target.addon.addresses.items())):
+                    try:
+                        await pairing.configure_touch(self.hass, target, str(
+                            entry_config_value(self._config_entry, CONF_MAINTENANCE_TOKEN, "") or ""
+                        ), self._config_entry.runtime_data.api)
+                    except Exception:
+                        errors["base"] = "dashboard_pair_failed"
+                    else:
+                        self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
+                        return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
+                if not errors:
+                    self._dashboard_options[CONF_HA_DASHBOARD_PAGE] = normalize_ha_dashboard_page(values)
+                    return cast(ConfigFlowResult, await self._async_save_options(feature_defaults))
         step_id, placeholders = self._ha_dashboard_form
         return cast(ConfigFlowResult, self.async_show_form(
             step_id=step_id,

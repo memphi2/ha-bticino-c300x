@@ -1,9 +1,10 @@
 #define _LARGEFILE64_SOURCE 1
 #include "dashboard_touch.h"
 #include "http_auth.h"
-#include "file_stat.h"
+#include "c300x_agent.h"
+#include "sha256.h"
 #include "http_util.h"
-#include "https_client.h"
+#include "touch_psk.h"
 #include "json_util.h"
 #include "pthread_compat.h"
 
@@ -21,51 +22,9 @@ static struct {
     pthread_mutex_t lock;
     pthread_cond_t ready;
     pthread_t thread;
-    int running, stopping, fd, ca;
-    char url[96], bearer[72], body[80], ca_path[48];
-} relay = {.lock = PTHREAD_MUTEX_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER, .fd = -1, .ca = -1};
-
-static int open_file(int dir, const char *name)
-{
-    c300x_file_stat st;
-    int fd = openat(dir, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
-    if (fd >= 0 && (!c300x_fd_stat(fd, &st) && S_ISREG(st.st_mode) && st.st_uid == geteuid()
-        && !(st.st_mode & 0022) && (strcmp(name, "station.token") || !(st.st_mode & 0077)))) return fd;
-    if (fd >= 0) close(fd);
-    return -1;
-}
-
-static int read_line(int dir, const char *name, char *out, size_t cap)
-{
-    int fd = open_file(dir, name);
-    if (fd < 0) return 0;
-    ssize_t n = read(fd, out, cap);
-    close(fd);
-    if (n <= 0 || (size_t)n == cap || memchr(out, 0, (size_t)n)) return 0;
-    if (out[n-1] == '\n') n--;
-    out[n] = 0;
-    return n > 0;
-}
-
-static int valid_url(const char *url)
-{
-    struct in_addr ip;
-    char host[16];
-    if (strncmp(url, "https://", 8)) return 0;
-    const char *p = url + 8;
-    size_t n = strspn(p, "0123456789.");
-    if (!n || n >= sizeof(host)) return 0;
-    memcpy(host, p, n);
-    host[n] = 0;
-    if (inet_pton(AF_INET, host, &ip) != 1) return 0;
-    p += n;
-    if (*p == ':') {
-        n = strspn(++p, "0123456789");
-        if (!n || n > 5 || atoi(p) < 1 || atoi(p) > 65535) return 0;
-        p += n;
-    }
-    return !strcmp(p, "/touch");
-}
+    int running, stopping, fd;
+    char url[96], key[65], id[32], body[80];
+} relay = {.lock = PTHREAD_MUTEX_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER, .fd = -1};
 
 static void *forward(void *unused)
 {
@@ -76,8 +35,9 @@ static void *forward(void *unused)
         if (relay.fd < 0) break;
         int fd = relay.fd;
         pthread_mutex_unlock(&relay.lock);
-        int ok = c300x_https_touch_post(relay.url, relay.bearer, relay.body, relay.ca_path);
-        const char *reply = ok ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
+        int ok = c300x_touch_post(relay.url, relay.id, relay.key, relay.body);
+        int probe = !strcmp(relay.body, "{\"type\":\"pair_check\"}");
+        const char *reply = ok && probe ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: 11\r\n\r\n{\"ok\":true}" : ok ? "HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"
             : "HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
         pthread_mutex_lock(&relay.lock);
         relay.fd = -1;
@@ -85,33 +45,53 @@ static void *forward(void *unused)
         close(fd);
     }
     pthread_mutex_unlock(&relay.lock);
-    c300x_https_touch_close();
+    c300x_touch_disconnect();
     return NULL;
 }
 
-void c300x_dashboard_touch_init(const char *config_path)
+static int derive(const struct c300x_config *config, const char *url, char key[65])
 {
-    char path[PATH_MAX], token[66] = {0};
-    c300x_file_stat st;
-    const char *slash = strrchr(config_path, '/');
-    if (snprintf(path, sizeof(path), "%.*srenderer-touch", slash ? (int)(slash-config_path+1) : 0,
-        config_path) >= (int)sizeof(path)) return;
-    int dir = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (dir < 0) return;
-    if (c300x_fd_stat(dir, &st) || st.st_uid != geteuid() || (st.st_mode & 0077)
-        || !read_line(dir, "url", relay.url, sizeof(relay.url)) || !valid_url(relay.url)
-        || !read_line(dir, "station.token", token, sizeof(token)) || strlen(token) != 64
-        || strspn(token, "0123456789abcdef") != 64) goto done;
-    relay.ca = open_file(dir, "ca.pem");
-    if (relay.ca < 0) goto done;
-    snprintf(relay.ca_path, sizeof(relay.ca_path), "/proc/self/fd/%d", relay.ca);
-    memcpy(relay.bearer, "Bearer ", 7);
-    memcpy(relay.bearer + 7, token, 65);
-    relay.running = c300x_https_touch_init() && !pthread_create(&relay.thread, NULL, forward, NULL);
-done:
-    memset(token, 0, sizeof(token));
-    close(dir);
-    if (!relay.running) c300x_dashboard_touch_close();
+    char context[160];
+    const char *id=config->station_id, *secret=config->maintenance_admin_token;
+    if (strlen(secret)<32 || strlen(id)!=18 || strncmp(id,"c300x-",6)
+        || strspn(id+6,"0123456789abcdef")!=12 || !c300x_touch_target(url)) return 0;
+    int n=snprintf(context,sizeof(context),"c300x-dashboard-touch-psk-v1\n%s\n%s",id,url);
+    return n>0 && n<(int)sizeof(context) && c300x_hmac_sha256_hex((const unsigned char *)secret,strlen(secret),
+        (const unsigned char *)context,(size_t)n,key,65);
+}
+
+static int queue(int fd,const char *url,const char *id,const char *key,const char *body)
+{
+    int accepted=0;
+    pthread_mutex_lock(&relay.lock);
+    if (!relay.running) {
+        relay.stopping=0;
+        relay.running=!pthread_create(&relay.thread,NULL,forward,NULL);
+    }
+    if (relay.running && relay.fd<0) {
+        strcpy(relay.url,url); strcpy(relay.id,id); strcpy(relay.key,key); strcpy(relay.body,body);
+        relay.fd=fd; pthread_cond_signal(&relay.ready); accepted=1;
+    }
+    pthread_mutex_unlock(&relay.lock);
+    return accepted;
+}
+
+int c300x_dashboard_touch_probe(int fd,const struct request *r,const struct c300x_config *config)
+{
+    char url[96],key[65],proof[65],expected[65];
+    const unsigned char message[]="c300x-dashboard-touch-check-v1";
+    if (r->body_len>256 || !c300x_json_object_valid(r->body)
+        || c300x_json_string_field_checked(r->body,"url",url,sizeof(url))!=1
+        || c300x_json_string_field_checked(r->body,"proof",proof,sizeof(proof))!=1
+        || !derive(config,url,key) || !c300x_hmac_sha256_hex((unsigned char *)key,64,message,sizeof(message)-1,expected,65)
+        || strlen(proof)!=64) goto denied;
+    unsigned diff=0;
+    for (unsigned i=0;i<64;i++) diff|=(unsigned char)(proof[i]^expected[i]);
+    if (diff) goto denied;
+    if (queue(fd,url,config->station_id,key,"{\"type\":\"pair_check\"}")) return 0;
+    c300x_http_send_json(fd,409,"Conflict","{}"); return 1;
+denied:
+    c300x_http_send_json(fd,403,"Forbidden","{}"); return 1;
 }
 
 void c300x_dashboard_touch_close(void)
@@ -124,19 +104,17 @@ void c300x_dashboard_touch_close(void)
         pthread_join(relay.thread, NULL);
         relay.running = 0;
     }
-    if (relay.ca >= 0) close(relay.ca);
-    relay.ca = -1;
-    memset(relay.bearer, 0, sizeof(relay.bearer));
+    memset(relay.key,0,sizeof(relay.key));
 }
 
-int c300x_dashboard_touch_route(int fd, const struct request *r, int local_dashboard)
+int c300x_dashboard_touch_route(int fd, const struct request *r, int local_dashboard,const struct c300x_config *config)
 {
-    char type[8], ui[4], url[128], origin[2];
+    char type[8], ui[4], url[96], key[65], origin[2];
     int x, y;
-    if (!local_dashboard || !relay.running || strcmp(r->method, "POST") || r->query[0]
+    if (!local_dashboard || strcmp(r->method, "POST") || r->query[0]
         || header_value(r, "Origin", origin, sizeof(origin))
         || !header_value(r, "X-C300X-UI", ui, sizeof(ui)) || strcmp(ui, "1")
-        || !header_value(r, "X-C300X-Touch-URL", url, sizeof(url)) || strcmp(url, relay.url)) {
+        || !header_value(r, "X-C300X-Touch-URL", url, sizeof(url)) || !derive(config,url,key)) {
         c300x_http_send_json(fd, 403, "Forbidden", "{}");
     } else if (r->body_len > 128 || !c300x_json_object_valid(r->body)
         || c300x_json_string_field_checked(r->body, "type", type, sizeof(type)) != 1
@@ -145,15 +123,9 @@ int c300x_dashboard_touch_route(int fd, const struct request *r, int local_dashb
         || c300x_json_int_field_checked(r->body, "y", &y) != 1 || y < 0 || y >= 480) {
         c300x_http_send_json(fd, 400, "Bad Request", "{}");
     } else {
-        pthread_mutex_lock(&relay.lock);
-        if (relay.fd < 0) {
-            snprintf(relay.body, sizeof(relay.body), "{\"type\":\"%s\",\"x\":%d,\"y\":%d}", type, x, y);
-            relay.fd = fd;
-            pthread_cond_signal(&relay.ready);
-            pthread_mutex_unlock(&relay.lock);
-            return 0;
-        }
-        pthread_mutex_unlock(&relay.lock);
+        char body[80];
+        snprintf(body,sizeof(body),"{\"type\":\"%s\",\"x\":%d,\"y\":%d}",type,x,y);
+        if (queue(fd,url,config->station_id,key,body)) return 0;
         c300x_http_send_json(fd, 409, "Conflict", "{}");
     }
     return 1;

@@ -187,7 +187,8 @@ static unsigned char *read_table_entries(int fd, int family, const char *name, u
  * exist or each of these chains it has accepts everything (policy ACCEPT,
  * only ACCEPT, RETURN and counting rules); ON as soon as one may drop,
  * reject, mark or jump; UNKNOWN when the table cannot be read. */
-static enum c300x_input_filter table_chains(int fd, int family, const char *name, unsigned int hooks)
+static enum c300x_input_filter table_chains(int fd, int family, const char *name, unsigned int hooks,
+                                           struct c300x_media_ports *ports)
 {
     /* The chains filter always has; raw and mangle have theirs too. */
     unsigned int required = strcmp(name, "filter") == 0 ? hooks : 0;
@@ -203,7 +204,9 @@ static enum c300x_input_filter table_chains(int fd, int family, const char *name
              * ENOENT: no such table. Nothing filters there then: the
              * station kernels have no nftables. Any other error says
              * nothing. */
-            return errno == ENOPROTOOPT || errno == ENOENT ? C300X_INPUT_FILTER_OFF : C300X_INPUT_FILTER_UNKNOWN;
+            if (errno != ENOPROTOOPT && errno != ENOENT) return C300X_INPUT_FILTER_UNKNOWN;
+            if (ports != NULL) ports->api_ok = ports->rtsp_ok = ports->udp_ok = 1;
+            return C300X_INPUT_FILTER_OFF;
         }
         if ((info.valid_hooks & required) != required || info.size == 0
             || info.size > C300X_FIREWALL_LIVE_TABLE_MAX) {
@@ -218,6 +221,12 @@ static enum c300x_input_filter table_chains(int fd, int family, const char *name
         }
         for (unsigned int hook = 0; hook < NF_INET_NUMHOOKS && result == C300X_INPUT_FILTER_OFF; hook++) {
             if ((hooks & (1U << hook)) != 0 && (info.valid_hooks & (1U << hook)) != 0) {
+                if (ports != NULL) {
+                    unsigned first = info.hook_entry[hook], last = info.underflow[hook];
+                    ports->api_ok = c300x_firewall_ipv4_port(buffer + start, info.size, first, last, IPPROTO_TCP, ports->api);
+                    ports->rtsp_ok = c300x_firewall_ipv4_port(buffer + start, info.size, first, last, IPPROTO_TCP, ports->rtsp);
+                    ports->udp_ok = c300x_firewall_ipv4_port(buffer + start, info.size, first, last, IPPROTO_UDP, ports->rtp);
+                }
                 result = c300x_firewall_classify_input(
                     family, buffer + start, info.size, info.hook_entry[hook], info.underflow[hook]
                 );
@@ -229,7 +238,7 @@ static enum c300x_input_filter table_chains(int fd, int family, const char *name
     return C300X_INPUT_FILTER_UNKNOWN;
 }
 
-enum c300x_input_filter c300x_firewall_live_input(int family)
+static enum c300x_input_filter live_input(int family, struct c300x_media_ports *ports)
 {
     /* Chains the media traffic passes through, besides filter INPUT: the
      * replies leave through OUTPUT, and raw and mangle see both ways.
@@ -254,12 +263,25 @@ enum c300x_input_filter c300x_firewall_live_input(int family)
     if (fd < 0) {
         return C300X_INPUT_FILTER_UNKNOWN;
     }
-    result = table_chains(fd, family, "filter", 1U << NF_INET_LOCAL_IN);
-    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]) && result == C300X_INPUT_FILTER_OFF; i++) {
-        if (table_chains(fd, family, others[i].name, others[i].hooks) != C300X_INPUT_FILTER_OFF) {
+    result = table_chains(fd, family, "filter", 1U << NF_INET_LOCAL_IN, ports);
+    for (size_t i = 0; i < sizeof(others) / sizeof(others[0]) && (result == C300X_INPUT_FILTER_OFF || ports); i++) {
+        if (table_chains(fd, family, others[i].name, others[i].hooks, NULL) != C300X_INPUT_FILTER_OFF) {
+            if (ports != NULL) ports->api_ok = ports->rtsp_ok = ports->udp_ok = -1;
             result = C300X_INPUT_FILTER_UNKNOWN;
+            break;
         }
     }
     close(fd);
     return result;
+}
+
+enum c300x_input_filter c300x_firewall_live_input(int family)
+{
+    return live_input(family, NULL);
+}
+
+enum c300x_input_filter c300x_firewall_live_media(struct c300x_media_ports *ports)
+{
+    ports->api_ok = ports->rtsp_ok = ports->udp_ok = -1;
+    return live_input(AF_INET, ports);
 }

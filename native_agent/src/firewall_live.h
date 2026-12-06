@@ -20,6 +20,13 @@ enum c300x_input_filter {
 
 /* family is AF_INET or AF_INET6. */
 enum c300x_input_filter c300x_firewall_live_input(int family);
+struct c300x_media_ports {
+    unsigned api, rtsp, rtp;
+    int api_ok, rtsp_ok, udp_ok;
+};
+enum c300x_input_filter c300x_firewall_live_media(struct c300x_media_ports *ports);
+int c300x_firewall_ipv4_port(const unsigned char *table, size_t size, unsigned start,
+                            unsigned policy, unsigned proto, unsigned port);
 const char *c300x_input_filter_name(enum c300x_input_filter filter);
 /* One built-in chain (its hook entry to its policy at the underflow) of a
  * table as IPT_SO_GET_ENTRIES returns it. */

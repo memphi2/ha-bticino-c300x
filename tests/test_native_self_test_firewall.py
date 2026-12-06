@@ -1,14 +1,4 @@
-"""The self-test's firewall verdict holds now and after the next boot.
-
-A station whose firewall was switched off (INPUT policy ACCEPT, no dropping
-rule) has every port open, but the self-test only looked for the managed
-block in the boot script and reported ``ipv4_media_ports_missing``, sending
-the user to the firewall while live view failed for another reason. The
-verdict now follows the boot script where it filters (it closes the ports
-again at the next boot, whatever the kernel holds now) and the kernel's
-filter table where no script filters. A state that cannot be read is
-reported as unknown, never as missing.
-"""
+"""Active IPv4 media-port verdicts and separate boot-script diagnostics."""
 
 from __future__ import annotations
 
@@ -69,6 +59,7 @@ VENDOR = (
 COMMENTS_ONLY = "#!/bin/sh\n# stock firewall, switched off\n\n  # iptables -P INPUT DROP\n"
 SCRIPTS = {
     "patched": VENDOR + "<block>",
+    "patched-path": VENDOR.replace("#!/bin/bash\n", "#!/bin/bash\nPATH=/usr/sbin:/sbin:/usr/bin:/bin\n") + "<block>",
     "vendor": VENDOR,
     "partial": VENDOR + BEGIN,
     "reject-rule": "#!/bin/sh\niptables -A INPUT -p tcp --dport 21 -j REJECT\n",
@@ -96,6 +87,7 @@ SCRIPTS = {
 # What the boot script decides; "live" hands the verdict to the kernel.
 SCRIPT_VERDICT = {
     "patched": "open",
+    "patched-path": "unknown",
     "vendor": "missing",
     "partial": "missing",
     "reject-rule": "missing",
@@ -117,7 +109,7 @@ SCRIPT_VERDICT = {
     "patched-without-video": "missing",
 }
 SCRIPT_FILTER = {
-    "patched": "on", "vendor": "on", "partial": "on", "reject-rule": "on",
+    "patched": "on", "patched-path": "on", "vendor": "on", "partial": "on", "reject-rule": "on",
     "accepting": "on", "exit-only": "on", "comments-only": "off",
     "partial-comments-only": "off", "no-script": "off", "unreadable": "unknown",
     "exec-only": "on" if os.geteuid() == 0 else "unknown", "over-cap": "unknown",
@@ -177,7 +169,7 @@ def _expected(script: str, live: str, verdicts: dict[str, str] = SCRIPT_VERDICT)
 
 @pytest.mark.parametrize("live", ["off", "on", "unknown"])
 @pytest.mark.parametrize("script", list(SCRIPTS))
-def test_self_test_ipv4_media_ports_hold_after_the_next_boot(
+def test_ipv4_media_readiness_follows_live_ports_not_boot_script(
     self_test_binary: Path, tmp_path: Path, script: str, live: str
 ) -> None:
     ipv4 = _script(tmp_path, "iptables", SCRIPTS[script])
@@ -191,7 +183,10 @@ def test_self_test_ipv4_media_ports_hold_after_the_next_boot(
     payload = json.loads(result.stdout)
     checks = payload["self_test"]["checks"]
     firewall = checks["firewall"]
-    ok, reason, talkback = IPV4[_expected(script, live)]
+    verdict = LIVE_VERDICT[live]
+    if verdict == "missing" and SCRIPT_VERDICT[script] == "blocked":
+        verdict = "blocked"
+    ok, reason, talkback = IPV4[verdict]
     assert (firewall["ok"], firewall["reason"]) == (ok, reason)
     assert (checks["talkback_rtp"]["ok"], checks["talkback_rtp"]["reason"]) == (ok, talkback)
     assert firewall["ipv4_filter"] == live
@@ -199,7 +194,7 @@ def test_self_test_ipv4_media_ports_hold_after_the_next_boot(
     assert (firewall["ipv6_filter"], firewall["ipv6_script_filter"]) == ("not_checked", "not_checked")
     assert payload["live_reads"] == 1
     # Media user, routing, RTSP and startup are fine: the firewall decides.
-    assert payload["self_test"]["ok"] is (ok is True)
+    assert payload["self_test"]["ok"] is (ok is not False)
 
 
 @pytest.mark.parametrize("live", ["off", "on", "unknown"])
@@ -218,7 +213,7 @@ def test_self_test_optional_ipv6_holds_after_the_next_boot(
     result = subprocess.run(
         [str(self_test_binary), str(ipv4), str(ipv6), "1"],
         check=True, capture_output=True, text=True,
-        env={**os.environ, "C300X_TEST_FILTER4": "unknown", "C300X_TEST_FILTER6": live},
+        env={**os.environ, "C300X_TEST_FILTER4": "off", "C300X_TEST_FILTER6": live},
     )
 
     payload = json.loads(result.stdout)
@@ -593,6 +588,10 @@ def test_live_filter_reads_the_kernel_filter_table(tmp_path: Path, sanitize: boo
         for name, state in EXPECTED_LIVE.items()
     }
     expected.update(
+        media_0="1,1,1",
+        media_1="1,1,0",
+        media_2="1,0,1",
+        media_3="-1,-1,-1",
         classify_short_table="unknown",
         classify_underflow_outside="unknown",
         classify_bad_family="unknown",

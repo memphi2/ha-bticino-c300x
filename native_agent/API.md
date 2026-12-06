@@ -521,85 +521,17 @@ secrets, webhook URLs, or raw file contents.
 Check scope:
 
 - `capabilities`: verifies the running agent can report contract metadata.
-- `firewall`: decides per address family whether the media ports are open now
-  and stay open after the next boot. It reads the configured boot script
-  (`/etc/network/if-pre-up.d/iptables`, `iptables6`) and the kernel's
-  `filter`, `raw` and `mangle` tables (the query `iptables -S` makes; it
-  does not run iptables or ip6tables and adds, removes or changes no rule).
-  As with `iptables -S`, the kernel registers an empty table (all policies
-  `ACCEPT`) on this first query if nothing has used iptables since boot;
-  that lets the same traffic through.
-
-  | Boot script | Kernel filter table | Media ports |
-  | --- | --- | --- |
-  | carries the managed block, nothing ahead of its rules stops the ports | any | open |
-  | carries the managed block, a `DROP` or `REJECT` ahead of its rules may match the ports, or the block lacks a port's rule | any | missing |
-  | carries the managed block, with a line the check cannot classify | any | unknown |
-  | runs any command, without the block | any | missing |
-  | none, or runs no command | `off` | open |
-  | none, or runs no command | `on` | missing |
-  | none, or runs no command | `unknown` | unknown |
-  | unreadable, or larger than 48 KiB | any | unknown |
-
-  A shell script cannot be judged reliably from its text (sourced files,
-  variables, functions, quoting), so a script counts as filtering (`on`)
-  unless it provably runs no command: no NUL byte, at most a `#!/bin/sh` or
-  `#!/bin/bash` first line, and otherwise only blank and comment lines (a
-  `\r` is no blank: the shell reads it as part of a command). It
-  runs again at the next boot, so the kernel's current table does not count
-  then. A script that lets everything in still reads `missing`; applying the
-  Firewall switch then only appends `ACCEPT` rules. Without a script, a kernel
-  table that still filters reads `missing` although nothing restores it at
-  the next boot.
-
-  The managed block appends its IPv4 rules to `INPUT` and inserts its IPv6
-  rules at the top, each only when `iptables -C` finds no rule like it. So
-  every `INPUT` rule before the block counts, and after the block an inserted
-  rule. The block must hold the rule for the API port and, with video on, the
-  RTSP and talkback ports, and exactly the line sequence the agent writes,
-  each `-C` guard with the rule it wraps; a block written for other ports or
-  without video reads `missing`.
-  This is no shell parser. Every line outside the block must be blank, a
-  comment, a top-level assignment, a `for`/`do`/`done` line in valid loop
-  syntax (a `do` where one is due, no empty loop body) or an `iptables`/`ip6tables`
-  command of plain words with known options (no quotes, `;`, `#` inside a
-  word, `\r`, redirection, abbreviated or grouped options, `--opt=value`, or
-  `-t` other than `filter`). A word that starts with `#` starts a comment
-  that runs to the end of the line. The lock options `-w`/`--wait` (with an
-  optional number) and `-W`/`--wait-interval` (with a number) are allowed
-  and change no rule; any other value after them reads `unknown`. Assigned and loop variable names must contain a
-  lowercase letter or be one the stock 3.0.6 script sets (so never `PATH` or
-  `IFS`); `$name` only for such a variable and only as an option value. Any other line, a loop variable used after or set
-  inside its loop, a flush of `INPUT` after the block, an unnarrowed jump to
-  another chain or `RETURN`, an `OUTPUT` policy other than `ACCEPT` or an
-  `OUTPUT` rule with a target other than `ACCEPT` or `LOG` (the replies leave
-  through `OUTPUT`) makes the check `unknown`. A `DROP` or `REJECT` rule
-  counts as harmless only when a match provably leaves the API, RTSP and
-  talkback ports out: an ICMP or IGMP protocol, destination ports (also
-  through a `for` loop variable) that are all other ports, written without a
-  leading zero, or the state `INVALID` alone, written in full, none of them
-  negated with `!` (dropping `ESTABLISHED` or `RELATED` cuts a connection
-  after its first packet). Interface, address,
-  source-port and TCP-flag matches do not count. All four stock scripts
-  (1.7.19, 2.0.2, 3.0.6, C100X 1.5.8) read `open` with the block appended.
-  Rules other boot hooks add later, and the `raw`, `mangle` and `nat` tables,
-  are outside this check.
-
-  The kernel reads `on` when the filter table's `INPUT` chain has a `DROP`
-  policy or a rule that drops, rejects, logs or jumps to another chain. It
-  reads `off` when that chain (if the filter table exists) has policy
-  `ACCEPT` and only `ACCEPT`, `RETURN` and target-less (counting) rules,
-  and so do filter `OUTPUT` (the replies leave there), raw `PREROUTING` and
-  `OUTPUT`, and mangle `PREROUTING`, `INPUT`, `OUTPUT` and `POSTROUTING`; a
-  missing raw or mangle table counts as accepting. Any other policy or rule
-  in those chains (also a `MARK` in mangle), or a table that cannot be
-  read, reads `unknown`. The `nat` table is not read.
-  `ipv4_script_filter` / `ipv6_script_filter` (the script) and `ipv4_filter` /
-  `ipv6_filter` (the kernel) report `off`, `on`, `unknown` or `not_checked`.
-  The boot scripts are read with video on or off: `ipv4_script_filter` is
-  always reported, `ipv6_script_filter` is `not_checked` only with IPv6 off
-  in the config. The kernel is read only with video on: `ipv4_filter` is
-  `not_checked` with video off, `ipv6_filter` with video off or IPv6 off.
+- `firewall`: checks the active IPv4 kernel rules for the configured API
+  and RTSP TCP ports and the talkback UDP port. The per-port results
+  (`api_tcp_ok`, `rtsp_tcp_ok`, `talkback_udp_ok`) are true, false or null.
+  INPUT rules are evaluated in order. Unsupported matches or chains with
+  an uncertain outcome do not count as a confirmed block or an open port.
+  The check also considers filter OUTPUT and the raw and mangle tables;
+  it does not send packets, change rules or predict reachability after reboot.
+  HA lists confirmed blocks in the media readiness sensor's
+  `firewall_blocked_ports` attribute. An inconclusive check stays diagnostic.
+  Boot-script state is reported separately for maintenance. The optional
+  IPv6 assessment still considers the boot script and kernel filter state.
   Reasons:
   - `media_ports_open`: the IPv4 ports are open, and the IPv6 ports too when
     the IPv6 firewall is enabled in the config.
@@ -612,15 +544,15 @@ Check scope:
     the rule has to be removed or narrowed. For IPv6 this reads
     `media_ports_open_ipv6_optional_missing`.
   - `ipv4_media_ports_unknown` (`ok: null`): the IPv4 ports are unknown. Not
-    a finding; the top-level `ok` is `false` until the check passes.
+    a diagnostic finding of blocked traffic; this alone does not fail the self-test.
   - `media_ports_open_ipv6_optional_missing` /
     `media_ports_open_ipv6_optional_unknown` (`ok: true`): IPv4 is open; the
     optional IPv6 ports are missing or unknown.
 - `rtsp`: reads in-process video bridge state. It does not activate media and
   does not open a client connection.
 - `talkback_rtp`: verifies configured talkback RTP infrastructure and firewall
-  readiness. It does not send RTP packets. It follows the IPv4 `firewall`
-  verdict: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
+  readiness for the UDP port independently of RTSP. It does not send RTP
+  packets. Reasons: `talkback_rtp_ready`, `talkback_rtp_firewall_missing` (`ok: false`),
   `talkback_rtp_blocked_before_block` (`ok: false`, with
   `ipv4_media_ports_blocked_before_block`) or `talkback_rtp_firewall_unknown`
   (`ok: null`).

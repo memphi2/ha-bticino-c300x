@@ -2147,7 +2147,7 @@
       "message": "The station has no intercom call to hang up."
     },
     "intercom_hangup_busy": {
-      "message": "The station is in a door call or shows a camera; this button ends only intercom calls."
+      "message": "The station is busy with a door call, a camera view or another bus request. No hang-up command was sent."
     },
     "intercom_hangup_failed": {
       "message": "The {model} could not end the intercom call: the agent could not be reached or the bus did not accept the command."

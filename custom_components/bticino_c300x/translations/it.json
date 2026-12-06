@@ -2147,7 +2147,7 @@
       "message": "La stazione non ha nessuna chiamata intercom da riagganciare."
     },
     "intercom_hangup_busy": {
-      "message": "La stazione è in una chiamata dal posto esterno o mostra una telecamera; questo pulsante termina solo le chiamate intercom."
+      "message": "La stazione è occupata con una chiamata dal posto esterno, la visualizzazione di una telecamera o un'altra richiesta sul bus. Il comando per terminare la chiamata non è stato inviato."
     },
     "intercom_hangup_failed": {
       "message": "Il {model} non è riuscito a terminare la chiamata intercom: l'agente non era raggiungibile o il bus non ha accettato il comando."

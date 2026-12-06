@@ -3,7 +3,7 @@
 The joint package serves the Classe 300X on firmware 1.7.19, 2.0.2 and 3.0.6
 and the Classe 100X. These tests hold the Classe 300X side to release 2.10.0:
 the display files the patch writes, the agent's routes and capability answers,
-and the Home Assistant entities. The texts have their own comparison in
+and the Home Assistant entities. The texts are checked in
 tests/test_model_texts.py.
 
 Every value below was produced by running the same code on release 2.10.0

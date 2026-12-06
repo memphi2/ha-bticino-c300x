@@ -1,9 +1,9 @@
-import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=4cca4f744bcbe9f1";
-import { confirmEquipmentButton } from "./c300x-equipment.js?v=4cca4f744bcbe9f1";
-import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=4cca4f744bcbe9f1";
-import { mediaLocalize } from "./c300x-media-translations.js?v=4cca4f744bcbe9f1";
-import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=4cca4f744bcbe9f1";
-import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=4cca4f744bcbe9f1";
+import { C300X_UNIT_CARD_TYPES, c300xNeedsStationChoice } from "./c300x-entity-resolver.js?v=0e7eeb8ee3d1cad9";
+import { confirmEquipmentButton } from "./c300x-equipment.js?v=0e7eeb8ee3d1cad9";
+import { intercomStatus, intercomStatusText } from "./c300x-intercom.js?v=0e7eeb8ee3d1cad9";
+import { mediaLocalize } from "./c300x-media-translations.js?v=0e7eeb8ee3d1cad9";
+import { startUnitPlayer, stopUnitPlayer } from "./c300x-unit-player.js?v=0e7eeb8ee3d1cad9";
+import { C300X_NOTICE_TIMEOUT_MS, c300xCardViewModel } from "./c300x-state-model.js?v=0e7eeb8ee3d1cad9";
 
 function unitAction(card, route) {
   if (route?.action) {
@@ -52,7 +52,8 @@ function intercomView(card, route) {
   const event = route.intercom.event && card._entitySnapshot(route.intercom.event);
   if (!event) return {busy: station, stamp: "", text: station ? card._label("station_busy") : ""};
   const status = intercomStatus(event, route.address, Date.now(), route.kind);
-  return {...status, busy: status.busy || station, stamp: event.state, text: !status.busy && station
+  const deadline = status.busy ? {at: status.expiresAt, stamp: event.state, callId: event.attributes?.intercom_call_id} : undefined;
+  return {...status, busy: status.busy || station, stamp: event.state, deadline, text: !status.busy && station
     ? card._label("station_busy") : intercomStatusText(key => card._label(key),
       card._hass?.language || card._hass?.locale?.language || "en", status)};
 }
@@ -116,6 +117,7 @@ export function sourceView(card) {
     // An intercom unit of this apartment or of another one (an external intercom).
     const kind = {internal_intercom: "intercom_internal", external_intercom: "intercom_external"}[route?.kind];
     return {role, title:route?.name || card._label("unavailable"), action, address:route?.address,
+      intercomDeadline: intercom?.deadline,
       kindLabel: kind ? card._label(kind) : "",
       picture: route?.scope ? card._snapshotUrl || "" : "",
       hasDetails:!!route?.child && !!action && action.control !== "details", playback:card._unitPlayer?.status,

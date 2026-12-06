@@ -1734,6 +1734,7 @@ test("an intercom card hangs up the station's live call with its unit through th
   const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture(), h = f.h;
   const icon = () => card._actionIconEl.attributes.get("icon");
   try {
+    t.mock.timers.enable({apis: ["setTimeout"]});
     f.addHangup();
     card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry}); card.hass = h;
     assert.equal(icon(), "mdi:phone-outgoing", "no hang-up without a call");
@@ -1777,7 +1778,6 @@ test("an intercom card hangs up the station's live call with its unit through th
     assert.equal(f.calls.length, 1);
     // A call that is already over: the station's refusal, for a short time.
     f.h.callWS = transport; card.hass = h;
-    t.mock.timers.enable({apis: ["setTimeout"]});
     h.callService = async () => { throw {code: "home_assistant_error", message: "The station has no intercom call."}; };
     await card._actionButtonEl.dispatch("click");
     assert.equal(card._secondaryEl.textContent.split(" / ")[0], "The station has no intercom call.");
@@ -1818,6 +1818,111 @@ test("the intercom card keeps Hang Up at minute eleven and drops it at the nativ
     await card._actionButtonEl.dispatch("click");
     assert.deepEqual(f.calls.slice(1), [["button", "press", {entity_id: f.call}]]);
   } finally { card.disconnectedCallback(); }
+});
+
+async function expiryFixture(t, name) {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?expiry-" + name);
+  t.mock.timers.enable({apis: ["Date", "setTimeout"], now: Date.parse("2026-12-05T19:45:00Z")});
+  const card = new (registry.get("c300x-doorbell-call-card"))(), f = intercomFixture();
+  f.addHangup();
+  card.setConfig({card_type: "intercom", entity: f.sensor, entry_id: f.entry});
+  card.hass = f.h;
+  t.after(() => card.disconnectedCallback());
+  const show = (phase, seq = 1, age = 0) => {
+    f.fire(phase === "ringing" ? "incoming" : phase, {direction: "incoming", peer: "18", phase,
+      answered: phase !== "ringing", intercom_call_id: "aabbccdd-" + seq}, new Date(Date.now() - age));
+    card.hass = f.h;
+  };
+  return {card, f, show, status: () => card._secondaryEl.textContent.split(" / ")[0]};
+}
+
+for (const [phase, lifetime, live] of [["ringing", 90_000, "Incoming call"], ["answered", 1_800_000, "In conversation"]]) {
+  test("intercom deadline repaints " + phase + " exactly once without an HA update", async t => {
+    const {card, f, show, status} = await expiryFixture(t, phase);
+    show(phase, 1, 15_000);
+    const render = t.mock.method(card, "_updateState"), ws = t.mock.method(f.h, "callWS");
+    const event = f.h.states[f.event];
+    t.mock.timers.tick(lifetime - 15_000 - 1);
+    assert.equal(status(), live);
+    assert.equal(card._actionButtonEl.title, "Hang Up");
+    assert.equal(render.mock.callCount(), 0, "no polling while live");
+    t.mock.timers.tick(1);
+    assert.equal(status(), "Idle");
+    assert.equal(card._actionButtonEl.title, "Call");
+    assert.equal(card._actionButtonEl.disabled, false);
+    t.mock.timers.tick(lifetime);
+    assert.equal(render.mock.callCount(), 1);
+    assert.equal(ws.mock.callCount(), 0);
+    assert.deepEqual(f.calls, []);
+    assert.equal(f.h.states[f.event], event);
+    assert.equal(event.attributes.phase, phase, "expiry is not an ended event");
+  });
+}
+
+test("intercom deadline follows a replacement even when its label does not change", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "replacement");
+  show("ringing");
+  t.mock.timers.tick(40_000);
+  show("ringing", 2);
+  const render = t.mock.method(card, "_updateState");
+  t.mock.timers.tick(50_000);
+  assert.equal(render.mock.callCount(), 0, "the first call's deadline was cancelled");
+  t.mock.timers.tick(39_999);
+  assert.equal(status(), "Incoming call");
+  t.mock.timers.tick(1);
+  assert.equal(status(), "Idle");
+  assert.equal(render.mock.callCount(), 1);
+  assert.deepEqual(f.calls, []);
+});
+
+test("intercom deadline cancels the old callback when two calls have the same expiry", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "same-expiry");
+  const arm = t.mock.method(window, "setTimeout"), clear = t.mock.method(window, "clearTimeout");
+  show("ringing");
+  const old = arm.mock.calls.find(call => call.arguments[1] === 90_000);
+  assert.ok(old, "the first event owns a deadline");
+  show("ringing", 2);
+  assert.ok(clear.mock.calls.some(call => call.arguments[0] === old.result), "the old timeout was cancelled");
+  const render = t.mock.method(card, "_updateState");
+  old.arguments[0]();
+  assert.equal(render.mock.callCount(), 0, "a stale callback cannot repaint the replacement");
+  t.mock.timers.tick(90_000);
+  assert.equal(status(), "Idle");
+  assert.equal(render.mock.callCount(), 1);
+  assert.deepEqual(f.calls, []);
+});
+
+test("intercom deadline follows answer, end, detach and reattach", async t => {
+  const {card, f, show, status} = await expiryFixture(t, "lifecycle");
+  show("ringing");
+  t.mock.timers.tick(1000);
+  show("answered");
+  const render = t.mock.method(card, "_updateState");
+  t.mock.timers.tick(89_000);
+  assert.equal(status(), "In conversation");
+  assert.equal(render.mock.callCount(), 0, "no wake for the replaced ringing phase");
+  show("ended");
+  const afterEnd = render.mock.callCount();
+  t.mock.timers.tick(1_800_000);
+  assert.match(status(), /^Last call:/);
+  assert.equal(render.mock.callCount(), afterEnd, "no wake for an ended call");
+  show("ringing", 2);
+  card.disconnectedCallback();
+  const detached = render.mock.callCount();
+  t.mock.timers.tick(90_000);
+  assert.equal(render.mock.callCount(), detached, "no wake after teardown");
+  card.connectedCallback();
+  assert.equal(status(), "Idle");
+  show("ringing", 3);
+  card.disconnectedCallback();
+  t.mock.timers.tick(10_000);
+  card.connectedCallback();
+  t.mock.timers.tick(79_999);
+  assert.equal(status(), "Incoming call");
+  t.mock.timers.tick(1);
+  assert.equal(status(), "Idle", "reattachment uses the original deadline");
+  assert.deepEqual(f.calls, []);
 });
 
 test("an intercom card shows the calls with its unit and calls it through its HA button", async (t) => {

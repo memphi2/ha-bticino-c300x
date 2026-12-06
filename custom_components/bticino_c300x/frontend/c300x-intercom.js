@@ -15,13 +15,13 @@ export function intercomCall(state, now = Date.now()) {
   const attrs = state?.attributes || {}, at = Date.parse(state?.state || "");
   if (!Number.isFinite(at) || attrs.restored || !["incoming","outgoing"].includes(attrs.direction)) return null;
   const ended = attrs.event_type === "ended" || attrs.phase === "ended";
-  const timeout = LOST_END_MS[attrs.phase];
+  const expiresAt = at + LOST_END_MS[attrs.phase];
   // An external call no apartment interface took: the station rang it as an internal one.
   const downgraded = attrs.kind === "internal" && attrs.requested_kind === "external";
   return {at, direction: attrs.direction, answered: attrs.answered === true, ended, downgraded,
     targetKind: downgraded ? "external" : attrs.kind,
     peer: typeof attrs.peer === "string" ? attrs.peer : null,
-    live: !ended && Number.isFinite(timeout) && now - at < timeout,
+    expiresAt, live: !ended && Number.isFinite(expiresAt) && now < expiresAt,
     talking: attrs.phase === "answered"};
 }
 
@@ -45,10 +45,29 @@ export function intercomStatus(state, address, now = Date.now(), kind = "interna
     // An incoming call names its caller only a few seconds later.
     const key = !mine ? "intercom_station_busy" : call.talking ? "intercom_conversation"
       : call.direction === "outgoing" ? "calling" : "intercom_ringing";
-    return {key, busy: true, mine, ...downgraded};
+    return {key, busy: true, mine, expiresAt: call.expiresAt, ...downgraded};
   }
   return {key: "intercom_last", busy: false, direction: call.direction, answered: call.answered, at: call.at,
     ...downgraded};
+}
+
+// Only a repaint is due. It cannot end a call or change the event entity.
+export function syncIntercomExpiry(card, {at, stamp, callId} = {}) {
+  const previous = card._intercomExpiry;
+  if (previous?.at === at && previous?.stamp === stamp && previous?.callId === callId) return;
+  if (previous) window.clearTimeout(previous.timer);
+  card._intercomExpiry = null;
+  if (!Number.isFinite(at)) return;
+  const pending = card._intercomExpiry = {at, stamp, callId};
+  const arm = () => {
+    pending.timer = window.setTimeout(() => {
+      if (card._intercomExpiry !== pending) return;
+      if (Date.now() < at) return arm(); // Clock moved back or the browser's maximum delay elapsed.
+      card._intercomExpiry = null;
+      if (!card._disposed && card.isConnected !== false) card._updateState();
+    }, Math.min(2147483647, Math.max(0, at - Date.now())));
+  };
+  arm();
 }
 
 export function intercomStatusText(label, language, status, now = Date.now()) {

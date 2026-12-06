@@ -2571,7 +2571,7 @@ and no intercom call):
 | `*8*1#<kind>#2#<own>*<own>##` | a call between two stations at the same address, see below: on `aswm` with call state `5` this station calls (`peer` the own where), on `OPEN` the other station calls this one |
 | call state `5` (`calling`) | an outgoing call waits for its answer; without the display's frame it starts the call with `kind` and `peer` `null` |
 | call state `1` or `2` | an incoming call rings at this station (read only at the own where `125`, see below) |
-| `*8*2#<kind>#<mt>*<where>##` | answered; for an outgoing call without a peer, `<where>` is the peer; kind `6` in a call that started as `external`: it runs as an internal call |
+| `*8*2#<kind>#<mt>*<where>##` | answered by the expected peer; for an outgoing general or pager call, the first matching responder becomes the peer. State `5` alone does not identify a responder. A matching kind `6` answer to an external call means it runs as an internal call |
 | call state `6` | an incoming call was answered at this station; for an outgoing call it is no answer (the calling station also reports `6` when its user hangs up before an answer) |
 | `*8*3#<kind>#<mt>*4<own>##`, or call state `0` after another state | ended (kind `6` in a call that started as `external`: as for the answer) |
 

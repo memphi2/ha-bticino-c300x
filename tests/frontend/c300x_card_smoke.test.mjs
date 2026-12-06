@@ -646,6 +646,28 @@ function trackStreams() {
   };
 }
 
+test("a fallback to an audio-only default does not change the current ring's media", async () => {
+  const registry = installFakeDom();
+  await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?fallback-ring-media");
+  const card = new (registry.get("c300x-doorbell-call-card"))();
+  const {h, attrs, peers} = pinFixture();
+  trackStreams();
+  const microphones = fakeMicrophones({granted: true});
+  h.states["camera.front_camera"].attributes.video = false;
+  Object.assign(attrs, {media_state: "ring_preview_active", media_primary_action: "answer_ring",
+    call_id: "abcdef01-1", call_state: "ringing", call_kind: "ring", call_unit: "20",
+    call_attribution: "default_fallback"});
+  try {
+    card.setConfig({entity: stationCamera});
+    card.hass = h;
+    await tick();
+    assert.equal(card._videoEl.hidden, false);
+    assert.deepEqual(peers.at(-1)?.tracks, [{kind: "video", direction: "recvonly"}]);
+    await card._actionButtonEl.dispatch("click");
+    assert.deepEqual(peers.at(-1).tracks, [{kind: "video", direction: "recvonly"}, {kind: "audio", direction: "sendrecv"}]);
+  } finally { card.disconnectedCallback(); microphones.restore(); }
+});
+
 test("the ring of a unit without a camera shows no picture and starts no video preview", async () => {
   const registry = installFakeDom();
   await import("../../custom_components/bticino_c300x/frontend/c300x-doorbell-call-card.js?audio-ring");

@@ -322,11 +322,11 @@ def test_a_finger_goes_to_the_touch_address_as_it_moves_on_qt4(station):
     shown = view(station, "touch", gestures=20, last=30)
     bodies, moves = moving_finger(shown)
     assert len(moves) >= 8, bodies
-    gaps = [later - earlier for earlier, later in itertools.pairwise(moves)]
-    # Sent at most every 40 ms (dashboard_stream.cjs checks that on the display's clock); the stand-in
-    # sees them with the jitter of the emulated station's network.
+    # The lift can flush the last drag early. During the drag, moves are paced
+    # on the display's clock; the stand-in sees the emulated network's jitter.
+    gaps = [later - earlier for earlier, later in itertools.pairwise(moves[:-1])]
     assert min(gaps) >= 0.015 and sorted(gaps)[len(gaps) // 2] >= 0.04, gaps
-    assert (moves[-1] - moves[0]) / (len(moves) - 1) >= 0.04, gaps
+    assert sum(gaps) / len(gaps) >= 0.04, gaps
     touched = shown["stages"]["touched"]
     assert touched["shown"] and touched["playing"] and shown["asked"].count("/ui/livecam/start") == 1
     assert circle_drawn(shown["frames"]["touched"]), "the touch brought the round back button back"
@@ -339,7 +339,7 @@ def test_a_slow_renderer_gets_one_request_at_a_time_and_the_newest_position_on_q
     times = shown["touch_times"]
     assert all(later[0] >= earlier[1] - 0.005 for earlier, later in itertools.pairwise(times)), times
     assert 1 <= len(moves) <= 4, bodies
-    assert bodies[-1]["type"] == "up" and bodies[-1]["y"] < bodies[-2]["y"]
+    assert bodies[-2] == {**bodies[-1], "type": "move"}
     assert warnings(shown["output"]) == []
 
 

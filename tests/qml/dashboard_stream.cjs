@@ -319,6 +319,32 @@ function playing(pages) {
     assert.deepEqual(JSON.parse(sent[sent.length - 1].body), {type: "up", x: 100, y: 200});
 }
 
+// A delayed down must not turn a swipe into a tap, even if a second finger is already queued.
+{
+    const s = playing();
+    s.press(10, 20);
+    s.drag(30, 40);
+    s.advance(40);
+    s.drag(50, 60);
+    s.lift(51, 61);
+    s.press(90, 80);
+    s.drag(70, 60);
+    s.advance(40);
+    s.lift(69, 59);
+    const view = s.livecam()[0].headers["X-C300X-Touch-View"];
+    for (const [i, [finger, type, x, y]] of [
+        [1, "down", 10, 20], [1, "move", 50, 60], [1, "up", 51, 61],
+        [2, "down", 90, 80], [2, "move", 70, 60], [2, "up", 69, 59],
+    ].entries()) {
+        assert.equal(s.touches().length, i + 1);
+        const request = s.touches()[i];
+        assert.equal(request.headers["X-C300X-Gesture"], view + "/" + finger);
+        assert.deepEqual(JSON.parse(request.body), {type, x, y}, "each finger keeps its last actual move before up");
+        request.answer(204, {});
+    }
+    assert.equal(s.touches().length, 6);
+}
+
 // A slow renderer: one request at a time, the newest position only, the release after the move
 // that waits; one that never answers is given up after two seconds.
 {
@@ -337,8 +363,12 @@ function playing(pages) {
     s.lift(100, 150);
     const before = s.touches().length;
     s.touches()[before - 1].answer(204, {});
+    const lastMove = s.touches().at(-1);
+    assert.equal(s.touches().length, before + 1);
+    assert.deepEqual(JSON.parse(lastMove.body), {type: "move", x: 100, y: 200});
+    lastMove.answer(204, {});
     const sent = s.touches();
-    assert.equal(sent.length, before + 1, "the move that waited is dropped for the release");
+    assert.equal(sent.length, before + 2, "the last move precedes the release");
     assert.deepEqual(JSON.parse(sent[sent.length - 1].body), {type: "up", x: 100, y: 150});
     const moves = sent.filter(request => JSON.parse(request.body).type === "move");
     assert.ok(moves.length >= 3 && moves.length <= 4, String(moves.length));

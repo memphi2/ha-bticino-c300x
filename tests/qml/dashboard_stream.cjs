@@ -442,6 +442,40 @@ for (const pending of ["down", "move"]) {
     assert.equal(s.touches().length, count, "the given-up request sends nothing more");
 }
 
+// The original connection stays available for an acknowledged, unmoving finger only.
+{
+    const s = playing();
+    const advance = ms => {
+        for (let n = 0; n < ms; n += 40) {
+            s.advance(40);
+            s.livecam().filter(r => r.readyState !== 4).forEach(r => r.answer(200, s.status("playing")));
+        }
+    };
+    advance(6000);
+    assert.equal(s.touches().length, 0, "idle playback produces no touch traffic");
+    s.press(16, 24);
+    advance(3200);
+    const [down] = s.touches();
+    assert.equal(s.touches().length, 1, "no hold before down is acknowledged");
+    down.answer(204, {});
+    for (let i = 0; i < 3; i++) {
+        advance(3000);
+        const hold = s.touches()[i + 1];
+        assert.ok(hold, "a stationary finger keeps the same renderer connection available");
+        assert.deepEqual(JSON.parse(hold.body), {type: "hold"});
+        assert.equal(hold.headers["X-C300X-Gesture"], down.headers["X-C300X-Gesture"]);
+        assert.equal(hold.headers["X-C300X-Touch-URL"], TOUCH);
+        if (i === 2) s.cancel();
+        hold.answer(204, {});
+    }
+    const up = s.touches().at(-1);
+    assert.deepEqual(JSON.parse(up.body), {type: "up", x: 16, y: 24});
+    assert.equal(up.headers["X-C300X-Gesture"], down.headers["X-C300X-Gesture"]);
+    up.answer(204, {});
+    advance(6000);
+    assert.equal(s.touches().length, 5, "no further traffic after cancel");
+}
+
 // Without a touch address a gesture does nothing.
 {
     const s = playing([POOL, HALL]);

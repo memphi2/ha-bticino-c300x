@@ -15,7 +15,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-enum input { PAIR_CHECK, DOWN, MOVE, UP };
+enum input { PAIR_CHECK, DOWN, MOVE, UP, HOLD };
 
 static struct {
     pthread_mutex_t lock;
@@ -27,14 +27,19 @@ static struct {
     char url[96], key[65], id[32], gesture[64];
 } relay = {.lock = PTHREAD_MUTEX_INITIALIZER, .ready = PTHREAD_COND_INITIALIZER, .fd = -1};
 
+static int continues_finger(enum input input)
+{
+    return input == MOVE || input == UP || input == HOLD;
+}
+
 /* Only the relay worker uses the TLS connection, including the final release. */
 static int post(enum input input, int x, int y)
 {
     static const char *const types[] = {"pair_check", "down", "move", "up"};
     char body[80];
-    if (input == PAIR_CHECK) strcpy(body, "{\"type\":\"pair_check\"}");
+    if (input == PAIR_CHECK || input == HOLD) strcpy(body, "{\"type\":\"pair_check\"}");
     else snprintf(body, sizeof(body), "{\"type\":\"%s\",\"x\":%d,\"y\":%d}", types[input], x, y);
-    return c300x_touch_post(relay.url, relay.id, relay.key, body, input == MOVE || input == UP);
+    return c300x_touch_post(relay.url, relay.id, relay.key, body, continues_finger(input));
 }
 
 static int in_view(const char *gesture, const char *view)
@@ -134,7 +139,7 @@ static int queue(int fd, const char *url, const char *id, const char *key, const
     int accepted=0;
     pthread_mutex_lock(&relay.lock);
     if (relay.fd >= 0 || relay.ending) goto done;
-    if (input == MOVE || input == UP) {
+    if (continues_finger(input)) {
         if (!relay.held || strcmp(relay.gesture, gesture) || strcmp(relay.url, url)
             || strcmp(relay.id, id) || strcmp(relay.key, key)) goto done;
     } else if (relay.held) goto done;
@@ -190,24 +195,37 @@ void c300x_dashboard_touch_close(void)
     memset(relay.key,0,sizeof(relay.key));
 }
 
+static int gesture_input(const struct request *r, enum input *input, int *x, int *y)
+{
+    char type[8];
+    if (r->body_len > 128 || !c300x_json_object_valid(r->body)
+        || c300x_json_string_field_checked(r->body, "type", type, sizeof(type)) != 1) return 0;
+    if (!strcmp(type, "hold")) {
+        *input = HOLD;
+        return 1;
+    }
+    if (!strcmp(type, "down")) *input = DOWN;
+    else if (!strcmp(type, "move")) *input = MOVE;
+    else if (!strcmp(type, "up")) *input = UP;
+    else return 0;
+    return c300x_json_int_field_checked(r->body, "x", x) == 1 && *x >= 0 && *x < 800
+        && c300x_json_int_field_checked(r->body, "y", y) == 1 && *y >= 0 && *y < 480;
+}
+
 int c300x_dashboard_touch_route(int fd, const struct request *r, const char *playing_view, const struct c300x_config *config)
 {
-    char type[8], ui[4], url[96], key[65], origin[2], gesture[sizeof(relay.gesture)];
-    int x, y;
+    char ui[4], url[96], key[65], origin[2], gesture[sizeof(relay.gesture)];
+    enum input input;
+    int x = 0, y = 0;
     if (!playing_view || !*playing_view || strcmp(r->method, "POST") || r->query[0]
         || header_value(r, "Origin", origin, sizeof(origin))
         || !header_value(r, "X-C300X-UI", ui, sizeof(ui)) || strcmp(ui, "1")
         || !header_value(r, "X-C300X-Gesture", gesture, sizeof(gesture)) || !valid_gesture(gesture, playing_view)
         || !header_value(r, "X-C300X-Touch-URL", url, sizeof(url)) || !derive(config,url,key)) {
         c300x_http_send_json(fd, 403, "Forbidden", "{}");
-    } else if (r->body_len > 128 || !c300x_json_object_valid(r->body)
-        || c300x_json_string_field_checked(r->body, "type", type, sizeof(type)) != 1
-        || (strcmp(type, "down") && strcmp(type, "move") && strcmp(type, "up"))
-        || c300x_json_int_field_checked(r->body, "x", &x) != 1 || x < 0 || x >= 800
-        || c300x_json_int_field_checked(r->body, "y", &y) != 1 || y < 0 || y >= 480) {
+    } else if (!gesture_input(r, &input, &x, &y)) {
         c300x_http_send_json(fd, 400, "Bad Request", "{}");
     } else {
-        enum input input = !strcmp(type, "down") ? DOWN : !strcmp(type, "move") ? MOVE : UP;
         if (queue(fd,url,config->station_id,key,gesture,input,x,y)) return 0;
         c300x_http_send_json(fd, 409, "Conflict", "{}");
     }

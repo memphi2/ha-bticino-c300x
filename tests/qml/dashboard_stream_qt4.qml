@@ -143,6 +143,8 @@ Rectangle {
             if (@HELD@ > 0 && step === @HELD@ + 4) { report("held"); page.backClicked() }
             if (@HELD@ > 0 && step === @HELD@ + 6) touchAt(100, 200, 0)
             if (@HELD@ > 0 && step === @HELD@ + 10) report("left")
+            if (@STATIONARY@ > 0 && step === @STATIONARY@) touchAt(100, 300, 1)
+            if (@STATIONARY@ > 0 && step === @STATIONARY@ + 26) touchAt(100, 300, 0)
             if (@SWIPE@ > 0 && step === @SWIPE@) { report("before swipe"); touchAt(swipe[0], swipe[1], 1) }
             if (@SWIPE@ > 0 && step === @SWIPE@ + 1) touchAt(swipe[2], swipe[3], 1)
             if (@SWIPE@ > 0 && step === @SWIPE@ + 2) {

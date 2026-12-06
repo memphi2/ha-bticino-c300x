@@ -2068,7 +2068,7 @@ Page {
         function moveTick() {
             if (!touching) return
             if (moveX === sentX && moveY === sentY) {
-                Api.dashboardTouchPump()
+                Api.dashboardTouchStationary(streamView)
                 return
             }
             sentX = moveX
